@@ -45,19 +45,20 @@ it('selects each body by identity when the same source range also describes a pr
   ]
   const artifactGraph: ArtifactGraph = new Map(artifacts.map((a) => [a.id, a]))
   const send = vi.fn()
+  const cursor = { from: 0, to: 0 }
   const host = {
     send,
     readOnly: false,
     context: { selectionRanges: { graphSelections: [], otherSelections: [] } },
     kclManager: {
-      code: 'part',
+      code: 'part\n',
       ast: { body: [] },
       artifactGraph,
       execStateSignal: signal({ operations: [], artifactGraph }),
-      editorState: { selection: { main: { from: 0, to: 0 } } },
+      editorState: { selection: { main: cursor } },
     },
   } as unknown as ComponentProps<typeof BodiesContents>['host']
-  render(<BodiesContents host={host} />)
+  const { rerender } = render(<BodiesContents host={host} />)
   fireEvent.click(screen.getByRole('button', { name: 'Body 1' }))
   fireEvent.click(screen.getByRole('button', { name: 'Body 2' }), {
     shiftKey: true,
@@ -68,4 +69,24 @@ it('selects each body by identity when the same source range also describes a pr
     { type: 'solid3d', solid3d_id: 'right' },
   ])
   expect(selectionV2Equals(picks[0], picks[1])).toBe(false)
+
+  function highlights() {
+    rerender(<BodiesContents host={host} />)
+    return screen
+      .getAllByTestId('feature-tree-operation-item')
+      .map((row) => row.classList.contains('bg-primary/25'))
+  }
+
+  host.context.selectionRanges.graphSelections = [picks[1]]
+  expect(highlights()).toEqual([false, true])
+
+  // A cursor outside the shared range must not drop a multi-selection.
+  cursor.from = cursor.to = 5
+  host.context.selectionRanges.graphSelections = picks
+  expect(highlights()).toEqual([true, true])
+
+  host.context.selectionRanges.graphSelections = []
+  expect(highlights()).toEqual([false, false])
+  cursor.from = cursor.to = 0
+  expect(highlights()).toEqual([true, true])
 })

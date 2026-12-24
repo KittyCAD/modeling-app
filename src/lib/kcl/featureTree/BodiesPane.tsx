@@ -66,11 +66,20 @@ export function BodiesContents({ host }: { host: BodiesHost }) {
     [execState.operations]
   )
   const bodies = buildFeatureTreeBodies(execState.artifactGraph, hideOperations)
+  const selectedSolids = new Set<string>()
+  for (const { entityRef } of host.context.selectionRanges.graphSelections) {
+    if (entityRef?.type === 'solid3d') selectedSolids.add(entityRef.solid3d_id)
+  }
   return (
     <section className="overflow-auto mr-1 pb-8">
       <ul>
         {bodies.map(({ id, ...props }, i) => (
-          <BodyItem key={id || i} {...props} host={host} />
+          <BodyItem
+            key={id || i}
+            {...props}
+            host={host}
+            selectedSolids={selectedSolids}
+          />
         ))}
       </ul>
     </section>
@@ -84,6 +93,7 @@ function BodyItem({
   hideOperation,
   engineEntityId,
   patternIndex,
+  selectedSolids,
   host,
 }: {
   label: string
@@ -92,6 +102,7 @@ function BodyItem({
   hideOperation?: HideOperation
   engineEntityId?: string
   patternIndex?: number
+  selectedSolids: ReadonlySet<string>
   host: BodiesHost
 }) {
   const {
@@ -122,10 +133,12 @@ function BodyItem({
     ? modelingContext.selectionRanges.graphSelections.some(
         (selection) => selection.engineEntityId === engineEntityId
       )
-    : kclManager.editorState.selection.main.from >=
-        toUtf16(sourceRange[0], kclManager.code) &&
-      kclManager.editorState.selection.main.to <=
-        toUtf16(sourceRange[1], kclManager.code)
+    : selectedSolids.size > 0
+      ? selectedSolids.has(artifact.id)
+      : kclManager.editorState.selection.main.from >=
+          toUtf16(sourceRange[0], kclManager.code) &&
+        kclManager.editorState.selection.main.to <=
+          toUtf16(sourceRange[1], kclManager.code)
   const onSelect = () => {
     if (readOnly) return
     if (engineEntityId) {
