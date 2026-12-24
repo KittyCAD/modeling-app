@@ -73,7 +73,6 @@ anchorPlateBody = extrude(anchorPlateRegion, length = slabPlateWidth)
 insideBendFillRegion = fillet(
   anchorPlateBody,
   radius = insideBendRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -87,7 +86,6 @@ insideBendFillRegion = fillet(
 anchorPlateOutsideFillet = fillet(
   insideBendFillRegion,
   radius = outsideBendRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [

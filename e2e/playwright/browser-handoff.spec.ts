@@ -17,6 +17,7 @@ test(
     })
     await page.goto(`/home?${query}#handoff-fragment`)
     const continuedUrl = new URL(page.url())
+    continuedUrl.pathname = '/'
     continuedUrl.searchParams.delete('ask-open-desktop')
 
     const continueButton = page.getByTestId('continue-to-web-app-button')
@@ -37,12 +38,12 @@ test(
     ).toBe(false)
 
     await continueButton.click()
-    await expect(page).toHaveURL(continuedUrl.toString())
     // Continuing cold-loads the full app. Use its normal bootstrap deadline,
     // without a fixture that could accept and click another handoff chooser.
     await expect(homeWorkspace(page)).toBeVisible({
       timeout: 20_000,
     })
+    await expect(page).toHaveURL(continuedUrl.toString())
     await expect(continueButton).toHaveCount(0)
     await expect
       .poll(() =>
@@ -115,7 +116,7 @@ test(
       timeout: 20_000,
     })
     await expect(page.getByTestId('continue-to-web-app-button')).toHaveCount(0)
-    await expect(page).toHaveURL(/\/home\?retained=ordinary#home$/)
+    await expect(page).toHaveURL(/\/\?retained=ordinary#home$/)
     await expect
       .poll(() =>
         page.evaluate(() => window.app.auth.actor.getSnapshot().value)

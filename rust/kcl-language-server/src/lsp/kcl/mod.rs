@@ -600,15 +600,17 @@ impl crate::lsp::backend::Backend for Backend {
             // Update our semantic tokens.
             self.update_semantic_tokens(&tokens, &params).await;
 
-            let mut discovered_findings: Vec<_> = ast.lint_all().into_iter().flatten().collect();
-            // Filter out Z0005 (old sketch syntax) from LSP diagnostics.
-            discovered_findings.retain(|finding| finding.finding.code != "Z0005");
-            self.add_to_diagnostics(
-                &params,
-                &discovered_findings,
-                Replaces::Severities(&[DiagnosticSeverity::INFORMATION]),
-            )
-            .await;
+            if let Ok(mut findings) = ast.lint_all() {
+                // Exclude old sketch syntax. A completed lint pass replaces all
+                // previous findings, including when the last one was fixed.
+                findings.retain(|finding| finding.finding.code != "Z0005");
+                self.publish_diagnostics(
+                    &params,
+                    convert_diagnostics(&params, &findings),
+                    Replaces::Severities(&[DiagnosticSeverity::INFORMATION]),
+                )
+                .await;
+            }
         }
 
         self.notify_analysis(&params).await;

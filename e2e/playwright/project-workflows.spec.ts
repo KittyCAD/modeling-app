@@ -1,5 +1,5 @@
 import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   areaFileName,
