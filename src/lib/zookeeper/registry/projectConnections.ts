@@ -65,6 +65,7 @@ export function createProjectConnections(
 ) {
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
+  let selections = new WeakMap<object, string>()
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -77,6 +78,7 @@ export function createProjectConnections(
   }
   function clear() {
     generation++
+    selections = new WeakMap()
     for (const path of entries.peek().keys()) close(path)
   }
   function start(
@@ -112,6 +114,7 @@ export function createProjectConnections(
       clientCommands = connectCommands?.(() => binding.value)
       controller = create({
         ...persistent,
+        resumeConversationId: selections.get(opening),
         reasoningModes: reasoningModes?.peek(),
         // The socket can outlive a Tab. Commands resolve the attached host on each request.
         clientCommands,
@@ -132,8 +135,19 @@ export function createProjectConnections(
           !binding.peek() &&
           !controller.hasPendingWork.peek() &&
           entries.peek().get(path)?.controller === controller
-        )
+        ) {
+          const id = controller.currentConversationId.peek()
+          const history = controller.conversationIds.peek()
+          if (id && history.includes(id)) selections.set(opening, id)
+          // Leave the previous selection intact during a pending history read.
+          else if (
+            id ||
+            history.length ||
+            persistent.initialConversationId !== undefined
+          )
+            selections.delete(opening)
           close(path)
+        }
       })
     })
     const entry: Connection = {
