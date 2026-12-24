@@ -139,6 +139,9 @@ export class MbdRenderer {
 
   // When a new GLB is accepted: build the face lookup from the B-rep.
   setGeometry(gltf: KITTYCAD_GLTF) {
+    // Framing the replacement model can run before its annotation layout.
+    // Retire the previous geometry's callouts and any pending font load.
+    this.clear()
     this.resolver = BrepAttachmentResolver.fromGltf(gltf)
   }
 
@@ -223,6 +226,17 @@ export class MbdRenderer {
   // In glTF world space.
   getBounds(): Box3 {
     return new Box3().setFromObject(this.group)
+  }
+
+  // Zoom to fit should ignore edge-on callouts hidden by updateView.
+  getVisibleBounds(): Box3 {
+    const bounds = new Box3()
+    if (this.group.visible) {
+      for (const { object } of this.annotations) {
+        if (object.visible) bounds.expandByObject(object)
+      }
+    }
+    return bounds
   }
 
   // The drawn bounds of the given annotations, in glTF world space.
