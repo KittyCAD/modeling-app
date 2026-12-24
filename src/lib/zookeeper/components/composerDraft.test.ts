@@ -198,6 +198,39 @@ it('warns about a missing paste only on its own draft after reload', () => {
   expect(reload().get(key).missingPaste()).toBe(false)
 })
 
+it('keeps the reminder until all missing pastes are replaced or dismissed', () => {
+  const key = firstPromptKey('/frame')
+  const reload = () => createComposerDrafts(account).drafts.get(key)
+  const width = { file: new File(['wide'], 'width.txt'), isPastedText: true }
+  const depth = { file: new File(['deep'], 'depth.txt'), isPastedText: true }
+  const draft = drafts().get(key)
+  draft.setText('Size this part')
+  draft.setAttachments([width, depth])
+
+  const partial = reload()
+  partial.setAttachments([depth])
+  expect(partial.missingPaste()).toBe(true)
+  partial.setAttachments([])
+  expect(partial.missingPaste()).toBe(true)
+  partial.setAttachments([depth])
+
+  const retry = reload()
+  retry.setAttachments([width, { ...depth, isPastedText: false }])
+  expect(retry.missingPaste()).toBe(true)
+  retry.setAttachments([width, depth])
+  expect(retry.missingPaste()).toBe(false)
+
+  const next = reload()
+  next.setAttachments([width])
+  next.dismissMissingPaste()
+  expect(next.missingPaste()).toBe(false)
+  expect(Object.values(sessionStorage)).toEqual(['paste'])
+  const single = reload()
+  expect(single.missingPaste()).toBe(true)
+  single.setAttachments([width])
+  expect(single.missingPaste()).toBe(false)
+})
+
 it('lists saved project drafts before their composers mount after a reload', async () => {
   const path = '/projects/[bracket,01]'
   const { result } = renderHook(() => useComposerDraft(firstPromptKey(path)))

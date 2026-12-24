@@ -159,24 +159,30 @@ function createDraft(store: DraftStore, conversation?: string) {
   let cursor: number | undefined
   let attachments: Attachment[] = []
   // Only a reminder survives reload. Files stay in memory.
-  let missingPaste = false
+  const pasteCountKey = key + '.pasteCount'
+  let expectedPastes = 0
   if (key) {
     try {
-      missingPaste = sessionStorage.getItem(key) === 'paste'
+      if (sessionStorage.getItem(key) === 'paste') {
+        const count = Number(sessionStorage.getItem(pasteCountKey))
+        expectedPastes = Number.isSafeInteger(count) && count > 1 ? count : 1
+      }
     } catch {
       // Storage can be disabled.
     }
   }
   function syncPasteMarker(dismiss = false) {
     if (!key || !store.active) return
-    const pasted = attachments.some((item) => item.isPastedText)
-    // Attaching a separate file doesn't replace the lost text.
-    if (missingPaste && !dismiss && !pasted && (text || attachments.length))
+    const pasted = attachments.filter((item) => item.isPastedText).length
+    // Keep the original count through partial recovery and further reloads.
+    if (pasted < expectedPastes && !dismiss && (text || attachments.length))
       return
-    missingPaste = false
+    expectedPastes = 0
     try {
       if (pasted) sessionStorage.setItem(key, 'paste')
       else sessionStorage.removeItem(key)
+      if (pasted > 1) sessionStorage.setItem(pasteCountKey, String(pasted))
+      else sessionStorage.removeItem(pasteCountKey)
     } catch {
       // The live draft is still usable.
     }
@@ -246,9 +252,9 @@ function createDraft(store: DraftStore, conversation?: string) {
       this.setText(spoken + right + suffix, spoken.length)
       if (final) this.startSpeech(spoken.length, spoken.length)
     },
-    missingPaste: () => missingPaste,
+    missingPaste: () => expectedPastes > 0,
     dismissMissingPaste(this: void) {
-      if (!missingPaste) return
+      if (!expectedPastes) return
       syncPasteMarker(true)
       for (const listener of listeners) listener()
     },
