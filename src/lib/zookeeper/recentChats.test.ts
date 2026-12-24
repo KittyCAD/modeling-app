@@ -109,6 +109,13 @@ it('combines duplicate conversations and first prompts across projects in activi
   expect(filterChats(rows, 'clips')).toHaveLength(0)
 })
 
+it('matches equivalent accents in either chat titles or project names', () => {
+  const rows = chatRows([project('Étau')], () => [chat('cafe\u0301', 1)], [])
+  expect(rows).toHaveLength(1)
+  expect(filterChats(rows, 'café')).toEqual(rows)
+  expect(filterChats(rows, 'E\u0301tau')).toEqual(rows)
+})
+
 it('keeps activity order, separate projects with the same name and untargeted drafts', () => {
   const secondKit = { ...kit, id: 'other', localProjectPath: '/other/Kit' }
   const rows = chatRows(

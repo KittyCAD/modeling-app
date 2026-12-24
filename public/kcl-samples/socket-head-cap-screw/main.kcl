@@ -21,7 +21,6 @@ boltProfile = region(segments = [headSketch.circle1])
 boltHead = extrude(boltProfile, length = -boltHeadLength, tagStart = $capStart001)
   |> fillet(
        radius = 0.020,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [boltProfile.tags.circle1, capStart001]

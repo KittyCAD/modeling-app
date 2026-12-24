@@ -8,17 +8,19 @@ const ModelingConfig = Schema.Struct({ preview: Schema.Boolean })
 export type ModelingConfig = typeof ModelingConfig.Type
 const isModelingConfig = Schema.is(ModelingConfig)
 
+export const hasPreviewTools = Schema.is(
+  Schema.Struct({
+    preview: Schema.Literal(true),
+    toolbar: Schema.Literal('collapsible'),
+  })
+)
+
 /** Preview belongs to this placement. A retained scene must lose its picks when editing resumes. */
 export function modelingPreview(
-  {
-    config,
-    workspaceId,
-    onDispose,
-  }: Pick<EditorAreaHost, 'config' | 'workspaceId' | 'onDispose'>,
+  { config, onDispose }: Pick<EditorAreaHost, 'config' | 'onDispose'>,
   clearSelection: () => void
 ) {
   const preview = computed(() => {
-    if (workspaceId?.value === 'home.preview') return true
     const settings = config?.value
     return isModelingConfig(settings) && settings.preview
   })
