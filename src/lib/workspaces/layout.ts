@@ -1,4 +1,5 @@
-import type { Scope } from '@src/lib/workspaces/scope'
+import { createFileLocks } from '@src/lib/workspaces/fileLocks'
+import { AreaScope, type WorkspaceScope } from '@src/lib/workspaces/scope'
 import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
   emptyStatus,
@@ -27,14 +28,26 @@ import {
 // A reserved placement has no mounted contribution or resource binding.
 export const emptyId = 'workspace.empty'
 
+// Preset defaults apply equally to restored, duplicated and newly opened Areas.
+// Individual placements can override an Area's own settings.
+export interface AreaPreset {
+  config?: AreaConfig
+  shortcuts?: readonly { id: string; label?: string }[]
+  destination?: { id: string; label: string }
+  preferBelow?: string
+}
+
 export interface Workspace {
+  /** When supplied, the keys also define which contributions the picker offers. */
+  areas?: Readonly<Record<string, AreaPreset>>
+  projectCommands?: 'hidden'
   id: string
   /** The corresponding global destination for a scope-specific preset. */
   globalId?: string
   /** Scopes where this same layout can stay open as the Tab changes context. */
-  scopes?: readonly Scope[]
+  scopes?: readonly WorkspaceScope[]
   label: string
-  defaultScope: Scope
+  defaultScope: WorkspaceScope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
   statusBar?: StatusLayout
@@ -45,11 +58,18 @@ const id = Schema.NonEmptyTrimmedString
 const sizes = Schema.Array(
   Schema.Number.pipe(Schema.finite(), Schema.nonNegative())
 )
+const fraction = Schema.Number.pipe(Schema.between(0, 1))
+const frame = Schema.Struct({
+  x: fraction,
+  y: fraction,
+  width: fraction,
+  height: fraction,
+})
 const area = Schema.Struct({
   kind: Schema.Literal('area'),
   id,
   areaId: id,
-  scope: Schema.Literal('global', 'project', 'file'),
+  scope: AreaScope,
 })
 const leaf = Schema.Struct({
   ...area.fields,
@@ -67,6 +87,7 @@ const leaf = Schema.Struct({
   ),
 })
 export type LayoutLeaf = typeof leaf.Type
+export type PendingPlacement = { kind: 'move' | 'add'; item: LayoutLeaf }
 export type AreaConfig = LayoutLeaf['config']
 /** Weights stay paired with every child, including collapsed Areas. */
 export type Layout =
@@ -77,6 +98,8 @@ export type Layout =
       direction: 'horizontal' | 'vertical'
       sizes: readonly number[]
       children: readonly Layout[]
+      /** Fractional bounds for interlocking Areas with no full-width or full-height cut. */
+      frames?: readonly (typeof frame.Type)[]
     }
 // A Split can contain another Split. Schema.suspend delays the reference to
 // layoutSchema until the schema itself has been defined.
@@ -89,6 +112,7 @@ export const layoutSchema: Schema.Schema<Layout> = Schema.suspend(() =>
       sizes,
       direction: Schema.Literal('horizontal', 'vertical'),
       children: Schema.Array(layoutSchema),
+      frames: Schema.optional(Schema.Array(frame)),
     })
   )
 )
@@ -262,6 +286,33 @@ export function validLayout(root: Layout): boolean {
     if (node.kind === 'area' && node.areaId === emptyId)
       return node.scope === 'global' && !node.collapsed
     if (node.kind === 'area') return true
+    if (node.frames) {
+      const frames = node.frames
+      if (
+        frames.length !== node.children.length ||
+        frames.some(
+          (a, i) =>
+            !(
+              a.x >= 0 &&
+              a.y >= 0 &&
+              a.width > 0 &&
+              a.height > 0 &&
+              a.x + a.width <= 1.000001 &&
+              a.y + a.height <= 1.000001
+            ) ||
+            frames
+              .slice(0, i)
+              .some(
+                (b) =>
+                  a.x < b.x + b.width - 1e-6 &&
+                  b.x < a.x + a.width - 1e-6 &&
+                  a.y < b.y + b.height - 1e-6 &&
+                  b.y < a.y + a.height - 1e-6
+              )
+        )
+      )
+        return false
+    }
     return (
       node.children.length > 0 &&
       node.sizes.length === node.children.length &&
@@ -272,31 +323,36 @@ export function validLayout(root: Layout): boolean {
   }
   return visit(root)
 }
-// Match only the original two-pane defaults. Resizing, replacing or
+// Match only the original stock defaults. Resizing, replacing or
 // collapsing a pane is a choice to keep the saved arrangement.
 function previousPair(
   workspace: Workspace,
   version: number
 ): Layout | undefined {
-  if (workspace.defaultVersion !== 3) return
-  const home = workspace.id === 'home' && version === 2
-  if (!home && !(workspace.id === 'api' && version === 1)) return
-  return {
-    kind: 'split',
-    id: workspace.id,
-    direction: 'horizontal',
-    sizes: home ? [26, 74] : [45, 55],
-    children: (home
-      ? ['home.welcome', 'home.libraries']
-      : ['api.tokens', 'api.usage']
-    ).map((id) => ({
-      kind: 'area',
-      id,
-      areaId: id,
-      scope: 'global',
-      collapsed: false,
-    })),
+  function split(sizes: number[], ...ids: string[]): Layout {
+    return {
+      kind: 'split',
+      id: workspace.id,
+      direction: 'horizontal',
+      sizes,
+      children: ids.map((id) => presetArea(id, 'global')),
+    }
   }
+  if (workspace.defaultVersion === 2 && version === 1) {
+    if (workspace.id === 'manufacture')
+      return split([60, 40], 'cad', 'manufacturing')
+    // Classic Libraries restores Welcome beside the stock single-pane layout.
+    if (workspace.id === 'home.library')
+      return presetArea('home.libraries', 'global')
+  }
+  if (workspace.defaultVersion !== 3) return
+  if (workspace.id === 'home') {
+    if (version === 2) return split([26, 74], 'home.welcome', 'home.libraries')
+    if (version === 3)
+      return split([24, 52, 24], 'home.welcome', 'home.libraries', 'interface')
+  }
+  if (workspace.id === 'api' && version === 1)
+    return split([45, 55], 'api.tokens', 'api.usage')
 }
 
 export function arrangementKey(workspace: Workspace, namespace?: string) {
@@ -408,6 +464,7 @@ export function createArrangement(
   namespace?: string
 ) {
   const key = 'zds.workspace.' + arrangementKey(workspace, namespace)
+  const fileLocks = createFileLocks()
   const removedAreas = new Set<string>()
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)
@@ -428,7 +485,7 @@ export function createArrangement(
           ? previousDesignLayout(workspace)
           : undefined
       const upgradeInterface =
-        ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
+        ['api', 'interface-project'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
         [1, 2].includes(parsed.defaultVersion)
       // Home used version 1 both before and after Recent Chats was added.
@@ -459,7 +516,11 @@ export function createArrangement(
           restored.areaId === 'home.composer'
         )
           updated = updateLayout(layout, restored.id, () => restored)
-        if (pair && isEqual(restored, pair)) updated = layout
+        const removedViewer =
+          workspace.id === 'manufacture' &&
+          parsed.version === 4 &&
+          parsed.removedAreas?.includes('viewer')
+        if (pair && !removedViewer && isEqual(restored, pair)) updated = layout
         else if (upgradeInterface)
           updated = upgradeInterfaceLayout(updated, workspace.layout)
         else if (previous) addDesignBrowser = true
@@ -506,6 +567,7 @@ export function createArrangement(
     const updated = stackDesignFiles(layout)
     if (validLayout(updated)) layout = updated
   }
+  layout = compactEmpty(layout)
   let saved = layout
 
   const current = signal<Snapshot>({
@@ -513,6 +575,8 @@ export function createArrangement(
     statusBar: pruneStatus(statusBar, layout),
   })
   const reveal = signal<{ placementId: string } | undefined>()
+  // A pending placement only applies to the snapshot where it started.
+  const pendingPlacement = signal<PendingPlacement>()
   const dropPreview = signal<
     { placement: StatusPlacement; to: Destination } | undefined
   >()
@@ -521,21 +585,33 @@ export function createArrangement(
     redo: [] as HistoryStep[],
   })
   const navigationRevision = signal(0)
+  const navigating = signal(false)
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
-  const draft = signal<ReturnType<typeof history> & { initial: Snapshot }>()
+  const draft = signal<
+    ReturnType<typeof history> & { initial: Snapshot; restoreLocks: () => void }
+  >()
   const arranging = computed(() => !!draft.value)
   function begin() {
-    if (!draft.peek()) draft.value = { ...history(), initial: current.peek() }
+    pendingPlacement.value = undefined
+    if (!draft.peek())
+      draft.value = {
+        ...history(),
+        initial: current.peek(),
+        restoreLocks: fileLocks.checkpoint(),
+      }
   }
   function finish(submit: boolean) {
     const session = draft.peek()
     if (!session) return
     const next = current.peek()
     batch(() => {
+      pendingPlacement.value = undefined
       current.value = session.initial
       draft.value = undefined
       if (submit && next !== session.initial) record(next)
+      else if (!submit) session.restoreLocks()
+      else fileLocks.retain(leaves(session.initial.root))
     })
   }
   const submit = () => finish(true)
@@ -546,7 +622,9 @@ export function createArrangement(
       : 'This saved layout could not be read. Edits will stay in this Tab.'
   )
   function apply(next: Snapshot) {
+    pendingPlacement.value = undefined
     if (!draft.peek()) {
+      fileLocks.retain(leaves(next.root))
       const remaining = new Set(leaves(next.root).map((item) => item.areaId))
       for (const { areaId } of leaves(current.peek().root)) {
         if (areaId !== emptyId && !remaining.has(areaId))
@@ -589,6 +667,8 @@ export function createArrangement(
   function record(next: Snapshot, changed?: HistoryStep['changed']) {
     const previous = current.peek()
     if (!validLayout(next.root)) return
+    const compact = compactEmpty(next.root)
+    if (compact !== next.root) next = { ...next, root: compact }
     if (next === previous) {
       apply(next)
       return
@@ -608,17 +688,41 @@ export function createArrangement(
     apply(next)
     return step
   }
+  function available(direction: 'undo' | 'redo') {
+    void navigationRevision.value
+    void current.value
+    const step = (draft.value ?? committed)[direction].at(-1)
+    return (
+      !!step &&
+      !navigating.value &&
+      (!step.navigate || step.navigate.available())
+    )
+  }
+  function follow(step: HistoryStep, direction: 'undo' | 'redo') {
+    const stack = committed[direction]
+    if (!step.navigate || stack.at(-1) !== step || !available(direction))
+      return false
+    const finish = (switched: boolean) => {
+      if (!switched) return false
+      const index = stack.indexOf(step)
+      if (index >= 0) stack.splice(index, 1)
+      navigationRevision.value++
+      step.changed?.(direction === 'redo')
+      return true
+    }
+    pendingPlacement.value = undefined
+    const result = step.navigate.run()
+    if (typeof result === 'boolean') return finish(result)
+    navigating.value = true
+    return result.then(finish).finally(() => {
+      navigating.value = false
+    })
+  }
   function undoStep(step: HistoryStep) {
     const { undo, redo } = draft.peek() ?? committed
     const index = undo.indexOf(step)
-    if (index < 0) return false
-    if (step.navigate) {
-      if (index !== undo.length - 1 || !step.navigate('undo')) return false
-      undo.pop()
-      navigationRevision.value++
-      step.changed?.(false)
-      return true
-    }
+    if (index < 0 || navigating.peek()) return false
+    if (step.navigate) return follow(step, 'undo')
     const latest = current.peek()
     const later = undo.slice(index + 1)
     const after = later[0]?.snapshot ?? latest
@@ -647,7 +751,10 @@ export function createArrangement(
         return (
           !arranging.value &&
           current.value !== undefined &&
-          committed.undo.includes(step)
+          !navigating.value &&
+          (step.navigate
+            ? committed.undo.at(-1) === step && step.navigate.available()
+            : committed.undo.includes(step))
         )
       },
       undo: () => !draft.peek() && undoStep(step),
@@ -663,6 +770,7 @@ export function createArrangement(
   }
   return {
     definition: workspace,
+    fileLocks,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
     automate(
       root: Layout,
@@ -679,7 +787,7 @@ export function createArrangement(
     navigationStep(
       direction: 'new' | 'undo' | 'redo',
       navigate: NonNullable<HistoryStep['navigate']>,
-      changed: NonNullable<HistoryStep['changed']>
+      changed?: HistoryStep['changed']
     ) {
       const entry = { snapshot: current.peek(), changed, navigate }
       const stack = direction === 'redo' ? committed.redo : committed.undo
@@ -703,6 +811,7 @@ export function createArrangement(
     >([]),
     statusTarget: signal<{ element: HTMLElement; layout: StatusLayout }>(),
     dropPreview,
+    pendingPlacement,
     reveal,
     revealPlacement(placementId: string) {
       const root = current.peek().root
@@ -723,31 +832,18 @@ export function createArrangement(
     submit,
     cancel,
     problem,
-    canUndo: () => {
-      void navigationRevision.value
-      return (
-        current.value !== undefined && !!(draft.value ?? committed).undo.length
-      )
-    },
-    canRedo: () => {
-      void navigationRevision.value
-      return (
-        current.value !== undefined && !!(draft.value ?? committed).redo.length
-      )
-    },
+    canUndo: () => available('undo'),
+    canRedo: () => available('redo'),
     undo() {
       const step = (draft.peek() ?? committed).undo.at(-1)
-      if (step) undoStep(step)
+      if (step) void undoStep(step)
     },
     redo() {
       const { undo, redo } = draft.peek() ?? committed
       const next = redo.at(-1)
-      if (!next) return
+      if (!next || navigating.peek()) return
       if (next.navigate) {
-        if (!next.navigate('redo')) return
-        redo.pop()
-        navigationRevision.value++
-        next.changed?.(true)
+        void follow(next, 'redo')
         return
       }
       redo.pop()
@@ -757,12 +853,97 @@ export function createArrangement(
       next.changed?.(true)
       apply(snapshot)
     },
+    canReset: (definition: Workspace) =>
+      !isEqual(
+        current.value.root,
+        compactEmpty(migrateAreas(definition.layout))
+      ) ||
+      !isEqual(current.value.statusBar, definition.statusBar ?? emptyStatus),
     reset: (definition: Workspace) =>
       record({
         root: migrateAreas(structuredClone(definition.layout)),
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }
+}
+
+// Only combine gaps whose union is still one rectangle.
+function joinFrames(a: typeof frame.Type, b: typeof frame.Type) {
+  const close = (x: number, y: number) => Math.abs(x - y) < 1e-8
+  if (
+    close(a.y, b.y) &&
+    close(a.height, b.height) &&
+    (close(a.x + a.width, b.x) || close(b.x + b.width, a.x))
+  ) {
+    return {
+      ...a,
+      x: Math.min(a.x, b.x),
+      width: Math.min(1, a.width + b.width),
+    }
+  }
+  if (
+    close(a.x, b.x) &&
+    close(a.width, b.width) &&
+    (close(a.y + a.height, b.y) || close(b.y + b.height, a.y))
+  ) {
+    return {
+      ...a,
+      y: Math.min(a.y, b.y),
+      height: Math.min(1, a.height + b.height),
+    }
+  }
+}
+
+// A completely empty branch has no placements to protect or dividers to keep.
+export function compactEmpty(
+  root: Layout,
+  gutterWeights?: ReadonlyMap<string, number>
+): Layout {
+  if (root.kind === 'area') return root
+  const children = root.children.map((child) =>
+    compactEmpty(child, gutterWeights)
+  )
+  const isEmpty = (node: Layout) =>
+    node.kind === 'area' && node.areaId === emptyId
+  if (children.every(isEmpty)) return children[0]
+  if (root.frames) {
+    const frames = [...root.frames]
+    const sizes = [...root.sizes]
+    for (let i = 0; i < children.length; i++) {
+      if (!isEmpty(children[i])) continue
+      for (let j = i + 1; j < children.length; j++) {
+        if (!isEmpty(children[j])) continue
+        const union = joinFrames(frames[i], frames[j])
+        if (!union) continue
+        frames[i] = union
+        frames.splice(j, 1)
+        children.splice(j, 1)
+        sizes[i] += sizes[j]
+        sizes.splice(j, 1)
+        j = i
+      }
+    }
+    return children.length === root.children.length &&
+      children.every((child, i) => child === root.children[i])
+      ? root
+      : { ...root, frames, sizes, children }
+  }
+  const kept: Layout[] = []
+  const weights: number[] = []
+  for (const [i, child] of children.entries()) {
+    if (kept.length && isEmpty(child) && isEmpty(kept[kept.length - 1])) {
+      // The merged gap also occupies the divider that separated the two gaps.
+      weights[weights.length - 1] +=
+        root.sizes[i] + (gutterWeights?.get(root.id) ?? 0)
+    } else {
+      kept.push(child)
+      weights.push(root.sizes[i])
+    }
+  }
+  return kept.length === children.length &&
+    children.every((child, i) => child === root.children[i])
+    ? root
+    : { ...root, children: kept, sizes: weights }
 }
 
 export function leaves(root: Layout): LayoutLeaf[] {

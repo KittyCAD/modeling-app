@@ -6,10 +6,7 @@ import {
   TEST_SETTINGS_DEFAULT_THEME,
   TEST_SETTINGS_KEY,
 } from '@e2e/playwright/storageStates'
-import {
-  createProject,
-  selectProjectAction,
-} from '@e2e/playwright/lib/projectSupport'
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import {
   selectSettingsCategory,
@@ -354,52 +351,38 @@ test.describe(
     test(
       'project settings reload on external change',
       { tag: ['@macos', '@windows'] },
-      async ({ page, toolbar, folderSetupFn, homePage }) => {
-        const { dir: projectDirName } = await folderSetupFn(async () => {})
-
-        await homePage.projectsLoaded()
-        await page.setBodyDimensions({ width: 1200, height: 500 })
-
-        const projectDirLink = page.getByTestId(
-          'project-directory-settings-link'
-        )
-
-        await test.step('Wait for project view', async () => {
-          await expect(projectDirLink).toBeVisible()
-        })
-
-        await createProject({ name: 'project-000', page })
-
-        const changeShowDebugPanelFs = async (showPanel: boolean) => {
-          const tempSettingsFilePath = join(
-            projectDirName,
-            'project-000',
-            PROJECT_SETTINGS_FILE_NAME
-          )
+      async ({ page, toolbar, folderSetupFn, homePage, scene }) => {
+        // Keep the project identity stable and avoid racing the initial project.toml write.
+        const id = uuidv4()
+        const settings = (showPanel: boolean) =>
+          settingsToToml({
+            settings: { meta: { id }, debug: { show_panel: showPanel } },
+          })
+        const { dir } = await folderSetupFn(async (directory) => {
+          const root = join(directory, 'project-000')
+          await fsp.mkdir(root, { recursive: true })
+          await fsp.writeFile(join(root, 'main.kcl'), '')
           await fsp.writeFile(
-            tempSettingsFilePath,
-            settingsToToml({
-              settings: {
-                debug: {
-                  show_panel: showPanel,
-                },
-                // TODO: make sure this isn't just working around a bug
-                // where the existing data wouldn't be preserved?
-                meta: {
-                  id: '9379bcda-e1e4-4613-851e-a5c4f5c7e83d',
-                },
-              },
-            })
+            join(root, PROJECT_SETTINGS_FILE_NAME),
+            settings(true)
           )
-        }
+        })
+        const file = join(dir, 'project-000', PROJECT_SETTINGS_FILE_NAME)
+        await page.setBodyDimensions({ width: 1200, height: 500 })
+        await expect(
+          page.getByTestId('project-directory-settings-link')
+        ).toBeVisible()
+        await homePage.openProject('project-000')
+        await scene.connectionEstablished()
+        await expect(toolbar.debugPaneBtn).toBeAttached()
 
-        await test.step('Check the body theme is first starting as we expect', async () => {
-          await changeShowDebugPanelFs(false)
+        await test.step('Hide Debug through an external project settings edit', async () => {
+          await fsp.writeFile(file, settings(false))
           await expect(toolbar.debugPaneBtn).not.toBeAttached()
         })
 
-        await test.step('Check the theme changed', async () => {
-          await changeShowDebugPanelFs(true)
+        await test.step('Show Debug through a second external edit', async () => {
+          await fsp.writeFile(file, settings(true))
           await expect(toolbar.debugPaneBtn).toBeAttached()
         })
       }
@@ -480,7 +463,7 @@ test.describe(
         })
 
         await test.step('Open settings, switch tabs and close', async () => {
-          // In a file, this link opens settings with ?tab=project, and closing
+          // In a file, this link opens settings with ?settings=project, and closing
           // drops the query again. Both used to reopen the project.
           await selectProjectAction(page, 'Project settings')
           await expect(
@@ -513,7 +496,7 @@ test.describe(
         await homePage.goToModelingScene()
 
         await test.step('Open project settings', async () => {
-          // In a file, this link opens settings with ?tab=project
+          // In a file, this link opens settings with ?settings=project
           await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('radio', { name: 'Project' })
@@ -521,11 +504,7 @@ test.describe(
         })
 
         await test.step('Navigate Home without closing settings', async () => {
-          // No UI path does this today, but the e2e fixture's reset does the same
-          // hash change. Settings used to cancel it and bounce back to ?tab=user.
-          await page.evaluate(() => {
-            window.location.hash = '#/home'
-          })
+          await page.evaluate(() => history.go(-2))
           await expect(homeWorkspace(page)).toBeVisible()
           await expect(
             page.getByTestId('settings-dialog-panel')

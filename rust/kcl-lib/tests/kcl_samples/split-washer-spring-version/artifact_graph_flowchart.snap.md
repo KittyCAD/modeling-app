@@ -1,34 +1,34 @@
 ```mermaid
 flowchart LR
   subgraph path3 [Path]
-    3["Path<br>[2850, 3318, 0]<br>Consumed: false"]
+    3["Path<br>[2853, 3321, 0]<br>Consumed: false"]
       %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    4["Segment<br>[2878, 2936, 0]"]
+    4["Segment<br>[2881, 2939, 0]"]
       %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 0 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    5["Segment<br>[2947, 3005, 0]"]
+    5["Segment<br>[2950, 3008, 0]"]
       %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    6["Segment<br>[3055, 3113, 0]"]
+    6["Segment<br>[3058, 3116, 0]"]
       %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 3 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    7["Segment<br>[3163, 3221, 0]"]
+    7["Segment<br>[3166, 3224, 0]"]
       %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 5 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
   subgraph path8 [Path]
-    8["Path Region<br>[3783, 3864, 0]<br>Consumed: true"]
+    8["Path Region<br>[3786, 3867, 0]<br>Consumed: true"]
       %% [ProgramBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    9["Segment<br>[3783, 3864, 0]"]
+    9["Segment<br>[3786, 3867, 0]"]
       %% [ProgramBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    10["Segment<br>[3783, 3864, 0]"]
+    10["Segment<br>[3786, 3867, 0]"]
       %% [ProgramBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    11["Segment<br>[3783, 3864, 0]"]
+    11["Segment<br>[3786, 3867, 0]"]
       %% [ProgramBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-    12["Segment<br>[3783, 3864, 0]"]
+    12["Segment<br>[3786, 3867, 0]"]
       %% [ProgramBodyItem { index: 9 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   end
-  1["Helix<br>[1845, 1978, 0]: Consumed: true"]
+  1["Helix<br>[1845, 1981, 0]: Consumed: true"]
     %% [ProgramBodyItem { index: 6 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  2["Plane<br>[2850, 3318, 0]"]
+  2["Plane<br>[2853, 3321, 0]"]
     %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  13["Sweep Sweep<br>[3883, 3918, 0]<br>Consumed: false"]
+  13["Sweep Sweep<br>[3886, 3921, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 10 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   14[Wall]
     %% face_code_ref=Missing NodePath
@@ -50,19 +50,19 @@ flowchart LR
   25["SweepEdge Adjacent"]
   26["SweepEdge Opposite"]
   27["SweepEdge Adjacent"]
-  28["SketchBlock<br>[2850, 3318, 0]"]
+  28["SketchBlock<br>[2853, 3321, 0]"]
     %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  29["SketchBlockConstraint Coincident<br>[3008, 3044, 0]"]
+  29["SketchBlockConstraint Coincident<br>[3011, 3047, 0]"]
     %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 2 }, ExpressionStatementExpr]
-  30["SketchBlockConstraint Coincident<br>[3116, 3152, 0]"]
+  30["SketchBlockConstraint Coincident<br>[3119, 3155, 0]"]
     %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 4 }, ExpressionStatementExpr]
-  31["SketchBlockConstraint Coincident<br>[3224, 3260, 0]"]
+  31["SketchBlockConstraint Coincident<br>[3227, 3263, 0]"]
     %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 6 }, ExpressionStatementExpr]
-  32["SketchBlockConstraint Vertical<br>[3263, 3278, 0]"]
+  32["SketchBlockConstraint Vertical<br>[3266, 3281, 0]"]
     %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 7 }, ExpressionStatementExpr]
-  33["SketchBlockConstraint Horizontal<br>[3281, 3298, 0]"]
+  33["SketchBlockConstraint Horizontal<br>[3284, 3301, 0]"]
     %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 8 }, ExpressionStatementExpr]
-  34["SketchBlockConstraint Vertical<br>[3301, 3316, 0]"]
+  34["SketchBlockConstraint Vertical<br>[3304, 3319, 0]"]
     %% [ProgramBodyItem { index: 8 }, VariableDeclarationDeclaration, VariableDeclarationInit, CallKwBlock, BlockItem { index: 9 }, ExpressionStatementExpr]
   1 --- 13
   2 --- 3
@@ -84,19 +84,19 @@ flowchart LR
   8 --- 12
   8 ---- 13
   9 --- 14
-  9 x--> 18
+  9 x--> 19
   9 --- 20
   9 --- 21
   10 --- 15
-  10 x--> 18
+  10 x--> 19
   10 --- 22
   10 --- 23
   11 --- 16
-  11 x--> 18
+  11 x--> 19
   11 --- 24
   11 --- 25
   12 --- 17
-  12 x--> 18
+  12 x--> 19
   12 --- 26
   12 --- 27
   13 --- 14
@@ -125,8 +125,8 @@ flowchart LR
   21 <--x 17
   17 --- 26
   17 --- 27
-  20 <--x 19
-  22 <--x 19
-  24 <--x 19
-  26 <--x 19
+  20 <--x 18
+  22 <--x 18
+  24 <--x 18
+  26 <--x 18
 ```
