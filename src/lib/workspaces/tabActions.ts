@@ -1,5 +1,4 @@
 import { libraryHref } from '@src/lib/projectLibraries/navigation'
-import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { computed } from '@preact/signals-core'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
@@ -10,11 +9,10 @@ import { PATHS } from '@src/lib/navigation/paths'
 import { reportRejection } from '@src/lib/trap'
 import {
   historyForTab,
-  isReusableProjectTab,
+  findOpenProjectTab,
   isDesignDraft,
   workspaceIdForTab,
   recentProjectHref,
-  recentProjectRef,
   workspaceTabHistory,
   type RecentProject,
   type WorkspaceTab,
@@ -138,18 +136,7 @@ export function createTabActions(
   // Opening can resume any working Tab. Selection must also preserve the
   // requested Workspace, even when another Tab already owns the opening.
   function activateOpenProject(entry: RecentProject, workspace?: string) {
-    const destination = recentProjectRef(entry)
-    if (!destination) return
-    const open = store.items.peek().find((tab) => {
-      if (tab.scope === 'global' || !isReusableProjectTab(tab)) return false
-      if (workspace && workspaceIdForTab(tab) !== workspace) return false
-      const project = tab.opening.project.peek()
-      if (project.version) return false
-      const origin = projectOrigin(project)
-      return destination.kind === 'local'
-        ? origin.type === 'local' && origin.path === destination.path
-        : origin.type === 'cloud' && origin.projectId === destination.id
-    })
+    const open = findOpenProjectTab(store.items.peek(), entry, workspace)
     if (open) return selectTab(open)
   }
 
