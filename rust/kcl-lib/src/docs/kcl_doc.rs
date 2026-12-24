@@ -729,7 +729,9 @@ impl FnData {
     }
 
     pub(super) fn to_autocomplete_snippet(&self) -> String {
-        if self.name == "angleDimension" {
+        if self.qual_name == "std::assembly::assembly" {
+            return self.preferred_name.clone() + "() {\n  ${1}\n}";
+        } else if self.name == "angleDimension" {
             return format!(
                 "{}(lines = [${{1:line1}}, ${{2:line2}}], sector = ${{3:1}})",
                 self.preferred_name

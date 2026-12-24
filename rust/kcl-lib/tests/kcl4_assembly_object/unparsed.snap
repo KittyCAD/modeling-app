@@ -4,7 +4,7 @@ description: Result of unparsing kcl4_assembly_object.kcl
 ---
 @settings(kclVersion = "4.0-preview")
 
-fn accept(@definition: assembly::AssemblyDefinition) {
+fn accept(@definition: AssemblyDefinition) {
   return 1
 }
 accept({ width = 12mm })

@@ -5,7 +5,7 @@ description: Result of unparsing kcl4_assembly_reserved_forwarded.kcl
 @settings(kclVersion = "4.0-preview")
 
 fn forward(body: Block) {
-  return assembly::assembly(block = body)
+  return assembly(block = body)
 }
 
 forward() {

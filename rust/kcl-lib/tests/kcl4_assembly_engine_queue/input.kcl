@@ -4,4 +4,4 @@ fn coil() {
   return helix(revolutions = 1, angleStart = 0deg, radius = 1mm, axis = Z, length = 5mm)
 }
 
-assembly::assembly() { coil() }
+assembly() { coil() }

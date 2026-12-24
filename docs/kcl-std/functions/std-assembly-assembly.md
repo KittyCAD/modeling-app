@@ -1,5 +1,5 @@
 ---
-title: "assembly::assembly"
+title: "assembly"
 subtitle: "Function in std::assembly"
 excerpt: "Execute a block once and return an [`AssemblyDefinition`](/docs/kcl-std/types/std-assembly-AssemblyDefinition)."
 layout: manual
@@ -10,8 +10,11 @@ Execute a block once and return an [`AssemblyDefinition`](/docs/kcl-std/types/st
 **Added in KCL 4.0.**
 
 ```kcl
-assembly::assembly(block: Block): AssemblyDefinition
+assembly(block: Block): AssemblyDefinition
 ```
+
+If a local function shadows `assembly()`, use `import "std::assembly"`
+and call `assembly::assembly()` instead.
 
 Inside the block, the [assembly
 language](/docs/kcl-std/modules/std-assembly-lang) is available.
@@ -26,7 +29,7 @@ spacer because defining the assembly does not place geometry in the scene.
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
-| `block` | [`Block`](/docs/kcl-std/types/std-types-Block) | Supply a trailing block as in `assembly::assembly() {}` or pass a saved block with `block = saved`. | Yes |
+| `block` | [`Block`](/docs/kcl-std/types/std-types-Block) | Supply a trailing block as in `assembly() {}` or pass a saved block with `block = saved`. | Yes |
 
 ### Returns
 
@@ -42,9 +45,9 @@ profile = sketch(on = XY) {
   rim = circle(center = [0mm, 0mm], start = [10mm, 0mm])
 }
 disk = extrude(region(segments = [profile.rim]), length = 3mm)
-spacer = assembly::part(disk)
+spacer = part(disk)
 
-pair = assembly::assembly() {
+pair = assembly() {
   first = partInstance(spacer)
   second = partInstance(spacer)
 }
@@ -52,6 +55,6 @@ pair = assembly::assembly() {
 ```
 
 
-![Rendered example of assembly::assembly 0](/kcl-test-outputs/serial_test_example_fn_std-assembly-assembly0.png)
+![Rendered example of assembly 0](/kcl-test-outputs/serial_test_example_fn_std-assembly-assembly0.png)
 
 

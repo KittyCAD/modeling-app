@@ -7,7 +7,9 @@ layout: manual
 
 Assemblies. 
 
-This module requires KCL 4.0-preview or later.
+Starting with KCL 4.0-preview, `assembly()`, `part()`, `AssemblyDefinition`
+and `Part` are available without an import. Use `import "std::assembly"`
+to access qualified names such as `assembly::AssemblyDefinition`.
 
 
 ## Modules
@@ -16,10 +18,10 @@ This module requires KCL 4.0-preview or later.
 
 ## Functions and constants
 
-* [`assembly::assembly`](/docs/kcl-std/functions/std-assembly-assembly)
-* [`assembly::part`](/docs/kcl-std/functions/std-assembly-part)
+* [`assembly`](/docs/kcl-std/functions/std-assembly-assembly)
+* [`part`](/docs/kcl-std/functions/std-assembly-part)
 
 ## Types
 
-* [`assembly::AssemblyDefinition`](/docs/kcl-std/types/std-assembly-AssemblyDefinition)
-* [`assembly::Part`](/docs/kcl-std/types/std-assembly-Part)
+* [`AssemblyDefinition`](/docs/kcl-std/types/std-assembly-AssemblyDefinition)
+* [`Part`](/docs/kcl-std/types/std-assembly-Part)

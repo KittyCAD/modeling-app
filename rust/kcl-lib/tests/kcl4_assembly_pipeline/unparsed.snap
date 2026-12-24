@@ -5,7 +5,7 @@ description: Result of unparsing kcl4_assembly_pipeline.kcl
 @settings(kclVersion = "4.0-preview")
 
 fn consume(body: Block) {
-  definition = assembly::assembly(block = body)
+  definition = assembly(block = body)
   return abs(%)
 }
 result = 8

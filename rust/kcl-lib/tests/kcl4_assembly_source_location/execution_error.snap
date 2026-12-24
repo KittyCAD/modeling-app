@@ -16,7 +16,7 @@ KCL UndefinedValue error
         × undefined value: `later` is not defined
          ╭─[7:1]
        6 │ later = 7
-       7 │ assembly::assembly(block = saved)
-         · ────────────────┬────────────────
-         ·                 ╰── tests/kcl4_assembly_source_location/input.kcl
+       7 │ assembly(block = saved)
+         · ───────────┬───────────
+         ·            ╰── tests/kcl4_assembly_source_location/input.kcl
          ╰────

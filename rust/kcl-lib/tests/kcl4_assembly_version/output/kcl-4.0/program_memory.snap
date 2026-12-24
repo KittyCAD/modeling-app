@@ -1,0 +1,15 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing kcl4_assembly_version.kcl
+---
+{
+  "assembly": {
+    "type": "Function"
+  },
+  "constructor": {
+    "type": "Function"
+  },
+  "create": {
+    "type": "Function"
+  }
+}

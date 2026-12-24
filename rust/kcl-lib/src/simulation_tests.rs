@@ -10596,6 +10596,8 @@ block_simulation!(kcl4_blocks_pipe_local);
 block_simulation!(pipe_callback_kcl3);
 block_simulation!(sketch_block_compatibility_pipe);
 block_simulation!(kcl4_assembly_typed);
+block_simulation!(kcl4_assembly_names);
+block_simulation!(kcl4_assembly_version);
 block_simulation!(kcl4_assembly_reserved_forwarded);
 block_simulation!(kcl4_assembly_nested);
 block_simulation!(kcl4_assembly_reuse);

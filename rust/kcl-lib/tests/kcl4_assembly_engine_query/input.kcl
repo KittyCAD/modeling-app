@@ -4,6 +4,6 @@ profile = sketch(on = XY) {
   rim = circle(center = [0mm, 0mm], start = [10mm, 0mm])
 }
 disk = extrude(region(segments = [profile.rim]), length = 3mm)
-assembly::assembly() {
+assembly() {
   faceId(disk, index = 0)
 }

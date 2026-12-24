@@ -7630,10 +7630,10 @@ sketch(on = XY) {
     }
 
     #[tokio::test]
-    async fn assembly_prelude_export_requires_kcl_four() {
+    async fn assembly_module_path_requires_an_explicit_import() {
         let kcl_three = "@settings(kclVersion = 3.0)";
         let kcl_four = "@settings(kclVersion = \"4.0-preview\")";
-        let lookup = "value = assembly::missing";
+        let lookup = "value = assembly::assembly";
 
         run_versioned_modules(&format!("{kcl_three}\nvalue = 2mm"), &[])
             .await
@@ -7649,7 +7649,7 @@ sketch(on = XY) {
         let error = run_versioned_modules(&format!("{kcl_four}\n{lookup}"), &[])
             .await
             .unwrap_err();
-        assert_eq!(error.message(), "`missing` is not defined");
+        assert_eq!(error.message(), "`assembly` is not defined");
     }
 
     #[tokio::test]
@@ -7735,7 +7735,7 @@ sketch(on = XY) {
                 "`__reserved` is a reserved name and cannot be defined in a sketch.",
             ),
             (
-                "assembly::assembly()",
+                "assembly()",
                 "`__reserved` is a reserved name and cannot be defined in an assembly.",
             ),
         ] {
@@ -7773,7 +7773,7 @@ sketch(on = XY) {
 fn forward(body: Block) {
   fixtureOnly = 99
   width = 99
-  return assembly::assembly(block = body)
+  return assembly(block = body)
 }
 width = 5
 height = 6
@@ -7795,8 +7795,8 @@ outside = fixtureOnly"#;
 
     #[tokio::test]
     async fn assembly_lang_is_not_a_prelude_or_assembly_export() {
-        for lookup in ["lang", "assembly::lang"] {
-            let code = format!("@settings(kclVersion = \"4.0-preview\")\nvalue = {lookup}");
+        for lookup in ["value = lang", "import \"std::assembly\"\nvalue = assembly::lang"] {
+            let code = format!("@settings(kclVersion = \"4.0-preview\", experimentalFeatures = allow)\n{lookup}");
             let error = run_versioned_modules(&code, &[]).await.unwrap_err();
             assert_eq!(error.message(), "`lang` is not defined");
         }

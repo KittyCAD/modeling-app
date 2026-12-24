@@ -1,6 +1,8 @@
 /// Assemblies.
 ///
-/// This module requires KCL 4.0-preview or later.
+/// Starting with KCL 4.0-preview, `assembly()`, `part()`, `AssemblyDefinition`
+/// and `Part` are available without an import. Use `import "std::assembly"`
+/// to access qualified names such as `assembly::AssemblyDefinition`.
 
 @no_std
 @settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
@@ -11,6 +13,9 @@ import Block, Solid from "std::types"
 export type AssemblyDefinition
 
 /// Execute a block once and return an `AssemblyDefinition`.
+///
+/// If a local function shadows `assembly()`, use `import "std::assembly"`
+/// and call `assembly::assembly()` instead.
 ///
 /// Inside the block, the [assembly
 /// language](/docs/kcl-std/modules/std-assembly-lang) is available.
@@ -28,16 +33,16 @@ export type AssemblyDefinition
 ///   rim = circle(center = [0mm, 0mm], start = [10mm, 0mm])
 /// }
 /// disk = extrude(region(segments = [profile.rim]), length = 3mm)
-/// spacer = assembly::part(disk)
+/// spacer = part(disk)
 ///
-/// pair = assembly::assembly() {
+/// pair = assembly() {
 ///   first = partInstance(spacer)
 ///   second = partInstance(spacer)
 /// }
 /// ```
 @(impl = std_rust, added_in = "4.0", feature_tree = false)
 export fn assembly(
-  /// Supply a trailing block as in `assembly::assembly() {}` or pass a saved block with `block = saved`.
+  /// Supply a trailing block as in `assembly() {}` or pass a saved block with `block = saved`.
   block: Block,
 ): AssemblyDefinition {}
 
@@ -69,7 +74,7 @@ export type Part
 /// }
 ///
 /// block = extrude(region(segments = [blockProfile.edge1, blockProfile.edge2]), length = 3, tagEnd = $top)
-/// myPart = assembly::part(block)
+/// myPart = part(block)
 /// ```
 @(impl = std_rust, added_in = "4.0")
 export fn part(@body: Solid): Part {}

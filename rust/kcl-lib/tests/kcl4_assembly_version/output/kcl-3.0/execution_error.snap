@@ -1,0 +1,24 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_assembly_version.kcl
+---
+KCL UndefinedValue error
+
+  × undefined value: `assembly` is not defined; it was added in KCL 4.0, but
+  │ this program uses KCL 3.0
+   ╭────
+ 1 │ export create = assembly
+   ·                 ────┬───
+   ·                     ╰── tests/kcl4_assembly_version/lib.kcl
+   ╰────
+  ╰─▶ KCL UndefinedValue error
+      
+        × undefined value: `assembly` is not defined; it was added in KCL 4.0,
+        │ but this program uses KCL 3.0
+         ╭─[4:1]
+       3 │
+       4 │ import create from "lib.kcl"
+         · ──────────────┬─────────────
+         ·               ╰── tests/kcl4_assembly_version/input.kcl
+       5 │ constructor = create
+         ╰────
