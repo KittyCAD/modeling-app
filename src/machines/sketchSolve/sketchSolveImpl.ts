@@ -62,7 +62,10 @@ import {
   isInvisibleConstraintSegmentSecondaryHovered,
 } from '@src/machines/sketchSolve/constraints/invisibleConstraintSpriteUtils'
 import { updateOriginSprite } from '@src/machines/sketchSolve/originSprite'
-import { getCurrentSketchObjectsById } from '@src/machines/sketchSolve/sceneGraphUtils'
+import {
+  getCurrentSketchObjectsById,
+  indexSketchObjects,
+} from '@src/machines/sketchSolve/sceneGraphUtils'
 import { deriveSegmentFreedom } from '@src/machines/sketchSolve/segmentsUtils'
 import {
   getSketchSolveBlockingIssues,
@@ -631,6 +634,7 @@ export function updateSceneGraphFromDelta({
     )
   }
 
+  const sceneObjects = indexSketchObjects(context.sceneInfra.scene)
   currentSketchObjects.forEach((obj) => {
     // sketch is not a drawable object
     if (obj.kind.type === 'Sketch') {
@@ -644,9 +648,7 @@ export function updateSceneGraphFromDelta({
 
     // Render constraints
     if (isConstraint(obj)) {
-      const foundObject = context.sceneInfra.scene.getObjectByName(
-        String(obj.id)
-      )
+      const foundObject = sceneObjects.get(String(obj.id))
       let constraintGroup: Group | null =
         foundObject instanceof Group ? foundObject : null
       if (!constraintGroup) {
@@ -656,6 +658,7 @@ export function updateSceneGraphFromDelta({
             constraintGroup.traverse((child) => child.layers.set(SKETCH_LAYER))
             constraintGroup.layers.set(SKETCH_LAYER)
             sketchSolveGroup.add(constraintGroup)
+            sceneObjects.add(constraintGroup)
           }
         }
       }
@@ -673,7 +676,7 @@ export function updateSceneGraphFromDelta({
       }
       return
     }
-    let group = context.sceneInfra.scene.getObjectByName(String(obj.id))
+    let group = sceneObjects.get(String(obj.id))
     const ctor = buildSegmentCtorFromObject(obj, objects)
     const state = getSegmentRenderState(
       obj.id,
@@ -702,6 +705,7 @@ export function updateSceneGraphFromDelta({
         })
         newGroup.layers.set(SKETCH_LAYER)
         sketchSolveGroup.add(newGroup)
+        sceneObjects.add(newGroup)
       }
       group = newGroup
     }
@@ -971,14 +975,13 @@ export function refreshSelectionStyling({ context }: SolveActionArgs) {
     )
   }
 
+  const sceneObjects = indexSketchObjects(context.sceneInfra.scene)
   currentSketchObjects.forEach((obj) => {
     if (obj.kind.type === 'Sketch') {
       return
     }
     if (obj.kind.type === 'Constraint') {
-      const foundObject = context.sceneInfra.scene.getObjectByName(
-        String(obj.id)
-      )
+      const foundObject = sceneObjects.get(String(obj.id))
       let constraintGroup: Group | null =
         foundObject instanceof Group ? foundObject : null
       if (constraintGroup) {
@@ -994,7 +997,7 @@ export function refreshSelectionStyling({ context }: SolveActionArgs) {
         )
       }
     } else {
-      const group = context.sceneInfra.scene.getObjectByName(String(obj.id))
+      const group = sceneObjects.get(String(obj.id))
       if (!(group instanceof Group)) {
         return
       }
@@ -1196,12 +1199,13 @@ export function refreshSketchSolveScale(context: SketchSolveContext): void {
     getOriginSpriteState(context)
   )
 
+  const sceneObjects = indexSketchObjects(sketchSolveGroup)
   currentSketchObjects.forEach((obj) => {
     if (!isPointSegment(obj)) {
       return
     }
 
-    const group = sketchSolveGroup.getObjectByName(String(obj.id))
+    const group = sceneObjects.get(String(obj.id))
     if (!(group instanceof Group)) {
       return
     }
