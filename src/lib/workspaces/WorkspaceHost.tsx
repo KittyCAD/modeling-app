@@ -121,6 +121,7 @@ type TreeHost = Omit<Host, 'update'> & {
   primary: Set<string>
   contextFor: (item: LayoutLeaf) => AreaContext
   commandOwners: Set<string>
+  targets: Set<string>
   duplicates: Set<string>
   edit: Editing
   disabled: Set<string>
@@ -173,6 +174,14 @@ function AreaContent({
             preset={preset}
             arrangement={arrangement}
             selection={host.selection}
+            lockedFile={
+              area.scope === 'file' &&
+              context.scope === 'project' &&
+              host.context.scope === 'project' &&
+              context.active !== host.context.active
+                ? context.active?.editor.src.value
+                : undefined
+            }
             choices={host.areas}
             label={area.label}
           />
@@ -240,6 +249,7 @@ function AreaBody({
       config={layout.config}
       editors={context.editors}
       instance={context.active}
+      isTarget={host.targets.has(layout.id)}
       workspaceRole={workspaceRole}
       areaId={area.id}
     />
@@ -263,6 +273,7 @@ function AdditionalSurface({
   config,
   editors,
   instance,
+  isTarget,
   workspaceRole,
   areaId,
 }: {
@@ -270,6 +281,7 @@ function AdditionalSurface({
   config?: LayoutLeaf['config']
   editors: EditorsService
   instance: EditorAreaGroup
+  isTarget: boolean
   workspaceRole: 'primary' | 'additional'
   areaId: string
 }) {
@@ -286,13 +298,13 @@ function AdditionalSurface({
   }, [editors, instance, areaId])
   useLayoutEffect(() => {
     if (
-      workspaceRole === 'primary' &&
+      isTarget &&
       surface &&
       !(surface instanceof Error) &&
       surface.editor === instance.editor
     )
       return editors.attachAreaTarget(instance, areaId, surface)
-  }, [editors, instance, surface, areaId, workspaceRole])
+  }, [editors, instance, surface, areaId, isTarget])
   if (surface instanceof Error) return <p role="alert">{surface.message}</p>
   return surface && surface.editor === instance.editor ? (
     <EditorArea
@@ -1030,12 +1042,13 @@ export function WorkspaceHost({
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   useAreaReveal(arrangement, choices, context, tabs)
   const owners = useRef<PresentationOwners>(new Map())
-  const { nextOwners, primary, commandOwners, duplicates } = planPresentations(
-    items,
-    contextFor,
-    owners.current,
-    context.scope === 'global' ? undefined : context.active?.id
-  )
+  const { nextOwners, primary, commandOwners, duplicates, targets } =
+    planPresentations(
+      items,
+      contextFor,
+      owners.current,
+      context.scope === 'global' ? undefined : context.active?.id
+    )
   useLayoutEffect(() => {
     owners.current = nextOwners
   })
@@ -1160,6 +1173,7 @@ export function WorkspaceHost({
     edit,
     placement,
     commandOwners,
+    targets,
     duplicates,
     primary,
     toggle: (item) =>

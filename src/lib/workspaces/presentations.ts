@@ -23,6 +23,7 @@ export function planPresentations(
   }
   const duplicates = new Set<string>()
   const commands = new Map<string, { id: string; selected: boolean }>()
+  const targets = new Map<symbol, Map<string, string>>()
   const primary = new Map<symbol, { id: string; priority: number }>()
   for (const item of items) {
     if (item.scope !== 'file') continue
@@ -53,6 +54,13 @@ export function planPresentations(
       (selected === current.selected && item.id === owner)
     )
       commands.set(area.id, { id: item.id, selected })
+    // A locked Area can own workspace commands while a duplicate is the
+    // only visible target for sibling Areas in another editor group.
+    if (area.independentSurface) {
+      const group = targets.get(view.id) ?? new Map<string, string>()
+      if (!group.has(area.id) || item.id === owner) group.set(area.id, item.id)
+      targets.set(view.id, group)
+    }
     const priority = area.focusPriority ?? 0
     if (
       !independent &&
@@ -63,6 +71,9 @@ export function planPresentations(
   return {
     nextOwners,
     duplicates,
+    targets: new Set(
+      Array.from(targets.values()).flatMap((group) => [...group.values()])
+    ),
     primary: new Set(Array.from(primary.values(), (item) => item.id)),
     commandOwners: new Set(Array.from(commands.values(), (item) => item.id)),
   }
