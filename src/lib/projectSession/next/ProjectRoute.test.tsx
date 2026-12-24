@@ -1277,7 +1277,10 @@ describe('project screen', () => {
       )
       requireSuccess(editors.createAreaGroup(part))
       const editor = requireSuccess(
-        editors.openEditor(root + '/guide.md', '[Part](part%20one.kcl)')
+        editors.openEditor(
+          root + '/guide.md',
+          revision ? '[Part](part%20one.kcl)' : '[Part](part%20one.kcl#body)'
+        )
       )
       requireSuccess(editors.createAreaGroup(editor))
       await renderFilesPane(
@@ -3601,7 +3604,7 @@ describe('project screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     expect(
       (await screen.findAllByRole('option')).map((item) => item.textContent)
-    ).toEqual(['Home', 'Libraries', 'Design', 'Interface', 'Account'])
+    ).toEqual(['Home', 'Libraries', 'Interface', 'Account'])
     fireEvent.click(screen.getByRole('option', { name: 'Libraries' }))
     expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
     expect(await screen.findByText('Project browser')).toBeVisible()
@@ -4012,11 +4015,72 @@ describe('project screen', () => {
     expect(tabs.selection.peek()?.workspace.id).toBe('manufacture')
   })
 
+  it.for(['notes.txt', 'other.kcl'])(
+    'opens the locked Home model in Design while %s is selected',
+    async (selected, { onTestFinished }) => {
+      await services.replace(menuEntries, [workspaces, modelingArea])
+      const files = ['Café + pin.kcl', selected].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+      const session = openProject('Bracket', files)
+      const editors = services.required(editorsService)
+      for (const file of files) {
+        const editor = requireSuccess(
+          editors.openEditor(file.path, 'width = 4')
+        )
+        requireSuccess(editors.createAreaGroup(editor))
+      }
+      const router = testNavigation(
+        [
+          {
+            scope: projectScope,
+            element: <ProjectShell inputs={inputs()} session={session} />,
+          },
+        ],
+        {
+          initialEntries: [
+            '/local/%2Fprojects%2FBracket?file=' +
+              encodeURIComponent(files[0].name) +
+              '&workspace=home.preview',
+          ],
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const { selection } = services.required(workspaceTabsService)
+      const scene = within(
+        await screen.findByRole('region', { name: 'Modeling' })
+      )
+      fireEvent.click(scene.getByRole('button', { name: 'Lock to this file' }))
+      const preview = selection.peek()!
+      await act(async () => preview.openFile?.(files[1].path))
+      const file = () => new URLSearchParams(router.entry.search).get('file')
+      expect(file()).toBe(selected)
+      expect(scene.getByText('Modeling scene')).toBeVisible()
+      fireEvent.click(
+        scene.getByRole('button', { name: 'Open in Design Workspace' })
+      )
+      await waitFor(() =>
+        expect(selection.peek()?.workspace.id).toBe('modeling')
+      )
+      expect(selection.peek()?.tabId).toBe(preview.tabId)
+      expect(file()).toBe(files[0].name)
+      await act(async () => router.navigate(-1))
+      expect(selection.peek()?.arrangement).toBe(preview.arrangement)
+      expect(file()).toBe(selected)
+    }
+  )
+
   it('records Open in Design Workspace and follows the current file when returning to the preview', async ({
     onTestFinished,
   }) => {
     await services.replace(menuEntries, [
       workspaces,
+      manufacture,
       contribute(workspaceAreasFacet, () => ({
         id: 'kcl.modeling',
         label: 'Modeling',
@@ -4058,6 +4122,10 @@ describe('project screen', () => {
       name: 'Open in Design Workspace',
     })
     const preview = selection.peek()!
+    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
+    expect(await screen.findByRole('option', { name: 'Design' })).toBeVisible()
+    expect(screen.getByRole('option', { name: 'Manufacture' })).toBeVisible()
+    expect(screen.queryByRole('option', { name: 'Account' })).toBeNull()
     fireEvent.click(button)
     await waitFor(() => expect(selection.peek()?.workspace.id).toBe('modeling'))
     const design = selection.peek()!
@@ -4074,7 +4142,7 @@ describe('project screen', () => {
   })
 
   it('switches between Design and Interface in the same KCL tab and keeps Project Files in Design', async () => {
-    await services.replace(menuEntries, [workspaces])
+    await services.replace(menuEntries, [workspaces, manufacture])
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
     ])
@@ -4146,6 +4214,7 @@ describe('project screen', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     const option = await screen.findByRole('option', { name: 'Interface' })
+    expect(screen.getByRole('option', { name: 'Manufacture' })).toBeVisible()
     expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
     fireEvent.click(option)
     expect(await screen.findByPlaceholderText('Interface')).toBeVisible()

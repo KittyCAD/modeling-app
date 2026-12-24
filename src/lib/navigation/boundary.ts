@@ -108,10 +108,35 @@ export function createBrowserBoundary(
     selection: () => ActiveWorkspace | undefined
   ) {
     function traverse(event: PopStateEvent) {
-      const next = readVisit(event.state, contributions.peek(), launches.peek())
+      let state: unknown = event.state
+      if (state === null && !desktop && visit) {
+        // A browser fragment navigation creates a history entry without Zoo state.
+        const { pathname, search, hash } = win.location
+        const dialog = activeDialog(search)
+        if (
+          !dialog ||
+          !visit.entryFields.some((field) => field.key === dialog) ||
+          pathname + search !== publicPath(visit).split('#')[0] ||
+          hash === visit.hash
+        )
+          return
+        state = {
+          ...visit,
+          hash,
+          key: crypto.randomUUID(),
+          entryFields: visit.entryFields.map((field) =>
+            field.key === dialog
+              ? { key: field.key, value: field.value }
+              : field
+          ),
+        }
+      }
+      const next = readVisit(state, contributions.peek(), launches.peek())
       if (!next) return
       traversal = next
-      void navigation.select(next.entry, 'POP').catch(reportRejection)
+      void navigation
+        .select(next.entry, event.state === null ? 'REPLACE' : 'POP')
+        .catch(reportRejection)
     }
     if (!desktop)
       resumeSignIn(win, url, initial, launches.peek(), contributions.peek())

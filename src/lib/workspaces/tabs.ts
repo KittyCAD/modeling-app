@@ -1,3 +1,4 @@
+import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { globalScope } from '@src/lib/workspaces/registry/globalScope'
 import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import { toProjectRelativePath } from '@src/lib/paths'
@@ -193,6 +194,25 @@ export function isReusableProjectTab(
     !isHomePreview(tab) &&
     !isIndependentProjectTab(tab.id)
   )
+}
+
+export function findOpenProjectTab(
+  items: readonly WorkspaceTab[],
+  entry: RecentProject,
+  workspace?: string
+) {
+  const destination = recentProjectRef(entry)
+  if (!destination) return
+  return items.find((tab) => {
+    if (tab.scope === 'global' || !isReusableProjectTab(tab)) return false
+    if (workspace && workspaceIdForTab(tab) !== workspace) return false
+    const project = tab.opening.project.value
+    if (project.version) return false
+    const origin = projectOrigin(project)
+    return destination.kind === 'local'
+      ? origin.type === 'local' && origin.path === destination.path
+      : origin.type === 'cloud' && origin.projectId === destination.id
+  })
 }
 
 /** One connected route supplies the picker and Settings with the same live Tab. */
