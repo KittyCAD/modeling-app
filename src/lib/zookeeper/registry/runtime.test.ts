@@ -1,3 +1,7 @@
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { EditorState } from '@codemirror/state'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   recentChatsArea,
   recentChatsService,
@@ -87,8 +91,8 @@ import {
   engineSceneViewExtensionsFacet,
 } from '@src/registry/contracts/engineScene'
 import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import {
   act,
   fireEvent,
@@ -98,7 +102,7 @@ import {
   within,
 } from '@testing-library/react'
 import { createElement, type ComponentProps } from 'react'
-import type { NavigateOptions, To } from 'react-router-dom'
+import type { NavigationOptions, Destination } from '@src/lib/navigation/entry'
 import { contribute, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -257,19 +261,21 @@ async function startRuntime(
 }
 
 async function homePromptFixture(registry: Registry) {
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const projects = createProjectSessionService(testFileOperations)
   const { services, isLoggedIn } = createServices()
   const user = signal<{ id: string }>({ id: crypto.randomUUID() })
   const auth = { ...services.auth.peek(), user } as AuthRegistryService
-  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
-    router.setLocation({
-      ...router.getLocation(),
-      key: 'project',
-      pathname: String(to),
-      state: options?.state,
-    })
-  })
+  router.connect(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      router.commit({
+        ...selectionEntry(router.selection.peek()),
+        key: 'project',
+        pathname: String(to),
+        state: options?.state,
+      })
+    }
+  )
   await registry.configure([
     zookeeperRuntimeRegistryItem,
     workspaceVisibility,
@@ -398,14 +404,16 @@ it('releases a pending Home send on sign-out even when project navigation is blo
   const { send, router, isLoggedIn, open, prompts, controller, sendOrQueue } =
     await homePromptFixture(registry)
   const blocked = Promise.withResolvers<undefined>()
-  router.setNavigate(async (_to: To | number, options?: NavigateOptions) => {
-    await blocked.promise
-    router.setLocation({
-      ...router.getLocation(),
-      key: 'late-project',
-      state: options?.state,
-    })
-  })
+  router.connect(
+    async (_to: Destination | number, options?: NavigationOptions) => {
+      await blocked.promise
+      router.commit({
+        ...selectionEntry(router.selection.peek()),
+        key: 'late-project',
+        state: options?.state,
+      })
+    }
+  )
   const done = send()
   isLoggedIn.value = false
   expect(await done).toBe(false)
@@ -422,14 +430,14 @@ it.each(['failed load', 'Back before chat connects'])(
     await using registry = new Registry()
     const { router, send, open, prompts, controller, sendOrQueue, sessions } =
       await homePromptFixture(registry)
-    const home = router.getLocation()
+    const home = selectionEntry(router.selection.peek())
     const opening = reason === 'failed load' ? undefined : open()
     const done = send()
-    const destination = router.getLocation()
+    const destination = selectionEntry(router.selection.peek())
     if (!opening) expect(sessions.selection.peek()).toBeUndefined()
-    router.setLocation(home)
+    router.commit(home)
     const reopened = opening ?? open()
-    router.setLocation(destination)
+    router.commit(destination)
     prompts.attach(controller, reopened)
     expect(sendOrQueue).not.toHaveBeenCalled()
     expect(await done).toBe(false)
@@ -459,7 +467,7 @@ it.each(['timeout', 'failed connection'] as const)(
     vi.useFakeTimers()
     try {
       const done = send()
-      const location = router.getLocation()
+      const location = selectionEntry(router.selection.peek())
       const selected = sessions.selection.peek()
       if (reason === 'timeout') await vi.advanceTimersByTimeAsync(15_000)
       else sessions.fail(selected)
@@ -472,7 +480,7 @@ it.each(['timeout', 'failed connection'] as const)(
       sessions.retry(selected)
       expect(sessions.selection.peek()).not.toBe(selected)
       expect(sessions.selection.peek()?.project).toEqual(project)
-      expect(router.getLocation()).toBe(location)
+      expect(selectionEntry(router.selection.peek())).toEqual(location)
       prompts.attach(controller, opening)
       await vi.advanceTimersByTimeAsync(15_000)
       expect(sessions.failed.value).toBeUndefined()
@@ -515,7 +523,7 @@ it.each([
     const answered = vi.fn()
     const opening = open()
     const done = send(design).then(answered)
-    const { state, pathname } = router.getLocation()
+    const { state, pathname } = selectionEntry(router.selection.peek())
     if (design) {
       expect(pathname).toBe('/local/%2Fshared?workspace=modeling')
       expect(state).toMatchObject({
@@ -585,8 +593,8 @@ it.each([
         sessions.select(project, 'existing')
         break
       case 'redirect':
-        router.setLocation({
-          ...router.getLocation(),
+        router.commit({
+          ...selectionEntry(router.selection.peek()),
           key: 'other',
           state: null,
         })
@@ -612,24 +620,24 @@ it.each([
 ] as const)(
   'delivers a Home prompt once to the matching opening at %s',
   async (path, address, destination) => {
-    const router = createRouterRegistryService()
-    router.setLocation({
-      ...router.getLocation(),
+    const router = createNavigationService()
+    router.commit({
+      ...selectionEntry(router.selection.peek()),
       pathname: '/home',
       key: 'home',
     })
     const navigate = vi.fn(
-      async (to: To | number, options?: NavigateOptions) => {
+      async (to: Destination | number, options?: NavigationOptions) => {
         if (typeof to !== 'string') throw new Error('Expected a project URL')
-        router.setLocation({
-          ...router.getLocation(),
+        router.commit({
+          ...selectionEntry(router.selection.peek()),
           pathname: to,
           key: 'opened',
           state: options?.state,
         })
       }
     )
-    router.setNavigate(navigate)
+    router.connect(navigate)
     const registry = new Registry()
     try {
       await registry.configure([
@@ -643,7 +651,7 @@ it.each([
         sendOrQueue,
       })
       await prompts.openWithPrompt(path, 'Add a hole', address)
-      expect(router.getLocation().pathname).toBe(destination)
+      expect(selectionEntry(router.selection.peek()).pathname).toBe(destination)
       expect(sendOrQueue).not.toHaveBeenCalled()
       const detach = prompts.attach({
         ...createController(path).controller,
@@ -785,16 +793,18 @@ it('lists a new project in Recent Chats while its turn continues away from the t
 
 it('keeps Home prompts running independently and reconnects the original project on return', async () => {
   const registry = new Registry()
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   let navigation = 0
-  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
-    router.setLocation({
-      ...router.getLocation(),
-      pathname: String(to),
-      key: String(++navigation),
-      state: options?.state,
-    })
-  })
+  router.connect(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      router.commit({
+        ...selectionEntry(router.selection.peek()),
+        pathname: String(to),
+        key: String(++navigation),
+        state: options?.state,
+      })
+    }
+  )
   try {
     await registry.configure([
       zookeeperRuntimeRegistryItem,
@@ -933,16 +943,18 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
 
 it('reveals the current chat locally and waits for the destination controller when switching projects from the sidebar', async () => {
   const registry = new Registry()
-  const router = createRouterRegistryService()
-  const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
-    router.setLocation({
-      ...router.getLocation(),
-      pathname: String(to),
-      key: 'housing',
-      state: options?.state,
-    })
-  })
-  router.setNavigate(navigate)
+  const router = createNavigationService()
+  const navigate = vi.fn(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      router.commit({
+        ...selectionEntry(router.selection.peek()),
+        pathname: String(to),
+        key: 'housing',
+        state: options?.state,
+      })
+    }
+  )
+  router.connect(navigate)
   const open = vi.fn(async () => ({
     address: { type: 'local', path: '/housing' },
     localProjectPath: '/housing',
@@ -999,7 +1011,9 @@ it('reveals the current chat locally and waits for the destination controller wh
     expect(navigate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Housing' }))
     await waitFor(() =>
-      expect(router.getLocation().pathname).toBe('/local/%2Fhousing')
+      expect(selectionEntry(router.selection.peek()).pathname).toBe(
+        '/local/%2Fhousing'
+      )
     )
     expect(bracket.openConversation).toHaveBeenCalledOnce()
     const housing = controllerFor('/housing')
@@ -1047,15 +1061,17 @@ it('reads saved chat metadata for other projects when the shell opens directly',
 
 it('switches projects from the sidebar and reveals a missing chat Area once', async () => {
   const registry = new Registry()
-  const router = createRouterRegistryService()
-  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
-    router.setLocation({
-      ...router.getLocation(),
-      pathname: String(to),
-      key: 'project',
-      state: options?.state,
-    })
-  })
+  const router = createNavigationService()
+  router.connect(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      router.commit({
+        ...selectionEntry(router.selection.peek()),
+        pathname: String(to),
+        key: 'project',
+        state: options?.state,
+      })
+    }
+  )
   const currentProject = signal({
     contents: { path: '/housing' },
     metadata: {},
@@ -1083,7 +1099,9 @@ it('switches projects from the sidebar and reveals a missing chat Area once', as
     render(createElement(Drawer))
     fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
     await waitFor(() =>
-      expect(router.getLocation().pathname).toBe('/local/%2Fbracket')
+      expect(selectionEntry(router.selection.peek()).pathname).toBe(
+        '/local/%2Fbracket'
+      )
     )
     currentProject.value = { contents: { path: '/bracket' }, metadata: {} }
     const arrangement = createArrangement(
@@ -1138,30 +1156,34 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
   const open = vi.fn<HomeProjectActionsService['open']>((project) =>
     project === first ? Promise.resolve(bracket) : openHousing.promise
   )
-  const router = createRouterRegistryService()
-  const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
-    if (typeof to !== 'string') throw new Error('Expected a file route')
-    const isBracket = to === '/local/%2Fbracket'
-    if (isBracket) await finishBracketNavigation.promise
-    const path = isBracket ? bracket.localProjectPath : housing.localProjectPath
-    const opened = createProject(path)
-    Object.assign(opened.project, { path })
-    Object.assign(opened.kclManager, {
-      sceneInfra: {
-        localRenderer: isBracket
-          ? null
-          : { modelLoadSettled: loadHousingModel.promise },
-      },
-    })
-    currentProject.value = opened.project
-    router.setLocation({
-      ...router.getLocation(),
-      pathname: to,
-      key: path,
-      state: options?.state,
-    })
-  })
-  router.setNavigate(navigate)
+  const router = createNavigationService()
+  const navigate = vi.fn(
+    async (to: Destination | number, options?: NavigationOptions) => {
+      if (typeof to !== 'string') throw new Error('Expected a file route')
+      const isBracket = to === '/local/%2Fbracket'
+      if (isBracket) await finishBracketNavigation.promise
+      const path = isBracket
+        ? bracket.localProjectPath
+        : housing.localProjectPath
+      const opened = createProject(path)
+      Object.assign(opened.project, { path })
+      Object.assign(opened.kclManager, {
+        sceneInfra: {
+          localRenderer: isBracket
+            ? null
+            : { modelLoadSettled: loadHousingModel.promise },
+        },
+      })
+      currentProject.value = opened.project
+      router.commit({
+        ...selectionEntry(router.selection.peek()),
+        pathname: to,
+        key: path,
+        state: options?.state,
+      })
+    }
+  )
+  router.connect(navigate)
   const registry = new Registry()
   try {
     await registry.configure([
@@ -1207,7 +1229,9 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     expect(preview()).toBeVisible()
 
     await act(async () => openHousing.resolve(housing))
-    expect(router.getLocation().pathname).toBe('/local/%2Fhousing')
+    expect(selectionEntry(router.selection.peek()).pathname).toBe(
+      '/local/%2Fhousing'
+    )
     expect(preview()).toBeVisible()
     await act(async () => loadHousingModel.resolve(undefined))
     expect(
@@ -1999,4 +2023,76 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   expect(stale.ask('Help')).toBeInstanceOf(Error)
   expect(sendOrQueue).toHaveBeenCalledTimes(2)
   close()
+})
+
+it('appends the selected file problems to the attached project draft without sending', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  await using registry = new Registry()
+  const { open, prompts, sessions, controller, project, sendOrQueue } =
+    await homePromptFixture(registry)
+  const opening = open()
+  const path = project.path + '/main.kcl'
+  const detach = prompts.attach(controller, opening, () => path)
+  const key = firstPromptKey(project.path)
+  sessions.setActiveKey(key)
+  const draft = registry.required(composerDraftService).current.peek().get(key)
+  draft.setText('Keep the dimensions')
+  const area = registry
+    .get(workspaceAreasFacet)
+    .find((item) => item.id === 'ttc')
+  if (area?.scope !== 'project' || !area.fixer?.text)
+    throw new Error('Missing project fixer')
+  const group = {
+    editor: {
+      src: signal(path),
+      state: EditorState.create({ doc: 'abc\nbad' }),
+    },
+  } as EditorAreaGroup
+  const request = {
+    opening,
+    group,
+    signal: opening.signal,
+    problems: [
+      { severity: 'error' as const, from: 4, to: 7, message: 'Invalid size' },
+      { severity: 'warning' as const, from: 1, to: 2, message: 'Unused' },
+    ],
+  }
+  expect(area.fixer.text.available?.(opening, group)).toBe(true)
+  expect(area.fixer.text.fix(request)).toBeUndefined()
+  expect(draft.text()).toBe(
+    'Keep the dimensions\n\nPlease fix these problems in main.kcl.\n- error at 2:1 - Invalid size\n- warning at 1:2 - Unused'
+  )
+  expect(
+    area.fixer.text.fix({
+      ...request,
+      problems: [
+        {
+          ...request.problems[0],
+          origin: {
+            path: project.path + '/parts/broken.kcl',
+            doc: EditorState.create({ doc: 'a\nb\ninvalid' }).doc,
+            from: 5,
+            to: 7,
+          },
+        },
+      ],
+    })
+  ).toBeUndefined()
+  expect(draft.text()).toContain('error at parts/broken.kcl:3:2 - Invalid size')
+  expect(area.fixer.actionLabel).toBe('Ask Zookeeper')
+  expect(area.fixer.binary?.available?.(opening)).toBe(true)
+  const before = draft.text()
+  const image = {
+    path: project.path + '/parts/broken.png',
+    message: 'PNG is incomplete.',
+    severity: 'error' as const,
+  }
+  expect(area.fixer.binary?.fix(opening, image)).toBeUndefined()
+  expect(draft.text()).toBe(
+    before +
+      '\n\nPlease investigate why parts/broken.png could not be decoded and suggest how to recover it. Preserve the original file.\n- error - PNG is incomplete.'
+  )
+  detach()
+  expect(area.fixer.text.fix(request)).toBeInstanceOf(Error)
+  expect(sendOrQueue).not.toHaveBeenCalled()
 })

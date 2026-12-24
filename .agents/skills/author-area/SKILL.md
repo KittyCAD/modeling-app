@@ -1,6 +1,6 @@
 ---
 name: author-area
-description: Build, adapt, or review a Zoo Design Studio Workspace Area type, including scope, Plankton registration, responsive body design, and instance lifetime. Use for individual Areas, including design polish. Shared shell changes and Workspace preset selection are separate tasks.
+description: Build, adapt, or review a Zoo Design Studio Workspace Area type, including scope, Area capabilities, Plankton registration, responsive body design, and instance lifetime. Use for individual Areas, including design polish. Shared shell changes and Workspace preset selection are separate tasks.
 ---
 
 # Author a Workspace Area
@@ -31,9 +31,19 @@ Keep the same Area type when the underlying task is shared. Verify each supporte
 - Keep buffers, undo, and saves with the Editor. Keep presentation state local to each copy. A File Area that needs a distinct bound surface per copy can set `independentSurface`. Check the Code contribution before opting in.
 - Capture the binding before async work. Cancel or ignore stale results. Release observers and presentation resources on React cleanup or the binding's `onDispose`. A disappearing Area must leave its project and shared buffer intact.
 
+## Decide which tasks the Area can handle
+
+When another feature needs to find a suitable Area, follow [Offer an Area capability](../../../docs/app/authoring-areas.md#offer-an-area-capability). Identify the request, its owner and the scopes that can handle it. Declare support on the Area type so callers can discover it before mounting a copy. Check availability for the supplied resources and permissions. Let the Workspace choose the placement.
+
+For file problems, decide separately whether the feature reports diagnostics and whether its Area can help resolve them. Contribute reports through `diagnosticSources`. Supply `fixer.text`, `fixer.binary`, or both for **Fix in**. Showing a badge requires no fixer. For another task, such as [comparing project revisions](../../../docs/app/architecture.md#how-project-revision-comparison-could-work), use the resources that task needs. A Project Area can work without a selected file.
+
+Test the preferred Area, a fallback and no eligible Area. Change the binding while work is pending and verify that a late result cannot affect the new target.
+
 ## Design the body
 
 The host supplies the header, picker, collapse control, rails, and resize handles. Put instance actions in [AreaMenu](../../../src/lib/workspaces/AreaMenu.tsx) so they share the body's state.
+
+Leave the body and full-size wrappers transparent by default so the host surface continues below the header. Scope contrast to the content that needs it, such as a transparency grid inside an image or a floating toolbar. Check the header edge in both themes with the Area focused and unfocused, including empty and error states.
 
 Use CSS container queries on the space the body receives. Choose breakpoints where the task stops working. At the smallest size, preserve a useful summary or one safe action. At full width, cap reading measures or make productive use of the extra space. Preserve focus and edits across sizes. Follow the [appearance guide](../../../docs/design-system/appearance.md) for themes and focus indicators.
 

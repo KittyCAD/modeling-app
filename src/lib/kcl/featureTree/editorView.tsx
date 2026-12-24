@@ -39,6 +39,7 @@ const FeatureTreeEditorView = lazy(() =>
 /** Follow the visible Modeling surface for this group, including a duplicate. */
 export function createFeatureTreeArea(
   openModeling: (instance: EditorAreaGroup) => void,
+  modelingOpen: ReadonlySignal<boolean>,
   modelingTarget: (instance: EditorAreaGroup) => EditorAreaGroup
 ) {
   const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof newSlot>>()
@@ -55,6 +56,7 @@ export function createFeatureTreeArea(
   return {
     view: defineEditorArea(({ instance }) => ({
       surface: computed(() => slot(modelingTarget(instance)).value),
+      modelingOpen,
       openModeling: () => openModeling(modelingTarget(instance)),
     }))({
       id: 'kcl.feature-tree',

@@ -36,7 +36,11 @@ import {
   Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import {
+  CanvasTarget,
+  MeshStandardNodeMaterial,
+  WebGPURenderer,
+} from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lang/KclManager', () => ({
@@ -245,8 +249,9 @@ function fixture(
   manager.sceneInfra.camControls.camera.position.set(100, -100, 100)
   const onModelLoadSettled = vi.fn()
   const onRendererFailed = vi.fn()
+  const container = document.createElement('div')
   const renderer = new LocalRenderer(
-    document.createElement('div'),
+    container,
     {
       ...legacyLocalRendererHost(manager as unknown as KclManager),
       claimInitialCameraFrame,
@@ -278,6 +283,7 @@ function fixture(
     )
   }
   return {
+    container,
     renderer,
     state,
     gpu,
@@ -395,6 +401,43 @@ describe('local GLB loading', () => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
+
+  it.each([
+    {
+      dpr: 1,
+      rect: new DOMRect(384.375, 114.625, 626.25, 472.75),
+      expected: [627, 472],
+    },
+    { dpr: 1.1, rect: new DOMRect(0, 0, 576.3, 311), expected: [634, 342] },
+    { dpr: 2, rect: new DOMRect(0, 0, 553, 690), expected: [1106, 1380] },
+  ])(
+    'fits the canvas to the painted edges at DPR $dpr',
+    ({ dpr, rect, expected }) => {
+      vi.stubGlobal('devicePixelRatio', dpr)
+      const { renderer, state, gpu, container } = fixture()
+      vi.spyOn(container, 'clientWidth', 'get').mockReturnValue(
+        Math.round(rect.width)
+      )
+      vi.spyOn(container, 'clientHeight', 'get').mockReturnValue(
+        Math.round(rect.height)
+      )
+      state.camera = new PerspectiveCamera()
+      const canvas = gpu.renderer.domElement
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(rect)
+      const target = new CanvasTarget(canvas)
+      Object.assign(gpu.renderer, {
+        getPixelRatio: () => target.getPixelRatio(),
+        setDrawingBufferSize: target.setDrawingBufferSize.bind(target),
+      })
+      const dimensions = () => [canvas.width, canvas.height]
+      expect(renderer.readFrame(dimensions)).toEqual(expected)
+      expect(
+        renderer.readFrame(dimensions, { width: 300, height: 150 })
+      ).toEqual([300, 150])
+      expect(dimensions()).toEqual(expected)
+      renderer.dispose()
+    }
+  )
 
   it.each([true, false])(
     'limits projected face lookups after filtering visibility (%s)',
@@ -1075,7 +1118,7 @@ describe('local GLB loading', () => {
         expect(camControls.zoomToFit).toHaveBeenCalledOnce()
         f.done(false)
         expect(f.state.nativePreviewNotice?.textContent).toBe(
-          'Model couldn’t be updated'
+          'Preview only · model update failed'
         )
         if (manualZoom) camControls.zoomInteractionRevision += 1
         camControls.zoomToFit.mockClear()
@@ -1926,7 +1969,7 @@ describe('local GLB loading', () => {
     f.done(false)
     expect(f.state.executionPreviewModel).toBe(preview)
     expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Model couldn’t be updated'
+      'Preview only · model update failed'
     )
     f.renderer.setPickingEnabled(true)
     expect(await f.pick(true)).toEqual({})
@@ -2134,7 +2177,7 @@ describe('local GLB loading', () => {
     onmessage(result)
     expect(f.state.executionPreviewModel).not.toBeNull()
     expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Model couldn’t be updated'
+      'Preview only · model update failed'
     )
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
     f.manager.path = '/other.kcl'

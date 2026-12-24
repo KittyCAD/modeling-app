@@ -55,14 +55,11 @@ test.describe('Design project creation', () => {
         type: 'directory',
       }
       await fs.mkdir(other.path, { recursive: true })
+      await page.goto('/home?workspace=design')
       await selectProjectLibraries(page, [
         ...playwrightProjectLibraries(),
         other,
       ])
-      await page
-        .getByRole('combobox', { name: 'Workspace', exact: true })
-        .press('ArrowDown')
-      await page.getByRole('option', { name: 'Design', exact: true }).click()
       await openPane(page, 'libraries')
       const libraries = page.getByRole('region', {
         name: 'Libraries',
@@ -1057,12 +1054,19 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       })
     }
   )
-  test(
+  // Keep account projects out of the browser's library scan before Home loads.
+  const localLibraryTest = test.extend({
+    context: async ({ context, tronApp }, provide) => {
+      if (!tronApp) await mockCloudStorage(context, { startEmpty: true })
+      await provide(context)
+    },
+  })
+  localLibraryTest(
     'Rename a project from another library',
     { tag: '@web' },
-    async ({ context, page, homePage, cmdBar, fs, folderSetupFn }) => {
-      // The overview and rename picker also include the signed-in user's projects.
-      await mockCloudStorage(context, { startEmpty: true, mockModeling: false })
+    async ({ page, homePage, cmdBar, fs, folderSetupFn }) => {
+      const projectTitle = 'Cross-library rename fixture'
+      const updatedTitle = 'Renamed client project fixture'
       const libraries: ProjectLibrarySetting[] = []
       await folderSetupFn(async (dir) => {
         libraries.push(
@@ -1082,50 +1086,57 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
           )
           await fs.writeFile(
             await fs.join(projectPath, 'project.toml'),
-            new TextEncoder().encode('title = "Bracket"\n')
+            new TextEncoder().encode(`title = "${projectTitle}"\n`)
           )
         }
       })
       await homePage.projectsLoaded()
-      await selectProjectLibraries(page, libraries)
+      await page.evaluate((libraries) => {
+        window.app.settings.actor.send({
+          type: 'set.app.libraries',
+          data: { level: 'user', value: libraries },
+        })
+      }, libraries)
       await homePage.goToHomePageFromModeling()
       await expect(
         page.getByRole('heading', { name: 'Project Libraries', exact: true })
       ).toBeVisible()
-      const projectTitle = (library: string, name: string) =>
-        page
-          .getByRole('region', { name: `${library} library`, exact: true })
-          .getByRole('heading', { name, exact: true })
-      await expect(projectTitle('Local Projects', 'Bracket')).toBeVisible()
-      await expect(projectTitle('Client Projects', 'Bracket')).toBeVisible()
+      await expect(
+        homePage.projectCardTitle.filter({ hasText: projectTitle })
+      ).toHaveCount(2)
 
       await page.getByRole('button', { name: 'Commands' }).click()
       await page.getByRole('option', { name: 'rename project' }).click()
       await expect(
-        page.getByRole('option', { name: 'Bracket Local Projects' })
+        page.getByRole('option', { name: `${projectTitle} Local Projects` })
       ).toBeVisible()
       const clientOption = page.getByRole('option', {
-        name: 'Bracket Client Projects',
+        name: `${projectTitle} Client Projects`,
       })
       await expect(clientOption).toBeVisible()
       await cmdBar.currentArgumentInput.fill('Client Projects')
       await expect(cmdBar.cmdBarElement.getByRole('option')).toHaveCount(1)
       await clientOption.click()
-      await expect(cmdBar.currentArgumentInput).toHaveValue('Bracket')
-      await cmdBar.currentArgumentInput.fill('Updated Client Bracket')
+      await expect(cmdBar.currentArgumentInput).toHaveValue(projectTitle)
+      await cmdBar.currentArgumentInput.fill(updatedTitle)
       await page.getByRole('button', { name: 'Continue' }).click()
       await cmdBar.submit()
 
       await expect(page.getByText('Successfully renamed')).toBeVisible()
       await expect(
-        projectTitle('Client Projects', 'Updated Client Bracket')
+        page.getByRole('heading', {
+          name: updatedTitle,
+          exact: true,
+        })
       ).toBeVisible()
-      await expect(projectTitle('Local Projects', 'Bracket')).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: projectTitle, exact: true })
+      ).toBeVisible()
       const originalProjectToml = await fs.readFile(
         await fs.join(libraries[0].path, 'bracket', 'project.toml')
       )
       expect(new TextDecoder().decode(originalProjectToml)).toContain(
-        'title = "Bracket"'
+        `title = "${projectTitle}"`
       )
     }
   )
@@ -1771,7 +1782,7 @@ test(
   {
     tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ page, fs, folderSetupFn, homePage }) => {
     const projectData = [
       ['basic bracket', 'focusrite_scarlett_mounting_bracket.kcl'],
       ['basic-cube', 'basic_fillet_cube_end.kcl'],
@@ -1792,7 +1803,7 @@ test(
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
-    page.on('console', console.log)
+    await homePage.projectsLoaded()
 
     // Our locator constants
     const searchInput = page.getByPlaceholder('Search projects')
