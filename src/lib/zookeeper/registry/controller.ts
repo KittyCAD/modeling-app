@@ -139,8 +139,10 @@ export type ZookeeperSessionControllerDependencies =
       'kclManager' | 'project' | 'session' | 'background'
     > & {
       background?: never
-      /** Omit to resume the latest chat, use null for a new chat. */
+      /** Omit to resume the selection or latest chat, use null for a new chat. */
       initialConversationId?: string | null
+      /** The prior presentation's selection, valid only while still in history. */
+      resumeConversationId?: string
       activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
@@ -1755,7 +1757,12 @@ class SessionController implements ZookeeperSessionController {
     const applyHistory = (ids: readonly string[]) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
-      finish(this.deps.background?.conversationId ?? ids.at(-1))
+      const resume =
+        'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
+      finish(
+        this.deps.background?.conversationId ??
+          (resume && ids.includes(resume) ? resume : ids.at(-1))
+      )
     }
     if (this.deps.background) {
       applyHistory(this.deps.background.history)
