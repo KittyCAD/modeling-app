@@ -66,6 +66,10 @@ export function HomeProjectPicker({
       (entry.localProjectPath || entry.remoteProjectId) &&
       (!entry.libraryIds?.length || entry.libraryIds.some((id) => ids.has(id)))
   )
+  const labels = projects.map(getHomeProjectDisplayName)
+  const counts = new Map([['New project', 1]])
+  for (const label of labels.map((name) => name.normalize()))
+    counts.set(label, (counts.get(label) ?? 0) + 1)
   const path = project?.contents.path
   const current = path
     ? projects.find((entry) => conversationProjectPath(entry) === path)
@@ -79,9 +83,12 @@ export function HomeProjectPicker({
       fallbackLabel={title}
       options={[
         { id: 'new', label: 'New project', icon: 'plus' },
-        ...projects.map((entry) => ({
+        ...projects.map((entry, i) => ({
           id: entry.id,
-          label: getHomeProjectDisplayName(entry),
+          label:
+            !entry.remoteProjectId || counts.get(labels[i].normalize()) === 1
+              ? labels[i]
+              : `${entry.remoteProjectId.slice(-8)} · ${labels[i]}`,
         })),
       ]}
       onChange={(id) => {

@@ -108,6 +108,40 @@ it('keeps the chooser during discovery and hides it when the library is empty', 
   expect(picker()).toBeVisible()
 })
 
+it('identifies same-named cloud projects before choosing a draft destination', async () => {
+  const cloud = (id: string, title: string): HomeProjectEntry => ({
+    id,
+    title,
+    name: id,
+    remoteProjectId: id,
+    projectPath: id,
+    libraryIds: ['personal'],
+    readWriteAccess: true,
+    source: 'remote',
+    status: 'cloud-only',
+  })
+  const other = cloud('second-22222222', 'E\u0301tau')
+  projects.value = [
+    cloud('first-11111111', 'Étau'),
+    other,
+    cloud('third-33333333', 'New project'),
+    cloud('fourth-44444444', 'Plate'),
+  ]
+  open.mockResolvedValue(true)
+  render(<HomeProjectPicker />)
+  fireEvent.click(screen.getByRole('combobox', { name: 'Project' }))
+  for (const name of [
+    '11111111 · Étau',
+    '33333333 · New project',
+    'New project',
+    'Plate',
+  ]) {
+    expect(screen.getByRole('option', { name })).toBeVisible()
+  }
+  fireEvent.click(screen.getByRole('option', { name: '22222222 · E\u0301tau' }))
+  expect(open).toHaveBeenCalledWith(other)
+})
+
 it('retargets a blank New chat only after the selected project opens', async () => {
   const sessions = registry.required(homeComposerPrompts)
   sessions.startDraft()
