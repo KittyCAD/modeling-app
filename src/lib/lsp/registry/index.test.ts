@@ -1,3 +1,4 @@
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
@@ -202,7 +203,7 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
       ).toContain('extrude')
     )
     client.notify(1, [issue])
-    expect(diagnosticCount(view.state)).toBe(1)
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(1))
     expect(diagnosticCount(second.codeView.peek()!.state)).toBe(1)
     view.dispatch({ changes: { from: 3, insert: 'rude' } })
     await vi.waitFor(() =>
@@ -228,7 +229,9 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
     editors.closeAreaGroup(first.id)
     expect(client.messages('didClose')).toHaveLength(0)
     client.notify(2, [issue])
-    expect(diagnosticCount(second.codeView.peek()!.state)).toBe(1)
+    await vi.waitFor(() =>
+      expect(diagnosticCount(second.codeView.peek()!.state)).toBe(1)
+    )
     const third = requireSuccess(editors.createAreaGroup(editor))
     await vi.waitFor(() =>
       expect(diagnosticCount(third.codeView.peek()!.state)).toBe(1)
@@ -308,7 +311,7 @@ it('rebinds live surfaces on rename and restart, and rejects a retired projectâ€
     first.notify(1, [issue], 'file:///one/new.kcl')
     expect(diagnosticCount(view.state)).toBe(0)
     restarted.notify(1, [issue], 'file:///one/new.kcl')
-    expect(diagnosticCount(view.state)).toBe(1)
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(1))
     open('/two')
     expect(workers[0].dispose).toHaveBeenCalledOnce()
     requireSuccess(editors.openEditor('/two/main.kcl', 'two'))
@@ -404,19 +407,46 @@ it('starts a real JSON server only for JSON and clears its diagnostics after an 
   }
 }, 15000)
 
+it('publishes versioned warnings before Code is bound and withdraws them on edits and disconnect', async () => {
+  const { registry, editors, workers } = await setup()
+  try {
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', 'ext'))
+    const client = server()
+    workers[0].publish({ ...client, requireDiagnosticVersion: true })
+    await vi.waitFor(() => expect(client.messages('didOpen')).toHaveLength(1))
+    const warning = { ...issue, severity: 2 }
+    client.notify(1, [warning])
+    const group = requireSuccess(editors.createAreaGroup(editor))
+    const read = () => registry.get(diagnosticSources)(group).problems
+    expect(read()).toMatchObject([
+      { severity: 'warning', message: issue.message },
+    ])
+    editor.dispatch({ changes: { from: 3, insert: 'rude' } })
+    expect(read()).toEqual([])
+    await vi.waitFor(() => expect(client.messages('didChange')).toHaveLength(1))
+    client.notify(1, [warning])
+    expect(read()).toEqual([])
+    client.notify(2, [warning])
+    expect(read()).toHaveLength(1)
+    workers[0].publish(undefined)
+    expect(read()).toEqual([])
+  } finally {
+    await registry.dispose()
+  }
+})
+
 it('refreshes a failed import on a project tree change without editing its owner', async () => {
   const { registry, workers, editors, projects } = await setup()
   try {
     const text = 'import "side.kcl" as side'
     const editor = requireSuccess(editors.openEditor('/one/main.kcl', text))
-    const view = requireSuccess(
-      editors.createAreaGroup(editor)
-    ).codeView.peek()!
+    const group = requireSuccess(editors.createAreaGroup(editor))
+    const view = group.codeView.peek()!
     const client = server()
     workers[0].publish({ ...client, requireDiagnosticVersion: true })
     await vi.waitFor(() => expect(client.messages('didOpen')).toHaveLength(1))
     client.notify(1, [{ ...issue, severity: 1, message: 'Missing side.kcl' }])
-    expect(diagnosticCount(view.state)).toBe(1)
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(1))
     const session = projects.currentSession.peek()!
     projects.updateMetadata(session, { title: 'Updated' })
     expect(client.messages('didClose')).toHaveLength(0)
@@ -447,11 +477,12 @@ it('refreshes a failed import on a project tree change without editing its owner
     expect(client.messages('didClose')).toHaveLength(1)
     client.notify(2, [])
     client.notify(1, [issue])
-    expect(diagnosticCount(view.state)).toBe(0)
+    expect(registry.get(diagnosticSources)(group).problems).toEqual([])
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(0))
     expect(view.state.doc.toString()).toBe(text)
     expect(workers).toHaveLength(1)
     client.notify(2, [issue])
-    expect(diagnosticCount(view.state)).toBe(1)
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(1))
   } finally {
     await registry.dispose()
   }

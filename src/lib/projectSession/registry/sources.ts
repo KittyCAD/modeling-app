@@ -17,7 +17,9 @@ const projectSources = factory({
         const service = editors.editorsService.current.value
         return (
           service?.editors.value.filter(
-            (editor) => (service.openingFor(editor) ?? session) === session
+            (editor) =>
+              !editor.binary &&
+              (service.openingFor(editor) ?? session) === session
           ) ?? []
         )
       }

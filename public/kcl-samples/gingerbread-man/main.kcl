@@ -2,7 +2,7 @@
 // A gingerbread man is a classic holiday cookie shaped like a stylized human figure. Typically made from gingerbread dough - a sweet, spiced mixture containing ginger, cinnamon, nutmeg, cloves, molasses, and brown sugar - these charming cookies are flat with a distinctive form featuring a round head, torso, arms, and legs. The traditional gingerbread man is decorated with icing to create facial features (eyes, mouth, sometimes a nose) and details like buttons down the front, cuffs at the wrists and ankles, and sometimes a bow tie. Candies like raisins, chocolate chips, or colorful gumdrops might be used for embellishments.
 // Categories: Art & Design
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 thickness = 50
 eyeDiameter = 30
@@ -286,7 +286,7 @@ eyebrow = extrude(eyebrowRegion, length = decorationThickness)
          0,
          thickness + decorationThickness / 2
        ],
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        rotateDuplicates = true,
      )
 hide(eyebrowSketch)
@@ -341,7 +341,7 @@ belt = extrude(beltRegion, length = decorationThickness)
          0,
          thickness + decorationThickness / 2
        ],
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        rotateDuplicates = false,
      )
 hide(beltSketch)
@@ -384,7 +384,7 @@ cuffs = extrude(cuffRegion, length = decorationThickness)
          0,
          thickness + decorationThickness / 2
        ],
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        rotateDuplicates = true,
      )
 hide(cuffSketch)
