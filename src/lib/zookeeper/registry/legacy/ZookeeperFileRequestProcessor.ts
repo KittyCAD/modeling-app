@@ -1,3 +1,5 @@
+import { getRelativePathIfContained } from '@src/lib/paths'
+import { isRecord } from '@src/lib/utils'
 import type {
   ProjectFileEdit,
   ProjectOperationsService,
@@ -29,6 +31,7 @@ interface ZookeeperFileRequestProcessorDependencies {
   refreshOpening?: () => Promise<void>
   session?: Pick<ProjectSessionService, 'refreshProject'> &
     Partial<Pick<ProjectSessionService, 'openFile'>>
+  prepareModelReveal?: (requestId: string) => ZookeeperNewFileRequest['reveal']
   onEditApplied: (response: MlCopilotServerMessage) => void
   onQueueIdle?: () => void
   onProjectFilesChanged?: () => void
@@ -43,6 +46,7 @@ export type ZookeeperNewFileRequest = {
   projectNameCurrentlyOpened: string
   fileFocusedOnInEditor?: FileEntry
   exchangeId: number
+  reveal?: (edits: readonly ProjectFileEdit[]) => void
 }
 
 type QueuedZookeeperFileRequest = {
@@ -128,14 +132,31 @@ export class ZookeeperFileRequestProcessor {
       return
     }
 
+    const requestId =
+      lastExchange.request?.type === 'user' && !lastExchange.migrationRequestId
+        ? lastExchange.request.correlation_id
+        : undefined
+    const reveal = requestId
+      ? this.deps.prepareModelReveal?.(requestId)
+      : undefined
+    const result = lastResponse.tool_output.result
+    const project = this.deps.getProject()
+    if (project?.cloudProjectId) {
+      if (!reveal || !this.deps.isSessionCurrent() || this.deps.isBackground())
+        return
+      const edit = committedCloudModel(project, result)
+      if (edit) reveal([edit])
+      return
+    }
     this.nextOrderedId += 1
     this.enqueue(
       {
         orderedId: this.nextOrderedId,
-        toolOutput: lastResponse.tool_output.result,
+        toolOutput: result,
         projectNameCurrentlyOpened: projectName,
         fileFocusedOnInEditor: snapshot.context.fileFocusedOnInEditor,
         exchangeId: exchanges.length - 1,
+        reveal,
       },
       () => this.deps.onEditApplied(lastResponse)
     )
@@ -450,7 +471,10 @@ export class ZookeeperFileRequestProcessor {
               this.refreshModel(kclManager)
             }
           }
-          if (requestIsCurrent() && canFinish()) onApplied()
+          if (requestIsCurrent() && canFinish()) {
+            onApplied()
+            request.reveal?.(edits)
+          }
         } catch (error) {
           cancelHistory()
           console.error('Failed to apply Zookeeper file edits.', error)
@@ -469,4 +493,26 @@ export class ZookeeperFileRequestProcessor {
       console.error('Failed to process Zookeeper file queue.', error)
     })
   }
+}
+
+function committedCloudModel(
+  project: Project,
+  result: unknown
+): ProjectFileEdit | undefined {
+  if (
+    !isRecord(result) ||
+    result.type !== 'project_write_file' ||
+    result.ok !== true ||
+    result.project_id !== `cloud:${project.cloudProjectId}` ||
+    !isRecord(result.output) ||
+    result.output.id !== project.cloudProjectId ||
+    typeof result.output.path !== 'string' ||
+    typeof result.output.contents !== 'string' ||
+    result.output.encoding !== 'utf-8'
+  )
+    return
+
+  const path = fsZds.resolve(project.path, result.output.path)
+  if (!getRelativePathIfContained(project.path, path)) return
+  return { path, contents: result.output.contents }
 }
