@@ -29,14 +29,16 @@ function CommandBarKclInput({
   arg: CommandKclArgument & { name: string }
   stepBack: () => void
   onSubmit: (value: unknown) => void
-  executingEditor: KclManager
+  executingEditor?: KclManager | null
 }) {
   const { commands, settings, wasmPromise, registry } = useApp()
   const wasmInstance = use(wasmPromise)
   const { context } = commands.useState()
-  const {
-    context: { selectionRanges },
-  } = useModelingContext()
+  const legacy = useModelingContext()
+  const scene = arg.expressionContext?.()
+  const model = scene?.model ?? executingEditor
+  const selectionRanges =
+    scene?.selectionRanges ?? legacy.context?.selectionRanges
   const machineContext = useSelector(arg.machineActor, machineContextSelector)
   const submittedValue = context.argumentsToSubmit[arg.name]
   const defaultValue = useMemo(
@@ -56,12 +58,14 @@ function CommandBarKclInput({
   useHotkeyWrapper(
     ['esc'],
     () => commands.send({ type: 'Close' }),
-    executingEditor,
+    executingEditor ?? undefined,
     {
       enableOnFormTags: true,
       enableOnContentEditable: true,
     }
   )
+
+  if (!model || !selectionRanges) return null
 
   function submit() {
     if (!canSubmit || !resolvedValue) {
@@ -90,7 +94,7 @@ function CommandBarKclInput({
     >
       <CommandKclInput
         key={arg.name}
-        kclManager={executingEditor}
+        kclManager={model}
         settings={settings}
         wasmPromise={wasmPromise}
         commandScopes={registry.optional(commandScopeService)}
@@ -101,7 +105,7 @@ function CommandBarKclInput({
           arg.description && (
             <MarkdownText
               text={arg.description}
-              className="mx-4 mb-4 select-text text-sm leading-relaxed text-chalkboard-70 dark:text-chalkboard-40 parsed-markdown [&_*]:select-text [&_strong]:font-semibold [&_strong]:text-chalkboard-90 dark:[&_strong]:text-chalkboard-20"
+              className="mx-4 mb-4 select-text text-sm leading-relaxed text-2 parsed-markdown [&_*]:select-text [&_strong]:font-semibold [&_strong]:text-default"
             />
           )
         }

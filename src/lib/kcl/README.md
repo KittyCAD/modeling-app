@@ -23,12 +23,25 @@ Most of the architecture of this system is fixated on correcting problems with l
 | Editor | Shared working text and undo history |
 | Project source service | Project membership, working-document precedence, and captured file bytes |
 | Shared executor | Source-capture requests, cancellation, and published snapshots |
-| Modeling view context | Executor lease, scene session, preferences, and observation of native results |
+| [Geometry extension](registry/geometry.ts) | Native evaluation requests, matching live results, and headless inspection of saved snapshots |
+| Modeling view context | Interactive scene, camera, selection, and editing |
+| Drawings | Sheet presentation from evaluated KCL variables |
 | Variables view context | Executor lease, mock evaluation, and cancellation when input changes or the view closes |
 | [Scene session](modeling/session.ts) | Connection startup, attachment, resizing, and recovery |
 | [Native runtime](execution/runtime.ts) | Native model memory and the queue for execution, export, and disposal |
 
-A session opens its connection once the viewport has a usable size. Closing the
+The geometry extension consumes the snapshots published by the editor executor.
+[Linked local views](scene/localExecution.ts) share the geometry connection and
+native execution for a capture of the same editor. Each viewport owns its camera,
+selection handlers and modeling machine. Streamed views need separate connections
+because the engine owns their cameras. Drawings can reuse the evaluated variables
+of a matching full run.
+Inspection queries the connection that produced the geometry and checks its
+revision again before returning. A changed model, different file bytes, or
+ambiguous visibility requires an independent run. Both read-only workflows
+also work without an open Modeling view.
+
+An interactive session opens its connection once the viewport has a usable size. Closing the
 view releases its scene and executor lease. The last lease releases the shared
 executor; explicitly shutting down an executor also closes its views' sessions.
 Startup and execution have deadlines. If resources finish opening after
@@ -70,7 +83,13 @@ which forwards reads and clearing to that context. No context means the owner is
 not ready or has closed.
 
 `interactions.exit()` asks Sketch to return to Modeling through the existing
-machine's exit flow. It keeps the manager, actor, and native editing lease alive.
+machine's exit flow. A single local area edits its loaded model in place. A view
+opened during that edit gets a complete model, which the editing area joins on
+exit. When local areas already share a model, the editing area opens a separate
+geometry connection and executes the current sources. Its partial executions
+stay private while other areas render the shared document. On exit the area
+retires the editing machine, releases the private runtime and opens a new
+machine on the completed shared model. The viewport and editor stay mounted.
 Behavior disposal retires that owner and drains its native work; disposing the
 interaction observer only withdraws its context and contributed views.
 
@@ -78,3 +97,9 @@ Changes from Code, imports, or execution settings retire the view’s editing ow
 before a full runtime execution. This can close an active sketch or dialog.
 Keeping a sketch open across those changes is separate follow-up work; native
 operations still drain before the old editing owner releases its model.
+
+The project menu uses each Modeling view’s existing Export and Make commands.
+The menu remembers the last active Modeling view in the project when keyboard
+focus moves elsewhere. If that view is unavailable, the command uses the sole
+eligible view or asks which one to use. Closing a view clears its remembered
+target, and changing focus leaves an open command bound to its original view.

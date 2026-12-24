@@ -1,0 +1,12 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_reserved_forwarded.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn forward(code: Block) {
+  return sketch(on = XY, block = code)
+}
+forward() {
+  id = 123
+}

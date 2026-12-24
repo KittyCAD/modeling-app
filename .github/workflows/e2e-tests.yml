@@ -68,6 +68,7 @@ jobs:
           repository: kittycad/modeling-app # required for 'workflow_call'
 
       - name: Track setup (snapshots)
+        if: github.repository == 'kittycad/modeling-app'
         run: .github/ci-cd-scripts/track-step.sh
         env:
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -88,6 +89,7 @@ jobs:
           CI_STEP: setup
 
       - name: Track setup (desktop)
+        if: github.repository == 'kittycad/modeling-app'
         run: .github/ci-cd-scripts/track-step.sh
         env:
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -97,7 +99,7 @@ jobs:
           CI_SUITE: e2e:desktop
           CI_STEP: setup
 
-  vercel:
+  await-deploy:
     needs: track-setup
     if: github.repository == 'kittycad/modeling-app'
     runs-on: namespace-profile-ubuntu-2-cores
@@ -113,7 +115,7 @@ jobs:
         continue-on-error: true
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          max_timeout: 800 # average build times are <9 minutes
+          max_timeout: 600 # average build times are <7 minutes
           check_interval: 10
           vercel_protection_bypass_header: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 
@@ -125,7 +127,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           environment: staging
-          max_timeout: 1000 # average build times are <11 minutes
+          max_timeout: 600 # average build times are <7 minutes
           check_interval: 10
           vercel_protection_bypass_header: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 
@@ -137,13 +139,14 @@ jobs:
 
   build-wasm:
     needs: track-setup
+    if: github.repository == 'kittycad/modeling-app'
     uses: ./.github/workflows/build-wasm.yml
     secrets:
       TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
 
   snapshots:
     name: e2e:snapshots
-    needs: vercel
+    needs: await-deploy
     runs-on: namespace-profile-macos-8-cores
 
     steps:
@@ -177,7 +180,7 @@ jobs:
 
       - run: npm run test:snapshots
         env:
-          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url }}
+          VERCEL_BASE_URL: ${{ needs.await-deploy.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -201,7 +204,7 @@ jobs:
         if: failure() && steps.snapshot_mismatch.outputs.found == 'true'
         run: npm run test:snapshots -- --last-failed --update-snapshots
         env:
-          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url }}
+          VERCEL_BASE_URL: ${{ needs.await-deploy.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -258,11 +261,11 @@ jobs:
 
   web:
     name: e2e:web (${{ matrix.config.label }}, shard ${{ matrix.shardIndex }})
-    needs: [track-setup, vercel]
+    needs: [track-setup, await-deploy]
     if: >-
       !cancelled() &&
       needs.track-setup.result == 'success' &&
-      (needs.vercel.result == 'success' || needs.vercel.result == 'skipped')
+      (needs.await-deploy.result == 'success' || needs.await-deploy.result == 'skipped')
     runs-on: ${{ matrix.config.os }}
     continue-on-error: ${{ matrix.config.optional == true && github.repository != 'kittycad/modeling-app' }}
     env:
@@ -285,6 +288,7 @@ jobs:
               label: firefox
               test_command: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- npm run test:e2e:web:firefox
               playwright_cache_path: ~/.cache/ms-playwright
+              optional: true # Firefox coverage is non-blocking for external callers
           - shardIndex: 1
             shardTotal: 1
             config:
@@ -353,7 +357,7 @@ jobs:
           ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.directory }}
           ZDS_VCR_RECORDINGS: ${{ steps.engine-cassettes.outputs.recordings }}
           ZDS_VCR_LIVE: ${{ steps.engine-cassettes.outputs.live }}
-          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url || inputs.url }}
+          VERCEL_BASE_URL: ${{ needs.await-deploy.outputs.url || inputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -379,7 +383,7 @@ jobs:
         env:
           ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.recordings }}
           ZDS_VCR_VERIFY: 'true'
-          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url || inputs.url }}
+          VERCEL_BASE_URL: ${{ needs.await-deploy.outputs.url || inputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -439,6 +443,11 @@ jobs:
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
     steps:
       - uses: actions/checkout@v7.0.1
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-display-tessellation
+          path: rust/display-tessellation/pkg
 
       - uses: actions/download-artifact@v8
         with:
@@ -503,6 +512,7 @@ jobs:
   desktop:
     name: e2e:desktop (${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}, shard ${{ matrix.shardIndex }})
     needs: build-wasm
+    if: github.repository == 'kittycad/modeling-app'
     runs-on: ${{ matrix.os }}
     env:
       OS_NAME: ${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}
@@ -537,6 +547,11 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
+          name: prepared-display-tessellation
+          path: rust/display-tessellation/pkg
+
+      - uses: actions/download-artifact@v8
+        with:
           name: prepared-ts-rs-bindings
           path: prepared-ts-rs-bindings
 
@@ -546,6 +561,11 @@ jobs:
           cp prepared-wasm/kcl_wasm_lib_bg.wasm public
           mkdir rust/kcl-wasm-lib/pkg
           cp prepared-wasm/kcl_wasm_lib* rust/kcl-wasm-lib/pkg
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-preview-reader
+          path: public/preview-rhino
 
       # build:wasm generates these ignored ts-rs files in rust/kcl-lib/bindings.
       # Restore them here because StdLibCommands is imported as a runtime value.

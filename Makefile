@@ -68,16 +68,27 @@ REACT_SOURCES := $(wildcard src/*.tsx src/*/*.tsx src/*/*/*.tsx src/*/*/*/*.tsx)
 E2E_SOURCES := $(wildcard e2e/*.spec.ts e2e/*/*.spec.ts e2e/*/*/*.spec.ts e2e/*/*/*/*.spec.ts)
 TYPESCRIPT_SOURCES := tsconfig.* $(wildcard src/*.ts src/*/*.ts src/*/*/*.ts src/*/*/*/*.ts)
 VITE_SOURCES := .env* $(wildcard vite.*)
+PREVIEW_READER_ASSETS := public/preview-rhino/reader.wasm public/preview-rhino/reader.mjs
 
 .PHONY: build
-build: install public/kcl_wasm_lib_bg.wasm public/kcl-samples/manifest.json .vite/build/main.cjs
+build: install public/kcl_wasm_lib_bg.wasm rust/display-tessellation/pkg/display_tessellation_bg.wasm public/kcl-samples/manifest.json .vite/build/main.cjs
 
-public/kcl_wasm_lib_bg.wasm: $(CARGO_SOURCES) $(RUST_SOURCES)
+public/kcl_wasm_lib_bg.wasm: $(filter-out rust/display-tessellation/%,$(CARGO_SOURCES)) $(filter-out rust/display-tessellation/%,$(RUST_SOURCES))
 ifdef WINDOWS
 	npm run build:wasm:windows
 else
 	npm run build:wasm
 endif
+
+rust/display-tessellation/pkg/display_tessellation_bg.wasm: rust/display-tessellation/Cargo.toml rust/Cargo.toml rust/Cargo.lock $(wildcard rust/display-tessellation/src/*.rs)
+	npm run build:display-tessellation
+
+public/preview-rhino/reader.wasm: tools/preview-3dm/build.sh tools/preview-3dm/CMakeLists.txt tools/preview-3dm/reader.cpp
+	npm run build:preview-reader
+
+# The Wasm recipe emits both files. Rebuild if only the JS is missing.
+public/preview-rhino/reader.mjs: | public/preview-rhino/reader.wasm
+	$(if $(wildcard $@),,npm run build:preview-reader)
 
 public/kcl-samples/manifest.json: $(KCL_SOURCES)
 ifndef WINDOWS
@@ -85,7 +96,7 @@ ifndef WINDOWS
 	@ touch $@
 endif
 
-.vite/build/main.cjs: $(REACT_SOURCES) $(TYPESCRIPT_SOURCES) $(VITE_SOURCES) $(E2E_SOURCES)
+.vite/build/main.cjs: $(REACT_SOURCES) $(TYPESCRIPT_SOURCES) $(VITE_SOURCES) $(E2E_SOURCES) $(PREVIEW_READER_ASSETS)
 	npm run tronb:vite:dev
 
 ###############################################################################
@@ -110,7 +121,7 @@ format: install ## Format the code
 	cd rust && cargo +nightly fmt
 
 .PHONY: lint
-lint: install public/kcl_wasm_lib_bg.wasm ## Lint the code
+lint: install public/kcl_wasm_lib_bg.wasm rust/display-tessellation/pkg/display_tessellation_bg.wasm ## Lint the code
 	npm run tsc
 	npm run lint
 
@@ -157,7 +168,7 @@ test-properties: install
 	npm run test:properties
 
 .PHONY: test-integration
-test-integration: install public/kcl_wasm_lib_bg.wasm ## Run the integration tests
+test-integration: install public/kcl_wasm_lib_bg.wasm rust/display-tessellation/pkg/display_tessellation_bg.wasm $(PREVIEW_READER_ASSETS) ## Run the integration tests
 	npm run test:integration
 
 .PHONY: test-e2e

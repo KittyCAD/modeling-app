@@ -57,6 +57,7 @@ pub struct Args<Status: ArgsStatus = Desugared> {
     /// If this call happens inside a pipe (|>) expression, this holds the LHS of that |>.
     /// Otherwise it's None.
     pub pipe_value: Option<Arg>,
+    pub(super) trailing_block: Option<Arg>,
     _status: std::marker::PhantomData<Status>,
 }
 
@@ -94,6 +95,7 @@ impl Args<Sugary> {
             node_path,
             ctx,
             pipe_value: exec_state.pipe_value().map(|v| Arg::new(v.clone(), source_range)),
+            trailing_block: None,
             _status: std::marker::PhantomData,
         }
     }
@@ -126,6 +128,7 @@ impl Args<Desugared> {
             node_path,
             ctx,
             pipe_value: None,
+            trailing_block: None,
             _status: std::marker::PhantomData,
         }
     }
@@ -181,6 +184,8 @@ fn migration_help(fn_src: &FunctionSource) -> Option<&'static str> {
 }
 
 impl FunctionSource {
+    /// Invoke a native callback. Builtins that accept machine-only callbacks
+    /// must schedule them on the caller's continuation stack.
     pub(crate) async fn call_kw(
         &self,
         fn_name: Option<String>,
@@ -211,6 +216,10 @@ impl FunctionSource {
         // ambient flags are restored and the callee env is popped.
         let result = match &self.body {
             FunctionBody::Rust(f) => f(exec_state, args).await.map(Some),
+            FunctionBody::MachineOnly(_) => Err(KclError::internal(format!(
+                "{} requires a machine continuation",
+                self.ast.name_str().unwrap_or("builtin")
+            ))),
             FunctionBody::Kcl(_) => {
                 if let Err(e) = assign_args_to_params_kw(self, args, exec_state) {
                     return Err(Self::call_abort_on_arg_binding_failure(state, e, exec_state));
@@ -276,7 +285,7 @@ impl FunctionSource {
                     None => "This function".to_owned(),
                 },
                 callsite,
-            );
+            )?;
         }
 
         let args = type_check_params_kw(fn_name.as_deref(), self, args, exec_state)?;
@@ -301,7 +310,7 @@ impl FunctionSource {
                         None => label.to_owned(),
                     },
                     arg.source_range,
-                );
+                )?;
             }
             // `deprecated` deprecates the parameter for all versions, whereas
             // `deprecated_since` only deprecates it at or after a given version.
@@ -388,7 +397,7 @@ impl FunctionSource {
         };
 
         let is_calling_into_stdlib = match &self.body {
-            FunctionBody::Rust(_) => true,
+            FunctionBody::Rust(_) | FunctionBody::MachineOnly(_) => true,
             FunctionBody::Kcl(_) => self.is_std(),
         };
         let is_crossing_into_stdlib = is_calling_into_stdlib && !exec_state.mod_local.inside_stdlib;
@@ -574,7 +583,7 @@ pub(super) struct CallState {
 impl FunctionBody {
     fn prep_mem(&self, exec_state: &mut ExecState) -> Result<(), KclError> {
         match self {
-            FunctionBody::Rust(_) => exec_state.mut_stack().push_new_root_env(true),
+            FunctionBody::Rust(_) | FunctionBody::MachineOnly(_) => exec_state.mut_stack().push_new_root_env(true),
             FunctionBody::Kcl(memory) => exec_state.mut_stack().push_new_env_for_call(*memory),
         }
     }
@@ -607,6 +616,8 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
         KclValue::CameraView { .. } => false,
         KclValue::NamedView { .. } => false,
         KclValue::Sheet { .. } => false,
+        KclValue::AnchorOrientation { .. } => false,
+        KclValue::Block { .. } => false,
         KclValue::Plane { .. } => false,
         KclValue::Face { .. } => false,
         KclValue::BoundedEdge { .. } => false,
@@ -619,6 +630,8 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
             .sketch()
             .map(|sketch| sketch.origin_sketch_id.is_none())
             .unwrap_or(true),
+        KclValue::Part { .. } => false,
+        KclValue::PartInstance { .. } => false,
         KclValue::Helix { .. } => false,
         KclValue::ImportedGeometry(_) => false,
         KclValue::Function { .. } => false,
@@ -759,15 +772,21 @@ fn update_memory_for_tags_of_geometry(result: &mut KclValue, exec_state: &mut Ex
                 .filter(|surface| surface.get_tag().is_some())
                 .cloned()
                 .collect();
-            // Capture all snapshots before updating tags so they refer to the same original solid.
-            let solid_copies: Vec<Box<Solid>> = surfaces.iter().map(|_| value.clone()).collect();
+            // Tags can refer to earlier solids. Strip that history once before making
+            // a snapshot for each tagged surface, or a union can copy it hundreds of times.
+            let solid_copies = if surfaces.is_empty() {
+                Vec::new()
+            } else {
+                let mut snapshot = value.clone();
+                clear_tags_from_solid_copy(&mut snapshot);
+                vec![snapshot; surfaces.len()]
+            };
             // Get the tag container. We expect it to always succeed because we already checked
             // for a tag container above.
             let Some(sketch) = value.sketch_mut() else {
                 return Ok(());
             };
-            for (v, mut solid_copy) in surfaces.iter().zip(solid_copies) {
-                clear_tags_from_solid_copy(&mut solid_copy);
+            for (v, solid_copy) in surfaces.iter().zip(solid_copies) {
                 if let Some(tag) = v.get_tag() {
                     // Get the past tag and update it.
                     let mut is_part_of_sketch = false;
@@ -998,6 +1017,7 @@ fn type_check_params_kw(
     exec_state: &mut ExecState,
 ) -> Result<Args<Desugared>, KclError> {
     let fn_name = fn_name.or(args.fn_name.as_deref());
+    let trailing_block = args.trailing_block.take();
     let mut result = Args::new_no_args(
         args.source_range,
         args.node_path.clone(),
@@ -1039,6 +1059,36 @@ fn type_check_params_kw(
     for (l, arg) in labeled_unlabeled {
         let previous = args.labeled.insert(l.unwrap(), arg);
         debug_assert!(previous.is_none());
+    }
+
+    if let Some(block) = trailing_block {
+        let block_type = RuntimeType::Primitive(crate::execution::types::PrimitiveType::Block);
+        let receiver = fn_def.resolved_input_ty.as_ref() == Some(&block_type);
+        let name = if receiver {
+            fn_def.input_arg.as_ref().map(|(name, _)| name)
+        } else {
+            fn_def
+                .active_named_args(exec_state)
+                .find(|(_, param)| param.resolved_ty.as_ref() == Some(&block_type))
+                .map(|(name, _)| name)
+        }
+        .ok_or_else(|| {
+            KclError::new_argument(KclErrorDetails::new(
+                "This function has no parameter of type Block for the trailing block.".to_owned(),
+                vec![block.source_range],
+            ))
+        })?;
+        if args.labeled.contains_key(name) || receiver && (!args.unlabeled.is_empty() || args.pipe_value.is_some()) {
+            return Err(KclError::new_argument(KclErrorDetails::new(
+                format!("Argument `{name}` was supplied twice, including the trailing block."),
+                vec![block.source_range],
+            )));
+        }
+        if receiver {
+            args.unlabeled.push((None, block));
+        } else {
+            args.labeled.insert(name.clone(), block);
+        }
     }
 
     if let Some((name, ty)) = &fn_def.input_arg {
@@ -1098,7 +1148,7 @@ fn type_check_params_kw(
                 }
 
                 let source_range = SourceRange::merge(args.unlabeled.iter().map(|(_, a)| a.source_range));
-                exec_state.warn_experimental("array input arguments", source_range);
+                exec_state.warn_experimental("separate arguments instead of a single array", source_range)?;
                 result.unlabeled = vec![(
                     None,
                     Arg {
@@ -1179,6 +1229,12 @@ fn type_check_params_kw(
                                         "{label} requires {}",
                                         type_err_str(ty, &arg.value, &arg.source_range, exec_state),
                                     );
+                                    if matches!(ty, Type::Named { name } if name.name.name == "Point2d")
+                                        && rty == &RuntimeType::point2d()
+                                        && matches!(arg.value.as_slice(), Some([KclValue::Number { .. }]))
+                                    {
+                                        message.push_str("\nA 2D point needs two coordinates separated by a comma, such as `[0, -5]`.");
+                                    }
                                     if let Some(ty) = e.explicit_coercion {
                                         // TODO if we have access to the AST for the argument we could choose which example to suggest.
                                         message = format!("{message}\n\nYou may need to add information about the type of the argument, for example:\n  using a numeric suffix: `42{ty}`\n  or using type ascription: `foo(): {ty}`");
@@ -1209,7 +1265,7 @@ fn type_check_params_kw(
         .std_props
         .as_ref()
         .map_or(ConsumedSolidArgCheck::Error, |props| props.consumed_solid_arg_check);
-    if matches!(fn_def.body, FunctionBody::Rust(_))
+    if matches!(fn_def.body, FunctionBody::Rust(_) | FunctionBody::MachineOnly(_))
         && let Some(props) = fn_def.std_props.as_ref()
     {
         match props.region_behavior.stale_region_policy() {
@@ -1360,6 +1416,7 @@ mod test {
     use crate::execution::ContextType;
     use crate::execution::EnvironmentRef;
     use crate::execution::ExecTestResults;
+    use crate::execution::kcl_value::ResumableKind;
     use crate::execution::memory::Stack;
     use crate::execution::parse_execute;
     use crate::execution::types::NumericType;
@@ -1437,6 +1494,73 @@ mod test {
             .iter()
             .filter(|issue| issue.message.contains("Accessing solid-created face"))
             .collect()
+    }
+
+    #[tokio::test]
+    async fn native_callback_can_still_invoke_map_with_a_kcl_function() {
+        let mut result = parse_execute(
+            r#"@settings(kclVersion = 3.0)
+fn double(@x) { return x * 2 }
+values = [3]
+mapper = map
+"#,
+        )
+        .await
+        .unwrap();
+        let mapper = get_var(&result, "mapper");
+        let mapper = mapper.as_function().unwrap();
+        let callsite = SourceRange::synthetic();
+        let args = Args::new(
+            IndexMap::from([("f".to_owned(), Arg::synthetic(get_var(&result, "double")))]),
+            vec![(None, Arg::synthetic(get_var(&result, "values")))],
+            callsite,
+            None,
+            &mut result.exec_state,
+            result.exec_ctxt.clone(),
+            None,
+        );
+
+        let value = mapper
+            .call_kw(None, &mut result.exec_state, &result.exec_ctxt, args, callsite)
+            .await
+            .unwrap()
+            .unwrap()
+            .into_value();
+        assert_eq!(value.as_slice().unwrap()[0].as_f64(), Some(6.0));
+    }
+
+    #[tokio::test]
+    async fn native_callback_rejects_machine_only_sketch_and_restores_caller() {
+        let mut result = parse_execute(
+            r#"@settings(kclVersion = "4.0-preview")
+fn save(body: Block) { return body }
+saved = save() { n = 7 }
+draw = sketch
+plane = XY
+"#,
+        )
+        .await
+        .unwrap();
+        let draw = get_var(&result, "draw");
+        let draw = draw.as_function().unwrap();
+        assert!(matches!(draw.body, FunctionBody::MachineOnly(ResumableKind::Sketch)));
+        let args = IndexMap::from([
+            ("on".to_owned(), Arg::synthetic(get_var(&result, "plane"))),
+            ("block".to_owned(), Arg::synthetic(get_var(&result, "saved"))),
+        ]);
+        let ctx = &result.exec_ctxt;
+        let state = &mut result.exec_state;
+        let caller = state.stack().current_env_ref();
+        let callsite = SourceRange::synthetic();
+        let args = Args::new(args, Vec::new(), callsite, None, state, ctx.clone(), None);
+
+        let error = draw.call_kw(None, state, ctx, args, callsite).await.unwrap_err();
+        assert!(matches!(error, KclError::Internal { .. }));
+        assert_eq!(error.message(), "sketch requires a machine continuation");
+        assert_eq!(state.stack().current_env_ref(), caller);
+        assert_eq!(state.mod_local.call_stack_size, 0);
+        assert!(!state.mod_local.inside_stdlib);
+        assert!(state.mod_local.stdlib_entry_source_range.is_none());
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1592,6 +1716,7 @@ mod test {
                 node_path: None,
                 ctx: exec_ctxt,
                 pipe_value: None,
+                trailing_block: None,
                 _status: std::marker::PhantomData,
             };
 
@@ -1616,6 +1741,19 @@ msg2 = makeMessage(prefix = 1, suffix = 3)"#;
             err.message(),
             "prefix requires a value with type `string`, but found a value with type `number`.\nThe found value is a number but has incomplete units information. You can probably fix this error by specifying the units using type ascription, e.g., `len: mm` or `(a * b): deg`."
         )
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn single_coordinate_point_argument_suggests_a_comma() {
+        let call = r#"fn echo(at: Point2d) { return at }
+p = echo(at = [0 -5])"#;
+        let hint = "A 2D point needs two coordinates separated by a comma, such as `[0, -5]`.";
+        for (declaration, expect_hint) in [("", true), ("type Point2d = string", false)] {
+            let program = format!("@settings(kclVersion = \"3.0\")\n{declaration}\n{call}");
+            let err = parse_execute(&program).await.unwrap_err();
+            assert!(matches!(&err, KclError::Argument { .. }), "{err:?}");
+            assert_eq!(err.message().ends_with(hint), expect_hint, "{}", err.message());
+        }
     }
 
     const ECHO_STRING: &str = r#"fn echoString(@value: string): any {

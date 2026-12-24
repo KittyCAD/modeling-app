@@ -1,0 +1,24 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_duplicate_receiver.kcl
+---
+KCL Argument error
+
+  × argument: Argument `code` was supplied twice, including the trailing
+  │ block.
+   ╭─[5:14]
+ 4 │ saved = save() {}
+ 5 │ save(saved) {}
+   ·              ▲
+   ·              ╰── tests/kcl4_blocks_duplicate_receiver/input.kcl
+   ╰────
+  ╰─▶ KCL Argument error
+      
+        × argument: Argument `code` was supplied twice, including the trailing
+        │ block.
+         ╭─[5:1]
+       4 │ saved = save() {}
+       5 │ save(saved) {}
+         · ───────┬──────
+         ·        ╰── tests/kcl4_blocks_duplicate_receiver/input.kcl
+         ╰────

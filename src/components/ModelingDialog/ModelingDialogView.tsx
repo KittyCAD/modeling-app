@@ -45,7 +45,7 @@ export function ModelingDialogView({
       data-testid="modeling-dialog"
       role="region"
       aria-label={command.displayName || command.name}
-      className="pointer-events-auto min-h-0 max-h-full w-80 max-w-full overflow-hidden rounded border border-chalkboard-30 bg-chalkboard-10 text-chalkboard-100 shadow-lg dark:border-chalkboard-70 dark:bg-chalkboard-100 dark:text-chalkboard-10"
+      className="pointer-events-auto min-h-0 max-h-full [:has(>&)]:[anchor-name:--modeling-dialog] bottom-[anchor(--modeling-dialog_bottom)] supports-[bottom:anchor(bottom)]:!max-h-[stretch] self-start w-80 max-w-full overflow-hidden rounded border border-chalkboard-30 bg-chalkboard-10 text-chalkboard-100 shadow-lg dark:border-chalkboard-70 dark:bg-chalkboard-100 dark:text-chalkboard-10"
       onContextMenu={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}

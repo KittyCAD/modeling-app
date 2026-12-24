@@ -1,12 +1,15 @@
+import type { ReactNode } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { ConversationStatus } from '@src/lib/zookeeper/conversationStatus'
 
 export function ConversationStatusMark({
   status,
   queuedPromptCount = 0,
+  workingIndicator,
 }: {
   status: ConversationStatus | 'unknown'
   queuedPromptCount?: number
+  workingIndicator?: ReactNode
 }) {
   if (status === 'complete') {
     return <CustomIcon name="checkmark" className="h-4 w-4" />
@@ -14,7 +17,9 @@ export function ConversationStatusMark({
   if (status === 'working') {
     return (
       <span className="relative grid size-4 place-items-center">
-        <span className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
+        {workingIndicator ?? (
+          <span className="size-2 app-motion:animate-pulse rounded-full bg-primary" />
+        )}
         {queuedPromptCount > 0 && (
           <span
             role="status"

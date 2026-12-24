@@ -17,25 +17,34 @@ const WASM_PATH = join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
 
 describe('getNodePathFromSourceRange', () => {
   describe('testing getNodePathFromSourceRange', () => {
+    it('recognizes direct builtin sketches in the editor AST', async () => {
+      const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
+      const ast = assertParse(
+        `@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::sketch"
+sketch::sketch(on = XY) {}
+draw = sketch
+draw(on = XY) {}
+fn sketch(body: Block) { return body }
+sketch() {}`,
+        instance
+      )
+      const calls = ast.body.flatMap((item) =>
+        item.type === 'ExpressionStatement' ? [item.expression] : []
+      )
+      expect(calls.map(isSketchBlock)).toEqual([true, false, false])
+    })
+
     it('resolves a selection inside an attached call block', async () => {
       const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
-      // Borrow a parsed sketch body so the selection uses real source offsets
-      // while the parser still accepts trailing blocks only on sketches.
-      const code = 'draw(1)\nsketch(on = XY) {\n  width = 4mm\n}'
+      const code =
+        '@settings(kclVersion = "4.0-preview")\ndraw(1) {\n  width = 4mm\n}'
       const ast = assertParse(code, instance)
-      const sketch = ast.body.pop()
       const statement = ast.body[0]
-      if (
-        sketch?.type !== 'ExpressionStatement' ||
-        !isSketchBlock(sketch.expression) ||
-        statement.type !== 'ExpressionStatement' ||
-        statement.expression.type !== 'CallExpressionKw'
-      ) {
-        throw new Error('Expected an ordinary call followed by a sketch')
+      if (statement.type !== 'ExpressionStatement') {
+        throw new Error('Expected a call to draw')
       }
-      statement.end = sketch.end
-      statement.expression.end = sketch.end
-      statement.expression.block = sketch.expression.block
+      expect(isSketchBlock(statement.expression)).toBe(false)
 
       const start = code.indexOf('4mm')
       const range = topLevelRange(start, start + 3)

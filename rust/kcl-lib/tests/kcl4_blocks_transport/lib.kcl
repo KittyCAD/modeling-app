@@ -1,0 +1,3 @@
+@settings(kclVersion = "4.0-preview")
+export type Code = Block
+export fn score(body: Code) { return 2 }

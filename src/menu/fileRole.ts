@@ -29,9 +29,21 @@ const importProjectMenuItem = (
   click: sendMenuAction(mainWindow, 'File.Import project'),
 })
 
+// Electron's close role installs its own Cmd/Ctrl+W accelerator. In a
+// tabbed window the renderer needs that chord, even while editing code.
+export function closeWindowItem(
+  window: Pick<BrowserWindow, 'close'>,
+  tabbed: boolean
+) {
+  return tabbed
+    ? { label: 'Close Window' as const, click: () => window.close() }
+    : { role: 'close' as const }
+}
+
 export const projectFileRole = (
   mainWindow: BrowserWindow,
-  actions: FileMenuActions
+  actions: FileMenuActions,
+  tabbed = false
 ): ZooMenuItemConstructorOptions => {
   return {
     label: 'File',
@@ -95,14 +107,15 @@ export const projectFileRole = (
         id: 'File.Sign out',
         click: sendMenuAction(mainWindow, 'File.Sign out'),
       },
-      isMac ? { role: 'close' } : { role: 'quit' },
+      isMac ? closeWindowItem(mainWindow, tabbed) : { role: 'quit' },
     ],
   }
 }
 
 export const modelingFileRole = (
   mainWindow: BrowserWindow,
-  actions: FileMenuActions
+  actions: FileMenuActions,
+  tabbed = false
 ): ZooMenuItemConstructorOptions => {
   return {
     label: 'File',
@@ -190,7 +203,7 @@ export const modelingFileRole = (
         id: 'File.Sign out',
         click: sendMenuAction(mainWindow, 'File.Sign out'),
       },
-      isMac ? { role: 'close' } : { role: 'quit' },
+      isMac ? closeWindowItem(mainWindow, tabbed) : { role: 'quit' },
     ],
   }
 }

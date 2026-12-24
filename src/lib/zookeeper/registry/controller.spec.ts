@@ -1,3 +1,9 @@
+import { provide, Registry } from 'plankton'
+import editorsExtension from '@src/lib/editors/registry'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { requireSuccess } from '@src/lib/editors/testViews'
+import saveExtension from '@src/lib/save/registry'
+import { editorSaveService } from '@src/lib/save/registry/contract'
 import { signal } from '@preact/signals-core'
 import { decode } from '@msgpack/msgpack'
 import { createTwoFilesPatch } from 'diff'
@@ -10,8 +16,11 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import nodefs from '@src/lib/fs-zds/nodefs'
 import type { ZDSProject } from '@src/lib/projectSession'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { createZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
 import {
@@ -20,7 +29,57 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 
-it('sends saved KCL with a Projects follow-up after leaving the editor', async () => {
+it('sends saved KCL with a Projects follow-up after leaving the editor', () =>
+  exerciseEdit('projects'))
+
+it('sends updated KCL with a queued follow-up when another Workspace chat is open', () =>
+  exerciseEdit('detached'))
+
+it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
+  exerciseEdit('opening'))
+
+it('updates a clean document before a queued follow-up without a Modeling view', () =>
+  exerciseEdit('source'))
+
+it('keeps a saved edit when the Modeling view closes during project refresh', () =>
+  exerciseEdit('closing'))
+
+it('reads the project tree once when Modeling edits a non-entry file', () =>
+  exerciseEdit('non-entry'))
+
+it('keeps unsaved typing when a Zookeeper write completes', () =>
+  exerciseEdit('typing'))
+
+it('keeps newer typing in a bound Modeling view when a Zookeeper write completes', () =>
+  exerciseEdit('model-typing'))
+
+it.each(['cloud', 'cloud-workspace'] as const)(
+  'uses the saved revision and ignores late tool results in a %s chat',
+  exerciseEdit
+)
+
+async function exerciseEdit(
+  scenario:
+    | 'cloud'
+    | 'cloud-workspace'
+    | 'projects'
+    | 'detached'
+    | 'opening'
+    | 'source'
+    | 'typing'
+    | 'closing'
+    | 'non-entry'
+    | 'model-typing'
+) {
+  const scoped = scenario !== 'projects' && scenario !== 'cloud'
+  const cloud = scenario === 'cloud' || scenario === 'cloud-workspace'
+  const background = scenario === 'projects' || scenario === 'detached'
+  const typing = scenario === 'typing' || scenario === 'model-typing'
+  const bound =
+    scenario === 'closing' ||
+    scenario === 'model-typing' ||
+    scenario === 'non-entry'
+
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const fs = createMemoryFileSystem(nodefs.impl)
   const path = fs.resolve('/projects/bracket')
@@ -29,34 +88,90 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
     name: 'main.kcl',
     children: null,
   }
+  const entry =
+    scenario === 'non-entry'
+      ? { path: fs.join(path, 'index.kcl'), name: 'index.kcl', children: null }
+      : mainFile
+  const children = entry === mainFile ? [mainFile] : [mainFile, entry]
   const project = createProjectForTest(path, {
     name: 'bracket',
-    default_file: mainFile.path,
-    children: [mainFile],
-    kcl_file_count: 1,
-    cloudProjectId: '12902000-0000-4000-8000-000000000091',
+    default_file: entry.path,
+    children,
+    kcl_file_count: children.length,
+    cloudProjectId: cloud ? '12902000-0000-4000-8000-000000000091' : undefined,
   })
   const initialCode = '@settings(kclVersion = 3.0)\ncubeCount = 0\n'
   const savedCode = '@settings(kclVersion = 3.0)\ncubeCount = 20\n'
   await fs.mkdir(path, { recursive: true })
   await fs.writeFile(mainFile.path, new TextEncoder().encode(initialCode))
+  if (entry !== mainFile) await fs.writeFile(entry.path, new Uint8Array())
 
   const { kclManager, wasmInstance } = await buildModelingMachineInput()
   kclManager.path = mainFile.path
-  kclManager.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
-  const openProject = {
+  if (cloud) kclManager.adoptStorageSnapshot(path, initialCode)
+  else kclManager.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
+  const scheduler = createFileOperationsScheduler(fs)
+  const operations = scheduler.operations
+  const projects = createProjectSessionService(operations)
+  const opening = projects.openProject({
+    contents: { name: project.name, path, children },
+    metadata: { title: project.name, readWriteAccess: true },
+  })
+  const registry = new Registry()
+  await registry.configure([
+    provide(projectSessionService, projects),
+    editorsExtension,
+    saveExtension,
+  ])
+  const editors = registry.required(editorsService)
+  const saving = registry.required(editorSaveService)
+  const document = requireSuccess(
+    editors.openEditor(mainFile.path, initialCode)
+  )
+  const model = signal(background || bound ? kclManager : undefined)
+  const refreshProject = vi.fn(async () => {
+    if (scenario === 'closing') {
+      model.value = undefined
+    }
+    return undefined
+  })
+  const savedRevision = () => (cloud ? '3' : undefined)
+  const refresh = vi.fn()
+  const openProject: Pick<
+    ZDSProject,
+    | 'path'
+    | 'files'
+    | 'editors'
+    | 'projectIORefSignal'
+    | 'executingEditor'
+    | 'executingFileEntry'
+  > = {
+    path,
+    files: [kclManager],
+    editors: new Map([[signal(mainFile.path), kclManager]]),
     projectIORefSignal: signal(project),
     executingEditor: signal(kclManager),
     executingFileEntry: signal(mainFile),
-  } satisfies Pick<
-    ZDSProject,
-    'projectIORefSignal' | 'executingEditor' | 'executingFileEntry'
-  >
+  }
   const activeProject = signal<ZDSProject | undefined>(
     openProject as ZDSProject
   )
-  const scheduler = createFileOperationsScheduler(fs)
-  const operations = scheduler.operations
+  const typed = 'cubeCount = 7\n'
+  const projectOperations = createProjectOperations({
+    operations,
+    wasm: async () => wasmInstance,
+    batch: (_, write) => {
+      if (typing) {
+        document.dispatch({
+          changes: { from: 0, to: document.state.doc.length, insert: typed },
+        })
+        if (bound) {
+          kclManager.updateCodeEditor(typed, { shouldWriteToDisk: false })
+        }
+      }
+      return write(operations)
+    },
+  })
   const billing: Pick<BillingRegistryService, 'send'> = { send: vi.fn() }
   ControllableSetupWebSocket.instances = []
   vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
@@ -68,19 +183,42 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
       saveProjectConversationId: async () => undefined,
     },
     fileOperations: operations,
-    kclManager,
-    project: activeProject,
     projectId: undefined,
     projectReference: project,
-    session: {
-      refreshProject: vi.fn(),
-      openFile: vi.fn(),
-      storageFor: vi.fn(),
-    },
-    projectOperations: createProjectOperations({
-      operations,
-      wasm: async () => wasmInstance,
-    }),
+    ...(scoped
+      ? {
+          projectOperations: openingEdits(
+            opening,
+            projectOperations,
+            editors,
+            saving
+          ),
+          refreshOpening: refreshProject,
+          projectHost: {
+            isDetached: () => !activeProject.value,
+            identity: () => activeProject.value,
+            project: () => activeProject.value?.projectIORefSignal.value,
+            activeEditor: () => activeProject.value && model.value,
+            documents: () => ({ editors: editors.editors.peek(), saving }),
+            activeFile: () => activeProject.value?.executingFileEntry.value,
+            activeSource: () =>
+              activeProject.value && {
+                file: mainFile,
+                code: document.contents.value,
+              },
+          },
+          savedRevision,
+        }
+      : {
+          projectOperations,
+          kclManager,
+          project: activeProject,
+          session: {
+            refreshProject: vi.fn(),
+            openFile: vi.fn(),
+            storageFor: vi.fn().mockReturnValue({ savedRevision, refresh }),
+          },
+        }),
   })
 
   try {
@@ -95,11 +233,13 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
       .poll(() => socket.sentPayloads)
       .toContain(JSON.stringify({ type: 'list_modes' }))
     const sentPrompts: Array<{ text: string; mainFile: string }> = []
+    let cloudRequest: unknown
     vi.spyOn(socket, 'send').mockImplementation(
       (payload: string | Uint8Array) => {
         if (typeof payload === 'string') return
         const request = decode(payload)
         if (!isMlCopilotUserRequest(request)) return
+        if (cloud) cloudRequest = request
         sentPrompts.push({
           text: request.content,
           mainFile: new TextDecoder().decode(
@@ -108,68 +248,138 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
         })
       }
     )
-    socket.receive({ conversation_id: { conversation_id: conversationId } })
+    socket.receive({
+      conversation_id: {
+        conversation_id: conversationId,
+        cloud_project_save: true,
+      },
+    })
     await waitFor(controller.actor, (state) => state.context.awaitingResponse, {
       timeout: 5_000,
     })
+    if (scoped && !cloud)
+      controller.sendOrQueue('Add one more cube', undefined, [])
+    if (background) activeProject.value = undefined
+    if (scenario === 'opening') model.value = kclManager
+    const receiveEdit = (before: string, after: string) =>
+      socket.receive({
+        tool_output: {
+          result: {
+            type: 'edit_kcl_code',
+            status_code: 200,
+            outputs: { 'main.kcl': after },
+            zookeeper_edit_patch: {
+              run_id: '12902000-0000-4000-8000-000000000093',
+              changed_files: [
+                {
+                  path: 'main.kcl',
+                  status: 'modified',
+                  diff: createTwoFilesPatch(
+                    'a/main.kcl',
+                    'b/main.kcl',
+                    before,
+                    after
+                  ),
+                },
+              ],
+            },
+          },
+        },
+      })
+    if (cloud) {
+      for (const type of ['cloud_project_saved', 'project_write_file']) {
+        socket.receive({
+          tool_output: {
+            result: {
+              type,
+              call_id: type,
+              project_id: `cloud:${project.cloudProjectId}`,
+              ok: true,
+              output: { id: project.cloudProjectId, revision: '2' },
+            },
+          },
+        })
+      }
+      receiveEdit(initialCode, savedCode)
+      socket.receive({ end_of_stream: { whole_response: 'Done.' } })
+      await waitFor(
+        controller.actor,
+        (state) => !state.context.awaitingResponse
+      )
+      await controller.waitForProjectEdits()
+      expect(await readTextFile(operations, mainFile.path)).toBe(initialCode)
+      expect(document.contents.peek()).toBe(initialCode)
+      expect(kclManager.code).toBe(initialCode)
+      expect(refresh).not.toHaveBeenCalled()
+      expect(refreshProject).not.toHaveBeenCalled()
+      expect(cloudRequest).toMatchObject({
+        cloud_project: {
+          project_id: `cloud:${project.cloudProjectId}`,
+          expected_revision: '3',
+        },
+      })
+      expect(cloudRequest).not.toHaveProperty('current_files')
+      return
+    }
     expect(sentPrompts).toEqual([
       { text: 'Make 20 cubes', mainFile: initialCode },
     ])
-
-    // Leaving the editor keeps its last source in the session's project context.
-    activeProject.value = undefined
-    socket.receive({
-      tool_output: {
-        result: {
-          type: 'edit_kcl_code',
-          status_code: 200,
-          outputs: { 'main.kcl': savedCode },
-          zookeeper_edit_patch: {
-            run_id: '12902000-0000-4000-8000-000000000093',
-            changed_files: [
-              {
-                path: 'main.kcl',
-                status: 'modified',
-                diff: createTwoFilesPatch(
-                  'a/main.kcl',
-                  'b/main.kcl',
-                  initialCode,
-                  savedCode
-                ),
-              },
-            ],
-          },
-        },
-      },
-    })
+    if (scenario === 'opening') {
+      const intermediate = 'cubeCount = 10\n'
+      receiveEdit(initialCode, intermediate)
+      receiveEdit(intermediate, savedCode)
+    } else {
+      receiveEdit(initialCode, savedCode)
+    }
+    if (bound) {
+      await vi.waitFor(() => expect(refreshProject).toHaveBeenCalled())
+      expect(kclManager.code).toBe(typing ? typed : savedCode)
+      expect(document.contents.peek()).toBe(typing ? typed : savedCode)
+      expect(saving.state(document).peek().dirty).toBe(typing)
+    }
+    socket.receive({ end_of_stream: { whole_response: 'I made 20 cubes.' } })
     await expect
       .poll(() => readTextFile(operations, mainFile.path))
       .toBe(savedCode)
-    socket.receive({ end_of_stream: { whole_response: 'I made 20 cubes.' } })
-    await waitFor(
-      controller.actor,
-      (state) =>
-        state.matches(ZookeeperManagerStates.Ready) &&
-        !state.context.awaitingResponse,
-      { timeout: 5_000 }
-    )
+    if (!scoped) {
+      await waitFor(
+        controller.actor,
+        (state) =>
+          state.matches(ZookeeperManagerStates.Ready) &&
+          !state.context.awaitingResponse,
+        { timeout: 5_000 }
+      )
 
-    expect(
-      controller.runConversationAction(conversationId, {
-        type: 'prompt',
-        prompt: 'Add one more cube',
-      })
-    ).toBeUndefined()
+      expect(
+        controller.runConversationAction(conversationId, {
+          type: 'prompt',
+          prompt: 'Add one more cube',
+        })
+      ).toBeUndefined()
+    }
     await waitFor(controller.actor, (state) => state.context.awaitingResponse, {
       timeout: 5_000,
     })
+    await expect.poll(() => sentPrompts).toHaveLength(2)
+    if (scoped)
+      expect(refreshProject).toHaveBeenCalledTimes(
+        scenario === 'opening' ? 2 : 1
+      )
+    if (scenario === 'opening') expect(kclManager.code).toBe(savedCode)
+    const expected = typing ? typed : savedCode
+    if (!background) {
+      expect(document.contents.peek()).toBe(expected)
+      expect(saving.state(document).peek().dirty).toBe(typing)
+    }
     expect(sentPrompts).toEqual([
       { text: 'Make 20 cubes', mainFile: initialCode },
-      { text: 'Add one more cube', mainFile: savedCode },
+      { text: 'Add one more cube', mainFile: expected },
     ])
   } finally {
     await controller.dispose()
     vi.unstubAllGlobals()
+    projects.closeProject()
+    await registry.dispose()
     await scheduler.dispose()
   }
-})
+}

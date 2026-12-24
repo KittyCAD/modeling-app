@@ -1,6 +1,5 @@
-import '@src/lib/projectSession/next/testFeature'
 import { Registry, contribute, provide, slot } from 'plankton'
-import { signal } from '@preact/signals-core'
+import { signal, type Signal } from '@preact/signals-core'
 import { EditorState } from '@codemirror/state'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import editorsExtension from '@src/lib/editors/registry'
@@ -20,7 +19,6 @@ import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { Setting } from '@src/lib/settings/Setting'
 import { hiddenOnPlatform } from '@src/lib/settings/settingsUtils'
-import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   settingsService,
@@ -31,6 +29,7 @@ const extra = slot()
 const policies = slot()
 let registry: Registry
 let settings: ReturnType<typeof createSettings>
+let currentSettings: Signal<typeof settings>
 const required = signal(false)
 const readOnly = signal(false)
 const writeFile = vi.fn<typeof testFileOperations.writeFile>()
@@ -70,10 +69,11 @@ beforeEach(async () => {
   ])
   settings = createSettings(registry.get(settingsFacet))
   settings.textEditor.autosave.user = false
+  currentSettings = signal(settings)
   await registry.replace(extra, [
     [
       provide(settingsService, {
-        current: signal(settings),
+        current: currentSettings,
       } as unknown as SettingsRegistryService),
     ],
   ])
@@ -116,8 +116,8 @@ it('shares one autosave across views and cancels it when the document closes', a
   required.value = true
   const editors = registry.required(editorsService)
   const editor = open()
-  requireSuccess(editors.createView(editor))
-  requireSuccess(editors.createView(editor))
+  requireSuccess(editors.createAreaGroup(editor))
+  requireSuccess(editors.createAreaGroup(editor))
   change(editor, 'shared edit')
   await vi.advanceTimersByTimeAsync(1500)
   expect(writeFile).toHaveBeenCalledTimes(1)
@@ -232,6 +232,22 @@ it('does not autosave unnamed buffers', async () => {
   await vi.advanceTimersByTimeAsync(1500)
   expect(writeFile).not.toHaveBeenCalled()
 })
+it('saves on the original deadline while sketch grid settings change', async () => {
+  settings.textEditor.autosave.user = true
+  const editor = open()
+  change(editor, 'sketch001 = sketch(on = XY) {}')
+
+  await vi.advanceTimersByTimeAsync(1000)
+  settings.modeling.showSketchGrid.user =
+    !settings.modeling.showSketchGrid.current
+  currentSettings.value = { ...settings }
+  await vi.advanceTimersByTimeAsync(500)
+
+  expect(writeFile).toHaveBeenCalledExactlyOnceWith(
+    '/project/main.kcl',
+    'sketch001 = sketch(on = XY) {}'
+  )
+})
 it('reacts to the user Autosave setting without reopening the buffer', async () => {
   const editor = open()
   change(editor, 'local work')
@@ -256,14 +272,7 @@ it('automatically saves local documents by default', async () => {
     'default autosave'
   )
 })
-it('hides the Autosave preference without the project shell feature flag', () => {
+it('shows Autosave without a feature grant', () => {
   const autosave = settings.textEditor.autosave as Setting<unknown>
-  expect(hiddenOnPlatform(autosave, false, () => false)).toBe(true)
-  expect(
-    hiddenOnPlatform(
-      autosave,
-      false,
-      (feature) => feature === PROJECT_SHELL_FEATURE
-    )
-  ).toBe(false)
+  expect(hiddenOnPlatform(autosave, false, () => false)).toBe(false)
 })

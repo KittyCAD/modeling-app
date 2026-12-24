@@ -42,7 +42,8 @@ type Attempt = {
 export function createExecutor(
   editor: Editor,
   contributions: ReadonlySignal<readonly ExecutorCapability[]>,
-  onEditorDestroyed: () => void
+  onEditorDestroyed: () => void,
+  requested?: ReadonlySignal<readonly ExecutorCapability[]>
 ): { executor: Executor; dispose: () => void } {
   let disposed = false
   const scope = Effect.runSync(Scope.make())
@@ -73,7 +74,11 @@ export function createExecutor(
         const context = editorMatchContext(editor)
         if (
           !contributions.value.includes(capability) ||
-          !matchesEditor(capability.matches, context)
+          !(
+            matchesEditor(capability.matches, context) ||
+            (!editor.src.value &&
+              (requested?.value.includes(capability) ?? false))
+          )
         )
           return undefined
         return {
@@ -204,16 +209,33 @@ export function createExecutor(
   }
   // Removing a registry contribution cancels and forgets its work. A matcher
   // becoming false instead makes `input` undefined and the retained result stale.
-  // Track only contribution changes: result publication must not rerun this effect.
+  // Mode leases also grant eligibility before a document has a filename.
+  // Releasing the last such lease cancels otherwise ineligible pending work.
+  let previousRequests: readonly ExecutorCapability[] = []
   const stop = effect(() => {
     const installed = contributions.value
+    const modeRequests = requested?.value ?? []
+    const withdrawn = previousRequests.filter(
+      (capability) => !modeRequests.includes(capability)
+    )
+    previousRequests = modeRequests
     untracked(() => {
       let removed = false
       for (const capability of new Set([
         ...active.keys(),
         ...completed.keys(),
       ])) {
-        if (installed.includes(capability)) continue
+        if (installed.includes(capability)) {
+          if (
+            !editor.src.peek() &&
+            withdrawn.includes(capability) &&
+            !matchesEditor(capability.matches, editorMatchContext(editor))
+          ) {
+            active.get(capability)?.controller.abort()
+            removed = active.delete(capability) || removed
+          }
+          continue
+        }
         active.get(capability)?.controller.abort()
         active.delete(capability)
         completed.delete(capability)

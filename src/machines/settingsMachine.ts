@@ -23,6 +23,7 @@ import {
   clearSettingsAtLevel,
   formatSettingsLabel,
   loadAndValidateSettings,
+  readAndValidateSettings,
   saveSettings,
 } from '@src/lib/settings/settingsUtils'
 import {
@@ -108,9 +109,10 @@ type SettingsLoadInput = Omit<
 
 async function loadSettings(
   input: SettingsLoadInput,
-  project?: ProjectSettingsTarget
+  project?: ProjectSettingsTarget,
+  read = readAndValidateSettings
 ) {
-  const { settings } = await loadAndValidateSettings(
+  const { settings } = await read(
     input.fileOperations,
     input.wasmInstancePromise,
     {
@@ -225,13 +227,17 @@ export const settingsMachine = setup({
     loadUserSettings: fromPromise<SettingsType, SettingsLoadInput>(
       ({ input }) => loadSettings(input)
     ),
+    // Only legacy project activation initializes a missing identity. Reloading
+    // a user setting must never cause a project.toml write or cloud upload.
     loadProjectSettings: fromPromise<
       SettingsType,
       SettingsLoadInput & {
         project: ProjectSettingsTarget
         settings: SettingsType
       }
-    >(({ input }) => loadSettings(input, input.project)),
+    >(({ input }) =>
+      loadSettings(input, input.project, loadAndValidateSettings)
+    ),
     reloadSettings: fromPromise<
       SettingsType,
       SettingsLoadInput & { currentProject?: ProjectSettingsTarget }
@@ -580,13 +586,6 @@ export const settingsMachine = setup({
           actions: ['setSettingAtLevel'],
         },
 
-        'set.app.onboardingStatus': {
-          target: 'persisting settings',
-
-          // No toast
-          actions: ['setSettingAtLevel'],
-        },
-
         'set.commandBar.includeSettings': {
           target: 'persisting settings',
 
@@ -877,7 +876,13 @@ export const settingsMachine = setup({
         },
         onError: {
           target: 'idle',
-          actions: ['flushDeferredSettingsEvents'],
+          actions: [
+            ({ context, event: { error } }) =>
+              !context.currentProject?.signal?.aborted &&
+              !(hasProperty(error, 'name') && error.name === 'AbortError') &&
+              console.error('Error loading project settings'),
+            'flushDeferredSettingsEvents',
+          ],
         },
         input: ({ event, context }) => {
           assertEvent(event, 'load.project')

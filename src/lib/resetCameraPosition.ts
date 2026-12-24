@@ -41,12 +41,16 @@ export async function resetCameraPosition({
 export async function resetCameraAfterExecution({
   sceneInfra,
   settingsActor,
+  respectManualInteraction = false,
 }: {
   sceneInfra: SceneInfra
   settingsActor: SettingsActorType
+  respectManualInteraction?: boolean
 }) {
   if (sceneInfra.localRenderer) {
-    sceneInfra.localRenderer.resetCameraAfterModelLoad()
+    sceneInfra.localRenderer.resetCameraAfterModelLoad({
+      respectManualInteraction,
+    })
   } else {
     await resetCameraPosition({ sceneInfra, settingsActor })
   }

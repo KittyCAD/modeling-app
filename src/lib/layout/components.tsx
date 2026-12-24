@@ -72,6 +72,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 
 type WithoutRootLayout<T> = Omit<T, 'rootLayout'>
 interface LayoutState {
+  paneShortcuts?: ReadonlyMap<string, readonly string[]>
   areaLibrary: AreaLibrary
   actionLibrary: ActionLibrary
   paneToolbars: OutputOf<typeof layoutPaneToolbarsFacet>
@@ -110,6 +111,7 @@ const LayoutStateContext = createContext<LayoutState>({
 export const useLayoutState = () => useContext(LayoutStateContext)
 
 interface LayoutRootNodeProps {
+  paneShortcuts?: LayoutState['paneShortcuts']
   areaLibrary?: LayoutState['areaLibrary']
   actionLibrary?: LayoutState['actionLibrary']
   paneToolbars?: LayoutState['paneToolbars']
@@ -130,6 +132,7 @@ export const LayoutRootNode = memo(
   function LayoutRootNode({
     areaLibrary,
     actionLibrary,
+    paneShortcuts,
     paneToolbars = noPaneToolbars,
     layout,
     getLayout,
@@ -175,6 +178,7 @@ export const LayoutRootNode = memo(
 
     const providerValue = useMemo(
       () => ({
+        paneShortcuts,
         areaLibrary: areaLibrary || nullAreaLibrary,
         actionLibrary: actionLibrary || nullActionLibrary,
         paneToolbars,
@@ -191,6 +195,7 @@ export const LayoutRootNode = memo(
         areaLibrary,
         actionLibrary,
         paneToolbars,
+        paneShortcuts,
         togglePane,
         showDebugPanel,
         paneOpenBehavior,
@@ -205,10 +210,12 @@ export const LayoutRootNode = memo(
   },
   (oldProps, newProps) =>
     isEqual(oldProps.layout, newProps.layout) &&
+    oldProps.paneShortcuts === newProps.paneShortcuts &&
     oldProps.areaLibrary === newProps.areaLibrary &&
     oldProps.actionLibrary === newProps.actionLibrary &&
     oldProps.paneToolbars === newProps.paneToolbars &&
     oldProps.enableContextMenus === newProps.enableContextMenus &&
+    oldProps.paneOpenBehavior === newProps.paneOpenBehavior &&
     oldProps.showDebugPanel === newProps.showDebugPanel &&
     isEqual(oldProps.notifications, newProps.notifications) &&
     isEqual(oldProps.artifactGraph, newProps.artifactGraph)
@@ -534,11 +541,12 @@ function PaneButton({
   onChange: (checked: boolean) => void
 }) {
   const platform = usePlatform()
-  const { areaLibrary } = useLayoutState()
+  const { areaLibrary, paneShortcuts } = useLayoutState()
   const buttonBorderWidthProp = `border${sideToReactCss(getOppositeSide(side))}Width`
   const isActiveIndex = parentActiveIndices.indexOf(childIndex) >= 0
   const resolvedAreaType =
     pane.type === LayoutType.Simple ? areaLibrary[pane.areaType] : undefined
+  const shortcut = paneShortcuts?.get(pane.id) ?? resolvedAreaType?.shortcut
   const icon = resolvedAreaType?.icon ?? pane.icon
   useHotkeys(
     resolvedAreaType?.shortcut || '',
@@ -581,9 +589,9 @@ function PaneButton({
         hoverOnly
       >
         <span className="flex-1">{pane.label}</span>
-        {resolvedAreaType?.shortcut ? (
+        {shortcut ? (
           <kbd className="hotkey text-xs capitalize">
-            {hotkeyDisplay(resolvedAreaType.shortcut, platform)}
+            {hotkeyDisplay(shortcut, platform)}
           </kbd>
         ) : null}
       </Tooltip>

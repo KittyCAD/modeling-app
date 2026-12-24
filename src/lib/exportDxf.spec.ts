@@ -267,6 +267,7 @@ describe('DXF Export', () => {
         type: 'sketchBlock',
         pathId: 'path-1',
         sketchId: 1,
+        visualEditingDisabled: false,
         codeRef: {
           nodePath: sketchBlockOperation.nodePath,
           range: sketchBlockOperation.sourceRange,
@@ -546,58 +547,40 @@ describe('DXF Export', () => {
       mockDeps.kclManager.artifactGraph.set('plane-id', planeArtifact)
       mockDeps.kclManager.artifactGraph.set('path-1', pathArtifact)
 
-      // Test case 1: Engine command failure
-      const mockFailedResponse: WebSocketResponse = {
-        success: false,
-        errors: [{ message: 'Engine error', error_code: 'bad_request' }],
-      }
-      vi.mocked(
-        // eslint-disable-next-line @typescript-eslint/unbound-method
-        mockDeps.engineCommandManager.sendSceneCommand
-      ).mockResolvedValue([mockFailedResponse])
-
-      let result = await exportSketchToDxf(mockOperation, mockDeps)
-
-      expect(err(result)).toBe(true)
-      if (err(result)) {
-        expect(result.message).toBe('Engine error')
-      }
-      expect(mockDeps.toast.error).toHaveBeenCalledWith('Engine error', {
-        id: 'toast-id',
-      })
-
-      const disconnected: WebSocketResponse = {
-        success: false,
-        errors: [
-          {
-            message:
-              'no connection to send on, connection manager called tearDown(). cmdId: test-uuid',
-            error_code: 'connection_problem',
-          },
-        ],
-      }
-      vi.clearAllMocks()
-      vi.mocked(
-        // eslint-disable-next-line @typescript-eslint/unbound-method
-        mockDeps.engineCommandManager.sendSceneCommand
-      ).mockResolvedValue([disconnected])
+      // Identical engine text must produce different guidance based on the code.
+      const engineMessage = 'The export could not be completed.'
       const retryMessage =
         'The modeling connection was interrupted. Reconnect and try again.'
-      await expect(exportSketchToDxf(mockOperation, mockDeps)).resolves.toEqual(
-        new Error(retryMessage)
-      )
-      expect(mockDeps.toast.error).toHaveBeenCalledWith(retryMessage, {
-        id: 'toast-id',
-      })
+      for (const [error_code, expectedMessage] of [
+        ['bad_request', engineMessage],
+        ['connection_problem', retryMessage],
+      ] as const) {
+        vi.clearAllMocks()
+        const failure: WebSocketResponse = {
+          success: false,
+          errors: [{ error_code, message: engineMessage }],
+        }
+        vi.mocked(
+          // eslint-disable-next-line @typescript-eslint/unbound-method
+          mockDeps.engineCommandManager.sendSceneCommand
+        ).mockResolvedValue([failure])
 
-      // Test case 2: Network/exception error
+        await expect(
+          exportSketchToDxf(mockOperation, mockDeps)
+        ).resolves.toEqual(new Error(expectedMessage))
+        expect(mockDeps.toast.error).toHaveBeenCalledWith(expectedMessage, {
+          id: 'toast-id',
+        })
+      }
+
+      // Network/exception error
       vi.clearAllMocks()
       vi.mocked(
         // eslint-disable-next-line @typescript-eslint/unbound-method
         mockDeps.engineCommandManager.sendSceneCommand
       ).mockRejectedValue(new Error('Network error'))
 
-      result = await exportSketchToDxf(mockOperation, mockDeps)
+      const result = await exportSketchToDxf(mockOperation, mockDeps)
 
       expect(err(result)).toBe(true)
       if (err(result)) {

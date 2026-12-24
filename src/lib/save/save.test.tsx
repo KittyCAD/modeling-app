@@ -1,15 +1,10 @@
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
-import '@src/lib/projectSession/next/testFeature'
-import { mkdtemp, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import markdownExtension from '@src/lib/markdown/registry'
 import kclExtension from '@src/lib/kcl/registry'
 import executorsExtension from '@src/lib/executors/registry'
-import {
-  NEW_EDITOR_COMMAND,
-  OPEN_EDITOR_COMMAND,
-} from '@src/lib/editors/commands'
 import { requireSuccess, codeSurface } from '@src/lib/editors/testViews'
 import { Registry, contribute, provide, slot } from 'plankton'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -38,18 +33,25 @@ import {
   editorsService,
   type Editor,
 } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
-import { EditorView } from '@src/lib/editors/EditorView'
-import { editorViewsFacet } from '@src/lib/editors/registry/contract'
+import { defineEditorArea } from '@src/lib/editors/areas'
+import { EditorArea } from '@src/lib/editors/EditorArea'
+import { workspaceAreasFacet } from '@src/lib/editors/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { LayoutType } from '@src/lib/layout/types'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
+import { createProjectHistory } from '@src/lib/projectSession/next/history'
+import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import type * as paths from '@src/lib/paths'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
-vi.mock('@src/lib/paths', () => ({
+// The sidebar file operations share a module with the legacy Explorer UI.
+vi.mock('@src/lib/boot', () => ({}))
+vi.mock('@src/lib/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof paths>()),
   PATHS: {
     INDEX: '/',
   },
@@ -108,7 +110,7 @@ describe('contributed editor saving', () => {
   const open = (src = '/project/notes.txt') => {
     const editors = registry.required(editorsService)
     const editor = requireSuccess(editors.openEditor(src, 'original'))
-    editors.createView(editor)
+    editors.createAreaGroup(editor)
     return editor
   }
   const change = (editor: Editor, text: string) =>
@@ -123,8 +125,8 @@ describe('contributed editor saving', () => {
   it('targets the Modeling document after clicking its background without focusing Code first', async () => {
     await registry.replace(extra, [
       [
-        contribute(editorViewsFacet, () =>
-          defineEditorView({
+        contribute(workspaceAreasFacet, () =>
+          defineEditorArea({
             id: 'modeling',
             label: 'Modeling',
             matches: '*' as const,
@@ -144,8 +146,8 @@ describe('contributed editor saving', () => {
     change(second, 'second model')
     render(
       <>
-        <EditorView instance={editors.views.peek()[0]} editors={editors} />
-        <EditorView instance={editors.views.peek()[1]} editors={editors} />
+        <EditorArea instance={editors.areaGroups.peek()[0]} editors={editors} />
+        <EditorArea instance={editors.areaGroups.peek()[1]} editors={editors} />
       </>
     )
     const backgrounds = screen.getAllByLabelText('Model background')
@@ -177,19 +179,19 @@ describe('contributed editor saving', () => {
   it('finishes saving while another view of the document remains open', async () => {
     const editor = open()
     const editors = registry.required(editorsService)
-    const first = editors.views.peek()[0]
-    const second = requireSuccess(editors.createView(editor))
+    const first = editors.areaGroups.peek()[0]
+    const second = requireSuccess(editors.createAreaGroup(editor))
     const pending = deferred()
     writeFile.mockReturnValueOnce(pending.promise)
     change(editor, 'shared contents')
     const saved = saving().save(editor)
-    editors.closeView(first.id)
+    editors.closeAreaGroup(first.id)
     pending.resolve()
     expect(await saved).toBeUndefined()
     expect(second.codeView.peek()!.state.doc.toString()).toBe('shared contents')
     expect(saving().state(editor).peek().dirty).toBe(false)
     expect(writeFile).toHaveBeenCalledWith(editor.src.peek(), 'shared contents')
-    editors.closeView(second.id)
+    editors.closeAreaGroup(second.id)
     expect(await saving().save(editor)).toBeInstanceOf(Error)
   })
   it('keeps unnamed buffers dirty and refuses IO until a source is assigned', async () => {
@@ -231,7 +233,7 @@ describe('contributed editor saving', () => {
     await namingProject()
     const editors = registry.required(editorsService)
     const editor = requireSuccess(editors.createEditor('unsaved contents'))
-    editors.createView(editor)
+    editors.createAreaGroup(editor)
     renderNamingPane()
     let saved!: Promise<undefined | Error>
     act(() => {
@@ -291,6 +293,82 @@ describe('contributed editor saving', () => {
       expect(saving().state(editor).peek().dirty).toBe(false)
     }
   )
+  it.each([
+    { path: 'notes', expected: '/project/notes.md' },
+    { path: 'main.kcl', expected: '/project/main.kcl' },
+  ])(
+    'uses the saving view for "$path" while explicit filename extensions win',
+    async ({ path, expected }) => {
+      const projects = await namingProject()
+      await registry.replace(extra, [
+        executorsExtension,
+        markdownExtension,
+        provide(projectSessionService, projects),
+        contribute(workspaceAreasFacet, () =>
+          defineEditorArea({
+            id: 'modeling',
+            label: 'Modeling',
+            matches: '.kcl',
+            priority: 1000,
+            Component: () => null,
+          })
+        ),
+      ])
+      const editors = registry.required(editorsService)
+      const editor = requireSuccess(editors.createEditor('# Notes'))
+      const model = requireSuccess(editors.createAreaGroup(editor))
+      const markdown = requireSuccess(
+        editors.createAreaGroup(editor, 'markdown.preview')
+      )
+      expect(editors.areaState(model).peek().selected?.id).toBe('modeling')
+      naming().focus(editor, markdown.id)
+      const saved = saving().save(editor)
+      await naming().submit(editor, path)
+      expect(await saved).toBeUndefined()
+      expect(editor.src.peek()).toBe(expected)
+      expect(createFile).toHaveBeenCalledExactlyOnceWith(expected, '# Notes')
+    }
+  )
+  it('uses an explicit extension hint from a mode with predicate matching', async () => {
+    const projects = await namingProject()
+    await registry.replace(extra, [
+      provide(projectSessionService, projects),
+      contribute(workspaceAreasFacet, () =>
+        defineEditorArea({
+          id: 'table',
+          label: 'Table',
+          matches: () => false,
+          defaultExtension: '.csv',
+          priority: 1000,
+          Component: () => null,
+        })
+      ),
+    ])
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(editors.createEditor('a,b'))
+    const view = requireSuccess(editors.createAreaGroup(editor))
+    naming().focus(editor, view.id)
+    const saved = saving().save(editor)
+    await naming().submit(editor, 'table')
+    expect(await saved).toBeUndefined()
+    expect(editor.src.peek()).toBe('/project/table.csv')
+  })
+  it('uses an explicitly chosen language when Code has no filename hint', async () => {
+    const projects = await namingProject()
+    await registry.replace(extra, [
+      markdownExtension,
+      provide(projectSessionService, projects),
+    ])
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(editors.createEditor('# Notes'))
+    const view = requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
+    requireSuccess(editors.setLanguage(editor.id, 'markdown'))
+    naming().focus(editor, view.id)
+    const saved = saving().save(editor)
+    await naming().submit(editor, 'notes')
+    expect(await saved).toBeUndefined()
+    expect(editor.src.peek()).toBe('/project/notes.md')
+  })
   it('does not overwrite an existing KCL file when the first-save path omits its extension', async () => {
     await namingProject()
     const editor = requireSuccess(
@@ -348,7 +426,7 @@ describe('contributed editor saving', () => {
     await namingProject()
     const editors = registry.required(editorsService)
     const editor = requireSuccess(editors.createEditor('keep me'))
-    editors.createView(editor)
+    editors.createAreaGroup(editor)
     renderNamingPane()
     let saved!: Promise<undefined | Error>
     act(() => {
@@ -385,7 +463,7 @@ describe('contributed editor saving', () => {
     const editor = open()
     change(editor, 'dirty contents')
     const editors = registry.required(editorsService)
-    const view = editors.views.peek()[0]
+    const view = editors.areaGroups.peek()[0]
     renderNamingPane()
     const tab = screen.getByRole('tab', { name: 'notes.txt' })
     fireEvent.doubleClick(tab)
@@ -401,7 +479,7 @@ describe('contributed editor saving', () => {
       '/project/renamed.txt'
     )
     expect(editor.contents.peek()).toBe('dirty contents')
-    expect(editors.views.peek()[0]).toBe(view)
+    expect(editors.areaGroups.peek()[0]).toBe(view)
     expect(saving().state(editor).peek().dirty).toBe(true)
     await saving().save(editor)
     expect(writeFile).toHaveBeenCalledWith(
@@ -413,7 +491,7 @@ describe('contributed editor saving', () => {
     await namingProject()
     const editor = open()
     const editors = registry.required(editorsService)
-    editors.createView(editor)
+    editors.createAreaGroup(editor)
     renderNamingPane()
     fireEvent.doubleClick(screen.getAllByRole('tab', { name: 'notes.txt' })[1])
     expect(
@@ -453,7 +531,7 @@ describe('contributed editor saving', () => {
     await namingProject()
     const editors = registry.required(editorsService)
     const editor = requireSuccess(editors.createEditor('draft'))
-    editors.createView(editor)
+    editors.createAreaGroup(editor)
     renderNamingPane()
     const view = codeSurface(editors, editor)
     act(() => {
@@ -554,6 +632,133 @@ describe('contributed editor saving', () => {
     expect(saving().state(editor).peek().dirty).toBe(false)
     naming().cancel(editor)
   })
+  it.each(['move and replay', 'failed move', 'project switch'])(
+    'keeps queued sidebar saves consistent after a %s',
+    async (scenario) => {
+      const root = await mkdtemp(join(tmpdir(), 'sidebar-save-'))
+      try {
+        const from = join(root, 'parts')
+        const to = join(root, 'moved')
+        await mkdir(join(from, 'nested'), { recursive: true })
+        const relatives = ['first.txt', join('nested', 'second.txt')]
+        for (const relative of relatives)
+          await testFileOperations.createFile(join(from, relative), 'original')
+        const projects = createProjectSessionService(testFileOperations)
+        const session = projects.openProject({
+          contents: await getProjectContents(testFileOperations, root),
+          metadata: { title: 'Project', readWriteAccess: true },
+        })
+        await registry.replace(extra, [
+          [provide(projectSessionService, projects)],
+        ])
+        const editors = registry.required(editorsService)
+        const buffers = relatives.map((relative) => open(join(from, relative)))
+        const history = createProjectHistory(session.signal)
+        const operations = registry.required(fileOperationsService)
+        const pane = createProjectPaneFiles(
+          session,
+          projects,
+          editors,
+          operations,
+          saving(),
+          history
+        )
+        writeFile.mockImplementation(testFileOperations.writeFile)
+
+        async function saveDuringMove(
+          run: () => Promise<unknown>,
+          contents: string,
+          expectedFolder: string,
+          inactiveFolder: string
+        ) {
+          const started = deferred()
+          const pending = deferred()
+          rename.mockImplementationOnce(async (source, destination) => {
+            started.resolve()
+            await pending.promise
+            await testFileOperations.rename(source, destination)
+          })
+          writeFile.mockClear()
+          const moving = run()
+          await Promise.race([started.promise, moving])
+          const saves = buffers.map((editor) => {
+            change(editor, contents)
+            return saving().save(editor)
+          })
+          const completion =
+            scenario === 'failed move'
+              ? expect(moving).rejects.toThrow('Destination exists')
+              : moving
+          if (scenario === 'failed move')
+            pending.reject(new Error('Destination exists'))
+          else {
+            if (scenario === 'project switch') {
+              projects.openProject({
+                contents: {
+                  name: 'Other',
+                  path: join(root, 'other'),
+                  children: [],
+                },
+                metadata: { title: 'Other', readWriteAccess: true },
+              })
+            }
+            pending.resolve()
+          }
+          await completion
+          const results = await Promise.all(saves)
+          if (scenario === 'project switch') {
+            expect(results.every((result) => result instanceof Error)).toBe(
+              true
+            )
+            expect(writeFile).not.toHaveBeenCalled()
+            expect(projects.listFiles()).toEqual([])
+            return
+          }
+          expect(results).toEqual([undefined, undefined])
+          const paths = relatives.map((relative) =>
+            join(expectedFolder, relative)
+          )
+          expect(writeFile.mock.calls).toEqual(
+            paths.map((path) => [path, contents])
+          )
+          expect(
+            projects
+              .listFiles()
+              .map(({ path }) => path)
+              .sort()
+          ).toEqual([...paths].sort())
+          expect(buffers.map((editor) => editor.src.peek())).toEqual(paths)
+          for (const path of paths)
+            expect(await readFile(path, 'utf8')).toBe(contents)
+          expect(await testFileOperations.exists(inactiveFolder)).toBe(false)
+        }
+
+        const failed = scenario === 'failed move'
+        await saveDuringMove(
+          () => pane.rename(from, to),
+          'during rename',
+          failed ? from : to,
+          failed ? to : from
+        )
+        if (scenario === 'move and replay') {
+          await saveDuringMove(
+            () => history.run('undo'),
+            'during undo',
+            from,
+            to
+          )
+          await saveDuringMove(
+            () => history.run('redo'),
+            'during redo',
+            to,
+            from
+          )
+        }
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
   it('retains the original source and dirty contents when a rename fails', async () => {
     await namingProject()
     const editor = open()
@@ -648,13 +853,9 @@ describe('contributed editor saving', () => {
     ])
     naming().cancel(source)
   })
-  it.each([
-    ['tab', 'new.md'],
-    ['command', 'new.md'],
-    ['tab', 'parts/drafts/new.md'],
-  ])(
-    'selects Markdown preview and lists a newly saved buffer created from the %s at %s',
-    async (createFrom, savedPath) => {
+  it.each(['new.md', 'parts/drafts/new.md'])(
+    'selects Markdown preview and lists a newly saved buffer at %s',
+    async (savedPath) => {
       const root = await mkdtemp(join(tmpdir(), 'zds-first-save-'))
       try {
         createFile.mockImplementation(testFileOperations.createFile)
@@ -672,48 +873,34 @@ describe('contributed editor saving', () => {
           provide(projectSessionService, projects),
         ])
         renderNamingPane()
-        if (createFrom === 'tab')
-          fireEvent.click(screen.getByRole('button', { name: 'New editor' }))
-        else
-          await act(async () => {
-            await registry
-              .get(commandsFacet)
-              .find(({ id }) => id === NEW_EDITOR_COMMAND.id)
-              ?.onSubmit()
-          })
+        fireEvent.click(screen.getByRole('button', { name: 'New editor' }))
         const editors = registry.required(editorsService)
         const editor = editors.editors.peek()[0]
-        const view = editors.views.peek()[0]
+        const view = editors.areaGroups.peek()[0]
         act(() => {
           change(editor, '# New document')
         })
+        expect(
+          await screen.findByRole('heading', { name: 'New document' })
+        ).toBeVisible()
+        expect(editor.src.peek()).toBeUndefined()
+        expect(createFile).not.toHaveBeenCalled()
         fireEvent.doubleClick(screen.getByRole('tab', { name: 'Untitled' }))
         const input = screen.getByRole('textbox', {
           name: 'Project-relative file path',
         })
         fireEvent.change(input, { target: { value: savedPath } })
         fireEvent.keyDown(input, { key: 'Enter' })
+        await screen.findByRole('tab', { name: 'new.md' })
         await screen.findByRole('heading', { name: 'New document' })
-        expect(editors.viewState(view).peek().selected?.id).toBe(
+        expect(editors.areaState(view).peek().selected?.id).toBe(
           'markdown.preview'
         )
         expect(
           screen.getByRole('button', { name: 'Mode for new.md' })
         ).toBeInTheDocument()
-        const arg = registry
-          .get(commandsFacet)
-          .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)?.args?.src
-        if (arg?.inputType !== 'options')
-          throw new Error('Expected Open Editor source options')
-        const options = () =>
-          typeof arg.options === 'function'
-            ? arg.options({ argumentsToSubmit: {} })
-            : arg.options
-        await vi.waitFor(() =>
-          expect(options()).toContainEqual({
-            name: savedPath,
-            value: join(root, savedPath),
-          })
+        expect(projects.listFiles().map(({ path }) => path)).toContain(
+          join(root, savedPath)
         )
         expect(
           new TextDecoder().decode(
@@ -722,22 +909,17 @@ describe('contributed editor saving', () => {
         ).toBe('# New document')
         expect(saving().state(editor).peek().dirty).toBe(false)
         act(() => {
-          requireSuccess(editors.setView(view.id, 'editors.code'))
+          requireSuccess(editors.selectArea(view.id, 'editors.code'))
         })
-        expect(editors.viewState(view).peek().selected?.id).toBe('editors.code')
+        expect(editors.areaState(view).peek().selected?.id).toBe('editors.code')
         naming().rename(editor)
         await act(async () => {
           await naming().submit(editor, 'renamed.md')
         })
-        expect(editors.viewState(view).peek().selected?.id).toBe('editors.code')
-        expect(options()).toContainEqual({
-          name: 'renamed.md',
-          value: join(root, 'renamed.md'),
-        })
-        expect(options()).not.toContainEqual({
-          name: savedPath,
-          value: join(root, savedPath),
-        })
+        expect(editors.areaState(view).peek().selected?.id).toBe('editors.code')
+        const paths = projects.listFiles().map(({ path }) => path)
+        expect(paths).toContain(join(root, 'renamed.md'))
+        expect(paths).not.toContain(join(root, savedPath))
       } finally {
         await rm(root, { recursive: true, force: true })
       }
@@ -1003,7 +1185,7 @@ describe('contributed editor saving', () => {
       const editor = requireSuccess(
         registry.required(editorsService).openEditor(source, 'saved contents')
       )
-      registry.required(editorsService).createView(editor)
+      registry.required(editorsService).createAreaGroup(editor)
       change(editor, 'unsaved edits')
       renderNamingPane()
       fireEvent.doubleClick(screen.getByRole('tab', { name: /notes.txt/ }))
@@ -1021,14 +1203,6 @@ describe('contributed editor saving', () => {
       expect(saving().state(editor).peek().dirty).toBe(true)
       expect(projects.listFiles().map((file) => file.path)).toEqual([
         destination,
-      ])
-      const arg = registry
-        .get(commandsFacet)
-        .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)?.args?.src
-      if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
-        throw new Error('Expected Open Editor source options')
-      expect(arg.options({ argumentsToSubmit: {} })).toEqual([
-        { name: 'parts/drafts/notes.txt', value: destination },
       ])
       expect(readDirectory).not.toHaveBeenCalled()
       expect(await saving().save(editor)).toBeUndefined()

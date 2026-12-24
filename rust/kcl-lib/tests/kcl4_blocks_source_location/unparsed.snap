@@ -1,0 +1,9 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_source_location.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+import make from "lib.kcl"
+saved = make()
+sketch(on = XY, block = saved)

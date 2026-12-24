@@ -390,6 +390,18 @@ impl Stack {
         }
     }
 
+    pub(crate) fn add_to_caller(&mut self, key: String, value: KclValue, range: SourceRange) -> Result<(), KclError> {
+        match &mut self.backend {
+            StackBackend::Arena(stack) => stack.add_to_caller(key, value, range),
+        }
+    }
+
+    pub(crate) fn has_lexical_binding(&self, name: &str) -> Result<bool, KclError> {
+        match &self.backend {
+            StackBackend::Arena(stack) => stack.has_lexical_binding(name),
+        }
+    }
+
     pub fn add_recursive_closure(
         &mut self,
         key: String,

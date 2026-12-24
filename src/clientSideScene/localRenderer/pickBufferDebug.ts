@@ -18,6 +18,7 @@ type DebugViewState = {
   opacity: number
 }
 
+let debugSource: LocalRenderer | undefined
 let debugView: PickBufferDebugView | null = null
 let generation = 0
 let pending: Promise<void> | null = null
@@ -27,6 +28,7 @@ let disconnect: (() => void) | undefined
 
 export function closePickBufferDebug() {
   generation++
+  debugSource = undefined
   disconnect?.()
   disconnect = undefined
   refresh = undefined
@@ -37,8 +39,12 @@ export function showPickBufferDebug(source: LocalRenderer) {
   const view = source.getPickView()
   if (!view) return new Error('No current local picking buffer is available.')
   closePickBufferDebug()
+  debugSource = source
   const overlay = PickBufferDebugView.create(view.container)
-  if (overlay instanceof Error) return overlay
+  if (overlay instanceof Error) {
+    debugSource = undefined
+    return overlay
+  }
   refresh = () => {
     generation++
     if (paused || pending) return
@@ -69,6 +75,9 @@ export function showPickBufferDebug(source: LocalRenderer) {
   }
   refresh()
 }
+
+export const isPickBufferDebugFor = (source: LocalRenderer) =>
+  debugSource === source
 
 export async function withPickBufferDebugPaused<T>(run: () => Promise<T>) {
   if (paused) return new Error('Benchmark already running.')
