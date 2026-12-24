@@ -13,6 +13,50 @@ import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 
 describe('commandBarMachine', () => {
+  it('names a second sample from projects in the chosen cloud library', async () => {
+    const library = { id: 'mine', type: 'cloud' }
+    const run = vi.fn().mockResolvedValue({
+      default_file: 'main.kcl',
+      address: { type: 'cloud', projectId: 'second' },
+    })
+    const app = {
+      layout: { reset: vi.fn() },
+      getCreateProjectLibraryTargets: () => [
+        { library, createProject: { run } },
+      ],
+      registry: {
+        get: () => [
+          { title: 'ANGLE GAUGE', libraryIds: ['mine'] },
+          { title: 'Angle Gauge-1', libraryIds: ['shared'] },
+        ],
+        required: () => ({ navigate: vi.fn() }),
+      },
+    } as unknown as App
+    const commands = createApplicationCommands({
+      app,
+      wasmInstance: {} as ModuleType,
+    })
+    const command = commands.find(({ name }) => name === 'create-a-sample')
+    if (!command) throw new Error('Missing Create a sample command')
+    const download = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response('// sample'))
+    try {
+      await command.onSubmit({
+        sample: 'angle-gauge/main.kcl',
+        libraryId: library.id,
+      })
+      expect(run).toHaveBeenCalledWith(
+        expect.objectContaining({
+          library,
+          requestedProjectTitle: 'Angle Gauge-1',
+        })
+      )
+    } finally {
+      download.mockRestore()
+    }
+  })
+
   it('opens the API override input and accepts an explicit blank submit', async () => {
     const wasmInstance = {} as ModuleType
     vi.stubGlobal('navigator', { userAgent: 'Electron' })

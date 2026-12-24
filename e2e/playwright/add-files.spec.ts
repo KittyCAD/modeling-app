@@ -27,16 +27,6 @@ test(
     await expect(areaFileName(page)).toHaveText('main.kcl')
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await editor.expectEditor.toContain('Angle Gauge')
-
-    await page.getByTestId('app-logo').click()
-    await expect(page).toHaveURL(/\/home(?:[?#]|$)/)
-    await page.getByRole('button', { name: /^Commands/ }).click()
-    await cmdBar.chooseCommand('Create a sample')
-    await cmdBar.selectOption({ name: 'Angle Gauge', exact: true }).click()
-    await cmdBar.toBeClosed()
-    await expect(page.getByTestId('app-header-project-name')).toHaveText(
-      'Angle Gauge-1'
-    )
   }
 )
 
