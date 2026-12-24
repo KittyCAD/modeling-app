@@ -84,7 +84,74 @@ it('retires the field owner and retries the captured input once natively', async
   }
 })
 
-it('keeps the field scene active until a ready native scene is promoted with the latest camera', async () => {
+it('tries implicit again for a source edit after an unsupported draft', async () => {
+  const field = scene('local')
+  const native = scene('local')
+  const repaired = scene('local')
+  vi.mocked(field.runtime.execute).mockRejectedValueOnce(
+    new ImplicitFieldFallback('unsupported')
+  )
+  const open = vi
+    .fn<OpenKclScene>()
+    .mockResolvedValueOnce(field)
+    .mockResolvedValueOnce(native)
+    .mockResolvedValueOnce(repaired)
+  const session = createKclSession(open)
+  session.attach(container())
+  try {
+    await session.execute(snapshot, runSignal())
+    await session.execute(snapshot, runSignal())
+    expect(open.mock.calls.map((call) => call[4])).toEqual([false, true])
+    expect(native.runtime.execute).toHaveBeenCalledTimes(2)
+
+    const edited = {
+      ...snapshot,
+      files: new Map([['main.kcl', new Uint8Array([42])]]),
+    }
+    session.noteSourceEdit()
+    expect(await session.execute(edited, runSignal())).toEqual({
+      result: emptyExecState(),
+    })
+    expect(open.mock.calls.map((call) => call[4])).toEqual([false, true, false])
+    expect(repaired.runtime.execute).toHaveBeenCalledExactlyOnceWith(
+      edited,
+      undefined
+    )
+  } finally {
+    session.dispose()
+  }
+})
+
+it('replays an unsupported edit on a fresh implicit connection before falling back', async () => {
+  const field = scene('local')
+  const fresh = scene('local')
+  const open = vi
+    .fn<OpenKclScene>()
+    .mockResolvedValueOnce(field)
+    .mockResolvedValueOnce(fresh)
+  const session = createKclSession(open)
+  session.attach(container())
+  try {
+    await session.execute(snapshot, runSignal())
+    vi.mocked(field.runtime.execute).mockRejectedValueOnce(
+      new ImplicitFieldFallback('unsupported')
+    )
+    const edited = { ...snapshot, src: 'edited.kcl' }
+    session.noteSourceEdit()
+    expect(await session.execute(edited, runSignal())).toEqual({
+      result: emptyExecState(),
+    })
+    expect(open.mock.calls.map((call) => call[4])).toEqual([false, false])
+    expect(fresh.runtime.execute).toHaveBeenCalledExactlyOnceWith(
+      edited,
+      undefined
+    )
+  } finally {
+    session.dispose()
+  }
+})
+
+it('promotes the ready native scene and tries implicit first for the next revision', async () => {
   const field = scene('local')
   const native = scene('local')
   const timing = {
@@ -153,12 +220,16 @@ it('keeps the field scene active until a ready native scene is promoted with the
       ...snapshot,
       files: new Map([['main.kcl', new Uint8Array([42])]]),
     }
+    const nextField = scene('local')
+    open.mockResolvedValueOnce(nextField)
+    session.noteSourceEdit()
     expect(await session.execute(edited, runSignal())).toEqual({
       result: emptyExecState(),
     })
-    expect(open).toHaveBeenCalledOnce()
+    expect(open.mock.calls.map((call) => call[4])).toEqual([false, false])
     expect(field.runtime.execute).toHaveBeenCalledOnce()
-    expect(native.runtime.execute).toHaveBeenCalledExactlyOnceWith(
+    expect(native.runtime.execute).not.toHaveBeenCalled()
+    expect(nextField.runtime.execute).toHaveBeenCalledExactlyOnceWith(
       edited,
       undefined
     )

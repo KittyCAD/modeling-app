@@ -3,6 +3,7 @@ import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { batch, effect, signal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
 import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
+import { sameSource } from '@src/lib/kcl/execution/inspectGeometry'
 import {
   ImplicitFieldFallback,
   ImplicitFieldReplayRequired,
@@ -44,6 +45,7 @@ function opening<Resource>() {
     // Set after `execute` calls `frameModel` for the first successful streamed
     // model. Later edits/reattachments and recovered connections retain the user's camera.
     framed: false,
+    executedSources: undefined as KclSourceSnapshot | undefined,
     // `beginOpeningAttempt` installs the startup deadline; each `execute` has
     // its own run timer.
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -89,6 +91,7 @@ export function createKclSession<
   const detachments = new Set<() => void>()
   let started = false
   let forceNative = false
+  let nativeSources: KclSourceSnapshot | undefined
   let nativeHandoff = false
   let sourceEpoch = 0
   let disposed = false
@@ -516,6 +519,7 @@ export function createKclSession<
               stopSettings?.()
               attempt = owner
               owner.framed = true
+              owner.executedSources = previous.executedSources
               owner.ready.resolve(next)
               previous.lifetime.abort()
               previous.closed.resolve(
@@ -523,6 +527,7 @@ export function createKclSession<
               )
               element.appendChild(next.element)
               forceNative = true
+              nativeSources = owner.executedSources
               // Keep the first frame and record when the editable scene takes ownership.
               if (next.localHost?.firstFrame) {
                 const timing = active.localHost?.firstFrame?.peek()
@@ -559,6 +564,7 @@ export function createKclSession<
       // mode change must allow the next connection to negotiate again.
       if (options?.retryImplicit) {
         forceNative = false
+        nativeSources = undefined
         nativeHandoff = false
       }
       retryCount = 0
@@ -675,7 +681,17 @@ export function createKclSession<
       // A Render command can arrive from Code while this viewport is idle.
       // This call supplies its requested model, so waking must not also replay
       // the previous model through `onSceneReplaced`.
-      if (!signal.aborted && state.peek().type === 'idle')
+      if (
+        !disposed &&
+        !signal.aborted &&
+        nativeSources !== undefined &&
+        !sameSource(nativeSources, sources)
+      ) {
+        forceNative = false
+        nativeSources = undefined
+        nativeHandoff = false
+        replaceScene('snapshot', false)
+      } else if (!signal.aborted && state.peek().type === 'idle')
         replaceScene('settings', false)
       if (!disposed && !signal.aborted && !started && sizeWithoutViewport)
         beginOpeningAttempt(sizeWithoutViewport)
@@ -685,7 +701,7 @@ export function createKclSession<
       const runAgainst = async (owner: typeof attempt) => {
         const scene = await owner.ready.promise
         if (scene instanceof Error) return scene
-        if (!current(owner) || signal.aborted)
+        if (!current(owner) || signal.aborted || sourceEpoch !== capturedEpoch)
           return new Error('KCL execution was cancelled')
         // Large models can need many sequential round trips. Only modeling
         // replies count as progress, so socket traffic cannot mask a stalled run.
@@ -724,6 +740,7 @@ export function createKclSession<
               await restoreSavedCamera(scene, owner)
             if (!current(owner) || signal.aborted)
               return new Error('KCL execution was cancelled')
+            owner.executedSources = sources
             lastInput = Date.now()
             return { result }
           }
@@ -743,27 +760,32 @@ export function createKclSession<
         }
       }
       return enqueue(async () => {
-        const result = await runAgainst(owner)
+        let executionOwner = owner
+        let result = await runAgainst(executionOwner)
+        if (forceNative) return result
+        const retry = (native: boolean) => {
+          forceNative = native
+          nativeSources = native ? sources : undefined
+          replaceScene('snapshot', false)
+          executionOwner = attempt
+          return runAgainst(executionOwner)
+        }
+        const stale = () =>
+          !current(executionOwner) ||
+          signal.aborted ||
+          sourceEpoch !== capturedEpoch
         if (
-          !(
-            result instanceof ImplicitFieldFallback ||
-            result instanceof ImplicitFieldReplayRequired
-          ) ||
-          forceNative
-        )
-          return result
-        if (!current(owner) || signal.aborted || sourceEpoch !== capturedEpoch)
-          return new Error('KCL execution was cancelled')
-        // Retire the entire owner (including its Wasm cache) before retrying.
-        // The retry stays in this session queue and owns the same captured input.
-        forceNative = result instanceof ImplicitFieldFallback
-        replaceScene('snapshot', false)
-        const replacement = attempt
-        const ready = await replacement.ready.promise
-        if (ready instanceof Error) return ready
-        if (signal.aborted || sourceEpoch !== capturedEpoch)
-          return new Error('KCL execution was cancelled')
-        const retried = await runAgainst(replacement)
+          result instanceof ImplicitFieldReplayRequired ||
+          (result instanceof ImplicitFieldFallback &&
+            result.reason === 'unsupported' &&
+            owner.executedSources !== undefined)
+        ) {
+          if (stale()) return new Error('KCL execution was cancelled')
+          result = await retry(false)
+        }
+        if (!(result instanceof ImplicitFieldFallback)) return result
+        if (stale()) return new Error('KCL execution was cancelled')
+        const retried = await retry(true)
         if (isErr(retried)) {
           // The native failure remains visible; retain the implicit cause for
           // diagnostics when it does not already have a cause.
