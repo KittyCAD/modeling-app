@@ -1,7 +1,7 @@
 import { Dialog, Popover } from '@headlessui/react'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
-import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
+import { paletteOptions } from '@src/components/CommandBar/commandSearchVisibility'
 import { evaluateCommandBarArg } from '@src/components/CommandBar/utils'
 import CommandComboBox from '@src/components/CommandComboBox'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -9,7 +9,7 @@ import Loading from '@src/components/Loading'
 import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
 import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
-import type { Command, CommandArgument } from '@src/lib/commandTypes'
+import type { CommandArgument } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import useHotkeyWrapper from '@src/lib/hotkeyWrapper'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
@@ -18,7 +18,6 @@ import {
   commandScopesFacet,
   getCommandPaletteScopes,
   getEffectiveCommandScopeSet,
-  isCommandSearchable,
 } from '@src/registry/contracts/commands'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -218,11 +217,7 @@ export const CommandBar = () => {
       >
         {commandBarState.matches('Selecting command') ? (
           <CommandComboBox
-            options={commands.filter(
-              (command: Command) =>
-                isCommandVisibleInSearch(command) &&
-                isCommandSearchable(command, effectiveCommandScopes)
-            )}
+            options={paletteOptions(commands, effectiveCommandScopes)}
           />
         ) : commandBarState.matches('Gathering arguments') ? (
           <CommandBarArgument stepBack={stepBack} />
