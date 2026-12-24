@@ -23,6 +23,8 @@ import {
   isIndependentProjectTab,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
+import { projectLabels } from '@src/lib/projectDisplayName'
 import { useApp } from '@src/lib/boot'
 
 function tabLabel(tab: WorkspaceTab) {
@@ -52,6 +54,15 @@ export function WorkspaceTabs() {
   if (!store?.visible.value) return null
 
   const items = store.items.value
+  const labels = projectLabels(
+    items.map((tab) => ({
+      label: tabLabel(tab),
+      cloudId:
+        tab.scope !== 'global' && !isHomePreview(tab)
+          ? cloudProjectId(tab.opening.project.value)
+          : undefined,
+    }))
+  )
   return (
     <nav
       aria-label="Workspace tabs"
@@ -61,8 +72,8 @@ export function WorkspaceTabs() {
         ref={stripRef}
         className="flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
       >
-        {items.map((tab) => {
-          const label = tabLabel(tab)
+        {items.map((tab, index) => {
+          const label = labels[index]
           const selected = active === tab.id
           const workspace = selected ? selection?.workspace : undefined
           const titleIsWorkspace =
