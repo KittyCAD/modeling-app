@@ -3,7 +3,7 @@
 // Categories: Toys, Games, & Recreation; 3D Printable; Parametric
 
 // Set Units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define parameters
 lbumps = 3 // number of bumps long

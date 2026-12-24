@@ -1,3 +1,9 @@
+import { toProjectRelativePath } from '@src/lib/paths'
+import type { Text } from '@codemirror/state'
+import type {
+  BinaryProblem,
+  Problem,
+} from '@src/lib/editorProblems/registry/contract'
 import {
   batch,
   signal,
@@ -22,6 +28,29 @@ export interface FirstPrompt {
   projectPath?: string
   text: string
   updatedAt: number
+}
+
+export function binaryProblemPrompt(problem: BinaryProblem, root: string) {
+  const file = toProjectRelativePath(root, problem.path)
+  return [
+    `Please investigate why ${file} could not be decoded and suggest how to recover it. Preserve the original file.`,
+    `- ${problem.severity} - ${problem.message}`,
+  ].join('\n')
+}
+
+export function problemPrompt(
+  file: string,
+  doc: Text,
+  problems: readonly Problem[],
+  root: string
+) {
+  const lines = problems.map(({ from, message, severity, origin }) => {
+    const offset = origin?.from ?? from
+    const line = (origin?.doc ?? doc).lineAt(offset)
+    const path = origin ? toProjectRelativePath(root, origin.path) + ':' : ''
+    return `- ${severity} at ${path}${line.number}:${offset - line.from + 1} - ${message}`
+  })
+  return [`Please fix these problems in ${file}.`, ...lines].join('\n')
 }
 
 export function firstPromptKey(projectPath?: string) {
