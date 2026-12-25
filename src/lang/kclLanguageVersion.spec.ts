@@ -7,6 +7,7 @@ import {
   isAtLeastKclV3,
   programUsesKclV3,
 } from '@src/lang/kclLanguageVersion'
+import { newKclFile } from '@src/lang/project'
 import type { Program } from '@src/lang/wasm'
 import { parse } from '@src/lang/wasm'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -28,6 +29,15 @@ const getInstance = (): ModuleType => {
   }
   return instanceInThisFile
 }
+
+it('creates KCL 3 entry points for new projects', () => {
+  const instance = getInstance()
+  const code = newKclFile(undefined, 'mm', instance)
+  if (err(code)) {
+    throw code
+  }
+  expect(getKclLanguageVersion(code, instance)).toBe('3.0')
+})
 
 it('requires stable KCL 3 for new sample projects', () => {
   const samples = join(process.cwd(), 'public/kcl-samples')
