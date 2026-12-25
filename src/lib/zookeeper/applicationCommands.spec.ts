@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { act, renderHook } from '@testing-library/react'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { useComposerCompletions } from '@src/lib/zookeeper/components/ComposerCompletions'
@@ -17,9 +18,9 @@ import {
   commandSystemService,
   contextualCommandsService,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { signal } from '@preact/signals-core'
 import { settingsMachine } from '@src/machines/settingsMachine'
 
@@ -47,15 +48,13 @@ async function palette(command: Partial<Command> = {}) {
     },
   }).start()
   const navigate = vi.fn()
-  const router = createRouterRegistryService()
-  router.seed({
-    navigate,
-    location: {
-      ...router.getLocation(),
-      pathname: '/project/cloud-id',
-      search: '?pool=existing',
-    },
+  const router = createNavigationService()
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
+    pathname: '/project/cloud-id',
+    search: '?pool=existing',
   })
+  router.connect(navigate)
   const settings = createSettings()
   const current = signal(settings)
   const settingsActor = createActor(
@@ -231,7 +230,7 @@ it('opens settings at the relevant field without changing a restricted preferenc
   })
   await run({ id: 'settings:app.machineApi', arguments_json: '{"value":true}' })
   expect(navigate.mock.calls[0]?.[0]).toBe(
-    '/project/cloud-id/settings?pool=existing&tab=user#machineApi'
+    '/project/cloud-id?pool=existing&settings=user#machineApi'
   )
   expect(submit).not.toHaveBeenCalled()
 })
@@ -252,7 +251,7 @@ it('opens the instructions section within the active project', async () => {
   const { ask, navigate } = await palette()
   await ask('application.settings', { section: 'zookeeper' })
   expect(navigate.mock.calls[0]?.[0]).toBe(
-    '/project/cloud-id/settings?pool=existing&tab=user#zookeeperInstructions'
+    '/project/cloud-id?pool=existing&settings=user#zookeeperInstructions'
   )
 })
 

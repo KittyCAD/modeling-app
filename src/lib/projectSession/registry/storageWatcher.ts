@@ -2,7 +2,7 @@ import { computed, effect } from '@preact/signals-core'
 import { watchProjectStorage } from '@src/lib/projectSession/watchStorage'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
-import { observations as routerObservations } from '@src/registry/contracts/router'
+import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { factory as defineFactory, type Factory } from 'plankton'
 export default defineFactory({
   dependencies: {

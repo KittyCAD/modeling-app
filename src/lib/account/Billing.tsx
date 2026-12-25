@@ -285,7 +285,7 @@ export function Billing(props: AccountProps & { org?: UserOrgInfo }) {
               : 'Payment methods'
         }
         action={
-          <Link variant="secondary" to="/account/billing?addPaymentMethod=true">
+          <Link variant="secondary" to="/account/billing#payment-methods">
             Add payment method
           </Link>
         }

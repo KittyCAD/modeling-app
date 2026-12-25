@@ -5,6 +5,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 test.describe('Authentication tests', { tag: '@desktop' }, () => {
   test(`The user can sign out and back in`, async ({
     page,
+    homePage,
     signInPage,
     toolbar,
     tronApp,
@@ -13,6 +14,11 @@ test.describe('Authentication tests', { tag: '@desktop' }, () => {
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homeWorkspace(page).waitFor()
+
+    // Sign-out replaces the current entry. Visit Libraries so Back targets
+    // Home in this renderer instead of reloading Electron's startup document.
+    await homePage.projectsLoaded()
+    await homePage.expectIsCurrentPage()
 
     await test.step('Click on sign out and expect sign in page', async () => {
       await toolbar.userSidebarButton.click()
@@ -34,7 +40,7 @@ test.describe('Authentication tests', { tag: '@desktop' }, () => {
       await signInPage.cancelSignInButton.click()
     })
 
-    await test.step('Press back button and remain on home page', async () => {
+    await test.step('Press Back and stay signed out', async () => {
       await page.goBack()
       await expect(homeWorkspace(page)).not.toBeVisible()
       await expect(signInPage.signInButton).toBeVisible()

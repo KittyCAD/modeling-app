@@ -1,4 +1,3 @@
-import { transitionTab } from '@src/lib/workspaces/tabTransition'
 import styles from './AreaHeader.module.css'
 import './WorkspaceTabs.module.css'
 import { useGesture } from '@src/lib/dragging/useGesture'
@@ -15,26 +14,26 @@ import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { showsWorkspaceTabs } from '@src/lib/workspaces/tabActions'
+import { Link } from '@src/lib/navigation/NavigationView'
 import { reportRejection } from '@src/lib/trap'
+import { supportsScope } from '@src/lib/workspaces/matching'
 import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   isHomePreview,
-  isIndependentFileTab,
-  historyForTab,
+  isIndependentProjectTab,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
+import { projectLabels } from '@src/lib/projectDisplayName'
 import { useApp } from '@src/lib/boot'
-import { routerService } from '@src/registry/contracts/router'
-import { WorkspaceTabLink } from '@src/lib/workspaces/WorkspaceTabLink'
 
 function tabLabel(tab: WorkspaceTab) {
   if (isHomePreview(tab)) return 'Home'
   if (tab.scope === 'global') return tab.label
   const { metadata, version } = tab.opening.project.value
   const prefix = version ? `@${version.label} ` : ''
-  if (isIndependentFileTab(tab.id) && tab.file)
+  if (isIndependentProjectTab(tab.id) && tab.file)
     return prefix + metadata.title + ' / ' + tab.file
   return prefix + metadata.title
 }
@@ -45,7 +44,6 @@ export function WorkspaceTabs() {
   const selection = useContext(WorkspaceSelectionContext)
   useSignals()
   const store = app.registry.optional(workspaceTabsService)
-  const router = app.registry.optional(routerService)
   const drag = useGesture<TabDrop>(store?.items.value)
   const [preview, show] = useState<TabDrop['offsets']>()
   const stripRef = useRef<HTMLDivElement>(null)
@@ -54,10 +52,18 @@ export function WorkspaceTabs() {
   useLayoutEffect(() => {
     activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [active, selection?.workspace?.id])
-  const path = router?.location.value.pathname
-  if (!store || !showsWorkspaceTabs(path)) return null
+  if (!store?.visible.value) return null
 
   const items = store.items.value
+  const labels = projectLabels(
+    items.map((tab) => ({
+      label: tabLabel(tab),
+      cloudId:
+        tab.scope !== 'global' && !isHomePreview(tab)
+          ? cloudProjectId(tab.opening.project.value)
+          : undefined,
+    }))
+  )
   return (
     <nav
       aria-label="Workspace tabs"
@@ -67,8 +73,8 @@ export function WorkspaceTabs() {
         ref={stripRef}
         className="flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
       >
-        {items.map((tab) => {
-          const label = tabLabel(tab)
+        {items.map((tab, index) => {
+          const label = labels[index]
           const selected = active === tab.id
           const workspace = selected ? selection?.workspace : undefined
           const titleIsWorkspace =
@@ -77,10 +83,8 @@ export function WorkspaceTabs() {
           const showProjectMenu = (left: number, top: number) => {
             const request = { tabId: tab.id, left, top }
             store.setProjectMenu(request)
-            if (!selected && router) {
-              void transitionTab(store, tab, () =>
-                router.navigate(tab.href, { state: historyForTab(tab) })
-              ).catch((error) => {
+            if (!selected) {
+              void store.selectTab(tab).catch((error) => {
                 if (store.projectMenu.peek()?.tabId === tab.id)
                   store.setProjectMenu()
                 reportRejection(error)
@@ -129,8 +133,21 @@ export function WorkspaceTabs() {
               }}
               className={`flex shrink-0 items-center pr-1 ${workspace && projectTab ? 'max-w-80' : tab.scope !== 'global' || workspace ? 'max-w-64' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : (preview ? '' : styles.inactiveTab) + ' h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
             >
-              <WorkspaceTabLink
-                tab={tab}
+              <Link
+                onClick={(event) => {
+                  // Keep the native link for modified clicks and desktop hash URLs.
+                  if (
+                    event.defaultPrevented ||
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return
+                  event.preventDefault()
+                  void store.selectTab(tab).catch(reportRejection)
+                }}
                 aria-label={label}
                 aria-keyshortcuts={
                   projectTab
@@ -165,7 +182,6 @@ export function WorkspaceTabs() {
                   )
                 }}
                 to={tab.href}
-                state={historyForTab(tab)}
                 aria-current={selected ? 'page' : undefined}
                 title={label}
                 className={`flex touch-pan-y select-none h-full min-w-0 items-center gap-1.5 rounded pl-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${titleIsWorkspace ? 'shrink-0' : 'pr-2'}`}
@@ -191,14 +207,19 @@ export function WorkspaceTabs() {
                     {label}
                   </span>
                 )}
-              </WorkspaceTabLink>
+              </Link>
               {selection && workspace && (
                 <SearchablePicker
                   label="Workspace"
                   buttonLabel="Show workspaces"
                   placement="inline"
                   value={workspace.id}
-                  options={selection.options}
+                  options={selection.options.filter(
+                    (option) =>
+                      option.id === workspace.id ||
+                      (supportsScope(option, tab.scope) &&
+                        (tab.scope !== 'global' || option.id !== 'design'))
+                  )}
                   onLabelPointerDown={startReorder}
                   onChange={(id) =>
                     void switchWorkspace(store.selection, id).catch(

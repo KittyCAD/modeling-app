@@ -13,7 +13,7 @@ import { WasmErrToast } from '@src/components/WasmErrToast'
 import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useHotKeyListener } from '@src/hooks/useHotKeyListener'
 import { useModelingContext } from '@src/hooks/useModelingContext'
-import { useQueryParamEffects } from '@src/hooks/useQueryParamEffects'
+import { useLaunchEffects } from '@src/lib/navigation/useLaunchEffects'
 import { lspService } from '@src/lang/lsp/registry/contract'
 import {
   autoUpdateDownloadProgressSignal,
@@ -51,7 +51,7 @@ export function OpenedProject() {
   const defaultAreaLibrary = useDefaultAreaLibrary()
   const defaultActionLibrary = useDefaultActionLibrary()
   const { state: modelingState } = useModelingContext()
-  useQueryParamEffects()
+  useLaunchEffects()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const autoUpdateDownloadProgress = autoUpdateDownloadProgressSignal.value
   const autoUpdateReady = autoUpdateReadySignal.value
