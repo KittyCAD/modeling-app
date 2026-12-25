@@ -1425,17 +1425,22 @@ export class KclManager extends File {
         (tr) => tr.isUserEvent('undo') || tr.isUserEvent('redo')
       )
       const isSketchSolveMode = this.modelingState?.matches('sketchSolveMode')
-      const isDirectSketchHistoryReplay =
+      const isCheckpointHistoryReplay =
         isSketchSolveMode &&
         update.transactions.some(
           (tr) =>
             (tr.isUserEvent('undo') || tr.isUserEvent('redo')) &&
             tr.effects.some(
               (effect) =>
-                effect.is(directSketchHistoryMarkerEffect) &&
-                this.directSketchHistoryCheckpointsByEntryId.has(
-                  effect.value.entryId
-                )
+                (effect.is(directSketchHistoryMarkerEffect) &&
+                  this.directSketchHistoryCheckpointsByEntryId.has(
+                    effect.value.entryId
+                  )) ||
+                (effect.is(sketchCheckpointHistoryEffect) &&
+                  effect.value.redoCheckpointId != null) ||
+                (effect.is(syntheticHistoryCommitEffect) &&
+                  (effect.value.redoAdditionalSpec?.sketchCheckpointId ??
+                    effect.value.redoCheckpointId) != null)
             )
         )
       const isNonSketchHistoryReplay =
@@ -1443,7 +1448,7 @@ export class KclManager extends File {
       const shouldSkipExecutionForAnnotation =
         hasSkipExecutionAnnotation && !isNonSketchHistoryReplay
 
-      if (isDirectSketchHistoryReplay) return
+      if (isCheckpointHistoryReplay) return
       if (shouldSkipExecutionForAnnotation) return
 
       this.scheduleEditorExecution({

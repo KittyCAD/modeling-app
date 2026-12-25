@@ -22,6 +22,7 @@ import {
 } from '@src/editor/plugins/artifacts'
 import { createEmptyAst } from '@src/editor/plugins/ast'
 import { KclManager, KclManagerEvents } from '@src/lang/KclManager'
+import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { posix } from '@chainner/node-path'
@@ -4454,6 +4455,42 @@ describe('KclManager diagnostics', () => {
     expect(kclManager.code).toBe('local newer')
     expect(modelingSendSpy).not.toHaveBeenCalled()
   })
+
+  it.each(['edit', 'drag'])(
+    'restores a sketch %s on undo and redo without queuing another execution',
+    async (kind) => {
+      const { owner, dispose } = await openMachineTestView('streamed', 'x = 0')
+      const { model } = owner
+      try {
+        enableSketchSolveEditorExecution(model)
+        const restore = vi
+          .spyOn(model.rustContext, 'restoreSketchCheckpoint')
+          .mockImplementation(async (id) => ({
+            kclSource: { text: `x = ${id}` },
+            sceneGraphDelta: createEmptySceneGraphDelta(),
+          }))
+
+        model.updateCodeEditor('x = 0', {}, { sketchCheckpointId: 0 })
+        if (kind === 'drag') {
+          model.updateCodeEditor('x = 1', {
+            shouldAddToHistory: false,
+            shouldWriteToDisk: false,
+          })
+        }
+        model.updateCodeEditor('x = 1', {}, { sketchCheckpointId: 1 })
+
+        model.undo()
+        expect(restore).toHaveBeenCalledExactlyOnceWith(0)
+        expect(model.hasPendingEditorExecution.peek()).toBe(false)
+
+        model.redo()
+        expect(restore).toHaveBeenLastCalledWith(1)
+        expect(model.hasPendingEditorExecution.peek()).toBe(false)
+      } finally {
+        await dispose()
+      }
+    }
+  )
 
   it('restores the pre-drag checkpoint when undoing a recovered drag commit', async () => {
     const baselineCode = 'baseline sketch'
