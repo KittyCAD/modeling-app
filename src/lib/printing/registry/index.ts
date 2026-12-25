@@ -1,18 +1,16 @@
-import { useSignals } from '@preact/signals-react/runtime'
-import { createElement, lazy, useMemo } from 'react'
 import { computed } from '@preact/signals-core'
-import { contribute, factory } from 'plankton'
-import toast from 'react-hot-toast'
+import { useSignals } from '@preact/signals-react/runtime'
 import {
-  appHeaderEndItemsFacet,
   type AppHeaderItemProps,
+  appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { isDesktop } from '@src/lib/isDesktop'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { modelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
 import { PrintButton } from '@src/lib/printing/PrintButton'
-import { viewSource } from '@src/lib/printing/source'
+import { printSelection, viewSource } from '@src/lib/printing/source'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
   type AreaContribution,
@@ -22,7 +20,6 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
   HOME_COMMAND_SCOPE,
   MODE_MODELING_COMMAND_SCOPE,
@@ -30,6 +27,9 @@ import {
 } from '@src/registry/contracts/commands'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { observeService } from '@src/registry/inputs'
+import { contribute, factory } from 'plankton'
+import { createElement, lazy, useEffect, useMemo, useState } from 'react'
+import toast from 'react-hot-toast'
 
 const title = '3D Printing'
 const description =
@@ -78,8 +78,13 @@ function browserPrinting() {
       tabs: observeService(workspaceTabsService),
     },
     create({ pane, contexts, editors, tabs }) {
+      let pending: ReturnType<typeof printSelection>
       function ProjectPrinting({ opening, active }: ProjectAreaProps) {
         useSignals()
+        const [initial] = useState(() => pending)
+        useEffect(() => {
+          if (pending === initial) pending = undefined
+        }, [initial])
         const editor = active?.editor
         const source = useMemo(
           () =>
@@ -103,10 +108,11 @@ function browserPrinting() {
                 () =>
                   !opening.signal.aborted &&
                   current() === context &&
-                  editors.current.value?.openingFor(target.editor) === opening
+                  editors.current.value?.openingFor(target.editor) === opening,
+                initial
               )
             }),
-          [opening, editor]
+          [opening, editor, initial]
         ).value
         return createElement(PrintingArea, { source, project: true })
       }
@@ -128,9 +134,13 @@ function browserPrinting() {
           toast.error('Open a Design or Home workspace to use 3D Printing.')
           return
         }
+        const target = pane.preferred(pane.modelingViews())
+        const view = target && contexts.current.value?.value.get(target)
+        pending = printSelection(view)
         void switchWorkspace(selection, destination.id, {
           areaId: contribution.id,
         }).catch(() => {
+          pending = undefined
           toast.error('Unable to open 3D Printing. Try again.')
         })
       }

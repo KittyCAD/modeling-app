@@ -1,8 +1,8 @@
 import type { EntityReference, ModelingCmd } from '@kittycad/lib'
 import { isExportResponse, isModelingResponse } from '@src/lib/kcSdkGuards'
-import { isArray } from '@src/lib/utils'
 import { bounds } from '@src/lib/printing/geometry'
 import { maxStlBytes } from '@src/lib/printing/print'
+import { isArray } from '@src/lib/utils'
 
 type PartCommand = Extract<
   ModelingCmd,
@@ -19,6 +19,7 @@ type PartCommand = Extract<
 export interface Source {
   name: string
   current(): boolean
+  names?: ReadonlyMap<string, string>
   selected: readonly EntityReference[]
   send(command: PartCommand): Promise<unknown>
 }
@@ -109,7 +110,7 @@ export async function listParts(source: Source): Promise<Part[]> {
         const id = ids[i]
         parts.push({
           id,
-          label: `Body ${start + i + 1}`,
+          label: source.names?.get(id) ?? `Body ${start + i + 1}`,
           selected: selected.has(id),
         })
       }
