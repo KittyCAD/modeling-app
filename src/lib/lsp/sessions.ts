@@ -1,3 +1,4 @@
+import type { Diagnostic } from '@codemirror/lint'
 import {
   computed,
   effect,
@@ -80,6 +81,15 @@ export function createSessions(
     AbortSignal,
     Map<LanguageServer, ReturnType<typeof start>>
   >()
+  const reports = new WeakMap<Editor, Signal<readonly Diagnostic[]>>()
+  function diagnostics(editor: Editor) {
+    let report = reports.get(editor)
+    if (!report) {
+      report = signal<readonly Diagnostic[]>([])
+      reports.set(editor, report)
+    }
+    return report
+  }
   const bindings = new WeakMap<Editor, Signal<Extension>>()
   function binding(editor: Editor) {
     let value = bindings.get(editor)
@@ -135,7 +145,8 @@ export function createSessions(
               language ?? server.id,
               (next) => {
                 extension.value = next
-              }
+              },
+              diagnostics(editor)
             )
           )
           return () => {
@@ -157,6 +168,7 @@ export function createSessions(
   }
   return {
     setup,
+    diagnostics,
     binding,
     dispose: () => {
       for (const sessions of openings.values())

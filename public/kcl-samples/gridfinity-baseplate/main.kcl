@@ -3,7 +3,7 @@
 // Categories: Home & Lifestyle; 3D Printable; Parametric
 
 // Set units in millimeters (mm)
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 binLength = 42.0
 cornerRadius = 4.0
