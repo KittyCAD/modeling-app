@@ -83,6 +83,14 @@ function CommandComboBox({
             className="min-h-7 w-full bg-transparent placeholder:text-2 focus:outline-none"
             onKeyDown={(event) => {
               if (
+                event.key === 'Enter' &&
+                !event.nativeEvent.isComposing &&
+                filteredOptions.every(optionIsDisabled)
+              ) {
+                event.preventDefault()
+                return
+              }
+              if (
                 (event.metaKey && event.key === 'k') ||
                 event.key === 'Escape'
               ) {
