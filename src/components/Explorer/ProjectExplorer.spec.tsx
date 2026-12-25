@@ -45,8 +45,9 @@ beforeAll(async () => {
 const projectName = 'project-001'
 const applicationDirectory = 'applicationDirectory'
 
-// These tests do not exercise external file drops, which need Wasm.
-const wasmInstance = {} as ModuleType
+const wasmInstance = {
+  import_file_extensions: () => ['step', 'stp', 'stl', 'obj', 'prt'],
+} as ModuleType
 const createFile = (name: string, parent?: string): FileEntry => {
   return {
     name: name,
@@ -111,13 +112,23 @@ describe('ProjectExplorer', () => {
     const container = screen.getByTestId('file-explorer')
     expect(container.childNodes.length).toBe(0)
   })
-  it('should render one file', () => {
-    project.children = [oneFile]
+  it.each([
+    ['main.kcl', 'file box'],
+    ['bracket.STEP', 'box'],
+    ['bracket.stp', 'box'],
+    ['bracket.stl', 'box'],
+    ['bracket.obj', 'box'],
+    ['bracket.prt.2', 'box'],
+    ['bracket.step.png', 'file'],
+    ['step', 'file'],
+  ])('renders %s with the %s icon', (name, icon) => {
+    const entry = createFile(name)
+    project.children = [entry]
     render(
       <ProjectExplorer
         wasmInstance={wasmInstance}
         project={project}
-        file={oneFile}
+        file={entry}
         createFilePressed={-1}
         createFolderPressed={-1}
         refreshExplorerPressed={-1}
@@ -131,7 +142,8 @@ describe('ProjectExplorer', () => {
     const container = screen.getByTestId('file-explorer')
     const file = screen.getByTestId('file-tree-item')
     expect(container.childNodes.length).toBe(1)
-    expect(file.innerText).toBe('main.kcl')
+    expect(file.innerText).toBe(name)
+    expect(file).toContainElement(screen.getByLabelText(icon))
   })
   it('should render two files A-Z', () => {
     project.children = [createFile('main.kcl'), createFile('dog.kcl')]
@@ -435,10 +447,9 @@ describe('ProjectExplorer', () => {
     fireEvent.keyDown(window, { key: 'F2' })
 
     await waitFor(() => {
-      expect(screen.getByTestId('file-rename-field')).toHaveAttribute(
-        'placeholder',
-        'main.kcl'
-      )
+      expect(
+        screen.getByRole('textbox', { name: 'Rename file' })
+      ).toHaveAttribute('placeholder', 'main.kcl')
     })
   })
   it('should enable paste after copying the active row with the keymap shortcut', async () => {
@@ -787,7 +798,7 @@ describe('ProjectExplorer', () => {
     expect(items.length).toBe(1)
     expect(items[0].innerText).toBe('parts')
   })
-  it('should render a placefolder for a file when create file is pressed', () => {
+  it('labels the empty field for a new file', () => {
     const mainFile = createFile('main.kcl')
     project.children = [createFolder('parts', [mainFile])]
     addPlaceHoldersForNewFileAndFolder(project.children, project.path)
@@ -833,8 +844,9 @@ describe('ProjectExplorer', () => {
     expect(items.length).toBe(2)
     expect(items[0].innerText).toBe('parts')
 
-    const renameField = screen.getByTestId('file-rename-field')
-    expect(renameField.innerText).toBe('')
+    expect(screen.getByRole('textbox', { name: 'New file name' })).toHaveValue(
+      ''
+    )
   })
   it('should create a file in the folder targeted by the toolbar or context menu', async () => {
     project.children = [
@@ -914,7 +926,7 @@ describe('ProjectExplorer', () => {
     expect(activeFolder.nextElementSibling).toBe(contextMenuFileRow)
     expect(contextMenuFileRow).toHaveAttribute('aria-level', '2')
   })
-  it('should render a placefolder for a folder when create folder is pressed', () => {
+  it('labels the empty field for a new folder', () => {
     const mainFile = createFile('main.kcl')
     project.children = [createFolder('parts', [mainFile])]
     addPlaceHoldersForNewFileAndFolder(project.children, project.path)
@@ -961,8 +973,9 @@ describe('ProjectExplorer', () => {
     // The folder is shifted down because placeholders always render to the top of the correct tree level it is in.
     expect(items[1].innerText).toBe('parts')
 
-    const renameField = screen.getByTestId('file-rename-field')
-    expect(renameField.innerText).toBe('')
+    expect(
+      screen.getByRole('textbox', { name: 'New folder name' })
+    ).toHaveValue('')
   })
   it('should press create file, press create folder, press create file', () => {
     /**

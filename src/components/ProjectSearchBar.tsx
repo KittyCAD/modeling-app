@@ -1,9 +1,8 @@
-import { useSignalEffect } from '@preact/signals-react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
-import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
+import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import Fuse from 'fuse.js'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
 
 type SearchableProject = {
   name?: string
@@ -11,9 +10,9 @@ type SearchableProject = {
 }
 
 export function useProjectSearch<T extends SearchableProject>(
-  projects: T[] | undefined
+  projects: T[] | undefined,
+  query: string
 ) {
-  const [query, setQuery] = useState('')
   const currentProjects = projects ?? []
   const searchableProjects = currentProjects.map(({ name, title }) => ({
     name,
@@ -46,43 +45,30 @@ export function useProjectSearch<T extends SearchableProject>(
       ? currentProjects
       : matchingIndices.map((index) => currentProjects[index])
 
-  return {
-    searchResults,
-    query,
-    setQuery,
-  }
+  return searchResults
 }
 
 export function ProjectSearchBar({
+  query,
   setQuery,
   keybinding,
 }: {
+  query?: string
   setQuery: (query: string) => void
   keybinding?: string
 }) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const lastHandledFocusRequest = useRef(projectSearchFocusRequest.value)
-  useSignalEffect(() => {
-    const request = projectSearchFocusRequest.value
-    if (request === lastHandledFocusRequest.current) {
-      return
-    }
-    lastHandledFocusRequest.current = request
-    inputRef.current?.focus()
-  })
-
+  const inputRef = useProjectSearchFocus()
   return (
-    <div className="relative group">
-      <div className="flex items-center gap-2 py-0.5 pl-0.5 pr-2 rounded border-solid border border-primary/10 dark:border-chalkboard-80 focus-within:border-primary dark:focus-within:border-chalkboard-30">
-        <CustomIcon
-          name="search"
-          className="w-5 h-5 rounded-sm bg-primary/10 dark:bg-transparent text-primary dark:text-chalkboard-10 group-focus-within:bg-primary group-focus-within:text-chalkboard-10"
-        />
+    <div className="relative min-w-0 flex-1 basis-20">
+      <div className="studio-field flex h-7 items-center gap-1.5 px-1.5">
+        <CustomIcon name="search" className="h-5 w-5 shrink-0 text-2" />
         <input
           {...noAutofillInputProps}
           ref={inputRef}
+          data-project-search=""
+          value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="w-full text-sm bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
+          className="w-full min-w-0 text-ellipsis bg-transparent text-sm text-default placeholder:text-2 focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40"
           placeholder={
             keybinding ? `Search projects (${keybinding})` : 'Search projects'
           }

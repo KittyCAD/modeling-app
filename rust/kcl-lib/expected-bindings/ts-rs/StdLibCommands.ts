@@ -56,6 +56,33 @@ export default {
       }
     ]
   },
+  "anchors::edgeDirection": {
+    "name": "edgeDirection",
+    "preferredName": "anchors::edgeDirection",
+    "qualName": "std::anchors::edgeDirection",
+    "moduleName": "anchors",
+    "returnType": "AnchorOrientation",
+    "addedIn": "4.0",
+    "summary": "Orient an anchor along an edge.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "edge",
+        "ty": "Edge",
+        "docs": "The edge that determines the anchor direction.",
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "angledLine": {
     "name": "angledLine",
     "preferredName": "angledLine",
@@ -483,6 +510,60 @@ export default {
       {
         "name": "num",
         "ty": "number(_)",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "assembly::lang::partInstance": {
+    "name": "partInstance",
+    "preferredName": "assembly::lang::partInstance",
+    "qualName": "std::assembly::lang::partInstance",
+    "moduleName": "assembly::lang",
+    "returnType": "PartInstance",
+    "addedIn": "4.0",
+    "summary": "Create a PartInstance for placement and mating in an assembly.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "of",
+        "ty": "Part",
+        "docs": null,
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "assembly::part": {
+    "name": "part",
+    "preferredName": "assembly::part",
+    "qualName": "std::assembly::part",
+    "moduleName": "assembly",
+    "returnType": "Part",
+    "addedIn": "4.0",
+    "summary": "Create a Part by consuming a solid. Finish modeling the solid before calling `part()` because it cannot be reused afterward. Parts can be instanced in Assembly blocks.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "body",
+        "ty": "Solid",
         "docs": null,
         "required": true,
         "special": true,

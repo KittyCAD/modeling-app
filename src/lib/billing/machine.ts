@@ -17,6 +17,7 @@ export enum BillingState {
 export enum BillingTransition {
   Update = 'update',
   Wait = 'wait',
+  Reset = 'reset',
   UsageStarted = 'usage-started',
   UsageEnded = 'usage-ended',
 }
@@ -32,6 +33,7 @@ export interface BillingContext extends Partial<IBillingInfo> {
 }
 
 export type BillingMachineEvent =
+  | { type: BillingTransition.Reset }
   | { type: BillingTransition.Update; apiToken: string }
   | { type: BillingTransition.UsageStarted }
   | { type: BillingTransition.UsageEnded }
@@ -129,6 +131,14 @@ export const billingMachine = setup({
   initial: BillingState.Waiting,
   context: (args) => args.input,
   on: {
+    // Leaving Updating cancels its invocation before a new identity can publish.
+    [BillingTransition.Reset]: {
+      target: '.waiting',
+      actions: assign(({ context }) => ({
+        ...BILLING_CONTEXT_DEFAULTS,
+        urlUserService: context.urlUserService,
+      })),
+    },
     [BillingTransition.UsageStarted]: {
       actions: assign(({ context }) => {
         if (context.usageStartedAt !== undefined) {

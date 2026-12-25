@@ -23,13 +23,12 @@ export function CopyVariablesButton({ variables }: { variables: VariableMap }) {
   return (
     <ActionButton
       Element="button"
+      variant="ghost"
+      size="sm"
+      iconOnly
+      tabIndex={-1}
       aria-label="Copy variables to clipboard"
-      iconStart={{
-        icon: 'clipboardPlus',
-        iconClassName: '!text-current',
-        bgClassName: 'bg-transparent',
-      }}
-      className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
+      iconStart={{ icon: 'clipboardPlus' }}
       onClick={copyProgramMemoryToClipboard}
     >
       <Tooltip position="bottom-right">Copy to clipboard</Tooltip>
@@ -41,12 +40,10 @@ export function VariablesTree({
   variables,
   wasm,
   theme,
-  inSketch = false,
 }: {
   variables: VariableMap
   wasm: ModuleType
   theme: ResolvedTheme
-  inSketch?: boolean
 }) {
   const memory = processMemory(variables, wasm)
   return (
@@ -68,12 +65,6 @@ export function VariablesTree({
           />
         </div>
       </div>
-      {inSketch && (
-        <div
-          className="absolute inset-0 bg-2/80 cursor-not-allowed"
-          title="Variables won't update in sketch mode"
-        />
-      )}
     </div>
   )
 }

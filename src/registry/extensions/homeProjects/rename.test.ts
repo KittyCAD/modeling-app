@@ -1,3 +1,5 @@
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { signal } from '@preact/signals-core'
 import {
   DEFAULT_PROJECT_LIBRARY_ID,
@@ -38,6 +40,23 @@ describe('renaming the open project', () => {
       const current = signal({
         path: project.localProjectPath,
       } as ZDSProject)
+      const projects = createProjectSessionService({
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+      })
+      const original = {
+        contents: {
+          name: 'original',
+          path: '/projects/original',
+          children: [],
+        },
+        metadata: {
+          title: 'Old title',
+          readWriteAccess: true,
+          defaultFile: 'part.kcl',
+        },
+      }
+      projects.openProject(original)
       const refreshProject = vi.fn(async () => undefined)
       const gate = Promise.withResolvers<undefined>()
       const rename = vi.fn(async () => {
@@ -71,6 +90,7 @@ describe('renaming the open project', () => {
               },
             }),
           } as unknown as SettingsRegistryService),
+          provide(projectSessionService, projects),
           provide(projectSession, {
             project: current,
             refreshProject,
@@ -85,12 +105,22 @@ describe('renaming the open project', () => {
           })
         expect(rename).toHaveBeenCalledOnce()
         expect(refreshProject).not.toHaveBeenCalled()
-        if (switched)
+        expect(projects.currentProject.value?.metadata.title).toBe('Old title')
+        if (switched) {
+          projects.openProject({
+            ...original,
+            metadata: { ...original.metadata, title: 'Reopened' },
+          })
           current.value = {
             path: '/projects/replacement',
           } as ZDSProject
+        }
         gate.resolve(undefined)
         await renamed
+        expect(projects.currentProject.value?.metadata).toMatchObject({
+          title: switched ? 'Reopened' : 'New title',
+          defaultFile: 'part.kcl',
+        })
         expect(refreshProject).toHaveBeenCalledTimes(switched ? 0 : 1)
       } finally {
         gate.resolve(undefined)

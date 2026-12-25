@@ -29,7 +29,6 @@ describe('FileExplorer', () => {
         onClick: vi.fn(),
         onContextMenuOpen: vi.fn(),
         onCreateFile: vi.fn(),
-        onOpenInNewWindow: vi.fn(),
         onDelete: vi.fn(),
         onCopy: vi.fn(),
         onPaste: vi.fn(),
