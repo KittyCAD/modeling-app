@@ -1,11 +1,12 @@
+import type { SettingsTab } from '@src/lib/settings/navigation'
 import styles from './SettingsHeader.module.css'
 import { RadioGroup } from '@headlessui/react'
 
 import { SettingsTabButton } from '@src/lib/settings/components/SettingsTabButton'
 
 interface SettingsTabButtonProps {
-  value: string
-  onChange: (value: string) => void
+  value: SettingsTab
+  onChange: (value: SettingsTab) => void
   showProjectTab: boolean
 }
 

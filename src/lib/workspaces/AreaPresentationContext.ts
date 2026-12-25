@@ -5,4 +5,5 @@ import type { AreaConfig } from '@src/lib/workspaces/layout'
 export const AreaPresentationContext = createContext<{
   config?: AreaConfig
   projectReadOnly?: boolean
+  hasProblemIndicator?: boolean
 }>({})

@@ -16,7 +16,7 @@ import {
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 
 it('selects a delivery state by name or abbreviation and validates phone and ZIP', async () => {
   const account = await projectQuote()
@@ -114,7 +114,7 @@ it('offers saved and one-time addresses and saves a personal address only on req
   fireEvent.click(
     await screen.findByRole('button', { name: 'Confirm and submit' })
   )
-  await screen.findByText('Quote requested')
+  await screen.findByText('Job job-5')
   const address = request.mock.calls.find(([url]) =>
     String(url).endsWith('/user/addresses')
   )
@@ -257,7 +257,7 @@ it.each(['expedited', 'recipient', 'city'])(
     fireEvent.click(
       await screen.findByRole('button', { name: 'Confirm and submit' })
     )
-    await screen.findByText('Quote requested')
+    await screen.findByText('Job job-5')
     const writes = request.mock.calls.filter(([url]) =>
       String(url).endsWith('/user/addresses')
     )
