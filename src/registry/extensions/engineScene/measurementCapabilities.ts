@@ -26,7 +26,7 @@ export type MeasurementCapability = {
 const defaultDistanceMode: DistanceMode = 'euclidean'
 
 function canMeasureDistance(entity: MeasurementEntity): boolean {
-  return entity.kind !== 'other'
+  return entity.kind !== 'other' && entity.kind !== 'curve'
 }
 
 /** User-facing explanation for a known endpoint gap: body area works, face area does not. */

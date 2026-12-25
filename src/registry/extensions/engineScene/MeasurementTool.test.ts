@@ -186,7 +186,7 @@ describe('MeasurementTool helpers', () => {
         },
         {
           artifact: artifact({
-            id: 'edge-id',
+            id: 'segment-id',
             type: 'segment',
           }),
           codeRef: {
@@ -201,7 +201,7 @@ describe('MeasurementTool helpers', () => {
     expect(getMeasurementEntities(selections)).toEqual([
       { id: 'body-id', kind: 'body' },
       { id: 'face-id', kind: 'face' },
-      { id: 'edge-id', kind: 'edge' },
+      { id: 'segment-id', kind: 'curve' },
     ])
   })
 

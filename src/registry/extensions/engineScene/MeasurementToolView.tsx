@@ -107,6 +107,10 @@ function getMeasurementEntityLabel(entity: MeasurementEntity): string {
     return 'Edge'
   }
 
+  if (entity.kind === 'curve') {
+    return 'Curve'
+  }
+
   return 'Entity'
 }
 
@@ -614,7 +618,9 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
 
       {!measurementTarget && selectedEntities.length > 0 && (
         <div className="border-t border-chalkboard-20 pt-2 text-xs text-chalkboard-70 dark:border-chalkboard-80 dark:text-chalkboard-40">
-          Select one measurable entity or two entities.
+          {selectedEntities.some((entity) => entity.kind === 'curve')
+            ? 'Select solid geometry to measure. If a sketch overlaps a solid edge, hide the sketch and select the edge again.'
+            : 'Select one measurable entity or two entities.'}
         </div>
       )}
 
