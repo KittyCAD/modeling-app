@@ -2,6 +2,8 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing plumbus_fillets.kcl
 ---
+@settings(kclVersion = 3.0)
+
 fn make_circle(ext, face, pos, radius) {
   sg = startSketchOn(ext, face = face)
     |> startProfile(at = [pos[0] + radius, pos[1]])
