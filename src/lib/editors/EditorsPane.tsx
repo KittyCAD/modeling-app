@@ -1,3 +1,4 @@
+import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { LayoutPanel } from '@src/components/layout/Panel'
@@ -10,75 +11,42 @@ import type {
   EditorsService,
   EditorNaming,
 } from '@src/lib/editors/registry/contract'
-import { EditorView } from '@src/lib/editors/EditorView'
+import { EditorArea } from '@src/lib/editors/EditorArea'
 import { TabViewPicker } from '@src/components/TabViewPicker'
 import fsZds from '@src/lib/fs-zds'
 import { trap } from '@src/lib/trap'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
-import { useEffect, useRef, useState } from 'react'
 import styles from './EditorsPane.module.css'
 
 import { EditorPathInput } from '@src/lib/editors/EditorPathInput'
 
-/**
- * The registry owns the views; each tab owns a view instance, while its backing document can be shared.
- * TODO: Consolidate this pane with `LayoutType.Panes` once it supports labeled tabs
- * and closing content independently from hiding the pane.
- */
-export function EditorsPane({
+type EditorsPaneProps = Pick<AreaTypeComponentProps, 'layout' | 'onClose'> & {
+  naming?: EditorNaming
+  editors: EditorsService
+  indicators?: ReadonlySignal<readonly EditorTabIndicator[]>
+  onOpenEditor?: () => void
+}
+
+export function EditorsPane(props: EditorsPaneProps) {
+  const selection = useEditorSelection(props.editors)
+  return <EditorTabs {...props} selection={selection} />
+}
+
+/** Each tab owns a view instance, while its backing document can be shared. */
+function EditorTabs({
   editors: service,
   indicators,
   naming,
   layout,
   onClose,
   onOpenEditor,
-}: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> & {
-  naming?: EditorNaming
-  editors: EditorsService
-  indicators?: ReadonlySignal<readonly EditorTabIndicator[]>
-  onOpenEditor?: () => void
-}) {
+  selection,
+}: EditorsPaneProps & { selection: ReturnType<typeof useEditorSelection> }) {
   useSignals()
-  const views = service.views.value
-  const viewToReveal = service.viewToReveal.value
-  const previousViews = useRef(views)
-  const [activeId, setActiveId] = useState<symbol | null>(
-    () => views.at(-1)?.id ?? null
-  )
-  useEffect(() => {
-    const previous = previousViews.current
-    previousViews.current = views
-    const opened = views.filter(
-      (editor) => !previous.some(({ id }) => id === editor.id)
-    )
-    setActiveId((current) => {
-      const newest = opened.at(-1)
-      if (newest) return newest.id
-      if (views.some(({ id }) => id === current)) return current
-      const previousIndex = previous.findIndex(({ id }) => id === current)
-      return (
-        views[Math.max(0, Math.min(previousIndex, views.length - 1))]?.id ??
-        null
-      )
-    })
-  }, [views])
-
-  useEffect(() => {
-    if (
-      viewToReveal &&
-      service.views.peek().some(({ id }) => id === viewToReveal.id)
-    )
-      setActiveId(viewToReveal.id)
-  }, [service, viewToReveal])
-
+  const views = selection.views.value
   const tabIndicators = [...(indicators?.value ?? [])].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0)
   )
-  const selectedIndex = Math.max(
-    0,
-    views.findIndex(({ id }) => id === activeId)
-  )
-
   return (
     <LayoutPanel
       id={`${layout.id}-pane`}
@@ -97,7 +65,7 @@ export function EditorsPane({
               onClick={() => {
                 const editor = service.createEditor()
                 if (trap(editor)) return
-                const view = service.createView(editor)
+                const view = service.createAreaGroup(editor)
                 if (trap(view)) service.closeEditor(editor.id)
               }}
             >
@@ -133,8 +101,8 @@ export function EditorsPane({
           </>
         }
         emptyState={<FilePaneEmptyState icon="code" onOpen={onOpenEditor} />}
-        selectedId={views[selectedIndex]?.id ?? null}
-        onChange={setActiveId}
+        selectedId={selection.active.value?.id ?? null}
+        onChange={selection.select}
         items={views.map((instance) => {
           const editor = instance.editor
           const request = naming?.state(editor).value
@@ -184,11 +152,11 @@ export function EditorsPane({
                     ? fsZds.basename(editor.src.value)
                     : 'Untitled'
                 }
-                view={service.viewState(instance).value.selected}
-                views={service.viewState(instance).value.available}
-                onFocus={() => setActiveId(instance.id)}
+                view={service.areaState(instance).value.selected}
+                views={service.areaState(instance).value.available}
+                onFocus={() => selection.select(instance.id)}
                 onChange={(viewId) => {
-                  trap(service.setView(instance.id, viewId))
+                  trap(service.selectArea(instance.id, viewId))
                 }}
               />
             ),
@@ -196,11 +164,11 @@ export function EditorsPane({
               label: `Close ${editor.src.value ?? 'Untitled'}`,
               tooltip: 'Close editor',
               onClose: () => {
-                trap(service.closeView(instance.id))
+                trap(service.closeAreaGroup(instance.id))
               },
             },
             renderPanel: (active) => (
-              <EditorView
+              <EditorArea
                 instance={instance}
                 editors={service}
                 active={active}

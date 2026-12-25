@@ -50,7 +50,7 @@ export function ActionButtonRecentDropdown({
           <div className="flex items-stretch gap-[1px]">{children}</div>
           <Popover.Button
             ref={buttonRef}
-            className="!border-transparent dark:!border-transparent bg-transparent dark:bg-transparent enabled:hover:bg-chalkboard-10/85 dark:enabled:hover:bg-chalkboard-100/85 pressed:!bg-primary/85 pressed:enabled:hover:!text-chalkboard-10 self-stretch min-w-4 px-0 py-0 m-0 rounded-none !rounded-r-sm !outline-none ui-open:border-primary ui-open:bg-primary/85 flex items-center justify-center"
+            className="!border-transparent bg-transparent enabled:hover:bg-3/60 self-stretch min-w-4 px-0 py-0 m-0 rounded-none !rounded-r-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary ui-open:!bg-primary/85 flex items-center justify-center"
             data-onboarding-id={`${name}-dropdown-button`}
             data-testid={`${name}-dropdown`}
           >
@@ -83,7 +83,7 @@ export function ActionButtonRecentDropdown({
                         popover.close()
                       }
                     }}
-                    className="group/button flex items-center justify-between gap-4 px-3 py-1 font-sans text-xs hover:bg-primary/10 dark:hover:bg-chalkboard-80 border-0 m-0 w-full rounded-none text-left disabled:!bg-transparent dark:disabled:text-chalkboard-60"
+                    className="group/button flex items-center justify-between gap-4 px-3 py-1 font-sans text-xs border-0 m-0 w-full rounded-none text-left disabled:!bg-transparent dark:disabled:text-chalkboard-60"
                     tabIndex={-1}
                     disabled={item.disabled}
                     data-testid={`dropdown-${item.id}`}

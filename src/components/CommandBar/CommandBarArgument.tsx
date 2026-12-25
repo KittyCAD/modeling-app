@@ -127,7 +127,7 @@ function ArgumentInput({
       )
 
     case 'kcl':
-      return executingEditor ? (
+      return arg.expressionContext || executingEditor ? (
         <CommandBarKclInput
           arg={arg}
           stepBack={stepBack}

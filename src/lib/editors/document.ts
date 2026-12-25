@@ -10,17 +10,32 @@ import {
   StateEffect,
   type TransactionSpec,
 } from '@codemirror/state'
-import { history, isolateHistory, undo, redo } from '@codemirror/commands'
+import {
+  history,
+  isolateHistory,
+  undo,
+  redo,
+  undoDepth,
+} from '@codemirror/commands'
 import { batch, signal } from '@preact/signals-core'
 import type { Editor, EditorUpdate } from '@src/lib/editors/registry/contract'
 import { documentChanges } from '@src/lib/editors/changes'
 
+export type HistoryDirection = 'undo' | 'redo'
+
+/** A coordinator can separate edit groups and track local replay without owning the buffer. */
+export interface DocumentHistoryObserver {
+  isolate: () => boolean
+  record: (discarded: number) => void
+  replayed: (direction: HistoryDirection) => void
+}
+
 /** Document transactions and undo history exist without a mounted CodeMirror surface. */
 export function createEditorDocument(
   contents: string,
-  canEdit: () => boolean = () => true
+  canEdit: () => boolean = () => true,
+  observer?: DocumentHistoryObserver
 ) {
-  const text = signal(contents)
   const lifetime = new AbortController()
   let state = EditorState.create({
     doc: contents,
@@ -30,6 +45,9 @@ export function createEditorDocument(
       EditorState.allowMultipleSelections.of(true),
     ],
   })
+  // CodeMirror normalizes line endings on open. Execution and selections must
+  // use the same offsets even before the first document transaction.
+  const text = signal(state.doc.toString())
   const listeners = new Set<(update: EditorUpdate) => void>()
   let unrecordedBase: EditorState | undefined
   const apply = (input: Transaction) => {
@@ -43,6 +61,7 @@ export function createEditorDocument(
       ChangeSet.empty(state.doc.length)
     )
     const previous = state
+    let historyBase = previous
     const final = transactions[transactions.length - 1].state
     const committedEdit = input.effects.find((effect) =>
       effect.is(committedInteractiveEdit)
@@ -71,6 +90,7 @@ export function createEditorDocument(
       // edit from its starting state, preserving earlier edits that those temporary
       // updates may have overwritten. Observers still receive the actual input
       // transactions from their current document, never a visible rollback.
+      historyBase = unrecordedBase
       state = unrecordedBase.update({
         changes: documentChanges(unrecordedBase.doc, final.doc.toString()),
         selection: final.selection,
@@ -110,6 +130,15 @@ export function createEditorDocument(
       else if (input.docChanged && !unrecordedBase)
         unrecordedBase = withConfiguration(previous)
     }
+    if (replaying)
+      observer?.replayed(input.isUserEvent('undo') ? 'undo' : 'redo')
+    else if (observer && input.annotation(Transaction.addToHistory) !== false) {
+      // CodeMirror can trim old groups while appending one new group.
+      // An unchanged depth means the edit joined an existing group.
+      const before = undoDepth(historyBase)
+      const after = undoDepth(state)
+      if (after !== before && after > 0) observer.record(before + 1 - after)
+    }
     const update: EditorUpdate = { transactions, state, changes, docChanged }
     batch(() => {
       if (docChanged) text.value = state.doc.toString()
@@ -127,7 +156,25 @@ export function createEditorDocument(
     contents: text,
     signal: lifetime.signal,
     dispatch: (...specs: TransactionSpec[]) => {
-      if (!lifetime.signal.aborted) apply(state.update(...specs))
+      if (lifetime.signal.aborted) return
+      const input = state.update(...specs)
+      const isolate = input.annotation(isolateHistory)
+      apply(
+        input.docChanged &&
+          input.annotation(Transaction.addToHistory) !== false &&
+          observer?.isolate() &&
+          isolate !== 'full' &&
+          isolate !== 'before'
+          ? state.update(
+              {
+                annotations: isolateHistory.of(
+                  isolate === 'after' ? 'full' : 'before'
+                ),
+              },
+              ...specs
+            )
+          : input
+      )
     },
     subscribe: (listener) => {
       listeners.add(listener)

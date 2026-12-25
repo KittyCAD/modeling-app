@@ -76,12 +76,6 @@ export const helpRole = (
       },
       { type: 'separator' },
       {
-        id: 'Help.Replay onboarding tutorial',
-        label: 'Replay Onboarding Tutorial',
-        click: sendMenuAction(mainWindow, 'Help.Replay onboarding tutorial'),
-      },
-      { type: 'separator' },
-      {
         label: 'Show Release Notes',
         click: () => {
           shell
@@ -99,9 +93,7 @@ export const helpRole = (
       { type: 'separator' },
       {
         label: 'Manage Account',
-        click: () => {
-          shell.openExternal(withSiteBaseURL('/account')).catch(reportRejection)
-        },
+        click: sendMenuAction(mainWindow, 'Help.Manage account'),
       },
     ],
   }
