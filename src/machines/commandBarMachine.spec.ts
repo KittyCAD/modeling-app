@@ -489,6 +489,38 @@ describe('commandBarMachine', () => {
       }).start()
     }
 
+    it('shows the original error when a dialog argument validator throws', async () => {
+      const error = new Error('Valve diameter must be positive')
+      const validation = () => {
+        throw error
+      }
+      const command = {
+        ...createDialogCommand('Valve'),
+        args: { diameter: { inputType: 'string', required: true, validation } },
+      } satisfies Command
+      const actor = startActor([command])
+      try {
+        actor.send({
+          type: 'Find and select command',
+          data: { name: command.name, groupId: command.groupId },
+        })
+        actor.send({
+          type: 'Submit command from dialog',
+          data: { argumentsToSubmit: { diameter: '12' } },
+        })
+
+        await vi.waitFor(() =>
+          expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
+        )
+        expect(actor.getSnapshot().context.reviewValidationError).toBe(
+          error.message
+        )
+        expect(command.onSubmit).not.toHaveBeenCalled()
+      } finally {
+        actor.stop()
+      }
+    })
+
     it('keeps argument and codemod validation failures editable', async () => {
       const toastError = vi.spyOn(toast, 'error').mockReturnValue('error')
       const validation = vi.fn(async ({ data }: { data: unknown }) =>
