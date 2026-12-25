@@ -29,6 +29,10 @@ import { commandSystemService } from '@src/registry/contracts/commands'
 import { settingsService } from '@src/registry/contracts/settings'
 import { keymapService } from '@src/registry/contracts/keymap'
 
+const OpenProjectsButton = lazy(
+  () => import('@src/lib/designAreas/OpenProjectsButton')
+)
+
 const Pane = lazy(async () => ({
   default: (await import('@src/lib/projectSession/next/ProjectFilesPane'))
     .ProjectFilesPane,
@@ -84,8 +88,12 @@ export default factory({
       Unbound: () =>
         createElement(
           'p',
-          { className: 'm-auto p-4 text-center text-sm text-2' },
-          'Select a project to browse its files.'
+          {
+            className:
+              'm-auto flex min-h-0 flex-col items-center gap-3 overflow-auto p-4 text-center text-sm text-2',
+          },
+          'Select a project to browse its files.',
+          createElement(OpenProjectsButton)
         ),
       zookeeper: fileTreeAutomation,
       scope: 'project' as const,
