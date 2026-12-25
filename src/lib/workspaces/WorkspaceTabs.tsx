@@ -57,12 +57,15 @@ export function WorkspaceTabs() {
     if (!strip || !tab) return
     const reveal = () => {
       // scrollIntoView can also scroll the entire workspace in narrow windows.
-      const bounds = strip.getBoundingClientRect()
+      // Keep the title below the top edge when scrollbars take up space.
+      strip.scrollTop = 0
+      const left = strip.getBoundingClientRect().left
+      const right = left + strip.clientWidth
       const item = tab.getBoundingClientRect()
-      if (item.left < bounds.left || item.width > bounds.width) {
-        strip.scrollLeft += item.left - bounds.left
-      } else if (item.right > bounds.right) {
-        strip.scrollLeft += item.right - bounds.right
+      if (item.left < left || item.width > strip.clientWidth) {
+        strip.scrollLeft += item.left - left
+      } else if (item.right > right) {
+        strip.scrollLeft += item.right - right
       }
     }
     reveal()
