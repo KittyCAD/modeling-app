@@ -1,3 +1,4 @@
+import { requestWriteToFile } from '@src/editor/plugins/write'
 import { committedInteractiveEdit } from '@src/lib/editors/historyReplay'
 import { invertedEffects, isolateHistory } from '@codemirror/commands'
 import {
@@ -38,11 +39,12 @@ const configured = new WeakSet<Editor>()
 export function createModelingDocumentAdapter(
   editor: Editor,
   recordRuntimeSource: (text: string) => void,
-  onDocumentChangedElsewhere: () => void
+  onDocumentChangedElsewhere: (text: string) => 'defer' | undefined
 ) {
   const owner = Symbol('modeling history')
   let view: EditorView | undefined
   let sending = false
+  let deferred = false
   let closed = false
   if (!configured.has(editor)) {
     configured.add(editor)
@@ -77,12 +79,31 @@ export function createModelingDocumentAdapter(
       (transaction) => owned(transaction).length > 0
     )
     if (!update.docChanged && !hasEffects) return
-    // Undo/redo can repair text in a separate transaction. Use the full update
-    // to record that text before replaying checkpoints; checkpoint-only updates
-    // already have matching runtime source.
-    if (hasEffects) {
-      if (update.docChanged) recordRuntimeSource(update.state.doc.toString())
-    } else if (update.docChanged) onDocumentChangedElsewhere()
+    if (deferred || (!hasEffects && update.docChanged)) {
+      // Tools still refer to the last parseable sketch. Keep its document
+      // private until Code has a complete program again.
+      const wasDeferred = deferred
+      deferred =
+        onDocumentChangedElsewhere(update.state.doc.toString()) === 'defer'
+      if (deferred || closed) return
+      if (wasDeferred) {
+        view.update([
+          view.state.update({
+            changes: {
+              from: 0,
+              to: view.state.doc.length,
+              insert: update.state.doc,
+            },
+            annotations: Transaction.addToHistory.of(false),
+          }),
+        ])
+        return
+      }
+    } else if (hasEffects && update.docChanged) {
+      // Undo/redo can repair text in a separate transaction. Record the
+      // complete update before replaying its native checkpoints.
+      recordRuntimeSource(update.state.doc.toString())
+    }
     let state = view.state
     const transactions = update.transactions.map((transaction) => {
       const next = state.update({
@@ -119,6 +140,7 @@ export function createModelingDocumentAdapter(
         dispatchTransactions: (transactions, target) => {
           if (
             closed ||
+            deferred ||
             editor.signal.aborted ||
             (editor.readOnly.peek() && transactions.some((tr) => tr.docChanged))
           )
@@ -129,7 +151,11 @@ export function createModelingDocumentAdapter(
               .facet(invertedEffects)
               .flatMap((invert) => invert(transaction))
               .filter(acceptsHistoryEffect)
-            if (!transaction.docChanged && !forward.length) continue
+            const write = transaction.effects.find((effect) =>
+              effect.is(requestWriteToFile)
+            )
+            if (!transaction.docChanged && !forward.length && !write?.value)
+              continue
             sending = true
             try {
               // Match Code surfaces: history records the editing view's cursor,
@@ -149,6 +175,7 @@ export function createModelingDocumentAdapter(
                 changes: transaction.changes,
                 selection: transaction.state.selection,
                 effects: [
+                  ...(write ? [write] : []),
                   ...(forward.length || backward.length
                     ? [ownedHistory.of({ owner, forward, backward })]
                     : []),
@@ -176,8 +203,25 @@ export function createModelingDocumentAdapter(
       })
       return view
     },
+    // A refresh may have retired this view while the document stayed open.
+    // Only commit history on that same document, without publishing text.
+    commitAppliedEdit: (path: string, before: string, after: string) => {
+      if (
+        editor.signal.aborted ||
+        editor.src.peek() !== path ||
+        editor.contents.peek() !== after
+      )
+        return
+      editor.dispatch({
+        effects: committedInteractiveEdit.of({ before, after }),
+        annotations: isolateHistory.of('full'),
+      })
+    },
     undo: () => editor.undo(),
     redo: () => editor.redo(),
+    get deferred() {
+      return deferred
+    },
     get state() {
       return editor.state
     },

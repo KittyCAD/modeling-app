@@ -31,11 +31,11 @@ import {
   type FileOperationsRegistryService,
 } from '@src/registry/contracts/fileOperations'
 import { projectSession } from '@src/registry/contracts/projectSession'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { cloudProjectSessionExtension } from '@src/lib/cloudProjects/registry/session'
 import projectSessionRegistryItem from '@src/lib/projectSession/registry/legacy'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 vi.mock('@src/lib/fs-zds', () => ({
   default: posix,
@@ -64,10 +64,12 @@ function createProject(path = '/project/parts/main.kcl') {
   const filePath = signal(path)
   const flush = vi.fn(async () => true)
   const resetForFileSwitch = vi.fn()
+  const dispatchEvent = vi.fn(() => true)
   const editor = {
     path,
     flushWriteToFile: flush,
     resetForFileSwitch,
+    dispatchEvent,
   } as unknown as KclManager
   const project = {
     path: '/project',
@@ -81,6 +83,7 @@ function createProject(path = '/project/parts/main.kcl') {
     filePath,
     flush,
     resetForFileSwitch,
+    dispatchEvent,
   }
 }
 // The project storage watcher runs for every open project, so cloud fixtures
@@ -113,9 +116,9 @@ async function setup(
     new TextEncoder().encode('title = "Project"\ndefault_file = "main.kcl"\n')
   )
   const writeFile = vi.fn(async () => {})
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn(async (_path?: unknown, _options?: unknown) => {})
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const registry = new Registry()
   const lateCloud = createSlot([], Symbol())
   await registry.configure([
@@ -372,7 +375,7 @@ describe('direct project session file actions', () => {
     s.navigate.mockImplementationOnce(async () => {
       await gate.promise
     })
-    s.router.setLocation({
+    s.router.commit({
       pathname: '/home',
       search: '?keep=value&project-id=remote',
       hash: '',
@@ -383,13 +386,12 @@ describe('direct project session file actions', () => {
     const opening = s.session
       .openFile('/project/new.kcl', {
         projectPath: '/project',
-        clearProjectId: true,
       })
       .then(complete)
-    expect(s.resetForFileSwitch).toHaveBeenCalledOnce()
+    expect(s.resetForFileSwitch).not.toHaveBeenCalled()
     expect(s.navigate).toHaveBeenCalledWith(
-      expect.stringContaining('?keep=value'),
-      expect.anything()
+      '/local/%2Fproject?keep=value&file=new.kcl',
+      undefined
     )
     expect(s.navigate.mock.calls[0][0]).not.toContain('project-id=')
     expect(complete).not.toHaveBeenCalled()
@@ -412,6 +414,9 @@ describe('direct project session file actions', () => {
     const s = await setup()
     await s.session.rename('/project/parts/main.kcl', '/project/moved.kcl')
     expect(s.project.executingEditor.peek()!.path).toBe('/project/moved.kcl')
+    expect(s.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'file-renamed' })
+    )
     expect(s.filePath.value).toBe('/project/moved.kcl')
   })
   it('does not rebind an active file when an unrelated sibling prefix is renamed', async () => {
@@ -479,6 +484,9 @@ describe('direct project session file actions', () => {
       '/cloud/project/components/main.kcl'
     )
     expect(s.filePath.value).toBe('/cloud/project/components/main.kcl')
+    expect(s.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'file-renamed' })
+    )
     persisted.resolve(undefined)
     await moving
     vi.useRealTimers()

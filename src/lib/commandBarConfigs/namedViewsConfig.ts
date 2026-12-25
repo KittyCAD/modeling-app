@@ -95,8 +95,9 @@ function cameraViewStateToNamedView(
 }
 
 export function createNamedViewsCommand(
-  camControls: CameraControls,
-  settingsActor: SettingsActorType
+  camControls: Pick<CameraControls, 'getCameraView' | 'setCameraView'>,
+  settingsActor: SettingsActorType,
+  isCurrent: () => boolean
 ) {
   const getSettings = (): SettingsType => {
     const { currentProject: _, ...settings } =
@@ -113,15 +114,18 @@ export function createNamedViewsCommand(
     description:
       'Saves a named view based on your current view to load again later',
     groupId: 'namedViews',
-    icon: 'settings',
+    icon: 'namedView',
     needsReview: false,
     onSubmit: (data) => {
       const invokeAndForgetCreateNamedView = async () => {
+        if (!isCurrent()) return
         if (!data) {
           return toast.error('Unable to create named view, missing name.')
         }
 
         const view = await camControls.getCameraView()
+        // A different project may own the settings actor by the time the camera replies.
+        if (!isCurrent()) return
         if (err(view)) {
           return toast.error('Unable to create named view.')
         }
@@ -171,9 +175,10 @@ export function createNamedViewsCommand(
     displayName: `Delete named view (Legacy)`,
     description: 'Deletes the named view from settings',
     groupId: 'namedViews',
-    icon: 'settings',
+    icon: 'namedView',
     needsReview: false,
     onSubmit: (data) => {
+      if (!isCurrent()) return
       if (!data) {
         return toast.error('Unable to delete named view, missing name.')
       }
@@ -236,10 +241,11 @@ export function createNamedViewsCommand(
     displayName: `Load named view (Legacy)`,
     description: 'Loads your camera to the named view',
     groupId: 'namedViews',
-    icon: 'settings',
+    icon: 'namedView',
     needsReview: false,
     onSubmit: (data) => {
       const invokeAndForgetLoadNamedView = async () => {
+        if (!isCurrent()) return
         if (!data) {
           return toast.error('Unable to load named view.')
         }
@@ -262,6 +268,7 @@ export function createNamedViewsCommand(
           }
 
           await camControls.setCameraView(cameraViewState)
+          if (!isCurrent()) return
 
           const isPerspective = !engineViewData.is_ortho
 

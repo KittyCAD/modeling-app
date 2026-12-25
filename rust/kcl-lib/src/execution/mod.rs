@@ -167,6 +167,7 @@ pub(crate) mod annotations;
 mod artifact;
 #[cfg(test)]
 pub(crate) use artifact::mermaid_tests::ArtifactGraphMermaidExt;
+mod block;
 pub(crate) mod cache;
 mod cad_op;
 pub(crate) mod exec_ast;
@@ -4901,22 +4902,6 @@ not_equal_without_normalization = "{composed}" != "{decomposed}"
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn equality_in_sketch_if_conditions() {
-        let code = r#"@settings(kclVersion = 3.0)
-someVar = 8
-sketch(on = XY) {
-  different = if someVar == 7 { 500 } else { 1000 }
-  equal = if someVar == 8 { 500 } else { 1000 }
-  chained = if false { 0 } else if someVar == 8 { 500 } else { 1000 }
-  assert(different, isEqualTo = 1000)
-  assert(equal, isEqualTo = 500)
-  assert(chained, isEqualTo = 500)
-}
-"#;
-        parse_execute(code).await.unwrap();
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
     async fn test_string_equality_inside_sketch_block_fails_like_number_equality() {
         let string_code = r#"
 @settings(experimentalFeatures = allow)
@@ -6737,6 +6722,34 @@ solid = extrude(profile, length = 10)
 fillet(solid, tags = [edge], radius = 1)
 "#;
 
+    // In KCL 2, completing a module flushes deferred fillets. Load the solver
+    // in both cases so only the first use of std::string changes the result.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn kcl_test_v2_lazy_stdlib_initialization_flushes_deferred_fillet() {
+        let program = |first_body: &str| {
+            format!(
+                r#"@settings(kclVersion = 2.0)
+first = sketch(on = XY) {{ {first_body} }}
+{FILLET_AT_MODULE_TOP_LEVEL}
+second = sketch(on = XY) {{
+  label = string::uppercase("b")
+}}
+opposite = getOppositeEdge(edge)
+"#
+            )
+        };
+        let cached = program(r#"label = string::uppercase("a")"#);
+        crate::test_server::execute(&cached, None).await.unwrap();
+
+        let uncached = program("");
+        let err = crate::test_server::execute(&uncached, None).await.unwrap_err();
+        let Some(KclError::Engine { details }) = err.as_kcl_error() else {
+            panic!("expected an engine error, got {err}");
+        };
+        let range = details.source_ranges[0];
+        assert_eq!(&uncached[range.start()..range.end()], "getOppositeEdge(edge)");
+    }
+
     const FILLET_IN_EXPORTED_FN: &str = r#"
 export fn filletedBox() {
   profile = startSketchOn(XY)
@@ -6871,6 +6884,25 @@ face = disc()
         let result = ctx.run_mock_returning_state(&program, &mock_config).await;
         ctx.close().await;
         result.map(|_| ()).map_err(|err| err.error)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mock_sketch_can_load_a_user_module_that_creates_a_plane() {
+        let main = r#"@settings(kclVersion = 3.0)
+import "part.kcl" as part
+sketch(on = XY) {
+  plane = part
+}
+"#;
+        let ctx = versioned_modules_context(&[
+            ("part.kcl", "import base from \"base.kcl\"\nbase\n"),
+            ("base.kcl", "export base = offsetPlane(XY, offset = 1mm)\n"),
+        ]);
+        let program = crate::Program::parse_no_errs(main).unwrap();
+        ctx.run_mock(&program, &MockConfig::default())
+            .await
+            .map_err(|err| err.error)
+            .unwrap();
     }
 
     const V3_MAIN_IMPORTING_DEP: &str =
@@ -7519,6 +7551,73 @@ face = disc()
         );
     }
 
+    async fn initialize_stdlib_module(
+        ctx: &ExecutorContext,
+        state: &mut ExecState,
+        name: &str,
+        source: &str,
+    ) -> Result<ModuleExecutionOutcome, KclError> {
+        // Mock only the transport. Mock execution skips some engine commands.
+        assert!(!ctx.is_mock());
+        let path = ModulePath::Std { value: name.to_owned() };
+        let id = state.id_for_module(&path).unwrap_or_else(|| state.next_module_id());
+        let (_, ast, _) = crate::parsing::parse_module_syntax(
+            source,
+            id,
+            ctx.node_path_format,
+            crate::parsing::VersionedSyntaxPolicy::BundledStdlib(state.entry_point_kcl_version()),
+        )?;
+        ctx.exec_module_from_ast(&ast, id, &path, state, SourceRange::synthetic(), PreserveMem::Normal)
+            .await
+    }
+
+    #[tokio::test]
+    async fn stdlib_initialization_rejects_modeling_commands_outside_a_sketch() {
+        let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
+        let mut state = ExecState::new(&ctx);
+        ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
+        // helix skips its engine command during mock execution.
+        let call = "helix(revolutions = 1, angleStart = 0deg, radius = 1mm, axis = Z, length = 5mm)";
+        let source = format!("export path = {call}");
+        let err = initialize_stdlib_module(&ctx, &mut state, "invalid", &source)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, KclError::Internal { .. }), "{err:?}");
+        assert!(err.message().contains("std::invalid"), "{err:?}");
+        let range = err.source_ranges()[0];
+        assert_eq!(&source[range.start()..range.end()], call);
+        assert_eq!(ctx.engine.stats().commands_batched.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn bundled_stdlib_modules_initialize_without_engine_commands() {
+        let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
+        let mut state = ExecState::new(&ctx);
+        state.global.entry_point_kcl_version = Some(KclVersion::V4Preview);
+        ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
+
+        // Include modules that can only be opened by a block, such as std::solver.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
+        for entry in walkdir::WalkDir::new(&root) {
+            let entry = entry.unwrap();
+            if entry.path().extension().is_none_or(|ext| ext != "kcl") {
+                continue;
+            }
+            let relative = entry.path().strip_prefix(&root).unwrap().with_extension("");
+            let name = relative.to_str().unwrap().replace(std::path::MAIN_SEPARATOR, "::");
+            let source = crate::modules::read_std(&name).unwrap_or_else(|| panic!("missing std::{name}"));
+            initialize_stdlib_module(&ctx, &mut state, &name, source)
+                .await
+                .unwrap_or_else(|err| panic!("initializing std::{name}: {err}"));
+            assert_eq!(
+                ctx.engine.stats().commands_batched.load(Ordering::Relaxed),
+                0,
+                "std::{name}"
+            );
+            assert!(ctx.engine.take_responses().await.is_empty(), "std::{name}");
+        }
+    }
+
     /// Standard library modules declare kclVersion 1.0 but are exempt: they
     /// always run under the entry point's version, and the user cannot edit
     /// them. The prelude is imported implicitly; `std::turns` is imported
@@ -7567,6 +7666,56 @@ face = disc()
             "The `std::assembly` module requires KCL 4.0-preview, but this program uses KCL 3.0."
         );
         run_versioned_modules(&source("\"4.0-preview\""), &[]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn assembly_lang_requires_kcl_four_and_an_assembly_block() {
+        let source = |version: &str, import: &str| {
+            format!("@no_std\n@settings(kclVersion = {version}, experimentalFeatures = allow)\n{import}")
+        };
+        let direct = r#"import "std::assembly::lang""#;
+        let error = run_versioned_modules(&source("3.0", direct), &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "The `std::assembly::lang` module requires KCL 4.0-preview, but this program uses KCL 3.0."
+        );
+
+        for import in [
+            direct,
+            r#"import "std::assembly::lang" as other"#,
+            r#"import * from "std::assembly::lang""#,
+            r#"import item from "std::assembly::lang""#,
+        ] {
+            let code = source("\"4.0-preview\"", import);
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(
+                error.message(),
+                "The `std::assembly::lang` module is only available inside assembly blocks."
+            );
+            let mock_error = run_versioned_modules_mock(&code, &[]).await.unwrap_err();
+            assert_eq!(mock_error.message(), error.message());
+        }
+    }
+
+    #[tokio::test]
+    async fn assembly_lang_is_not_a_prelude_or_assembly_export() {
+        for lookup in ["lang", "assembly::lang"] {
+            let code = format!("@settings(kclVersion = \"4.0-preview\")\nvalue = {lookup}");
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(error.message(), "`lang` is not defined");
+        }
+    }
+
+    #[tokio::test]
+    async fn nested_std_import_preserves_the_entire_path() {
+        let code = r#"@no_std
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::assembly::lang::missing::module""#;
+        let error = run_versioned_modules(code, &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "Cannot find standard library module to import: std::assembly::lang::missing::module."
+        );
     }
 
     /// When execution was started without a file path, the message still

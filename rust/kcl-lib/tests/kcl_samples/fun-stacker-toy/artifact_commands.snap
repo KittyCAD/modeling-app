@@ -68,8 +68,8 @@ description: Artifact commands fun-stacker-toy.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -0.0000000000000000112493576968926,
-          "y": 0.0000000000000000013974530878321186,
+          "x": -0.000000000000000005979523434464917,
+          "y": 0.00000000000000000036122718587687845,
           "z": 0.0
         }
       }
@@ -90,8 +90,8 @@ description: Artifact commands fun-stacker-toy.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -0.0000000000003385830620850783,
-            "y": 304.7999999999999,
+            "x": -0.0000000000000008806109369180766,
+            "y": 304.79999999999995,
             "z": 0.0
           },
           "relative": false
@@ -105,8 +105,8 @@ description: Artifact commands fun-stacker-toy.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 0.00000000000033854931401198697,
-          "y": 0.0000000000000773915702918653,
+          "x": 0.0000000000000008626723666146848,
+          "y": 0.00000000000000019874246127813995,
           "z": 0.0
         }
       }
@@ -120,8 +120,8 @@ description: Artifact commands fun-stacker-toy.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 82.55000000000067,
-            "y": 0.00000000000015478175457552608,
+            "x": 82.55,
+            "y": 0.0000000000000003971120672979677,
             "z": 0.0
           },
           "relative": false
@@ -135,8 +135,8 @@ description: Artifact commands fun-stacker-toy.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -0.0000000000006771548748124585,
-          "y": 304.79999999999984,
+          "x": -0.0000000000000017552423504016624,
+          "y": 304.79999999999995,
           "z": 0.0
         }
       }
@@ -150,8 +150,8 @@ description: Artifact commands fun-stacker-toy.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 38.099999999998985,
-            "y": 304.7999999999996,
+            "x": 38.099999999999994,
+            "y": 304.79999999999995,
             "z": 0.0
           },
           "relative": false
@@ -165,8 +165,8 @@ description: Artifact commands fun-stacker-toy.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 51.052514378489164,
-          "y": 291.84423510574237,
+          "x": 51.05362477530111,
+          "y": 291.84555830528893,
           "z": 0.0
         }
       }
@@ -180,8 +180,8 @@ description: Artifact commands fun-stacker-toy.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 51.052514378481106,
-            "y": 279.14423510574227,
+            "x": 51.053624775301095,
+            "y": 279.14555830528894,
             "z": 0.0
           },
           "relative": false
@@ -197,245 +197,245 @@ description: Artifact commands fun-stacker-toy.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 1303.7805143993082,
-            "y": 279.1477614954748
+            "x": 1303.781624774234,
+            "y": 279.14290361210544
           },
-          "radius": 1252.7280000257906,
+          "radius": 1252.7280000017456,
           "start": {
             "unit": "degrees",
-            "value": -179.99983871419127
-          },
-          "end": {
-            "unit": "degrees",
-            "value": -167.12458118683827
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 121.65721532484451,
-          "y": 8.19695245997943,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 102.96991601913057,
-            "y": 25.40000000000017
-          },
-          "radius": 25.400000000109255,
-          "start": {
-            "unit": "radians",
-            "value": -0.7440665348226151
-          },
-          "end": {
-            "unit": "radians",
-            "value": 5.5391187723569715
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 116.93824688927525,
-          "y": 65.52581513376072,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 93.4979705257951,
-            "y": 75.30913993091299
-          },
-          "radius": 25.40000000163191,
-          "start": {
-            "unit": "radians",
-            "value": -0.3953923182472249
-          },
-          "end": {
-            "unit": "radians",
-            "value": 5.887792988932361
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 111.39180083762021,
-          "y": 127.90375163711195,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 86.09947189311225,
-            "y": 125.56749463989988
-          },
-          "radius": 25.400000003823173,
-          "start": {
-            "unit": "radians",
-            "value": 0.09210880904381046
-          },
-          "end": {
-            "unit": "radians",
-            "value": 6.3752941162233965
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 105.92621803250452,
-          "y": 172.45791477385006,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 80.78709517273897,
-            "y": 176.08896189544373
-          },
-          "radius": 25.40000002672481,
-          "start": {
-            "unit": "radians",
-            "value": -0.14344604774311678
-          },
-          "end": {
-            "unit": "radians",
-            "value": 6.139739259436469
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 100.45861711587446,
-          "y": 237.79918777484696,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 77.56994148811903,
-            "y": 226.78698870361143
-          },
-          "radius": 25.400000007423742,
-          "start": {
-            "unit": "radians",
-            "value": 0.4484298310363526
-          },
-          "end": {
-            "unit": "radians",
-            "value": 6.731615138215939
-          },
-          "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 51.05251437820482,
-          "y": 291.8442351057424,
-          "z": 0.0
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "extend_path",
-        "path": "[uuid]",
-        "segment": {
-          "type": "arc",
-          "center": {
-            "x": 38.0985143790676,
-            "y": 291.8460000023909
-          },
-          "radius": 12.95400011936496,
-          "start": {
-            "unit": "degrees",
-            "value": -0.007806170187998492
+            "value": 179.99987858280863
           },
           "end": {
             "unit": "degrees",
-            "value": 89.99342907140978
+            "value": 192.87519089887644
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 121.65728879912271,
+          "y": 8.196941164355723,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 102.96999989201805,
+            "y": 25.4
+          },
+          "radius": 25.400000000004628,
+          "start": {
+            "unit": "radians",
+            "value": -0.744067139281149
+          },
+          "end": {
+            "unit": "radians",
+            "value": 5.539118167898438
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 116.93834481101625,
+          "y": 65.52540336916518,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 93.49825630625568,
+            "y": 75.3091782485983
+          },
+          "radius": 25.40000000004794,
+          "start": {
+            "unit": "radians",
+            "value": -0.3954115195863018
+          },
+          "end": {
+            "unit": "radians",
+            "value": 5.887773787593284
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 111.3923141373394,
+          "y": 127.90355784971538,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 86.09996099384972,
+            "y": 125.56756288713618
+          },
+          "radius": 25.400000000003697,
+          "start": {
+            "unit": "radians",
+            "value": 0.09209844882127867
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.375283756000865
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 105.9268160135091,
+          "y": 172.45734354568836,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 80.78778865813057,
+            "y": 176.0890516328215
+          },
+          "radius": 25.40000000009092,
+          "start": {
+            "unit": "radians",
+            "value": -0.14347234025166744
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.1397129669279185
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 100.45928345538722,
+          "y": 237.79977321387952,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 77.57084007239155,
+            "y": 226.78709145490436
+          },
+          "radius": 25.400000000414607,
+          "start": {
+            "unit": "radians",
+            "value": 0.4484509197719009
+          },
+          "end": {
+            "unit": "radians",
+            "value": 6.731636226951487
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "move_path_pen",
+        "path": "[uuid]",
+        "to": {
+          "x": 51.05362477529821,
+          "y": 291.84555830528893,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": 38.099624775307,
+            "y": 291.8460000000242
+          },
+          "radius": 12.954000007521476,
+          "start": {
+            "unit": "degrees",
+            "value": -0.0019536239119750404
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 89.99834037430355
           },
           "relative": false
         }
@@ -1214,7 +1214,9 @@ description: Artifact commands fun-stacker-toy.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
