@@ -210,3 +210,42 @@ it.each([
   expect(router.entry.search).toBe('?settings=user')
   expect(router.entry.hash).toBe('#' + id)
 })
+
+it('ranks each visible setting once by option name and ignores saved paths', () => {
+  registry = new Registry()
+  settings.app.projectDirectory.hideOnPlatform = undefined
+  settings.app.projectDirectory.user = '/tmp/927451368'
+  router = testNavigation([{ path: '*' }])
+  render(
+    <TestView router={router}>
+      <SettingsNavigation>
+        <SettingsSearchBar hasOpenProject />
+      </SettingsNavigation>
+    </TestView>
+  )
+  const input = screen.getByRole('combobox')
+  const search = (value: string) =>
+    fireEvent.change(input, { target: { value } })
+
+  for (const [query, name] of [
+    ['dark', /theme/i],
+    ['light', /theme/i],
+    ['trackball', /camera orbit/i],
+    ['retro', /rendering style/i],
+    ['onshape', /mouse controls/i],
+    ['polished', /shininess/i],
+  ] as const) {
+    search(query)
+    expect(screen.getAllByRole('option')[0], query).toBe(
+      screen.getByRole('option', { name })
+    )
+  }
+
+  search('927451368')
+  expect(screen.queryAllByRole('option')).toHaveLength(0)
+  search('')
+  expect(
+    screen.getByRole('option', { name: /project directory/i })
+  ).toBeVisible()
+  expect(screen.queryByRole('option', { name: /stream idle mode/i })).toBeNull()
+})

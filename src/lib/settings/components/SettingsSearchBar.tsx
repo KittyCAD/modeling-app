@@ -6,6 +6,7 @@ import { getKeybindingRows } from '@src/lib/settings/components/keybindingRows'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import { settingsSearchFocusRequest } from '@src/lib/searchFocusRequests'
+import type { Setting } from '@src/lib/settings/Setting'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { formatSettingsLabel } from '@src/lib/settings/settingsUtils'
 import {
@@ -42,6 +43,7 @@ export type SettingsSearchItem = {
   name: string
   displayName: string
   description: string
+  optionNames?: string[]
   category: string
   level: SettingsTab
 }
@@ -88,13 +90,23 @@ export function SettingsSearchBar({
       ...levels.flatMap((level) =>
         availableCategories(settingsValues, level, hasFeature).flatMap(
           ({ name: category, fields }) =>
-            fields.map(([name, setting]) => ({
-              category: formatSettingsLabel(category),
-              name,
-              description: setting.description ?? '',
-              displayName: setting.title ?? formatSettingsLabel(name),
-              level,
-            }))
+            fields.map(([name, setting]: [string, Setting]) => {
+              const options =
+                setting.commandConfig?.inputType === 'options'
+                  ? setting.commandConfig.options
+                  : undefined
+              return {
+                category: formatSettingsLabel(category),
+                name,
+                description: setting.description ?? '',
+                displayName: setting.title ?? formatSettingsLabel(name),
+                optionNames: (typeof options === 'function'
+                  ? options({ argumentsToSubmit: { level } }, settingsValues)
+                  : options
+                )?.map((option) => option.name),
+                level,
+              }
+            })
         )
       ),
       ...pluginPreferences.map(({ id, plugin: { title, description } }) => ({
@@ -132,7 +144,7 @@ export function SettingsSearchBar({
   const fuse = useMemo(
     () =>
       new Fuse(settingsAsSearchable, {
-        keys: ['category', 'displayName', 'description'],
+        keys: ['category', 'displayName', 'description', 'optionNames'],
         includeScore: true,
       }),
     [settingsAsSearchable]
