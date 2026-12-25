@@ -67,10 +67,8 @@ export function createGlobalWorkspace({
         )
       : undefined
     const requested = params.get('workspace') ?? resource?.defaultWorkspace
-    const empty = location.state?.emptyWorkspace === true
-    const preferred =
-      requested ?? (home && !empty ? defaultWorkspace.value : undefined)
-    const pending = home && !empty && preferred === undefined
+    const preferred = requested ?? (home ? defaultWorkspace.value : undefined)
+    const pending = home && preferred === undefined
     const choices = pending
       ? { workspace: undefined, options: [] }
       : workspaceChoices(
@@ -88,7 +86,6 @@ export function createGlobalWorkspace({
       entryKey: home ? location.key : undefined,
       resource,
       unavailable: resource?.problem,
-      empty,
       pending,
       ...choices,
     }
@@ -105,9 +102,8 @@ export function createGlobalWorkspace({
       }
     })
     const stop = effect(() => {
-      const { location, workspace, empty, resource, entryKey } = route.value
+      const { location, workspace, resource, entryKey } = route.value
       if (!entryKey || route.value.pending) return
-      if (empty) return tabs.visitEmpty()
       const { pathname, search, state, key } = location
       const id = workspaceTabId(state, key)
       // A launch may open a project before its Home entry is ever updated.
@@ -120,7 +116,14 @@ export function createGlobalWorkspace({
         key,
         resource?.label ?? workspace?.label,
         workspace?.id === 'design' && state?.designDraft === true,
-        resource
+        {
+          resource,
+          workspaceId: workspace?.id,
+          initialQuery:
+            typeof state?.initialQuery === 'string'
+              ? state.initialQuery
+              : undefined,
+        }
       )
     })
     return () => {
@@ -129,11 +132,10 @@ export function createGlobalWorkspace({
     }
   }
   const screen = computed(() => {
-    const { location, empty, workspace, options } = route.value
+    const { location, workspace, options } = route.value
     // The outgoing Home can still be mounted when a project commits. Never mount a new composer for that project.
     if (!route.value.entryKey) return
     if (route.value.pending) return { kind: 'loading' as const }
-    if (empty) return { kind: 'empty' as const }
     if (!workspace) return
     const tabId = tabs.activeId.value
     const designDraft =

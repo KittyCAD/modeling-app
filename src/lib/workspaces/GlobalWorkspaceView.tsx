@@ -65,18 +65,6 @@ function GlobalWorkspace({
   const screen = controller.screen.value
   if (!screen) return <p role="status">No compatible Workspace is available.</p>
   if (screen.kind === 'loading') return <p role="status">Loading workspace…</p>
-  if (screen.kind === 'empty')
-    return (
-      <main className="grid flex-1 place-items-center">
-        <Link
-          replace
-          to={PATHS.HOME}
-          className={getActionButtonClasses({ variant: 'primary' })}
-        >
-          Open Home
-        </Link>
-      </main>
-    )
   if (screen.unavailable)
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-4">

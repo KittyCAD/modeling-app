@@ -586,6 +586,7 @@ it('distinguishes a center swap from a right split even when both land in the sa
 it('previews the full Tab order at the grab offset, including unequal widths and gaps', () => {
   const tabs = [80, 130, 60].map((width, i) => ({
     id: String(i),
+    home: false,
     box: { x: [0, 84, 218][i], y: 0, width, height: 32 },
   }))
   const candidates = tabCandidates(
@@ -607,4 +608,25 @@ it('previews the full Tab order at the grab offset, including unequal widths and
     ])
   )
   expect(at(215, 60)).toBeUndefined()
+})
+
+it('keeps Home on the left in drag previews while other tabs can swap places', () => {
+  const tabs = ['home', 'first', 'last'].map((id, i) => ({
+    id,
+    home: i === 0,
+    box: { x: i * 100, y: 0, width: 96, height: 32 },
+  }))
+  const strip = { x: 0, y: 0, width: 296, height: 32 }
+  const drag = (from: number, x: number) =>
+    closest(
+      tabCandidates(
+        tabs,
+        from,
+        strip,
+        from * 100 + 10
+      )({ x, y: 16, alt: false })
+    )?.value
+  expect(drag(0, 210)?.index).toBe(0)
+  expect(drag(2, 10)?.index).toBe(1)
+  expect(drag(2, 10)?.offsets.get('home')).toBe(0)
 })
