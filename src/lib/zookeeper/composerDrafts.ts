@@ -158,6 +158,29 @@ function createDraft(store: DraftStore, conversation?: string) {
   let insertion: { prefix: string; suffix: string } | undefined
   let cursor: number | undefined
   let attachments: Attachment[] = []
+  // Only a reminder survives reload. Files stay in memory.
+  let missingPaste = false
+  if (key) {
+    try {
+      missingPaste = sessionStorage.getItem(key) === 'paste'
+    } catch {
+      // Storage can be disabled.
+    }
+  }
+  function syncPasteMarker(dismiss = false) {
+    if (!key || !store.active) return
+    const pasted = attachments.some((item) => item.isPastedText)
+    // Attaching a separate file doesn't replace the lost text.
+    if (missingPaste && !dismiss && !pasted && (text || attachments.length))
+      return
+    missingPaste = false
+    try {
+      if (pasted) sessionStorage.setItem(key, 'paste')
+      else sessionStorage.removeItem(key)
+    } catch {
+      // The live draft is still usable.
+    }
+  }
   const listeners = new Set<() => void>()
   if (first) {
     text =
@@ -223,6 +246,12 @@ function createDraft(store: DraftStore, conversation?: string) {
       this.setText(spoken + right + suffix, spoken.length)
       if (final) this.startSpeech(spoken.length, spoken.length)
     },
+    missingPaste: () => missingPaste,
+    dismissMissingPaste(this: void) {
+      if (!missingPaste) return
+      syncPasteMarker(true)
+      for (const listener of listeners) listener()
+    },
     attachments: () => attachments,
     setText(this: void, next: SetStateAction<string>, position?: number) {
       cursor = position
@@ -231,6 +260,7 @@ function createDraft(store: DraftStore, conversation?: string) {
     },
     setAttachments(this: void, next: SetStateAction<Attachment[]>) {
       attachments = typeof next === 'function' ? next(attachments) : next
+      syncPasteMarker()
       notify()
     },
   }
