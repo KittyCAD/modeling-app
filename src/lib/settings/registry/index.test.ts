@@ -1,6 +1,8 @@
-import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { openAccountSettings } from '@src/lib/settings/registry/accountSettings'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { factory, Registry } from 'plankton'
-import type { Location } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import settingsRegistryItem, {
   createSettingsExtension,
@@ -22,49 +24,26 @@ vi.mock('@src/registry/extensions/commands/toolbarCommands', () => ({
 }))
 
 describe('settings extension', () => {
-  it('contributes the settings status bar item', async () => {
+  it('leaves the status bar free of Settings controls', async () => {
     const registry = new Registry()
     await registry.configure([settingsRegistryItem])
-    expect(registry.get(statusBarGlobalItemsFacet)).toEqual([
-      expect.objectContaining({
-        id: 'settings',
-        element: 'link',
-        icon: 'settings',
-        label: 'Settings',
-        'data-testid': 'settings-link',
-      }),
-    ])
+    expect(registry.get(statusBarGlobalItemsFacet)).toEqual([])
     await registry.dispose()
   })
-  it('builds a stable settings link for project file routes', async () => {
-    const registry = new Registry()
-    await registry.configure([settingsRegistryItem])
-    const [settingsItem] = registry.get(statusBarGlobalItemsFacet)
-
-    if (
-      !settingsItem ||
-      'component' in settingsItem ||
-      settingsItem.element !== 'link' ||
-      typeof settingsItem.href !== 'function'
-    ) {
-      throw new Error('Expected the settings item to provide a link function')
-    }
-
-    const filePath = '/file/%2Fdocuments%2Fdemo-project%2Fmain.kcl'
-    const location = (pathname: string) => ({ pathname }) as Location
-
-    expect(settingsItem.href(location(filePath))).toBe(
-      `${filePath}/settings?tab=project`
+  it('keeps the selected library when Help opens Keyboard shortcuts', () => {
+    const router = createNavigationService()
+    const navigate = vi.fn()
+    router.commit({
+      ...selectionEntry(router.selection.peek()),
+      pathname: '/home',
+      search: '?library=team&pool=existing',
+    })
+    router.connect(navigate)
+    openAccountSettings('keybindings', router)
+    expect(navigate).toHaveBeenCalledWith(
+      '/home?library=team&pool=existing&settings=keybindings',
+      expect.objectContaining({ replace: false })
     )
-    expect(settingsItem.href(location(`${filePath}/settings`))).toBe(
-      `${filePath}/settings?tab=project`
-    )
-    expect(
-      settingsItem.href(location('/file/%2Fdocuments%2Fdemo-project'), {
-        activeFileRoutePath: filePath,
-      })
-    ).toBe(`${filePath}/settings?tab=project`)
-    await registry.dispose()
   })
   it('constructs its actor from injected commands and files without global service providers', async () => {
     const registry = new Registry()

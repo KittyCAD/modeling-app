@@ -34,6 +34,9 @@ __all__ = [
     "GltfExportOptions",
     "GltfImportOptions",
     "GltfStorage",
+    "IgesExportOptions",
+    "IgesImportOptions",
+    "IgesImportTargetRepresentation",
     "ImageFormat",
     "InputFormat3d",
     "InventorImportOptions",
@@ -297,6 +300,26 @@ class GltfImportOptions:
         Set the options to their defaults.
         """
 
+@typing.final
+class IgesExportOptions:
+    r"""
+    Options for exporting IGES format.
+    """
+    def __new__(cls) -> IgesExportOptions:
+        r"""
+        Set the options to their defaults.
+        """
+
+@typing.final
+class IgesImportOptions:
+    r"""
+    Options for importing IGES format.
+    """
+    def __new__(cls) -> IgesImportOptions:
+        r"""
+        Set the options to their defaults.
+        """
+
 class InputFormat3d:
     r"""
     Input format specifier.
@@ -360,6 +383,18 @@ class InputFormat3d:
         @property
         def _0(self) -> zooGltfImportOptions: ...
         def __new__(cls, _0: zooGltfImportOptions) -> InputFormat3d.Gltf: ...
+        def __len__(self) -> builtins.int: ...
+        def __getitem__(self, key: builtins.int, /) -> typing.Any: ...
+    
+    @typing.final
+    class Iges(InputFormat3d):
+        r"""
+        Initial Graphics Exchange Specification (IGES) format.
+        """
+        __match_args__ = ("_0",)
+        @property
+        def _0(self) -> zooIgesImportOptions: ...
+        def __new__(cls, _0: zooIgesImportOptions) -> InputFormat3d.Iges: ...
         def __len__(self) -> builtins.int: ...
         def __getitem__(self, key: builtins.int, /) -> typing.Any: ...
     
@@ -985,6 +1020,10 @@ class FileExportFormat(enum.Enum):
     It is human readable, single file, and you can view the
     diff easily in a git commit.
     """
+    Iges = ...
+    r"""
+    The IGES file format. <https://en.wikipedia.org/wiki/IGES>
+    """
     Obj = ...
     r"""
     The OBJ file format. <https://en.wikipedia.org/wiki/Wavefront_.obj_file>
@@ -1078,6 +1117,20 @@ class GltfStorage(enum.Enum):
     base64 data URIs.
     
     This is the default setting.
+    """
+
+@typing.final
+class IgesImportTargetRepresentation(enum.Enum):
+    r"""
+    After importing, how should this model's data be represented?
+    """
+    Mesh = ...
+    r"""
+    Mesh of 2D geometry
+    """
+    Brep = ...
+    r"""
+    Boundary representation
     """
 
 @typing.final

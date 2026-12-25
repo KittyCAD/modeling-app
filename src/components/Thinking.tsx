@@ -11,6 +11,7 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import { PlaceholderLine } from '@src/components/PlaceholderLine'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
+import { ZookeeperAttachmentImage } from '@src/lib/zookeeper/components/ZookeeperAttachmentImage'
 import {
   type ReactNode,
   type ReactElement,
@@ -675,7 +676,7 @@ const ImageFileItem = (props: {
         file={props.file}
         className="m-0 w-fit max-w-full cursor-zoom-in overflow-hidden rounded border b-4 bg-transparent p-0 text-left hover:opacity-80"
       >
-        <img
+        <ZookeeperAttachmentImage
           src={props.url}
           alt={props.file.name}
           className="block h-auto max-w-full"
@@ -1293,7 +1294,7 @@ export const Thinking = (
       className={
         hasStructuredActivity
           ? 'relative select-text overflow-visible text-2 text-xs bg-2 rounded-md px-3 py-2'
-          : `relative select-text overflow-auto text-2 text-xs bg-1 b-4 rounded-md pl-2 pr-2 pt-4 pb-6 border shadow-md ${!userHasManuallyScrolled ? 'scrollbar-hide' : ''}`
+          : 'relative select-text overflow-auto text-2 text-xs bg-2 rounded-md px-2 pt-4 pb-6'
       }
       onScroll={onReasoningScroll}
       onWheel={onReasoningPaneInteraction}

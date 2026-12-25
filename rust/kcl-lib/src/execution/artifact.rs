@@ -530,6 +530,15 @@ pub(super) fn build_artifact_graph(
         }
     }
 
+    artifact_commands.iter().for_each(|cmd| {
+        if !cmd.omit_from_graph
+            && let ModelingCmd::ObjectVisible(visibility) = &cmd.command
+            && let Some(Artifact::Plane(plane)) = map.get_mut(&ArtifactId::new(visibility.object_id))
+        {
+            plane.hidden = visibility.hidden;
+        }
+    });
+
     for exec_artifact in exec_artifacts.values() {
         merge_artifact_into_map(&mut map, exec_artifact.clone());
     }
@@ -972,6 +981,7 @@ fn remap_artifact_for_clone(
             code_ref: clone_code_ref.clone(),
         }),
         Artifact::SketchBlock(source) => Artifact::SketchBlock(SketchBlock {
+            visual_editing_disabled: source.visual_editing_disabled,
             id: remap_id_for_clone(source.id, entity_id_map),
             standard_plane: source.standard_plane,
             plane_id: remap_opt_id_for_clone(source.plane_id, entity_id_map),

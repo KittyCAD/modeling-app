@@ -1,0 +1,32 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_import_version_mismatch.kcl
+---
+KCL Semantic error
+
+  × semantic: Mixing KCL versions in a single program is not allowed. The
+  │ entry point `tests/kcl4_blocks_import_version_mismatch/input.kcl` declares
+  │ kclVersion 4.0-preview, but the imported file `tests/
+  │ kcl4_blocks_import_version_mismatch/lib.kcl` declares kclVersion 3.0.
+  │ Update the kclVersion setting in one of these files to match the other.
+   ╭─[1:11]
+ 1 │ @settings(kclVersion = 3.0)
+   ·           ────────┬───────
+   ·                   ╰── tests/kcl4_blocks_import_version_mismatch/lib.kcl
+ 2 │ export x = if sketch(on = XY) { valid = true }.valid { 1 } else { 0 }
+   ╰────
+  ╰─▶ KCL Semantic error
+      
+        × semantic: Mixing KCL versions in a single program is not allowed.
+        │ The entry point `tests/kcl4_blocks_import_version_mismatch/
+        │ input.kcl` declares kclVersion 4.0-preview, but the imported file
+        │ `tests/kcl4_blocks_import_version_mismatch/lib.kcl` declares
+        │ kclVersion 3.0. Update the kclVersion setting in one of these files
+        │ to match the other.
+         ╭─[2:1]
+       1 │ @settings(kclVersion = "4.0-preview")
+       2 │ import x from "lib.kcl"
+         · ───────────┬───────────
+         ·            ╰── tests/kcl4_blocks_import_version_mismatch/input.kcl
+       3 │ y = x
+         ╰────

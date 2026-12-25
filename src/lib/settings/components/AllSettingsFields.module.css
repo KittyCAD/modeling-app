@@ -1,0 +1,13 @@
+.subsection {
+  @apply relative mt-2 px-5;
+}
+
+h3 + .subsection {
+  @apply mt-1;
+}
+
+.subsection::before {
+  content: "";
+  @apply pointer-events-none absolute inset-0 max-h-48 rounded-tl-xl border-l border-t border-primary opacity-50;
+  mask-image: radial-gradient(ellipse 82% 85% at top left, black, transparent);
+}

@@ -1,4 +1,6 @@
-import '@src/lib/projectSession/next/testFeature'
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import type { Command } from '@src/lib/commandTypes'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -272,13 +274,18 @@ describe('keymap extension', () => {
     const remove = document.createElement('button')
     remove.type = 'button'
     form.append(selection, remove)
-    document.body.append(form)
+    const scene = document.createElement('div')
+    scene.dataset.modelingViewport = ''
+    const canvas = document.createElement('canvas')
+    canvas.tabIndex = 0
+    scene.append(canvas, form)
+    document.body.append(scene)
     const requestSubmit = vi
       .spyOn(form, 'requestSubmit')
       .mockImplementation(() => {})
-    for (const target of [selection, document.body]) {
-      if (target === selection) selection.focus()
-      else selection.blur()
+    for (const target of [selection, document.body, canvas]) {
+      if (target === document.body) selection.blur()
+      else target.focus()
       expect(
         keymap.handleKeyDown(createKeyboardEventWithTarget('Enter', target), {
           source: 'global',
@@ -297,8 +304,8 @@ describe('keymap extension', () => {
     expect(keymap.getCurrentScopes()).not.toContain(
       MODELING_DIALOG_FOCUSED_COMMAND_SCOPE
     )
-    expect(requestSubmit).toHaveBeenCalledTimes(2)
-    form.remove()
+    expect(requestSubmit).toHaveBeenCalledTimes(3)
+    scene.remove()
     await registry.dispose()
   })
   it('keeps the Import command compatible with saved Insert shortcuts', () => {
@@ -416,8 +423,91 @@ describe('keymap extension', () => {
     ).toBe(true)
     await registry.dispose()
   })
+  it.each([
+    '/project/cloud-id?telemetry=',
+    '/local/%2Fprojects%2Fpart?telemetry=',
+    '/project/cloud-id?telemetry=&pool=existing',
+    '/local/%2Fprojects%2Fpart?telemetry=&pool=existing',
+  ])('opens Settings from %s using its project root', async (pathname) => {
+    window.history.replaceState(null, '', pathname)
+    const registry = await createRegistryWithKeymapItems([
+      {
+        id: 'test.open-settings',
+        title: 'Open settings',
+        command: 'zds.settings.open',
+        source: 'test',
+        keystrokes: ['mod+,'],
+        when: ['base'],
+      },
+    ])
+    try {
+      registry.required(keymapService).handleKeyDown(
+        new KeyboardEvent('keydown', {
+          key: ',',
+          ctrlKey: true,
+          metaKey: true,
+          cancelable: true,
+        }),
+        { source: 'global' }
+      )
+      expect(
+        selectionEntry(registry.required(routerService).selection.peek())
+          .pathname
+      ).toBe(new URL(pathname, window.location.origin).pathname)
+      expect(
+        new URLSearchParams(
+          selectionEntry(registry.required(routerService).selection.peek())
+            .search
+        ).get('pool')
+      ).toBe(new URL(pathname, window.location.origin).searchParams.get('pool'))
+    } finally {
+      await registry.dispose()
+    }
+  })
+  it.each([
+    '/local/%2Fprojects%2Fpart?pool=existing&settings=',
+    '/project/cloud-id?pool=existing&settings=',
+  ])(
+    'does not navigate again when the Settings shortcut is used at %s',
+    async (url) => {
+      window.history.replaceState(null, '', url)
+      const registry = await createRegistryWithKeymapItems([
+        {
+          id: 'test.open-settings',
+          title: 'Open settings',
+          command: 'zds.settings.open',
+          source: 'test',
+          keystrokes: ['mod+,'],
+          when: ['base'],
+        },
+      ])
+      const navigate = vi.fn()
+      const reset = registry.required(routerService).connect(navigate)
+      try {
+        registry.required(keymapService).handleKeyDown(
+          new KeyboardEvent('keydown', {
+            key: ',',
+            ctrlKey: true,
+            metaKey: true,
+            cancelable: true,
+          }),
+          { source: 'global' }
+        )
+        expect(navigate).not.toHaveBeenCalled()
+        expect(
+          selectionEntry(registry.required(routerService).selection.peek())
+            .pathname +
+            selectionEntry(registry.required(routerService).selection.peek())
+              .search
+        ).toBe(url)
+      } finally {
+        reset()
+        await registry.dispose()
+      }
+    }
+  )
   it('uses keybindings as a settings tab argument', async () => {
-    window.history.replaceState(null, '', '/settings?tab=user')
+    window.history.replaceState(null, '', '/?settings=user')
     const registry = await createRegistryWithKeymapItems([
       {
         id: 'test.keybindings-tab',
@@ -441,13 +531,15 @@ describe('keymap extension', () => {
         source: 'global',
       })
     ).toBe(true)
-    expect(new URL(window.location.href).searchParams.get('tab')).toBe(
-      'keybindings'
-    )
+    expect(
+      new URLSearchParams(
+        selectionEntry(registry.required(routerService).selection.peek()).search
+      ).get('settings')
+    ).toBe('keybindings')
     await registry.dispose()
   })
   it('does not let a user binding broaden a built-in action context', async () => {
-    window.history.replaceState(null, '', '/settings?tab=user')
+    window.history.replaceState(null, '', '/?settings=user')
     const registry = await createRegistryWithKeymapItems([
       {
         id: 'test.user-settings-tab',
@@ -970,7 +1062,7 @@ describe('keymap extension', () => {
     )
     await registry.dispose()
   })
-  it('preserves editor scope for command palette trigger pointerdown', async () => {
+  it('opens the palette with editor scope only while CodeMirror has focus', async () => {
     const registry = await createRegistryWithKeymapItems([])
     const keymap = registry.required(keymapService)
     const editor = document.createElement('div')
@@ -982,11 +1074,8 @@ describe('keymap extension', () => {
     editor.append(content)
     commandPaletteTrigger.dataset.commandScopePreserveFocus = 'true'
     document.body.append(editor, commandPaletteTrigger)
-    content.dispatchEvent(
-      new FocusEvent('focusin', {
-        bubbles: true,
-      })
-    )
+    content.tabIndex = 0
+    content.focus()
     commandPaletteTrigger.dispatchEvent(
       new PointerEvent('pointerdown', {
         bubbles: true,
@@ -996,6 +1085,17 @@ describe('keymap extension', () => {
       CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
     )
     expect(keymap.getCurrentScopes()).not.toContain(
+      CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE
+    )
+
+    content.blur()
+    commandPaletteTrigger.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true })
+    )
+    expect(keymap.getCurrentScopes()).not.toContain(
+      CODE_EDITOR_FOCUSED_KEYMAP_SCOPE
+    )
+    expect(keymap.getCurrentScopes()).toContain(
       CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE
     )
     editor.remove()
@@ -1121,6 +1221,16 @@ async function createRegistryWithKeymapItems(
   const registry = new Registry()
   await registry.configure([
     [provide(fileOperationsService, testFileOperations)],
+    provide(
+      routerService,
+      createNavigationService({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        hash: window.location.hash,
+        state: null,
+        key: 'test',
+      })
+    ),
     keymapExtension,
     ...(commands.length > 0
       ? [createTestCommandSystemItem(commands, options.send ?? vi.fn())]

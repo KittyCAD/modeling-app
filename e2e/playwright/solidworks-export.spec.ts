@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import fsp from 'fs/promises'
 
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -60,7 +61,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
         await toolbar.getFeatureTreeOperation('part', 0)
       ).toBeVisible()
       await scene.settled()
-      await page.getByTestId('export-pane-button').click()
+      await selectProjectAction(page, 'Export 3D model')
       await expect(page.getByRole('option', { name: 'STEP' })).toBeVisible()
       await expect(page.getByRole('option', { name: format })).toHaveCount(0)
     }
@@ -114,7 +115,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
         await expect(
           await toolbar.getFeatureTreeOperation('exportedPart', 0)
         ).toBeVisible()
-        await page.getByTestId('export-pane-button').click()
+        await selectProjectAction(page, 'Export 3D model')
         await page.getByRole('option', { name: format }).click()
 
         const [file] = await Promise.all([
@@ -166,7 +167,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
         ).toBeVisible()
         await scene.settled()
 
-        await page.getByTestId('export-pane-button').click()
+        await selectProjectAction(page, 'Export 3D model')
         await page.getByRole('option', { name: format }).click()
         await cmdBar.submit()
         await expect(

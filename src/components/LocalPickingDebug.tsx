@@ -10,20 +10,25 @@ import {
   setPickBufferDebugOpacity,
   setPickBufferDebugSeeds,
   subscribePickBufferDebug,
+  isPickBufferDebugFor,
 } from '@src/clientSideScene/localRenderer/pickBufferDebug'
-import { useSingletons } from '@src/lib/boot'
+import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { reportRejection, trap } from '@src/lib/trap'
 import { useState, useSyncExternalStore } from 'react'
 
-export function LocalPickingDebug() {
+export function LocalPickingDebug({
+  renderer,
+}: {
+  renderer: LocalRenderer | null
+}) {
   const [running, setRunning] = useState(false)
   const [benchmark, setBenchmark] = useState<PickBenchmarkResult | null>(null)
-  const { kclManager } = useSingletons()
-  const { active, showingSeeds, opacity } = useSyncExternalStore(
-    subscribePickBufferDebug,
-    getPickBufferDebugState
-  )
-  const renderer = kclManager.sceneInfra.localRenderer
+  const {
+    active: showing,
+    showingSeeds,
+    opacity,
+  } = useSyncExternalStore(subscribePickBufferDebug, getPickBufferDebugState)
+  const active = showing && !!renderer && isPickBufferDebugFor(renderer)
 
   return (
     <section className="flex flex-col gap-2 py-2">

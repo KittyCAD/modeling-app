@@ -44,6 +44,13 @@ source/contents identify the most recent request; use `result(capability)` for t
 input and freshness of an individual result. Duplicate capability IDs can collide
 in summaries; typed access and execution ownership use capability object identity.
 
+Unnamed buffers can make a registered capability eligible through a mode's
+executor lease, regardless of its filename matcher. `executionContext` acquires
+this eligibility without starting work; consumers call `run` or install an
+automatic policy. Releasing the last unnamed-mode lease cancels pending work
+that no longer matches normally. Completed results remain available as stale
+results. Named buffers use normal capability matching.
+
 ## Automatic execution policy
 
 `acquireAutomaticExecution(executor, capability, enabled?)` leases a policy that

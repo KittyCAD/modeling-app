@@ -1,0 +1,12 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing kcl4_blocks_duplicate_named.kcl
+---
+{
+  "save": {
+    "type": "Function"
+  },
+  "saved": {
+    "type": "Block"
+  }
+}

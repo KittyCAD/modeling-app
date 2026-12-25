@@ -1571,6 +1571,13 @@ pub async fn absolute_arc(
     tag: Option<TagNode>,
 ) -> Result<Sketch, KclError> {
     // The start point is taken from the path you are extending.
+    if point_to_len_unit(interior_absolute.clone(), from.units) == from.ignore_units() {
+        return Err(KclError::new_type(KclErrorDetails::new(
+            "`interiorAbsolute` must differ from the arc's start point".to_string(),
+            vec![args.source_range],
+        )));
+    }
+
     exec_state
         .batch_modeling_cmd(
             ModelingCmdMeta::from_args_id(exec_state, args, id),
@@ -3387,12 +3394,40 @@ mod tests {
     use crate::errors::KclError;
     use crate::errors::KclErrorDetails;
     use crate::execution::TagIdentifier;
+    use crate::execution::parse_execute;
     use crate::std::sketch::PlaneData;
     use crate::std::sketch::REGION_DOCS_URL;
     use crate::std::sketch::REGION_FROM_POINT_ENGINE_HELP;
     use crate::std::sketch::REGION_FROM_SEGMENTS_ENGINE_HELP;
     use crate::std::sketch::with_region_help;
     use crate::std::utils::calculate_circle_center;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn arc_rejects_an_interior_point_at_its_start() {
+        let profile = r#"@settings(kclVersion = 3.0, defaultLengthUnit = in)
+startSketchOn(XY)
+  |> startProfile(at = [20, 0])"#;
+        let arc = |interior: &str| format!("arc(interiorAbsolute = {interior}, endAbsolute = [0, 20])");
+
+        for interior in ["[20, 0]", "[508mm, 0mm]"] {
+            let call = arc(interior);
+            let code = format!("{profile} |> {call}");
+            let Err(err) = parse_execute(&code).await else {
+                panic!("Expected {call} to fail");
+            };
+            assert!(matches!(err, KclError::Type { .. }));
+            assert_eq!(
+                err.message(),
+                "`interiorAbsolute` must differ from the arc's start point"
+            );
+            let range = err.source_ranges()[0];
+            assert_eq!(&code[range.start()..range.end()], call);
+        }
+
+        for interior in ["[20, 0.0000001]", "[20mm, 0mm]"] {
+            parse_execute(&format!("{profile} |> {}", arc(interior))).await.unwrap();
+        }
+    }
 
     fn engine_error_details(message: &str) -> KclErrorDetails {
         KclErrorDetails::new(message.to_owned(), Vec::new())

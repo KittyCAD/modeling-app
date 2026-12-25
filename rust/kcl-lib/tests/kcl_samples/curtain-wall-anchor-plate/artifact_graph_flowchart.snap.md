@@ -348,7 +348,7 @@ flowchart LR
   191["SweepEdge Adjacent"]
   192["CompositeSolid Union<br>[11580, 11608, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 47 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 0 }]
-  193["Pattern Transform<br>[11743, 11842, 0]<br>Copies: 1<br>Faces: 26<br>Edges: 64"]
+  193["Pattern Transform<br>[11752, 11851, 0]<br>Copies: 1<br>Faces: 26<br>Edges: 64"]
     %% [ProgramBodyItem { index: 47 }, VariableDeclarationDeclaration, VariableDeclarationInit, PipeBodyItem { index: 3 }]
   194["SketchBlock<br>[939, 2206, 0]"]
     %% [ProgramBodyItem { index: 18 }, VariableDeclarationDeclaration, VariableDeclarationInit]

@@ -1,0 +1,49 @@
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+
+import "lib.kcl" as library
+import score as rating from "lib.kcl"
+import "std::sketch"
+
+type Body = library::Code
+type OtherBody = Body
+
+fn save(@body: OtherBody): Block {
+  return body
+}
+
+fn make(@length: mm) {
+  return save() {
+    fn coordinate() { return length }
+    p = point(at = [var 0mm, coordinate()])
+  }
+}
+
+fn ignored(code?: Block) { return 3 }
+fn pipeline(@number, code: Block) { return number }
+fn first(a: Block, b?: Block) { return a }
+fn maybeForward(body?: Block) { return ignored(code = body) }
+fn accept(code: Block) { return true }
+
+saved = make(7mm)
+bag = {items = [saved]}
+copy = first(b = saved) { marker = 19 }
+a = sketch(on = XY, block = bag.items[0])
+b = sketch::sketch(on = XZ, block = saved)
+draw = sketch
+c = draw(on = YZ, block = copy)
+assert(a.p.at[1], isEqualTo = 7mm)
+assert(b.p.at[1], isEqualTo = 7mm)
+assert(c.marker, isEqualTo = 19)
+sum = 1 + library::score() {} + rating() {}
+assert(sum, isEqualTo = 5)
+assert(maybeForward(), isEqualTo = 3)
+piped = 8 |> pipeline() {}
+assert(piped, isEqualTo = 8)
+condition = if accept(code = saved) { 1 } else { 0 }
+assert(condition, isEqualTo = 1)
+ignored() {
+  first() { return 6 }
+  id = 3
+}
+fn sketch(body: Block) { return 31 }
+assert(sketch() {}, isEqualTo = 31)

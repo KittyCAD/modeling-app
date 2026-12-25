@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import type { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
@@ -11,30 +12,20 @@ import {
 } from '@src/lib/constants'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
-async function clickEndCap(
-  page: Page,
-  scene: SceneFixture,
-  streamRenderer: boolean,
-  stream: { x: number; y: number }
-) {
-  const id = !streamRenderer
-    ? await page.evaluate(() => {
-        const graph = window.app.singletons.kclManager.artifactGraph
-        const caps = [...graph.values()].filter(
-          (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
-        )
-        if (caps.length !== 1) {
-          throw new Error(
-            `Expected one extrusion end cap, found ${caps.length}`
-          )
-        }
-        return caps[0].id
-      })
-    : undefined
+async function clickEndCap(page: Page, scene: SceneFixture) {
+  const id = await page.getByTestId('stream').evaluate((element) => {
+    const graph = element.playwrightScene!.runtime.state.value.artifactGraph
+    const caps = [...graph.values()].filter(
+      (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
+    )
+    if (caps.length !== 1) {
+      throw new Error(`Expected one extrusion end cap, found ${caps.length}`)
+    }
+    return caps[0].id
+  })
   const [click] = await scene.makeSelectionHelpers({
     kind: 'bodyFace',
     id,
-    stream: { ...stream, format: 'pixels' },
   })
   await click()
 }
@@ -57,7 +48,6 @@ region001 = region(segments = [sketch001.circle1])`
       await test.step('Settle the scene', async () => {
         await page.setBodyDimensions({ width: 1000, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
         await scene.waitForExecutionDoneAfter(() =>
           editor.replaceCode('', code)
         )
@@ -87,7 +77,7 @@ region001 = region(segments = [sketch001.circle1])`
           await expect(modelingDialog.submitButton).toBeEnabled()
         })
         await test.step('Submit and verify', async () => {
-          await modelingDialog.submit()
+          await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
           await editor.expectEditor.toContain(
             `extrude001 = extrude(
   region001,
@@ -117,11 +107,10 @@ extrude001 = extrude(
   region001,
   length = 4,
   tagEnd = $myEndTag,
-  bodyType = SURFACE,
+  bodyType = SOLID,
 )`
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
 
     await (await toolbar.getFeatureTreeOperation('Extrude', 0)).dblclick()
@@ -136,7 +125,7 @@ extrude001 = extrude(
   region001,
   length = 3,
   tagEnd = $myEndTag,
-  bodyType = SURFACE,
+  bodyType = SOLID,
 )`,
       { shouldNormalise: true }
     )
@@ -247,7 +236,6 @@ openSketch = sketch(on = XY) {
 `
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -257,12 +245,18 @@ openSketch = sketch(on = XY) {
     await test.step(`Double-click on the closed sketch`, async () => {
       await scene.settled()
       await editor.closePane()
+      // The scene started empty. Fit the inserted sketches before asking the
+      // local renderer for a pickable point inside the small circular face.
+      await scene.streamWrapper.evaluate((element) =>
+        element.playwrightScene!.sceneInfra!.camControls.zoomToFit({
+          padding: 0.1,
+        })
+      )
       // Selecting the closed region keeps the sketch header active on entry.
       const [, moveToCircle, dblClickCircle] = await scene.makeSelectionHelpers(
         {
           kind: 'face',
           index: 0,
-          stream: { x: 0.63, y: 0.5, format: 'ratio' },
         }
       )
       await moveToCircle()
@@ -275,6 +269,8 @@ openSketch = sketch(on = XY) {
 
     await test.step(`Exit the closed sketch and wait for scene`, async () => {
       await toolbar.exitSketch()
+      // Move off the toolbar before its rich tooltip covers the Code toggle.
+      await scene.streamWrapper.hover()
       await scene.settled()
       await editor.closePane()
     })
@@ -284,7 +280,6 @@ openSketch = sketch(on = XY) {
         await scene.makeSelectionHelpers({
           kind: 'edge',
           index: 3,
-          stream: { x: 0.65, y: 0.5, format: 'ratio' },
         })
       await moveToOpenPath()
       await dblClickOpenPath()
@@ -318,14 +313,10 @@ hide(sketch002)
 region001 = region(segments = [sketch002.line1, sketch002.line2])
 sketch001 = extrude(region001, length = -12)`
 
-    // Locators
-    const faceLocation = { x: 630, y: 290 }
-
     // Setup
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -339,7 +330,6 @@ sketch001 = extrude(region001, length = -12)`
       const [clickOnFace] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 1,
-        stream: { x: faceLocation.x, y: faceLocation.y, format: 'pixels' },
       })
       await clickOnFace()
       await expect(toolbar.selectionStatus).toContainText('1 face')
@@ -350,7 +340,6 @@ sketch001 = extrude(region001, length = -12)`
       const [clickOnFace] = await scene.makeSelectionHelpers({
         kind: 'face',
         index: 1,
-        stream: { x: faceLocation.x, y: faceLocation.y, format: 'pixels' },
       })
       await clickOnFace()
       await expect(toolbar.selectionStatus).not.toContainText('1 face')
@@ -359,6 +348,7 @@ sketch001 = extrude(region001, length = -12)`
   })
 
   test(`Offset plane point-and-click`, async ({
+    page,
     homePage,
     scene,
     editor,
@@ -367,7 +357,6 @@ sketch001 = extrude(region001, length = -12)`
   }) => {
     const expectedOutput = `plane001 = offsetPlane(XZ, offset = 5)`
     await homePage.goToModelingScene()
-    await scene.settled()
 
     await test.step(`Fill the modeling dialog`, async () => {
       await toolbar.offsetPlaneButton.click()
@@ -387,6 +376,25 @@ sketch001 = extrude(region001, length = -12)`
         activeLines: [expectedOutput],
         highlightedCode: '',
       })
+    })
+
+    await test.step('Show default planes while choosing another offset', async () => {
+      await scene.settled()
+      const planesVisible = () =>
+        page
+          .getByTestId('stream')
+          .evaluate(
+            (element) =>
+              element.playwrightScene!.sceneInfra!.localRenderer
+                ?.hasVisibleDefaultPlanes
+          )
+      await expect.poll(planesVisible).toBe(false)
+      await toolbar.offsetPlaneButton.click()
+      await expect(modelingDialog.selection('Plane')).toBeVisible()
+      await expect.poll(planesVisible).toBe(true)
+      await modelingDialog.cancelButton.click()
+      await expect(modelingDialog.locator).not.toBeAttached()
+      await expect.poll(planesVisible).toBe(false)
     })
 
     await test.step('Delete offset plane via feature tree selection', async () => {
@@ -420,7 +428,6 @@ plane001 = offsetPlane(YZ, offset = 10)`
       await test.step('Settle the scene', async () => {
         await page.setBodyDimensions({ width: 1000, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
         await scene.waitForExecutionDoneAfter(() =>
           editor.replaceCode('', initialCode)
         )
@@ -489,14 +496,13 @@ extrude001 = extrude(region001, length = 100)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
     await resetView(scene)
 
-    const edgeId = await page.evaluate(() => {
-      const { artifactGraph } = window.app.singletons.kclManager
+    const edgeId = await page.getByTestId('stream').evaluate((element) => {
+      const { artifactGraph } = element.playwrightScene!.runtime.state.value
       const oppositeEdges = [...artifactGraph.values()].filter(
         (artifact) =>
           artifact.type === 'sweepEdge' && artifact.subType === 'opposite'
@@ -616,7 +622,6 @@ region002 = region(point = [0mm, 0mm], sketch = sketch002)`
       // TODO: replace point with segments = [sketch002.circle1] when the issue is fixed
       await page.setBodyDimensions({ width: 1500, height: 800 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -714,7 +719,6 @@ region001 = region(segments = [sketch001.circle1])`
   orientProfilePerpendicular = false,
 )`
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -764,17 +768,16 @@ region001 = region(segments = [sketch001.circle1])`
     })
   })
 
-  for (const streamRenderer of [false, true]) {
-    test(`Fillet point-and-click${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      // Code samples
-      const initialCode = `sketch001 = sketch(on = XY) {
+  test('Fillet point-and-click', async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    // Code samples
+    const initialCode = `sketch001 = sketch(on = XY) {
   line1 = line(start = [var -12mm, var -6mm], end = [var -12mm, var 6mm])
   line2 = line(start = [var -12mm, var 6mm], end = [var 12mm, var 6mm])
   coincident([line1.end, line2.start])
@@ -786,175 +789,157 @@ region001 = region(segments = [sketch001.circle1])`
 hide(sketch001)
 region001 = region(segments = [sketch001.line1, sketch001.line2])
 extrude001 = extrude(region001, length = -12)`
-      const firstFilletDeclaration = `fillet001 = fillet(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capEnd001]}], radius=5,)`
-      const secondFilletDeclaration = `fillet002 = fillet(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capStart001]}], radius=5,)`
+    const firstFilletDeclaration = `fillet001 = fillet(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capEnd001]}], radius=5,)`
+    const secondFilletDeclaration = `fillet002 = fillet(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capStart001]}], radius=5,)`
 
-      // Locators
-      // TODO: find a way to not have hardcoded pixel values for region edges and sweepEdges
-      const firstEdgeLocation = { x: 600, y: 205 }
+    // Setup
+    await test.step(`Initial test setup`, async () => {
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', initialCode)
+      )
+      await resetView(scene)
+    })
 
-      const secondEdgeLocation = { x: 600, y: 374 }
-
-      // Setup
-      await test.step(`Initial test setup`, async () => {
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', initialCode)
-        )
-        await resetView(scene)
+    // Test 1: Modeling dialog with preselected edges
+    await test.step(`Select first edge`, async () => {
+      const [clickOnFirstEdge] = await scene.makeSelectionHelpers({
+        kind: 'edge',
+        index: 4,
       })
+      await clickOnFirstEdge()
+    })
 
-      // Test 1: Modeling dialog with preselected edges
-      await test.step(`Select first edge`, async () => {
-        const [clickOnFirstEdge] = await scene.makeSelectionHelpers({
-          kind: 'edge',
-          index: 4,
-          stream: {
-            x: firstEdgeLocation.x,
-            y: firstEdgeLocation.y,
-            format: 'pixels',
-          },
-        })
-        await clickOnFirstEdge()
-      })
+    await test.step(`Apply fillet to the preselected edge`, async () => {
+      await expect(toolbar.selectionStatus).not.toContainText('No selection')
+      await editor.closePane()
+      await toolbar.filletButton.click()
+      await modelingDialog.selection('Selection').click()
 
-      await test.step(`Apply fillet to the preselected edge`, async () => {
-        await expect(toolbar.selectionStatus).not.toContainText('No selection')
-        await editor.closePane()
-        await toolbar.filletButton.click()
-        await modelingDialog.selection('Selection').click()
+      await expect(modelingDialog.input('radius')).toHaveText('5')
 
-        await expect(modelingDialog.input('radius')).toHaveText('5')
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+    })
 
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
-
-      await test.step(`Confirm code is added to the editor`, async () => {
-        await editor.expectEditor.toContain(firstFilletDeclaration, {
-          shouldNormalise: true,
-        })
-      })
-
-      // Test 1.1: Edit fillet (segment type)
-      async function editFillet(
-        featureTreeIndex: number,
-        oldValue: string,
-        newValue: string
-      ) {
-        await scene.settled()
-        // await scene.waitForExecutionDoneAfter(async () =>
-        await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-        // )
-        const operationButton = await toolbar.getFeatureTreeOperation(
-          'Fillet',
-          featureTreeIndex
-        )
-        await operationButton.dblclick({ button: 'left' })
-        await expect(modelingDialog.input('radius')).toHaveText(oldValue)
-        await modelingDialog.fillInput('radius', newValue)
-
-        // await page.pause()
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-        await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
-      }
-
-      await test.step('Edit fillet via feature tree selection works', async () => {
-        const firstFilletFeatureTreeIndex = 0
-        const editedRadius = '1'
-        await editFillet(firstFilletFeatureTreeIndex, '5', editedRadius)
-        await editor.expectEditor.toContain(
-          firstFilletDeclaration.replace('radius=5', 'radius=' + editedRadius),
-          { shouldNormalise: true }
-        )
-
-        // Edit back to original radius
-        await editFillet(firstFilletFeatureTreeIndex, editedRadius, '5')
-        await editor.expectEditor.toContain(firstFilletDeclaration, {
-          shouldNormalise: true,
-        })
-      })
-
-      // Test 2: Modeling dialog without preselected edges
-      await test.step(`Open fillet UI without selecting edges`, async () => {
-        const [clearSelection] = scene.makeMouseHelpers(0.5, 0.5, {
-          format: 'ratio',
-        })
-        await clearSelection()
-        await expect(toolbar.selectionStatus).not.toContainText('edge')
-        await editor.closePane()
-        await toolbar.filletButton.click()
-        await modelingDialog.selection('Selection').click()
-      })
-
-      await test.step(`Select second edge`, async () => {
-        const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
-          kind: 'edge',
-          index: 0,
-          stream: {
-            x: secondEdgeLocation.x,
-            y: secondEdgeLocation.y,
-            format: 'pixels',
-          },
-        })
-        await clickOnSecondEdge()
-      })
-
-      await test.step(`Apply fillet to the second edge`, async () => {
-        await modelingDialog.selection('Selection').click()
-
-        await expect(modelingDialog.input('radius')).toHaveText('5')
-
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
-
-      await test.step(`Confirm code is added to the editor`, async () => {
-        await editor.expectEditor.toContain(secondFilletDeclaration, {
-          shouldNormalise: true,
-        })
-      })
-
-      // Test 2.1: Edit fillet (edgeSweep type)
-      await test.step('Edit fillet via feature tree selection works', async () => {
-        const secondFilletFeatureTreeIndex = 1
-        const editedRadius = '2'
-        await editFillet(secondFilletFeatureTreeIndex, '5', editedRadius)
-        await editor.expectEditor.toContain(
-          secondFilletDeclaration.replace('radius=5', 'radius=' + editedRadius),
-          { shouldNormalise: true }
-        )
-
-        // Edit back to original radius
-        await editFillet(secondFilletFeatureTreeIndex, editedRadius, '5')
-        await editor.expectEditor.toContain(secondFilletDeclaration, {
-          shouldNormalise: true,
-        })
-      })
-
-      // Test 3: Delete fillets
-      await test.step('Delete fillet via feature tree selection', async () => {
-        await test.step('Open Feature Tree Pane', async () => {
-          await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-        })
-        await test.step('Delete fillet via feature tree selection', async () => {
-          await editor.expectEditor.toContain(secondFilletDeclaration, {
-            shouldNormalise: true,
-          })
-          const operationButton = await toolbar.getFeatureTreeOperation(
-            'Fillet',
-            1
-          )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await editor.expectEditor.not.toContain(secondFilletDeclaration)
-        })
+    await test.step(`Confirm code is added to the editor`, async () => {
+      await editor.expectEditor.toContain(firstFilletDeclaration, {
+        shouldNormalise: true,
       })
     })
-  }
+
+    // Test 1.1: Edit fillet (segment type)
+    async function editFillet(
+      featureTreeIndex: number,
+      oldValue: string,
+      newValue: string
+    ) {
+      await scene.settled()
+      // await scene.waitForExecutionDoneAfter(async () =>
+      await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+      // )
+      const operationButton = await toolbar.getFeatureTreeOperation(
+        'Fillet',
+        featureTreeIndex
+      )
+      await operationButton.dblclick({ button: 'left' })
+      await expect(modelingDialog.input('radius')).toHaveText(oldValue)
+      await modelingDialog.fillInput('radius', newValue)
+
+      // await page.pause()
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+      await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
+    }
+
+    await test.step('Edit fillet via feature tree selection works', async () => {
+      const firstFilletFeatureTreeIndex = 0
+      const editedRadius = '1'
+      await editFillet(firstFilletFeatureTreeIndex, '5', editedRadius)
+      await editor.expectEditor.toContain(
+        firstFilletDeclaration.replace('radius=5', 'radius=' + editedRadius),
+        { shouldNormalise: true }
+      )
+
+      // Edit back to original radius
+      await editFillet(firstFilletFeatureTreeIndex, editedRadius, '5')
+      await editor.expectEditor.toContain(firstFilletDeclaration, {
+        shouldNormalise: true,
+      })
+    })
+
+    // Test 2: Modeling dialog without preselected edges
+    await test.step(`Open fillet UI without selecting edges`, async () => {
+      const [clearSelection] = scene.makeMouseHelpers(0.5, 0.5, {
+        format: 'ratio',
+      })
+      await clearSelection()
+      await expect(toolbar.selectionStatus).not.toContainText('edge')
+      await editor.closePane()
+      await toolbar.filletButton.click()
+      await modelingDialog.selection('Selection').click()
+    })
+
+    await test.step(`Select second edge`, async () => {
+      const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
+        kind: 'edge',
+        index: 0,
+      })
+      await clickOnSecondEdge()
+    })
+
+    await test.step(`Apply fillet to the second edge`, async () => {
+      await modelingDialog.selection('Selection').click()
+
+      await expect(modelingDialog.input('radius')).toHaveText('5')
+
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+    })
+
+    await test.step(`Confirm code is added to the editor`, async () => {
+      await editor.expectEditor.toContain(secondFilletDeclaration, {
+        shouldNormalise: true,
+      })
+    })
+
+    // Test 2.1: Edit fillet (edgeSweep type)
+    await test.step('Edit fillet via feature tree selection works', async () => {
+      const secondFilletFeatureTreeIndex = 1
+      const editedRadius = '2'
+      await editFillet(secondFilletFeatureTreeIndex, '5', editedRadius)
+      await editor.expectEditor.toContain(
+        secondFilletDeclaration.replace('radius=5', 'radius=' + editedRadius),
+        { shouldNormalise: true }
+      )
+
+      // Edit back to original radius
+      await editFillet(secondFilletFeatureTreeIndex, editedRadius, '5')
+      await editor.expectEditor.toContain(secondFilletDeclaration, {
+        shouldNormalise: true,
+      })
+    })
+
+    // Test 3: Delete fillets
+    await test.step('Delete fillet via feature tree selection', async () => {
+      await test.step('Open Feature Tree Pane', async () => {
+        await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+      })
+      await test.step('Delete fillet via feature tree selection', async () => {
+        await editor.expectEditor.toContain(secondFilletDeclaration, {
+          shouldNormalise: true,
+        })
+        const operationButton = await toolbar.getFeatureTreeOperation(
+          'Fillet',
+          1
+        )
+        await operationButton.click({ button: 'left' })
+        await page.keyboard.press('Delete')
+        await editor.expectEditor.not.toContain(secondFilletDeclaration)
+      })
+    })
+  })
 
   test(`Fillet point-and-click edit standalone expression`, async ({
     page,
@@ -974,7 +959,6 @@ fillet001 = fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tag
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1026,7 +1010,6 @@ revolve001 = revolve(region002, angle = 360deg, axis = getOppositeEdge(region001
     await test.step('Initial test setup', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1082,7 +1065,6 @@ helix001 = helix(
     await test.step('Initial test setup', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1175,7 +1157,6 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1204,9 +1185,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'Fillet',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify piped fillet is deleted but other fillets are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(firstPipedFilletDeclaration)
@@ -1240,9 +1222,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'fillet03',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone assigned fillet is deleted but other two fillets are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedFilletDeclaration)
@@ -1262,9 +1245,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
             'Fillet',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone unassigned fillet is deleted but other fillet is not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedFilletDeclaration)
@@ -1300,15 +1284,10 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
 }
 region001 = region(segments = [sketch001.line1, sketch001.line2])
 extrude001 = extrude(region001, length = 5)`
-    // Locators
-    // TODO: find a way to select sweepEdges in a different way
-    const edgeLocation = { x: 617, y: 283 }
-
     // Setup
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1324,11 +1303,6 @@ extrude001 = extrude(region001, length = 5)`
           kind: 'edge',
           // The shared sweep edge of region001.tags.line1 and line3.
           index: 2,
-          stream: {
-            x: edgeLocation.x,
-            y: edgeLocation.y,
-            format: 'pixels',
-          },
         })
         await clickOnTheEdge()
       })
@@ -1387,15 +1361,10 @@ extrude001 = extrude(region001, length = -12)`
     const firstChamferDeclaration = `chamfer001 = chamfer(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capEnd001]}], length=5,)`
     const secondChamferDeclaration = `chamfer002 = chamfer(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capStart001]}], length=5,)`
 
-    // Locators
-    const firstEdgeLocation = { x: 600, y: 205 }
-    const secondEdgeLocation = { x: 600, y: 374 }
-
     // Setup
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1408,11 +1377,6 @@ extrude001 = extrude(region001, length = -12)`
       const [clickOnFirstEdge] = await scene.makeSelectionHelpers({
         kind: 'edge',
         index: 4,
-        stream: {
-          x: firstEdgeLocation.x,
-          y: firstEdgeLocation.y,
-          format: 'pixels',
-        },
       })
       await clickOnFirstEdge()
       await editor.openPane()
@@ -1489,11 +1453,6 @@ extrude001 = extrude(region001, length = -12)`
       const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
         kind: 'edge',
         index: 0,
-        stream: {
-          x: secondEdgeLocation.x,
-          y: secondEdgeLocation.y,
-          format: 'pixels',
-        },
       })
       await clickOnSecondEdge()
     })
@@ -1611,7 +1570,6 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
     await test.step(`Initial test setup`, async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -1683,9 +1641,10 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
             'chamfer03',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone assigned chamfer is deleted but other two chamfers are not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedChamferDeclaration)
@@ -1706,9 +1665,10 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
             'Chamfer',
             0
           )
-          await operationButton.click({ button: 'left' })
-          await page.keyboard.press('Delete')
-          await scene.settled()
+          await scene.waitForExecutionDoneAfter(async () => {
+            await operationButton.click({ button: 'left' })
+            await page.keyboard.press('Delete')
+          })
         })
         await test.step('Verify standalone unassigned chamfer is deleted but piped chamfer is not (in the editor)', async () => {
           await editor.expectEditor.not.toContain(secondPipedChamferDeclaration)
@@ -1739,7 +1699,6 @@ extrude001 = extrude(region001, length = 30)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -1754,7 +1713,7 @@ extrude001 = extrude(region001, length = 30)`
       await editor.closePane()
       await toolbar.shellButton.click()
       await modelingDialog.selection('Faces').click()
-      await clickEndCap(page, scene, false, { x: 575, y: 200 })
+      await clickEndCap(page, scene)
       await toolbar.expectSelection('1 face')
 
       await expect(modelingDialog.input('thickness')).toHaveText('5')
@@ -1819,7 +1778,6 @@ region001 = region(segments = [sketch001.circle1])
 extrude001 = extrude(region001, length = 30)`
     const deleteDeclaration = `surface001 = deleteFace(extrude001, faces = capEnd001)`
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -1828,7 +1786,7 @@ extrude001 = extrude(region001, length = 30)`
     await test.step(`Fill the modeling dialog`, async () => {
       await toolbar.selectSurface('delete-face')
       await modelingDialog.selection('Faces').click()
-      await clickEndCap(page, scene, false, { x: 575, y: 200 })
+      await clickEndCap(page, scene)
       await toolbar.expectSelection('1 face')
 
       await expect(modelingDialog.submitButton).toBeEnabled()
@@ -1879,7 +1837,6 @@ chamfer001 = chamfer(
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -1899,7 +1856,6 @@ chamfer001 = chamfer(
       kind: 'face',
       // The face generated by chamfer001's edge cut.
       index: 2,
-      stream: { x: 0.4948, y: 0.6468, format: 'ratio' },
     })
     await clickChamferFace()
     await toolbar.expectSelection('1 face')
@@ -1943,7 +1899,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -1957,7 +1912,6 @@ hide(sketch001)`
     const [clickChamferFace] = await scene.makeSelectionHelpers({
       kind: 'face',
       index: 2,
-      stream: { x: 0.5631, y: 0.5459, format: 'ratio' },
     })
     await clickChamferFace()
     await toolbar.expectSelection('1 face')
@@ -2003,7 +1957,6 @@ hide(sketch001)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -2017,7 +1970,6 @@ hide(sketch001)`
     const [clickFilletFace] = await scene.makeSelectionHelpers({
       kind: 'face',
       index: 4,
-      stream: { x: 0.6532, y: 0.4954, format: 'ratio' },
     })
     await clickFilletFace()
     await toolbar.expectSelection('1 face')
@@ -2074,7 +2026,6 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -2084,18 +2035,18 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
       // select line of code
       const codeToSelection = `region002 = region(`
       // revolve
-      await editor.selectText(codeToSelection)
-      await editor.closePane()
       await toolbar.revolveButton.click()
       await modelingDialog.selection('Profiles').click()
+      await editor.selectText(codeToSelection)
+      await editor.closePane()
 
       await expect(modelingDialog.options('axis or edge')).toBeVisible()
       await modelingDialog
         .options('axis or edge')
         .selectOption({ label: 'Edge' })
       await modelingDialog.selection('Edge').click()
-      const edgeId = await page.evaluate(() => {
-        const { artifactGraph } = window.app.singletons.kclManager
+      const edgeId = await page.getByTestId('stream').evaluate((element) => {
+        const { artifactGraph } = element.playwrightScene!.runtime.state.value
         const oppositeEdges = [...artifactGraph.values()].filter(
           (artifact) =>
             artifact.type === 'sweepEdge' && artifact.subType === 'opposite'
@@ -2166,7 +2117,6 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
 
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -2223,7 +2173,6 @@ extrude002 = extrude(region002, length = 2, bodyType = SURFACE)
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2281,7 +2230,6 @@ extrude001 = extrude([sketch001.line1, sketch001.line2], length = 5, bodyType = 
       await page.setBodyDimensions({ width: 1500, height: 1000 })
       await homePage.waitForAuthentication()
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2347,7 +2295,6 @@ extrude002 = extrude(sketch002.line1, length = 5, bodyType = SURFACE)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1500, height: 1000 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2401,7 +2348,6 @@ extrude001 = extrude(region001, length = 1)`
     await page.setBodyDimensions({ width: 1000, height: 500 })
     await homePage.waitForAuthentication()
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -2474,7 +2420,6 @@ solid001 = extrude(region001, length = 5)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2684,7 +2629,6 @@ solid001 = extrude(region001, length = 5)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2856,7 +2800,6 @@ extrude001 = extrude(region001, length = 30)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -2876,7 +2819,7 @@ extrude001 = extrude(region001, length = 30)`
       await test.step('Select face and configure basic parameters', async () => {
         await test.step('Select face', async () => {
           await modelingDialog.selection('Faces').click()
-          await clickEndCap(page, scene, false, { x: 500, y: 200 })
+          await clickEndCap(page, scene)
           await toolbar.expectSelection('1 face')
         })
 
@@ -3062,7 +3005,6 @@ extrude001 = extrude(region001, length = 30)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3086,7 +3028,7 @@ extrude001 = extrude(region001, length = 30)`
       await test.step('Select face and configure basic parameters', async () => {
         await test.step('Select face', async () => {
           await modelingDialog.selection('Faces').click()
-          await clickEndCap(page, scene, false, { x: 500, y: 200 })
+          await clickEndCap(page, scene)
           await toolbar.expectSelection('1 face')
         })
 
@@ -3246,7 +3188,6 @@ extrude001 = extrude(region001, length = 10)`
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3260,7 +3201,7 @@ extrude001 = extrude(region001, length = 10)`
     await test.step('Add the hole through the command flow', async () => {
       await toolbar.holeButton.click()
       await modelingDialog.selection('Face').click()
-      await clickEndCap(page, scene, false, { x: 600, y: 250 })
+      await clickEndCap(page, scene)
       await toolbar.expectSelection('1 face')
 
       await expect(modelingDialog.input('cut at')).toHaveText('[0, 0]')
@@ -3365,7 +3306,6 @@ hole001 = hole::hole(
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3464,7 +3404,6 @@ hole001 = hole::hole(
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3558,7 +3497,6 @@ hole001 = hole::hole(
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3655,7 +3593,6 @@ hole001 = hole::hole(
     await test.step('Settle the scene', async () => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', initialCode)
       )
@@ -3740,7 +3677,6 @@ hole001 = hole::hole(
     toolbar,
   }) => {
     await homePage.goToModelingScene()
-    await scene.settled()
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode(
@@ -3790,13 +3726,12 @@ sketch001 = sketch(on = XY) {
 region001 = region(segments = [sketch001.circle1])`
     const oldVersionCode = code.replace('kclVersion = 3.0', 'kclVersion = 2.0')
     await homePage.goToModelingScene()
-    await scene.settled()
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', oldVersionCode)
     )
     await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
-    const pane = page.locator(`#${DefaultLayoutPaneID.NamedViews}-pane`)
+    const pane = paneRegion(page, 'named-views')
     await expect(pane.getByTestId('named-view-create')).toHaveCount(0)
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode(oldVersionCode, code)

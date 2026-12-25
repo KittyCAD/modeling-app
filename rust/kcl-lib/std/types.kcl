@@ -32,6 +32,11 @@ export type any
 @(impl = primitive, added_in = "3.0")
 export type never
 
+/// A code block and the lexical bindings it captured. Functions can store,
+/// return, and forward a block. Its consumer decides when to execute it.
+@(impl = std_rust, added_in = "4.0")
+export type Block
+
 /// The type of the none (aka null) value.
 ///
 /// Note that this is not the empty type, i.e., a type which represents no values.

@@ -1,0 +1,25 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing sketch_block_compatibility_parent_variable.kcl
+---
+KCL Semantic error
+
+  × semantic: cannot call this because it isn't a function
+   ╭─[8:10]
+ 7 │ profile = sketch(on = XY) {
+ 8 │   edge = line(start = [0mm, 0mm], end = [parentValue, 0mm])
+   ·          ─────────────────────────┬────────────────────────
+   ·                                   ╰── tests/sketch_block_compatibility_parent_variable/input.kcl
+ 9 │ }
+   ╰────
+  ╰─▶ KCL Semantic error
+      
+        × semantic: cannot call this because it isn't a function
+          ╭─[7:11]
+        6 │     parentValue = 5mm
+        7 │ ╭─▶ profile = sketch(on = XY) {
+        8 │ │     edge = line(start = [0mm, 0mm], end = [parentValue, 0mm])
+        9 │ ├─▶ }
+          · ╰──── tests/sketch_block_compatibility_parent_variable/input.kcl
+       10 │     parentAfter = line
+          ╰────

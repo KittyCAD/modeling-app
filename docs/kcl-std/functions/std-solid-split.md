@@ -214,7 +214,8 @@ profile001 = circle(
 )
 cylinder = extrude(profile001, length = 5)
 
-// Make a wedge that splits the cylinder down the middle.
+// The tool named wedge is a rectangular block. Its parallel faces
+// at x = 0 and x = 2 split the cylinder into three solids.
 sketch002 = startSketchOn(XY)
 profile002 = startProfile(sketch002, at = [0, -4.75])
   |> angledLine(angle = 0deg, length = 2, tag = $a)

@@ -1,7 +1,7 @@
 // We do use all the classes in this file currently, but we
 // index into them with styles[position], which CSS Modules doesn't pick up.
 
-import { forwardRef, useEffect, useRef } from 'react'
+import { createContext, forwardRef, useContext, useEffect, useRef } from 'react'
 import styles from './Tooltip.module.css'
 
 export const RICH_TOOLTIP_SURFACE_CLASS_NAME =
@@ -32,6 +32,8 @@ export interface TooltipProps extends React.HTMLProps<HTMLDivElement> {
   contentClassName?: string
   wrapperStyle?: React.CSSProperties
   hoverOnly?: boolean
+  hoverDelayMs?: number
+  keepInViewport?: boolean
   inert?: boolean
 }
 
@@ -102,16 +104,25 @@ function positionTooltipFromTrigger(
   })
 }
 
+export const TooltipBelowContext = createContext(false)
+
 export default function Tooltip({
   children,
-  position = 'top',
+  position: preferred = 'top',
   wrapperClassName: className,
   contentClassName,
   wrapperStyle = {},
   hoverOnly = false,
+  hoverDelayMs = 0,
+  keepInViewport: clamp,
   inert = true,
   ...rest
 }: TooltipProps) {
+  const below = useContext(TooltipBelowContext)
+  const position = below
+    ? (preferred.replace(/^top/, 'bottom') as TooltipPosition)
+    : preferred
+  const keepInViewport = clamp ?? below
   const tooltip = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (tooltip.current === null) {
@@ -123,24 +134,41 @@ export default function Tooltip({
     }
 
     const updateFallbackPosition = () => {
-      if (tooltip.current && !supportsNativeAnchorPositioning()) {
-        positionTooltipFromTrigger(tooltip.current, parent, position)
+      const element = tooltip.current
+      if (!element) return
+
+      if (keepInViewport || !supportsNativeAnchorPositioning()) {
+        positionTooltipFromTrigger(element, parent, position)
       }
+      if (!keepInViewport) return
+
+      const box = element.getBoundingClientRect()
+      const trigger = parent.getBoundingClientRect()
+      const top = box.top < 0 && position === 'top' ? trigger.bottom : box.top
+      element.style.top = `${Math.max(0, Math.min(top, window.innerHeight - box.height))}px`
+      element.style.left = `${Math.max(0, Math.min(box.left, window.innerWidth - box.width))}px`
     }
 
+    let hoverTimer: number | undefined
     const show = () => {
+      window.clearTimeout(hoverTimer)
       const currentTooltip = tooltip.current
       if (!currentTooltip) return
 
       currentTooltip.showPopover({ source: parent })
       updateFallbackPosition()
 
-      if (!supportsNativeAnchorPositioning()) {
+      if (keepInViewport || !supportsNativeAnchorPositioning()) {
         window.addEventListener('resize', updateFallbackPosition)
         window.addEventListener('scroll', updateFallbackPosition, true)
       }
     }
+    const onMouseEnter = () => {
+      if (hoverDelayMs <= 0) return show()
+      hoverTimer = window.setTimeout(show, hoverDelayMs)
+    }
     const hide = () => {
+      window.clearTimeout(hoverTimer)
       window.removeEventListener('resize', updateFallbackPosition)
       window.removeEventListener('scroll', updateFallbackPosition, true)
       tooltip.current?.hidePopover()
@@ -156,14 +184,15 @@ export default function Tooltip({
       hide()
     }
 
-    parent.addEventListener('mouseenter', show)
+    parent.addEventListener('mouseenter', onMouseEnter)
     parent.addEventListener('mouseleave', hide)
     parent.addEventListener('focus', show)
     parent.addEventListener('blur', hide)
     parent.addEventListener('click', hideOnActivation)
 
     return () => {
-      parent.removeEventListener('mouseenter', show)
+      window.clearTimeout(hoverTimer)
+      parent.removeEventListener('mouseenter', onMouseEnter)
       parent.removeEventListener('mouseleave', hide)
       parent.removeEventListener('focus', show)
       parent.removeEventListener('blur', hide)
@@ -171,7 +200,7 @@ export default function Tooltip({
       window.removeEventListener('resize', updateFallbackPosition)
       window.removeEventListener('scroll', updateFallbackPosition, true)
     }
-  }, [position])
+  }, [position, keepInViewport, hoverDelayMs])
   return (
     <div
       popover="hint"

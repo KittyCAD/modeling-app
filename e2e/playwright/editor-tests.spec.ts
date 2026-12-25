@@ -1,3 +1,6 @@
+import type { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
+import { openPane } from '@e2e/playwright/lib/paneSupport'
+import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expectRenderedDiagnosticText } from '@e2e/playwright/lib/textAssertions'
 import { TEST_COLORS } from '@e2e/playwright/lib/imageAssertions'
@@ -8,7 +11,6 @@ import {
   waitForExecutedModel,
 } from '@e2e/playwright/lib/cache-model'
 import type { Page } from '@playwright/test'
-import { EXECUTE_AST_INTERRUPT_ERROR_MESSAGE } from '@src/lib/constants'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { uuidv4 } from '@src/lib/utils'
 import fsp from 'fs/promises'
@@ -36,13 +38,14 @@ async function selectCompletionOption(page: Page, label: string) {
 }
 
 async function editorCacheReceipt(page: Page) {
-  await page.evaluate(async () => {
-    const editor = window.app.project?.executingEditor.value
-    if (!editor) throw new Error('No executing editor')
-    await editor.flushPendingEditorExecution()
-    if (editor.isExecuting || editor.hasErrors())
-      throw new Error('The final editor execution must succeed')
-  })
+  await waitForExecutedModel(
+    page,
+    await page
+      .getByTestId('stream')
+      .evaluate(
+        (element) => element.playwrightModeling!.executor.editor.contents.value
+      )
+  )
   const model = await cacheSceneReceipt(page)
   if (model.bodyId === null || model.engineSceneGeneration === null)
     throw new Error(
@@ -53,6 +56,24 @@ async function editorCacheReceipt(page: Page) {
     bodyId: model.bodyId,
     engineSceneGeneration: model.engineSceneGeneration,
   }
+}
+
+async function openProjectCode(
+  page: Page,
+  home: HomePageFixture,
+  code: string
+) {
+  await home.projectsLoaded()
+  await home.projectButtonNew.click()
+  await home.projectTextName.fill('Language services')
+  await home.projectButtonContinue.click()
+  await openPane(page, 'code')
+  const content = page.locator('.cm-content').first()
+  await content.click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText(code)
+  await expect(content).toHaveText(code, { useInnerText: true })
+  return content
 }
 
 test.use({ useTestSettings: true })
@@ -67,7 +88,6 @@ test.describe('Editor tests', { tag: '@web' }, () => {
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
 
     // check no error to begin with
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -108,60 +128,47 @@ sketch001 = startSketchOn(XY)
       editor,
     }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       const slowCode = `${cacheModelCode}
 cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
   |> patternCircular3d(instances = 10, axis = Y, center = [0, 20, 0])
   |> patternCircular3d(instances = 10, axis = Z, center = [100, 10, 10])
 `
       await editor.codeContent.fill(slowCode)
-      await page.waitForFunction(() => {
-        const editor = window.app.project?.executingEditor.value
-        return (
-          editor?.isExecuting &&
-          Object.values(editor.engineCommandManager.pendingCommands).some(
+      const stream = page.getByTestId('stream')
+      const interrupted = await stream.evaluate(async (element, code) => {
+        const scene = element.playwrightScene!
+        const editor = element.playwrightModeling!.executor.editor
+        const manager = scene.machineInput!.manager
+        while (
+          !scene.runtime.executing.value ||
+          !Object.values(manager.pendingCommands).some(
             ({ isSceneCommand }) => !isSceneCommand
           )
         )
-      })
-
-      const interrupted = await page.evaluate(async (code) => {
-        const editor = window.app.project?.executingEditor.value
-        if (!editor?.isExecuting) throw new Error('The old run must be active')
-        const commands = Object.values(
-          editor.engineCommandManager.pendingCommands
-        ).filter(({ isSceneCommand }) => !isSceneCommand)
-        if (!commands.length) throw new Error('No active modeling commands')
+          await new Promise(requestAnimationFrame)
+        const commands = Object.values(manager.pendingCommands).filter(
+          ({ isSceneCommand }) => !isSceneCommand
+        )
         // Observe real pending RPCs and edit in the same browser task, so an
         // engine reply cannot race between capturing the run and changing it.
         const settled = Promise.allSettled(
           commands.map(({ promise }) => promise)
         )
-        editor.editorView.dispatch({
+        editor.dispatch({
           changes: {
             from: 0,
-            to: editor.editorView.state.doc.length,
+            to: editor.state.doc.length,
             insert: code,
           },
         })
         return (await settled).map((result) =>
-          result.status === 'rejected' ? result.reason : null
+          result.status === 'rejected' && result.reason instanceof DOMException
+            ? result.reason.name
+            : null
         )
       }, cacheModelCode)
       expect(interrupted.length).toBeGreaterThan(0)
-      for (const result of interrupted) {
-        expect(result).toEqual([
-          {
-            success: false,
-            errors: [
-              {
-                error_code: 'internal_api',
-                message: EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
-              },
-            ],
-          },
-        ])
-      }
+      for (const reason of interrupted) expect(reason).toBe('AbortError')
       await waitForExecutedModel(page, cacheModelCode)
       await expect(editor.codeContent).toContainText('radiusValue = 10mm')
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -179,10 +186,9 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
         appendScalar: true,
       },
     ]) {
-      test(title, async ({ homePage, page, scene, editor }) => {
+      test(title, async ({ homePage, page, editor }) => {
         await page.setBodyDimensions({ width: 1000, height: 500 })
         await homePage.goToModelingScene()
-        await scene.settled()
         await editor.replaceCode('', cacheModelCode)
         const before = await editorCacheReceipt(page)
         expect(before.code).toBe(cacheModelCode)
@@ -191,10 +197,8 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
         expect(before.engineBodyIds).toContain(before.bodyId)
         expect(before.publishedGeneration).toBe(before.engineSceneGeneration)
 
-        await page.evaluate(() => {
-          const editor = window.app.project?.executingEditor.value
-          if (!editor) throw new Error('No executing editor')
-          editor.engineCommandManager.clearCommandLogs()
+        await page.getByTestId('stream').evaluate((element) => {
+          element.playwrightScene!.machineInput!.manager.clearCommandLogs()
         })
         // One native editor transaction isolates cache reuse from intermediate
         // programs while typing, such as the undefined expression `x`.
@@ -221,74 +225,27 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
     }
   })
 
-  test('F2 can rename a variable', async ({
-    editor,
-    page,
-    homePage,
-    scene,
-  }) => {
-    const initialCode = `myVARName = 100
-
-a1 = startSketchOn(offsetPlane(XY, offset = 10))
-  |> startProfile(at = [0, 0])
-  |> line(end = [myVARName, 0])
-  |> yLine(length = -100.0)
-  |> xLine(length = -100.0)
-  |> yLine(length = 100.0)
-  |> close()
-  |> extrude(length = 12)`
-
-    await page.setBodyDimensions({ width: 1000, height: 500 })
-
-    await homePage.goToModelingScene()
-    await scene.settled()
-    await scene.waitForExecutionDoneAfter(() =>
-      editor.replaceCode('', initialCode)
-    )
-    await editor.scrollToText(initialCode.trimStart().split('\n')[0])
-    await scene.connectionEstablished()
-
-    // check no error to begin with
-    await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
-
-    await editor.codeContent.click()
-
-    // Move the cursor to the start of the code
+  test('Shift+F2 can rename a variable', async ({ page, homePage }) => {
+    const initialCode = 'width = 100\nlength = width * 2'
+    const content = await openProjectCode(page, homePage, initialCode)
     await page.keyboard.press('ControlOrMeta+Home')
     await page.keyboard.press('ArrowRight')
-
-    await page.waitForTimeout(100)
-
-    // Press F2 to rename the variable
-    await page.keyboard.press('F2')
-
-    // Wait for the rename box.
-    await expect(page.locator('.cm-rename-popup')).toBeVisible()
-
-    // Make sure we are focused on the rename box
-    await expect(page.locator('.cm-rename-popup input')).toBeFocused()
-
-    // Type the new name
-    await page.keyboard.type('myNewName')
-    // Press Enter to accept the rename
-    await page.keyboard.press('Enter')
-
-    // Ensure we have the new name
-    await expect(page.locator('.cm-content')).toHaveText(
-      `myNewName = 100
-
-a1 = startSketchOn(offsetPlane(XY, offset = 10))
-  |> startProfile(at = [0, 0])
-  |> line(end = [myNewName, 0])
-  |> yLine(length = -100.0)
-  |> xLine(length = -100.0)
-  |> yLine(length = 100.0)
-  |> close()
-  |> extrude(length = 12)`.replaceAll('\n', '')
+    const name = page.getByRole('textbox', { name: /New name/ })
+    // Code accepts edits before the language worker has advertised rename support.
+    await expect(async () => {
+      await content.press('Shift+F2')
+      await expect(name).toBeFocused({ timeout: 500 })
+    }).toPass({ timeout: 15000 })
+    await expect(name).toHaveValue('width')
+    await name.fill('panelWidth')
+    await name.press('Enter')
+    await expect(content).toHaveText(
+      'panelWidth = 100\nlength = panelWidth * 2',
+      { useInnerText: true }
     )
   })
 
-  test('if you click the format button it formats your code and executes so lints are still there', async ({
+  test('formatting from the Code Editor menu reruns diagnostics', async ({
     page,
     homePage,
     editor: editorFixture,
@@ -317,8 +274,8 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
       page.getByText('Identifiers should be lowerCamelCase').first()
     ).toBeVisible()
 
-    await page.locator('#code-pane button:first-child').click()
-    await page.locator('button:has-text("Format code")').click()
+    await page.getByRole('button', { name: 'Code Editor menu' }).click()
+    await page.getByRole('menuitem', { name: 'Format code' }).click()
 
     await debugFixture.open()
     await debugFixture.expectCommandLog('[data-message-type="execution-done"]')
@@ -355,7 +312,6 @@ my_var = 1 + 2`.replaceAll('\n', '')
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -411,11 +367,8 @@ my_var = 1 + 2`.replaceAll('\n', '')
   })
 
   test('hover over functions shows function description', async ({
-    editor,
-    scene,
     page,
     homePage,
-    debug: debugFixture,
   }) => {
     const initialCode = `sketch001 = startSketchOn(XY)
     |> startProfile(at = [-10, -10])
@@ -425,46 +378,26 @@ my_var = 1 + 2`.replaceAll('\n', '')
     |> close()`
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
-    await homePage.goToModelingScene()
-    await scene.settled()
-    await scene.waitForExecutionDoneAfter(() =>
-      editor.replaceCode('', initialCode)
-    )
-    await editor.scrollToText(initialCode.trimStart().split('\n')[0])
-
-    // check no error to begin with
-    await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
-
-    await debugFixture.open()
-    await debugFixture.expectCommandLog('[data-message-type="execution-done"]')
-    await debugFixture.close()
-
-    // focus the editor
-    await editor.codeContent.click()
-
-    // Hover over  the startSketchOn function
-    await page.getByText('startSketchOn').hover()
-    await expect(page.locator('.hover-tooltip')).toBeVisible()
-    await expect(
-      page.getByText(
-        'Start a new 2-dimensional sketch on a specific plane or face'
+    const content = await openProjectCode(page, homePage, initialCode)
+    const tooltip = page.locator('.cm-lsp-hover-tooltip')
+    const start = content.getByText('startSketchOn', { exact: true })
+    await expect(async () => {
+      await page.mouse.move(0, 0)
+      await start.hover()
+      await expect(tooltip).toContainText(
+        'Start a new 2-dimensional sketch on a specific plane or face',
+        { timeout: 1500 }
       )
-    ).toBeVisible()
-
-    // Hover over the line function
-    await page.getByText('line').first().hover()
-    await expect(page.locator('.hover-tooltip')).toBeVisible()
-    await expect(
-      page.getByText('Extend the current sketch with a new straight line.')
-    ).toBeVisible()
+    }).toPass({ timeout: 15000 })
+    await content.getByText('line', { exact: true }).first().hover()
+    await expect(tooltip).toContainText(
+      'Extend the current sketch with a new straight line.'
+    )
   })
 
-  test('if you use the format keyboard binding it formats your code and executes so lints are shown', async ({
-    editor,
-    scene,
+  test('the format keyboard binding formats Code and preserves lint diagnostics', async ({
     page,
     homePage,
-    debug: debugFixture,
   }) => {
     const initialCode = `sketch_001 = startSketchOn(XY)
     |> startProfile(at = [-10, -10])
@@ -472,58 +405,27 @@ my_var = 1 + 2`.replaceAll('\n', '')
     |> line(end = [0, 20])
     |> line(end = [-20, 0])
     |> close()`
-    await page.evaluate(() => {
-      localStorage.setItem('disableAxis', 'true')
-    })
-    await page.setBodyDimensions({ width: 1000, height: 500 })
-
-    await homePage.goToModelingScene()
-    await scene.settled()
-    await scene.waitForExecutionDoneAfter(() =>
-      editor.replaceCode('', initialCode)
-    )
-    await editor.scrollToText(initialCode.trimStart().split('\n')[0])
-
-    await debugFixture.open()
-    await debugFixture.expectCommandLog('[data-message-type="execution-done"]')
-    await debugFixture.close()
-
-    // error in guter
-    await expect(page.locator('.cm-lint-marker-info').first()).toBeVisible()
-
-    // error text on hover
-    await page.hover('.cm-lint-marker-info')
-    await expect(
-      page.getByText('Identifiers should be lowerCamelCase').first()
-    ).toBeVisible()
-
-    // focus the editor
-    await editor.codeContent.click()
-
-    // Hit alt+shift+f to format the code
-    await page.keyboard.press('Alt+Shift+KeyF')
-
-    await debugFixture.open()
-    await debugFixture.expectCommandLog('[data-message-type="execution-done"]')
-    await debugFixture.close()
-
-    await expect(
-      page.locator('.cm-content')
-    ).toHaveText(`sketch_001 = startSketchOn(XY)
+    const content = await openProjectCode(page, homePage, initialCode)
+    const expectLint = async () => {
+      const marker = page.locator('.cm-lint-marker-info').first()
+      await expect(marker).toBeVisible({ timeout: 15000 })
+      await marker.hover()
+      await expect(
+        page.getByText('Identifiers should be lowerCamelCase').first()
+      ).toBeVisible()
+    }
+    await expectLint()
+    await content.press('Alt+Shift+KeyF')
+    await expect(content).toHaveText(
+      `sketch_001 = startSketchOn(XY)
   |> startProfile(at = [-10, -10])
   |> line(end = [20, 0])
   |> line(end = [0, 20])
   |> line(end = [-20, 0])
-  |> close()`)
-
-    // error in guter
-    await expect(page.locator('.cm-lint-marker-info').first()).toBeVisible()
-
-    // error text on hover
-    await page.hover('.cm-lint-marker-info')
-    await expect(
-      page.getByText('Identifiers should be lowerCamelCase').first()
-    ).toBeVisible()
+  |> close()`,
+      { useInnerText: true }
+    )
+    await expectLint()
   })
 
   test('you can accept the suggestion from a lint', async ({
@@ -547,15 +449,10 @@ my_var = 1 + 2`.replaceAll('\n', '')
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
     await editor.scrollToText(initialCode.trimStart().split('\n')[0])
-
-    await page.evaluate(() =>
-      window.app.singletons.kclManager.flushPendingEditorExecution()
-    )
 
     await expect(page.locator('.cm-lint-marker-info')).toBeVisible()
 
@@ -585,12 +482,7 @@ my_var = 1 + 2`.replaceAll('\n', '')
     )
   })
 
-  test('signature help triggered by comma', async ({
-    editor,
-    page,
-    homePage,
-    scene,
-  }) => {
+  test('signature help triggered by comma', async ({ page, homePage }) => {
     const initialCode = `myVARName = 100
 
 a1 = startSketchOn(offsetPlane(XY, offset = 10))
@@ -603,29 +495,16 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
   |> extrude(length = 12`
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
-    await homePage.goToModelingScene()
-    await scene.settled()
-    await editor.replaceCode('', initialCode)
-    await editor.scrollToText(initialCode.trimStart().split('\n')[0])
-
-    await scene.connectionEstablished()
-
-    // Wait for the linter diagnostics to populate, a good proxy that the LSP is ready.
-    await expect(page.locator('.cm-lint-marker-error')).toBeVisible()
-
-    // Expect the signature help to NOT be visible
-    await expect(page.locator('.cm-signature-tooltip')).not.toBeVisible()
-
-    // Click in the editor
-    await page.locator('.cm-content').click()
-
-    // Go to the end of the code
-    await page.keyboard.press('ControlOrMeta+End')
-    // Type a comma
-    await page.keyboard.press(',')
+    const content = await openProjectCode(page, homePage, initialCode)
+    await expect(page.locator('.cm-lint-marker-error').first()).toBeVisible({
+      timeout: 15000,
+    })
+    await expect(page.locator('.cm-lsp-signature-tooltip')).not.toBeVisible()
+    await content.press('ControlOrMeta+End')
+    await content.press(',')
 
     // Wait for the signature help to show
-    const signatureTooltip = page.locator('.cm-signature-tooltip')
+    const signatureTooltip = page.locator('.cm-lsp-signature-tooltip')
     await expect(signatureTooltip).toBeVisible()
 
     // Make sure the parameters are correct
@@ -640,10 +519,8 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
       })
       .toBe(true)
 
-    // Make sure the tooltip goes away after a timeout.
-    await expect(signatureTooltip).not.toBeVisible({
-      timeout: 15_000,
-    })
+    await page.keyboard.press('ControlOrMeta+Home')
+    await expect(signatureTooltip).not.toBeVisible()
   })
 
   test(
@@ -679,7 +556,9 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
       ).toBeVisible()
 
       // select the line that's causing the error and delete it
-      await page.getByText('my_snake_case_var = 5').click()
+      await page.keyboard.press('Escape')
+      await page.mouse.move(0, 0)
+      await editorFixture.codeContent.getByText('my_snake_case_var = 5').click()
       await page.keyboard.press('End')
       await page.keyboard.down('Shift')
       await page.keyboard.press('Home')
@@ -707,7 +586,6 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -746,7 +624,6 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
       await page.setBodyDimensions({ width: 1200, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
 
       // check no error to begin with
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -815,9 +692,13 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
         'topAng'
       )
 
-      const secondTopAng = page.getByText('topAng').first()
-      await secondTopAng?.dblclick()
+      // The diagnostic itself also contains the word topAng.
+      const duplicate = editorFixture.codeContent
+        .locator('.cm-line')
+        .filter({ hasText: 'topAng = 42' })
+      await duplicate.getByText('topAng', { exact: true }).dblclick()
       await page.keyboard.type('otherAng')
+      await expect(editorFixture.codeContent).toContainText('otherAng = 42')
 
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
     }
@@ -852,7 +733,6 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.replaceCode('', initialCode)
     await scene.settled({ expectError: true })
     await editor.scrollToText(initialCode.trimStart().split('\n')[0])
@@ -866,16 +746,29 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     await expect(page.getByText(searchText)).toBeVisible()
   })
   test.describe('Autocomplete works', () => {
-    test('with enter/click to accept the completion', async ({
-      page,
-      homePage,
-      editor,
-    }) => {
-      // const PUR = 400 / 37.5 //pixeltoUnitRatio
+    test.beforeEach(async ({ page, homePage, editor }) => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
-
       await homePage.goToModelingScene()
 
+      // The editor can accept keystrokes before the language server binds.
+      // CodeMirror won't replay an earlier prefix when the source arrives.
+      await expect
+        .poll(
+          () =>
+            editor.codeContent.evaluate((element) => {
+              if (!(element instanceof HTMLElement)) return 0
+              const view = window.EditorView.findFromDOM(element)
+              return view?.state.languageDataAt('autocomplete', 0).length ?? 0
+            }),
+          { timeout: 30_000 }
+        )
+        .toBeGreaterThan(0)
+    })
+
+    test('with enter/click to accept the completion', async ({
+      page,
+      editor,
+    }) => {
       // tests clicking on an option, selection the first option
       // and arrowing down to an option
 
@@ -889,7 +782,10 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
         expect(children).toBeGreaterThan(0)
       }).toPass()
       // this makes sure we can accept a completion with click
-      await page.getByText('startSketchOn').click()
+      await page
+        .locator('.cm-completionLabel')
+        .filter({ hasText: /^startSketchOn$/ })
+        .click()
       await page.keyboard.type('XZ')
       await page.keyboard.press('Tab')
       await page.keyboard.press('Enter')
@@ -937,16 +833,7 @@ sketch001 = startSketchOn(XZ)
       await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
     })
 
-    test('with tab to accept the completion', async ({
-      page,
-      homePage,
-      editor,
-    }) => {
-      // const PUR = 400 / 37.5 //pixeltoUnitRatio
-      await page.setBodyDimensions({ width: 1200, height: 500 })
-
-      await homePage.goToModelingScene()
-
+    test('with tab to accept the completion', async ({ page, editor }) => {
       // this test might be brittle as we add and remove functions
       // but should also be easy to update.
       // tests clicking on an option, selection the first option
@@ -1024,7 +911,6 @@ sketch001 = startSketchOn(XZ)
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', initialCode)
     )
@@ -1144,9 +1030,11 @@ sketch001 = startSketchOn(XZ)
     await toolbar.startSketchOnDefaultPlane('Top plane')
 
     const cameraPosition = () =>
-      page.evaluate(() =>
-        window.app.singletons.kclManager.sceneInfra.camControls.camera.position.toArray()
-      )
+      page
+        .getByTestId('stream')
+        .evaluate((element) =>
+          element.playwrightScene!.sceneInfra!.camControls.camera.position.toArray()
+        )
 
     const middleMousePan = async (
       startX: number,
@@ -1205,7 +1093,6 @@ sketch001 = startSketchOn(XZ)
     await page.setBodyDimensions(viewportSize)
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.replaceCode('', initialCode)
     await editor.scrollToText(initialCode.trimStart().split('\n')[0])
 
@@ -1265,8 +1152,10 @@ test(
     scene,
     fileTree: fileTreeFixture,
   }) => {
+    let deletedPath = ''
     await folderSetupFn(async (dir) => {
       const projectDir = await fs.join(dir, 'History Project')
+      deletedPath = await fs.join(projectDir, 'fileToDelete.kcl')
       await fs.mkdir(projectDir, { recursive: true })
       await fs.writeFile(
         await fs.join(projectDir, 'main.kcl'),
@@ -1284,8 +1173,7 @@ test(
     const fileToDelete = fileTreeFixture.file('fileToDelete.kcl')
     const deleteMenuItem = page.getByRole('button', { name: 'Delete' })
     const deleteConfirmation = page.getByTestId('delete-confirmation')
-    const undoButton = page.getByRole('button', { name: 'arrow turn left' })
-    const redoButton = page.getByRole('button', { name: 'arrow turn right' })
+    const { undo: undoButton, redo: redoButton } = projectHistoryButtons(page)
 
     await test.step('Open project and edit main.kcl', async () => {
       await homePage.openProject('History Project')
@@ -1308,9 +1196,6 @@ test(
       ).toBeVisible()
     })
 
-    const deletedPath = await page.evaluate(
-      () => `${window.app.project?.path}/fileToDelete.kcl`
-    )
     await test.step('Undo code edits and the intervening file deletion', async () => {
       await editor.codeContent.focus()
       await page.keyboard.type('\ninterleaveB = 2')
