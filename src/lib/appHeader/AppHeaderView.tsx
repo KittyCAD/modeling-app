@@ -21,7 +21,7 @@ export function AppHeaderView({
   const workspace = appearance === 'workspace'
   const mac = window.electron?.os.isMac
   const headerClassName = workspace
-    ? `sticky top-0 z-40 flex h-9 w-full shrink-0 select-none items-stretch justify-between gap-2 bg-2 px-2 ${isDesktop() ? '[-webkit-app-region:drag]' : ''}`
+    ? `sticky top-0 z-40 flex h-9 w-full shrink-0 select-none items-stretch justify-between gap-2 bg-2 px-2 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 ${isDesktop() ? '[-webkit-app-region:drag]' : ''}`
     : `w-full flex ${styles.header || ''} ${isDesktop() ? styles.desktopApp : ''} overlaid-panes sticky top-0 z-40 px-2 justify-between bg-chalkboard-10 dark:bg-chalkboard-90 border-b border-chalkboard-30 dark:border-chalkboard-70`
   return (
     <header
@@ -32,7 +32,7 @@ export function AppHeaderView({
     >
       <div
         data-testid="app-header-start"
-        className={`flex min-w-0 gap-2 ${workspace ? 'items-stretch' : '!no-underline'} ${mac ? 'ml-20' : ''}`}
+        className={`flex min-w-0 gap-2 ${workspace ? 'items-stretch max-sm:h-9 max-sm:min-w-36 max-sm:flex-1' : '!no-underline'} ${mac ? 'ml-20' : ''}`}
       >
         {start}
       </div>
@@ -40,7 +40,7 @@ export function AppHeaderView({
         data-testid="app-header-end"
         className={
           workspace
-            ? 'ml-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]'
+            ? 'ml-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag] max-sm:max-w-full max-sm:flex-wrap max-sm:justify-end'
             : 'flex items-center gap-2 py-1.5 ml-auto'
         }
       >
