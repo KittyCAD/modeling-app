@@ -1,5 +1,6 @@
 import {
   checkBodies,
+  mockCloudQuote,
   clickButton,
   fillField,
   chooseSupportingPdf,
@@ -24,7 +25,7 @@ import {
   within,
 } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import { partsOf, pendingPartsOf } from '@src/lib/manufacturing/draft'
 
 it('never presents a historical cloud version as a local model for a new quote', async () => {
@@ -85,7 +86,7 @@ it('opens each part in an empty card and only commits explicitly added models', 
   expect(
     await screen.findByRole('combobox', { name: 'Project Files' })
   ).toHaveValue('')
-  expect(screen.queryByRole('option', { name: 'pin.step' })).toBeNull()
+  expect(screen.getByRole('option', { name: 'pin.step' })).toBeEnabled()
   expect(screen.queryByLabelText('Material')).toBeNull()
   expect(screen.queryByLabelText('Recipient')).toBeNull()
   expect(next()).toBeEnabled()
@@ -178,6 +179,71 @@ it('opens each part in an empty card and only commits explicitly added models', 
   expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
     false
   )
+})
+
+it('keeps a timed-out KCL part editable and clears its warning on a successful retry', async () => {
+  const projects = testProjects()
+  await projectQuote(projects)
+  const entry = 'pin.kcl'
+  const files = [entry]
+  mockCloudQuote(() => assemblyResponse(files))
+  const modelWarning = { reason: 'unavailable', fingerprint: 'save' } as const
+  checkBodies
+    .mockResolvedValueOnce(new Map([[entry, { helpers: [], modelWarning }]]))
+    .mockResolvedValueOnce(new Map([[entry, { helpers: [] }]]))
+  render(openAssembly(projects, { files })(entry))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
+  await chooseModel(entry)
+  expect(await screen.findByText('Unable to verify this model')).toBeVisible()
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  fillField('Quantity', '9')
+  expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled()
+  clickButton('Retry')
+  expect(await screen.findByLabelText('Quantity')).toHaveValue(9)
+  expect(screen.queryByText('Unable to verify this model')).toBeNull()
+})
+
+it('shows advisories on both matching cards and preserves specs through a STEP retry', async () => {
+  const projects = testProjects()
+  const account = await projectQuote(projects)
+  const entry = 'PIN.STP'
+  const files = ['pin.kcl', entry]
+  seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+  mockCloudQuote(() => assemblyResponse(files))
+  for (const reason of ['unavailable', 'unverified'] as const) {
+    checkBodies.mockResolvedValueOnce(
+      new Map([
+        [entry, { helpers: [], modelWarning: { reason, fingerprint: 'save' } }],
+      ])
+    )
+  }
+  render(openAssembly(projects, { files })(entry))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Part' }))
+  await chooseModel(entry)
+  await screen.findByLabelText('Material')
+  expect(screen.getAllByText('Possible duplicate part')).toHaveLength(2)
+  fillField('Material', 'Aluminum')
+  fillField('Finish', 'Anodized')
+  fillField('Quantity', '9')
+  clickButton('Retry')
+  expect(await screen.findByLabelText('Quantity')).toHaveValue(9)
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  const icon = screen.getByRole('img', { name: 'Unverified STEP model' })
+  fireEvent.click(icon)
+  expect(icon).toBeVisible()
+  expect(screen.getByText('Unable to verify this model')).not.toBeVisible()
+  fireEvent.click(icon)
+  clickButton('Done')
+  expect(
+    await screen.findByRole('button', { name: 'Edit PIN.STP' })
+  ).toBeVisible()
+  expect(screen.getByText('Unable to verify this model')).toBeVisible()
+  expect(screen.getAllByText('Possible duplicate part')).toHaveLength(2)
+  expect(partsOf(account.draft.peek()).map((part) => part.entry)).toEqual(files)
+  clickButton('Remove pin.kcl')
+  expect(screen.queryByText('Possible duplicate part')).toBeNull()
+  expect(await advanceToShipping()).toBeVisible()
 })
 
 it.each(['Cancel', 'Done'])(
@@ -279,15 +345,13 @@ it('sends file uploads to the portal and never starts an upload from a drop', as
   ).toBeDisabled()
 })
 
-it.each(['raw KCL', 'project STEP'])(
-  'refuses %s before adding it to a quote',
-  async (kind) => {
+it.each(['loose.kcl', 'loose.step'])(
+  'refuses %s outside a project before adding it to a quote',
+  async (entry) => {
     const account = await projectQuote()
-    const part = cloudPart(kind === 'raw KCL' ? 'loose.kcl' : 'plate.step')
-    if (kind === 'raw KCL') {
-      Reflect.deleteProperty(part, 'project')
-      part.files = [{ path: part.entry, data: new Blob(['raw']) }]
-    }
+    const part = cloudPart(entry)
+    Reflect.deleteProperty(part, 'project')
+    part.files = [{ path: entry, data: new Blob(['raw']) }]
     const id = account.addPendingPart(account.draft.peek())
     if (!id) throw new Error('Missing pending part')
     const signal = new AbortController().signal

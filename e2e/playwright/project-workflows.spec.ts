@@ -1,5 +1,5 @@
 import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   areaFileName,
@@ -2388,8 +2388,22 @@ for (const kind of storageKinds) {
             requested[index]
           )
           roots.push(root)
+          const title = expected[index]
+          let header = title
+          if (kind === 'cloud') {
+            const project = storage.remote.projects.find(({ id }) =>
+              root.endsWith(id)
+            )
+            if (!project) {
+              throw new Error('Missing created cloud project')
+            }
+            expect(project.title).toBe(title)
+            if (expected.slice(0, index).includes(title)) {
+              header = `${project.id.slice(-8)} · ${title}`
+            }
+          }
           await expect(page.getByTestId('app-header-project-name')).toHaveText(
-            expected[index]
+            header
           )
           await expectActiveFile(page, 'main.kcl')
           const code = `${blankCode}// Project ${index}\n`

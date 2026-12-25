@@ -1,4 +1,5 @@
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import type { Navigate } from '@src/lib/navigation/entry'
 import { signal } from '@preact/signals-core'
 import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
 import { homeComposer } from '@src/lib/workspaces/presets'
@@ -11,7 +12,7 @@ import { requireSuccess } from '@src/lib/editors/testViews'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createEditorSave } from '@src/lib/save/save'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { contribute, provide, Registry } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import {
@@ -42,8 +43,9 @@ it('shares the scene lifetime across Home and two openings until the last claim 
     })
     tabs.visitProject(
       {
-        scope: 'file',
-        file: { project: { kind: 'local', path }, path: 'main.kcl' },
+        scope: 'project',
+        project: { kind: 'local', path },
+        file: 'main.kcl',
       },
       opening,
       projects.retain
@@ -77,19 +79,17 @@ it('rebinds the chosen Home in place and protects its project when Back revisits
     readFile: vi.fn(),
     writeFile: vi.fn(),
   })
-  tabs.visitHome('/library/first', 'home', 'entry')
-  tabs.visitHome('/library/second', 'home:second')
-  tabs.visitHome('/library/first', 'home', 'entry')
+  tabs.visitHome('/home?library=first', 'home', 'entry')
+  tabs.visitHome('/home?library=second', 'home:second')
+  tabs.visitHome('/home?library=first', 'home', 'entry')
   const opening = projects.openProject({
     contents: { name: 'Part', path: '/part', children: [] },
     metadata: { title: 'Part', readWriteAccess: true },
   })
   const file = {
-    scope: 'file' as const,
-    file: {
-      project: { kind: 'local' as const, path: '/part' },
-      path: 'main.kcl',
-    },
+    scope: 'project' as const,
+    project: { kind: 'local' as const, path: '/part' },
+    file: 'main.kcl',
   }
   tabs.visitProject(
     file,
@@ -99,16 +99,16 @@ it('rebinds the chosen Home in place and protects its project when Back revisits
     tabs.activeId.peek()
   )
   expect(tabs.items.peek()).toMatchObject([
-    { id: 'home', scope: 'file', file: 'main.kcl' },
-    { id: 'home:second', href: '/library/second' },
+    { id: 'home', scope: 'project', file: 'main.kcl' },
+    { id: 'home:second', href: '/home?library=second' },
   ])
   projects.suspend()
-  tabs.visitHome('/library/first', 'home', 'entry')
+  tabs.visitHome('/home?library=first', 'home', 'entry')
   expect(opening.signal.aborted).toBe(false)
   expect(tabs.items.peek()).toMatchObject([
-    { scope: 'file', opening },
-    { scope: 'global', href: '/library/second' },
-    { scope: 'global', href: '/library/first' },
+    { scope: 'project', opening },
+    { scope: 'global', href: '/home?library=second' },
+    { scope: 'global', href: '/home?library=first' },
   ])
   tabs.dispose()
   expect(opening.signal.aborted).toBe(true)
@@ -159,7 +159,7 @@ it.each(['close', 'switch'])(
       // Closing the visible tab must also save the background file.
       for (const path of ['main.kcl', 'other.kcl']) {
         tabs.visitProject(
-          { scope: 'file', file: { project, path } },
+          { scope: 'project', project, file: path },
           opening,
           projects.retain
         )
@@ -183,9 +183,12 @@ it.each(['close', 'switch'])(
       saving: true,
     })
 
-    const router = createRouterRegistryService()
-    const navigate = vi.fn(() => projects.suspend())
-    router.setNavigate(navigate)
+    const router = createNavigationService()
+    const navigate = vi.fn<Navigate>((_, options) => {
+      projects.suspend()
+      options?.onCommit?.()
+    })
+    router.connect(navigate)
     const actions = createTabActions(
       tabs,
       () => router,
@@ -253,7 +256,7 @@ it.each([false, true])(
   'closes a revisited Account tab only if its destination is unchanged (rebound: %s)',
   async (rebound) => {
     const tabs = createWorkspaceTabs()
-    const router = createRouterRegistryService()
+    const router = createNavigationService()
     const actions = createTabActions(
       tabs,
       () => router,
@@ -263,7 +266,7 @@ it.each([false, true])(
     tabs.visitHome('/home', 'home')
     const account = '/home?workspace=account'
     tabs.visitHome(account, 'home:second', 'account', 'Account')
-    router.setNavigate(() => {
+    router.connect((_, options) => {
       // The outgoing route can publish again while the neighbor is mounting.
       tabs.visitHome(
         rebound ? '/home?workspace=design' : account,
@@ -272,6 +275,7 @@ it.each([false, true])(
         rebound ? 'Design' : 'Account'
       )
       tabs.visitHome('/home', 'home')
+      options?.onCommit?.()
     })
     await actions.closeTab()
     expect(tabs.activeId.peek()).toBe('home')
@@ -282,12 +286,45 @@ it.each([false, true])(
   }
 )
 
+it('ignores a stale tab and uses the current navigation provider for global actions', async () => {
+  const tabs = createWorkspaceTabs()
+  onTestFinished(() => tabs.dispose())
+  tabs.visitHome('/home?workspace=interface&guide=cli&action=new-token', 'home')
+  const original = tabs.items.peek()[0]
+  tabs.visitHome('/home?workspace=interface&guide=mcp&action=new-token', 'home')
+  tabs.visitHome('/home', 'home:other')
+  const first = createNavigationService()
+  const second = createNavigationService()
+  const previous = vi.fn()
+  const navigate = vi.fn()
+  first.connect(previous)
+  second.connect(navigate)
+  const provider = signal<typeof first | undefined>(first)
+  const actions = createTabActions(
+    tabs,
+    () => provider.value,
+    () => undefined,
+    () => undefined
+  )
+  await actions.selectTab(original)
+  provider.value = undefined
+  expect(actions.canNavigate.value).toBe(false)
+  await actions.openGlobal('interface')
+  expect(previous).not.toHaveBeenCalled()
+  provider.value = second
+  expect(actions.canNavigate.value).toBe(true)
+  await actions.openGlobal('interface')
+  expect(navigate).toHaveBeenCalledWith('/home?workspace=interface&guide=mcp', {
+    state: { workspaceTabId: 'home' },
+  })
+})
+
 it('opens a fresh Libraries tab and scopes project focus to that visit', async () => {
   const tabs = createWorkspaceTabs()
   onTestFinished(() => tabs.dispose())
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn()
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const actions = createTabActions(
     tabs,
     () => router,
@@ -297,7 +334,7 @@ it('opens a fresh Libraries tab and scopes project focus to that visit', async (
 
   await actions.openLibraries({ libraryId: 'team/a', projectId: 'bracket' })
   await actions.openLibraries()
-  expect(navigate).toHaveBeenNthCalledWith(1, '/library/team%2Fa', {
+  expect(navigate).toHaveBeenNthCalledWith(1, '/home?library=team%2Fa', {
     state: {
       workspaceTabId: expect.stringMatching(/^home:/),
       focusProjectId: 'bracket',
@@ -313,11 +350,11 @@ it('opens a fresh Libraries tab and scopes project focus to that visit', async (
 
 it('selects a project in the same Tab independently of the layout and opens a separate Tab on request', async () => {
   const tabs = createWorkspaceTabs()
-  tabs.visitHome('/home?workspace=browse', 'home')
+  tabs.visitHome('/home?workspace=manufacture', 'home')
   const workspace: Workspace = {
     ...homeComposer,
-    id: 'browse',
-    scopes: ['global', 'project', 'file'],
+    id: 'manufacture',
+    scopes: ['global', 'project'],
   }
   const arrangement = tabs.arrangement('home', workspace.id, () =>
     createArrangement(workspace)
@@ -329,9 +366,9 @@ it('selects a project in the same Tab independently of the layout and opens a se
     select: vi.fn(),
     options: [workspace],
   }))
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn()
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const actions = createTabActions(
     tabs,
     () => router,
@@ -350,13 +387,14 @@ it('selects a project in the same Tab independently of the layout and opens a se
     writeFile: vi.fn(),
   })
   const opening = projects.openProject({
+    storage: { type: 'cloud', projectId: 'bracket' },
     contents: { name: 'Bracket', path: '/Bracket', children: [] },
     metadata: { title: 'Bracket', readWriteAccess: true },
   })
   const project = { kind: 'cloud' as const, id: 'bracket' }
   const source = signal('/Bracket/plate.kcl')
   tabs.visitProject(
-    { scope: 'file', file: { project, path: 'plate.kcl' } },
+    { scope: 'project', project, file: 'plate.kcl' },
     opening,
     projects.retain,
     'modeling',
@@ -365,17 +403,23 @@ it('selects a project in the same Tab independently of the layout and opens a se
     undefined,
     { source }
   )
-  tabs.visitHome('/home?workspace=browse', 'home')
+  tabs.visitHome('/home?workspace=manufacture', 'home')
+  await actions.openProject(entry)
+  expect(navigate).toHaveBeenLastCalledWith(
+    '/project/bracket?file=plate.kcl&workspace=modeling',
+    { state: expect.objectContaining({ workspaceTabId: 'original' }) }
+  )
+  navigate.mockClear()
   await actions.selectProject(entry)
   expect(navigate).toHaveBeenCalledWith(
-    '/project/bracket?workspace=browse&scope=project',
+    '/project/bracket?workspace=manufacture&scope=project',
     { state: { workspaceTabId: 'home', replaceProject: true } }
   )
   tabs.visitProject(
     { scope: 'project', project, projectOnly: true },
     opening,
     projects.retain,
-    'browse',
+    'manufacture',
     'home',
     undefined,
     undefined,
@@ -401,9 +445,9 @@ it('keeps files together when reordering and closing projects with matching file
     readFile: vi.fn(),
     writeFile: vi.fn(),
   })
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn()
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const actions = createTabActions(
     tabs,
     () => router,
@@ -418,8 +462,9 @@ it('keeps files together when reordering and closing projects with matching file
     function visit(file: string) {
       tabs.visitProject(
         {
-          scope: 'file',
-          file: { project: { kind: 'local', path }, path: file },
+          scope: 'project',
+          project: { kind: 'local', path },
+          file: file,
         },
         opening,
         projects.retain
@@ -439,6 +484,8 @@ it('keeps files together when reordering and closing projects with matching file
   expect(lamp).toMatchObject({ file: 'main.kcl' })
   tabs.reorder(paper.id, 2)
   expect(tabs.items.peek()).toEqual([home, lamp, paper])
+  await actions.openProject({ localProjectPath: '/lamp' })
+  expect(navigate).not.toHaveBeenCalled()
   await actions.openProject({ localProjectPath: '/paperweight' })
   expect(navigate).toHaveBeenCalledWith(paper.href, {
     state: expect.objectContaining({ workspaceTabId: paper.id }),
@@ -453,7 +500,7 @@ it('keeps files together when reordering and closing projects with matching file
   projects.suspend()
 })
 
-it('closes an explicit file tab without losing the last selection in the project tab', async () => {
+it('closes an independent project tab without losing the last selection in the project tab', async () => {
   const tabs = createWorkspaceTabs()
   const projects = createProjectSessionService({
     readFile: vi.fn(),
@@ -466,8 +513,9 @@ it('closes an explicit file tab without losing the last selection in the project
   const visit = (path: string, id?: string) =>
     tabs.visitProject(
       {
-        scope: 'file',
-        file: { project: { kind: 'local', path: '/part' }, path },
+        scope: 'project',
+        project: { kind: 'local', path: '/part' },
+        file: path,
       },
       opening,
       projects.retain,
@@ -477,9 +525,29 @@ it('closes an explicit file tab without losing the last selection in the project
   visit('main.kcl')
   visit('base.kcl')
   const selected = tabs.activeId.peek()
-  const id = workspaceTabId({ newWorkspaceTab: 'file' }, 'explicit')
-  if (!id) throw new Error('Missing file tab identity')
+  const id = workspaceTabId({ newWorkspaceTab: 'independent' }, 'explicit')
+  if (!id) throw new Error('Missing independent tab identity')
   visit('base.kcl', id)
+  tabs.visitProject(
+    {
+      scope: 'project',
+      project: { kind: 'local', path: '/part' },
+      projectOnly: true,
+    },
+    opening,
+    projects.retain,
+    undefined,
+    id
+  )
+  expect(tabs.items.peek().slice(1)).toMatchObject([
+    { id: selected, scope: 'project', file: 'base.kcl' },
+    {
+      id,
+      scope: 'project',
+      file: undefined,
+      href: '/local/%2Fpart?scope=project',
+    },
+  ])
   visit('nested/plate.kcl', id)
   tabs.reorder(id, 1)
   visit('main.kcl')
@@ -487,8 +555,7 @@ it('closes an explicit file tab without losing the last selection in the project
   tabs.reorder(id, 2)
   visit('nested/plate.kcl', id)
   expect(tabs.items.peek().map((tab) => tab.id)).toEqual(['home', selected, id])
-  const router = createRouterRegistryService()
-  router.setNavigate(vi.fn())
+  const router = createNavigationService()
   const actions = createTabActions(
     tabs,
     () => router,

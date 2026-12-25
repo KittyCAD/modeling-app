@@ -15,6 +15,20 @@ import {
   bundledEndpoints,
 } from '@src/lib/apiAccount/apiCatalog'
 
+// Keep the missing-page case reproducible after the public docs catch up.
+vi.mock('@src/lib/apiAccount/endpoints.json', async (original) => {
+  const catalog = await original<{
+    default: Record<string, (string | null)[]>
+  }>()
+  return {
+    default: {
+      ...catalog.default,
+      'GET /user/zookeeper/simulation-permission': [null, 'Read permission.'],
+      'PUT /user/zookeeper/simulation-permission': [null, 'Change permission.'],
+    },
+  }
+})
+
 vi.mock('@src/lib/openWindow', () => ({
   openExternalBrowserIfDesktop: () => undefined,
 }))
@@ -179,4 +193,56 @@ it.each([
   expect(await screen.findByText('GET /user/billing/offers')).toBeVisible()
   expect(screen.queryByText('POST /file/mass')).toBeNull()
   expect(screen.queryByText('Retry refresh')).toBeNull()
+})
+
+it('shows the inputs for quotes and distinguishes address verification from saving', async () => {
+  vi.stubGlobal('fetch', () => new Promise(() => {}))
+  render(<ApiReference />)
+  fireEvent.click(screen.getByRole('button', { name: /Quotes/ }))
+  const quote = within(await screen.findByRole('dialog'))
+  expect(quote.getByText(/job_id.*quote_id.*payment_attempt_id/)).toBeVisible()
+  expect(quote.getByText(/full price/i)).toBeVisible()
+  fireEvent.click(quote.getByRole('button', { name: 'Close example' }))
+  fireEvent.click(screen.getByRole('button', { name: /Factory endpoints/ }))
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: 'Delivery addresses',
+    })
+  )
+  const address = within(screen.getByRole('dialog'))
+  expect(address.getByText(/without saving/i)).toBeVisible()
+  expect(address.getByText(/verification status/i)).toBeVisible()
+})
+
+it('links the GLB example to both conversion and async results', async () => {
+  vi.stubGlobal('fetch', () => new Promise(() => {}))
+  render(<ApiReference />)
+  fireEvent.click(screen.getByRole('button', { name: /Web viewers/ }))
+  const card = within(await screen.findByRole('dialog'))
+  expect(card.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    'POST /file/conversion',
+    'GET /async/operations/{id}',
+  ])
+})
+
+it('keeps schema-only operations searchable without sending users to missing pages', async () => {
+  const path = '/user/zookeeper/simulation-permission'
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      paths: {
+        [path]: {
+          get: { summary: 'Read simulation permission.', tags: ['ml'] },
+          put: { summary: 'Change simulation permission.', tags: ['ml'] },
+        },
+      },
+    })
+  )
+  render(<ApiReference />)
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: path } })
+  expect(await screen.findByText('Read simulation permission.')).toBeVisible()
+  for (const method of ['GET', 'PUT']) {
+    const entry = screen.getByText(method + ' ' + path)
+    expect(entry).toBeVisible()
+    expect(entry.closest('a')).toBeNull()
+  }
 })
