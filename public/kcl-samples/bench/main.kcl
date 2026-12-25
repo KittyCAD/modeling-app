@@ -3,7 +3,7 @@
 // Categories: Science & Education; 3D Printable
 
 // Set units in millimeters (mm)
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Define the bench length
 benchLength = 56mm

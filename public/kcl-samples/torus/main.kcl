@@ -2,7 +2,7 @@
 // A torus is defined by its diameter and height.
 // Categories: Science & Education; Parametric
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Define parameters
 torusInnerDiameter = 20
@@ -15,4 +15,4 @@ profile = sketch(on = XY) {
 
 region001 = region(segments = [profile.circle1])
 // revolve the profile to create the torus
-torus = revolve(region001, axis = Y, angle = 360.0)
+torus = revolve(region001, axis = Y, angle = 360.0deg)

@@ -17,6 +17,7 @@ export type Delivery = {
   contact: AddressContact
   postal: AddressPostalResponse
   revision_id?: string
+  saveAddress?: boolean
 }
 
 export interface Specifications {
@@ -31,23 +32,145 @@ export interface ConfiguredPart extends Part {
 export interface Order {
   parts: ConfiguredPart[]
   helpers?: ReadonlyMap<string, ModelFile[]>
+  reviewWarnings?: readonly string[]
   jobId?: string
   delivery?: Delivery
   expedited: boolean
 }
 
+// USPS abbreviations for the 50 states and Washington, DC.
+export const deliveryRegions: ReadonlyMap<string, string> = new Map([
+  ['AL', 'Alabama'],
+  ['AK', 'Alaska'],
+  ['AZ', 'Arizona'],
+  ['AR', 'Arkansas'],
+  ['CA', 'California'],
+  ['CO', 'Colorado'],
+  ['CT', 'Connecticut'],
+  ['DE', 'Delaware'],
+  ['FL', 'Florida'],
+  ['GA', 'Georgia'],
+  ['HI', 'Hawaii'],
+  ['ID', 'Idaho'],
+  ['IL', 'Illinois'],
+  ['IN', 'Indiana'],
+  ['IA', 'Iowa'],
+  ['KS', 'Kansas'],
+  ['KY', 'Kentucky'],
+  ['LA', 'Louisiana'],
+  ['ME', 'Maine'],
+  ['MD', 'Maryland'],
+  ['MA', 'Massachusetts'],
+  ['MI', 'Michigan'],
+  ['MN', 'Minnesota'],
+  ['MS', 'Mississippi'],
+  ['MO', 'Missouri'],
+  ['MT', 'Montana'],
+  ['NE', 'Nebraska'],
+  ['NV', 'Nevada'],
+  ['NH', 'New Hampshire'],
+  ['NJ', 'New Jersey'],
+  ['NM', 'New Mexico'],
+  ['NY', 'New York'],
+  ['NC', 'North Carolina'],
+  ['ND', 'North Dakota'],
+  ['OH', 'Ohio'],
+  ['OK', 'Oklahoma'],
+  ['OR', 'Oregon'],
+  ['PA', 'Pennsylvania'],
+  ['RI', 'Rhode Island'],
+  ['SC', 'South Carolina'],
+  ['SD', 'South Dakota'],
+  ['TN', 'Tennessee'],
+  ['TX', 'Texas'],
+  ['UT', 'Utah'],
+  ['VT', 'Vermont'],
+  ['VA', 'Virginia'],
+  ['WA', 'Washington'],
+  ['DC', 'Washington, DC'],
+  ['WV', 'West Virginia'],
+  ['WI', 'Wisconsin'],
+  ['WY', 'Wyoming'],
+])
+
+export function deliveryFieldError(field: 'phone' | 'state', value: string) {
+  if (field === 'state') {
+    return deliveryRegions.has(value.trim().toUpperCase())
+      ? ''
+      : 'Select a US state or Washington, DC.'
+  }
+  const number = value.replace(/[\s().-]/g, '')
+  return /^(?:\+?1)?[2-9]\d{2}[2-9]\d{6}$/.test(number) ||
+    /^\+[2-9]\d{6,14}$/.test(number)
+    ? ''
+    : 'Enter a US phone number or an international number starting with + and the country code.'
+}
+
 export function completeAddress({ contact, postal }: Delivery) {
   return (
     postal.country === 'US' &&
-    [
-      contact.recipient,
-      contact.phone,
-      postal.street1,
-      postal.city,
-      postal.state,
-      postal.zip,
-    ].every((field) => field?.trim())
+    [contact.recipient, postal.street1, postal.city].every((field) =>
+      field?.trim()
+    ) &&
+    !deliveryFieldError('phone', contact.phone ?? '') &&
+    !deliveryFieldError('state', postal.state ?? '') &&
+    /^\d{5}(-?\d{4})?$/.test(postal.zip ?? '')
   )
+}
+
+export class AddressRejectedError extends Error {}
+
+export async function verifyDelivery(
+  client: Client,
+  delivery: Delivery
+): Promise<Delivery | Error> {
+  const unavailable =
+    'Address verification is temporarily unavailable. Please try again.'
+  const { contact, postal } = delivery
+  try {
+    const result = await addresses.verify_user_address({
+      client,
+      body: { contact, postal: { ...postal, country: 'US' } },
+    })
+    if (result.status === 'invalid') {
+      const messages = [
+        result.message,
+        ...result.errors.map((error) => error.message),
+      ]
+      return new AddressRejectedError(
+        [...new Set(messages.filter(Boolean))].join(' ') ||
+          'Check the delivery address and try again.'
+      )
+    }
+    if (result.status !== 'verified') return new Error(unavailable)
+    const { country, street1, street2 = '', city, state, zip } = result.postal
+    if (country !== 'US' || !street1 || !city || !state || !zip)
+      return new Error(unavailable)
+    const corrected = { country, street1, street2, city, state, zip }
+    const suggested = {
+      contact,
+      postal: corrected,
+      saveAddress: delivery.saveAddress,
+    }
+    if (!completeAddress(suggested))
+      return new AddressRejectedError(
+        'Select a valid US delivery address in the 50 states or Washington, DC.'
+      )
+    if (
+      street1 === postal.street1 &&
+      street2 === postal.street2 &&
+      city === postal.city &&
+      state === postal.state &&
+      zip === postal.zip
+    )
+      return delivery
+    // A saved address revision identifies the original postal data only.
+    return suggested
+  } catch (error) {
+    return error instanceof ApiError && error.status === 400 && error.message
+      ? new AddressRejectedError(error.message)
+      : new Error(unavailable)
+  }
 }
 
 export interface FactoryOptions {
@@ -91,30 +214,13 @@ export async function loadCatalog(
   }
 }
 
-export function submittedModels(
-  parts: readonly {
-    path: string
-    project_version_id?: string
-    supporting_files?: readonly { project_version_id?: string }[]
-  }[]
-) {
-  const pins = parts.flatMap((p) => [
-    p.project_version_id,
-    ...(p.supporting_files ?? []).map((d) => d.project_version_id),
-  ])
-  return {
-    file: parts.length === 1 ? parts[0].path : undefined,
-    versions: [...new Set(pins.filter((v): v is string => !!v))],
-  }
-}
-
 export type Outcome =
   | {
       kind: 'submitted'
       id: string
       status: string
       current_version_id?: string
-      submitted?: ReturnType<typeof submittedModels>
+      submittedFile?: string
     }
   | { kind: 'rejected'; message: string; revision?: string }
   | { kind: 'uncertain' }
@@ -196,7 +302,7 @@ export async function submitJob(
     const body = {
       contact: delivery.contact,
       postal: { ...delivery.postal, country: 'US' as const },
-      is_saved: false,
+      is_saved: !org && delivery.saveAddress === true,
     }
     try {
       signal.throwIfAborted()
@@ -214,7 +320,7 @@ export async function submitJob(
   }
   if ((!jobId && !revision) || signal.aborted)
     return { kind: 'rejected', message: 'Submission canceled before upload.' }
-  // Membership may refresh while the one-time address is being created.
+  // Membership may refresh while the delivery address is being created.
   // Keep its revision for a retry, but do not post to an unverified account.
   if (!verified()) return { kind: 'rejected', message: paused, revision }
   const body = new Blob(
@@ -255,7 +361,7 @@ export async function submitJob(
         id: result.id,
         status: result.status,
         current_version_id: result.current_version_id,
-        submitted: submittedModels(parts),
+        submittedFile: parts.length === 1 ? parts[0].path : undefined,
       }
   } catch (error) {
     if (

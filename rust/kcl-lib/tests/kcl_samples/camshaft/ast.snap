@@ -207,13 +207,13 @@ description: Result of parsing camshaft.kcl
             "commentStart": 0,
             "end": 0,
             "moduleId": 0,
-            "raw": "112",
+            "raw": "112deg",
             "start": 0,
             "type": "Literal",
             "type": "Literal",
             "value": {
               "value": 112.0,
-              "suffix": "None"
+              "suffix": "Deg"
             }
           },
           "moduleId": 0,
@@ -244,13 +244,13 @@ description: Result of parsing camshaft.kcl
             "commentStart": 0,
             "end": 0,
             "moduleId": 0,
-            "raw": "108",
+            "raw": "108deg",
             "start": 0,
             "type": "Literal",
             "type": "Literal",
             "value": {
               "value": 108.0,
-              "suffix": "None"
+              "suffix": "Deg"
             }
           },
           "moduleId": 0,
@@ -5265,13 +5265,13 @@ description: Result of parsing camshaft.kcl
                                     "commentStart": 0,
                                     "end": 0,
                                     "moduleId": 0,
-                                    "raw": "30",
+                                    "raw": "30deg",
                                     "start": 0,
                                     "type": "Literal",
                                     "type": "Literal",
                                     "value": {
                                       "value": 30.0,
-                                      "suffix": "None"
+                                      "suffix": "Deg"
                                     }
                                   },
                                   "moduleId": 0,
@@ -7807,12 +7807,12 @@ description: Result of parsing camshaft.kcl
               "commentStart": 0,
               "end": 0,
               "moduleId": 0,
-              "raw": "2.0",
+              "raw": "3.0",
               "start": 0,
               "type": "Literal",
               "type": "Literal",
               "value": {
-                "value": 2.0,
+                "value": 3.0,
                 "suffix": "None"
               }
             }
