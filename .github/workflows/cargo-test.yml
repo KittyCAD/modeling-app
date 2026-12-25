@@ -4,7 +4,7 @@ name: cargo test
 # E2E tests on every push. Instead, PRs opt-in by applying the `run-e2e` label
 # once local development is complete. Remove the label to save CI costs if a PR
 # needs to undergo further changes. Consider only applying the label to the top
-# of large PR stacks.
+# of large PR stacks. Documentation-only PRs do not need the label.
 
 on:
   push:
@@ -25,17 +25,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e-enabled:
-    if: >-
-      github.event_name != 'pull_request' ||
-      contains(github.event.pull_request.labels.*.name, 'run-e2e')
-    runs-on: namespace-profile-ubuntu-2-cores
-    steps:
-      - run: echo "E2E is enabled for this event"
+  plan:
+    uses: ./.github/workflows/pr-test-plan.yml
+    permissions:
+      contents: read
+    with:
+      enabled: >-
+        ${{ github.event_name != 'pull_request' ||
+          contains(github.event.pull_request.labels.*.name, 'run-e2e') }}
 
   build-test-artifacts:
     name: Build test artifacts
-    needs: [e2e-enabled]
+    needs: plan
+    if: needs.plan.outputs.mode == 'full'
     # Keep host-user Cargo outputs separate from the root-run MUSL build.
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
     steps:
@@ -298,3 +300,58 @@ jobs:
           CI_PR_NUMBER: ${{ github.event.pull_request.number }}
           CI_SUITE: e2e:kcl
           CI_STEP: teardown
+
+  stdlib-docs:
+    needs: plan
+    if: needs.plan.outputs.mode == 'stdlib'
+    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: cp rust/rust-toolchain.toml ./
+      - uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          cache: false
+          rustflags: ''
+      - uses: namespacelabs/nscloud-cache-action@v1
+        with:
+          path: |
+            rust/target
+            ~/.cargo/registry
+            ~/.cargo/git
+      - run: .github/ci-cd-scripts/verify-rust-cache-writable.sh
+      - uses: taiki-e/install-action@nextest
+      - name: Compare generated KCL reference with committed Markdown
+        working-directory: rust
+        run: >-
+          EXPECTORATE=check cargo nextest run --locked -p kcl-lib --lib --features artifact-graph
+          --no-tests fail docs::gen_std_tests::test_generate_stdlib_markdown_docs
+
+  required:
+    name: >-
+      ${{ github.event_name != 'pull_request' && 'No PR policy' ||
+          needs.plan.outputs.mode == 'code' && 'Waiting for run-e2e to run Cargo tests' || 'Cargo test policy' }}
+    needs: [plan, run-test-artifacts, check-bindings, stdlib-docs]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: namespace-profile-ubuntu-2-cores
+    permissions: {}
+    steps:
+      - name: Check the selected test plan
+        env:
+          PLAN: ${{ needs.plan.result }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          TESTS: ${{ needs.run-test-artifacts.result }}
+          BINDINGS: ${{ needs.check-bindings.result }}
+          STDLIB: ${{ needs.stdlib-docs.result }}
+        run: |
+          test "$PLAN" = success
+          case "$MODE" in
+            full) [[ "$TESTS" == success && "$BINDINGS" == success ]] ;;
+            stdlib) test "$STDLIB" = success ;;
+            docs) echo 'Documentation only' ;;
+            code) echo 'Add run-e2e to run the required tests' ;;
+            *) echo 'Missing test plan' >&2; exit 1 ;;
+          esac

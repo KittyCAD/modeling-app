@@ -4,7 +4,7 @@ name: E2E Tests
 # E2E tests on every push. Instead, PRs opt-in by applying the `run-e2e` label
 # once local development is complete. Remove the label to save CI costs if a PR
 # needs to undergo further changes. Consider only applying the label to the top
-# of large PR stacks.
+# of large PR stacks. Documentation-only PRs do not need the label.
 
 on:
   push:
@@ -49,18 +49,19 @@ permissions:
   actions: read
 
 jobs:
-  e2e-enabled:
-    if: >-
-      github.event_name != 'pull_request' ||
-      contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
-      contains(github.event.pull_request.labels.*.name, 'run-live-engine')
-    runs-on: namespace-profile-ubuntu-2-cores
-    steps:
-      - run: echo "E2E is enabled for this event"
+  plan:
+    uses: ./.github/workflows/pr-test-plan.yml
+    permissions:
+      contents: read
+    with:
+      enabled: >-
+        ${{ github.event_name != 'pull_request' ||
+          contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+          contains(github.event.pull_request.labels.*.name, 'run-live-engine') }}
 
   track-setup:
-    needs: e2e-enabled
-    if: ${{ !inputs.grep }}
+    needs: plan
+    if: needs.plan.outputs.mode == 'full' && !inputs.grep
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - uses: actions/checkout@v7.0.1
@@ -729,3 +730,43 @@ jobs:
           include-hidden-files: true
           retention-days: 30
           overwrite: true
+
+  # Keep the required name pending while a code PR is waiting for its label.
+  required:
+    name: >-
+      ${{ github.event_name != 'pull_request' && 'No PR policy' ||
+          needs.plan.outputs.mode == 'code' && 'Waiting for run-e2e or run-live-engine' || 'E2E policy' }}
+    needs: [plan, web, desktop, snapshots]
+    if: always() && github.event_name == 'pull_request' && github.repository == 'KittyCAD/modeling-app'
+    runs-on: namespace-profile-ubuntu-2-cores
+    permissions:
+      actions: read
+    steps:
+      - name: Require the protected web and desktop shards or a documentation-only diff
+        uses: actions/github-script@v9
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          PLAN: ${{ needs.plan.result }}
+        with:
+          script: |
+            if (process.env.PLAN !== 'success') return core.setFailed('Test planning failed')
+            if (process.env.MODE === 'code') return core.notice('Add run-e2e to run the required tests')
+            if (['docs', 'stdlib'].includes(process.env.MODE)) return core.notice('Documentation only')
+            if (process.env.MODE !== 'full') return core.setFailed('Missing test plan')
+
+            // Only the shards protected by the main ruleset block a merge.
+            // The matrices also include non-required Firefox and macOS jobs.
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              ...context.repo, run_id: context.runId, filter: 'latest'
+            })
+            const required = ['e2e:snapshots']
+            for (const [suite, platform, count] of [
+              ['desktop', 'ubuntu', 6], ['desktop', 'windows', 1],
+              ['web', 'chrome', 5], ['web', 'webkit', 1]
+            ]) {
+              for (let i = 1; i <= count; i++) required.push(`e2e:${suite} (${platform}, shard ${i})`)
+            }
+            for (const name of required) {
+              const job = jobs.find(job => job.name === name)
+              if (job?.conclusion !== 'success') core.setFailed(`${name}: ${job?.conclusion ?? 'missing'}`)
+            }

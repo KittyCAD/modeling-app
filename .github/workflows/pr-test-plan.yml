@@ -1,0 +1,54 @@
+name: PR test plan
+
+on:
+  workflow_call:
+    inputs:
+      enabled:
+        type: boolean
+        required: true
+    outputs:
+      mode:
+        value: ${{ jobs.plan.outputs.mode }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: namespace-profile-ubuntu-2-cores
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        if: ${{ !inputs.enabled && github.repository == 'KittyCAD/modeling-app' }}
+        with:
+          # HEAD is GitHub's test merge. Its first parent is the exact base
+          # used for this run, even if main has moved since the PR was opened.
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: |
+            .github/ci-cd-scripts
+            rust/kcl-lib/std
+      - id: select
+        env:
+          ENABLED: ${{ inputs.enabled }}
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mode=code
+          if [[ "$ENABLED" == true ]]; then
+            mode=full
+          elif [[ "$CHECKOUT" == success ]]; then
+            test "$(git rev-parse HEAD^1)" = "$BASE"
+            test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"
+            # A PR changing CI must never grant itself a documentation exemption.
+            if git diff --quiet HEAD^1 HEAD -- .github; then
+              mode=$(python3 .github/ci-cd-scripts/docs_scope.py)
+            else
+              python3 -m unittest discover -s .github/ci-cd-scripts -p test_docs_scope.py
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Test plan: $mode" >> "$GITHUB_STEP_SUMMARY"
