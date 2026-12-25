@@ -5737,13 +5737,6 @@ description: Operations executed pillow-block-bearing.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {

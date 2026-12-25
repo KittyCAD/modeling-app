@@ -31,6 +31,7 @@ function model(
 async function fixture() {
   const files = [
     file('plate.kcl', 'a'),
+    file('parts/cap.STP', 'latest-step'),
     file('helper.kcl', 'b'),
     file('pin.kcl'),
     file('size.kcl'),
@@ -57,7 +58,7 @@ async function fixture() {
   return { account, listing, request, controller }
 }
 
-it('checks only the selected KCL source and submitted dependencies, once per pin', async () => {
+it('checks selected KCL and STEP sources and submitted dependencies, once per pin', async () => {
   const { account, listing, request, controller } = await fixture()
   request
     .mockResolvedValueOnce(
@@ -65,6 +66,7 @@ it('checks only the selected KCL source and submitted dependencies, once per pin
         id: 'first',
         files: [
           file('plate.kcl', 'a'),
+          file('parts/cap.STP', 'submitted-step'),
           file('helper.kcl', 'c'),
           file('other.kcl', 'x'),
           file('pin.kcl', 'y'),
@@ -81,6 +83,7 @@ it('checks only the selected KCL source and submitted dependencies, once per pin
   const parts = [
     model('plate.kcl', 'first', ['helper.kcl']),
     model('pin.kcl', 'first'),
+    model('parts/cap.STP', 'first'),
     model('size.kcl', 'first'),
     model('other.kcl', 'second'),
     model('main.kcl', 'second'),
@@ -91,7 +94,9 @@ it('checks only the selected KCL source and submitted dependencies, once per pin
     parts,
     controller.signal
   )
-  expect(changed).toEqual(new Set(['plate.kcl', 'size.kcl', 'other.kcl']))
+  expect(changed).toEqual(
+    new Set(['plate.kcl', 'size.kcl', 'other.kcl', 'parts/cap.STP'])
+  )
   expect(request).toHaveBeenCalledTimes(2)
   expect(parts[0].project.version).toBe('first')
 })

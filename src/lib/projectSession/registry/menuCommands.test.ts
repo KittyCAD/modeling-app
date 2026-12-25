@@ -161,8 +161,9 @@ it('does not let a Home preview import, rename or manually save files in a writa
   const tabs = registry.required(workspaceTabsService)
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'local', path: '/part' }, path: 'main.kcl' },
+      scope: 'project',
+      project: { kind: 'local', path: '/part' },
+      file: 'main.kcl',
     },
     opening,
     projects.retain,

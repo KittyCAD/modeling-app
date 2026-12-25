@@ -1,3 +1,4 @@
+import { isErr } from '@src/lib/trap'
 import type {
   EditorsService,
   EditorAreaGroup,
@@ -26,7 +27,14 @@ export type Intent = 'explicit' | 'standing' | 'proactive'
 export type AvailableArea = Pick<
   AreaContribution,
   'id' | 'label' | 'scope' | 'zookeeper'
->
+> & { canReuse?: (placementId: string) => boolean }
+
+function matchesPlacement(
+  area: AvailableArea,
+  item: { areaId: string; id: string }
+) {
+  return item.areaId === area.id && (area.canReuse?.(item.id) ?? true)
+}
 
 /** Workspace commands and Area actions must agree on what this opening can use. */
 export function workspaceCommandAreas({
@@ -48,11 +56,9 @@ export function workspaceCommandAreas({
   const tab = tabs.items.peek().find((item) => item.id === selection.tabId)
   if (!tab || tab.scope === 'global' || tab.opening !== opening) return
   const available =
-    tab.scope === 'file' && group
-      ? editors?.areaState(group).peek().available
-      : []
+    tab.file && group ? editors?.areaState(group).peek().available : []
   if (!available) return
-  const contributions = workspaceAreas(areas, selection.workspace.id)
+  const contributions = workspaceAreas(areas, selection.workspace)
   const { choices } = areaChoices(contributions, tab.scope, available)
   return { tab, areas: contributions, choices }
 }
@@ -147,7 +153,12 @@ export function openAndRevealArea(
       : openLayout(root, area, sibling?.id, sibling ? 'below' : undefined)
   if (opened instanceof Error) return opened
   const target = leaves(opened).find(
-    (item) => item.areaId === area.id && !item.collapsed
+    // A new placement has no file binding until the caller receives its id.
+    (item) =>
+      !item.collapsed &&
+      item.areaId === area.id &&
+      (!items.some((previous) => previous.id === item.id) ||
+        matchesPlacement(area, item))
   )
   if (!target) return new Error('Could not open ' + area.label)
   if (opened !== root) arrangement.set(opened)
@@ -187,9 +198,9 @@ export function openLayout(
   edge?: Edge
 ) {
   const items = leaves(root)
-  const visible = items.find((a) => a.areaId === choice.id && !a.collapsed)
+  const visible = items.find((a) => matchesPlacement(choice, a) && !a.collapsed)
   if (visible) return root
-  const collapsed = items.find((a) => a.areaId === choice.id)
+  const collapsed = items.find((a) => matchesPlacement(choice, a))
   if (collapsed)
     return updateLayout(root, collapsed.id, () => ({
       ...collapsed,
@@ -278,4 +289,32 @@ export function rememberAction(preferences: Preferences, keys: string[]) {
       else preferences.undone.add(key)
     }
   }
+}
+
+// A preset's preferred neighbor may have become too small after resizing.
+export function revealEditorArea(
+  arrangement: Arrangement,
+  choice: AvailableArea,
+  opening?: OpenProjectSession,
+  pinned?: EditorAreaGroup
+) {
+  // A locked pane stays on its own file when a problem in another file is revealed.
+  const area =
+    opening && choice.scope === 'file'
+      ? {
+          ...choice,
+          canReuse: (id: string) =>
+            arrangement.fileLocks.get(opening, id, choice.id)?.view === pinned,
+        }
+      : choice
+  const below = arrangement.definition.areas?.[area.id]?.preferBelow
+  const stacked = below && openAndRevealArea(arrangement, area, { below })
+  const target =
+    stacked && !isErr(stacked) ? stacked : openAndRevealArea(arrangement, area)
+  // A fixer opened from a locked Area must follow that file, even if the active tab differs.
+  if (opening && pinned && choice.scope === 'file' && !isErr(target)) {
+    const item = leaves(arrangement.get()).find((item) => item.id === target)
+    if (item) arrangement.fileLocks.lock(item, opening, pinned)
+  }
+  return target
 }
