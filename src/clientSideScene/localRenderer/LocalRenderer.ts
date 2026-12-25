@@ -1,3 +1,4 @@
+import { SelectionTopology } from '@src/clientSideScene/localRenderer/SelectionTopology'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
   applyFaceDepthBias,
@@ -127,6 +128,7 @@ import {
 import type {
   KITTYCAD_GLTF,
   KITTYCAD_GLTF_BREP,
+  KITTYCAD_GLTF_SKETCH_REGION,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 
 import {
@@ -344,6 +346,7 @@ export class LocalRenderer {
   private drawnModel: Group | null = null
   private drawnFaces: DrawnFaces | null = null
   private readonly modelBounds = new Box3()
+  private modelGltf: KITTYCAD_GLTF | undefined
   private readonly gltfLoader = new GLTFLoader()
   // Shared by all model materials, so a new color doesn't rebuild their shaders.
   // In renderGroup, which is updated in every render: three.js skips unchanged
@@ -365,6 +368,7 @@ export class LocalRenderer {
   /** The execution whose model has settled; see settle(). */
   private settledVersion = -1
   private initializationFailed = false
+  private modelLoadVersion = 0
   /** The engine scene generation of the model on screen, once it has loaded. */
   private loadedSceneGeneration: number | null = null
   private modelLoad: Promise<void> | undefined
@@ -384,6 +388,9 @@ export class LocalRenderer {
   // redrawn when the meshes are rebuilt.
   private selectedEntityIds: string[] = []
   private selectionRequestVersion = 0
+  private selectionTopology: SelectionTopology | undefined
+  private regionsById = new Map<string, KITTYCAD_GLTF_SKETCH_REGION>()
+
   private readonly engineEntityReferences = new Map<string, EntityReference>()
   // Several meshes, since periodic surfaces can be split with one face ID.
   private readonly targetsByEntityId = new Map<string, Mesh[]>()
@@ -516,9 +523,10 @@ export class LocalRenderer {
     if (!enabled) this.clearHover()
   }
 
-  setDefaultPlaneVisibility(visibility: PlaneVisibilityMap) {
-    this.settings.defaultPlaneVisibility = { ...visibility }
-    this.gpu?.planeRenderer.setDefaultVisibility(visibility)
+  setDefaultPlaneVisibility(visibility: Partial<PlaneVisibilityMap>) {
+    const next = { ...this.settings.defaultPlaneVisibility, ...visibility }
+    this.settings.defaultPlaneVisibility = next
+    this.gpu?.planeRenderer.setDefaultVisibility(next)
     this.gpu?.integerIdPicker.invalidate()
     this.clearHover()
     this.updateSelection()
@@ -548,6 +556,9 @@ export class LocalRenderer {
       .flatMap(
         (id) =>
           this.bodyFacesById.get(id) ??
+          this.selectionTopology
+            ?.bodyFaces(id)
+            ?.flatMap((face) => this.targetsByEntityId.get(face) ?? []) ??
           this.getPlaneTargets(id) ??
           this.targetsByEntityId.get(id)
       )
@@ -603,9 +614,10 @@ export class LocalRenderer {
     const { planeRenderer, edgeRenderer, sketchLineRenderer } = gpu
     planeRenderer.updateDefaultPlanes(this.host.defaultPlanes())
     planeRenderer.setDefaultVisibility(this.settings.defaultPlaneVisibility)
-    const targets = Array.from(planeRenderer.planes.values()).flatMap(
-      ({ meshes }) => meshes
-    )
+    const targets = Array.from(
+      planeRenderer.planes.values(),
+      (plane) => plane.meshes
+    ).flat()
 
     // Rebuild lookups
     this.targetsByEntityId.clear()
@@ -616,6 +628,7 @@ export class LocalRenderer {
     const faceTargets: Mesh[] = []
     this.currentModel?.traverse((object) => {
       if (
+        object.visible &&
         (object as Mesh).isMesh &&
         typeof object.userData.faceUuid === 'string'
       ) {
@@ -703,12 +716,17 @@ export class LocalRenderer {
     )
   }
 
-  /**
-   * The engine's reference is the complete one: it can describe an edge
-   * between two faces of a sweep, and it adds a face's parent body and index.
-   * So the engine is asked once per entity and the answer is cached.
-   * Only click asks for this, hover doesn't need it (we just highlight the edge by its id).
-   */
+  private getTopologyReference(entityId: string): EntityReference | undefined {
+    return (
+      this.selectionTopology?.reference(entityId) ??
+      (this.regionsById.has(entityId)
+        ? { type: 'region', region_id: entityId }
+        : this.getLocalEntityReference(entityId))
+    )
+  }
+
+  // Older Engines omit the native topology. Cache their references per scene.
+
   private async getEngineEntityReference(entityId: string) {
     const cached = this.engineEntityReferences.get(entityId)
     if (cached) {
@@ -770,6 +788,173 @@ export class LocalRenderer {
         this.updateSelection()
       }
     }
+  }
+
+  hasCurrentSelectionTopology() {
+    return (
+      !this.host.executing.peek() &&
+      this.isLoadedSceneCurrent() &&
+      this.selectionTopology !== undefined
+    )
+  }
+
+  hasCompleteSketchFrames() {
+    return (
+      this.hasCurrentSelectionTopology() &&
+      (!this.modelGltf ||
+        this.modelGltf.userData.KITTYCAD?.sketchFramesComplete === true)
+    )
+  }
+
+  private selectedIdsForReference(reference: EntityReference): string[] {
+    switch (reference.type) {
+      case 'edge': {
+        const ids = this.selectionTopology?.resolveEdge(reference) ?? []
+        if (ids.length || !reference.topology_fallback) {
+          return ids
+        }
+        const { parent_id, primitive_index } = reference.topology_fallback
+        const id = this.selectionTopology?.edgeId(parent_id, primitive_index)
+        return id ? [id] : []
+      }
+      case 'face':
+        return [reference.face_id]
+      case 'plane':
+        return [reference.plane_id]
+      case 'region':
+        return [reference.region_id]
+      case 'segment':
+        return [reference.segment_id]
+      case 'solid2d_edge':
+        return [reference.edge_id]
+      case 'solid2d':
+        return [reference.solid2d_id]
+      case 'solid3d':
+        return [reference.solid3d_id]
+      case 'helix':
+        return [reference.helix_id]
+      case 'annotation':
+        return [reference.annotation_id]
+      case 'vertex':
+        return []
+    }
+  }
+
+  private handleTopologyCommand(
+    command: Extract<
+      Parameters<LocalSelectionCommandHandler>[0],
+      { type: 'modeling_cmd_req' }
+    >
+  ) {
+    const { cmd } = command
+    function reply(response: OkModelingCmdResponse) {
+      return {
+        websocketResponse: {
+          success: true as const,
+          request_id: command.cmd_id,
+          resp: {
+            type: 'modeling' as const,
+            data: { modeling_response: response },
+          },
+        },
+      }
+    }
+
+    // Unhandled commands fall through to the live Engine.
+    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
+    switch (cmd.type) {
+      case 'select_entity':
+        this.selectedEntityIds = [
+          ...new Set(
+            cmd.entities.flatMap((ref) => this.selectedIdsForReference(ref))
+          ),
+        ]
+        break
+      case 'select_replace':
+        this.selectedEntityIds = [...new Set(cmd.entities)]
+        break
+      case 'select_add':
+        this.selectedEntityIds = [
+          ...new Set([...this.selectedEntityIds, ...cmd.entities]),
+        ]
+        break
+      case 'select_remove':
+        this.selectedEntityIds = this.selectedEntityIds.filter(
+          (id) => !cmd.entities.includes(id)
+        )
+        break
+      case 'select_clear':
+        this.selectedEntityIds = []
+        break
+      case 'select_get':
+        return reply({
+          type: cmd.type,
+          data: { entity_ids: this.selectedEntityIds },
+        })
+      case 'set_selection_filter':
+        return reply({ type: cmd.type, data: {} })
+      case 'query_entity_type': {
+        const reference = this.getTopologyReference(cmd.entity_id)
+        return reference
+          ? reply({ type: cmd.type, data: { reference } })
+          : undefined
+      }
+      case 'entity_get_parent_id': {
+        const id =
+          this.selectionTopology?.primitive(cmd.entity_id)?.parent_id ??
+          this.regionsById.get(cmd.entity_id)?.parentId
+        return id
+          ? reply({ type: cmd.type, data: { entity_id: id } })
+          : undefined
+      }
+      case 'entity_get_primitive_index': {
+        const primitive = this.selectionTopology?.primitive(cmd.entity_id)
+        if (!primitive) {
+          return
+        }
+        const { entity_type, primitive_index } = primitive
+        return reply({
+          type: cmd.type,
+          data: { entity_type, primitive_index },
+        })
+      }
+      case 'solid3d_get_edge_uuid': {
+        const id = this.selectionTopology?.edgeId(cmd.object_id, cmd.edge_index)
+        return id ? reply({ type: cmd.type, data: { edge_id: id } }) : undefined
+      }
+      case 'region_get_query_point': {
+        const point = this.regionsById.get(cmd.region_id)?.queryPoint
+        return point
+          ? reply({ type: cmd.type, data: { query_point: point } })
+          : undefined
+      }
+      case 'region_get_resolvable_intersection_info': {
+        const region = this.regionsById.get(cmd.region_id)
+        if (!region) {
+          return
+        }
+        const info = region.resolvableIntersectionInfo
+        if (!info) {
+          return { websocketResponse: null }
+        }
+        return reply({
+          type: cmd.type,
+          data: {
+            segment: info.segment,
+            intersection_segment: info.intersectionSegment,
+            intersection_index: info.intersectionIndex,
+            intersection_count: info.intersectionCount,
+            curve_clockwise: info.curveClockwise,
+          },
+        })
+      }
+      default:
+        return undefined
+    }
+
+    ++this.selectionRequestVersion
+    this.updateSelection()
+    return reply({ type: cmd.type, data: {} })
   }
 
   private readonly handleLocalSelectionCommand: LocalSelectionCommandHandler =
@@ -854,8 +1039,10 @@ export class LocalRenderer {
       let reference: EntityReference | undefined = annotationId
         ? { type: 'annotation', annotation_id: annotationId }
         : entityId
-          ? ((await this.getEngineEntityReference(entityId)) ??
-            this.getLocalEntityReference(entityId))
+          ? this.selectionTopology
+            ? this.getTopologyReference(entityId)
+            : ((await this.getEngineEntityReference(entityId)) ??
+              this.getLocalEntityReference(entityId))
           : undefined
       if (
         executionVersion !== this.executionVersion ||
@@ -1572,7 +1759,7 @@ export class LocalRenderer {
    * call: WebGPU and WebGL canvases read back blank in a later task.
    *
    * With a size, the frame has that many pixels and shows at least what the
-   * viewport shows. The viewport is drawn again before the browser paints.
+   * viewport shows. Its regular draw is scheduled for the next animation frame.
    */
   readFrame<T>(read: (canvas: HTMLCanvasElement) => T, size?: FrameSize) {
     const { camera, gpu } = this
@@ -1584,9 +1771,10 @@ export class LocalRenderer {
         this.render(size)
         return read(gpu.renderer.domElement)
       } finally {
-        // Copies the shared camera again, which also marks the base dirty.
+        // Restore the camera and schedule a fresh base draw. A synchronous
+        // draw can reuse the preceding viewport's once-per-frame SSAO textures
+        // and then mark that stale image as clean.
         this.updateLocalCamera()
-        this.render()
       }
     }
     this.render()
@@ -2019,12 +2207,126 @@ export class LocalRenderer {
     if (this.failedPreviewVersion === version) this.settleFailedPreview()
   }
 
+  private applyObjectVisibility() {
+    const gltf = this.modelGltf
+    const gpu = this.gpu
+    if (!gltf || !gpu) return
+    const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+    const initiallyHidden = new Set(gltf.userData.KITTYCAD?.hiddenBodyIds)
+    const isHidden = (id: string) => initiallyHidden.has(id)
+    const hiddenEdges = new Set<number>()
+    const hiddenEdgeIds = new Set<string>()
+    for (const body of gltf.userData.KITTYCAD?.selectionTopology ?? []) {
+      if (isHidden(body.bodyId)) {
+        for (const [id] of body.edges) hiddenEdgeIds.add(id)
+      }
+    }
+    const hiddenMeshes = new Set<number>()
+    for (const solid of brep?.solids ?? []) {
+      const id = solid.extras?.KITTYCAD?.uuid
+      if (!id || !isHidden(id)) continue
+      hiddenMeshes.add(solid.mesh)
+      for (const [shellIndex] of solid.shells) {
+        for (const [faceIndex] of brep?.shells[shellIndex]?.faces ?? []) {
+          for (const [loopIndex] of brep?.faces[faceIndex]?.loops ?? []) {
+            for (const entry of brep?.loops[loopIndex]?.edges ?? []) {
+              if (entry) hiddenEdges.add(entry[0])
+            }
+          }
+        }
+      }
+    }
+    gltf.scene.traverse((object) => {
+      const { bodyMeshIndex, bodyUuid } = object.userData
+      if (bodyMeshIndex !== undefined) {
+        object.visible = !hiddenMeshes.has(bodyMeshIndex)
+      } else if (typeof bodyUuid === 'string') {
+        object.visible = !isHidden(bodyUuid)
+      }
+    })
+    gpu.edgeRenderer.buildEdges(
+      gltf,
+      getBodyEdges(gltf).filter(
+        ({ index, uuid }) =>
+          !hiddenEdges.has(index) && !(uuid && hiddenEdgeIds.has(uuid))
+      )
+    )
+  }
+
+  getModelDimensions(entityIds: readonly string[]): Vector3 | undefined {
+    if (!this.isLoadedSceneCurrent()) return
+    const bounds = new Box3()
+    if (entityIds.length === 0) {
+      this.getVisibleModelBounds(bounds)
+    } else {
+      for (const id of entityIds) {
+        const targets =
+          this.targetsByEntityId.get(id) ?? this.bodyFacesById.get(id)
+        if (targets?.length) {
+          for (const target of targets) bounds.expandByObject(target)
+          continue
+        }
+        const solid =
+          this.modelGltf?.userData.gltfExtensions?.KITTYCAD_boundary_representation?.solids.find(
+            (solid) => solid.extras?.KITTYCAD?.uuid === id
+          )
+        if (!solid) return
+        const meshes = this.facesByBodyMesh.get(solid.mesh)
+        if (!meshes?.length) return
+        for (const mesh of meshes) bounds.expandByObject(mesh)
+      }
+    }
+    if (!bounds.isEmpty())
+      return gltfToEngineBounds(bounds).getSize(new Vector3())
+  }
+
+  private getVisibleModelBounds(bounds: Box3) {
+    this.currentModel?.traverseVisible((object) => {
+      if ((object as Mesh).isMesh) bounds.expandByObject(object)
+    })
+    return bounds
+  }
+
+  getSketchFrame(faceId: string) {
+    if (!this.isLoadedSceneCurrent()) return
+    for (const body of this.modelGltf?.userData.KITTYCAD?.selectionTopology ??
+      []) {
+      const index = body.faces.indexOf(faceId)
+      if (index === -1) continue
+      const frame = body.sketchFrames?.[index]
+      if (!frame) return
+      const point = ([x, y, z]: [number, number, number]) => ({ x, y, z })
+      return {
+        origin: point(frame[0]),
+        x_axis: point(frame[1]),
+        y_axis: point(frame[2]),
+        z_axis: point(frame[3]),
+      }
+    }
+  }
+
+  getFaceCenter(faceId: string): Vector3 | undefined {
+    if (!this.isLoadedSceneCurrent()) return
+    const bounds = new Box3()
+    this.currentModel?.traverse((object) => {
+      if (object.userData.faceUuid === faceId) {
+        bounds.expandByObject(object)
+      }
+    })
+    return bounds.isEmpty()
+      ? undefined
+      : gltfToEngineBounds(bounds).getCenter(new Vector3())
+  }
+
   private clearModel() {
     this.clearExecutionPreview()
     const { gpu } = this
     this.modelBounds.makeEmpty()
+    this.modelGltf = undefined
     this.loadedSceneGeneration = null
     this.engineEntityReferences.clear()
+    this.selectionTopology = undefined
+    this.regionsById.clear()
     this.bodyFacesById.clear()
     gpu?.integerIdPicker.clearModel()
     gpu?.selectionHighlightRenderer.clearModel()
@@ -2061,7 +2363,7 @@ export class LocalRenderer {
     // The faces are all the model draws: the engine exports only triangles.
     // Edges and sketch lines are built from its B-rep data, in drawnModel.
     const faces: Mesh[] = []
-    currentModel.traverse((object) => {
+    currentModel.traverseVisible((object) => {
       // Faces, but not regions, which are never drawn.
       if (object instanceof Mesh && !object.userData.isSketchRegion) {
         faces.push(object)
@@ -2208,6 +2510,15 @@ export class LocalRenderer {
     const removeSelectionHandler =
       host.commands.setLocalSelectionCommandHandler((command, context) => {
         if (this.disposed) return null
+        if (
+          command.type === 'modeling_cmd_req' &&
+          this.hasCurrentSelectionTopology()
+        ) {
+          const local = this.handleTopologyCommand(command)
+          if (local) {
+            return Promise.resolve(local)
+          }
+        }
         if (
           command.type === 'modeling_cmd_req' &&
           (command.cmd.type === 'select_entity' ||
@@ -2412,6 +2723,7 @@ export class LocalRenderer {
 
   private async refreshModel() {
     const version = this.executionVersion
+    const modelLoad = ++this.modelLoadVersion
 
     // Read the signal instead of execState, because the signal updates
     // together with the artifact graph this load reads.
@@ -2420,7 +2732,8 @@ export class LocalRenderer {
     const isCurrent = () =>
       !this.disposed &&
       version === this.executionVersion &&
-      this.failedPreviewVersion !== version
+      this.failedPreviewVersion !== version &&
+      modelLoad === this.modelLoadVersion
     // Reference planes do not depend on a successful GLB export.
     this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
     this.syncPlaneScale()
@@ -2429,6 +2742,7 @@ export class LocalRenderer {
       if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       this.clearModel()
       this.pickingSuspendedForPreview = false
+      this.selectionTopology = new SelectionTopology([])
       this.rebuildSelectionTargets()
       this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
@@ -2447,6 +2761,7 @@ export class LocalRenderer {
         tessellation: { mode: 'visual' },
         // UUIDs link the exported geometry to the artifact graph.
         extras: ['geometry_uuids', 'sketches', 'regions'],
+        studio_viewport: true,
       })
       if (!isCurrent()) return
 
@@ -2478,8 +2793,21 @@ export class LocalRenderer {
       const previewFrame = this.capturePreviewFrame()
       this.clearModel()
 
+      const metadata = gltf.userData.KITTYCAD
+      if (metadata?.selectionTopology) {
+        this.selectionTopology = new SelectionTopology(
+          metadata.selectionTopology
+        )
+      }
+      this.regionsById = new Map(
+        (metadata?.regions ?? []).flatMap((region) =>
+          region.regionId ? [[region.regionId, region]] : []
+        )
+      )
+
       const facePlanes = assignFaceUuids(gltf)
       this.currentModel = gltf.scene
+      this.modelGltf = gltf
       for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
         gltf.scene.add(mesh)
       }
@@ -2499,7 +2827,7 @@ export class LocalRenderer {
       }
       gpu?.scene.add(drawnModel)
 
-      gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
+      this.applyObjectVisibility()
       gpu?.edgeRenderer.addTo(drawnModel)
       gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
       gpu?.sketchLineRenderer.addTo(drawnModel)

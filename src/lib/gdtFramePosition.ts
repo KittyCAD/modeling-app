@@ -41,6 +41,7 @@ import {
   KCL_PLANE_YZ,
 } from '@src/lib/constants'
 import { baseUnitToMm, isArray, roundOff, uuidv4 } from '@src/lib/utils'
+import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   EnginePrimitiveSelection,
@@ -553,15 +554,19 @@ async function getPlanarFaceNormal(
 
 async function getDefaultGdtFrameDefaultsFromSelectionNormals({
   engineCommandManager,
+  localRenderer,
   selections,
 }: {
   engineCommandManager: ConnectionManager
+  localRenderer?: LocalRenderer | null
   selections: Selections | undefined
 }): Promise<GdtFrameDefaultsFromNormal | undefined> {
   const faceEntityIds = getPlanarFaceEntityIdsForGdtSelections(selections)
 
   for (const entityId of faceEntityIds) {
-    const normal = await getPlanarFaceNormal(engineCommandManager, entityId)
+    const normal =
+      localRenderer?.getSketchFrame(entityId)?.z_axis ??
+      (await getPlanarFaceNormal(engineCommandManager, entityId))
     if (!normal) {
       continue
     }
@@ -577,17 +582,25 @@ async function getDefaultGdtFrameDefaultsFromSelectionNormals({
 
 async function getBoundingBoxForGdtEntities({
   engineCommandManager,
+  localRenderer,
   entityIds,
   outputUnit,
   includeEntireScene = false,
 }: {
   engineCommandManager: ConnectionManager
+  localRenderer?: LocalRenderer | null
   entityIds: ArtifactId[]
   outputUnit: UnitLength
   includeEntireScene?: boolean
-}): Promise<BoundingBox | undefined> {
+}): Promise<Pick<BoundingBox, 'dimensions'> | undefined> {
   if (entityIds.length === 0 && !includeEntireScene) {
     return undefined
+  }
+
+  const size = localRenderer?.getModelDimensions(entityIds)
+  if (size) {
+    const { x, y, z } = size.divideScalar(baseUnitToMm(outputUnit))
+    return { dimensions: { x, y, z } }
   }
 
   return getGeometryData(engineCommandManager, {
@@ -600,6 +613,7 @@ async function getBoundingBoxForGdtEntities({
 export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   data,
   engineCommandManager,
+  localRenderer,
   ast,
   sourceCode,
   outputUnit = DEFAULT_DEFAULT_LENGTH_UNIT,
@@ -607,6 +621,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
 }: {
   data: T
   engineCommandManager: ConnectionManager
+  localRenderer?: LocalRenderer | null
   ast?: Node<Program>
   sourceCode?: string
   outputUnit?: UnitLength
@@ -633,6 +648,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
     const defaultsFromNormal =
       await getDefaultGdtFrameDefaultsFromSelectionNormals({
         engineCommandManager,
+        localRenderer,
         selections,
       })
 
@@ -660,6 +676,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   const selectionBoundingBox = needsSelectionBoundingBox
     ? await getBoundingBoxForGdtEntities({
         engineCommandManager,
+        localRenderer,
         entityIds,
         outputUnit,
       })
@@ -702,6 +719,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   if (!nextData.fontSize) {
     const modelBoundingBox = await getBoundingBoxForGdtEntities({
       engineCommandManager,
+      localRenderer,
       entityIds: [],
       outputUnit,
       includeEntireScene: true,
@@ -1331,11 +1349,10 @@ export async function getDistanceFrameDefaults({
   let sceneBounds: Promise<BoundingBox | undefined> | undefined
   const boundingBox: DistanceBoundsQuery = (entityIds) => {
     if (!entityIds.length && sceneBounds) return sceneBounds
-    const query = getBoundingBoxForGdtEntities({
-      engineCommandManager: engine,
-      entityIds,
-      outputUnit,
-      includeEntireScene: true,
+    const query = getGeometryData(engine, {
+      type: 'bounding_box',
+      entity_ids: entityIds,
+      output_unit: outputUnit,
     })
     if (!entityIds.length) sceneBounds = query
     return query
