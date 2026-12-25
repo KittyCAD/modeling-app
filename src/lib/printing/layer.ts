@@ -1,5 +1,16 @@
 import { features, type Paths, stride } from '@src/lib/printing/toolpaths'
 
+// Preserve the original, one-based layer numbers when matching a subset.
+// A layer can contain several kinds of deposition simultaneously.
+export function layerNumbers(
+  layers: Pick<Paths['layers'][number], 'kinds'>[],
+  kind?: number
+) {
+  return layers.flatMap(({ kinds }, i) =>
+    kind === undefined || (kinds & (1 << kind)) !== 0 ? [i + 1] : []
+  )
+}
+
 // A single top-down layer stays usable on systems without WebGL. Draw the
 // original positions and line widths, using one scale for the whole plate.
 export function drawLayer(

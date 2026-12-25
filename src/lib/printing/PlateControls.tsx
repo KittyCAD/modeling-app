@@ -3,16 +3,18 @@ import { quarterTurn, upright } from '@src/lib/printing/orientation'
 import { lowestPlacement, type Settings } from '@src/lib/printing/slicing'
 
 export function PlateControls({
-  size,
+  sizes,
   settings,
   onChange,
 }: {
-  size?: number[]
+  sizes?: number[][]
   settings: Settings
   onChange: (patch: Partial<Settings>) => void
 }) {
   const { frame, scale } = settings
-  const lowest = size && lowestPlacement(size, settings)
+  const lowest = sizes?.length
+    ? lowestPlacement(sizes[0], settings, sizes.slice(1))
+    : undefined
   const rotated = frame.some((axis, i) => axis !== upright[i])
   const original = scale === 100 && !rotated
   return (
@@ -28,7 +30,7 @@ export function PlateControls({
             <button
               type="button"
               key={axis}
-              disabled={!size}
+              disabled={!sizes?.length}
               title={'Rotate 90° around ' + axis}
               aria-label={'Rotate ' + axis + ' 90 degrees'}
               onClick={() => onChange({ frame: quarterTurn(frame, axis) })}

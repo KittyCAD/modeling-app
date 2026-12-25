@@ -1,3 +1,4 @@
+import { BodySelection } from '@src/lib/printing/BodySelection'
 import { Icon } from '@src/lib/printing/icons'
 import { printSize, validPlacement } from '@src/lib/printing/orientation'
 import {
@@ -11,23 +12,20 @@ import {
   PreviewMode,
   Stats,
 } from '@src/lib/printing/Preview'
-import {
-  exportPart,
-  listParts,
-  type Part,
-  type Source,
-} from '@src/lib/printing/part'
+import type { Source } from '@src/lib/printing/part'
 import { maxStlBytes } from '@src/lib/printing/print'
 import { runSlice } from '@src/lib/printing/runSlice'
 import { PrintSettings } from '@src/lib/printing/Settings'
 import { saveFile } from '@src/lib/printing/samples'
 import {
-  arrange,
+  arrangePlate,
   defaultSettings,
+  fitScale,
   type Output,
   printerModel,
   type Settings,
 } from '@src/lib/printing/slicing'
+import { type Bodies, failure, useBodies } from '@src/lib/printing/useBodies'
 import {
   type ReactNode,
   useCallback,
@@ -37,80 +35,9 @@ import {
   useState,
 } from 'react'
 
-type Mesh = Awaited<ReturnType<typeof exportPart>>
-type Selection = {
-  source: Source
-  parts: Part[]
-  id: string
-  mesh?: Mesh
-  error?: string
-}
-
-function failure(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : 'Could not load the solid. Try again.'
-}
 const ignoreReady = () => {}
 
-// A source represents one Studio model revision and selection. Never carry
-// geometry or completed toolpaths across a changed revision or file.
-function useSolid(source?: Source) {
-  const [selection, setSelection] = useState<Selection>()
-  const [attempt, setAttempt] = useState(0)
-  const current = selection?.source === source ? selection : undefined
-  const id = current?.id
-  useEffect(() => {
-    if (!source) return
-    let live = true
-    listParts(source)
-      .then((parts) => {
-        if (!live) return
-        const selected = parts.filter((p) => p.selected)
-        const body =
-          selected.length === 1
-            ? selected[0]
-            : parts.length === 1
-              ? parts[0]
-              : undefined
-        setSelection({ source, parts, id: body?.id ?? '' })
-      })
-      .catch((error: unknown) => {
-        if (live)
-          setSelection({ source, parts: [], id: '', error: failure(error) })
-      })
-    return () => {
-      live = false
-    }
-  }, [source, attempt])
-  useEffect(() => {
-    if (!source || !id) return
-    let live = true
-    function update(patch: Pick<Selection, 'mesh' | 'error'>) {
-      if (live)
-        setSelection((s) =>
-          s && s.source === source && s.id === id ? { ...s, ...patch } : s
-        )
-    }
-    exportPart(source, id)
-      .then((mesh) => update({ mesh }))
-      .catch((error: unknown) => update({ error: failure(error) }))
-    return () => {
-      live = false
-    }
-  }, [source, id])
-  function choose(id: string) {
-    if (current)
-      setSelection({ source: current.source, parts: current.parts, id })
-  }
-  function retry() {
-    setSelection(undefined)
-    setAttempt((n) => n + 1)
-  }
-  return { current, choose, retry }
-}
-
-type Job = { mesh: Mesh; settings: Settings } & (
+type Job = { mesh: Bodies; settings: Settings } & (
   | { state: 'working'; stage: string }
   | { state: 'failed'; message: string }
   | { state: 'done'; output: Output }
@@ -125,9 +52,10 @@ export function ProjectPlate({
   switcher: ReactNode
   showSamples: () => void
 }) {
-  const { current, choose, retry } = useSolid(source)
-  const mesh = current?.mesh
-  const body = current?.parts.find((part) => part.id === current.id)
+  const { current, choose, retry } = useBodies(source)
+  const mesh = current?.bodies
+  const primary = current?.chosen[0]
+  const multiple = !!mesh && mesh.length > 1
   const [settings, setSettings] = useState(() => defaultSettings('x1c'))
   const [reference, setReference] = useState<ReferenceSlice>()
   const [price, setPrice] = useState('')
@@ -150,25 +78,41 @@ export function ProjectPlate({
       brim,
     }
     const valid = validPlacement(setup)
-    const size = valid ? printSize(mesh.size, setup) : mesh.size
-    const layout =
-      mesh.stl.byteLength * copies > maxStlBytes
-        ? new Error(
-            'The copies exceed 50 MB of mesh data. Reduce copies or model detail.'
-          )
-        : arrange(size, setup)
-    const display = {
-      stl: mesh.stl,
-      size,
+    const sizes = mesh.map((part) =>
+      valid ? printSize(part.size, setup) : part.size
+    )
+    const oversized =
+      mesh.reduce((sum, part) => sum + part.stl.byteLength, 0) * copies >
+      maxStlBytes
+    const layout = oversized
+      ? new Error(
+          'The copies exceed 50 MB of mesh data. Reduce copies or model detail.'
+        )
+      : arrangePlate(sizes, setup)
+    const pieces = mesh.map((part, index) => ({
+      stl: part.stl,
+      size: sizes[index],
       placement: valid
         ? {
             frame,
             scale,
-            positions: layout instanceof Error ? [{ x: 128, y: 128 }] : layout,
+            positions:
+              layout instanceof Error ? [{ x: 128, y: 128 }] : layout[index],
           }
         : undefined,
+    }))
+    const display = {
+      ...pieces[0],
+      additional: layout instanceof Error ? [] : pieces.slice(1),
     }
-    return { layout, display }
+    const fit =
+      layout instanceof Error && valid && !oversized
+        ? fitScale(
+            mesh.map((part) => part.size),
+            setup
+          )
+        : undefined
+    return { layout, display, sizes, fit }
   }, [mesh, frame, scale, copies, supports, brim, printer])
   const layout = plate?.layout
   const active =
@@ -203,7 +147,12 @@ export function ProjectPlate({
     progress('Starting OrcaSlicer…')
     try {
       const result = await runSlice(
-        { stl: mesh.stl, settings },
+        {
+          stl: mesh[0].stl,
+          label: mesh[0].label,
+          settings,
+          additional: mesh.slice(1).map(({ stl, label }) => ({ stl, label })),
+        },
         run.signal,
         progress
       )
@@ -219,15 +168,18 @@ export function ProjectPlate({
   }
 
   function save(kind: 'stl' | 'gcode' | '3mf') {
-    if (!mesh || !body || !source?.current()) return
+    if (!mesh || !primary || !source?.current()) return
     const stem = source.name
       .replace(/\.kcl$/i, '')
       .replace(/[^a-z\d._ -]/gi, '_')
-    const name = stem + '-' + body.label
-    if (kind === 'stl') {
+    const name =
+      stem +
+      '-' +
+      (multiple ? 'plate' : primary.label.replace(/[^a-z\d._ -]/gi, '_'))
+    if (kind === 'stl' && !multiple) {
       saveFile(
         name + '.stl',
-        new Blob([new Uint8Array(mesh.stl)], { type: 'model/stl' })
+        new Blob([new Uint8Array(mesh[0].stl)], { type: 'model/stl' })
       )
     } else if (output) {
       const bytes = kind === '3mf' ? output.project : output.gcode
@@ -253,36 +205,15 @@ export function ProjectPlate({
                   {source.name}
                 </div>
               )}
-              <label>
-                Solid
-                <select
-                  disabled={!current?.parts.length}
-                  value={current?.id ?? ''}
-                  onChange={(event) => choose(event.target.value)}
-                >
-                  <option value="" disabled>
-                    Choose a solid
-                  </option>
-                  {current?.parts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                      {p.selected ? ' (selected)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {plate && (
-                <p className="zp-detail">
-                  <Icon name="box" size={15} />
-                  {plate.display.size
-                    .map((n) => Number(n.toFixed(2)))
-                    .join(' × ')}{' '}
-                  mm
-                </p>
-              )}
+              <BodySelection
+                parts={current?.parts}
+                chosen={current?.chosen}
+                choose={choose}
+                dimensions={plate?.sizes}
+              />
             </section>
             <PrintSettings
-              size={mesh?.size}
+              sizes={mesh?.map((part) => part.size)}
               settings={settings}
               onChange={setSettings}
             />
@@ -320,10 +251,10 @@ export function ProjectPlate({
                     Try again
                   </button>
                 </>
-              ) : !current || (current.id && !mesh) ? (
+              ) : !current || (primary && !mesh) ? (
                 <>
                   <i className="zp-loader" />
-                  Loading solid…
+                  Loading solids…
                 </>
               ) : mesh ? (
                 <p>
@@ -331,7 +262,7 @@ export function ProjectPlate({
                   layers.
                 </p>
               ) : (
-                <p>Select one solid in Modeling or choose it from the list.</p>
+                <p>Select a solid in Modeling or choose one from the list.</p>
               )}
             </div>
           )}
@@ -344,6 +275,17 @@ export function ProjectPlate({
           {error && (
             <p role="alert" className="zp-slice-error">
               {error}
+              {plate?.fit !== undefined && (
+                <button
+                  type="button"
+                  title="Scale all pieces on this plate uniformly. Your model stays unchanged."
+                  onClick={() =>
+                    setSettings({ ...settings, scale: plate.fit ?? scale })
+                  }
+                >
+                  <Icon name="fit" /> Fit at {plate.fit}%
+                </button>
+              )}
             </p>
           )}
           {output && <Stats estimate={output.estimate} />}
@@ -377,7 +319,7 @@ export function ProjectPlate({
           </button>
         ) : (
           <>
-            {!output && (
+            {!output && !multiple && (
               <button
                 type="button"
                 disabled={!mesh}
@@ -396,7 +338,8 @@ export function ProjectPlate({
                   <Icon name="save" /> Save G-code
                 </button>
                 <PlateReport
-                  label={body?.label ?? 'Solid'}
+                  label={mesh?.map((p) => p.label).join(' + ') ?? 'Solid'}
+                  multiple={multiple}
                   output={output}
                   settings={settings}
                   price={price}

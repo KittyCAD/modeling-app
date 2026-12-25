@@ -58,7 +58,10 @@ describe('Studio plate preparation', () => {
 })
 
 describe('slicing worker lifecycle', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
   it('keeps the worker alive until the real result follows native progress', async () => {
     const terminate = vi.fn()
     let deliver: (data: unknown) => void = () => {}
@@ -98,11 +101,67 @@ describe('slicing worker lifecycle', () => {
       }
     )
     const job = input()
+    const second = input()
+    job.additional = [{ stl: second.stl, label: 'washer' }]
     const controller = new AbortController()
     const promise = runSlice(job, controller.signal, vi.fn())
-    expect(postMessage.mock.calls[0][0].stl.buffer).not.toBe(job.stl.buffer)
+    const [payload, transfers] = postMessage.mock.calls[0]
+    expect(payload.stl.buffer).not.toBe(job.stl.buffer)
+    expect(payload.additional[0].stl.buffer).not.toBe(second.stl.buffer)
+    expect(payload.additional[0].label).toBe('washer')
+    expect(transfers).toEqual([
+      payload.stl.buffer,
+      payload.additional[0].stl.buffer,
+    ])
     controller.abort()
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
     expect(terminate).toHaveBeenCalledOnce()
   })
+  it.each([
+    ['timeout', 'timed out'],
+    ['crash', 'OrcaSlicer stopped'],
+    ['message', 'Cannot read'],
+    ['transfer', 'Cannot post'],
+  ])(
+    'cleans up after a worker %s and ignores late results',
+    async (mode, message) => {
+      vi.useFakeTimers()
+      const terminate = vi.fn()
+      const progress = vi.fn()
+      let crash = () => {}
+      let late = () => {}
+      vi.stubGlobal(
+        'Worker',
+        class {
+          terminate = terminate
+          onmessage?: (event: { data: unknown }) => void
+          onerror?: () => void
+          onmessageerror?: () => void
+          postMessage() {
+            crash = () => {
+              if (mode === 'crash') this.onerror?.()
+              if (mode === 'message') this.onmessageerror?.()
+            }
+            late = () => {
+              this.onmessage?.({ data: { type: 'progress', stage: 'Late' } })
+              this.onmessage?.({ data: { type: 'done' } })
+            }
+            if (mode === 'transfer') throw new Error('Cannot post')
+          }
+        }
+      )
+      const controller = new AbortController()
+      const task = runSlice(input(), controller.signal, progress)
+      const assertion = expect(task).rejects.toThrow(message)
+      crash()
+      vi.advanceTimersByTime(240_001)
+      await assertion
+      late()
+      crash()
+      controller.abort()
+      expect(terminate).toHaveBeenCalledOnce()
+      expect(progress).not.toHaveBeenCalled()
+      expect(vi.getTimerCount()).toBe(0)
+    }
+  )
 })

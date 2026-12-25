@@ -37,7 +37,11 @@ export type Settings = Placement & {
   seam: (typeof seams)[number]
   brim: 'auto' | 'none' | '3' | '5' | '8'
 }
-export type SliceInput = { stl: Uint8Array; settings: Settings }
+export type MeshInput = { stl: Uint8Array; label?: string }
+export type SliceInput = MeshInput & {
+  additional?: MeshInput[]
+  settings: Settings
+}
 export type Output = {
   gcode: Uint8Array
   project: Uint8Array
@@ -115,6 +119,16 @@ export function validateSettings(s: Settings): Error | undefined {
 
 export type Position = { x: number; y: number }
 
+function plateSpacing(settings: Settings) {
+  const brim =
+    settings.brim === 'auto' || settings.brim === 'none'
+      ? 0
+      : Number(settings.brim)
+  const margin = 3 + brim
+  const gap = Math.max(settings.supports === 'off' ? 10 : 18, 2 * brim + 4)
+  return { gap, margin }
+}
+
 // Both preview machines reserve the front left corner for the cutter.
 // Keep transforms in millimetres and never rescale a design to make it fit.
 export function arrange(
@@ -142,12 +156,7 @@ export function arrange(
     )
   if (height < 0.2 - 0.0001)
     return new Error('The part is thinner than the 0.20 mm first layer.')
-  const brim =
-    settings.brim === 'auto' || settings.brim === 'none'
-      ? 0
-      : Number(settings.brim)
-  const margin = 3 + brim
-  const gap = Math.max(settings.supports === 'off' ? 10 : 18, 2 * brim + 4)
+  const { gap, margin } = plateSpacing(settings)
   const layouts = Array.from({ length: copies }, (_, i) => {
     const columns = i + 1
     const rows = Math.ceil(copies / columns)
@@ -188,9 +197,138 @@ export function arrange(
   )
 }
 
+// Pack differently sized solids in rows. For up to nine objects we can
+// evaluate every row break in either direction, after sorting by depth.
+// The single-body check keeps all the same plate and cutter clearances.
+export function arrangePlate(
+  sizes: number[][],
+  settings: Settings
+): Position[][] | Error {
+  if (!sizes.length || sizes.length * settings.copies > maxCopies)
+    return new Error(
+      'Place up to nine pieces per plate. Reduce copies or remove a solid.'
+    )
+  if (sizes.length === 1) {
+    const positions = arrange(sizes[0], settings)
+    return positions instanceof Error ? positions : [positions]
+  }
+  const invalid = validateSettings(settings)
+  if (invalid) return invalid
+  const one = { ...settings, copies: 1 }
+  for (const size of sizes) {
+    const fit = arrange(size, one)
+    if (fit instanceof Error) return fit
+  }
+  const { gap } = plateSpacing(settings)
+  const height = Math.max(...sizes.map((size) => size[2]))
+  let best: Position[][] | undefined
+  let score = Infinity
+  for (const swap of [false, true]) {
+    const items = sizes
+      .flatMap((s, index) =>
+        Array.from({ length: settings.copies }, () => ({
+          index,
+          w: s[swap ? 1 : 0],
+          d: s[swap ? 0 : 1],
+        }))
+      )
+      .sort((a, b) => b.d - a.d || b.w - a.w)
+    for (let breaks = 0; breaks < 1 << (items.length - 1); breaks++) {
+      const rows: {
+        start: number
+        end: number
+        width: number
+        depth: number
+      }[] = []
+      let width = 0,
+        depth = -gap,
+        row = -gap,
+        start = 0
+      for (const [i, item] of items.entries()) {
+        row += gap + item.w
+        if (i === items.length - 1 || breaks & (1 << i)) {
+          rows.push({ start, end: i + 1, width: row, depth: items[start].d })
+          width = Math.max(width, row)
+          depth += gap + items[start].d
+          start = i + 1
+          row = -gap
+        }
+      }
+      const cost = Math.max(width, depth) + 0.1 * (width + depth)
+      if (cost >= score || width > 256 || depth > 256) continue
+      const at = arrange(
+        swap ? [depth, width, height] : [width, depth, height],
+        one
+      )
+      if (at instanceof Error) continue
+      const origin = at[0]
+      const result: Position[][] = sizes.map(() => [])
+      let y = -depth / 2
+      for (const shelf of rows) {
+        let x = -shelf.width / 2
+        for (let i = shelf.start; i < shelf.end; i++) {
+          const item = items[i]
+          const u = x + item.w / 2,
+            v = y + shelf.depth / 2
+          result[item.index].push({
+            x: origin.x + (swap ? v : u),
+            y: origin.y + (swap ? u : v),
+          })
+          x += item.w + gap
+        }
+        y += shelf.depth + gap
+      }
+      best = result
+      score = cost
+    }
+  }
+  return (
+    best ??
+    new Error(
+      'These solids need more room. Reduce copies or scale, or remove a solid.'
+    )
+  )
+}
+
+// Offer an explicit, uniform reduction only. A plate can also be too
+// small to print, so start the search at its first valid layer height.
+export function fitScale(sizes: number[][], settings: Settings) {
+  if (
+    !sizes.length ||
+    validateSettings(settings) ||
+    sizes.length * settings.copies > maxCopies
+  )
+    return
+  const fits = (scale: number) => {
+    const next = { ...settings, scale }
+    return !(
+      arrangePlate(
+        sizes.map((s) => printSize(s, next)),
+        next
+      ) instanceof Error
+    )
+  }
+  if (fits(settings.scale)) return
+  const z = Math.abs(settings.frame[2]) - 1
+  // Tenths of a percent. The first layer is always 0.20 mm.
+  let low = Math.max(100, ...sizes.map((size) => Math.ceil(200 / size[z])))
+  let high = Math.ceil(settings.scale * 10) - 1
+  if (low > high || !fits(low / 10)) return
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    if (fits(mid / 10)) low = mid
+    else high = mid - 1
+  }
+  return low / 10
+}
+
 // Try each permutation of the source axes, preferring the current face on
 // ties. Fit is evaluated at the requested scale and quantity.
-export function lowestPlacement(size: number[], settings: Settings) {
+export function lowestPlacement(
+  size: number[],
+  settings: Settings,
+  others: number[][] = []
+) {
   const current = settings.frame
   const candidates = [
     current,
@@ -200,8 +338,12 @@ export function lowestPlacement(size: number[], settings: Settings) {
     .flatMap((frame) => [frame, quarterTurn(frame, 'Z')])
     .map((frame) => {
       const next = { ...settings, frame }
-      const dims = printSize(size, next)
-      return { frame, height: dims[2], layout: arrange(dims, next) }
+      const dims = [size, ...others].map((s) => printSize(s, next))
+      return {
+        frame,
+        height: Math.max(...dims.map((d) => d[2])),
+        layout: arrangePlate(dims, next),
+      }
     })
     .filter((p) => !(p.layout instanceof Error))
     .sort((a, b) => a.height - b.height)

@@ -1,10 +1,13 @@
 import { Icon } from '@src/lib/printing/icons'
-import type { Paths } from '@src/lib/printing/toolpaths'
-import { useEffect, useId, useState } from 'react'
+import { layerNumbers } from '@src/lib/printing/layer'
+import { features, type Paths } from '@src/lib/printing/toolpaths'
+import { useEffect, useId, useMemo, useState } from 'react'
 
 export function LayerInspector({
   paths,
   layer,
+  filter,
+  onFilter,
   seek,
   flat,
   single,
@@ -12,6 +15,8 @@ export function LayerInspector({
 }: {
   paths: Paths
   layer: number
+  filter?: number
+  onFilter: (kind?: number) => void
   seek: (layer: number) => void
   flat: boolean
   single: boolean
@@ -21,6 +26,19 @@ export function LayerInspector({
   const [playing, setPlaying] = useState(false)
   const [draft, setDraft] = useState<string>()
   const last = paths.layers.length
+  const byFeature = useMemo(
+    () => features.map((_, i) => layerNumbers(paths.layers, i)),
+    [paths]
+  )
+  const all = useMemo(() => layerNumbers(paths.layers), [paths])
+  const matches = filter === undefined ? all : byFeature[filter]
+  const index = matches.indexOf(layer)
+  const nextLayer = matches[index + 1]
+  const previous = matches[index - 1]
+  function chooseFilter(kind?: number) {
+    onFilter(kind)
+    jump(kind === undefined ? layer : byFeature[kind][0])
+  }
   const current = paths.layers[layer - 1]
   const moves = current.end - (paths.layers[layer - 2]?.end ?? 0)
   function jump(next: number) {
@@ -31,11 +49,11 @@ export function LayerInspector({
   useEffect(() => {
     if (!playing) return
     const timer = window.setTimeout(() => {
-      if (layer >= last) setPlaying(false)
-      else seek(layer + 1)
+      if (!nextLayer) setPlaying(false)
+      else seek(nextLayer)
     }, 125)
     return () => window.clearTimeout(timer)
-  }, [playing, layer, last, seek])
+  }, [playing, nextLayer, seek])
   return (
     <div className="zp-scrub">
       <div className="zp-line">
@@ -54,7 +72,10 @@ export function LayerInspector({
           onChange={(e) => {
             const n = e.target.valueAsNumber
             setDraft(e.target.value)
-            if (Number.isInteger(n) && n > 0 && n <= last) seek(n)
+            if (Number.isInteger(n) && n > 0 && n <= last) {
+              if (!matches.includes(n)) onFilter(undefined)
+              seek(n)
+            }
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
@@ -78,11 +99,11 @@ export function LayerInspector({
       <div className="zp-transport">
         <button
           type="button"
-          disabled={last <= 1}
+          disabled={matches.length <= 1}
           aria-label={playing ? 'Pause playback' : 'Play layers'}
           title={playing ? 'Pause playback' : 'Play layers'}
           onClick={() => {
-            if (!playing && layer === last) seek(1)
+            if (!playing && !nextLayer) seek(matches[0])
             setPlaying(!playing)
           }}
         >
@@ -90,10 +111,10 @@ export function LayerInspector({
         </button>
         <button
           type="button"
-          disabled={layer <= 1}
+          disabled={!previous}
           aria-label="Previous layer"
           title="Previous layer"
-          onClick={() => jump(layer - 1)}
+          onClick={() => jump(previous)}
         >
           <Icon name="previous" size={14} />
         </button>
@@ -102,19 +123,37 @@ export function LayerInspector({
           id={slider}
           type="range"
           min={1}
-          max={last}
-          value={layer}
-          onChange={(e) => jump(e.currentTarget.valueAsNumber)}
+          max={matches.length}
+          value={index + 1}
+          aria-valuetext={'Layer ' + layer + ' of ' + last}
+          onChange={(e) => jump(matches[e.currentTarget.valueAsNumber - 1])}
         />
         <button
           type="button"
-          disabled={layer >= last}
+          disabled={!nextLayer}
           aria-label="Next layer"
           title="Next layer"
-          onClick={() => jump(layer + 1)}
+          onClick={() => jump(nextLayer)}
         >
           <Icon name="next" size={14} />
         </button>
+        <select
+          aria-label="Filter layers by feature"
+          title="Jump to the first matching layer and step or play through matches"
+          value={filter ?? ''}
+          onChange={(e) =>
+            chooseFilter(
+              e.target.value === '' ? undefined : Number(e.target.value)
+            )
+          }
+        >
+          <option value="">All layers</option>
+          {paths.features.map((i) => (
+            <option key={i} value={i}>
+              {features[i].name} ({byFeature[i].length})
+            </option>
+          ))}
+        </select>
       </div>
     </div>
   )

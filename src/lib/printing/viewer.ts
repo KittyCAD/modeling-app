@@ -29,11 +29,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 
 export type View = 'fit' | 'top' | 'bed'
-export type Display = {
+type Piece = {
   stl: Uint8Array
   size: number[]
-  paths?: Paths
   placement?: Placement & { positions: Position[] }
+}
+export type Display = Piece & {
+  paths?: Paths
+  additional?: Piece[]
   bed: number
 }
 
@@ -168,7 +171,7 @@ function partMesh(
 
 export function viewer(
   canvas: HTMLCanvasElement,
-  { stl, size, paths, bed, placement }: Display,
+  { stl, size, paths, bed, placement, additional = [] }: Display,
   fail: () => void
 ) {
   const scene = new Scene()
@@ -187,15 +190,29 @@ export function viewer(
   controls.screenSpacePanning = true
   const [base, grid] = buildPlate(bed)
   const print = paths ? beads(paths) : undefined
-  const positions = placement?.positions ?? [{ x: bed / 2, y: bed / 2 }]
-  const subject = print ?? partMesh(stl, size, positions, placement)
+  const parts = [{ stl, size, placement }, ...additional].map((part) => ({
+    ...part,
+    positions: part.placement?.positions ?? [{ x: bed / 2, y: bed / 2 }],
+  }))
+  const subjects = print
+    ? [print]
+    : parts.map((p) => partMesh(p.stl, p.size, p.positions, p.placement))
+  const corners = parts.flatMap((p) =>
+    p.positions.map(({ x, y }) => ({
+      left: x - p.size[0] / 2,
+      right: x + p.size[0] / 2,
+      front: y - p.size[1] / 2,
+      back: y + p.size[1] / 2,
+    }))
+  )
   const [x0, y0, x1, y1] = paths?.bounds ?? [
-    Math.min(...positions.map((p) => p.x)) - size[0] / 2,
-    Math.min(...positions.map((p) => p.y)) - size[1] / 2,
-    Math.max(...positions.map((p) => p.x)) + size[0] / 2,
-    Math.max(...positions.map((p) => p.y)) + size[1] / 2,
+    Math.min(...corners.map((c) => c.left)),
+    Math.min(...corners.map((c) => c.front)),
+    Math.max(...corners.map((c) => c.right)),
+    Math.max(...corners.map((c) => c.back)),
   ]
-  const height = paths?.layers.at(-1)?.z ?? size[2]
+  const height =
+    paths?.layers.at(-1)?.z ?? Math.max(...parts.map((p) => p.size[2]))
   const center = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, height * 0.46)
   const key = new DirectionalLight(0xfff6e7, 2.25)
   key.position.set(center.x - 120, center.y - 135, 235)
@@ -216,7 +233,7 @@ export function viewer(
   scene.add(
     base,
     grid,
-    subject,
+    ...subjects,
     key,
     key.target,
     rim,
@@ -301,11 +318,11 @@ export function viewer(
       cancelAnimationFrame(frame)
       controls.dispose()
       canvas.removeEventListener('webglcontextlost', fail)
-      for (const item of [subject, grid, base]) {
+      for (const item of [...subjects, grid, base]) {
+        if (item instanceof InstancedMesh) item.dispose()
         item.geometry.dispose()
         item.material.dispose()
       }
-      if (subject instanceof InstancedMesh) subject.dispose()
       key.shadow.dispose()
       renderer.dispose()
     },

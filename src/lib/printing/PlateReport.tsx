@@ -59,6 +59,7 @@ export function Comparison({
 
 export function PlateReport({
   label,
+  multiple,
   settings,
   output,
   reference,
@@ -70,6 +71,7 @@ export function PlateReport({
   price: string
   setPrice: (value: string) => void
   label: string
+  multiple: boolean
   settings: Settings
   output: Output
   reference?: ReferenceSlice
@@ -105,7 +107,8 @@ export function PlateReport({
           </button>
         </div>
         <p className="zp-part-name">
-          {settings.copies} × {label} · {settings.scale}% scale
+          {settings.copies} × {multiple ? '(' + label + ')' : label} ·{' '}
+          {settings.scale}% scale
         </p>
         <div className="zp-report-grid">
           <dl>
@@ -125,7 +128,7 @@ export function PlateReport({
             <dd>
               {grams(e.grams)} · {(e.length / 1000).toFixed(2)} m
             </dd>
-            <dt>Per copy</dt>
+            <dt>{multiple ? 'Per set' : 'Per copy'}</dt>
             <dd>{grams(e.grams / settings.copies)}</dd>
           </dl>
           <div className="zp-report-price">

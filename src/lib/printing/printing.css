@@ -570,6 +570,18 @@
     width: 27px;
     padding: 0;
   }
+  .zp-transport select {
+    width: 126px;
+    max-width: 38%;
+    padding: 0 4px;
+    height: 25px;
+    font-size: 12px;
+    border-radius: 5px;
+    border: 1px solid var(--zp-line);
+    background: var(--zp-surface);
+    color: var(--zp-ink);
+    text-overflow: ellipsis;
+  }
   .zp-transport input[type="range"] {
     margin: 0;
     min-width: 0;

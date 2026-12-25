@@ -15,6 +15,7 @@ export function runSlice(
       type: 'module',
       name: 'OrcaSlicer',
     })
+    let closed = false
     const timer = window.setTimeout(
       () =>
         fail(
@@ -23,11 +24,13 @@ export function runSlice(
       240_000
     )
     function close() {
+      closed = true
       signal.removeEventListener('abort', abort)
       window.clearTimeout(timer)
       worker.terminate()
     }
     function fail(error: unknown) {
+      if (closed) return
       close()
       reject(error)
     }
@@ -42,6 +45,7 @@ export function runSlice(
     worker.onmessageerror = () =>
       fail(new Error('Cannot read the sliced plate. Try again.'))
     worker.onmessage = ({ data }: MessageEvent<SliceMessage>) => {
+      if (closed) return
       // The native bridge posts its own progress events during synchronous slicing.
       if (data.type === 'SLICE_PROGRESS') {
         if (data.percent >= 0 && data.percent < 100)
@@ -56,7 +60,14 @@ export function runSlice(
     // Transfer a copy. The STL still belongs to the Studio preview and downloader.
     try {
       const stl = new Uint8Array(input.stl)
-      worker.postMessage({ ...input, stl }, [stl.buffer])
+      const additional = input.additional?.map((part) => ({
+        ...part,
+        stl: new Uint8Array(part.stl),
+      }))
+      worker.postMessage({ ...input, stl, additional }, [
+        stl.buffer,
+        ...(additional ?? []).map((part) => part.stl.buffer),
+      ])
     } catch (error) {
       fail(error)
     }

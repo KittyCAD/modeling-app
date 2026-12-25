@@ -44,7 +44,7 @@ export function Stats({ estimate: e }: { estimate: Estimate }) {
 
 interface Props {
   model: Model
-  mesh: Pick<Display, 'stl' | 'size' | 'placement'>
+  mesh: Pick<Display, 'stl' | 'size' | 'placement' | 'additional'>
   paths?: Paths
   flat: boolean
   fallback: () => void
@@ -56,6 +56,7 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
   const scene = useRef<ReturnType<typeof viewer> | undefined>(undefined)
   const [failure, setFailure] = useState(false)
   const [hidden, setHidden] = useState<number[]>([])
+  const [filter, setFilter] = useState<number>()
   const [single, setSingle] = useState(false)
   const [layer, setLayer] = useState(
     flat && paths
@@ -151,9 +152,11 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
           ) : (
             <>
               <Icon name="box" />
-              {mesh.placement && mesh.placement.positions.length > 1
-                ? mesh.placement.positions.length + ' copies'
-                : 'Part preview'}
+              {mesh.additional?.length
+                ? mesh.additional.length + 1 + ' solids'
+                : mesh.placement && mesh.placement.positions.length > 1
+                  ? mesh.placement.positions.length + ' copies'
+                  : 'Part preview'}
             </>
           )}
         </div>
@@ -173,11 +176,12 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
                   !hidden.includes(i) &&
                   hidden.length === paths.features.length - 1
                 }
-                onClick={() =>
+                onClick={() => {
+                  if (filter === i) setFilter(undefined)
                   setHidden((old) =>
                     old.includes(i) ? old.filter((n) => n !== i) : [...old, i]
                   )
-                }
+                }}
               >
                 <i style={{ background: features[i].color }} />
                 {features[i].name}
@@ -186,7 +190,11 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
           </div>
         ) : (
           <div className="zp-dim">
-            {mesh.size.map((x) => Number(x.toFixed(2))).join(' × ')} mm
+            {mesh.additional?.length
+              ? (mesh.additional.length + 1) *
+                  (mesh.placement?.positions.length ?? 1) +
+                ' pieces on plate'
+              : mesh.size.map((x) => Number(x.toFixed(2))).join(' × ') + ' mm'}
           </div>
         )}
       </div>
@@ -195,6 +203,14 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
           paths={paths}
           layer={layer}
           seek={setLayer}
+          filter={filter}
+          onFilter={(kind) => {
+            setFilter(kind)
+            if (kind !== undefined) {
+              setHidden((old) => old.filter((n) => n !== kind))
+              if (!flat) setSingle(true)
+            }
+          }}
           flat={flat}
           single={single}
           onSingle={setSingle}

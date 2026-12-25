@@ -48,11 +48,11 @@ function Choice<T extends string>({
 }
 
 export function PrintSettings({
-  size,
+  sizes,
   settings,
   onChange,
 }: {
-  size?: number[]
+  sizes?: number[][]
   settings: Settings
   onChange: (next: Settings) => void
 }) {
@@ -62,7 +62,7 @@ export function PrintSettings({
   }
   return (
     <>
-      <PlateControls settings={settings} size={size} onChange={patch} />
+      <PlateControls settings={settings} sizes={sizes} onChange={patch} />
       <section>
         <label>
           Printer profile
@@ -160,7 +160,7 @@ export function PrintSettings({
             </select>
           </label>
           <div className="zp-copies">
-            Copies
+            {sizes && sizes.length > 1 ? 'Sets' : 'Copies'}
             <div>
               <button
                 aria-label="Remove copy"
@@ -174,7 +174,7 @@ export function PrintSettings({
               <button
                 aria-label="Add copy"
                 type="button"
-                disabled={copies >= maxCopies}
+                disabled={(copies + 1) * (sizes?.length ?? 1) > maxCopies}
                 onClick={() => onChange({ ...settings, copies: copies + 1 })}
               >
                 <Icon name="plus" />

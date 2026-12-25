@@ -1,5 +1,3 @@
-import { isArray } from '@src/lib/utils'
-
 // OrcaWasm v2.4.2 patch 24. The API uses owned byte ranges and JSON manifests.
 // https://github.com/Hiosdra/OrcaWasm/blob/f59f6da546dc00893c3955f8139ad7068086a5fd/bridge/onewasm_slicer_api.h
 
@@ -10,16 +8,17 @@ import {
   maxStlBytes,
   nozzleOffsetY,
 } from '@src/lib/printing/print'
-import { placeProject } from '@src/lib/printing/project'
+import { composePlate, type ProjectPart } from '@src/lib/printing/project'
 import {
-  arrange,
+  arrangePlate,
   type Output,
   type Position,
   printerModel,
   type Settings,
   type SliceInput,
 } from '@src/lib/printing/slicing'
-import { toolpaths } from '@src/lib/printing/toolpaths'
+import { type Paths, stride, toolpaths } from '@src/lib/printing/toolpaths'
+import { isArray } from '@src/lib/utils'
 
 type EntryPoint =
   | 'init'
@@ -172,26 +171,132 @@ interface PlateResult {
   }
 }
 
+function plateData(bodies: Uint8Array[], positions: Position[][]) {
+  const blob =
+    bodies.length === 1
+      ? bodies[0]
+      : new Uint8Array(bodies.reduce((total, s) => total + s.byteLength, 0))
+  let cursor = 0
+  const meshes = bodies.map((body, i) => {
+    const offset = cursor
+    if (bodies.length > 1) blob.set(body, offset)
+    cursor += body.byteLength
+    return {
+      id: 'mesh-' + i,
+      format: 'stl',
+      dataRange: { offset, length: body.byteLength },
+    }
+  })
+  const objects = meshes.map((mesh, i) => ({
+    id: 'solid-' + i,
+    meshId: mesh.id,
+    extruderId: 0,
+  }))
+  const instances = positions.flatMap((group, index) =>
+    group.map(({ x, y }, i) => ({
+      id: 'copy-' + index + '-' + i,
+      objectId: objects[index].id,
+      plateId: 'bed',
+      transform: { matrix: [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, 0, 0, 0, 0, 1] },
+    }))
+  )
+  return {
+    blob,
+    manifest: {
+      schemaVersion: '0.3',
+      plates: [{ id: 'bed', index: 0 }],
+      meshes,
+      objects,
+      instances,
+    },
+  }
+}
+
+async function masterProject(io: ReturnType<typeof sessionIO>) {
+  const exported = (await io.read('project_export', 'project.3mf', {
+    schemaVersion: '0.3',
+    preservation: 'best-effort',
+    includeSliceArtifacts: false,
+  })) as { asset?: { id: string; kind: string; byteLength: number } }
+  if (
+    exported.asset?.kind !== 'project' ||
+    exported.asset.id !== 'project:export'
+  )
+    return Promise.reject(
+      new Error('Could not assemble the OrcaSlicer project.')
+    )
+  const project = await io.asset(exported.asset.id)
+  if (
+    project.byteLength !== exported.asset.byteLength ||
+    project[0] !== 80 ||
+    project[1] !== 75
+  )
+    return Promise.reject(
+      new Error('OrcaSlicer returned an incomplete project.')
+    )
+
+  return project
+}
+
+// A mixed job can still yield valid G-code when an entire thin component
+// disappears. Require body deposition at every planned instance.
+function missingInstance(
+  paths: Paths,
+  sizes: number[][],
+  layout: Position[][]
+) {
+  const pending = layout.flatMap((group, i) =>
+    group.map((p) => ({
+      ...p,
+      index: i,
+      width: sizes[i][0],
+      depth: sizes[i][1],
+    }))
+  )
+  const moves = paths.segments
+  for (let i = 0; i < moves.length && pending.length; i += stride) {
+    const kind = moves[i + 7]
+    if (kind === 3 || kind === 5) continue
+    const j = pending.findIndex(
+      (p) =>
+        Math.abs(moves[i] - p.x) <= p.width / 2 + 0.05 &&
+        Math.abs(moves[i + 1] - p.y) <= p.depth / 2 + 0.05
+    )
+    if (j >= 0) pending.splice(j, 1)
+  }
+  return pending[0]?.index
+}
+
 export async function sliceMesh(
   engine: Engine,
   profile: Profile,
-  { stl, settings }: SliceInput,
+  { stl, settings, additional = [], label }: SliceInput,
   stage: (message: string) => void
 ): Promise<Output> {
-  const size = bounds(stl, true, settings)
-  if (size instanceof Error) return Promise.reject(size)
-  const layout = arrange(size, settings)
-  if (layout instanceof Error) return Promise.reject(layout)
-  if (stl.byteLength * layout.length > maxStlBytes)
+  const parts = [{ stl, label }, ...additional]
+  const bodies = parts.map((p) => p.stl)
+  if (
+    bodies.reduce((total, body) => total + body.byteLength, 0) *
+      settings.copies >
+    maxStlBytes
+  )
     return Promise.reject(
       new Error(
-        'The copies exceed 50 MB of mesh data. Reduce copies or model detail.'
+        'The plate exceeds 50 MB of mesh data. Reduce copies or model detail.'
       )
     )
+  const sizes: number[][] = []
+  for (const body of bodies) {
+    const size = bounds(body, true, settings)
+    if (size instanceof Error) return Promise.reject(size)
+    sizes.push(size)
+  }
+  const layout = arrangePlate(sizes, settings)
+  if (layout instanceof Error) return Promise.reject(layout)
   const session = engine._onewasm_session_create()
   if (!session) return Promise.reject(new Error('Unable to start OrcaSlicer.'))
   let gcode: Uint8Array
-  let project: Uint8Array
+  const masters: ProjectPart[] = []
   let stats: PlateResult['statistics']
   try {
     const io = sessionIO(engine, session)
@@ -199,28 +304,11 @@ export async function sliceMesh(
     const config = nativeSettings(profile, settings)
     if (config instanceof Error) return Promise.reject(config)
     await io.set('init', config)
-    const setPlate = (positions: Position[]) =>
-      io.set('project_set_objects', stl, {
-        schemaVersion: '0.3',
-        plates: [{ id: 'bed', index: 0 }],
-        meshes: [
-          {
-            id: 'mesh',
-            format: 'stl',
-            dataRange: { offset: 0, length: stl.byteLength },
-          },
-        ],
-        objects: [{ id: 'solid', meshId: 'mesh', extruderId: 0 }],
-        instances: positions.map(({ x, y }, i) => ({
-          id: 'copy-' + i,
-          objectId: 'solid',
-          plateId: 'bed',
-          transform: {
-            matrix: [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, 0, 0, 0, 0, 1],
-          },
-        })),
-      })
-    await setPlate(layout)
+    const setPlate = (meshes: Uint8Array[], positions: Position[][]) => {
+      const { blob, manifest } = plateData(meshes, positions)
+      return io.set('project_set_objects', blob, manifest)
+    }
+    await setPlate(bodies, layout)
     stage('Slicing in OrcaSlicer…')
     const result = (await io.read('project_slice', {
       schemaVersion: '0.3',
@@ -239,34 +327,26 @@ export async function sliceMesh(
       return Promise.reject(new Error('OrcaSlicer returned incomplete G-code.'))
     stats = plate.statistics
     stage('Building editable 3MF…')
-    if (layout.length > 1 || layout[0].x !== 128 || layout[0].y !== 128)
-      await setPlate([{ x: 128, y: 128 }])
-    const exported = (await io.read('project_export', 'project.3mf', {
-      schemaVersion: '0.3',
-      preservation: 'best-effort',
-      includeSliceArtifacts: false,
-    })) as { asset?: { id: string; kind: string; byteLength: number } }
-    if (
-      exported.asset?.kind !== 'project' ||
-      exported.asset.id !== 'project:export'
-    )
-      return Promise.reject(
-        new Error('Could not assemble the OrcaSlicer project.')
+    for (const [i, part] of parts.entries()) {
+      const positions = layout[i]
+      if (
+        parts.length > 1 ||
+        positions.length > 1 ||
+        positions[0].x !== 128 ||
+        positions[0].y !== 128
       )
-    project = await io.asset(exported.asset.id)
-    if (
-      project.byteLength !== exported.asset.byteLength ||
-      project[0] !== 80 ||
-      project[1] !== 75
-    )
-      return Promise.reject(
-        new Error('OrcaSlicer returned an incomplete project.')
-      )
+        await setPlate([part.stl], [[{ x: 128, y: 128 }]])
+      masters.push({
+        master: await masterProject(io),
+        positions,
+        label: part.label,
+      })
+    }
   } finally {
     engine._onewasm_session_destroy(session)
   }
 
-  project = await placeProject(project, layout)
+  const project = await composePlate(masters)
   stage('Reading toolpaths…')
   const header = decode.decode(gcode.subarray(0, 2048))
   const layers = Number(/^; total layer number: (\d+)/m.exec(header)?.[1])
@@ -285,6 +365,15 @@ export async function sliceMesh(
     printerModel(settings.printer),
     new AbortController().signal
   )
+  const missing = missingInstance(paths, sizes, layout)
+  if (missing !== undefined)
+    return Promise.reject(
+      new Error(
+        'No body paths for ' +
+          (parts[missing].label || 'solid ' + (missing + 1)) +
+          '. Check thin walls, orientation or scale.'
+      )
+    )
   const supportGrams =
     (paths.supportLength *
       Math.PI *
