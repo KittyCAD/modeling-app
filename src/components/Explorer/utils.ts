@@ -6,6 +6,7 @@ import {
 import { sortFilesAndDirectories } from '@src/lib/desktopFS'
 import {
   desktopSafePathJoin,
+  fileNameHasExtension,
   getEXTWithPeriod,
   getParentAbsolutePath,
   getStringAfterLastSeparator,
@@ -261,8 +262,22 @@ export const getUniqueCopyPath = (
       ? possibleCopyPath.slice(0, hasPeriodIndex)
       : possibleCopyPath
 
-  const matches = formattedPossibleCollisions.filter((path) => {
-    return path.startsWith(formattedPossibleCopyPath)
+  const occupiedFile =
+    isFile &&
+    fileNameHasExtension(getStringAfterLastSeparator(possibleCopyPath)) &&
+    possibleCollisions.includes(possibleCopyPath)
+  const copyPrefix = formattedPossibleCopyPath + identifier
+  const extension = possibleCopyPath
+    .slice(formattedPossibleCopyPath.length)
+    .toLowerCase()
+  const matches = formattedPossibleCollisions.filter((path, index) => {
+    const sibling = possibleCollisions[index]
+    return occupiedFile
+      ? sibling === possibleCopyPath ||
+          (path.startsWith(copyPrefix) &&
+            /^\d+$/.test(path.slice(copyPrefix.length)) &&
+            sibling.slice(path.length).toLowerCase() === extension)
+      : path.startsWith(formattedPossibleCopyPath)
   })
 
   if (matches.length === 0) {
@@ -293,7 +308,10 @@ export const getUniqueCopyPath = (
       matchedPath = matchedPath.replace(fileName, '')
       // need to do regex matching... this is gonna be bricked otherwise
       const split = matchedPath.split(identifier)
-      if (split.length === 1) {
+      if (
+        split.length === 1 ||
+        (occupiedFile && folderOrFileName === fileName)
+      ) {
         if (folderOrFileName === fileName) {
           return '0'
         }

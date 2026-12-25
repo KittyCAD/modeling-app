@@ -549,6 +549,16 @@ describe('Explorer utils.ts', () => {
         )
         expect(actual).toBe(expected)
       })
+      it('ignores copy numbers for other filenames and extensions', () => {
+        const path = '/root/gear.kcl'
+        const actual = getUniqueCopyPath(
+          ['/root/gear-copy-1.step', path, '/root/gearbox-copy-1.kcl'],
+          path,
+          '-copy-',
+          true
+        )
+        expect(actual).toBe('/root/gear-copy-1.kcl')
+      })
       it('should copy file with .gltf without collision', () => {
         const identifier = '-copy-'
         const expected = '/root/project-001/parts/dog.gltf'
