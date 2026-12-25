@@ -28,7 +28,7 @@ import {
   usePluginPreferences,
 } from '@src/lib/settings/components/usePreferences'
 import Fuse from 'fuse.js'
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 
 import type { SettingsTab } from '@src/lib/settings/navigation'
@@ -145,8 +145,12 @@ export function SettingsSearchBar({
     [fuse, query, settingsAsSearchable]
   )
 
+  // Blur can precede an option click. Keep the list stable until it closes.
+  const resetOnClose = useCallback((list: HTMLUListElement | null) => {
+    if (!list) setQuery('')
+  }, [])
+
   function handleSelection({ level, name }: SettingsSearchItem) {
-    setQuery('')
     select({ tab: level, target: name })
   }
 
@@ -158,12 +162,6 @@ export function SettingsSearchBar({
             {...noAutofillInputProps}
             ref={inputRef}
             onChange={(event) => setQuery(event.target.value)}
-            // Headless UI clears the input on dismissal. Drop the matching filter too.
-            onBlur={() => setQuery('')}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return
-              if (event.key === 'Escape' || event.key === 'Enter') setQuery('')
-            }}
             aria-label="Search settings"
             className="min-w-0 w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
             placeholder={
@@ -173,7 +171,10 @@ export function SettingsSearchBar({
           />
           <CustomIcon name="search" className="w-5 h-5 shrink-0 text-2" />
         </div>
-        <Combobox.Options className="studio-menu absolute top-full mt-2 right-0 w-80 overflow-y-auto z-50 max-h-96 cursor-pointer">
+        <Combobox.Options
+          ref={resetOnClose}
+          className="studio-menu absolute top-full mt-2 right-0 w-80 overflow-y-auto z-50 max-h-96 cursor-pointer"
+        >
           {searchResults?.map((option) => (
             <Combobox.Option
               key={`${option.category}-${option.name}-${option.level}`}
