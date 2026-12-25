@@ -194,6 +194,7 @@ export default function Docs({
               if (
                 event.key === 'Enter' &&
                 !event.nativeEvent.isComposing &&
+                query.trim() &&
                 hits[0]
               ) {
                 event.preventDefault()
