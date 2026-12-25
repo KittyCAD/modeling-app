@@ -1,5 +1,3 @@
-import { plugins, Registry } from 'plankton'
-import { describe, it, expect, vi } from 'vitest'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { areaChoices } from '@src/lib/workspaces/matching'
 import {
@@ -8,6 +6,8 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { settingsFacet } from '@src/registry/contracts/settings'
+import { plugins, Registry } from 'plankton'
+import { describe, expect, it, vi } from 'vitest'
 
 describe('3D Printing preview plugin', () => {
   it('installs a workspace, Area, header button and command together, preserving the switch while disabled', async () => {

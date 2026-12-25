@@ -1,27 +1,41 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '@src/lib/printing/icons'
+import { printSize, validPlacement } from '@src/lib/printing/orientation'
+import {
+  Comparison,
+  PlateReport,
+  type ReferenceSlice,
+} from '@src/lib/printing/PlateReport'
+import {
+  type Mode,
+  Preview,
+  PreviewMode,
+  Stats,
+} from '@src/lib/printing/Preview'
 import {
   exportPart,
   listParts,
   type Part,
   type Source,
 } from '@src/lib/printing/part'
-import {
-  Preview,
-  PreviewMode,
-  Stats,
-  type Mode,
-} from '@src/lib/printing/Preview'
-import { saveFile } from '@src/lib/printing/samples'
+import { maxStlBytes } from '@src/lib/printing/print'
 import { runSlice } from '@src/lib/printing/runSlice'
 import { PrintSettings } from '@src/lib/printing/Settings'
+import { saveFile } from '@src/lib/printing/samples'
 import {
   arrange,
   defaultSettings,
-  printerModel,
   type Output,
+  printerModel,
   type Settings,
 } from '@src/lib/printing/slicing'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 type Mesh = Awaited<ReturnType<typeof exportPart>>
 type Selection = {
@@ -115,13 +129,48 @@ export function ProjectPlate({
   const mesh = current?.mesh
   const body = current?.parts.find((part) => part.id === current.id)
   const [settings, setSettings] = useState(() => defaultSettings('x1c'))
+  const [reference, setReference] = useState<ReferenceSlice>()
+  const [price, setPrice] = useState('')
   const [job, setJob] = useState<Job>()
   const [mode, setMode] = useState<Mode>('paths')
   const [noWebGL, setNoWebGL] = useState(false)
   const fallback = useCallback(() => setNoWebGL(true), [])
   const controller = useRef<AbortController | undefined>(undefined)
   const model = printerModel(settings.printer)
-  const layout = mesh && arrange(mesh.size, settings)
+  const { frame, scale, copies, supports, brim, printer } = settings
+  const plate = useMemo(() => {
+    if (!mesh) return
+    // Only rebuild the 3D plate when a placement input changes.
+    const setup = {
+      ...defaultSettings(printer),
+      frame,
+      scale,
+      copies,
+      supports,
+      brim,
+    }
+    const valid = validPlacement(setup)
+    const size = valid ? printSize(mesh.size, setup) : mesh.size
+    const layout =
+      mesh.stl.byteLength * copies > maxStlBytes
+        ? new Error(
+            'The copies exceed 50 MB of mesh data. Reduce copies or model detail.'
+          )
+        : arrange(size, setup)
+    const display = {
+      stl: mesh.stl,
+      size,
+      placement: valid
+        ? {
+            frame,
+            scale,
+            positions: layout instanceof Error ? [{ x: 128, y: 128 }] : layout,
+          }
+        : undefined,
+    }
+    return { layout, display }
+  }, [mesh, frame, scale, copies, supports, brim, printer])
+  const layout = plate?.layout
   const active =
     job?.mesh === mesh && job?.settings === settings ? job : undefined
   const output = active?.state === 'done' ? active.output : undefined
@@ -135,6 +184,7 @@ export function ProjectPlate({
   const view = !output ? 'part' : noWebGL ? 'layer' : mode
   const paths = view === 'part' ? undefined : output?.paths
 
+  useEffect(() => setReference(undefined), [mesh])
   useEffect(() => {
     setJob(undefined)
     return () => {
@@ -221,23 +271,30 @@ export function ProjectPlate({
                   ))}
                 </select>
               </label>
-              {mesh && (
+              {plate && (
                 <p className="zp-detail">
                   <Icon name="box" size={15} />
-                  {mesh.size.map((n) => Number(n.toFixed(2))).join(' × ')} mm
+                  {plate.display.size
+                    .map((n) => Number(n.toFixed(2)))
+                    .join(' × ')}{' '}
+                  mm
                 </p>
               )}
             </section>
-            <PrintSettings settings={settings} onChange={setSettings} />
+            <PrintSettings
+              size={mesh?.size}
+              settings={settings}
+              onChange={setSettings}
+            />
           </fieldset>
           {output && !noWebGL && <PreviewMode mode={mode} onChange={setMode} />}
         </aside>
         <main className="zp-content">
-          {mesh && (!noWebGL || paths) ? (
+          {plate && (!noWebGL || paths) ? (
             <Preview
-              key={view}
+              key={paths ? 'paths' : 'part'}
               model={model}
-              mesh={mesh}
+              mesh={plate.display}
               paths={paths}
               flat={view === 'layer'}
               fallback={fallback}
@@ -292,12 +349,17 @@ export function ProjectPlate({
           {output && <Stats estimate={output.estimate} />}
         </main>
       </div>
-      {output && (
+      {reference ? (
+        <Comparison
+          reference={reference}
+          current={output?.estimate}
+          clear={() => setReference(undefined)}
+        />
+      ) : output ? (
         <p className="zp-save-note">
-          The 3MF contains the editable project. Review the G-code in OrcaSlicer
-          before printing.
+          Editable 3MF · G-code from this slice · No printer connected
         </p>
-      )}
+      ) : null}
       <footer>
         <div className="zp-footnote">
           <Icon name="info" />
@@ -319,6 +381,7 @@ export function ProjectPlate({
               <button
                 type="button"
                 disabled={!mesh}
+                title="Download the original design at its original size and orientation"
                 onClick={() => save('stl')}
               >
                 <Icon name="save" /> Save STL
@@ -329,13 +392,19 @@ export function ProjectPlate({
                 <button type="button" onClick={() => save('3mf')}>
                   <Icon name="save" /> Save 3MF
                 </button>
-                <button
-                  type="button"
-                  className="zp-primary"
-                  onClick={() => save('gcode')}
-                >
+                <button type="button" onClick={() => save('gcode')}>
                   <Icon name="save" /> Save G-code
                 </button>
+                <PlateReport
+                  label={body?.label ?? 'Solid'}
+                  output={output}
+                  settings={settings}
+                  price={price}
+                  setPrice={setPrice}
+                  reference={reference}
+                  pin={setReference}
+                  save={save}
+                />
               </>
             ) : (
               <button

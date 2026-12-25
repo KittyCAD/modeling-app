@@ -1,11 +1,11 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
 import { bounds } from '@src/lib/printing/geometry'
+import { runSlice } from '@src/lib/printing/runSlice'
 import {
   arrange,
   defaultSettings,
   type SliceInput,
 } from '@src/lib/printing/slicing'
-import { runSlice } from '@src/lib/printing/runSlice'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 function input(): SliceInput {
   const stl = new Uint8Array(134)

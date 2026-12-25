@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
 import { bounds } from '@src/lib/printing/geometry'
 import { exportPart, listParts, type Source } from '@src/lib/printing/part'
+import { describe, expect, it, vi } from 'vitest'
 
 function part() {
   const bytes = new Uint8Array(134)

@@ -1,10 +1,11 @@
 import { Icon } from '@src/lib/printing/icons'
+import { LayerInspector } from '@src/lib/printing/LayerInspector'
 import { drawLayer } from '@src/lib/printing/layer'
 import { buildSize, type Estimate, type Model } from '@src/lib/printing/print'
 import type { Paths } from '@src/lib/printing/toolpaths'
 import { features } from '@src/lib/printing/toolpaths'
-import { viewer } from '@src/lib/printing/viewer'
-import { useId, useEffect, useRef, useState } from 'react'
+import { type Display, viewer } from '@src/lib/printing/viewer'
+import { useEffect, useRef, useState } from 'react'
 
 export function duration(seconds: number) {
   const minutes = Math.ceil(seconds / 60)
@@ -43,7 +44,7 @@ export function Stats({ estimate: e }: { estimate: Estimate }) {
 
 interface Props {
   model: Model
-  mesh: { stl: Uint8Array; size: number[] }
+  mesh: Pick<Display, 'stl' | 'size' | 'placement'>
   paths?: Paths
   flat: boolean
   fallback: () => void
@@ -51,7 +52,6 @@ interface Props {
 }
 
 export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
-  const layerId = useId()
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<ReturnType<typeof viewer> | undefined>(undefined)
   const [failure, setFailure] = useState(false)
@@ -104,11 +104,12 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
   }, [bed, mesh, paths, ready, flat, fallback])
   useEffect(() => {
     scene.current?.show(layer, single, hidden)
-  }, [layer, single, hidden, bed, mesh, paths])
+  }, [layer, single, hidden, bed, mesh, paths, flat])
   return (
     <>
       <div className="zp-viewport">
         <canvas
+          key={flat ? '2d' : 'webgl'}
           ref={canvas}
           className={flat ? 'zp-flat' : undefined}
           aria-label={paths ? 'Sliced toolpaths' : 'Selected body'}
@@ -150,7 +151,9 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
           ) : (
             <>
               <Icon name="box" />
-              Part preview
+              {mesh.placement && mesh.placement.positions.length > 1
+                ? mesh.placement.positions.length + ' copies'
+                : 'Part preview'}
             </>
           )}
         </div>
@@ -187,35 +190,16 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
           </div>
         )}
       </div>
-      {paths ? (
-        <div className="zp-scrub">
-          <div className="zp-line">
-            <label htmlFor={layerId}>
-              Layer <b>{layer}</b> / {paths.layers.length}
-            </label>
-            <span>{paths.layers[layer - 1].z.toFixed(2)} mm</span>
-            {!flat && (
-              <label className="zp-inline">
-                <input
-                  type="checkbox"
-                  checked={single}
-                  onChange={(e) => setSingle(e.currentTarget.checked)}
-                />
-                Single layer
-              </label>
-            )}
-          </div>
-          <input
-            aria-label="Preview layer"
-            id={layerId}
-            type="range"
-            min={1}
-            max={paths.layers.length}
-            value={layer}
-            onChange={(e) => setLayer(e.currentTarget.valueAsNumber)}
-          />
-        </div>
-      ) : null}
+      {paths && (
+        <LayerInspector
+          paths={paths}
+          layer={layer}
+          seek={setLayer}
+          flat={flat}
+          single={single}
+          onSingle={setSingle}
+        />
+      )}
     </>
   )
 }

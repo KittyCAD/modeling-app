@@ -1,3 +1,6 @@
+import { type Placement, rotation } from '@src/lib/printing/orientation'
+import { cutter } from '@src/lib/printing/print'
+import type { Position } from '@src/lib/printing/slicing'
 import { features, type Paths, stride } from '@src/lib/printing/toolpaths'
 import {
   BoxGeometry,
@@ -8,9 +11,11 @@ import {
   HemisphereLight,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
+  InstancedMesh,
   InterleavedBufferAttribute,
   LineBasicMaterial,
   LineSegments,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
@@ -28,6 +33,7 @@ export type Display = {
   stl: Uint8Array
   size: number[]
   paths?: Paths
+  placement?: Placement & { positions: Position[] }
   bed: number
 }
 
@@ -54,8 +60,8 @@ function beads(paths: Paths) {
       attribute vec4 ends;
       attribute vec4 profile;
       uniform int first;
-      uniform vec3 colors[5];
-      uniform float hidden[5];
+      uniform vec3 colors[6];
+      uniform float hidden[6];
       varying vec3 tint;
       varying float crossSection;
       void main(){
@@ -107,6 +113,14 @@ function buildPlate(size: number) {
     points.push(i, 0, 0, i, size, 0, 0, i, 0, size, i, 0)
     for (let j = 0; j < 4; j++) colors.push(color.r, color.g, color.b)
   }
+  // Hatched keep-out for the front-left Bambu cutter, in bed coordinates.
+  const caution = new Color(0xe4965c)
+  for (let offset = 2; offset < cutter.x + cutter.y; offset += 3) {
+    const start = Math.max(0, offset - cutter.y)
+    const end = Math.min(cutter.x, offset)
+    points.push(start, offset - start, 0.01, end, offset - end, 0.01)
+    for (let j = 0; j < 2; j++) colors.push(caution.r, caution.g, caution.b)
+  }
   const grid = new BufferGeometry()
   grid.setAttribute('position', new Float32BufferAttribute(points, 3))
   grid.setAttribute('color', new Float32BufferAttribute(colors, 3))
@@ -116,26 +130,37 @@ function buildPlate(size: number) {
   ] as const
 }
 
-function partMesh(stl: Uint8Array, bed: number) {
+function partMesh(
+  stl: Uint8Array,
+  size: number[],
+  positions: Position[],
+  placement?: Placement
+) {
   const geo = new STLLoader().parse(new Uint8Array(stl).buffer)
   geo.computeVertexNormals()
-  geo.computeBoundingBox()
-  if (geo.boundingBox) {
-    const center = geo.boundingBox.getCenter(new Vector3())
-    geo.translate(
-      bed / 2 - center.x,
-      bed / 2 - center.y,
-      -geo.boundingBox.min.z
+  geo.center()
+  if (placement) {
+    const [a, b, c, d, e, f, g, h, i] = rotation(placement)
+    geo.applyMatrix4(
+      new Matrix4().set(a, b, c, 0, d, e, f, 0, g, h, i, 0, 0, 0, 0, 1)
     )
+    const factor = placement.scale / 100
+    geo.scale(factor, factor, factor)
   }
-  const solid = new Mesh(
+  const solid = new InstancedMesh(
     geo,
     new MeshStandardMaterial({
       color: 0xaad4ed,
       roughness: 0.58,
       metalness: 0.15,
-    })
+    }),
+    positions.length
   )
+  for (const [index, p] of positions.entries())
+    solid.setMatrixAt(
+      index,
+      new Matrix4().makeTranslation(p.x, p.y, size[2] / 2)
+    )
   solid.castShadow = true
   solid.receiveShadow = true
   return solid
@@ -143,7 +168,7 @@ function partMesh(stl: Uint8Array, bed: number) {
 
 export function viewer(
   canvas: HTMLCanvasElement,
-  { stl, size, paths, bed }: Display,
+  { stl, size, paths, bed, placement }: Display,
   fail: () => void
 ) {
   const scene = new Scene()
@@ -162,12 +187,13 @@ export function viewer(
   controls.screenSpacePanning = true
   const [base, grid] = buildPlate(bed)
   const print = paths ? beads(paths) : undefined
-  const subject = print ?? partMesh(stl, bed)
+  const positions = placement?.positions ?? [{ x: bed / 2, y: bed / 2 }]
+  const subject = print ?? partMesh(stl, size, positions, placement)
   const [x0, y0, x1, y1] = paths?.bounds ?? [
-    (bed - size[0]) / 2,
-    (bed - size[1]) / 2,
-    (bed + size[0]) / 2,
-    (bed + size[1]) / 2,
+    Math.min(...positions.map((p) => p.x)) - size[0] / 2,
+    Math.min(...positions.map((p) => p.y)) - size[1] / 2,
+    Math.max(...positions.map((p) => p.x)) + size[0] / 2,
+    Math.max(...positions.map((p) => p.y)) + size[1] / 2,
   ]
   const height = paths?.layers.at(-1)?.z ?? size[2]
   const center = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, height * 0.46)
@@ -279,6 +305,7 @@ export function viewer(
         item.geometry.dispose()
         item.material.dispose()
       }
+      if (subject instanceof InstancedMesh) subject.dispose()
       key.shadow.dispose()
       renderer.dispose()
     },

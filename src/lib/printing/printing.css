@@ -536,3 +536,52 @@
     animation: none;
   }
 }
+.zoo-print {
+  .zp-scrub .zp-line {
+    gap: 7px;
+    flex-wrap: wrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .zp-scrub .zp-layer-index {
+    display: inline-block;
+    width: 52px;
+    height: 24px;
+    border: 1px solid var(--zp-line);
+    border-radius: 5px;
+    padding: 0 3px;
+    background: var(--zp-surface);
+    color: var(--zp-ink);
+    text-align: center;
+    font-weight: 550;
+    appearance: textfield;
+  }
+  .zp-layer-index::-webkit-outer-spin-button,
+  .zp-layer-index::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  .zp-transport {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    margin-top: 7px;
+  }
+  .zp-transport button {
+    height: 25px;
+    width: 27px;
+    padding: 0;
+  }
+  .zp-transport input[type="range"] {
+    margin: 0;
+    min-width: 0;
+    flex: 1;
+  }
+  .zp-moves {
+    font-size: 12px;
+    margin-left: 4px;
+  }
+}
+@container printing (max-width: 760px) {
+  .zoo-print .zp-moves {
+    display: none;
+  }
+}

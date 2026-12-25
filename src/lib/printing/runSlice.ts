@@ -1,7 +1,7 @@
 import type {
-  SliceMessage,
-  SliceInput,
   Output,
+  SliceInput,
+  SliceMessage,
 } from '@src/lib/printing/slicing'
 
 export function runSlice(

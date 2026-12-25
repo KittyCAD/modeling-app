@@ -1,15 +1,13 @@
 import {
+  type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
-  useId,
-  type ReactNode,
 } from 'react'
 import './printing.css'
 import './example.css'
-import { ProjectPlate } from '@src/lib/printing/ProjectPlate'
-import type { Source } from '@src/lib/printing/part'
 import { Icon } from '@src/lib/printing/icons'
 import {
   duration,
@@ -17,6 +15,8 @@ import {
   PreviewMode,
   Stats,
 } from '@src/lib/printing/Preview'
+import { ProjectPlate } from '@src/lib/printing/ProjectPlate'
+import type { Source } from '@src/lib/printing/part'
 import {
   download,
   loadPlate,
@@ -270,7 +270,7 @@ function ExamplePlate({
           {plate ? (
             <>
               <Preview
-                key={mode}
+                key={mode === 'part' ? 'part' : 'paths'}
                 flat={mode === 'layer'}
                 fallback={fallback}
                 model={preset.model}

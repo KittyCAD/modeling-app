@@ -1,4 +1,8 @@
 const drawing = {
+  play: 'M7 4l12 8-12 8z',
+  pause: 'M7 4v16M17 4v16',
+  previous: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
   printer:
     'M6 8V3h12v5M6 17H3V8h18v9h-3M6 13h12v8H6zM17 10.5h1M9 16h6M9 18.5h4',
   close: 'M6 6l12 12M6 18L18 6',

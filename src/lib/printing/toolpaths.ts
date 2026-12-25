@@ -1,4 +1,10 @@
-import { buildSize, type Model } from '@src/lib/printing/print'
+import {
+  buildHeight,
+  buildSize,
+  cutter,
+  type Model,
+  nozzleOffsetY,
+} from '@src/lib/printing/print'
 
 export const features = [
   { name: 'Walls', color: '#57c4fb' },
@@ -6,22 +12,41 @@ export const features = [
   { name: 'Infill', color: '#ffb150' },
   { name: 'Supports', color: '#bd93ff' },
   { name: 'Bridges', color: '#f97c75' },
+  { name: 'Adhesion', color: '#f5d969' },
 ] as const
 export const stride = 8
 export interface Paths {
   segments: Float32Array
-  layers: { z: number; end: number }[]
+  layers: { z: number; end: number; filament: number; kinds: number }[]
+  lengths: number[]
   bounds: number[]
   features: number[]
   supportLength: number
 }
 function featureIndex(label: string) {
   if (label === 'Custom') return -1
+  if (/skirt|brim/i.test(label)) return 5
   if (/support|raft/i.test(label)) return 3
   if (/bridge/i.test(label)) return 4
   if (/infill/i.test(label)) return 2
   if (/surface|ironing/i.test(label)) return 1
   return 0
+}
+
+// Test the segment, not just its endpoints. One end can be above the
+// exclusion zone and the other on the right while crossing the corner.
+function crossesCutter(
+  x: number,
+  y: number,
+  nx: number,
+  ny: number,
+  radius: number
+) {
+  const right = cutter.x + radius
+  const back = cutter.y + radius
+  if (Math.min(x, nx) >= right || Math.min(y, ny) >= back) return false
+  if ((x < right && y < back) || (nx < right && ny < back)) return true
+  return y + ((ny - y) * (right - x)) / (nx - x) < back
 }
 
 /** The plate inspector requires relative extrusion and disables arc fitting.
@@ -46,7 +71,7 @@ export async function toolpaths(
     width = 0.42,
     height = 0.2
   let count = 0
-  let supportLength = 0
+  const lengths = features.map(() => 0)
   const chunks: Float32Array[] = []
   const chunkSize = 16384 * stride
   let chunk = new Float32Array(chunkSize)
@@ -61,7 +86,7 @@ export async function toolpaths(
   function parse(line: string): Error | undefined {
     if (line.startsWith('; CHANGE_LAYER')) {
       if (layers.length >= expected) return invalid
-      layers.push({ z: NaN, end: count })
+      layers.push({ z: NaN, end: count, filament: 0, kinds: 0 })
       return
     }
     const layer = layers[layers.length - 1]
@@ -127,6 +152,10 @@ export async function toolpaths(
       extrude > 0 &&
       (nx !== x || ny !== y || cmd === 'G2' || cmd === 'G3')
     ) {
+      // Both bundled Bambu profiles emit motor coordinates with a 0x2
+      // extruder offset. Show and check physical deposits in plate space.
+      const startY = y + nozzleOffsetY
+      const endY = ny + nozzleOffsetY
       if (
         cmd !== 'G1' ||
         !relativeE ||
@@ -135,12 +164,12 @@ export async function toolpaths(
           x <= max &&
           nx >= 0 &&
           nx <= max &&
-          y >= 0 &&
-          y <= max &&
-          ny >= 0 &&
-          ny <= max &&
+          startY >= 0 &&
+          startY <= max &&
+          endY >= 0 &&
+          endY <= max &&
           nz > 0 &&
-          nz <= max + 0.001 &&
+          nz <= buildHeight + 0.001 &&
           width > 0 &&
           width <= 3 &&
           height > 0 &&
@@ -149,6 +178,15 @@ export async function toolpaths(
         )
       )
         return invalid
+      const radius = width / 2
+      if (
+        Math.min(x, nx, startY, endY) < radius - 0.001 ||
+        Math.max(x, nx, startY, endY) > max - radius + 0.001 ||
+        crossesCutter(x, startY, nx, endY, radius)
+      )
+        return new Error(
+          'Paths reach the plate edge or cutter. Reduce scale, copies or brim width.'
+        )
       if (count >= 2_000_000)
         return new Error(
           'Preview exceeds two million moves. Try fewer copies or coarser layers.'
@@ -159,20 +197,22 @@ export async function toolpaths(
         cursor = 0
       }
       chunk[cursor++] = x
-      chunk[cursor++] = y
+      chunk[cursor++] = startY
       chunk[cursor++] = nx
-      chunk[cursor++] = ny
+      chunk[cursor++] = endY
       chunk[cursor++] = nz
       chunk[cursor++] = width
       chunk[cursor++] = height
       chunk[cursor++] = kind
       left = Math.min(left, x, nx)
-      front = Math.min(front, y, ny)
+      front = Math.min(front, startY, endY)
       right = Math.max(right, x, nx)
-      back = Math.max(back, y, ny)
+      back = Math.max(back, startY, endY)
       layer.end = ++count
       kinds.add(kind)
-      if (kind === 3) supportLength += extrude
+      layer.kinds |= 1 << kind
+      layer.filament += extrude
+      lengths[kind] += extrude
     }
     x = nx
     y = ny
@@ -215,6 +255,7 @@ export async function toolpaths(
     layers,
     bounds: [left, front, right, back],
     features: [...kinds].sort(),
-    supportLength,
+    lengths,
+    supportLength: lengths[3],
   }
 }
