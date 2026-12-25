@@ -15516,13 +15516,6 @@ description: Operations executed end-effector-gripper-fingers.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {

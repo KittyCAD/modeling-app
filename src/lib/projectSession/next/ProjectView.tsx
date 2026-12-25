@@ -1,22 +1,16 @@
-import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
-import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
-import {
-  HomePreviewContext,
-  HomePreviewDesignActionContext,
-} from '@src/lib/projectSession/next/HomePreviewContext'
-import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
+import { useSignal } from '@preact/signals-react'
+import { useSignals } from '@preact/signals-react/runtime'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { isPlaywright } from '@src/lib/isPlaywright'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
+import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
-import { useSignal } from '@preact/signals-react'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
-import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
-import { useSignals } from '@preact/signals-react/runtime'
-import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
-import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
-import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-
 import { reportRejection } from '@src/lib/trap'
+import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
+import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 
 import { useEffect, useState } from 'react'
 
@@ -45,17 +39,6 @@ export function ProjectView({
   useEffect(() => {
     activeChatView.value = active
   }, [active, activeChatView])
-  const homePreview = selected.workspace?.id === 'home.preview'
-  const workspaceSelection = selected.tabs?.selection
-  const openDesign =
-    homePreview &&
-    workspaceSelection &&
-    selected.options.some((option) => option.id === 'modeling')
-      ? () =>
-          void switchWorkspace(workspaceSelection, 'modeling').catch(
-            reportRejection
-          )
-      : undefined
   const settings = inputs.settings.value
   useProjectNativeMenu(inputs, session, active)
   useProjectRemoval(session, inputs.router.value)
@@ -85,34 +68,31 @@ export function ProjectView({
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >
-      <HomePreviewContext.Provider value={selected.preview}>
-        <ProjectConversationProvider
-          tabId={selected.tabId}
-          opening={session}
-          inputs={inputs.conversation}
-          active={activeChatView}
+      <ProjectConversationProvider
+        tabId={selected.tabId}
+        opening={session}
+        inputs={inputs.conversation}
+        active={activeChatView}
+      >
+        <main
+          aria-label="Editor views"
+          className="isolate flex min-h-0 flex-1 flex-col"
         >
-          <main
-            aria-label="Editor views"
-            className="isolate flex min-h-0 flex-1 flex-col"
-          >
-            <HomePreviewDesignActionContext.Provider value={openDesign}>
-              <ProjectLayout
-                key={selected.tabId}
-                selected={selected}
-                active={active}
-                editors={editors}
-                settings={settings}
-                opening={session}
-                visibility={inputs.visibility.value}
-                areas={inputs.areas.value}
-                companions={inputs.companions.value}
-                definitions={inputs.definitions.value}
-              />
-            </HomePreviewDesignActionContext.Provider>
-          </main>
-        </ProjectConversationProvider>
-      </HomePreviewContext.Provider>
+          <ProjectLayout
+            key={selected.tabId}
+            selected={selected}
+            active={active}
+            editors={editors}
+            settings={settings}
+            opening={session}
+            visibility={inputs.visibility.value}
+            areas={inputs.areas.value}
+            reports={inputs.reports}
+            companions={inputs.companions.value}
+            definitions={inputs.definitions.value}
+          />
+        </main>
+      </ProjectConversationProvider>
     </div>
   )
 }

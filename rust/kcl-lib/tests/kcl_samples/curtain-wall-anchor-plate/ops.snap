@@ -2151,13 +2151,6 @@ description: Operations executed curtain-wall-anchor-plate.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -2228,13 +2221,6 @@ description: Operations executed curtain-wall-anchor-plate.kcl
                 "angle": "degrees"
               }
             }
-          },
-          "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
           },
           "sourceRange": []
         }

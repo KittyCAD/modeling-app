@@ -6,7 +6,7 @@ import {
   returnToHomeChat,
 } from '@src/lib/zookeeper/components/useHomeChatTransition'
 import { useApp } from '@src/lib/boot'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
@@ -31,7 +31,7 @@ import {
   useChatProject,
   type ChatActivity,
 } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import {
   chatDestination,
   matchesChatProject,
@@ -39,7 +39,7 @@ import {
   newProjectDestination,
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
 type ChatRequest =
@@ -63,7 +63,8 @@ export function useRecentChatNavigation() {
   useSignals()
   const { registry, auth } = useApp()
   const chat = useChatProject()
-  const preview = useContext(HomePreviewContext)
+  const preview =
+    useContext(AreaPresentationContext).config?.conversation === 'home'
   const sessions = registry.optional(homeComposerPrompts)
   const tabs = registry.optional(workspaceTabsService)
   const router = registry.optional(routerService)
@@ -286,6 +287,7 @@ export function useRecentChatNavigation() {
       )
   }
   return {
+    homeConversation: preview,
     open,
     openChat: (project?: HomeProjectEntry, conversationId?: string) =>
       open(

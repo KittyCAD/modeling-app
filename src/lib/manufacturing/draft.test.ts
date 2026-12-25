@@ -46,6 +46,60 @@ function addCard(state: Signal<FactoryDraft>, part: Part) {
   return id
 }
 
+it('keeps revision retries bound to the selected STEP file and its drawing across failures', () => {
+  const original = { ...plate, specs: fields }
+  const state = signal<FactoryDraft>({
+    jobId: 'job',
+    jobVersionId: 'revision',
+    parts: [original],
+    submittedParts: [original],
+  })
+  const actions = draftActions(state, () => true)
+  const part: Part = {
+    ...plate,
+    entry: 'pin.step',
+    modelWarning: { reason: 'unavailable', fingerprint: 'first' },
+  }
+  const id = addCard(state, part)
+  const drawings = [{ path: 'detail.pdf', version: 'one' }]
+  actions.changePendingSpecs(state.value, id, { fields, pdfs: [] })
+  actions.changePendingDrawings(state.value, id, drawings)
+  const retry = () => {
+    const controller = new AbortController()
+    expect(
+      actions.startPartRead(state.value, id, part.entry, controller.signal)
+    ).toBeUndefined()
+    return controller
+  }
+  const interrupted = retry()
+  interrupted.abort()
+  actions.finishPartRead(id, interrupted.signal)
+  actions.finishPartRead(id, retry().signal, new Error('Disconnected'))
+  expect(
+    actions.startPartRead(
+      state.value,
+      id,
+      'other.kcl',
+      new AbortController().signal
+    )
+  ).toBeInstanceOf(Error)
+  actions.finishPartRead(id, retry().signal, {
+    ...part,
+    project: { ...part.project, version: 'two' },
+  })
+  expect(actions.commitPendingPart(state.value, id, catalog)).toBeInstanceOf(
+    Error
+  )
+  actions.finishPartRead(id, retry().signal, part)
+  expect(actions.commitPendingPart(state.value, id, catalog)).toBeUndefined()
+  expect(partsOf(state.value)[1]).toMatchObject({
+    entry: 'pin.step',
+    project: { version: 'one' },
+    drawings,
+    specs: { quantity: 3, notes: 'Deburr' },
+  })
+})
+
 it('preserves insertion order through shipping and review when cards finish out of order', () => {
   const state = signal<FactoryDraft>({
     delivery: {

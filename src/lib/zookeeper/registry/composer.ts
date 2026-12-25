@@ -144,6 +144,7 @@ export function createComposerSessions(isPaneOpen = () => true) {
   let lastSelection: ChatSelection | undefined
   return {
     activity,
+    projectKey: computed(() => projectKey.value),
     activeKey: computed(() =>
       dialogOpen.value || isPaneOpen()
         ? (projectKey.value ?? homeKey.value)

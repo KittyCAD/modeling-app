@@ -390,10 +390,9 @@ describe('ProjectExplorer', () => {
     fireEvent.keyDown(window, { key: 'F2' })
 
     await waitFor(() => {
-      expect(screen.getByTestId('file-rename-field')).toHaveAttribute(
-        'placeholder',
-        'main.kcl'
-      )
+      expect(
+        screen.getByRole('textbox', { name: 'Rename file' })
+      ).toHaveAttribute('placeholder', 'main.kcl')
     })
   })
   it('should enable paste after copying the active row with the keymap shortcut', async () => {
@@ -750,7 +749,7 @@ describe('ProjectExplorer', () => {
     expect(items.length).toBe(1)
     expect(items[0].innerText).toBe('parts')
   })
-  it('should render a placefolder for a file when create file is pressed', () => {
+  it('labels the empty field for a new file', () => {
     const mainFile = createFile('main.kcl')
     project.children = [createFolder('parts', [mainFile])]
     addPlaceHoldersForNewFileAndFolder(project.children, project.path)
@@ -796,8 +795,9 @@ describe('ProjectExplorer', () => {
     expect(items.length).toBe(2)
     expect(items[0].innerText).toBe('parts')
 
-    const renameField = screen.getByTestId('file-rename-field')
-    expect(renameField.innerText).toBe('')
+    expect(screen.getByRole('textbox', { name: 'New file name' })).toHaveValue(
+      ''
+    )
   })
   it('should create a file in the folder targeted by the toolbar or context menu', async () => {
     project.children = [
@@ -877,7 +877,7 @@ describe('ProjectExplorer', () => {
     expect(activeFolder.nextElementSibling).toBe(contextMenuFileRow)
     expect(contextMenuFileRow).toHaveAttribute('aria-level', '2')
   })
-  it('should render a placefolder for a folder when create folder is pressed', () => {
+  it('labels the empty field for a new folder', () => {
     const mainFile = createFile('main.kcl')
     project.children = [createFolder('parts', [mainFile])]
     addPlaceHoldersForNewFileAndFolder(project.children, project.path)
@@ -924,8 +924,9 @@ describe('ProjectExplorer', () => {
     // The folder is shifted down because placeholders always render to the top of the correct tree level it is in.
     expect(items[1].innerText).toBe('parts')
 
-    const renameField = screen.getByTestId('file-rename-field')
-    expect(renameField.innerText).toBe('')
+    expect(
+      screen.getByRole('textbox', { name: 'New folder name' })
+    ).toHaveValue('')
   })
   it('should press create file, press create folder, press create file', () => {
     /**

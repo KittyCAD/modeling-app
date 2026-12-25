@@ -46,8 +46,7 @@ import {
   useMemo,
   useState,
 } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: hash-based keybinding highlighting (useLocation).
-import { useLocation } from 'react-router-dom'
+import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 
 type AllKeybindingsFieldsProps = object
 
@@ -79,7 +78,7 @@ export const AllKeybindingsFields = forwardRef(
   ) => {
     useSignals()
     const { registry } = useApp()
-    const location = useLocation()
+    const { section } = useSettingsNavigation()
     const keymap = registry.optional(keymapService)
     const contributedKeymap = registry.observe(keymapFacet).value
     const commands = registry.observe(commandsFacet).value
@@ -167,7 +166,7 @@ export const AllKeybindingsFields = forwardRef(
                     rows={rows}
                     keymap={keymap}
                     scopeOptions={scopeOptions}
-                    isHighlighted={location.hash === `#${row.id}`}
+                    isHighlighted={section.target === row.id}
                     onSaveBinding={(binding, index) => {
                       if (index === undefined) {
                         saveBindings([...persistedKeymap.bindings, binding])

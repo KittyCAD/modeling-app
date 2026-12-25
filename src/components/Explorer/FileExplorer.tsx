@@ -288,10 +288,12 @@ function RenameForm({
     }
   }
   const formattedPlaceHolder = isRowFake(row) ? '' : row.name
+  const item = row.isFolder ? 'folder' : 'file'
+  const label = row.isFake ? `New ${item} name` : `Rename ${item}`
   return (
     <form {...noAutofillFormProps} onKeyUp={handleRenameSubmit}>
       <label>
-        <span className="sr-only">Rename file</span>
+        <span className="sr-only">{label}</span>
         <input
           {...noAutofillInputProps}
           data-testid="file-rename-field"
