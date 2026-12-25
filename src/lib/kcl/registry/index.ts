@@ -213,7 +213,12 @@ export const kclEditorsExtension = factory({
     const bodies = createBodiesArea()
     const featureTree = createFeatureTreeArea(
       openModeling,
-      computed(() => visibility.current.value?.isOpen('kcl.modeling') ?? false)
+      computed(() => visibility.current.value?.isOpen('kcl.modeling') ?? false),
+      (instance) =>
+        editorsInput.editorsService.current.value?.areaTarget(
+          instance.id,
+          'kcl.modeling'
+        ) ?? instance
     )
     const debug = createDebugArea(showDebugPanel, openModeling)
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(

@@ -1,3 +1,9 @@
+import { signal } from '@preact/signals-core'
+import { createEditorDocument } from '@src/lib/editors/document'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { createProjectHistory } from '@src/lib/projectSession/next/history'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { posix } from '@chainner/node-path'
 import type { KclManager } from '@src/lang/KclManager'
@@ -6,7 +12,7 @@ import {
   ZookeeperFileRequestProcessor,
   type ZookeeperNewFileRequest,
 } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
-import type { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
+import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
@@ -28,7 +34,12 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
+function setupProcessor(
+  storage: 'local' | 'cloud',
+  withModel = true,
+  operations?: ReturnType<typeof openingEdits>,
+  documentHistory?: ZookeeperEditPatchHistory
+) {
   const project = {
     name: 'demo',
     path: '/workspace/demo',
@@ -85,8 +96,8 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
     kclManager: withModel ? (editor as unknown as KclManager) : undefined,
     history: withModel
       ? (history as unknown as ZookeeperEditPatchHistory)
-      : undefined,
-    projectOperations: { applyEdits },
+      : documentHistory,
+    projectOperations: operations ?? { applyEdits },
     session: withModel ? session : { refreshProject: session.refreshProject },
     onEditApplied: onApplied,
     prepareModelReveal: () => reveal,
@@ -99,6 +110,7 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
       deleted?: string[]
       activePath?: string
       patch?: boolean
+      modified?: boolean
     } = {}
   ) => {
     const files = options.files ?? { 'main.kcl': `edit-${id}` }
@@ -121,11 +133,15 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
               zookeeper_edit_patch: {
                 run_id: `run-${id}`,
                 changed_files: [
-                  ...Object.keys(files).map((path) => ({
-                    path,
-                    status: 'created' as const,
-                    contents: files[path],
-                  })),
+                  ...Object.keys(files).map((path) =>
+                    options.modified
+                      ? { path, status: 'modified' as const, diff: '' }
+                      : {
+                          path,
+                          status: 'created' as const,
+                          contents: files[path],
+                        }
+                  ),
                   ...(options.deleted ?? []).map((path) => ({
                     path,
                     status: 'deleted' as const,
@@ -779,4 +795,160 @@ describe('local project edits', () => {
       s.editor.refreshAfterEdit
     )
   })
+})
+
+function localDocument() {
+  const lifetime = new AbortController()
+  const opening = {
+    signal: lifetime.signal,
+    project: signal({ contents: { path: '/workspace/demo' } }),
+  } as unknown as OpenProjectSession
+  const history = createProjectHistory(lifetime.signal)
+  const { document, dispose } = createEditorDocument('initial', () => true, {
+    isolate: () => history.shouldIsolate(document),
+    record: (discarded) => history.record(document, discarded),
+    replayed: (direction) => history.replayed(direction, document),
+  })
+  const src = signal('/workspace/demo/main.kcl')
+  const editor: Editor = {
+    ...document,
+    get state() {
+      return document.state
+    },
+    id: Symbol(),
+    src,
+    readOnly: signal(false),
+    classification: signal({ languageId: 'kcl' }),
+  }
+  const adopt = vi.fn()
+  const write = vi.fn(async () => {})
+  const operations = openingEdits(
+    opening,
+    { applyEdits: write },
+    {
+      editors: signal([editor]),
+      openingFor: () => opening,
+      closeEditor: vi.fn(),
+    },
+    {
+      state: () => signal({ dirty: false, saving: false }),
+      adopt,
+      withSourceLock: (_, run) => run(),
+    }
+  )
+  const delivery = new ZookeeperEditPatchHistory(
+    {
+      findEditor: (path: string) =>
+        editor.src.peek() === path ? editor : undefined,
+    },
+    { readFile: vi.fn() }
+  )
+  const request = setupProcessor('local', false, operations, delivery)
+  return { request, editor, history, adopt, dispose, delivery, src }
+}
+
+it('groups streamed edits into one project Undo step without a Modeling view', async () => {
+  const { request, editor, history, adopt, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1, { modified: true })
+    await request.idle()
+    expect(editor.contents.peek()).toBe('edit-1')
+    expect(history.canUndo.peek()).toBe(false)
+    const next = request.requestFor(2, { modified: true })
+    request.processor.enqueue({ ...next, exchangeId: 1 }, () => {})
+    await request.idle()
+    delivery.finishPending()
+    expect(editor.contents.peek()).toBe('edit-2')
+    expect(adopt).toHaveBeenCalledWith(editor, 'edit-2')
+    expect(history.canUndo.peek()).toBe(true)
+    editor.dispatch({
+      changes: { from: 6, insert: '!' },
+      userEvent: 'input.type',
+    })
+    expect(await history.run('undo')).toBe(true)
+    expect(editor.contents.peek()).toBe('edit-2')
+    expect(await history.run('undo')).toBe(true)
+    expect(editor.contents.peek()).toBe('initial')
+    expect(history.canUndo.peek()).toBe(false)
+    expect(await history.run('redo')).toBe(true)
+    expect(editor.contents.peek()).toBe('edit-2')
+  } finally {
+    dispose()
+  }
+})
+
+it('does not record a partial Undo for a multi-file edit or a file creation', async () => {
+  const { request, history, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1)
+    await request.idle()
+    delivery.finishPending()
+    expect(history.canUndo.peek()).toBe(false)
+    request.enqueue(2, {
+      modified: true,
+      files: { 'main.kcl': 'new', 'part.kcl': 'part' },
+    })
+    await request.idle()
+    delivery.finishPending()
+    expect(history.canUndo.peek()).toBe(false)
+  } finally {
+    dispose()
+  }
+})
+
+it('ignores an edit whose document was renamed before the reply finished', async () => {
+  const { request, src, history, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1, { modified: true })
+    await request.idle()
+    src.value = '/workspace/demo/renamed.kcl'
+    delivery.finishPending()
+    expect(history.canUndo.peek()).toBe(false)
+  } finally {
+    dispose()
+  }
+})
+
+it('keeps newer typing separate when the Zookeeper reply ends late', async () => {
+  const { request, editor, history, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1, { modified: true })
+    await request.idle()
+    editor.dispatch({
+      changes: { from: 6, insert: '!' },
+      userEvent: 'input.type',
+    })
+    delivery.finishPending()
+    expect(editor.contents.peek()).toBe('edit-1!')
+    expect(await history.run('undo')).toBe(true)
+    expect(editor.contents.peek()).toBe('edit-1')
+    expect(history.canUndo.peek()).toBe(false)
+  } finally {
+    dispose()
+  }
+})
+
+it('does not group intervening typing into a streamed edit', async () => {
+  const { request, editor, history, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1, { modified: true })
+    await request.idle()
+    editor.dispatch({
+      changes: { from: 6, insert: '!' },
+      userEvent: 'input.type',
+    })
+    const next = request.requestFor(2, {
+      modified: true,
+      files: { 'main.kcl': 'edit-2!' },
+    })
+    request.processor.enqueue({ ...next, exchangeId: 1 }, () => {})
+    await request.idle()
+    delivery.finishPending()
+    expect(editor.contents.peek()).toBe('edit-2!')
+    expect(await history.run('undo')).toBe(true)
+    expect(editor.contents.peek()).toBe('edit-2')
+    expect(history.canUndo.peek()).toBe(false)
+  } finally {
+    dispose()
+  }
 })

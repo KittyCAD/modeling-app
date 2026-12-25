@@ -101,7 +101,6 @@ hubBlank = extrude(
 hubRounded = fillet(
   hubBlank,
   radius = hubThickness / 6,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [hubRegion.tags.outerCircle, hubEnd]

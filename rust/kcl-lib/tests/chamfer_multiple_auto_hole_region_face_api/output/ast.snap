@@ -1765,12 +1765,12 @@ description: Result of parsing chamfer_multiple_auto_hole_region_face_api.kcl
               "commentStart": 0,
               "end": 0,
               "moduleId": 0,
-              "raw": "2.0",
+              "raw": "3.0",
               "start": 0,
               "type": "Literal",
               "type": "Literal",
               "value": {
-                "value": 2.0,
+                "value": 3.0,
                 "suffix": "None"
               }
             }

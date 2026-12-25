@@ -228,6 +228,7 @@ function createHarness({
   apiToken = 'initial-token',
   initialProjectId = projectId,
   initialConversationId,
+  resumeConversationId,
   storeGet = Promise.resolve(undefined),
   cloudProjectId,
   scoped = false,
@@ -238,7 +239,8 @@ function createHarness({
   apiToken?: string
   initialProjectId?: string | undefined
   initialConversationId?: string | null
-  storeGet?: Promise<string | undefined>
+  resumeConversationId?: string
+  storeGet?: Promise<string | string[] | undefined>
   cloudProjectId?: string
   scoped?: boolean
   source?: {
@@ -254,7 +256,7 @@ function createHarness({
   const billingSend = vi.fn()
   const conversationStore: ZookeeperConversationStore = {
     readHistory: vi.fn(() =>
-      storeGet.then((latestId) => (latestId ? [latestId] : []))
+      storeGet.then((ids) => (typeof ids === 'string' ? [ids] : (ids ?? [])))
     ),
     saveProjectConversationId: vi.fn().mockResolvedValue(undefined),
   }
@@ -345,6 +347,7 @@ function createHarness({
           ...dependencies,
           background: undefined,
           initialConversationId,
+          resumeConversationId,
           refreshOpening: reloadFiles,
           projectHost: {
             isDetached: () => !projectSignal.value,
@@ -540,6 +543,30 @@ describe('Zookeeper session controller', () => {
       conversationId: 'assigned',
     })
   })
+
+  it.each([
+    { remembered: 'earlier', selected: undefined, expected: 'earlier' },
+    { remembered: 'removed', selected: undefined, expected: 'latest' },
+    { remembered: 'earlier', selected: null, expected: undefined },
+    { remembered: 'earlier', selected: 'latest', expected: 'latest' },
+  ])(
+    'resumes a saved chat ($remembered) unless explicitly redirected ($selected)',
+    async ({ remembered, selected, expected }) => {
+      const { actor, conversationStore } = createHarness({
+        actorState: 'await',
+        scoped: true,
+        initialConversationId: selected,
+        resumeConversationId: remembered,
+        storeGet: Promise.resolve(['earlier', 'latest']),
+      })
+      await waitFor(() =>
+        expect(
+          sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+        ).toEqual([expect.objectContaining({ conversationId: expected })])
+      )
+      expect(conversationStore.saveProjectConversationId).not.toHaveBeenCalled()
+    }
+  )
 
   it.each([
     { selected: null, expected: undefined },

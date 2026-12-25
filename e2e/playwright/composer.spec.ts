@@ -277,11 +277,10 @@ test(
   'Short Zookeeper Areas keep Send in view when the prompt controls wrap',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
-    await openHome(page)
+    await page.goto('/home?workspace=design')
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const send = page.getByRole('button', { name: 'Send', exact: true })
-    await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
-    await page.getByRole('option', { name: 'Design', exact: true }).click()
+    await prompt.waitFor()
     await expectWorkspaceVisit(page, 'design')
     await prompt.focus()
     await expect(
@@ -724,13 +723,10 @@ test(
     ).toBeVisible()
     await project.press('Escape')
     await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
-    for (const name of [
-      'Home',
-      'Design',
-      'Manufacture',
-      'Interface',
-      'Account',
-    ]) {
+    await expect(
+      page.getByRole('option', { name: 'Account', exact: true })
+    ).toHaveCount(0)
+    for (const name of ['Home', 'Design', 'Manufacture', 'Interface']) {
       await expect(page.getByRole('option', { name, exact: true })).toHaveCount(
         1
       )
