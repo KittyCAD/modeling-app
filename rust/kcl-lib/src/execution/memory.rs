@@ -280,6 +280,31 @@ impl ProgramMemory {
     }
 }
 
+pub(super) use arena::checkpoint::ArenaCheckpoint;
+pub(super) use arena::checkpoint::CheckpointEnvironmentRef;
+pub(super) use arena::checkpoint::value::Value as CheckpointValue;
+
+impl Stack {
+    pub(super) fn capture_checkpoint(&self) -> Result<ArenaCheckpoint<CheckpointValue>, KclError> {
+        let StackBackend::Arena(stack) = &self.backend;
+        ArenaCheckpoint::capture(stack, CheckpointValue::capture)
+    }
+
+    pub(super) fn restore_checkpoint<Binding>(
+        checkpoint: ArenaCheckpoint<Binding>,
+        decode: impl FnMut(Binding) -> Result<KclValue, KclError>,
+    ) -> Result<Self, KclError> {
+        let stack = checkpoint.restore(decode)?;
+        let memory = Arc::new(ProgramMemory {
+            backend: ProgramMemoryBackend::Arena(stack.memory.clone()),
+        });
+        Ok(Self {
+            memory,
+            backend: StackBackend::Arena(stack),
+        })
+    }
+}
+
 impl Stack {
     pub fn deep_clone(&self) -> Result<Stack, KclError> {
         match &self.backend {

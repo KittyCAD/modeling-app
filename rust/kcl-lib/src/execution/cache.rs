@@ -180,6 +180,29 @@ impl Cache {
         inner.prev_memory = Some(mem);
     }
 
+    /// Encode retained sketch evaluator memory from the last completed execution.
+    /// The checkpoint format is local to KCL and can change between versions.
+    pub async fn export_sketch_checkpoint(&self) -> Result<Option<Vec<u8>>, KclError> {
+        self.read_old_memory()
+            .await
+            .map(super::checkpoint::encode_sketch_seed)
+            .transpose()
+    }
+
+    /// Restore a locally produced checkpoint for a subsequent mock execution.
+    /// The caller must check that the checkpoint belongs to the current program.
+    pub async fn restore_sketch_checkpoint(&self, bytes: &[u8]) -> Result<(), KclError> {
+        let state = super::checkpoint::decode_sketch_seed(bytes)?;
+        let mut inner = self.storage.inner().write().await;
+        if !self.owns(&inner) {
+            return Err(KclError::internal(
+                "Cannot restore a checkpoint into an inactive cache".to_owned(),
+            ));
+        }
+        inner.prev_memory = Some(state);
+        Ok(())
+    }
+
     /// The number of runs that have changed the engine scene.
     pub(crate) async fn engine_scene_generation(&self) -> usize {
         self.storage.inner().read().await.engine_scene_generation
