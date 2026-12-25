@@ -138,7 +138,10 @@ describe('home project actions', () => {
     await memory.mkdir(source.localProjectPath, { recursive: true })
     const data = new TextEncoder().encode('saved contents')
     await memory.writeFile('/source/project/main.kcl', data)
-    const copy = vi.fn(async () => ({ defaultFile: '/source/copy/main.kcl' }))
+    const copy = vi.fn(async () => ({
+      address: { type: 'local' as const, path: '/source/copy' },
+      defaultFile: '/source/copy/main.kcl',
+    }))
     await registry.configure([
       homeProjectsExtension,
       createFileOperationsExtension(memory),

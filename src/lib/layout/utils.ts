@@ -838,7 +838,9 @@ function togglePaneLayoutNodeMultiple(props: ITogglePane): Layout {
           100 / paneLayout.activeIndices.length
         )
       } else {
-        const activeIndexToSplit = newActiveIndex === 0 ? 1 : newActiveIndex - 1
+        // sizes still describes the old panes. Split the same neighbor that
+        // receives this pane's space when it closes.
+        const activeIndexToSplit = Math.max(0, newActiveIndex - 1)
         const halfSize = (paneLayout.sizes[activeIndexToSplit] || 2) / 2
         paneLayout.sizes[activeIndexToSplit] = halfSize
         paneLayout.sizes.splice(newActiveIndex, 0, halfSize)

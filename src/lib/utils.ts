@@ -1,4 +1,4 @@
-import type { CallExpressionKw, SourceRange } from '@src/lang/wasm'
+import type { SourceRange } from '@src/lang/wasm'
 import type { BaseUnit, RgbaColor } from '@src/lib/settings/settingsTypes'
 import type { AsyncFn } from '@src/lib/types'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -43,30 +43,11 @@ function isInputElement(
 }
 
 /**
- * Get all labels for a keyword call expression.
- */
-export function allLabels(callExpression: CallExpressionKw): string[] {
-  return callExpression.arguments
-    .map((a) => a.label?.name)
-    .filter((a) => a !== undefined)
-}
-
-/**
  * A safer type guard for arrays since the built-in Array.isArray() asserts `any[]`.
  */
 export function isArray(val: unknown): val is readonly unknown[] {
   // eslint-disable-next-line no-restricted-syntax
   return Array.isArray(val)
-}
-
-export function areArraysEqual<T>(a: T[], b: T[]): boolean {
-  if (a.length !== b.length) return false
-  const set1 = new Set(a)
-  return b.every((element) => set1.has(element))
-}
-
-export type SafeArray<T> = Omit<Array<T>, number> & {
-  [index: number]: T | undefined
 }
 
 /**
@@ -143,7 +124,7 @@ export function getAngle(a: [number, number], b: [number, number]): number {
  * @param angle The angle in degrees to be normalized.
  * @returns The normalized angle in the range [-180, 180].
  */
-export function normaliseAngle(angle: number): number {
+function normaliseAngle(angle: number): number {
   const result = ((angle % 360) + 360) % 360
   return result > 180 ? result - 360 : result
 }

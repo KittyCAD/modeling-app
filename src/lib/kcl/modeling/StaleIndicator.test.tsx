@@ -1,6 +1,5 @@
 import { emptyExecState } from '@src/lang/wasm'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
-import '@src/lib/projectSession/next/testFeature'
 import { signal } from '@preact/signals-core'
 import { act, render, screen, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
@@ -8,11 +7,11 @@ import { Registry, contribute } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
   editorTabIndicatorsFacet,
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import { LayoutType } from '@src/lib/layout/types'
@@ -22,13 +21,13 @@ it('shows each Modeling tab’s freshness independently of sibling and Code view
   const registry = new Registry()
   const freshness = createStaleModelIndicator(
     (instance) =>
-      registry.required(editorsService).viewState(instance).value.selected
+      registry.required(editorsService).areaState(instance).value.selected
         ?.id === 'kcl.modeling'
   )
   await registry.configure([
     editorsExtension,
-    contribute(editorViewsFacet, () =>
-      defineEditorView({
+    contribute(workspaceAreasFacet, () =>
+      defineEditorArea({
         id: 'kcl.modeling',
         label: 'Modeling',
         matches: '*',
@@ -44,9 +43,9 @@ it('shows each Modeling tab’s freshness independently of sibling and Code view
   ])
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.createEditor('source'))
-  const first = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-  const second = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-  const code = requireSuccess(editors.createView(editor, 'editors.code'))
+  const first = requireSuccess(editors.createAreaGroup(editor, 'kcl.modeling'))
+  const second = requireSuccess(editors.createAreaGroup(editor, 'kcl.modeling'))
+  const code = requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
   const model = emptyExecState()
   const firstResult = signal<KclViewExecutionState>({
     running: true,
@@ -99,11 +98,11 @@ it('shows each Modeling tab’s freshness independently of sibling and Code view
     expect(within(firstTab).queryByText('Stale')).not.toBeInTheDocument()
     expect(within(secondTab).getByText('Stale')).toBeInTheDocument()
     await act(async () => {
-      requireSuccess(editors.setView(second.id, 'editors.code'))
+      requireSuccess(editors.selectArea(second.id, 'editors.code'))
     })
     expect(within(secondTab).queryByText('Stale')).not.toBeInTheDocument()
     await act(async () => {
-      requireSuccess(editors.setView(second.id, 'kcl.modeling'))
+      requireSuccess(editors.selectArea(second.id, 'kcl.modeling'))
     })
     expect(
       within(screen.getAllByRole('tab')[1]).getByText('Stale')

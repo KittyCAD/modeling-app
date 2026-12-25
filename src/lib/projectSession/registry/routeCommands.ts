@@ -1,11 +1,12 @@
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
+import { openSettings } from '@src/lib/settings/navigation'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
-import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
-import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import { openTelemetry, selectedShell } from '@src/lib/navigation/selection'
 import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
-import { observations as routerObservations } from '@src/registry/contracts/router'
+import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { contribute, factory, type InputOf } from 'plankton'
 
 /** Commands capture the opening offered by the palette and reject it after a project switch. */
@@ -17,16 +18,16 @@ export function projectRouteCommands(projects: ProjectSessionService) {
         [
           {
             name: 'Go to Settings',
-            path: PATHS.SETTINGS,
+            open: (router: RouterRegistryService) => openSettings(router, {}),
             description: 'Go to the settings page',
           },
           {
             name: 'Go to Telemetry',
-            path: PATHS.TELEMETRY,
+            open: openTelemetry,
             description: 'View the Telemetry metrics',
           },
         ] as const
-      ).map(({ name, path, description }) =>
+      ).map(({ name, open, description }) =>
         contribute(commandsFacet, () => {
           const session = projects.currentSession.value
           return {
@@ -49,19 +50,9 @@ export function projectRouteCommands(projects: ProjectSessionService) {
                   'The project that opened this command is no longer active'
                 )
               const navigation = router.routerService.current.value
-              const base =
-                navigation &&
-                getProjectShellBasePath(navigation.location.value.pathname)
-              if (!navigation || !base)
+              if (!navigation || !selectedShell(navigation)?.project)
                 return new Error('No project route is active')
-              const destination = buildDialogUrl(
-                base,
-                path,
-                navigation.location.value.search
-              )
-              const { pathname, search } = navigation.location.value
-              if (destination === pathname + search) return
-              return navigation.navigate(destination)
+              return open(navigation)
             },
           } satisfies InputOf<typeof commandsFacet>
         })

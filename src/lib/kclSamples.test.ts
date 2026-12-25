@@ -6,24 +6,32 @@ afterEach(() => {
 })
 
 describe('KCL samples', () => {
-  it('downloads current samples for project creation', async () => {
-    const code = '// Angle Gauge\n'
-    const fetchMock = vi.fn(async () => new Response(code))
-    vi.stubGlobal('fetch', fetchMock)
+  it.each([
+    ['angle-gauge', 'Angle Gauge'],
+    ['socket-head-cap-screw', 'Socket Head Cap Screw'],
+  ])(
+    'creates %s with the sample entrypoint at its root',
+    async (slug, title) => {
+      const code = `// ${title}\n`
+      const fetchMock = vi.fn(async () => new Response(code))
+      vi.stubGlobal('fetch', fetchMock)
 
-    const downloadedSample = await downloadKclSample('angle-gauge/main.kcl')
+      const downloadedSample = await downloadKclSample(`${slug}/main.kcl`)
 
-    expect(fetchMock).toHaveBeenCalledWith('/kcl-samples/angle-gauge/main.kcl')
-    expect(downloadedSample.sample.title).toBe('Angle Gauge')
-    expect(downloadedSample.requestedProjectName).toBe('angle-gauge')
-    expect(downloadedSample.initialProject.entrypointFilePath).toBe('main.kcl')
-    expect(downloadedSample.initialProject.files).toEqual([
-      {
-        requestedFileName: 'main.kcl',
-        requestedData: new TextEncoder().encode(code),
-      },
-    ])
-  })
+      expect(fetchMock).toHaveBeenCalledWith(`/kcl-samples/${slug}/main.kcl`)
+      expect(downloadedSample.sample.title).toBe(title)
+      expect(downloadedSample.requestedProjectName).toBe(slug)
+      expect(downloadedSample.initialProject.entrypointFilePath).toBe(
+        'main.kcl'
+      )
+      expect(downloadedSample.initialProject.files).toEqual([
+        {
+          requestedFileName: 'main.kcl',
+          requestedData: new TextEncoder().encode(code),
+        },
+      ])
+    }
+  )
 
   it('supports the relative asset URLs used by desktop', async () => {
     const fetchMock = vi.fn(async () => new Response('// Angle Gauge\n'))

@@ -35,7 +35,7 @@ const DefaultContextMenuItems = [
 export const ContextMenu = memo(function ContextMenu({
   items = DefaultContextMenuItems,
   menuTargetElement,
-  className,
+  className = 'bg-chalkboard-10 dark:bg-chalkboard-90 border border-solid border-chalkboard-10 dark:border-chalkboard-90 rounded',
   guard,
   event = 'contextmenu',
   callback,
@@ -135,9 +135,7 @@ export const ContextMenu = memo(function ContextMenu({
         <Dialog.Backdrop className="fixed z-10 inset-0" />
         <Dialog.Panel
           ref={dialogRef}
-          className={`w-52 max-w-full max-h-screen overflow-x-hidden overflow-y-auto fixed bg-chalkboard-10 dark:bg-chalkboard-90
-          border border-solid border-chalkboard-10 dark:border-chalkboard-90 rounded
-          shadow-lg backdrop:fixed backdrop:inset-0 backdrop:bg-primary ${className}`}
+          className={`w-52 max-w-full max-h-screen overflow-x-hidden overflow-y-auto fixed shadow-lg backdrop:fixed backdrop:inset-0 backdrop:bg-primary ${className}`}
           style={{
             ...dialogPosition,
             ...props.style,
@@ -195,7 +193,7 @@ export function ContextMenuItem(props: ContextMenuItemProps) {
       <button
         disabled={disabled}
         data-testid={props['data-testid']}
-        className="flex w-full items-center gap-2 py-1 px-2 cursor-pointer hover:bg-2 border-none text-left"
+        className="context-menu-item flex w-full items-center gap-2 py-1 px-2 cursor-pointer hover:bg-2 border-none text-left"
         onClick={disabled ? undefined : onClick}
       >
         {icon && <ActionIcon icon={icon} bgClassName="!bg-transparent" />}

@@ -109,7 +109,7 @@ describe('LSP document update ownership', () => {
   }
 
   it('sends the latest same-turn editor changes on the next microtask, without a timer', async () => {
-    const { replace, changed } = createEditor()
+    const { replace, opened, changed } = createEditor()
     await Promise.resolve()
     replace('length = 2')
     replace('length = 3')
@@ -117,7 +117,10 @@ describe('LSP document update ownership', () => {
 
     await Promise.resolve()
     expect(changed).toHaveBeenCalledExactlyOnceWith({
-      textDocument: { uri: 'file:///document.kcl', version: 0 },
+      textDocument: {
+        uri: 'file:///document.kcl',
+        version: opened.mock.calls[0][0].textDocument.version + 1,
+      },
       contentChanges: [{ text: 'length = 3' }],
     })
   })
