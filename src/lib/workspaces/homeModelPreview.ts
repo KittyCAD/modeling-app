@@ -3,6 +3,7 @@ import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { toProjectRelativePath } from '@src/lib/paths'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import {
+  dismissPreview,
   leaves,
   updateLayout,
   type Arrangement,
@@ -130,7 +131,8 @@ export function homeModelPreview(
     })
     if (!duplicate && !followsSelection) return
     viewers.delete(arrangement)
-    if (duplicate) arrangement.set(removeArea(layout, item.id))
+    if (duplicate)
+      dismissPreview(arrangement, (root) => removeArea(root, item.id))
     else fileLocks.unlock(item.id)
   }
 
