@@ -1,7 +1,7 @@
+import { TestNavigation } from '@src/test-setup/navigation'
 import { VersionHistory } from '@src/lib/versionControl/VersionHistory'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 afterEach(cleanup)
@@ -21,7 +21,7 @@ it('keeps the first page on failure and retries the same cursor without duplicat
     .mockRejectedValueOnce(new Error('Offline'))
     .mockResolvedValueOnce({ items: [current, previous] })
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <VersionHistory
         sources={[
           {
@@ -37,7 +37,7 @@ it('keeps the first page on failure and retries the same cursor without duplicat
           },
         ]}
       />
-    </MemoryRouter>
+    </TestNavigation>
   )
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Load more' }))
@@ -67,7 +67,7 @@ it('keeps cursors and pending results separate when switching history sources', 
     project: { kind: 'cloud' as const, id: 'one', versionId: id },
   })
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <VersionHistory
         sources={[
           {
@@ -80,7 +80,7 @@ it('keeps cursors and pending results separate when switching history sources', 
           },
         ]}
       />
-    </MemoryRouter>
+    </TestNavigation>
   )
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Load more' }))

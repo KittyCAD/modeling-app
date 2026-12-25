@@ -47,6 +47,7 @@ it('keeps the last module tree expandable while its Modeling scene reconnects', 
   const mounted = render(
     <FeatureTreeEditorView
       context={{
+        modelingOpen: signal(true),
         openModeling: () => {},
         surface: signal({
           execution: execution.state,
@@ -62,6 +63,7 @@ it('keeps the last module tree expandable while its Modeling scene reconnects', 
       scene.value = undefined
     })
     // Going offline must show the saved rows immediately, without a module download.
+    expect(screen.queryByRole('button', { name: 'Open Modeling' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Extrude' })).toBeDisabled()
     const caret = screen.getByRole('button', {
       name: /hardware/i,

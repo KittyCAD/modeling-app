@@ -2568,8 +2568,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -1.7499999959999992,
-              0.7499999963999996
+              -1.75,
+              0.75
             ],
             "tag": {
               "commentStart": 6436,
@@ -2580,8 +2580,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line1"
             },
             "to": [
-              1.750000001000001,
-              0.7499999948999996
+              1.75,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -2592,8 +2592,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              1.7499999987500003,
-              0.7499999941499995
+              1.75,
+              0.75
             ],
             "tag": {
               "commentStart": 6501,
@@ -2604,8 +2604,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line2"
             },
             "to": [
-              1.7499999972500002,
-              1.1499999948999995
+              1.75,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -2616,8 +2616,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              1.7499999965000002,
-              1.1499999950499995
+              1.75,
+              1.15
             ],
             "tag": {
               "commentStart": 6566,
@@ -2628,8 +2628,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line3"
             },
             "to": [
-              -1.7499999854999984,
-              1.1499999953499995
+              -1.75,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -2640,8 +2640,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -1.7499999872499985,
-              1.1499999957999996
+              -1.75,
+              1.15
             ],
             "tag": {
               "commentStart": 6631,
@@ -2652,8 +2652,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line4"
             },
             "to": [
-              -1.7499999907499988,
-              0.7499999956499995
+              -1.75,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -2692,12 +2692,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -1.7499999959999992,
-            0.7499999963999996
+            -1.75,
+            0.75
           ],
           "to": [
-            -1.7499999959999992,
-            0.7499999963999996
+            -1.75,
+            0.75
           ],
           "units": "m",
           "tag": null,
@@ -2783,7 +2783,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.7499999959999992,
+                        "n": -1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2793,7 +2793,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.7499999963999996,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2805,7 +2805,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.750000001000001,
+                        "n": 1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2815,7 +2815,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.7499999948999996,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2911,7 +2911,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.7499999987500003,
+                        "n": 1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2921,7 +2921,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.7499999941499995,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2933,7 +2933,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.7499999972500002,
+                        "n": 1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2943,7 +2943,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999948999995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3039,7 +3039,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.7499999965000002,
+                        "n": 1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3049,7 +3049,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999950499995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3061,7 +3061,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.7499999854999984,
+                        "n": -1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3071,7 +3071,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999953499995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3167,7 +3167,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.7499999872499985,
+                        "n": -1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3177,7 +3177,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999957999996,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3189,7 +3189,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.7499999907499988,
+                        "n": -1.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3199,7 +3199,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.7499999956499995,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3298,8 +3298,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.7499999959999992,
-                    0.7499999963999996
+                    -1.75,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 6436,
@@ -3310,8 +3310,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line1"
                   },
                   "to": [
-                    1.750000001000001,
-                    0.7499999948999996
+                    1.75,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -3322,25 +3322,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.750000001000001,
-                    0.7499999948999996
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.7499999987500003,
-                    0.7499999941499995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.7499999987500003,
-                    0.7499999941499995
+                    1.75,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 6501,
@@ -3351,8 +3334,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line2"
                   },
                   "to": [
-                    1.7499999972500002,
-                    1.1499999948999995
+                    1.75,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -3363,25 +3346,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.7499999972500002,
-                    1.1499999948999995
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.7499999965000002,
-                    1.1499999950499995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.7499999965000002,
-                    1.1499999950499995
+                    1.75,
+                    1.15
                   ],
                   "tag": {
                     "commentStart": 6566,
@@ -3392,8 +3358,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line3"
                   },
                   "to": [
-                    -1.7499999854999984,
-                    1.1499999953499995
+                    -1.75,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -3404,25 +3370,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.7499999854999984,
-                    1.1499999953499995
-                  ],
-                  "tag": null,
-                  "to": [
-                    -1.7499999872499985,
-                    1.1499999957999996
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -1.7499999872499985,
-                    1.1499999957999996
+                    -1.75,
+                    1.15
                   ],
                   "tag": {
                     "commentStart": 6631,
@@ -3433,8 +3382,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line4"
                   },
                   "to": [
-                    -1.7499999907499988,
-                    0.7499999956499995
+                    -1.75,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -3473,12 +3422,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               },
               "start": {
                 "from": [
-                  -1.7499999959999992,
-                  0.7499999963999996
+                  -1.75,
+                  0.75
                 ],
                 "to": [
-                  -1.7499999959999992,
-                  0.7499999963999996
+                  -1.75,
+                  0.75
                 ],
                 "units": "m",
                 "tag": null,
@@ -3508,7 +3457,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -3529,8 +3478,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -1.7499999959999992,
-            0.7499999963999996
+            -1.75,
+            0.75
           ],
           "tag": {
             "commentStart": 6436,
@@ -3541,8 +3490,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line1"
           },
           "to": [
-            1.750000001000001,
-            0.7499999948999996
+            1.75,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3553,8 +3502,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            1.7499999987500003,
-            0.7499999941499995
+            1.75,
+            0.75
           ],
           "tag": {
             "commentStart": 6501,
@@ -3565,8 +3514,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line2"
           },
           "to": [
-            1.7499999972500002,
-            1.1499999948999995
+            1.75,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3577,8 +3526,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            1.7499999965000002,
-            1.1499999950499995
+            1.75,
+            1.15
           ],
           "tag": {
             "commentStart": 6566,
@@ -3589,8 +3538,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line3"
           },
           "to": [
-            -1.7499999854999984,
-            1.1499999953499995
+            -1.75,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3601,8 +3550,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -1.7499999872499985,
-            1.1499999957999996
+            -1.75,
+            1.15
           ],
           "tag": {
             "commentStart": 6631,
@@ -3613,8 +3562,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line4"
           },
           "to": [
-            -1.7499999907499988,
-            0.7499999956499995
+            -1.75,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3653,12 +3602,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
       },
       "start": {
         "from": [
-          -1.7499999959999992,
-          0.7499999963999996
+          -1.75,
+          0.75
         ],
         "to": [
-          -1.7499999959999992,
-          0.7499999963999996
+          -1.75,
+          0.75
         ],
         "units": "m",
         "tag": null,
@@ -3722,8 +3671,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "tag": {
             "commentStart": 3908,
@@ -3734,8 +3683,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line1"
           },
           "to": [
-            -0.2625000000002049,
-            0.8046633388240976
+            -0.26249999999999996,
+            0.8046633369868301
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3746,8 +3695,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -0.2625000000002049,
-            0.8046633388240976
+            -0.26249999999999996,
+            0.8046633369868301
           ],
           "tag": {
             "commentStart": 3985,
@@ -3758,8 +3707,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line2"
           },
           "to": [
-            0.2625000000000789,
-            0.8046633388241028
+            0.2624999999999999,
+            0.8046633369868301
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3770,8 +3719,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            0.2625000000000789,
-            0.8046633388241028
+            0.2624999999999999,
+            0.8046633369868301
           ],
           "tag": {
             "commentStart": 4101,
@@ -3782,8 +3731,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line3"
           },
           "to": [
-            0.5250000000001713,
-            0.3500000000000027
+            0.5249999999999999,
+            0.35
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3794,8 +3743,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            0.5250000000001713,
-            0.3500000000000027
+            0.5249999999999999,
+            0.35
           ],
           "tag": {
             "commentStart": 4257,
@@ -3806,8 +3755,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line4"
           },
           "to": [
-            0.26250000000005214,
-            -0.10466333882410354
+            0.26250000000000007,
+            -0.10466333698683025
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3818,8 +3767,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            0.26250000000005214,
-            -0.10466333882410354
+            0.26250000000000007,
+            -0.10466333698683025
           ],
           "tag": {
             "commentStart": 4373,
@@ -3830,8 +3779,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line5"
           },
           "to": [
-            -0.2625000000002379,
-            -0.10466333882409189
+            -0.26249999999999984,
+            -0.10466333698683021
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3842,8 +3791,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -0.2625000000002379,
-            -0.10466333882409189
+            -0.26249999999999984,
+            -0.10466333698683021
           ],
           "tag": {
             "commentStart": 4491,
@@ -3854,8 +3803,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line6"
           },
           "to": [
-            -0.5250000000003412,
-            0.35000000000000786
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3894,12 +3843,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
       },
       "start": {
         "from": [
-          -0.5250000000003396,
-          0.3500000000000106
+          -0.5249999999999999,
+          0.34999999999999987
         ],
         "to": [
-          -0.5250000000003396,
-          0.3500000000000106
+          -0.5249999999999999,
+          0.34999999999999987
         ],
         "units": "m",
         "tag": null,
@@ -4045,8 +3994,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 3908,
@@ -4057,8 +4006,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4069,8 +4018,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 3985,
@@ -4081,8 +4030,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4093,8 +4042,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4101,
@@ -4105,8 +4054,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4117,8 +4066,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4257,
@@ -4129,8 +4078,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4141,8 +4090,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4373,
@@ -4153,8 +4102,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4165,8 +4114,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4491,
@@ -4177,8 +4126,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4217,12 +4166,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -4304,14 +4253,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "ccw": true,
             "center": [
-              -0.00000000015500000415114012,
-              0.34999999987999997
+              -0.00000000000000000024499998899387875,
+              0.35
             ],
             "from": [
-              0.17499999984999998,
-              0.34999999998
+              0.175,
+              0.35
             ],
-            "radius": 0.175000000005,
+            "radius": 0.175,
             "tag": {
               "commentStart": 10097,
               "end": 10104,
@@ -4321,8 +4270,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "circle2"
             },
             "to": [
-              0.17499999984999998,
-              0.34999999998
+              0.175,
+              0.35
             ],
             "type": "Circle",
             "units": "m"
@@ -4361,12 +4310,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "to": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "units": "m",
           "tag": null,
@@ -4409,14 +4358,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           },
           "ccw": true,
           "center": [
-            -0.00000000015500000415114012,
-            0.34999999987999997
+            -0.00000000000000000024499998899387875,
+            0.35
           ],
           "from": [
-            0.17499999984999998,
-            0.34999999998
+            0.175,
+            0.35
           ],
-          "radius": 0.175000000005,
+          "radius": 0.175,
           "tag": {
             "commentStart": 10097,
             "end": 10104,
@@ -4426,8 +4375,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "circle2"
           },
           "to": [
-            0.17499999984999998,
-            0.34999999998
+            0.175,
+            0.35
           ],
           "type": "Circle",
           "units": "m"
@@ -4466,12 +4415,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
       },
       "start": {
         "from": [
-          0.34999999977499996,
-          0.34999999959999994
+          0.35,
+          0.35
         ],
         "to": [
-          0.34999999977499996,
-          0.34999999959999994
+          0.35,
+          0.35
         ],
         "units": "m",
         "tag": null,
@@ -4573,8 +4522,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999959999993,
-              0.3999999993999999
+              -1.85,
+              0.4
             ],
             "tag": {
               "commentStart": 2709,
@@ -4585,8 +4534,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line1"
             },
             "to": [
-              1.8500000006000006,
-              0.3999999985999999
+              1.85,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4597,8 +4546,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              1.84999999805,
-              0.3999999981999999
+              1.85,
+              0.4
             ],
             "tag": {
               "commentStart": 2774,
@@ -4609,8 +4558,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line2"
             },
             "to": [
-              1.8499999963499998,
-              0.7500000019000002
+              1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4621,8 +4570,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              1.8499999954999997,
-              0.7500000016500001
+              1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 2839,
@@ -4633,8 +4582,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line3"
             },
             "to": [
-              -1.8499999848999984,
-              0.7500000011500001
+              -1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4645,8 +4594,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999867499985,
-              0.7500000004
+              -1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 2904,
@@ -4657,8 +4606,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line4"
             },
             "to": [
-              -1.8499999904499989,
-              0.3999999989999999
+              -1.85,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4697,12 +4646,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "to": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "units": "m",
           "tag": null,
@@ -4788,7 +4737,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.8499999959999993,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4798,7 +4747,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.3999999993999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4810,7 +4759,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.8500000006000006,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4820,7 +4769,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.3999999985999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4916,7 +4865,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.84999999805,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4926,7 +4875,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.3999999981999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4938,7 +4887,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.8499999963499998,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4948,7 +4897,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.7500000019000002,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5044,7 +4993,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.8499999954999997,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5054,7 +5003,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.7500000016500001,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5066,7 +5015,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.8499999848999984,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5076,7 +5025,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.7500000011500001,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5172,7 +5121,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.8499999867499985,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5182,7 +5131,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.7500000004,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5194,7 +5143,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.8499999904499989,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5204,7 +5153,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.3999999989999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5303,8 +5252,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.8499999959999993,
-                    0.3999999993999999
+                    -1.85,
+                    0.4
                   ],
                   "tag": {
                     "commentStart": 2709,
@@ -5315,8 +5264,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line1"
                   },
                   "to": [
-                    1.8500000006000006,
-                    0.3999999985999999
+                    1.85,
+                    0.4
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -5327,25 +5276,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.8500000006000006,
-                    0.3999999985999999
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.84999999805,
-                    0.3999999981999999
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.84999999805,
-                    0.3999999981999999
+                    1.85,
+                    0.4
                   ],
                   "tag": {
                     "commentStart": 2774,
@@ -5356,8 +5288,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line2"
                   },
                   "to": [
-                    1.8499999963499998,
-                    0.7500000019000002
+                    1.85,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -5368,25 +5300,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.8499999963499998,
-                    0.7500000019000002
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.8499999954999997,
-                    0.7500000016500001
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.8499999954999997,
-                    0.7500000016500001
+                    1.85,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 2839,
@@ -5397,8 +5312,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line3"
                   },
                   "to": [
-                    -1.8499999848999984,
-                    0.7500000011500001
+                    -1.85,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -5409,25 +5324,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.8499999848999984,
-                    0.7500000011500001
-                  ],
-                  "tag": null,
-                  "to": [
-                    -1.8499999867499985,
-                    0.7500000004
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -1.8499999867499985,
-                    0.7500000004
+                    -1.85,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 2904,
@@ -5438,8 +5336,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line4"
                   },
                   "to": [
-                    -1.8499999904499989,
-                    0.3999999989999999
+                    -1.85,
+                    0.4
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -5478,12 +5376,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               },
               "start": {
                 "from": [
-                  -1.8499999959999993,
-                  0.3999999993999999
+                  -1.85,
+                  0.4
                 ],
                 "to": [
-                  -1.8499999959999993,
-                  0.3999999993999999
+                  -1.85,
+                  0.4
                 ],
                 "units": "m",
                 "tag": null,
@@ -5513,7 +5411,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -5534,8 +5432,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "tag": {
             "commentStart": 2709,
@@ -5546,8 +5444,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line1"
           },
           "to": [
-            1.8500000006000006,
-            0.3999999985999999
+            1.85,
+            0.4
           ],
           "type": "ToPoint",
           "units": "m"
@@ -5558,8 +5456,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            1.84999999805,
-            0.3999999981999999
+            1.85,
+            0.4
           ],
           "tag": {
             "commentStart": 2774,
@@ -5570,8 +5468,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line2"
           },
           "to": [
-            1.8499999963499998,
-            0.7500000019000002
+            1.85,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -5582,8 +5480,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            1.8499999954999997,
-            0.7500000016500001
+            1.85,
+            0.75
           ],
           "tag": {
             "commentStart": 2839,
@@ -5594,8 +5492,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line3"
           },
           "to": [
-            -1.8499999848999984,
-            0.7500000011500001
+            -1.85,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -5606,8 +5504,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -1.8499999867499985,
-            0.7500000004
+            -1.85,
+            0.75
           ],
           "tag": {
             "commentStart": 2904,
@@ -5618,8 +5516,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "line4"
           },
           "to": [
-            -1.8499999904499989,
-            0.3999999989999999
+            -1.85,
+            0.4
           ],
           "type": "ToPoint",
           "units": "m"
@@ -5658,12 +5556,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
       },
       "start": {
         "from": [
-          -1.8499999959999993,
-          0.3999999993999999
+          -1.85,
+          0.4
         ],
         "to": [
-          -1.8499999959999993,
-          0.3999999993999999
+          -1.85,
+          0.4
         ],
         "units": "m",
         "tag": null,
@@ -5784,8 +5682,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999959999993,
-              0.3999999993999999
+              -1.85,
+              0.4
             ],
             "tag": {
               "commentStart": 2709,
@@ -5796,8 +5694,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line1"
             },
             "to": [
-              1.8500000006000006,
-              0.3999999985999999
+              1.85,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5808,8 +5706,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              1.84999999805,
-              0.3999999981999999
+              1.85,
+              0.4
             ],
             "tag": {
               "commentStart": 2774,
@@ -5820,8 +5718,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line2"
             },
             "to": [
-              1.8499999963499998,
-              0.7500000019000002
+              1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5832,8 +5730,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              1.8499999954999997,
-              0.7500000016500001
+              1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 2839,
@@ -5844,8 +5742,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line3"
             },
             "to": [
-              -1.8499999848999984,
-              0.7500000011500001
+              -1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5856,8 +5754,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999867499985,
-              0.7500000004
+              -1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 2904,
@@ -5868,8 +5766,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line4"
             },
             "to": [
-              -1.8499999904499989,
-              0.3999999989999999
+              -1.85,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5908,12 +5806,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "to": [
-            -1.8499999959999993,
-            0.3999999993999999
+            -1.85,
+            0.4
           ],
           "units": "m",
           "tag": null,
@@ -6056,8 +5954,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 3908,
@@ -6068,8 +5966,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6080,8 +5978,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 3985,
@@ -6092,8 +5990,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6104,8 +6002,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4101,
@@ -6116,8 +6014,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6128,8 +6026,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4257,
@@ -6140,8 +6038,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6152,8 +6050,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4373,
@@ -6164,8 +6062,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6176,8 +6074,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4491,
@@ -6188,8 +6086,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6228,12 +6126,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -6384,8 +6282,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 3908,
@@ -6396,8 +6294,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6408,8 +6306,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 3985,
@@ -6420,8 +6318,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6432,8 +6330,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4101,
@@ -6444,8 +6342,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6456,8 +6354,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4257,
@@ -6468,8 +6366,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6480,8 +6378,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4373,
@@ -6492,8 +6390,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6504,8 +6402,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4491,
@@ -6516,8 +6414,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6556,12 +6454,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -6632,10 +6530,10 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12242,
-            "end": 12247,
+            "commentStart": 12260,
+            "end": 12265,
             "moduleId": 0,
-            "start": 12242,
+            "start": 12260,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -6646,10 +6544,10 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12307,
-            "end": 12312,
+            "commentStart": 12325,
+            "end": 12330,
             "moduleId": 0,
-            "start": 12307,
+            "start": 12325,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -6660,10 +6558,10 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12372,
-            "end": 12377,
+            "commentStart": 12390,
+            "end": 12395,
             "moduleId": 0,
-            "start": 12372,
+            "start": 12390,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -6674,10 +6572,10 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12437,
-            "end": 12442,
+            "commentStart": 12455,
+            "end": 12460,
             "moduleId": 0,
-            "start": 12437,
+            "start": 12455,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -6695,20 +6593,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.8999999959999998,
-              1.0699999951199994
+              -0.9,
+              1.0699999999999998
             ],
             "tag": {
-              "commentStart": 12242,
-              "end": 12247,
+              "commentStart": 12260,
+              "end": 12265,
               "moduleId": 0,
-              "start": 12242,
+              "start": 12260,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
-              0.9000000044000003,
-              1.0699999929799993
+              0.9,
+              1.0699999999999998
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6719,20 +6617,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.9000000047000003,
-              1.0699999919099992
+              0.9,
+              1.0699999999999998
             ],
             "tag": {
-              "commentStart": 12307,
-              "end": 12312,
+              "commentStart": 12325,
+              "end": 12330,
               "moduleId": 0,
-              "start": 12307,
+              "start": 12325,
               "type": "TagDeclarator",
               "value": "line2"
             },
             "to": [
-              0.9000000049000003,
-              1.1499999936199994
+              0.9,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6743,20 +6641,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.9000000050000003,
-              1.1499999937699994
+              0.9,
+              1.15
             ],
             "tag": {
-              "commentStart": 12372,
-              "end": 12377,
+              "commentStart": 12390,
+              "end": 12395,
               "moduleId": 0,
-              "start": 12372,
+              "start": 12390,
               "type": "TagDeclarator",
               "value": "line3"
             },
             "to": [
-              -0.8999999905999994,
-              1.1499999940699994
+              -0.9,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6767,20 +6665,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.8999999914999994,
-              1.1499999945199995
+              -0.9,
+              1.15
             ],
             "tag": {
-              "commentStart": 12437,
-              "end": 12442,
+              "commentStart": 12455,
+              "end": 12460,
               "moduleId": 0,
-              "start": 12437,
+              "start": 12455,
               "type": "TagDeclarator",
               "value": "line4"
             },
             "to": [
-              -0.8999999932999996,
-              1.0699999940499993
+              -0.9,
+              1.0699999999999998
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6819,12 +6717,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -0.8999999959999998,
-            1.0699999951199994
+            -0.9,
+            1.0699999999999998
           ],
           "to": [
-            -0.8999999959999998,
-            1.0699999951199994
+            -0.9,
+            1.0699999999999998
           ],
           "units": "m",
           "tag": null,
@@ -6940,20 +6838,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -0.8999999959999998,
-            1.0699999951199994
+            -0.9,
+            1.0699999999999998
           ],
           "tag": {
-            "commentStart": 12242,
-            "end": 12247,
+            "commentStart": 12260,
+            "end": 12265,
             "moduleId": 0,
-            "start": 12242,
+            "start": 12260,
             "type": "TagDeclarator",
             "value": "line1"
           },
           "to": [
-            0.9000000044000003,
-            1.0699999929799993
+            0.9,
+            1.0699999999999998
           ],
           "type": "ToPoint",
           "units": "m"
@@ -6964,20 +6862,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            0.9000000047000003,
-            1.0699999919099992
+            0.9,
+            1.0699999999999998
           ],
           "tag": {
-            "commentStart": 12307,
-            "end": 12312,
+            "commentStart": 12325,
+            "end": 12330,
             "moduleId": 0,
-            "start": 12307,
+            "start": 12325,
             "type": "TagDeclarator",
             "value": "line2"
           },
           "to": [
-            0.9000000049000003,
-            1.1499999936199994
+            0.9,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -6988,20 +6886,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            0.9000000050000003,
-            1.1499999937699994
+            0.9,
+            1.15
           ],
           "tag": {
-            "commentStart": 12372,
-            "end": 12377,
+            "commentStart": 12390,
+            "end": 12395,
             "moduleId": 0,
-            "start": 12372,
+            "start": 12390,
             "type": "TagDeclarator",
             "value": "line3"
           },
           "to": [
-            -0.8999999905999994,
-            1.1499999940699994
+            -0.9,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -7012,20 +6910,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -0.8999999914999994,
-            1.1499999945199995
+            -0.9,
+            1.15
           ],
           "tag": {
-            "commentStart": 12437,
-            "end": 12442,
+            "commentStart": 12455,
+            "end": 12460,
             "moduleId": 0,
-            "start": 12437,
+            "start": 12455,
             "type": "TagDeclarator",
             "value": "line4"
           },
           "to": [
-            -0.8999999932999996,
-            1.0699999940499993
+            -0.9,
+            1.0699999999999998
           ],
           "type": "ToPoint",
           "units": "m"
@@ -7064,12 +6962,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
       },
       "start": {
         "from": [
-          -0.8999999959999998,
-          1.0699999951199994
+          -0.9,
+          1.0699999999999998
         ],
         "to": [
-          -0.8999999959999998,
-          1.0699999951199994
+          -0.9,
+          1.0699999999999998
         ],
         "units": "m",
         "tag": null,
@@ -7117,7 +7015,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.8999999959999998,
+                        "n": -0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7127,7 +7025,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.0699999951199994,
+                        "n": 1.0699999999999998,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7139,7 +7037,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.9000000044000003,
+                        "n": 0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7149,7 +7047,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.0699999929799993,
+                        "n": 1.0699999999999998,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7245,7 +7143,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.9000000047000003,
+                        "n": 0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7255,7 +7153,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.0699999919099992,
+                        "n": 1.0699999999999998,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7267,7 +7165,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.9000000049000003,
+                        "n": 0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7277,7 +7175,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999936199994,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7373,7 +7271,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.9000000050000003,
+                        "n": 0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7383,7 +7281,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999937699994,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7395,7 +7293,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.8999999905999994,
+                        "n": -0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7405,7 +7303,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999940699994,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7501,7 +7399,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.8999999914999994,
+                        "n": -0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7511,7 +7409,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999945199995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7523,7 +7421,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.8999999932999996,
+                        "n": -0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7533,7 +7431,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.0699999940499993,
+                        "n": 1.0699999999999998,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7632,20 +7530,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.8999999959999998,
-                    1.0699999951199994
+                    -0.9,
+                    1.0699999999999998
                   ],
                   "tag": {
-                    "commentStart": 12242,
-                    "end": 12247,
+                    "commentStart": 12260,
+                    "end": 12265,
                     "moduleId": 0,
-                    "start": 12242,
+                    "start": 12260,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
                   "to": [
-                    0.9000000044000003,
-                    1.0699999929799993
+                    0.9,
+                    1.0699999999999998
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -7656,37 +7554,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.9000000044000003,
-                    1.0699999929799993
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.9000000047000003,
-                    1.0699999919099992
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    0.9000000047000003,
-                    1.0699999919099992
+                    0.9,
+                    1.0699999999999998
                   ],
                   "tag": {
-                    "commentStart": 12307,
-                    "end": 12312,
+                    "commentStart": 12325,
+                    "end": 12330,
                     "moduleId": 0,
-                    "start": 12307,
+                    "start": 12325,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
                   "to": [
-                    0.9000000049000003,
-                    1.1499999936199994
+                    0.9,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -7697,37 +7578,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.9000000049000003,
-                    1.1499999936199994
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.9000000050000003,
-                    1.1499999937699994
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    0.9000000050000003,
-                    1.1499999937699994
+                    0.9,
+                    1.15
                   ],
                   "tag": {
-                    "commentStart": 12372,
-                    "end": 12377,
+                    "commentStart": 12390,
+                    "end": 12395,
                     "moduleId": 0,
-                    "start": 12372,
+                    "start": 12390,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
                   "to": [
-                    -0.8999999905999994,
-                    1.1499999940699994
+                    -0.9,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -7738,37 +7602,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.8999999905999994,
-                    1.1499999940699994
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.8999999914999994,
-                    1.1499999945199995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.8999999914999994,
-                    1.1499999945199995
+                    -0.9,
+                    1.15
                   ],
                   "tag": {
-                    "commentStart": 12437,
-                    "end": 12442,
+                    "commentStart": 12455,
+                    "end": 12460,
                     "moduleId": 0,
-                    "start": 12437,
+                    "start": 12455,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
                   "to": [
-                    -0.8999999932999996,
-                    1.0699999940499993
+                    -0.9,
+                    1.0699999999999998
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -7807,12 +7654,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               },
               "start": {
                 "from": [
-                  -0.8999999959999998,
-                  1.0699999951199994
+                  -0.9,
+                  1.0699999999999998
                 ],
                 "to": [
-                  -0.8999999959999998,
-                  1.0699999951199994
+                  -0.9,
+                  1.0699999999999998
                 ],
                 "units": "m",
                 "tag": null,
@@ -7842,7 +7689,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -8013,8 +7860,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 3908,
@@ -8025,8 +7872,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8037,8 +7884,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 3985,
@@ -8049,8 +7896,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8061,8 +7908,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4101,
@@ -8073,8 +7920,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8085,8 +7932,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4257,
@@ -8097,8 +7944,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8109,8 +7956,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4373,
@@ -8121,8 +7968,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8133,8 +7980,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4491,
@@ -8145,8 +7992,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8185,12 +8032,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -8352,8 +8199,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 3908,
@@ -8364,8 +8211,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8376,8 +8223,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 3985,
@@ -8388,8 +8235,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8400,8 +8247,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4101,
@@ -8412,8 +8259,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8424,8 +8271,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4257,
@@ -8436,8 +8283,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8448,8 +8295,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4373,
@@ -8460,8 +8307,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8472,8 +8319,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4491,
@@ -8484,8 +8331,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8524,12 +8371,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -8600,10 +8447,10 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 13414,
-            "end": 13419,
+            "commentStart": 13432,
+            "end": 13437,
             "moduleId": 0,
-            "start": 13414,
+            "start": 13432,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -8614,10 +8461,10 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 13479,
-            "end": 13484,
+            "commentStart": 13497,
+            "end": 13502,
             "moduleId": 0,
-            "start": 13479,
+            "start": 13497,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -8628,10 +8475,10 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 13544,
-            "end": 13549,
+            "commentStart": 13562,
+            "end": 13567,
             "moduleId": 0,
-            "start": 13544,
+            "start": 13562,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -8642,10 +8489,10 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 13609,
-            "end": 13614,
+            "commentStart": 13627,
+            "end": 13632,
             "moduleId": 0,
-            "start": 13609,
+            "start": 13627,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -8663,20 +8510,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.8999999959999998,
-              1.0699999951199994
+              -0.9,
+              1.0699999999999998
             ],
             "tag": {
-              "commentStart": 13414,
-              "end": 13419,
+              "commentStart": 13432,
+              "end": 13437,
               "moduleId": 0,
-              "start": 13414,
+              "start": 13432,
               "type": "TagDeclarator",
               "value": "line1"
             },
             "to": [
-              0.9000000044000003,
-              1.0699999929799993
+              0.9,
+              1.0699999999999998
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8687,20 +8534,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.9000000047000003,
-              1.0699999919099992
+              0.9,
+              1.0699999999999998
             ],
             "tag": {
-              "commentStart": 13479,
-              "end": 13484,
+              "commentStart": 13497,
+              "end": 13502,
               "moduleId": 0,
-              "start": 13479,
+              "start": 13497,
               "type": "TagDeclarator",
               "value": "line2"
             },
             "to": [
-              0.9000000049000003,
-              1.1499999936199994
+              0.9,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8711,20 +8558,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              0.9000000050000003,
-              1.1499999937699994
+              0.9,
+              1.15
             ],
             "tag": {
-              "commentStart": 13544,
-              "end": 13549,
+              "commentStart": 13562,
+              "end": 13567,
               "moduleId": 0,
-              "start": 13544,
+              "start": 13562,
               "type": "TagDeclarator",
               "value": "line3"
             },
             "to": [
-              -0.8999999905999994,
-              1.1499999940699994
+              -0.9,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8735,20 +8582,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "sourceRange": []
             },
             "from": [
-              -0.8999999914999994,
-              1.1499999945199995
+              -0.9,
+              1.15
             ],
             "tag": {
-              "commentStart": 13609,
-              "end": 13614,
+              "commentStart": 13627,
+              "end": 13632,
               "moduleId": 0,
-              "start": 13609,
+              "start": 13627,
               "type": "TagDeclarator",
               "value": "line4"
             },
             "to": [
-              -0.8999999932999996,
-              1.0699999940499993
+              -0.9,
+              1.0699999999999998
             ],
             "type": "ToPoint",
             "units": "m"
@@ -8787,12 +8634,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            -0.8999999959999998,
-            1.0699999951199994
+            -0.9,
+            1.0699999999999998
           ],
           "to": [
-            -0.8999999959999998,
-            1.0699999951199994
+            -0.9,
+            1.0699999999999998
           ],
           "units": "m",
           "tag": null,
@@ -8919,20 +8766,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -0.8999999959999998,
-            1.0699999951199994
+            -0.9,
+            1.0699999999999998
           ],
           "tag": {
-            "commentStart": 13414,
-            "end": 13419,
+            "commentStart": 13432,
+            "end": 13437,
             "moduleId": 0,
-            "start": 13414,
+            "start": 13432,
             "type": "TagDeclarator",
             "value": "line1"
           },
           "to": [
-            0.9000000044000003,
-            1.0699999929799993
+            0.9,
+            1.0699999999999998
           ],
           "type": "ToPoint",
           "units": "m"
@@ -8943,20 +8790,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            0.9000000047000003,
-            1.0699999919099992
+            0.9,
+            1.0699999999999998
           ],
           "tag": {
-            "commentStart": 13479,
-            "end": 13484,
+            "commentStart": 13497,
+            "end": 13502,
             "moduleId": 0,
-            "start": 13479,
+            "start": 13497,
             "type": "TagDeclarator",
             "value": "line2"
           },
           "to": [
-            0.9000000049000003,
-            1.1499999936199994
+            0.9,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -8967,20 +8814,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            0.9000000050000003,
-            1.1499999937699994
+            0.9,
+            1.15
           ],
           "tag": {
-            "commentStart": 13544,
-            "end": 13549,
+            "commentStart": 13562,
+            "end": 13567,
             "moduleId": 0,
-            "start": 13544,
+            "start": 13562,
             "type": "TagDeclarator",
             "value": "line3"
           },
           "to": [
-            -0.8999999905999994,
-            1.1499999940699994
+            -0.9,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -8991,20 +8838,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "sourceRange": []
           },
           "from": [
-            -0.8999999914999994,
-            1.1499999945199995
+            -0.9,
+            1.15
           ],
           "tag": {
-            "commentStart": 13609,
-            "end": 13614,
+            "commentStart": 13627,
+            "end": 13632,
             "moduleId": 0,
-            "start": 13609,
+            "start": 13627,
             "type": "TagDeclarator",
             "value": "line4"
           },
           "to": [
-            -0.8999999932999996,
-            1.0699999940499993
+            -0.9,
+            1.0699999999999998
           ],
           "type": "ToPoint",
           "units": "m"
@@ -9043,12 +8890,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
       },
       "start": {
         "from": [
-          -0.8999999959999998,
-          1.0699999951199994
+          -0.9,
+          1.0699999999999998
         ],
         "to": [
-          -0.8999999959999998,
-          1.0699999951199994
+          -0.9,
+          1.0699999999999998
         ],
         "units": "m",
         "tag": null,
@@ -9107,7 +8954,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.8999999959999998,
+                        "n": -0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9117,7 +8964,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.0699999951199994,
+                        "n": 1.0699999999999998,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9129,7 +8976,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.9000000044000003,
+                        "n": 0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9139,7 +8986,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.0699999929799993,
+                        "n": 1.0699999999999998,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9235,7 +9082,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.9000000047000003,
+                        "n": 0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9245,7 +9092,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.0699999919099992,
+                        "n": 1.0699999999999998,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9257,7 +9104,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.9000000049000003,
+                        "n": 0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9267,7 +9114,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999936199994,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9363,7 +9210,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.9000000050000003,
+                        "n": 0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9373,7 +9220,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999937699994,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9385,7 +9232,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.8999999905999994,
+                        "n": -0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9395,7 +9242,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999940699994,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9491,7 +9338,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.8999999914999994,
+                        "n": -0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9501,7 +9348,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.1499999945199995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9513,7 +9360,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.8999999932999996,
+                        "n": -0.9,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9523,7 +9370,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 1.0699999940499993,
+                        "n": 1.0699999999999998,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9622,20 +9469,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.8999999959999998,
-                    1.0699999951199994
+                    -0.9,
+                    1.0699999999999998
                   ],
                   "tag": {
-                    "commentStart": 13414,
-                    "end": 13419,
+                    "commentStart": 13432,
+                    "end": 13437,
                     "moduleId": 0,
-                    "start": 13414,
+                    "start": 13432,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
                   "to": [
-                    0.9000000044000003,
-                    1.0699999929799993
+                    0.9,
+                    1.0699999999999998
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -9646,37 +9493,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.9000000044000003,
-                    1.0699999929799993
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.9000000047000003,
-                    1.0699999919099992
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    0.9000000047000003,
-                    1.0699999919099992
+                    0.9,
+                    1.0699999999999998
                   ],
                   "tag": {
-                    "commentStart": 13479,
-                    "end": 13484,
+                    "commentStart": 13497,
+                    "end": 13502,
                     "moduleId": 0,
-                    "start": 13479,
+                    "start": 13497,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
                   "to": [
-                    0.9000000049000003,
-                    1.1499999936199994
+                    0.9,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -9687,37 +9517,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.9000000049000003,
-                    1.1499999936199994
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.9000000050000003,
-                    1.1499999937699994
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    0.9000000050000003,
-                    1.1499999937699994
+                    0.9,
+                    1.15
                   ],
                   "tag": {
-                    "commentStart": 13544,
-                    "end": 13549,
+                    "commentStart": 13562,
+                    "end": 13567,
                     "moduleId": 0,
-                    "start": 13544,
+                    "start": 13562,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
                   "to": [
-                    -0.8999999905999994,
-                    1.1499999940699994
+                    -0.9,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -9728,37 +9541,20 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.8999999905999994,
-                    1.1499999940699994
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.8999999914999994,
-                    1.1499999945199995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.8999999914999994,
-                    1.1499999945199995
+                    -0.9,
+                    1.15
                   ],
                   "tag": {
-                    "commentStart": 13609,
-                    "end": 13614,
+                    "commentStart": 13627,
+                    "end": 13632,
                     "moduleId": 0,
-                    "start": 13609,
+                    "start": 13627,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
                   "to": [
-                    -0.8999999932999996,
-                    1.0699999940499993
+                    -0.9,
+                    1.0699999999999998
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -9797,12 +9593,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               },
               "start": {
                 "from": [
-                  -0.8999999959999998,
-                  1.0699999951199994
+                  -0.9,
+                  1.0699999999999998
                 ],
                 "to": [
-                  -0.8999999959999998,
-                  1.0699999951199994
+                  -0.9,
+                  1.0699999999999998
                 ],
                 "units": "m",
                 "tag": null,
@@ -9832,7 +9628,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -9878,7 +9674,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.5250000000002312,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9888,7 +9684,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.3500000000000027,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9900,7 +9696,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.00000000000005663826710823476,
+                        "n": -0.00000000000000000012732886086035049,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10007,7 +9803,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.5250000000003396,
+                        "n": -0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10017,7 +9813,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.3500000000000106,
+                        "n": 0.34999999999999987,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10029,7 +9825,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.2625000000002049,
+                        "n": -0.26249999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10039,7 +9835,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388240976,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10135,7 +9931,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.26250000000020335,
+                        "n": -0.26249999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10145,7 +9941,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388240921,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10157,7 +9953,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.2625000000000789,
+                        "n": 0.2624999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10167,7 +9963,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388241028,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10263,7 +10059,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.26250000000007256,
+                        "n": 0.2624999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10273,7 +10069,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388240947,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10285,7 +10081,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.5250000000001713,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10295,7 +10091,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.3500000000000027,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10391,7 +10187,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.5250000000001132,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10413,7 +10209,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.26250000000005214,
+                        "n": 0.26250000000000007,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10423,7 +10219,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882410354,
+                        "n": -0.10466333698683025,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10519,7 +10315,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.2625000000000506,
+                        "n": 0.26250000000000007,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10529,7 +10325,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882409809,
+                        "n": -0.10466333698683025,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10541,7 +10337,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.2625000000002379,
+                        "n": -0.26249999999999984,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10551,7 +10347,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882409189,
+                        "n": -0.10466333698683021,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10647,7 +10443,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.26250000000023155,
+                        "n": -0.26249999999999984,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10657,7 +10453,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882408371,
+                        "n": -0.10466333698683021,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10669,7 +10465,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.5250000000003412,
+                        "n": -0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10679,7 +10475,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.35000000000000786,
+                        "n": 0.34999999999999987,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10775,7 +10571,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.00000000000000000019479435218785224,
+                        "n": -0.000000000000000000000010869530857111035,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10797,7 +10593,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.5250000000000565,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10907,8 +10703,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.5250000000003396,
-                    0.3500000000000106
+                    -0.5249999999999999,
+                    0.34999999999999987
                   ],
                   "tag": {
                     "commentStart": 3908,
@@ -10919,8 +10715,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line1"
                   },
                   "to": [
-                    -0.2625000000002049,
-                    0.8046633388240976
+                    -0.26249999999999996,
+                    0.8046633369868301
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10931,8 +10727,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.2625000000002049,
-                    0.8046633388240976
+                    -0.26249999999999996,
+                    0.8046633369868301
                   ],
                   "tag": {
                     "commentStart": 3985,
@@ -10943,8 +10739,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line2"
                   },
                   "to": [
-                    0.2625000000000789,
-                    0.8046633388241028
+                    0.2624999999999999,
+                    0.8046633369868301
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10955,8 +10751,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.2625000000000789,
-                    0.8046633388241028
+                    0.2624999999999999,
+                    0.8046633369868301
                   ],
                   "tag": {
                     "commentStart": 4101,
@@ -10967,8 +10763,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line3"
                   },
                   "to": [
-                    0.5250000000001713,
-                    0.3500000000000027
+                    0.5249999999999999,
+                    0.35
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10979,8 +10775,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.5250000000001713,
-                    0.3500000000000027
+                    0.5249999999999999,
+                    0.35
                   ],
                   "tag": {
                     "commentStart": 4257,
@@ -10991,8 +10787,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line4"
                   },
                   "to": [
-                    0.26250000000005214,
-                    -0.10466333882410354
+                    0.26250000000000007,
+                    -0.10466333698683025
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -11003,8 +10799,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.26250000000005214,
-                    -0.10466333882410354
+                    0.26250000000000007,
+                    -0.10466333698683025
                   ],
                   "tag": {
                     "commentStart": 4373,
@@ -11015,8 +10811,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line5"
                   },
                   "to": [
-                    -0.2625000000002379,
-                    -0.10466333882409189
+                    -0.26249999999999984,
+                    -0.10466333698683021
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -11027,8 +10823,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.2625000000002379,
-                    -0.10466333882409189
+                    -0.26249999999999984,
+                    -0.10466333698683021
                   ],
                   "tag": {
                     "commentStart": 4491,
@@ -11039,8 +10835,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "line6"
                   },
                   "to": [
-                    -0.5250000000003412,
-                    0.35000000000000786
+                    -0.5249999999999999,
+                    0.34999999999999987
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -11079,12 +10875,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               },
               "start": {
                 "from": [
-                  -0.5250000000003396,
-                  0.3500000000000106
+                  -0.5249999999999999,
+                  0.34999999999999987
                 ],
                 "to": [
-                  -0.5250000000003396,
-                  0.3500000000000106
+                  -0.5249999999999999,
+                  0.34999999999999987
                 ],
                 "units": "m",
                 "tag": null,
@@ -11195,14 +10991,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0000000001950000057260315,
-                  0.34999999973999996
+                  -0.00000000000000000028699998119868217,
+                  0.35
                 ],
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
-                "radius": 0.34999999997,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 10012,
                   "end": 10019,
@@ -11212,8 +11008,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11225,14 +11021,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10097,
                   "end": 10104,
@@ -11242,8 +11038,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11282,12 +11078,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -11353,14 +11149,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10097,
                   "end": 10104,
@@ -11370,8 +11166,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11410,12 +11206,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -11500,14 +11296,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0000000001950000057260315,
-                  0.34999999973999996
+                  -0.00000000000000000028699998119868217,
+                  0.35
                 ],
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
-                "radius": 0.34999999997,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 10012,
                   "end": 10019,
@@ -11517,8 +11313,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11530,14 +11326,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10097,
                   "end": 10104,
@@ -11547,8 +11343,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11587,12 +11383,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -11658,14 +11454,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10097,
                   "end": 10104,
@@ -11675,8 +11471,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11715,12 +11511,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -11765,14 +11561,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           },
           "ccw": true,
           "center": [
-            -0.0000000001950000057260315,
-            0.34999999973999996
+            -0.00000000000000000028699998119868217,
+            0.35
           ],
           "from": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
-          "radius": 0.34999999997,
+          "radius": 0.35,
           "tag": {
             "commentStart": 10012,
             "end": 10019,
@@ -11782,8 +11578,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "circle1"
           },
           "to": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "type": "Circle",
           "units": "m"
@@ -11795,14 +11591,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
           },
           "ccw": true,
           "center": [
-            -0.00000000015500000415114012,
-            0.34999999987999997
+            -0.00000000000000000024499998899387875,
+            0.35
           ],
           "from": [
-            0.17499999984999998,
-            0.34999999998
+            0.175,
+            0.35
           ],
-          "radius": 0.175000000005,
+          "radius": 0.175,
           "tag": {
             "commentStart": 10097,
             "end": 10104,
@@ -11812,8 +11608,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             "value": "circle2"
           },
           "to": [
-            0.17499999984999998,
-            0.34999999998
+            0.175,
+            0.35
           ],
           "type": "Circle",
           "units": "m"
@@ -11852,12 +11648,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
       },
       "start": {
         "from": [
-          0.34999999977499996,
-          0.34999999959999994
+          0.35,
+          0.35
         ],
         "to": [
-          0.34999999977499996,
-          0.34999999959999994
+          0.35,
+          0.35
         ],
         "units": "m",
         "tag": null,
@@ -11935,14 +11731,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0000000001950000057260315,
-                  0.34999999973999996
+                  -0.00000000000000000028699998119868217,
+                  0.35
                 ],
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
-                "radius": 0.34999999997,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 10012,
                   "end": 10019,
@@ -11952,8 +11748,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11965,14 +11761,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10097,
                   "end": 10104,
@@ -11982,8 +11778,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12022,12 +11818,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -12093,14 +11889,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10097,
                   "end": 10104,
@@ -12110,8 +11906,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12150,12 +11946,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -12240,14 +12036,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0000000001950000057260315,
-                  0.34999999973999996
+                  -0.00000000000000000028699998119868217,
+                  0.35
                 ],
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
-                "radius": 0.34999999997,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 10012,
                   "end": 10019,
@@ -12257,8 +12053,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12270,14 +12066,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10097,
                   "end": 10104,
@@ -12287,8 +12083,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12327,12 +12123,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -12398,14 +12194,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10097,
                   "end": 10104,
@@ -12415,8 +12211,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12455,12 +12251,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -12507,7 +12303,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.34999999977499996,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12517,7 +12313,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.34999999959999994,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12529,7 +12325,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.0000000001950000057260315,
+                        "n": -0.00000000000000000028699998119868217,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12539,7 +12335,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.34999999973999996,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12635,7 +12431,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.17499999984999998,
+                        "n": 0.175,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12645,7 +12441,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.34999999998,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12657,7 +12453,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.00000000015500000415114012,
+                        "n": -0.00000000000000000024499998899387875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12667,7 +12463,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.34999999987999997,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12763,7 +12559,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.00000000005500000026275623,
+                        "n": -0.00000000000000000008900000686915431,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12773,7 +12569,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": -0.00000000004000000228586468,
+                        "n": -0.00000000000000000009199997123103393,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12785,7 +12581,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.00000000011000000042782343,
+                        "n": -0.00000000000000000017249998644786697,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12795,7 +12591,7 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                         }
                       },
                       {
-                        "n": 0.34999999991999997,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12896,14 +12692,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.0000000001950000057260315,
-                    0.34999999973999996
+                    -0.00000000000000000028699998119868217,
+                    0.35
                   ],
                   "from": [
-                    0.34999999977499996,
-                    0.34999999959999994
+                    0.35,
+                    0.35
                   ],
-                  "radius": 0.34999999997,
+                  "radius": 0.35,
                   "tag": {
                     "commentStart": 10012,
                     "end": 10019,
@@ -12913,8 +12709,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "circle1"
                   },
                   "to": [
-                    0.34999999977499996,
-                    0.34999999959999994
+                    0.35,
+                    0.35
                   ],
                   "type": "Circle",
                   "units": "m"
@@ -12925,13 +12721,13 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.34999999977499996,
-                    0.34999999959999994
+                    0.35,
+                    0.35
                   ],
                   "tag": null,
                   "to": [
-                    0.17499999984999998,
-                    0.34999999998
+                    0.175,
+                    0.35
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -12943,14 +12739,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.00000000015500000415114012,
-                    0.34999999987999997
+                    -0.00000000000000000024499998899387875,
+                    0.35
                   ],
                   "from": [
-                    0.17499999984999998,
-                    0.34999999998
+                    0.175,
+                    0.35
                   ],
-                  "radius": 0.175000000005,
+                  "radius": 0.175,
                   "tag": {
                     "commentStart": 10097,
                     "end": 10104,
@@ -12960,8 +12756,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
                     "value": "circle2"
                   },
                   "to": [
-                    0.17499999984999998,
-                    0.34999999998
+                    0.175,
+                    0.35
                   ],
                   "type": "Circle",
                   "units": "m"
@@ -13000,12 +12796,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               },
               "start": {
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "units": "m",
                 "tag": null,
@@ -13086,14 +12882,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "ccw": true,
             "center": [
-              -0.0000000001950000057260315,
-              0.34999999973999996
+              -0.00000000000000000028699998119868217,
+              0.35
             ],
             "from": [
-              0.34999999977499996,
-              0.34999999959999994
+              0.35,
+              0.35
             ],
-            "radius": 0.34999999997,
+            "radius": 0.35,
             "tag": {
               "commentStart": 10012,
               "end": 10019,
@@ -13103,8 +12899,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "circle1"
             },
             "to": [
-              0.34999999977499996,
-              0.34999999959999994
+              0.35,
+              0.35
             ],
             "type": "Circle",
             "units": "m"
@@ -13116,14 +12912,14 @@ description: Variables in memory after executing stylized-cybertruck.kcl
             },
             "ccw": true,
             "center": [
-              -0.00000000015500000415114012,
-              0.34999999987999997
+              -0.00000000000000000024499998899387875,
+              0.35
             ],
             "from": [
-              0.17499999984999998,
-              0.34999999998
+              0.175,
+              0.35
             ],
-            "radius": 0.175000000005,
+            "radius": 0.175,
             "tag": {
               "commentStart": 10097,
               "end": 10104,
@@ -13133,8 +12929,8 @@ description: Variables in memory after executing stylized-cybertruck.kcl
               "value": "circle2"
             },
             "to": [
-              0.17499999984999998,
-              0.34999999998
+              0.175,
+              0.35
             ],
             "type": "Circle",
             "units": "m"
@@ -13173,12 +12969,12 @@ description: Variables in memory after executing stylized-cybertruck.kcl
         },
         "start": {
           "from": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "to": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "units": "m",
           "tag": null,
