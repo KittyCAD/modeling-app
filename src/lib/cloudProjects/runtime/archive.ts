@@ -1,3 +1,4 @@
+import type { ProjectLibraryInitialProject } from '@src/lib/projectLibraries'
 import { posix as archivePaths } from '@chainner/node-path'
 import { withCloudFailureContext } from '@src/lib/cloudProjects/runtime/failureContext'
 import { normalizeRelativePath } from '@src/lib/cloudProjects/runtime/paths'
@@ -15,6 +16,7 @@ import {
   getProjectDefaultFileFromProjectTomlContents,
   getProjectTitleFromProjectTomlContents,
   setProjectTitleInProjectTomlContents,
+  setProjectDefaultFileInProjectTomlContents,
 } from '@src/lib/projectTomlMetadata'
 import {
   firstExistingProjectFile,
@@ -154,6 +156,21 @@ function getProjectTomlDefaultFile(files: ProjectArchiveFile[]) {
 
   return getProjectDefaultFileFromProjectTomlContents(
     new TextDecoder().decode(projectTomlFile.data)
+  )
+}
+
+/** Reopening a cloud project reads its default from project.toml, independent of upload order. */
+export function importedProjectArchive(project: ProjectLibraryInitialProject) {
+  return withUpdatedProjectTomlInArchiveFiles(
+    project.files.map(({ requestedFileName, requestedData }) => ({
+      relativePath: requestedFileName,
+      data: requestedData,
+    })),
+    (contents) =>
+      setProjectDefaultFileInProjectTomlContents(
+        contents,
+        project.entrypointFilePath
+      )
   )
 }
 

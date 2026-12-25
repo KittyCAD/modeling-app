@@ -85,8 +85,7 @@ const Toolbar_ = memo(
     oldP.isStreamReady === newP.isStreamReady &&
     oldP.isStreamAcceptingInput === newP.isStreamAcceptingInput &&
     oldP.disableModelingForUnrenderedChanges ===
-      newP.disableModelingForUnrenderedChanges &&
-    oldP.context?.currentTool === newP.context?.currentTool
+      newP.disableModelingForUnrenderedChanges
 )
 
 // Making this toplevel Toolbar memo'd is no-op, because we use context

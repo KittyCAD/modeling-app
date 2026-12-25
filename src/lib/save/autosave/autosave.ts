@@ -1,4 +1,5 @@
-import { effect, untracked } from '@preact/signals-core'
+import { commitsDocument } from '@src/lib/save/committed'
+import { computed, effect, untracked } from '@preact/signals-core'
 import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
 import type {
   Editor,
@@ -19,12 +20,15 @@ export function attachAutosave(
     clearTimeout(timer)
     timer = undefined
   }
+  // The settings actor publishes a snapshot on every transition. Watch the
+  // resulting boolean so unrelated settings cannot postpone a pending save.
+  const autosaveEnabled = computed(() => enabled(editor))
   const eligible = () =>
     !closed &&
     !editor.signal.aborted &&
     Boolean(editor.src.peek()) &&
     !editor.readOnly.peek() &&
-    enabled(editor)
+    autosaveEnabled.peek()
   const schedule = () => {
     cancel()
     if (!eligible() || !saving.state(editor).peek().dirty) return
@@ -41,14 +45,14 @@ export function attachAutosave(
   }
   onDispose(
     editor.subscribe((update) => {
-      if (update.docChanged) schedule()
+      if (commitsDocument(update)) schedule()
     })
   )
   onDispose(
     effect(() => {
       void editor.src.value
       void editor.readOnly.value
-      enabled(editor)
+      void autosaveEnabled.value
       untracked(schedule)
     })
   )

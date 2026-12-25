@@ -19,6 +19,7 @@ export function modelingSelectionActions(
   const selection = state.context.selectionRanges
   const graph = scene.runtime.state.value.artifactGraph
   const isCurrent = () =>
+    !context.preview?.value &&
     context.scene.value === scene &&
     !context.editor.signal.aborted &&
     !context.sourceRunning.value &&

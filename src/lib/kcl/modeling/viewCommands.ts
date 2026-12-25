@@ -1,5 +1,8 @@
+import type { Editor } from '@src/lib/editors/registry/contract'
+import { isolateHistory } from '@codemirror/commands'
 import type { ModelingCmd, UnitLength } from '@kittycad/lib'
-import { changeDefaultUnits } from '@src/lang/wasm'
+import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
+import { changeExperimentalFeatures, changeDefaultUnits } from '@src/lang/wasm'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
 import type {
   ModelingViewContext,
@@ -43,14 +46,21 @@ export function boundSceneCommands(
 }
 
 export async function setViewFileUnits(
-  context: Pick<ModelingViewContext, 'executor' | 'wasm' | 'render'>,
+  context: Pick<
+    ModelingViewContext,
+    'executor' | 'wasm' | 'render' | 'preview'
+  >,
   unit: UnitLength
 ): Promise<Error | undefined> {
   const { editor } = context.executor
   const before = editor.contents.peek()
   const source = editor.src.peek()
   const wasm = await context.wasm
-  if (editor.signal.aborted || editor.readOnly.peek())
+  if (
+    editor.signal.aborted ||
+    editor.readOnly.peek() ||
+    context.preview?.peek()
+  )
     return new Error('The editor is closed or read-only.')
   if (editor.contents.peek() !== before || editor.src.peek() !== source)
     return new Error(
@@ -61,6 +71,31 @@ export async function setViewFileUnits(
   const changes = buildMinimalDocumentChange(before, next)
   if (changes) {
     editor.dispatch({ changes })
+    await context.render()
+  }
+  return undefined
+}
+
+/** Update the canonical editor so history, shared executors, and sibling views see the same file setting. */
+export async function setViewExperimentalFeatures(
+  editor: Editor,
+  context: Pick<ModelingViewContext, 'wasm' | 'render'>,
+  level: WarningLevel
+): Promise<Error | undefined> {
+  const before = editor.contents.peek()
+  const source = editor.src.peek()
+  const wasm = await context.wasm
+  if (editor.signal.aborted || editor.readOnly.peek())
+    return new Error('The editor is closed or read-only.')
+  if (editor.contents.peek() !== before || editor.src.peek() !== source)
+    return new Error(
+      'The source changed before experimental features could be updated. Try again.'
+    )
+  const next = changeExperimentalFeatures(before, level, wasm)
+  if (isErr(next)) return next
+  const changes = buildMinimalDocumentChange(before, next)
+  if (changes) {
+    editor.dispatch({ changes, annotations: isolateHistory.of('full') })
     await context.render()
   }
   return undefined
