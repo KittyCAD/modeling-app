@@ -256,6 +256,51 @@ describe('ZookeeperConversationPane', () => {
     )
   })
 
+  test('keeps only the same chat visible while replay is loading', async () => {
+    const ready = {
+      conversationId: 'chat',
+      conversation: completedConversation,
+    }
+    const fake = createFakeController({ actorContext: ready })
+    const pane = (controller: ZookeeperSessionController) => (
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(controller)} />
+      </TestNavigation>
+    )
+    const { rerender } = render(pane(fake.controller))
+    const setup = (conversationId: string) =>
+      act(() =>
+        fake.setSnapshot(
+          { conversationId, conversation: undefined },
+          ZookeeperManagerStates.Setup
+        )
+      )
+    setup('chat')
+    expect(latestConversationProps().conversation).toBe(completedConversation)
+    expect(latestConversationProps().isLoading).toBe(true)
+    for (const clearing of [true, false]) {
+      act(() => {
+        fake.clearingSignal.value = clearing
+      })
+      await waitFor(() =>
+        expect(latestConversationProps().isClearingChat).toBe(clearing)
+      )
+      expect(latestConversationProps().conversation).toBeUndefined()
+    }
+
+    act(() => fake.setSnapshot(ready, ZookeeperManagerStates.Ready))
+    setup('different')
+    expect(latestConversationProps().conversation).toBeUndefined()
+
+    act(() => fake.setSnapshot(ready, ZookeeperManagerStates.Ready))
+    const other = createFakeController({
+      actorContext: { conversationId: 'chat' },
+      actorValue: ZookeeperManagerStates.Setup,
+    })
+    rerender(pane(other.controller))
+    expect(latestConversationProps().conversation).toBeUndefined()
+  })
+
   test('maps history paging state and delegates page requests to the actor', () => {
     const fake = createFakeController({
       actorContext: {

@@ -498,6 +498,56 @@ describe('ZookeeperConversation', () => {
     expect(onProcess.mock.calls).toEqual([['Make a bracket', undefined, []]])
   })
 
+  test('keeps a simulation expanded through setup and replay of the same request', () => {
+    const file = {
+      name: 'velocity.png',
+      mimetype: 'image/png',
+      data: [],
+      metadata: {
+        export_format: 'png',
+        execution_job_id: crypto.randomUUID(),
+        artifact_id: crypto.randomUUID(),
+      },
+    }
+    const replay = (id: string): Conversation => ({
+      exchanges: [
+        {
+          request: {
+            type: 'user',
+            content: 'Compare runs',
+            correlation_id: id,
+          },
+          responses: [
+            { files: { files: [structuredClone(file)] } },
+            { end_of_stream: { whole_response: 'Done' } },
+          ],
+          deltasAggregated: 'Done',
+        },
+      ],
+    })
+    const { update } = renderComposer([], {
+      draftKey: 'project/chat',
+      conversation: replay('first'),
+    })
+    const dialog = screen.getByRole('dialog', { name: 'Inspect simulation' })
+    Object.assign(dialog, { showModal: vi.fn(), close: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: 'Expand result' }))
+    update({ isLoading: true, loadingMessage: 'Connecting to Zookeeper...' })
+    expect(screen.getByText('Connecting to Zookeeper...')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+    expect(dialog).toBeInTheDocument()
+    expect(dialog.closest('[data-zookeeper-exchange]')).toHaveAttribute('inert')
+    update({ conversation: replay('first') })
+    expect(dialog.closest('[data-zookeeper-exchange]')).not.toHaveAttribute(
+      'inert'
+    )
+    expect(
+      within(dialog).getByRole('button', { name: 'Close expanded view' })
+    ).toBeVisible()
+    update({ conversation: replay('second') })
+    expect(dialog).not.toBeInTheDocument()
+  })
+
   test('loads older messages without moving the visible exchange or resetting its card while activity arrives', () => {
     const latest: Conversation['exchanges'][number] = {
       request: { type: 'user', content: 'Latest question' },
