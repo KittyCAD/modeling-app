@@ -24,7 +24,7 @@ export default defineConfig(({ command, mode }) => {
         process.env.VERCEL_GIT_COMMIT_SHA
       ),
     },
-    optimizeDeps: { include: ['fzstd'] },
+    optimizeDeps: { include: ['@paddor/zrip/decode'] },
     server: {
       open: true,
       port: 3000,

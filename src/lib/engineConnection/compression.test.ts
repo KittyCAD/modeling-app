@@ -108,7 +108,7 @@ describe('modeling response decoding', () => {
 
 describe('Zstd worker interoperability', () => {
   let scope: {
-    onmessage: ((event: MessageEvent) => void) | null
+    onmessage: ((event: MessageEvent) => Promise<void>) | null
     postMessage: ReturnType<typeof vi.fn>
   }
   beforeEach(async () => {
@@ -119,8 +119,8 @@ describe('Zstd worker interoperability', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('decodes a standard Zstd MessagePack export and transfers the complete response', () => {
-    scope.onmessage?.({ data: compressed() } as MessageEvent)
+  it('decodes a standard Zstd MessagePack export and transfers the complete response', async () => {
+    await scope.onmessage?.({ data: compressed() } as MessageEvent)
     const [response, options] = scope.postMessage.mock.calls[0]
     expect(decode(new Uint8Array(response.data))).toMatchObject({
       success: true,
@@ -136,14 +136,14 @@ describe('Zstd worker interoperability', () => {
     expect(options.transfer).toEqual([response.data])
   })
 
-  it('reports invalid frames and remains able to decode a subsequent response', () => {
-    scope.onmessage?.({
+  it('reports invalid frames and remains able to decode a subsequent response', async () => {
+    await scope.onmessage?.({
       data: new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 0xff]).buffer,
     } as MessageEvent)
     expect(scope.postMessage.mock.calls[0][0]).toEqual({
       error: expect.any(String),
     })
-    scope.onmessage?.({ data: compressed() } as MessageEvent)
+    await scope.onmessage?.({ data: compressed() } as MessageEvent)
     expect(scope.postMessage.mock.calls[1][0].data).toBeInstanceOf(ArrayBuffer)
   })
 })
