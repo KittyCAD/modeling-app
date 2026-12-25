@@ -13,8 +13,8 @@ description: Lints extrude_inside_fn_with_tags.kcl
     },
     "description": "fillet uses 'tags'; prefer edges",
     "pos": [
-      1775,
-      2062,
+      1803,
+      2090,
       0
     ],
     "overridden": false,

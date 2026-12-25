@@ -14,7 +14,7 @@ export function resolveProjectTextLink(
   }
   let relative: string
   try {
-    relative = decodeURIComponent(href)
+    relative = decodeURIComponent(href.split('#', 1)[0])
   } catch {
     return undefined
   }
