@@ -1616,8 +1616,8 @@ export class LocalRenderer {
   }
 
   /**
-   * What zoom to fit frames, as in the engine: the loaded model and the
-   * visible planes. In the engine's world: Z up, in mm.
+   * Frame the model, visible planes and visible annotations in the
+   * navigation camera's coordinates (Z up, in mm).
    */
   getFitBounds(): Box3 | undefined {
     const bounds = this.gpu?.planeRenderer.getVisibleBounds() ?? new Box3()
@@ -1636,6 +1636,10 @@ export class LocalRenderer {
       bounds.union(
         gltfToEngineBounds(new Box3().setFromObject(this.drawnModel))
       )
+    }
+    if (this.gpu && !this.executionPreviewModel) {
+      const annotations = this.gpu.mbdRenderer.getVisibleBounds()
+      if (!annotations.isEmpty()) bounds.union(gltfToEngineBounds(annotations))
     }
     return bounds.isEmpty() ? undefined : bounds
   }
@@ -2311,7 +2315,11 @@ export class LocalRenderer {
     this.gpu?.integerIdPicker.clearModel()
     this.gpu?.selectionHighlightRenderer.clearModel()
     this.clearHover()
-    this.showNativePreviewNotice('Model couldn’t be updated')
+    this.showNativePreviewNotice(
+      this.executionPreviewModel
+        ? 'Preview only · model update failed'
+        : 'Model couldn’t be updated'
+    )
     this.nativePreviewNotice?.setAttribute('role', 'status')
     this.invalidateBaseRender()
     this.settle()

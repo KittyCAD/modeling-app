@@ -1,3 +1,9 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { useLayoutEffect } from 'react'
+import workspaces from '@src/lib/workspaces/registry'
+import { globalWorkspaceFor } from '@src/test-setup/globalWorkspace'
+import { manufacturingNavigation } from '@src/lib/manufacturing/registry'
+import ManufacturingJobs from '@src/lib/manufacturing/ManufacturingJobs'
 import { posix } from '@chainner/node-path'
 import noopfs from '@src/lib/fs-zds/noopfs'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
@@ -35,8 +41,8 @@ import {
   factoryService,
   createJobView,
 } from '@src/lib/manufacturing/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { type DraftPart, emptySpecs } from '@src/lib/manufacturing/draft'
 import type { Part } from '@src/lib/manufacturing/part'
 
@@ -219,7 +225,7 @@ export async function projectQuote(
       factoryService,
       signal({ account, generation: 1, view: createJobView() })
     ),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, createNavigationService()),
   ])
   const options = { materials: ['Aluminum'], finishes: ['Anodized'] }
   vi.spyOn(account, 'catalog').mockResolvedValue({ ...options, addresses: [] })
@@ -336,3 +342,20 @@ export async function submittedParts(
 }
 
 export { checkBodies, collectFiles, uploadProject, listCloudProjects }
+
+export const jobExtensions = [workspaces, manufacturingNavigation]
+
+export function ConnectedJobs() {
+  useLayoutEffect(() => globalWorkspaceFor(registry).connect(), [])
+  return <ManufacturingJobs />
+}
+
+export function manufacturingList(id?: string) {
+  const router = registry.required(routerService)
+  router.commit({
+    ...selectionEntry(router.selection.peek()),
+    pathname: '/home',
+    search: '?workspace=manufacture' + (id ? '&job=' + id : ''),
+  })
+  return <ConnectedJobs />
+}

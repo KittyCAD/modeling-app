@@ -32,6 +32,37 @@ import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
 import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import { reportRejection } from '@src/lib/trap'
 
+export function observedReferences(ranges: Selections): EntityReference[] {
+  return [
+    ...ranges.graphSelections.flatMap<EntityReference>(
+      ({ entityRef, engineTopologyFallback }) => {
+        if (!entityRef) return []
+        // Point picks store topology separately. Measure needs the body and
+        // primitive index, not the index among edges sharing the same faces.
+        if (entityRef.type === 'edge' && engineTopologyFallback) {
+          return [
+            {
+              ...entityRef,
+              topology_fallback: {
+                parent_id: engineTopologyFallback.parentId,
+                primitive_index: engineTopologyFallback.primitiveIndex,
+              },
+            },
+          ]
+        }
+        return [entityRef]
+      }
+    ),
+    ...ranges.otherSelections.flatMap<EntityReference>((item) =>
+      isEngineRegionSelection(item)
+        ? [{ type: 'region', region_id: item.id }]
+        : isDefaultPlaneSelection(item)
+          ? [{ type: 'plane', plane_id: item.id }]
+          : []
+    ),
+  ]
+}
+
 /** Hand input to one machine while exposing selection through the existing mode-independent facade. Dialogs borrow picking without changing ordinary machine selection. */
 export function bindMachinePicking({
   scene,
@@ -135,19 +166,7 @@ export function bindMachinePicking({
     const filter = model.selectionFilter.value
     void scene.selection.model.value
     picking.observe(
-      [
-        ...snapshot.context.selectionRanges.graphSelections.flatMap((item) =>
-          item.entityRef ? [item.entityRef] : []
-        ),
-        ...snapshot.context.selectionRanges.otherSelections.flatMap<EntityReference>(
-          (item) =>
-            isEngineRegionSelection(item)
-              ? [{ type: 'region', region_id: item.id }]
-              : isDefaultPlaneSelection(item)
-                ? [{ type: 'plane', plane_id: item.id }]
-                : []
-        ),
-      ],
+      observedReferences(snapshot.context.selectionRanges),
       filter
     )
   })

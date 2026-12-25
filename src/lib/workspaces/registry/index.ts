@@ -1,6 +1,22 @@
+import { globalWorkspaceController } from '@src/lib/workspaces/GlobalWorkspaceView'
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
+import { persistentQuery } from '@src/lib/navigation/launch'
+import { companionsFacet } from '@src/lib/workspaces/registry/companions'
+import { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
+import { startupWorkspace } from '@src/lib/workspaces/startup'
+import { userFeaturesService } from '@src/registry/contracts/userFeatures'
+import { onUserSettingsReady } from '@src/lib/settings/registry/ready'
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
+import { loadGlobal } from '@src/lib/workspaces/registry/loadGlobal'
+import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
+import { globalAddress } from '@src/lib/workspaces/registry/globalAddress'
+import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
+import { computed, effect, signal, untracked } from '@preact/signals-core'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import {
-  settingsService,
   settingsFacet,
+  settingsService,
 } from '@src/registry/contracts/settings'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
@@ -10,8 +26,8 @@ import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isDesktop } from '@src/lib/isDesktop'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { observeService, observe } from '@src/registry/inputs'
-import { routerService } from '@src/registry/contracts/router'
+import { observe, observeService } from '@src/registry/inputs'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import {
@@ -20,33 +36,34 @@ import {
 } from '@src/registry/contracts/commands'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
 import {
-  WorkspaceSelectionContext,
   WorkspaceOptions,
+  WorkspaceSelectionContext,
 } from '@src/lib/workspaces/WorkspacePicker'
 import { contribute, factory, provide } from 'plankton'
 import {
-  appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
+  appHeaderStartItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import {
+  area,
   designLayout,
   home,
   homePreview,
+  libraryView,
   statusBar,
-  area,
 } from '@src/lib/workspaces/presets'
-import { lazy, createElement, Suspense, useContext } from 'react'
+import { createElement, lazy, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import {
   matchesWorkspace,
   type WorkspaceCandidate,
 } from '@src/lib/workspaces/matching'
 import {
-  workspaceDefinitionsFacet,
-  workspaceAreasFacet,
-  workspaceTabsService,
   navigationFacet,
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 
 const Tabs = lazy(async () => ({
@@ -54,17 +71,19 @@ const Tabs = lazy(async () => ({
 }))
 
 // Project links and saved editor layouts still use their original IDs.
-// Only the Design definition for the current scope appears in the picker.
-function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
+// Only the Design layout matching the current selection appears in the picker.
+function design(
+  layout: Workspace['defaultScope'] | 'modeling'
+): WorkspaceCandidate {
   return {
     workspace: {
       statusBar,
-      id: { global: 'design', project: 'project', file: 'modeling' }[scope],
+      id: layout === 'global' ? 'design' : layout,
       globalId: 'design',
       label: 'Design',
-      defaultScope: scope,
-      defaultVersion: scope === 'global' ? 1 : 2,
-      layout: designLayout(scope),
+      defaultScope: layout === 'global' ? 'global' : 'project',
+      defaultVersion: layout === 'global' ? 1 : 2,
+      layout: designLayout(layout),
     },
   }
 }
@@ -78,11 +97,7 @@ function interfaceWorkspace(
     priority: -1,
     workspace: {
       statusBar,
-      id: {
-        global: 'api',
-        project: 'interface-project',
-        file: 'interface-file',
-      }[scope],
+      id: scope === 'global' ? 'api' : 'interface-project',
       globalId: 'api',
       label: 'Interface',
       defaultScope: scope,
@@ -111,10 +126,12 @@ function interfaceWorkspace(
 }
 
 const modelDesign: WorkspaceCandidate = {
-  ...design('file'),
+  ...design('modeling'),
   priority: 1,
-  matches: ({ available }) =>
-    available?.some((area) => area.id === 'kcl.modeling') ?? false,
+  matches: ({ tab, available }) =>
+    tab.scope === 'project' &&
+    !!tab.file &&
+    !!available?.some((area) => area.id === 'kcl.modeling'),
 }
 export const presets: WorkspaceCandidate[] = [
   { priority: -1, workspace: homePreview },
@@ -128,18 +145,25 @@ export const presets: WorkspaceCandidate[] = [
       layout: home,
     },
   },
+  { workspace: libraryView },
   design('global'),
-  design('project'),
+  {
+    ...design('project'),
+    matches: ({ tab }) => tab.scope === 'project' && !tab.file,
+  },
   modelDesign,
   {
     // Preserve existing editor links for files that have no modeling view.
-    matches: (context) => !matchesWorkspace(modelDesign, context),
+    matches: (context) =>
+      context.tab.scope === 'project' &&
+      !!context.tab.file &&
+      !matchesWorkspace(modelDesign, context),
     workspace: {
       statusBar,
       id: 'code',
       globalId: 'design',
       label: 'Design',
-      defaultScope: 'file',
+      defaultScope: 'project',
       defaultVersion: 1,
       layout: designLayout('code'),
     },
@@ -165,9 +189,9 @@ export const presets: WorkspaceCandidate[] = [
   },
   interfaceWorkspace('global'),
   interfaceWorkspace('project'),
-  interfaceWorkspace('file'),
 ]
 export default [
+  contribute(scopeAddressFacet, () => globalAddress),
   workspaceVisibility,
   contribute(settingsFacet, () => workspaceSettings),
   ...presets.map((candidate) =>
@@ -197,6 +221,10 @@ export default [
   })),
   factory({
     dependencies: {
+      launches: observe(launchFacet),
+      fields: observe(urlPersistenceFacet),
+      navigation: observe(navigationFacet),
+      companions: observe(companionsFacet),
       areas: observe(workspaceAreasFacet),
       definitions: observe(workspaceDefinitionsFacet),
       projects: observeService(projectSessionService),
@@ -204,12 +232,18 @@ export default [
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
       settings: observeService(settingsService),
+      features: observeService(userFeaturesService),
     },
     create: ({
+      launches,
+      fields,
+      navigation,
+      companions,
       router,
       editors,
       save,
       settings,
+      features,
       areas,
       definitions,
       projects,
@@ -217,8 +251,12 @@ export default [
       const shared = projectDefinitions(
         () => projects.current.value?.currentSession.value
       )
+      const entry = computed(() => {
+        const current = router.current.value
+        return current && selectionEntry(current.selection.value)
+      })
       const store = createWorkspaceTabs(
-        () => router.current.value?.location.value,
+        () => entry.value,
         () => definitions.value
       )
       const actions = createTabActions(
@@ -227,6 +265,29 @@ export default [
         () => editors.current.value,
         () => save.current.value
       )
+      // Capture the ID before the first global visit, even on a project launch.
+      // A missing capture means loading. A captured undefined ID means Automatic.
+      const launch = signal<{ id: string | undefined }>()
+      const global = createGlobalWorkspace({
+        tabs: store,
+        router: computed(() => router.required()),
+        definitions,
+        areas,
+        navigation,
+        companions,
+        retainedQuery: (search) =>
+          persistentQuery(search, launches.peek(), fields.peek()),
+        defaultWorkspace: computed(() => {
+          const choice = launch.value
+          if (!choice) return
+          return startupWorkspace(
+            choice.id,
+            definitions.value,
+            areas.value,
+            features.current.value
+          )
+        }),
+      })
       const tabs = Object.assign(store, actions, {
         projectProblem: shared.problem,
       })
@@ -267,6 +328,11 @@ export default [
       })
       return {
         items: [
+          registerScope(
+            globalScope,
+            (app, _context, { signal }) => loadGlobal(app, signal),
+            (inputs) => globalWorkspaceController(global, inputs)
+          ),
           provide(workspaceTabsService, tabs),
           workspaceCommandProvider(
             tabs,
@@ -333,7 +399,29 @@ export default [
             })
           ),
         ],
-        start: shared.start,
+        start() {
+          const stopShared = shared.start()
+          const stopLaunch = effect(() => {
+            const provider = settings.current.value
+            // Only provider replacement should restart the initial read.
+            return untracked(() => {
+              if (!provider?.current.peek().layout.startupWorkspace) {
+                launch.value = { id: undefined }
+                return
+              }
+              launch.value = undefined
+              return onUserSettingsReady(provider.actor, () => {
+                launch.value = {
+                  id: provider.current.peek().layout.startupWorkspace.current,
+                }
+              })
+            })
+          })
+          return () => {
+            stopLaunch()
+            stopShared()
+          }
+        },
         dispose: tabs.dispose,
       }
     },

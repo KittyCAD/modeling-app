@@ -32,6 +32,7 @@ export interface WorkspaceCandidate {
 
 const globalOrder = [
   'home.dashboard',
+  'home.library',
   'design',
   'manufacture',
   'api',
@@ -64,8 +65,9 @@ export function matchesWorkspace(
   const { workspace, matches } = candidate
   const { tab, languageId } = context
   if (!supportsScope(workspace, tab.scope)) return false
-  if (tab.scope === 'file' && workspace.fileRules) {
-    const path = tab.file.path
+  if (workspace.fileRules?.length) {
+    if (tab.scope !== 'project' || !tab.file) return false
+    const path = tab.file
     if (
       !workspace.fileRules.some((rule) => {
         switch (rule.kind) {
@@ -100,8 +102,9 @@ export function workspaceChoices(
     const locked =
       keepLockedLayout &&
       candidate.workspace.id === preferredId &&
-      context.tab.scope === 'file' &&
-      supportsScope(candidate.workspace, 'file')
+      context.tab.scope === 'project' &&
+      !!context.tab.file &&
+      supportsScope(candidate.workspace, 'project')
     if (!locked && !matchesWorkspace(candidate, context)) continue
     options.push(candidate.workspace)
     if (candidate.workspace.id === preferredId)

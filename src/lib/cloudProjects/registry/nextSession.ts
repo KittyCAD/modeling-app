@@ -26,15 +26,19 @@ import {
   editorAutosavePoliciesFacet,
 } from '@src/lib/save/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { createElement } from 'react'
+import { createElement, useContext } from 'react'
+import {
+  ProjectHeaderSessionContext,
+  projectHeaderControls,
+} from '@src/lib/projectSession/next/headerContext'
 import {
   appHeaderEndItemsFacet,
   type AppHeaderItemProps,
 } from '@src/lib/appHeader/registry/contract'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
-import { PATHS } from '@src/lib/paths'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { selectedShell } from '@src/lib/navigation/selection'
 import { isOffline } from '@src/lib/networkStatus'
 import { reportRejection } from '@src/lib/trap'
 
@@ -60,12 +64,13 @@ const extension = factory({
     }
     const cloudProject = computed(() => {
       const project = observed.projects.current.value?.currentProject.value
-      const pathname = observed.router.current.value?.location.value.pathname
+      const shell = selectedShell(observed.router.current.value)
       const id = project?.storage?.projectId
       return (
         project?.storage?.type === 'cloud' &&
         id !== undefined &&
-        pathname === `${PATHS.PROJECT}/${encodeURIComponent(id)}`
+        shell?.cloudId === encodeURIComponent(id) &&
+        !shell.dialog
       )
     })
     // TODO: relax this restriction for cloud documents when a CRDT extension
@@ -82,7 +87,10 @@ const extension = factory({
     }
     function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
       useSignals()
-      const project = observed.projects.current.value?.currentProject.value
+      const header = useContext(ProjectHeaderSessionContext)
+      const project = header
+        ? header.session.project.value
+        : observed.projects.current.value?.currentProject.value
       const id = project?.storage?.projectId
       const cloud = observed.cloud.current.value
       if (!project || !id || !cloud) return null
@@ -144,7 +152,7 @@ const extension = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
-          requiresProject: true,
+          requires: projectHeaderControls,
           workspacePlacement: 'start' as const,
           order: 20,
           Component: CloudStatusHeaderItem,

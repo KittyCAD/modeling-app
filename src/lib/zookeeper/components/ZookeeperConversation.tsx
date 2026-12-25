@@ -2,7 +2,8 @@ import { observeResize } from '@src/lib/observeResize'
 import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
 import { createContext, useContext } from 'react'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
-import { Popover } from '@headlessui/react'
+import { autoUpdate } from '@floating-ui/dom'
+import { Dialog, Popover } from '@headlessui/react'
 import type { AttachmentRef, MlCopilotAccessDeniedCode } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
 import { ConnectionRecovery } from '@src/components/ConnectionRecovery'
@@ -85,12 +86,15 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 
 const MAX_INLINE_PASTE_LENGTH = 5_000
 
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
+
+export type ZoodleViewport = AreaCapture & { id: string; label: string }
 
 export interface ZookeeperConversationProps {
   draftKey?: string
@@ -100,6 +104,7 @@ export interface ZookeeperConversationProps {
     onNewChat?: (event?: { currentTarget: HTMLButtonElement }) => void
     home?: boolean
     previewCapture?: AreaCapture
+    zoodleViewports?: readonly ZoodleViewport[]
     onIntroSweepEnd?: () => void
     existingChat?: boolean
     onFirstPrompt?: () => void
@@ -288,10 +293,49 @@ export interface ZookeeperExtraInputsProps {
   onSetMode: (mode: MlCopilotModeId) => void
   onAttachFiles: () => void
   onCaptureScreenshot: () => void
-  onAnnotateScreenshot: () => void
+  onAnnotateScreenshot: (viewport?: ZoodleViewport) => void
   attachmentsDisabled?: boolean
   isZoodleActive?: boolean
   modeOptions?: MlCopilotModeOption[]
+}
+
+function ZoodleViewportButton({
+  viewport,
+  onPick,
+}: {
+  viewport: ZoodleViewport
+  onPick: () => void
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const element = button.current
+    if (!element) return
+    return autoUpdate(viewport.target, element, () => {
+      const { left, top, width, height } =
+        viewport.target.getBoundingClientRect()
+      Object.assign(element.style, {
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+      })
+    })
+  }, [viewport.target])
+
+  return (
+    <button
+      ref={button}
+      type="button"
+      aria-label={`Annotate ${viewport.label}`}
+      className={styles.viewportChoice}
+      onClick={onPick}
+    >
+      <span>
+        <CustomIcon name="sketch" aria-hidden className="size-4" />
+        Click to annotate
+      </span>
+    </button>
+  )
 }
 
 export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
@@ -299,6 +343,15 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
   const modeOptions = props.modeOptions ?? []
 
   const home = props.composer?.home
+  const viewports = props.composer?.zoodleViewports ?? []
+  const canPick =
+    viewports.length > 1 && !props.isZoodleActive && !props.attachmentsDisabled
+  const [picking, setPicking] = useState(false)
+  const picker = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!canPick) setPicking(false)
+  }, [canPick])
+
   const captureActions = (
     <>
       <ActionButton
@@ -325,9 +378,13 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
         data-testid="ml-ephant-annotate-screenshot-button"
         iconOnly={home}
         className={home ? undefined : styles.zoodleButton}
-        onClick={props.onAnnotateScreenshot}
+        onClick={() => {
+          if (canPick) setPicking(true)
+          else props.onAnnotateScreenshot()
+        }}
         disabled={props.attachmentsDisabled && !props.isZoodleActive}
         aria-pressed={props.isZoodleActive ?? false}
+        aria-haspopup={canPick ? 'dialog' : undefined}
         variant={props.isZoodleActive ? 'zookeeper' : 'secondary'}
         aria-label="Zoodle"
       >
@@ -337,6 +394,31 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
           <span>Annotate a screenshot with Zoodle</span>
         </Tooltip>
       </ActionButton>
+      {canPick && picking && (
+        <Dialog
+          open
+          ref={picker}
+          initialFocus={picker}
+          tabIndex={-1}
+          onClose={() => setPicking(false)}
+          aria-label="Choose a view to annotate"
+          className="fixed inset-0 z-50 outline-none"
+        >
+          <Dialog.Overlay className="fixed inset-0 bg-black/25" />
+          <Dialog.Panel className="contents">
+            {viewports.map((viewport) => (
+              <ZoodleViewportButton
+                key={viewport.id}
+                viewport={viewport}
+                onPick={() => {
+                  setPicking(false)
+                  props.onAnnotateScreenshot(viewport)
+                }}
+              />
+            ))}
+          </Dialog.Panel>
+        </Dialog>
+      )}
     </>
   )
 
@@ -492,6 +574,7 @@ export const ZookeeperConversationInput = (
     text: value,
     attachments,
   } = useDraftSnapshot(props.prompt.draft)
+  const missingPaste = useSyncExternalStore(draft.subscribe, draft.missingPaste)
   const setValue = draft.setText
   const setAttachments = draft.setAttachments
   const [dictating, setDictating] = useState(false)
@@ -546,6 +629,17 @@ export const ZookeeperConversationInput = (
 
   // A retained input can switch drafts or lose its viewer without unmounting.
   useLayoutEffect(() => stopAnnotation, [draft, previewCapture, stopAnnotation])
+
+  const zoodleViewports = props.composer?.zoodleViewports
+  useLayoutEffect(() => {
+    const source = viewerAnnotation?.source
+    if (
+      source &&
+      source !== previewCapture &&
+      !zoodleViewports?.some(({ target }) => target === source.target)
+    )
+      stopAnnotation()
+  }, [previewCapture, stopAnnotation, viewerAnnotation, zoodleViewports])
 
   // Without this the cursor ends up at the start of the text
   const initializedPrompt = useRef<string>(undefined)
@@ -738,7 +832,7 @@ export const ZookeeperConversationInput = (
     stopAnnotation()
   }
 
-  const onAnnotateScreenshot = () => {
+  const onAnnotateScreenshot = (viewport?: ZoodleViewport) => {
     if (isZoodleActive) {
       stopAnnotation()
       return
@@ -746,11 +840,13 @@ export const ZookeeperConversationInput = (
 
     if (props.disabled) return
     try {
-      const dataUrl = captureViewport()
+      const source = viewport ?? previewCapture
+      if (viewport && !viewport.target.isConnected) return
+      const dataUrl = viewport ? viewport.capture() : captureViewport()
       if (!dataUrl) return
-      if (previewCapture) {
+      if (source) {
         setViewerAnnotation({
-          source: previewCapture,
+          source,
           image: dataUrl,
           tools: createZoodleService(),
         })
@@ -979,6 +1075,25 @@ export const ZookeeperConversationInput = (
             onPaste={handlePaste}
             className="w-full shrink-0 resize-none overflow-auto border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
           ></textarea>
+          {missingPaste ? (
+            <div role="alert" className="flex items-center gap-2 text-xs">
+              <span>
+                Pasted text was not restored. Paste it again before sending.
+              </span>
+              <button
+                type="button"
+                className="underline"
+                aria-label="Dismiss pasted text warning"
+                onClick={draft.dismissMissingPaste}
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : attachments.some((item) => item.isPastedText) ? (
+            <p className="text-xs text-2">
+              Reloading removes pasted text attachments.
+            </p>
+          ) : null}
           {attachments.length > 0 && (
             <div
               className={`${styles.attachments} flex max-h-32 flex-wrap gap-1 overflow-y-auto py-1`}

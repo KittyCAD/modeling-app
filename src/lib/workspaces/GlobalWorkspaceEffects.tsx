@@ -1,9 +1,13 @@
+import { StartupPrompt } from '@src/lib/home/HomeInvitation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { useApp } from '@src/lib/boot'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
-import { PATHS } from '@src/lib/paths'
+import {
+  openSettingsFromMenu,
+  settingsMenuSections,
+} from '@src/lib/settings/menu'
 import { markOnce } from '@src/lib/performance'
 import { reportRejection } from '@src/lib/trap'
 import type { WebContentSendPayload } from '@src/menu/channels'
@@ -12,7 +16,7 @@ import { keymapService } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { useEffect, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 export function GlobalWorkspaceEffects() {
   useSignals()
@@ -29,7 +33,7 @@ export function GlobalWorkspaceEffects() {
       keymap.removeScope(HOME_COMMAND_SCOPE)
     }
   }, [keymap])
-  const { navigate } = registry.required(routerService)
+  const router = registry.required(routerService)
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const session = registry.required(projectSession)
   const {
@@ -48,7 +52,7 @@ export function GlobalWorkspaceEffects() {
   }, [session, selectedProjectLibraryId])
   useEffect(() => {
     const { RouteTelemetryCommand, RouteSettingsCommand } = createRouteCommands(
-      navigate,
+      router,
       [HOME_COMMAND_SCOPE]
     )
     commands.send({
@@ -65,7 +69,7 @@ export function GlobalWorkspaceEffects() {
         },
       })
     }
-  }, [navigate, commands])
+  }, [router, commands])
 
   // Only create the native file menus on desktop
   useEffect(() => {
@@ -80,6 +84,9 @@ export function GlobalWorkspaceEffects() {
   }, [])
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
+    const section = settingsMenuSections[data.menuLabel]
+    if (section && section.tab !== 'project')
+      return openSettingsFromMenu(router, section)
     if (data.menuLabel === 'File.Create project') {
       openCreateProjectCommand()
     } else if (data.menuLabel === 'File.Import project') {
@@ -108,14 +115,6 @@ export function GlobalWorkspaceEffects() {
         groupId: 'projects',
         name: 'Import file from URL',
       })
-    } else if (data.menuLabel === 'File.Preferences.User settings') {
-      void navigate(PATHS.HOME + PATHS.SETTINGS)
-    } else if (data.menuLabel === 'File.Preferences.Keybindings') {
-      void navigate(PATHS.HOME + PATHS.SETTINGS_KEYBINDINGS)
-    } else if (data.menuLabel === 'File.Preferences.User default units') {
-      void navigate(`${PATHS.HOME}${PATHS.SETTINGS_USER}#defaultUnit`)
-    } else if (data.menuLabel === 'Edit.Change project directory') {
-      void navigate(`${PATHS.HOME}${PATHS.SETTINGS_USER}#libraries`)
     } else if (data.menuLabel === 'File.Sign out') {
       auth.send({
         type: 'Log out',
@@ -152,6 +151,8 @@ export function GlobalWorkspaceEffects() {
       className="contents"
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
-    />
+    >
+      <StartupPrompt />
+    </div>
   )
 }

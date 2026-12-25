@@ -42,7 +42,7 @@ it('offers one Interface workspace without changing what opens by default', () =
   for (const [tab, expected] of [
     [{ scope: 'global' }, 'home.dashboard'],
     [{ scope: 'project', project }, 'project'],
-    [{ scope: 'file', file: { project, path: 'notes.md' } }, 'code'],
+    [{ scope: 'project', project, file: 'notes.md' }, 'code'],
   ] as const) {
     const choices = presets.filter(
       (p) => matchesWorkspace(p, { tab }) && p.workspace.label === 'Interface'
@@ -99,7 +99,7 @@ it.each([
   }
 )
 
-it.each(['api', 'interface-project', 'interface-file'])(
+it.each(['api', 'interface-project'])(
   'upgrades the prior %s sidebar and keeps its width',
   (id) => {
     const root: Layout = {

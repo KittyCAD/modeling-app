@@ -1,3 +1,4 @@
+import type { settingsLink } from '@src/lib/settings/navigation'
 import styles from './LibrariesArea.module.css'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
@@ -19,7 +20,7 @@ import {
   projectImportSourceFromDrop,
 } from '@src/lib/homeProjects/importProject'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
@@ -63,6 +64,26 @@ import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 import { librarySearch } from '@src/lib/home/librarySearch'
 import { useProjectLibraryDrag } from '@src/lib/home/useProjectLibraryDrag'
 
+const projectViews = [
+  {
+    id: 'list',
+    label: 'List view',
+    icon: <path d="M2 3h1M2 8h1M2 13h1M6 3h8M6 8h8M6 13h8" />,
+  },
+  {
+    id: 'tiles',
+    label: 'Tile view',
+    icon: (
+      <>
+        <rect x="2" y="2" width="4.5" height="4.5" rx="0.75" />
+        <rect x="9.5" y="2" width="4.5" height="4.5" rx="0.75" />
+        <rect x="2" y="9.5" width="4.5" height="4.5" rx="0.75" />
+        <rect x="9.5" y="9.5" width="4.5" height="4.5" rx="0.75" />
+      </>
+    ),
+  },
+] as const
+
 export default function Libraries() {
   useSignals()
   const app = useApp()
@@ -74,12 +95,12 @@ export default function Libraries() {
     libraryId,
     selectedProjectLibrary,
     canCreateInLibrary,
-    location,
-    router,
+    navigation,
     onHome,
     selectLibrary,
     openCreateProjectCommand,
   } = useHomeLibraries()
+  const { directorySettings } = navigation
   const keymap = registry.optional(keymapService)
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
@@ -178,22 +199,12 @@ export default function Libraries() {
     platform()
   )
 
+  const [view, setView] = useState<'list' | 'tiles'>('tiles')
   const [localSort, setLocalSort] = useState('modified:desc')
-  const searchParams = new URLSearchParams(location.search)
-  const sort = onHome
-    ? (searchParams.get('sort_by') ?? 'modified:desc')
-    : localSort
-  function setSearchParams(params: Record<string, string>) {
-    if (!onHome) return setLocalSort(params.sort_by)
-    searchParams.set('sort_by', params.sort_by)
-    void router.navigate(
-      {
-        pathname: location.pathname,
-        search: searchParams.toString(),
-        hash: location.hash,
-      },
-      { state: location.state }
-    )
+  const sort = onHome ? navigation.sort : localSort
+  function setSearchParams({ sort_by }: Record<string, string>) {
+    if (onHome) navigation.setSort(sort_by)
+    else setLocalSort(sort_by)
   }
   const duplicateProjectToLibrary = useCallback(
     (project: HomeProjectEntry, libraryId?: string) => {
@@ -249,11 +260,43 @@ export default function Libraries() {
     }
   }, [directoryLibraryIds, libraryId, projectLibraryRealizations])
 
+  const viewControls = (
+    <div role="group" aria-label="Project view" className={styles.view}>
+      {projectViews.map(({ id, label, icon }) => (
+        <ActionButton
+          key={id}
+          Element="button"
+          type="button"
+          variant="ghost"
+          size="sm"
+          iconOnly
+          aria-label={label}
+          title={label}
+          aria-pressed={view === id}
+          onClick={() => setView(id)}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          >
+            {icon}
+          </svg>
+        </ActionButton>
+      ))}
+    </div>
+  )
+
   return (
     <div className={styles.frame}>
       <div className={styles.libraries}>
         <HomeHeader
+          librarySettings={directorySettings}
           compact
+          viewControls={viewControls}
           onCreateProject={openCreateProjectCommand}
           allLibrariesHref={PATHS.HOME + '?workspace=' + libraryView.id}
           selectLibrary={selectLibrary}
@@ -294,7 +337,9 @@ export default function Libraries() {
           }
         />
         <div
+          key={libraryId}
           data-library-list
+          data-project-view={view}
           className={`home-project-list min-h-0 ${
             selectedProjectLibrary &&
             projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
@@ -309,7 +354,7 @@ export default function Libraries() {
           {libraryId ? (
             <ProjectGrid
               focusProjectId={
-                !onHome || query ? undefined : location.state?.focusProjectId
+                !onHome || query ? undefined : navigation.focusProjectId
               }
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
@@ -338,6 +383,7 @@ export default function Libraries() {
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryDrag={projectLibraryDrag}
               projectLibraryTypes={projectLibraryTypes}
+              directorySettings={directorySettings}
               librarySections={librarySections}
             />
           )}
@@ -373,6 +419,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes: ReadonlyMap<string, ProjectLibraryTypeContribution>
+  directorySettings: ReturnType<typeof settingsLink>
   librarySections: readonly {
     type: ProjectLibrary['type']
     title: string
@@ -394,6 +441,7 @@ function ProjectLibraryOverview({
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
+  directorySettings,
   librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
@@ -451,7 +499,7 @@ function ProjectLibraryOverview({
         className="border-t b-4 pt-3 first-of-type:border-t-0"
       >
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h2 className="text-2xl font-bold">{title}</h2>
+          <h2 className="ps-1 text-2xl font-bold">{title}</h2>
           {actions && (
             <div
               data-library-actions
@@ -498,7 +546,7 @@ function ProjectLibraryOverview({
             isDesktop() && (
               <ActionButton
                 Element="link"
-                to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                {...directorySettings}
                 aria-label="Manage in Settings"
                 variant="secondary"
                 size="sm"
