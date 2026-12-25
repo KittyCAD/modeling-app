@@ -30,6 +30,7 @@ import {
   getRegionTagExprFromSegmentId,
   getVariableExprsFromSelection,
   isSketchSegmentCallName,
+  type KCLNode,
 } from '@src/lang/queryAst'
 import type {
   Artifact,
@@ -857,13 +858,18 @@ export function modifyAstWithTagForCapFace(
   }
 
   const pathToSweepNode = sweepArtifact.codeRef.pathToNode
-  const callExp = getNodeFromPath<CallExpressionKw>(
+  const callExp = getNodeFromPath<KCLNode>(
     astClone,
     pathToSweepNode,
     wasmInstance,
     ['CallExpressionKw']
   )
   if (err(callExp)) return callExp
+  if (callExp.node.type !== 'CallExpressionKw') {
+    return new Error(
+      'Could not resolve the sweep call for the selected cap face'
+    )
+  }
 
   const capType = capitaliseFC(capFace.subType)
   const tagParamName = `tag${capType}`
@@ -897,7 +903,7 @@ function modifyAstWithTagForSketchSegment(
   // Clone AST
   const astClone = structuredClone(ast)
 
-  const segmentNode = getNodeFromPath<CallExpressionKw>(
+  const segmentNode = getNodeFromPath<KCLNode>(
     astClone,
     pathToSegmentNode,
     wasmInstance,
@@ -906,7 +912,10 @@ function modifyAstWithTagForSketchSegment(
   if (err(segmentNode)) return segmentNode
 
   // Check whether selection is a valid sketch segment
-  if (!isSketchSegmentCallName(segmentNode.node.callee.name.name)) {
+  if (
+    segmentNode.node.type !== 'CallExpressionKw' ||
+    !isSketchSegmentCallName(segmentNode.node.callee.name.name)
+  ) {
     return new Error('Selection is not a sketch segment')
   }
 
