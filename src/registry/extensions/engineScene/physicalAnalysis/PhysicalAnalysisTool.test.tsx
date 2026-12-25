@@ -259,17 +259,20 @@ describe('physical analysis tool', () => {
     })
   })
 
-  it('surfaces an engine error instead of results', async () => {
+  it.each([
+    ['No solids in the scene', 'No solids in the scene'],
+    ['Nothing to export', 'Show or add a solid to run physical analysis.'],
+  ])('displays analysis feedback for "%s"', async (message, expected) => {
     setupModelingContext('mm')
     const { state } = useModelingContext()
     state.context.engineCommandManager.sendSceneCommand = vi.fn(() =>
-      Promise.resolve([{ errors: [{ message: 'No solids in the scene' }] }])
+      Promise.resolve([{ errors: [{ message }] }])
     )
 
     render(<PhysicalAnalysisTool />)
 
     await waitFor(() => {
-      expect(screen.getByText('No solids in the scene')).toBeInTheDocument()
+      expect(screen.getByText(expected)).toBeInTheDocument()
     })
     expect(screen.queryByText('1,000')).not.toBeInTheDocument()
     expect(screen.queryByText('7.85')).not.toBeInTheDocument()
