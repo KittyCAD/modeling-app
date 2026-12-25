@@ -2,6 +2,7 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import * as modelingWorkflows from '@src/lang/modelingWorkflows'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -31,6 +32,7 @@ import {
   groupNestedOperations,
   groupOperationTypeStreaks,
   indexHideOperations,
+  onUnhide,
 } from '@src/lib/operations'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -296,6 +298,49 @@ describe('operations.test.ts', () => {
       expect(result).toBeUndefined()
     })
   })
+
+  it.each(['pin', 'pinAlias'])(
+    'unhides only the selected body from a shared list using %s',
+    async (name) => {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `plate = startSketchOn(XY)
+  |> circle(center = [0, 0], radius = 5)
+  |> extrude(length = 2mm)
+pin = startSketchOn(XY)
+  |> circle(center = [20, 0], radius = 2)
+  |> extrude(length = 8mm)
+pinAlias = pin
+parts = [plate, ${name}]
+otherUse = parts
+hide(parts)`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const [, [pinId, hideOperation]] = [...indexHideOperations(operations)]
+      const targetArtifact = artifactGraph.get(pinId)
+      if (!targetArtifact) throw new Error('Missing pin')
+      kclManager.ast = ast
+      const update = vi
+        .spyOn(modelingWorkflows, 'updateModelingState')
+        .mockResolvedValue()
+      onTestFinished(() => update.mockRestore())
+
+      const error = await onUnhide({
+        hideOperation,
+        targetArtifact,
+        kclManager,
+      })
+      if (error) throw error
+
+      expect(update).toHaveBeenCalledOnce()
+      const result = recast(update.mock.calls[0][0], instance)
+      const expected = code.replace('hide(parts)', 'hide([plate])')
+      expect(result).toBe(recast(assertParse(expected, instance), instance))
+    }
+  )
 
   it('keeps the first hide for each body across modules', () => {
     const first = hideOperation('body-a')
