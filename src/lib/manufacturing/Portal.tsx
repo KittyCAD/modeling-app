@@ -20,14 +20,18 @@ import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import styles from './Factory.module.css'
 
 export function Portal({
+  quote = false,
   job,
   variant,
 }: {
+  quote?: boolean | 'pay' | 'continue'
   job?: string
   variant?: ActionButtonVariant
 }) {
   const href = withSiteBaseURL(
-    '/account/manufacturing' + (job ? '?job=' + encodeURIComponent(job) : '')
+    '/account/manufacturing' +
+      (job ? '?job=' + encodeURIComponent(job) : '') +
+      (quote ? '&quote=true#manufacturing-quote' : '')
   )
   return (
     <a
@@ -39,7 +43,15 @@ export function Portal({
       rel="noopener noreferrer"
       onClick={openExternalBrowserIfDesktop(href)}
     >
-      {job ? 'View job in Zoo Manufacturing' : 'View Zoo Manufacturing jobs'}{' '}
+      {quote === 'pay'
+        ? 'Review and pay on website'
+        : quote === 'continue'
+          ? 'Continue payment on website'
+          : quote
+            ? 'View on website'
+            : job
+              ? 'View job in Zoo Manufacturing'
+              : 'View Zoo Manufacturing jobs'}{' '}
       <CustomIcon
         name="arrowRight"
         className="h-4 w-4 -rotate-45"

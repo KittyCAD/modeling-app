@@ -138,6 +138,7 @@ export function Manufacturing({
     refresh: ReactNode
     footer: ReactNode
     project: (job: RecentJob) => ReactNode
+    quote?: (job: RecentJob) => ReactNode
     resume?: () => void
   }
 }) {
@@ -322,7 +323,8 @@ export function Manufacturing({
                         Job ID: {job.id}
                       </span>
                       {history?.project(job.summary)}
-                      <div className="flex justify-end">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {history?.quote?.(job.summary)}
                         <DashboardButton
                           primary
                           size="sm"
