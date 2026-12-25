@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createRoot } from 'react-dom/client'
-import '@src/index.css'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useId,
+  type ReactNode,
+} from 'react'
 import './printing.css'
 import './example.css'
+import { ProjectPlate } from '@src/lib/printing/ProjectPlate'
+import type { Source } from '@src/lib/printing/part'
 import { Icon } from '@src/lib/printing/icons'
 import { duration, Preview, Stats } from '@src/lib/printing/Preview'
 import {
@@ -16,26 +23,57 @@ import {
 
 const initial: Selection = { part: 'mount', profile: 'x1c', copies: 1 }
 
-function Example() {
+interface PrintingProps {
+  source?: Source
+  project?: boolean
+}
+
+export default function PrintingArea({ source, project }: PrintingProps) {
   const [selection, setSelection] = useState(initial)
-  const [dark, setDark] = useState(true)
+  const [design, setDesign] = useState<boolean>()
+  const [simulating, setSimulating] = useState(false)
+  const showDesign = design ?? Boolean(source?.selected.length)
   const { part, profile, copies } = selection
   const key = [part, profile, copies].join('-')
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark)
-  }, [dark])
+  const switcher = project && (
+    <div role="group" aria-label="Part source" className="zp-source">
+      <button
+        type="button"
+        disabled={simulating}
+        aria-pressed={showDesign}
+        onClick={() => setDesign(true)}
+      >
+        Current design
+      </button>
+      <button
+        type="button"
+        disabled={simulating}
+        aria-pressed={!showDesign}
+        onClick={() => setDesign(false)}
+      >
+        Sample plates
+      </button>
+    </div>
+  )
   return (
-    <div className="zoo-print zp-example">
-      <header>
-        <Icon name="printer" size={20} />
-        <h2>3D Printing</h2>
-        <span>Zoo Design Studio</span>
-        <small>Browser preview</small>
-        <button type="button" onClick={() => setDark(!dark)}>
-          {dark ? 'Light mode' : 'Dark mode'}
-        </button>
-      </header>
-      <ExamplePlate key={key} selection={selection} update={setSelection} />
+    <div className="zp-area">
+      <div className="zoo-print zp-example">
+        {showDesign && project ? (
+          <ProjectPlate
+            source={source}
+            switcher={switcher}
+            showSamples={() => setDesign(false)}
+          />
+        ) : (
+          <ExamplePlate
+            key={key}
+            selection={selection}
+            update={setSelection}
+            switcher={switcher}
+            onSimulating={setSimulating}
+          />
+        )}
+      </div>
     </div>
   )
 }
@@ -43,7 +81,11 @@ function Example() {
 function ExamplePlate({
   selection,
   update,
+  switcher,
+  onSimulating,
 }: {
+  switcher: ReactNode
+  onSimulating: (busy: boolean) => void
   selection: Selection
   update: (value: Selection) => void
 }) {
@@ -62,6 +104,7 @@ function ExamplePlate({
   }, [])
   const [progress, setProgress] = useState<number>()
   const review = useRef<HTMLDialogElement>(null)
+  const reviewTitle = useId()
   const printing = progress !== undefined && progress < 100
 
   useEffect(() => {
@@ -77,6 +120,10 @@ function ExamplePlate({
     return () => controller.abort()
   }, [part, profile, copies, attempt])
   useEffect(() => {
+    onSimulating(printing)
+    return () => onSimulating(false)
+  }, [printing, onSimulating])
+  useEffect(() => {
     if (!printing) return
     const timer = window.setInterval(() => {
       setProgress((value) => Math.min((value ?? 0) + 2, 100))
@@ -88,11 +135,12 @@ function ExamplePlate({
     <>
       <div className="zp-body">
         <aside>
+          {switcher}
           <fieldset className="zp-setup" disabled={printing}>
             <section>
               <div className="zp-fields">
                 <label>
-                  Part
+                  Sample part
                   <select
                     value={part}
                     onChange={(event) =>
@@ -302,10 +350,10 @@ function ExamplePlate({
       {plate && (
         <dialog
           ref={review}
-          aria-labelledby="review-title"
+          aria-labelledby={reviewTitle}
           className="zp-review"
         >
-          <h2 id="review-title">Simulate this print?</h2>
+          <h2 id={reviewTitle}>Simulate this print?</h2>
           <p>
             This ten-second preview runs in your browser. No data goes to a
             printer.
@@ -347,6 +395,3 @@ function ExamplePlate({
     </>
   )
 }
-
-const root = document.getElementById('root')
-if (root) createRoot(root).render(<Example />)

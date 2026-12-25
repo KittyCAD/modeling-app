@@ -87,12 +87,14 @@ export async function loadPlate(
 export type Plate = Awaited<ReturnType<typeof loadPlate>>
 
 export function download(plate: Plate) {
+  saveFile(plate.name, new Blob([plate.archive], { type: 'model/3mf' }))
+}
+
+export function saveFile(name: string, file: Blob) {
   const a = document.createElement('a')
-  const url = URL.createObjectURL(
-    new Blob([plate.archive], { type: 'model/3mf' })
-  )
+  const url = URL.createObjectURL(file)
   a.href = url
-  a.download = plate.name
+  a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }

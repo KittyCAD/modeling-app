@@ -1,38 +1,63 @@
-html {
-  color-scheme: light;
-  background: #ebedf0;
-}
-html.dark {
-  color-scheme: dark;
-  background: #121519;
-}
-body {
-  margin: 0;
-}
-#root {
-  min-height: 100dvh;
-  display: grid;
+.zp-area {
+  container: printing / size;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  overflow: auto;
 }
 .zp-example {
-  display: flex;
-  flex-direction: column;
-
-  & header small {
-    color: var(--zp-accent);
-    background: var(--zp-tint);
-    border-radius: 6px;
-    padding: 4px 8px;
-    font-size: 12px;
-    margin-left: auto;
-    font-weight: 520;
+  color-scheme: light;
+  .dark & {
+    color-scheme: dark;
   }
-  & header button {
-    height: 28px;
-    margin: 0;
-    font-size: 12px;
+  .zp-source {
+    display: flex;
+    margin: 12px 14px 0;
+    border-radius: 7px;
+    padding: 2px;
+    background: var(--zp-surface);
+    border: 1px solid var(--zp-line);
+  }
+  .zp-source button {
+    border: 1px solid transparent;
     background: transparent;
+    color: var(--zp-muted);
+    padding: 0 6px;
+    flex: 1;
+    font-size: 12px;
+    margin: 0;
+    height: 26px;
+  }
+  .zp-source button[aria-pressed="true"] {
+    border-color: var(--zp-line);
+    background: var(--zp-canvas);
+    color: var(--zp-ink);
+    box-shadow: 0 1px 2px #0001;
+  }
+  .zp-project-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 550;
+  }
+  .zp-project-empty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    gap: 16px;
+  }
+  .zp-project-empty p {
+    color: var(--zp-dim);
+    max-width: 38ch;
   }
   & aside {
+    min-width: 0;
     display: flex;
     flex-direction: column;
   }
@@ -135,40 +160,22 @@ body {
     color: var(--zp-ink);
   }
 }
-@media (max-width: 780px) {
+
+@container printing (max-width: 910px) {
   .zp-example .zp-stats small {
     display: block;
-  }
-  .zp-example header span {
-    display: none;
   }
   .zp-example .zp-footnote {
     display: none;
   }
 }
-@media (max-width: 710px) {
-  .zp-example {
-    width: 100vw;
-    height: 100dvh;
-    border-radius: 0;
-    border: none;
-  }
-  .zp-example header {
-    gap: 8px;
-    padding: 0 12px;
-    height: 48px;
-  }
-  .zp-example header small {
-    font-size: 11px;
-    padding: 4px;
-  }
-  .zp-example header button {
-    padding: 0 7px;
+@container printing (max-width: 700px) {
+  .zp-example aside {
+    border: 0;
   }
   .zp-example .zp-content {
-    height: clamp(415px, 60dvh, 620px);
-    min-height: 0;
     border-bottom: 1px solid var(--zp-line);
+    height: clamp(300px, 60cqh, 520px);
   }
   .zp-example .zp-switch {
     order: -1;
@@ -185,35 +192,42 @@ body {
     bottom: 8px;
   }
   .zp-example .zp-legend button {
-    gap: 4px;
+    gap: 3px;
     font-size: 11px;
-    padding: 0 5px;
-  }
-  .zp-example aside {
-    border: 0;
+    padding: 0 4px;
   }
   .zp-example footer {
     justify-content: center;
-    padding-bottom: env(safe-area-inset-bottom);
   }
 }
-@media (max-width: 365px) {
-  .zp-example header > svg,
-  .zp-example .zp-stats svg {
+@container printing (max-width: 390px) {
+  .zp-example .zp-stats svg,
+  .zp-example footer button svg {
     display: none;
   }
-  .zp-example header h2 {
-    font-size: 14px;
-  }
   .zp-example .zp-stats div {
-    padding-inline: 7px;
+    padding-inline: 6px;
     grid-template-columns: 1fr;
   }
   .zp-example .zp-stats strong {
     font-size: 14px;
   }
+  .zp-example footer button {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
   .zp-example .zp-review {
     padding: 15px;
+  }
+}
+@container printing (max-width: 310px) or (max-height: 350px) {
+  .zp-example {
+    min-height: 355px;
+    min-width: 280px;
+  }
+  .zp-example .zp-stats,
+  .zp-example .zp-legend {
+    display: none;
   }
 }
 .zp-example .zp-switch button {

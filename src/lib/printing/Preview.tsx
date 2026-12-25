@@ -4,7 +4,7 @@ import { buildSize, type Estimate, type Model } from '@src/lib/printing/print'
 import type { Paths } from '@src/lib/printing/toolpaths'
 import { features } from '@src/lib/printing/toolpaths'
 import { viewer } from '@src/lib/printing/viewer'
-import { useEffect, useRef, useState } from 'react'
+import { useId, useEffect, useRef, useState } from 'react'
 
 export function duration(seconds: number) {
   const minutes = Math.ceil(seconds / 60)
@@ -51,6 +51,7 @@ interface Props {
 }
 
 export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
+  const layerId = useId()
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<ReturnType<typeof viewer> | undefined>(undefined)
   const [failure, setFailure] = useState(false)
@@ -189,7 +190,7 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
       {paths ? (
         <div className="zp-scrub">
           <div className="zp-line">
-            <label htmlFor="zp-layer">
+            <label htmlFor={layerId}>
               Layer <b>{layer}</b> / {paths.layers.length}
             </label>
             <span>{paths.layers[layer - 1].z.toFixed(2)} mm</span>
@@ -206,7 +207,7 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
           </div>
           <input
             aria-label="Preview layer"
-            id="zp-layer"
+            id={layerId}
             type="range"
             min={1}
             max={paths.layers.length}

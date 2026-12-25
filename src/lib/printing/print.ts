@@ -9,3 +9,5 @@ export type Estimate = {
   layers: number
   supportGrams: number
 }
+
+export const maxStlBytes = 50 * 1024 * 1024
