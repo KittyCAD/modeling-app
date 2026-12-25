@@ -1,3 +1,4 @@
+import { settingsLink } from '@src/lib/settings/navigation'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -10,9 +11,10 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import { WorkspaceOptions } from '@src/lib/workspaces/WorkspacePicker'
@@ -68,6 +70,67 @@ const areas: AreaContribution[] = [
     Component: () => null,
   },
 ]
+it('composes navigation and settings per Area in a custom Workspace', async () => {
+  const user = userEvent.setup()
+  const arrangement = createArrangement({
+    id: 'user.global.custom',
+    label: 'Custom',
+    defaultVersion: 1,
+    defaultScope: 'global',
+    areas: {
+      welcome: { config: { mode: 'compact' }, shortcuts: [{ id: 'usage' }] },
+      usage: {},
+    },
+    layout: {
+      kind: 'split',
+      id: 'root',
+      direction: 'horizontal',
+      sizes: [50, 50],
+      children: [
+        area('a', 'global', 'welcome'),
+        { ...area('b', 'global', 'welcome'), config: { mode: 'expanded' } },
+      ],
+    },
+  })
+  const welcome = {
+    id: 'welcome',
+    label: 'Welcome',
+    scope: 'global' as const,
+    icon: 'person' as const,
+    Component: function Welcome() {
+      const { config } = useContext(AreaPresentationContext)
+      return <span>{config?.mode}</span>
+    },
+  }
+  function Example({ available }: { available: boolean }) {
+    useSignals()
+    return (
+      <WorkspaceHost
+        arrangement={arrangement}
+        layout={arrangement.get()}
+        update={arrangement.set}
+        areas={available ? [welcome, areas[1]] : [welcome]}
+        context={{ scope: 'global' }}
+      />
+    )
+  }
+  const mounted = render(<Example available />)
+  expect(screen.getByText('compact')).toBeVisible()
+  expect(screen.getByText('expanded')).toBeVisible()
+  const shortcuts = () => screen.queryAllByRole('button', { name: 'Usage' })
+  expect(shortcuts()).toHaveLength(2)
+  mounted.rerender(<Example available={false} />)
+  expect(shortcuts()).toHaveLength(0)
+  mounted.rerender(<Example available />)
+  expect(leaves(arrangement.get())).toHaveLength(2)
+  await user.click(shortcuts()[0])
+  expect(await screen.findByText('API calls')).toBeVisible()
+  await user.click(shortcuts()[1])
+  expect(
+    leaves(arrangement.get()).filter((item) => item.areaId === 'usage')
+  ).toHaveLength(1)
+})
+
 function Example({
   direction = 'horizontal',
 }: {
@@ -428,7 +491,7 @@ function WorkspaceWithHeader({ current }: { current: Arrangement }) {
           workspace={current.definition}
           options={[current.definition]}
           select={vi.fn()}
-          settingsHref="/settings"
+          settings={settingsLink({ pathname: '/home', search: '' })}
         />
       </header>
       <WorkspaceHost

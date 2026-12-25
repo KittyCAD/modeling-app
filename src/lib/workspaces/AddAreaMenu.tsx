@@ -32,10 +32,12 @@ type Placement =
 
 export function AddAreaMenu({
   areas,
+  label = 'Search Areas',
   search,
   onAdd,
   ...placement
-}: AreaChoices & Placement & { search: RefObject<HTMLInputElement | null> }) {
+}: AreaChoices &
+  Placement & { label?: string; search: RefObject<HTMLInputElement | null> }) {
   const id = useId()
   const [query, setQuery] = useState('')
   const filter = query.trim().toLowerCase()
@@ -57,8 +59,8 @@ export function AddAreaMenu({
           {...noAutofillInputProps}
           id={id}
           ref={search}
-          aria-label="Search Areas"
-          placeholder="Search Areas"
+          aria-label={label}
+          placeholder={label}
           onFocus={(event) => {
             event.currentTarget.dispatchEvent(
               new KeyboardEvent('keydown', {

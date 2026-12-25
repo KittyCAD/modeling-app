@@ -32,6 +32,7 @@ export interface ConfiguredPart extends Part {
 export interface Order {
   parts: ConfiguredPart[]
   helpers?: ReadonlyMap<string, ModelFile[]>
+  reviewWarnings?: readonly string[]
   jobId?: string
   delivery?: Delivery
   expedited: boolean
