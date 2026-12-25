@@ -2,7 +2,7 @@
 // A weldment is a frame constructed from welded metal pieces
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 // Import parameters
 import * from "parameters.kcl"

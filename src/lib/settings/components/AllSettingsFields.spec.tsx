@@ -1,7 +1,8 @@
+import { TestNavigation } from '@src/test-setup/navigation'
+import { SettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import { AllSettingsFields } from '@src/lib/settings/components/AllSettingsFields'
 import { Setting } from '@src/lib/settings/Setting'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
 import { expect, test, vi } from 'vitest'
 
 const send = vi.fn()
@@ -19,32 +20,35 @@ vi.mock('@src/lib/boot', () => ({
       send,
       useSettings: () => ({
         app: {
-          theme: new Setting({
+          theme: new Setting<unknown>({
             defaultValue: 'dark',
             validate: () => true,
             hideOnLevel: 'project',
           }),
-          namedViews: new Setting({
+          namedViews: new Setting<unknown>({
             defaultValue: {},
             validate: () => true,
             hideOnLevel: 'user',
           }),
         },
         plugins: {
-          slicer: new Setting({ defaultValue: false, validate: () => true }),
+          slicer: new Setting<unknown>({
+            defaultValue: false,
+            validate: () => true,
+          }),
         },
         modeling: {
-          enableSSAO: new Setting({
+          enableSSAO: new Setting<unknown>({
             defaultValue: true,
             validate: () => true,
             hideOnLevel: 'project',
           }),
-          cameraOrbit: new Setting({
+          cameraOrbit: new Setting<unknown>({
             defaultValue: 'spherical',
             validate: () => true,
             hideOnLevel: 'project',
           }),
-          showSketchGrid: new Setting({
+          showSketchGrid: new Setting<unknown>({
             defaultValue: true,
             validate: () => true,
           }),
@@ -63,9 +67,11 @@ vi.mock('@src/lib/settings/components/SettingsFieldInput', () => ({
 }))
 function openSettings(hash = '') {
   render(
-    <MemoryRouter initialEntries={[`/home/settings?tab=user${hash}`]}>
-      <AllSettingsFields searchParamTab="user" projectPath={undefined} />
-    </MemoryRouter>
+    <TestNavigation initialEntries={[`/home/settings?tab=user${hash}`]}>
+      <SettingsNavigation>
+        <AllSettingsFields level="user" projectPath={undefined} />
+      </SettingsNavigation>
+    </TestNavigation>
   )
 }
 
@@ -95,9 +101,11 @@ test('a setting link opens its category instead of App', () => {
 
 test('skips categories with only stored data when following a project category link', () => {
   render(
-    <MemoryRouter initialEntries={['/settings?tab=project#category-app']}>
-      <AllSettingsFields searchParamTab="project" projectPath="/project" />
-    </MemoryRouter>
+    <TestNavigation initialEntries={['/settings?tab=project#category-app']}>
+      <SettingsNavigation>
+        <AllSettingsFields level="project" projectPath="/project" />
+      </SettingsNavigation>
+    </TestNavigation>
   )
   expect(screen.queryByRole('button', { name: /^app$/i })).toBeNull()
   expect(screen.getByRole('button', { name: 'Modeling' })).toHaveAttribute(
@@ -109,13 +117,15 @@ test('skips categories with only stored data when following a project category l
 
 test('read-only projects still allow category navigation', () => {
   render(
-    <MemoryRouter initialEntries={['/settings?tab=project#settings-about']}>
-      <AllSettingsFields
-        searchParamTab="project"
-        projectPath="/project"
-        projectReadOnly
-      />
-    </MemoryRouter>
+    <TestNavigation initialEntries={['/settings?tab=project#settings-about']}>
+      <SettingsNavigation>
+        <AllSettingsFields
+          level="project"
+          projectPath="/project"
+          projectReadOnly
+        />
+      </SettingsNavigation>
+    </TestNavigation>
   )
   fireEvent.click(screen.getByRole('button', { name: 'Modeling' }))
   expect(screen.getByTestId('defaultUnit')).toBeVisible()
@@ -159,9 +169,11 @@ test('reset clears a project override even when it matches the user setting', ()
   unit.project = 'in'
   try {
     render(
-      <MemoryRouter initialEntries={['/settings?tab=project#defaultUnit']}>
-        <AllSettingsFields searchParamTab="project" projectPath="/project" />
-      </MemoryRouter>
+      <TestNavigation initialEntries={['/settings?tab=project#defaultUnit']}>
+        <SettingsNavigation>
+          <AllSettingsFields level="project" projectPath="/project" />
+        </SettingsNavigation>
+      </TestNavigation>
     )
     fireEvent.click(
       screen.getByRole('button', { name: /reset to user preference/i })

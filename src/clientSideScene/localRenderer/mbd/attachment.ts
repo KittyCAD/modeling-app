@@ -113,6 +113,24 @@ export class BrepAttachmentResolver implements AttachmentResolver {
     return cylinder && cylinderPoint(cylinder, position)
   }
 
+  // Feature control frames attach at the middle of the face. Keep the
+  // boundary-derived fallback out of dimension calculations.
+  resolveLeader(target: GdtTarget, position: GdtLeaderPosition) {
+    const point = this.resolve(target, position)
+    if (
+      point ||
+      target.type !== 'entity' ||
+      position.type !== 'normalizedPos' ||
+      position.x !== 0.5 ||
+      position.y !== 0.5
+    )
+      return point
+    const index = this.faceIndices.get(target.id)
+    return index === undefined
+      ? undefined
+      : halfCylinderMidpoint(this.brep, index)
+  }
+
   // The edge two side faces share, when they share only one. The engine also
   // picks among several by end faces and index, in an order the GLB doesn't
   // record.
@@ -304,6 +322,60 @@ function cylinderFrame(surface: unknown) {
     }
   }
   return undefined
+}
+
+// An extruded semicircle has two matching semicircular rims joined by
+// straight edges along the cylinder axis. The midpoint between the two
+// arc midpoints lies on the wall, even when the arcs run in opposite directions.
+function halfCylinderMidpoint(brep: KITTYCAD_GLTF_BREP, index: number) {
+  const face = brep.faces[index]
+  if (face?.loops.length !== 1) return undefined
+  const loop = brep.loops[face.loops[0][0]]
+  const frame = cylinderFrame(brep.surfaces[face.surface[0]])
+  if (
+    !frame ||
+    !(frame.radius > 0) ||
+    !frame.axis.lengthSq() ||
+    loop?.edges.length !== 4
+  )
+    return undefined
+  const midpoints: Vector3[] = []
+  const tolerance = frame.radius * VERY_COARSE_EPSILON
+  for (const [id] of loop.edges) {
+    const edge = brep.edges[id]
+    if (!edge || edge.closed) return undefined
+    const curve = brep.curves3D[edge.curve[0]]
+    if (curve?.type === 'line') {
+      const direction = toVector(curve.line.direction)?.normalize()
+      if (
+        !direction ||
+        Math.abs(direction.dot(frame.axis)) < 1 - VERY_COARSE_EPSILON
+      )
+        return undefined
+      continue
+    }
+    if (
+      curve?.type !== 'circle' ||
+      Math.abs(curve.circle.radius - frame.radius) > tolerance ||
+      Math.abs(Math.abs(edge.t[1] - edge.t[0]) - Math.PI) > VERY_COARSE_EPSILON
+    )
+      return undefined
+    const point = circlePoint(curve.circle, edge, 0.5)
+    if (!point) return undefined
+    const radius = point.clone().sub(frame.origin).cross(frame.axis).length()
+    if (!Number.isFinite(radius) || Math.abs(radius - frame.radius) > tolerance)
+      return undefined
+    midpoints.push(point)
+  }
+  if (midpoints.length !== 2) return undefined
+  const [first, second] = midpoints
+  const offset = second.clone().sub(first)
+  if (
+    Math.abs(offset.dot(frame.axis)) <= tolerance ||
+    offset.cross(frame.axis).length() > tolerance
+  )
+    return undefined
+  return first.lerp(second, 0.5)
 }
 
 // A cylindrical face bounded only by full circles. Other faces on a cylinder,

@@ -63,10 +63,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -94,10 +94,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -187,10 +187,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -218,10 +218,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -311,10 +311,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -342,10 +342,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -435,10 +435,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -466,10 +466,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -559,10 +559,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -590,10 +590,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -683,10 +683,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -714,10 +714,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -807,10 +807,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -838,10 +838,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -931,10 +931,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -962,10 +962,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -1055,10 +1055,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -1086,10 +1086,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -1179,10 +1179,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -1210,10 +1210,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -1303,10 +1303,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -1334,10 +1334,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -1427,10 +1427,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -1458,10 +1458,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -1551,10 +1551,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -1582,10 +1582,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -1675,10 +1675,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -1706,10 +1706,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -1799,10 +1799,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -1830,10 +1830,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -1923,10 +1923,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -1954,10 +1954,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -2047,10 +2047,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -2078,10 +2078,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -2171,10 +2171,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -2202,10 +2202,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -2295,10 +2295,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -2326,10 +2326,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -2419,10 +2419,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -2450,10 +2450,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -2543,10 +2543,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -2574,10 +2574,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -2667,10 +2667,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -2698,10 +2698,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -2791,10 +2791,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -2822,10 +2822,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -2915,10 +2915,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -2946,10 +2946,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -3039,10 +3039,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -3070,10 +3070,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -3163,10 +3163,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -3194,10 +3194,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -3287,10 +3287,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -3318,10 +3318,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -3411,10 +3411,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -3442,10 +3442,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -3535,10 +3535,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -3566,10 +3566,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -3659,10 +3659,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -3690,10 +3690,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -3783,10 +3783,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -3814,10 +3814,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -3907,10 +3907,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -3938,10 +3938,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -4031,10 +4031,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -4062,10 +4062,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -4155,10 +4155,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -4186,10 +4186,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -4279,10 +4279,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -4310,10 +4310,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -4403,10 +4403,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -4434,10 +4434,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -4527,10 +4527,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -4558,10 +4558,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -4651,10 +4651,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -4682,10 +4682,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -4775,10 +4775,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -4806,10 +4806,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -4899,10 +4899,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -4930,10 +4930,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -5023,10 +5023,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -5054,10 +5054,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -5147,10 +5147,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -5178,10 +5178,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -5271,10 +5271,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -5302,10 +5302,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -5395,10 +5395,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -5426,10 +5426,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -5519,10 +5519,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -5550,10 +5550,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -5643,10 +5643,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -5674,10 +5674,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -5767,10 +5767,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -5798,10 +5798,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -5891,10 +5891,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -5922,10 +5922,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -6015,10 +6015,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -6046,10 +6046,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -6139,10 +6139,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -6170,10 +6170,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -6263,10 +6263,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -6294,10 +6294,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -6387,10 +6387,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -6418,10 +6418,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -6511,10 +6511,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -6542,10 +6542,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -6635,10 +6635,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -6666,10 +6666,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -6759,10 +6759,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -6790,10 +6790,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -6883,10 +6883,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -6914,10 +6914,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -7007,10 +7007,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -7038,10 +7038,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -7131,10 +7131,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -7162,10 +7162,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -7255,10 +7255,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -7286,10 +7286,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -7379,10 +7379,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -7410,10 +7410,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -7503,10 +7503,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -7534,10 +7534,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -7627,10 +7627,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -7658,10 +7658,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -7751,10 +7751,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -7782,10 +7782,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -7875,10 +7875,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -7906,10 +7906,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -7999,10 +7999,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -8030,10 +8030,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -8123,10 +8123,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -8154,10 +8154,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -8247,10 +8247,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -8278,10 +8278,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -8371,10 +8371,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -8402,10 +8402,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -8495,10 +8495,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -8526,10 +8526,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -8619,10 +8619,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -8650,10 +8650,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -8743,10 +8743,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -8774,10 +8774,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -8867,10 +8867,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -8898,10 +8898,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -8991,10 +8991,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -9022,10 +9022,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -9115,10 +9115,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -9146,10 +9146,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -9239,10 +9239,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -9270,10 +9270,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -9363,10 +9363,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -9394,10 +9394,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -9487,10 +9487,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -9518,10 +9518,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -9611,10 +9611,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -9642,10 +9642,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -9735,10 +9735,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -9766,10 +9766,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -9859,10 +9859,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -9890,10 +9890,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -9983,10 +9983,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -10014,10 +10014,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -10107,10 +10107,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -10138,10 +10138,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -10231,10 +10231,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -10262,10 +10262,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -10355,10 +10355,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -10386,10 +10386,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -10479,10 +10479,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -10510,10 +10510,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -10603,10 +10603,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -10634,10 +10634,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -10727,10 +10727,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -10758,10 +10758,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -10851,10 +10851,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -10882,10 +10882,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -10975,10 +10975,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -11006,10 +11006,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -11099,10 +11099,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -11130,10 +11130,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -11223,10 +11223,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -11254,10 +11254,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -11347,10 +11347,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -11378,10 +11378,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -11471,10 +11471,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -11502,10 +11502,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -11595,10 +11595,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -11626,10 +11626,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -11719,10 +11719,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -11750,10 +11750,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -11843,10 +11843,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -11874,10 +11874,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -11967,10 +11967,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -11998,10 +11998,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -12091,10 +12091,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -12122,10 +12122,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -12215,10 +12215,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -12246,10 +12246,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },
@@ -12339,10 +12339,10 @@ description: Variables in memory after executing pattern_vase.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 591,
-                "end": 596,
+                "commentStart": 619,
+                "end": 624,
                 "moduleId": 0,
-                "start": 591,
+                "start": 619,
                 "type": "TagDeclarator",
                 "value": "tag1"
               },
@@ -12370,10 +12370,10 @@ description: Variables in memory after executing pattern_vase.kcl
                 ],
                 "radius": 1.0,
                 "tag": {
-                  "commentStart": 591,
-                  "end": 596,
+                  "commentStart": 619,
+                  "end": 624,
                   "moduleId": 0,
-                  "start": 591,
+                  "start": 619,
                   "type": "TagDeclarator",
                   "value": "tag1"
                 },

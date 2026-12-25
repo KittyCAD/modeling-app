@@ -33,8 +33,14 @@ export async function refreshEditorSource(
     return
   }
   const before = editor.state.doc
+  const previous = editor.binary?.peek()
   const source = await read(src)
   if (!current() || before !== editor.state.doc) return
+  if (editor.binary) {
+    if (typeof source !== 'string' && editor.binary.peek() === previous)
+      editor.binary.value = source
+    return
+  }
   const stored = typeof source === 'string' ? source : readEditorText(source)
   if (stored instanceof Error) return Promise.reject(stored)
   rememberLineEndings(editor, stored)

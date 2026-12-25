@@ -24,12 +24,15 @@ import {
 } from '@src/registry/contracts/commands'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: command-bar lifecycle follows pathname (useLocation).
-import { useLocation } from 'react-router-dom'
+import { useSignals } from '@preact/signals-react/runtime'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { useActiveDialog } from '@src/lib/navigation/routeInputs'
 
 export const CommandBar = () => {
-  const { pathname } = useLocation()
+  useSignals()
+  const dialog = useActiveDialog()
   const { commands: cmd, project, registry } = useApp()
+  const tab = registry.optional(workspaceTabsService)?.activeId.value
   const commandScopes = registry.optional(commandScopeService)
   const commandBarState = cmd.useState()
   const isCommandBarOpen = !commandBarState.matches('Closed')
@@ -104,12 +107,12 @@ export const CommandBar = () => {
     : Dialog
 
   // Keep the global command bar inside the active route modal's focus boundary.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname changes which modal host is mounted.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dialog changes which modal host is mounted.
   useEffect(() => {
     setModalCommandBarHost(
       document.querySelector<HTMLElement>('[data-command-bar-host]')
     )
-  }, [pathname])
+  }, [dialog])
 
   // Close the command bar when navigating
   // but importantly not when the query parameters change.
@@ -120,7 +123,7 @@ export const CommandBar = () => {
     if (commandBarState.context.selectedCommand) return
     cmd.send({ type: 'Close' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [pathname])
+  }, [tab, dialog])
 
   // Hook up keyboard shortcuts
   useHotkeyWrapper(
@@ -128,6 +131,7 @@ export const CommandBar = () => {
     () => cmd.send({ type: 'Close' }),
     project?.executingEditor.value ?? undefined,
     {
+      enabled: isCommandBarOpen,
       enableOnFormTags: true,
       enableOnContentEditable: true,
     }
