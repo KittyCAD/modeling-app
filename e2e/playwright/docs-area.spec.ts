@@ -28,7 +28,7 @@ test(
       const picker = page
         .getByRole('region', { name, exact: true })
         .getByRole('combobox', { name: 'Area type' })
-      await picker.fill('Docs')
+      await picker.pressSequentially('Docs')
       await picker.press('Enter')
       await expect(page.getByRole('region', { name, exact: true })).toHaveCount(
         0
@@ -56,11 +56,17 @@ test(
     await expect(
       reader.getByRole('article', { name: 'Getting Started' })
     ).toBeVisible()
-    await areas
-      .last()
-      .getByRole('button', { name: 'Back', exact: true })
-      .click()
+    const results = areas.last()
+    const back = results.getByRole('button', { name: 'Back', exact: true })
+    await back.click()
     await expect(search).toHaveValue('extrude solid')
+    await search.fill('sketch')
+    await results.getByRole('button', { name: 'Show more' }).click()
+    const laterResult = results.getByRole('listitem').nth(50)
+    await laterResult.getByRole('button').click()
+    await expect(results.getByRole('article')).toBeVisible()
+    await back.click()
+    await expect(laterResult).toBeInViewport()
     await reader.getByRole('button', { name: 'Collapse Docs' }).click()
     await page.getByRole('button', { name: 'Expand Docs' }).click()
     await expect(
