@@ -48,6 +48,7 @@ import {
   desktopSafePathSplit,
   fileNameHasExtension,
   getParentAbsolutePath,
+  getVersionedCreoExtensionWithPeriod,
   joinOSPaths,
   normalizeFilesystemPathForComparison,
   parentPathRelativeToApplicationDirectory,
@@ -1335,12 +1336,15 @@ export function ProjectExplorerTree({
                 )
               }
             } else {
-              // Respect a user-typed extension otherwise assume the file is KCL.
+              // Keep the original extension when the user omits it.
               const fileName =
                 fileNameHasExtension(requestedName) ||
                 requestedName.startsWith('.')
                   ? requestedName
-                  : requestedName + FILE_EXT
+                  : requestedName +
+                    (getVersionedCreoExtensionWithPeriod(name) ||
+                      fsZds.extname(name) ||
+                      FILE_EXT)
               const requestedAbsoluteFilePathWithExtension = joinOSPaths(
                 getParentAbsolutePath(row.path),
                 name

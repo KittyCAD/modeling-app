@@ -51,14 +51,14 @@ export function saveWorkspace(
   item: Workspace,
   presets: readonly Workspace[]
 ) {
+  const name = item.label.normalize().toLowerCase()
   if (
     !item.label ||
     [
       ...definitions,
       ...presets.filter((p) => p.defaultScope === item.defaultScope),
     ].some(
-      (w) =>
-        w.id !== item.id && w.label.toLowerCase() === item.label.toLowerCase()
+      (w) => w.id !== item.id && w.label.normalize().toLowerCase() === name
     )
   )
     return new Error('Enter a unique Workspace name.')
