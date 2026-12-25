@@ -55,14 +55,11 @@ test.describe('Design project creation', () => {
         type: 'directory',
       }
       await fs.mkdir(other.path, { recursive: true })
+      await page.goto('/home?workspace=design')
       await selectProjectLibraries(page, [
         ...playwrightProjectLibraries(),
         other,
       ])
-      await page
-        .getByRole('combobox', { name: 'Workspace', exact: true })
-        .press('ArrowDown')
-      await page.getByRole('option', { name: 'Design', exact: true }).click()
       await openPane(page, 'libraries')
       const libraries = page.getByRole('region', {
         name: 'Libraries',
