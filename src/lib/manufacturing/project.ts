@@ -14,16 +14,19 @@ import type { FactoryAccount } from '@src/lib/manufacturing/account'
 import type { ConfiguredPart } from '@src/lib/manufacturing/api'
 import type { NewOrder } from '@src/lib/manufacturing/draft'
 import {
+  isModelEntry,
   isProjectPdf,
   type Part,
-  partExtension,
 } from '@src/lib/manufacturing/part'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE } from '@src/lib/projectLibraries'
 import {
   type OpenProjectSession,
   projectSessionService,
 } from '@src/lib/projectSession/next/contract'
-import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
+import {
+  prepareProjectTomlForDuplication,
+  setProjectDefaultFileInProjectTomlContents,
+} from '@src/lib/projectTomlMetadata'
 import { isErr, reportRejection } from '@src/lib/trap'
 import isEqual from 'react-fast-compare'
 import { v4 } from 'uuid'
@@ -101,11 +104,11 @@ export function partFromListing(
   entry: string,
   root = ''
 ): Part | Error {
-  if (!partExtension.test(entry))
-    return new Error('Choose a KCL model from Project Files.')
+  if (!isModelEntry(entry))
+    return new Error('Choose a KCL, STEP, or STP model from Project Files.')
   const model = files.get(entry)
   if (!model)
-    return new Error('Save this model to Zoo Cloud before choosing it.')
+    return new Error('Save ' + entry + ' to Zoo Cloud before choosing it.')
   return {
     source: title,
     entry,
@@ -122,8 +125,8 @@ export async function savedPart(
   entry: string,
   revising: boolean
 ): Promise<Part | Error> {
-  if (!partExtension.test(entry))
-    return new Error('Choose a KCL model from Project Files.')
+  if (!isModelEntry(entry))
+    return new Error('Choose a KCL, STEP, or STP model from Project Files.')
   const project = await projects.get_project({ client, id })
   const saved = savedProjectDetails(project, orgId, id, revising)
   if (isErr(saved)) return saved
@@ -182,7 +185,7 @@ function resolveSaved<T>(
   return { ...order, source, parts: [first, ...rest], helpers: undefined }
 }
 
-function mapParts(
+export function mapParts(
   [first, ...rest]: NewOrder['parts'],
   f: (part: ConfiguredPart) => ConfiguredPart
 ): NewOrder['parts'] {
@@ -464,7 +467,7 @@ export async function saveCopy(
   current: () => boolean
 ): Promise<NewOrder | Error | 'uncertain'> {
   if (order.source !== 'local')
-    return new Error('Choose saved KCL models from the original local project.')
+    return new Error('Choose saved models from the original local project.')
   const storage = app.registry.required(cloudStorageService)
   const first = order.parts[0]
   const root = first.project.root
@@ -479,12 +482,16 @@ export async function saveCopy(
     return new Error(
       'Saved files changed. Edit details and review the job again. Nothing was uploaded.'
     )
-  const { withUpdatedProjectTomlInArchiveFiles } = await import(
-    '@src/lib/cloudProjects/runtime/archive'
-  )
-  const archive = withUpdatedProjectTomlInArchiveFiles(files, (toml) =>
-    prepareProjectTomlForDuplication(toml, first.source, v4())
-  )
+  const {
+    withUpdatedProjectTomlInArchiveFiles,
+    getProjectArchiveEntrypointPath,
+  } = await import('@src/lib/cloudProjects/runtime/archive')
+  const archive = withUpdatedProjectTomlInArchiveFiles(files, (toml) => {
+    const copy = prepareProjectTomlForDuplication(toml, first.source, v4())
+    // A STEP-only folder can lack a default file. Set it on the cloud copy only.
+    if (isErr(copy) || getProjectArchiveEntrypointPath(files)) return copy
+    return setProjectDefaultFileInProjectTomlContents(copy, first.entry)
+  })
   if (isErr(archive))
     return new Error('Check project.toml before copying this project.')
   const { createRemoteProject, CloudApiError } = await import(

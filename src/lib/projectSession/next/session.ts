@@ -5,7 +5,8 @@ import {
 import { isErr } from '@src/lib/trap'
 import { batch, computed, signal, type Signal } from '@preact/signals-core'
 import fsZds from '@src/lib/fs-zds'
-import type { Project } from '@src/lib/projectSession/next/types'
+import type { ProjectSource } from '@src/lib/projectSession/address'
+import { projectOrigin, type Project } from '@src/lib/projectSession/next/types'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   OpenProjectSession,
@@ -78,6 +79,19 @@ function createSession(
   }
 }
 
+function matchesSource(project: Project, source: ProjectSource) {
+  const origin = projectOrigin(project)
+  if (source.type === 'local')
+    return (
+      origin.type === 'local' && !project.version && origin.path === source.path
+    )
+  return (
+    origin.type === 'cloud' &&
+    origin.projectId === source.projectId &&
+    project.version?.versionId === source.versionId
+  )
+}
+
 function sameProject(a: Project, b: Project) {
   return (
     a.contents.path === b.contents.path &&
@@ -121,7 +135,7 @@ export function createProjectSessionService(
     currentProject,
     listFiles: () =>
       listProjectFiles(currentProject.value?.contents.children ?? []),
-    openProject: (project, { reuse = false } = {}) =>
+    openProject: (project, { reuse = false, deferSelection = false } = {}) =>
       batch(() => {
         const current = currentSession.peek()
         const retained = reuse
@@ -135,7 +149,7 @@ export function createProjectSessionService(
           // The loader may have discovered new files since the opening was
           // created. Resolve the requested file against that same listing.
           retained.session.project.value = project
-          select(retained.session)
+          if (!deferSelection) select(retained.session)
           return retained.session
         }
         const lifetime = new AbortController()
@@ -151,9 +165,28 @@ export function createProjectSessionService(
           },
           { once: true, signal: lifetime.signal }
         )
-        select(session)
+        if (!deferSelection) select(session)
         return session
       }),
+    findRetained: (source) => {
+      const current = currentSession.peek()
+      if (
+        current &&
+        openings.get(current)?.claims &&
+        matchesSource(current.project.peek(), source)
+      )
+        return current
+      for (const { session, claims } of openings.values()) {
+        if (claims && matchesSource(session.project.peek(), source))
+          return session
+      }
+    },
+    resume: (session) => {
+      const record = openings.get(session)
+      if (!record?.claims) return false
+      select(record.session)
+      return true
+    },
     retain: (session) => {
       const record = openings.get(session)
       if (!record) return new Error('The project opening is closed')

@@ -8,8 +8,11 @@ import {
   type BillingContext,
   getEstimatedBillingBalance,
 } from '@src/lib/billing'
+import { reportRejection } from '@src/lib/trap'
+import { useApp } from '@src/lib/boot'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useEffect, useState } from 'react'
 
 const BILLING_BALANCE_TICK_MS = 1000
@@ -39,6 +42,7 @@ function useEstimatedBillingBalance(billingContext: BillingContext) {
 export function ZookeeperCreditsMenu(props: {
   billingContext: BillingContext
 }) {
+  const { registry } = useApp()
   const openBillingLinkExternally = openExternalBrowserIfDesktop()
   const displayedBalance = useEstimatedBillingBalance(props.billingContext)
 
@@ -50,7 +54,7 @@ export function ZookeeperCreditsMenu(props: {
         }
         data-testid="billing-remaining-bar"
       >
-        <span className="sr-only">ZooKeeper usage and billing </span>
+        <span className="sr-only">Zookeeper usage and billing </span>
         <UsageMeter
           balance={displayedBalance}
           allowance={props.billingContext.allowance}
@@ -67,20 +71,28 @@ export function ZookeeperCreditsMenu(props: {
           wrapperClassName="ui-open:!hidden"
         >
           {props.billingContext.error
-            ? 'Unable to load ZooKeeper balance'
-            : 'ZooKeeper usage and billing'}
+            ? 'Unable to load Zookeeper balance'
+            : 'Zookeeper usage and billing'}
         </Tooltip>
       </Popover.Button>
       <Popover.Panel className="absolute right-0 top-full mt-1 w-64 flex flex-col gap-1 align-stretch rounded-lg shadow-lg text-sm">
-        <BillingDialog
-          upgradeHref={withSiteBaseURL('/design-studio-pricing')}
-          accountHref={withSiteBaseURL('/account/billing')}
-          billingClick={openBillingLinkExternally}
-          error={props.billingContext.error}
-          balance={displayedBalance}
-          allowance={props.billingContext.allowance}
-          userPaymentBalance={props.billingContext.userPaymentBalance}
-        />
+        {({ close }) => (
+          <BillingDialog
+            upgradeHref={withSiteBaseURL('/design-studio-pricing')}
+            billingClick={openBillingLinkExternally}
+            onOpenAccount={() => {
+              void registry
+                .required(workspaceTabsService)
+                .openGlobal('account', 'account.billing')
+                .catch(reportRejection)
+              close()
+            }}
+            error={props.billingContext.error}
+            balance={displayedBalance}
+            allowance={props.billingContext.allowance}
+            userPaymentBalance={props.billingContext.userPaymentBalance}
+          />
+        )}
       </Popover.Panel>
     </Popover>
   )

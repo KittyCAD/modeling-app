@@ -1,3 +1,4 @@
+import { diagnosticRoute } from '@src/lib/navigation/browser'
 import { type ClientErrorReport, users } from '@kittycad/lib'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { EngineDebugger } from '@src/lib/debugger'
@@ -73,14 +74,6 @@ const getAppRelease = () => {
   return typeof __APP_VERSION__ === 'undefined'
     ? FALLBACK_APP_RELEASE
     : __APP_VERSION__
-}
-
-const getCurrentRoute = () => {
-  if (typeof window === 'undefined') {
-    return undefined
-  }
-  const { pathname, search, hash } = window.location
-  return `${pathname}${search}${hash}` || undefined
 }
 
 const getAuthToken = () => {
@@ -182,7 +175,7 @@ const buildClientErrorReport = (
     error_name: getErrorName(params),
     message: getErrorMessage(params),
     release: getAppRelease(),
-    route: params.route ?? getCurrentRoute(),
+    route: params.route ?? diagnosticRoute(),
     stack: buildStack(params),
   }
 }
