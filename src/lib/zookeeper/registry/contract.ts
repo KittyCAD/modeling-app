@@ -73,7 +73,15 @@ export interface HomePrompt {
 }
 
 export const zookeeperQuickPromptService = service<{
-  openOnHome: (
+  /** Bound to the displayed project conversation. Never navigates to another tab. */
+  forProject(opening: OpenProjectSession):
+    | {
+        readonly visible: boolean
+        reveal(): Error | undefined
+        ask(prompt: string): Error | undefined
+      }
+    | undefined
+  openWithDraft: (
     destination: { href: string; state: object },
     prompt: HomePrompt
   ) => Promise<boolean>
@@ -84,7 +92,8 @@ export const zookeeperQuickPromptService = service<{
   ) => Promise<void>
   attach: (
     controller: ZookeeperSessionController,
-    opening?: OpenProjectSession
+    opening?: OpenProjectSession,
+    activePath?: () => string | undefined
   ) => () => void
 }>('zookeeper.quickPrompt')
 

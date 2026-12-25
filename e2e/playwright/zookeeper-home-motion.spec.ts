@@ -1,6 +1,8 @@
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import { setup } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
+import { setProjectIdInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { randomUUID } from 'node:crypto'
 import { decode } from '@msgpack/msgpack'
 import { isRecord } from '@src/lib/utils'
@@ -10,24 +12,49 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await page.setViewportSize({ width: 1500, height: 1240 })
-    await mockCloudStorage(context)
+    const { project } = await mockCloudStorage(context)
+    const settings = setProjectIdInProjectTomlContents(
+      project.files['project.toml'].toString(),
+      randomUUID()
+    )
+    if (settings instanceof Error) throw settings
+    project.files['project.toml'] = settings
+    const answer = { end_of_stream: { whole_response: 'Checks complete.' } }
+    const conversations = new Map<string, number[][]>()
     await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
+      const conversationId =
+        new URL(socket.url()).searchParams.get('conversation_id') ??
+        randomUUID()
       socket.onMessage((frame) => {
         const message: unknown =
           typeof frame === 'string' ? JSON.parse(frame) : decode(frame)
         if (!isRecord(message)) return
-        if (message.type === 'headers')
+        if (message.type === 'headers') {
+          // The conversation ID completes setup with the replay received so far.
+          const messages = conversations.get(conversationId)
+          if (messages)
+            socket.send(
+              JSON.stringify({
+                replay_page: { conversation_id: conversationId, messages },
+              })
+            )
           socket.send(
             JSON.stringify({
-              conversation_id: { conversation_id: randomUUID() },
+              conversation_id: { conversation_id: conversationId },
             })
           )
-        if (message.type === 'user')
-          socket.send(
-            JSON.stringify({
-              end_of_stream: { whole_response: 'Checks complete.' },
-            })
+        }
+        if (message.type === 'user') {
+          // Reopening a recent chat starts a new socket and replays the turn.
+          const messages = [
+            { type: 'user', content: message.content },
+            answer,
+          ].map((frame) =>
+            Array.from(new TextEncoder().encode(JSON.stringify(frame)))
           )
+          conversations.set(conversationId, messages)
+          socket.send(JSON.stringify(answer))
+        }
       })
     })
     await setup(context, page, info, [])
@@ -35,8 +62,8 @@ test(
     await page.goto('/home')
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const welcome = page.getByTestId('ml-ephant-conversation-welcome')
-    const recent = page.getByRole('region', { name: 'Recent Chats' })
-    const newChat = page.getByRole('button', { name: 'New chat', exact: true })
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    const picker = page.getByRole('combobox', { name: 'Project', exact: true })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
     const tools = page
       .getByRole('toolbar', { name: 'Collapsed areas' })
@@ -47,7 +74,7 @@ test(
       name: 'Collapse Projects',
       exact: true,
     })
-    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(
       page.getByRole('region', { name: 'Modeling', exact: true })
@@ -129,14 +156,17 @@ test(
     expect(await send.evaluate((finish) => finish())).toEqual(unfolding)
     await expect(tools).toHaveAttribute('aria-orientation', 'horizontal')
     await expect(tools.getByRole('button')).toHaveCount(3)
+    await expect(chats).toBeHidden()
     await expect(projects).toBeHidden()
     expect(await chatHeight()).toBeGreaterThan(initialHeight)
     await tools.getByRole('button', { name: 'Expand Projects' }).click()
     await expect(projects).toBeVisible()
     await expect(transcript).toContainText('Checks complete.')
+    await picker.click()
     const back = await observeMove()
-    await newChat.click()
+    await page.getByRole('option', { name: 'New project', exact: true }).click()
     await expect(welcome).toBeVisible()
+    await expect(picker).toHaveValue('New project')
     await expect(projects).toBeVisible()
     await expect(
       page.getByRole('button', { name: 'Collapse Manufacturing', exact: true })
@@ -147,19 +177,36 @@ test(
       down: false,
       welcomeFades: true,
     })
-    const chat = recent.getByRole('button', { name: /Check the bracket/ })
+    await openPane(page, 'recent-chats')
+    const grouped = chats.getByRole('button', { name: 'By project' })
+    await grouped.click()
+    const chat = chats.getByRole('button', { name: /Check the bracket/ })
     const reopen = await observeMove()
     await chat.click()
     await expect(transcript).toContainText('Checks complete.')
     expect(await reopen.evaluate((finish) => finish())).toEqual(unfolding)
+    await expect(grouped).toHaveAttribute('aria-pressed', 'true')
 
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await newChat.click()
+    const url = page.url()
+    await page
+      .getByRole('region', { name: 'Zookeeper', exact: true })
+      .getByRole('button', { name: 'New chat', exact: true })
+      .click()
+    await page.getByRole('menuitem', { name: `In ${project.title}` }).click()
     await expect(welcome).toBeVisible()
     await expect(prompt).toBeFocused()
+    await expect(picker).toHaveValue(project.title)
+    await expect(page).toHaveURL(url)
+    await openPane(page, 'recent-chats')
+    const blank = chats
+      .getByRole('list', { name: project.title, exact: true })
+      .getByRole('button', { name: /New chat.*Draft/ })
+    await expect(blank).toHaveAttribute('aria-current', 'true')
     const instant = await observeMove()
     await chat.click()
     await expect(transcript).toContainText('Checks complete.')
+    await expect(blank).toHaveCount(0)
     expect(await instant.evaluate((finish) => finish())).toEqual({
       intermediate: false,
       down: true,

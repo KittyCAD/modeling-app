@@ -1,24 +1,27 @@
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { useSignals } from '@preact/signals-react/runtime'
-import { isDesktop } from '@src/lib/isDesktop'
-import { WorkspaceIntro } from '@src/lib/home/WorkspaceIntro'
-import { ListSearch } from '@src/lib/homeProjects/ListSearch'
-import { useListSort } from '@src/lib/homeProjects/ListSort'
+import { WorkspaceIntro } from '@src/lib/workspaces/WorkspaceIntro'
+import { ListSearch } from '@src/lib/designAreas/ListSearch'
+import { useListSort } from '@src/lib/designAreas/ListSort'
 import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
 import type { RecentJob } from '@src/lib/manufacturing/account'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { listStyles as styles } from '@src/lib/homeProjects/listStyles'
+import { listStyles as styles } from '@src/lib/designAreas/listStyles'
 
-const jobDate = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeZone: 'UTC',
+const timestampFormat = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZoneName: 'short',
 })
 
-const combinedDateLabel = 'Submitted and updated'
-
 const tones = {
+  new: { icon: 'stopwatch', statusColor: 'status-iris' },
   pending: {
     icon: 'stopwatch',
     statusColor: 'status-slate',
@@ -40,49 +43,16 @@ export function JobStatus({
   job: Pick<RecentJob, 'status' | 'tone'>
   inList?: boolean
 }) {
-  const { icon, statusColor } = tones[job.tone ?? 'active']
-  const color = job.status === 'New' ? 'status-iris' : statusColor
+  const { icon, statusColor: color } = tones[job.tone ?? 'active']
   return (
     <span
       className={`flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${color} ${inList ? styles.jobStatus : ''}`}
     >
-      {inList && (
-        <CustomIcon name={icon} className="w-4 shrink-0" aria-hidden="true" />
-      )}
+      <CustomIcon name={icon} className="w-4 shrink-0" aria-hidden="true" />
       {job.status}
     </span>
   )
 }
-
-const samples = [
-  {
-    id: 1048,
-    submitted: Date.parse('2026-12-15'),
-    modified: Date.parse('2026-12-16'),
-    name: 'Slotted bracket',
-    status: 'In review',
-    tone: 'pending',
-    thumbnail: 'bracket-with-slot',
-  },
-  {
-    id: 1045,
-    submitted: Date.parse('2026-12-10'),
-    modified: Date.parse('2026-12-17'),
-    name: 'Fan housing',
-    status: 'In production',
-    tone: 'active',
-    thumbnail: 'axial-fan',
-  },
-  {
-    id: 1039,
-    submitted: Date.parse('2026-12-03'),
-    modified: Date.parse('2026-12-11'),
-    name: 'Bearing mount',
-    status: 'Shipped',
-    tone: 'complete',
-    thumbnail: 'pillow-block-bearing',
-  },
-] as const
 
 function DashboardButton({
   onClick,
@@ -92,7 +62,7 @@ function DashboardButton({
   primary = false,
   size = 'md',
 }: {
-  onClick?: () => void
+  onClick: () => void
   label: string
   shortLabel?: string
   primary?: boolean
@@ -103,7 +73,6 @@ function DashboardButton({
     <ActionButton
       Element="button"
       type="button"
-      aria-disabled={onClick ? undefined : true}
       onClick={onClick}
       title={label}
       aria-label={label}
@@ -116,27 +85,27 @@ function DashboardButton({
   )
 }
 
-function jobDay(value: number) {
+export function jobTimestamp(value: number) {
   if (!Number.isFinite(value)) return
   return {
-    iso: new Date(value).toISOString().slice(0, 10),
-    text: jobDate.format(value),
+    iso: new Date(value).toISOString(),
+    text: timestampFormat.format(value),
   }
 }
 
 function JobDate({
   label,
-  day,
+  timestamp,
 }: {
   label: string
-  day: ReturnType<typeof jobDay>
+  timestamp: ReturnType<typeof jobTimestamp>
 }) {
-  if (!day) return null
+  if (!timestamp) return null
   return (
     <div>
       <dt className="text-2">{label}</dt>
       <dd>
-        <time dateTime={day.iso}>{day.text}</time>
+        <time dateTime={timestamp.iso}>{timestamp.text}</time>
       </dd>
     </div>
   )
@@ -155,79 +124,78 @@ function liveJob(job: RecentJob) {
 }
 
 export function Manufacturing({
+  inWorkspace = false,
+  placementId,
   history,
   notice,
 }: {
+  inWorkspace?: boolean
+  placementId?: string
   notice?: string
   history?: {
     jobs: readonly RecentJob[]
+    hasMore?: boolean
     refresh: ReactNode
     footer: ReactNode
     project: (job: RecentJob) => ReactNode
-    viewJob?: (id: string) => void
+    resume?: () => void
   }
 }) {
   useSignals()
   const open = useOpenManufacture()
-  const live = history?.jobs ?? []
-  const [preview, setPreview] = useState<'sample' | 'empty'>()
-  const jobs: readonly (
-    | (typeof samples)[number]
-    | ReturnType<typeof liveJob>
-  )[] =
-    preview === 'sample'
-      ? samples
-      : preview === 'empty'
-        ? []
-        : live.map(liveJob)
-  const viewJob = history?.viewJob ?? ((job: string) => open({ job }))
+  const jobs = history?.jobs.map(liveJob) ?? []
   const openWorkspace = () => open()
-  const start = () => open({ action: 'new-job' })
+  const start = () => open({ action: 'new-job', placementId })
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase()
   const datedJobs = jobs.map((job) => {
-    const submittedDay = jobDay(job.submitted)
-    const updatedDay = jobDay(job.modified)
-    const combinedDay =
-      submittedDay?.iso === updatedDay?.iso ? submittedDay : undefined
-    return { ...job, submittedDay, updatedDay, combinedDay }
+    const submittedAt = jobTimestamp(job.submitted)
+    const updatedAt = jobTimestamp(job.modified)
+    return { ...job, submittedAt, updatedAt }
   })
   const matches = search
     ? datedJobs.filter((job) =>
         [
           `Job #${job.id}`,
+          `Job ${job.id}`,
+          `Job ID: ${job.id}`,
           job.name,
-          job.submittedDay ? `Submitted ${job.submittedDay.text}` : '',
-          job.updatedDay ? `Last Updated ${job.updatedDay.text}` : '',
-          job.combinedDay ? `${combinedDateLabel} ${job.combinedDay.text}` : '',
+          job.submittedAt ? `Submitted ${job.submittedAt.text}` : '',
+          job.updatedAt ? `Last Updated ${job.updatedAt.text}` : '',
+          job.updatedAt ? `Last edited ${job.updatedAt.text}` : '',
           job.status,
         ].some((field) => field.toLocaleLowerCase().includes(search))
       )
     : datedJobs
-  const { sorted, list, controls, resetScroll } = useListSort(
-    matches,
-    preview ? (job) => Number(job.id) : undefined
-  )
-  const screenshots = `${isDesktop() ? '.' : ''}/kcl-samples/screenshots`
+  const { sorted, list, controls, resetScroll } = useListSort(matches)
   const empty = !jobs.length
-  const visibleNotice = preview ? undefined : notice
-  const footer = !preview && history?.footer
+  const footer = history?.footer
+  const resume = history?.resume && (
+    <DashboardButton
+      onClick={history.resume}
+      label="Resume draft"
+      icon="clipboardCheckmark"
+    />
+  )
   const emptyActions = (
     <>
+      {resume}
       <DashboardButton
         primary
         onClick={start}
         label="Submit a New Job"
         icon="plus"
       />
-      <DashboardButton
-        onClick={openWorkspace}
-        label="Manufacturing Workspace"
-        icon="arrowRight"
-      />
+      {!inWorkspace && (
+        <DashboardButton
+          onClick={openWorkspace}
+          label="Manufacturing Workspace"
+          icon="arrowRight"
+        />
+      )}
     </>
   )
-  const [expandedId, setExpandedId] = useState<number | string>()
+  const [expandedId, setExpandedId] = useState<string>()
   const actionBar = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (expandedId !== undefined)
@@ -235,49 +203,24 @@ export function Manufacturing({
   }, [expandedId])
   return (
     <>
-      <AreaMenu>
-        {!preview && history?.refresh}
-        <ActionButton
-          Element="button"
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setQuery('')
-            setExpandedId(undefined)
-            setPreview(
-              !preview ? 'sample' : preview === 'sample' ? 'empty' : undefined
-            )
-          }}
-        >
-          {!preview
-            ? 'Show sample jobs'
-            : preview === 'sample'
-              ? 'Show empty state'
-              : 'Show my jobs'}
-        </ActionButton>
-      </AreaMenu>
+      <AreaMenu>{history?.refresh}</AreaMenu>
       <section
         aria-label="Manufacturing"
         className={`${styles.body} bg-default text-default`}
       >
-        {empty && visibleNotice ? (
-          <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center">
-            <CustomIcon
-              name="factory"
-              aria-hidden="true"
-              className="w-10 text-2"
-            />
-            <h2 className="text-sm font-medium">{visibleNotice}</h2>
-            <div className="flex flex-wrap justify-center gap-3">
-              {emptyActions}
-            </div>
-            {footer}
-          </div>
-        ) : empty ? (
+        {empty ? (
           <div className="grid min-h-full grid-rows-[1fr_auto]">
             <WorkspaceIntro
-              heading="Get a quote for CNC machining."
+              artwork={
+                notice ? (
+                  <CustomIcon
+                    name="factory"
+                    aria-hidden="true"
+                    className="w-10 text-2"
+                  />
+                ) : undefined
+              }
+              heading={notice || 'Get a quote for CNC machining.'}
               newSince="2026-12-20T17:10:00Z"
             >
               {emptyActions}
@@ -300,13 +243,16 @@ export function Manufacturing({
                 }}
               />
               <div className={styles.jobActions}>
-                <DashboardButton
-                  size="sm"
-                  onClick={openWorkspace}
-                  label="Manufacturing Workspace"
-                  shortLabel="Workspace"
-                  icon="arrowRight"
-                />
+                {resume}
+                {!inWorkspace && (
+                  <DashboardButton
+                    size="sm"
+                    onClick={openWorkspace}
+                    label="Manufacturing Workspace"
+                    shortLabel="Workspace"
+                    icon="arrowRight"
+                  />
+                )}
                 <DashboardButton
                   size="sm"
                   primary
@@ -320,6 +266,13 @@ export function Manufacturing({
             {!matches.length && (
               <p className="text-2" role="status">
                 No matching jobs
+                {history?.hasMore && (
+                  <span>
+                    {inWorkspace
+                      ? ' in the loaded list. Select Load more to search older jobs.'
+                      : ' in the loaded list. Open the Manufacturing Workspace to search older jobs.'}
+                  </span>
+                )}
               </p>
             )}
             <ul hidden={!matches.length} ref={list} className="overflow-y-auto">
@@ -331,18 +284,11 @@ export function Manufacturing({
                 >
                   <div className={`${styles.row} ${styles.jobRow}`}>
                     <span className={`${styles.thumbnail} bg-2`}>
-                      {'thumbnail' in job ? (
-                        <img
-                          src={`${screenshots}/${job.thumbnail}.png`}
-                          alt=""
-                        />
-                      ) : (
-                        <CustomIcon
-                          name="factory"
-                          className="w-5 text-2"
-                          aria-hidden
-                        />
-                      )}
+                      <CustomIcon
+                        name="factory"
+                        className="m-auto w-5 text-2"
+                        aria-hidden
+                      />
                     </span>
                     <button
                       type="button"
@@ -354,23 +300,11 @@ export function Manufacturing({
                         )
                       }
                     >
-                      {typeof job.id === 'number' && (
-                        <span className="block text-xs font-normal text-2 tabular-nums">
-                          Job #{job.id}
-                        </span>
-                      )}
                       <span className="block">{job.name}</span>
                     </button>
                     <dl className={`${styles.jobDates} text-xs tabular-nums`}>
-                      <JobDate
-                        label={
-                          job.combinedDay ? combinedDateLabel : 'Submitted'
-                        }
-                        day={job.submittedDay}
-                      />
-                      {!job.combinedDay && (
-                        <JobDate label="Updated" day={job.updatedDay} />
-                      )}
+                      <JobDate label="Submitted" timestamp={job.submittedAt} />
+                      <JobDate label="Last edited" timestamp={job.updatedAt} />
                     </dl>
                     <JobStatus job={job} inList />
                     <CustomIcon
@@ -384,14 +318,15 @@ export function Manufacturing({
                       ref={actionBar}
                       className="flex flex-col gap-2 p-2 pt-1"
                     >
-                      {'summary' in job && history?.project(job.summary)}
+                      <span className="break-all text-xs text-2">
+                        Job ID: {job.id}
+                      </span>
+                      {history?.project(job.summary)}
                       <div className="flex justify-end">
                         <DashboardButton
                           primary
                           size="sm"
-                          onClick={
-                            'summary' in job ? () => viewJob(job.id) : undefined
-                          }
+                          onClick={() => open({ job: job.id })}
                           label="View Job Details"
                         />
                       </div>

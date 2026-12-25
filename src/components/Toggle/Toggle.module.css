@@ -10,19 +10,25 @@
   @apply sr-only;
 }
 
-.toggle > span {
-  @apply relative h-4 w-[30px] rounded border b-3;
+.track {
+  @apply relative inline-block shrink-0 h-4 w-[30px] rounded border b-3;
 }
 
-.toggle > span::after {
+.track::after {
   content: "";
   @apply absolute top-0.5 left-0.5 h-2.5 w-2.5 rounded-sm bg-4;
 }
 
-.toggle input:checked + span {
+.track[data-checked="true"] {
   @apply border-primary bg-primary;
 }
 
-.toggle input:checked + span::after {
+.track[data-checked="true"]::after {
   @apply left-auto right-0.5 bg-white;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-reduce-motion])) .track {
+    transition: background-color 140ms ease-in-out;
+  }
 }

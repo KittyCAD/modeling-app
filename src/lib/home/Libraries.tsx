@@ -1,9 +1,8 @@
+import type { settingsLink } from '@src/lib/settings/navigation'
 import styles from './LibrariesArea.module.css'
 import { libraryView } from '@src/lib/workspaces/presets'
-import {
-  refreshProjectLibraries,
-  visibleLibraries as filterVisibleLibraries,
-} from '@src/lib/homeProjects/libraries'
+import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
+import { homeLibraries as filterVisibleLibraries } from '@src/lib/homeProjects/visibility'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
@@ -16,14 +15,12 @@ import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { selectCommand } from '@src/lib/commandUtils'
 import { canReadWriteDirectory } from '@src/lib/desktop'
-import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import {
   IMPORT_PROJECT_COMMAND,
   projectImportSourceFromDrop,
 } from '@src/lib/homeProjects/importProject'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
@@ -56,10 +53,8 @@ import {
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {
-  type ProjectCardDragProps,
   ProjectCardList,
   type ProjectLibraryDragController,
-  type ProjectLibraryDropTargetProps,
   ProjectLibraryMenuSlot,
   ProjectLibraryPreviewRow,
 } from '@src/routes/HomeProjectCards'
@@ -67,199 +62,28 @@ import type { HTMLProps, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 import { librarySearch } from '@src/lib/home/librarySearch'
-const HOME_PROJECT_CARD_DRAG_MIME = 'application/x-zoo-home-project'
-const HOME_PROJECT_CARD_DRAG_PREVIEW_ID = 'home-project-card-drag-preview'
-interface HomeProjectCardDragData {
-  projectId: string
-}
-function writeHomeProjectCardDragData(
-  dataTransfer: DataTransfer,
-  project: HomeProjectEntry
-) {
-  dataTransfer.clearData()
-  dataTransfer.effectAllowed = 'copy'
-  dataTransfer.setData(
-    HOME_PROJECT_CARD_DRAG_MIME,
-    JSON.stringify({
-      projectId: project.id,
-    } satisfies HomeProjectCardDragData)
-  )
-  dataTransfer.setData('text/plain', getHomeProjectDisplayName(project))
-}
-function readHomeProjectCardDragData(
-  dataTransfer: DataTransfer
-): HomeProjectCardDragData | undefined {
-  const serialized = dataTransfer.getData(HOME_PROJECT_CARD_DRAG_MIME)
-  if (!serialized) {
-    return undefined
-  }
-  try {
-    const data = JSON.parse(serialized) as Partial<HomeProjectCardDragData>
-    return typeof data.projectId === 'string'
-      ? {
-          projectId: data.projectId,
-        }
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-interface UseProjectLibraryDragOptions {
-  projects: HomeProjectEntry[]
-  projectActions: HomeProjectActionsService
-  onDuplicateToLibrary: (project: HomeProjectEntry, libraryId: string) => void
-  onImportToLibrary: (transfer: DataTransfer, libraryId: string) => void
-  canImportToLibrary: (library: ProjectLibrary) => boolean
-}
-function useProjectLibraryDrag({
-  projects,
-  projectActions,
-  onDuplicateToLibrary,
-  onImportToLibrary,
-  canImportToLibrary,
-}: UseProjectLibraryDragOptions): ProjectLibraryDragController {
-  const [draggedProjectId, setDraggedProjectId] = useState<string>()
-  const [dragOverLibraryId, setDragOverLibraryId] = useState<string>()
-  const draggedProject = useMemo(
-    () =>
-      draggedProjectId
-        ? projects.find((project) => project.id === draggedProjectId)
-        : undefined,
-    [draggedProjectId, projects]
-  )
-  const finishProjectDrag = useCallback(() => {
-    removeDragPreviewElement(HOME_PROJECT_CARD_DRAG_PREVIEW_ID)
-    setDraggedProjectId(undefined)
-    setDragOverLibraryId(undefined)
-  }, [])
-  const canDuplicateProjectToLibrary = useCallback(
-    (project: HomeProjectEntry | undefined, library: ProjectLibrary) =>
-      Boolean(
-        project &&
-          projectActions
-            .getDuplicateToLibraryTargets(project)
-            .some((target) => target.library.id === library.id)
-      ),
-    [projectActions]
-  )
-  const canDropOnLibrary = useCallback(
-    (library: ProjectLibrary) =>
-      canDuplicateProjectToLibrary(draggedProject, library),
-    [canDuplicateProjectToLibrary, draggedProject]
-  )
-  const getProjectCardDragProps = useCallback(
-    (project: HomeProjectEntry): ProjectCardDragProps => {
-      if (!projectActions.canDuplicateToLibrary(project)) {
-        return {
-          draggable: false,
-        }
-      }
-      return {
-        draggable: true,
-        onDragStart: (event) => {
-          if (!projectActions.canDuplicateToLibrary(project)) {
-            event.preventDefault()
-            return
-          }
-          const projectDisplayName = getHomeProjectDisplayName(project)
-          writeHomeProjectCardDragData(event.dataTransfer, project)
-          setDragPreview(event.dataTransfer, {
-            id: HOME_PROJECT_CARD_DRAG_PREVIEW_ID,
-            text: `Duplicate ${projectDisplayName}`,
-            offsetX: 12,
-            offsetY: 12,
-          })
-          setDraggedProjectId(project.id)
-          setDragOverLibraryId(undefined)
-        },
-        onDragEnd: finishProjectDrag,
-      }
-    },
-    [finishProjectDrag, projectActions]
-  )
-  const getLibraryDropTargetProps = useCallback(
-    (library: ProjectLibrary): ProjectLibraryDropTargetProps => ({
-      onDragOver: (event) => {
-        const canDrop = event.dataTransfer.types.includes('Files')
-          ? canImportToLibrary(library)
-          : canDropOnLibrary(library)
-        if (!canDrop) {
-          return
-        }
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'copy'
-        setDragOverLibraryId(library.id)
-      },
-      onDragLeave: (event) => {
-        if (
-          event.relatedTarget instanceof Node &&
-          event.currentTarget.contains(event.relatedTarget)
-        ) {
-          return
-        }
-        setDragOverLibraryId((currentLibraryId) =>
-          currentLibraryId === library.id ? undefined : currentLibraryId
-        )
-      },
-      onDrop: (event) => {
-        if (
-          event.dataTransfer.types.includes('Files') &&
-          canImportToLibrary(library)
-        ) {
-          event.preventDefault()
-          event.stopPropagation()
-          setDragOverLibraryId(undefined)
-          onImportToLibrary(event.dataTransfer, library.id)
-          return
-        }
-        if (!canDropOnLibrary(library)) {
-          return
-        }
-        const droppedProjectId =
-          readHomeProjectCardDragData(event.dataTransfer)?.projectId ??
-          draggedProject?.id
-        const project = projects.find((entry) => entry.id === droppedProjectId)
-        if (!project || !canDuplicateProjectToLibrary(project, library)) {
-          finishProjectDrag()
-          return
-        }
-        event.preventDefault()
-        event.stopPropagation()
-        event.dataTransfer.dropEffect = 'copy'
-        onDuplicateToLibrary(project, library.id)
-        finishProjectDrag()
-      },
-    }),
-    [
-      canDropOnLibrary,
-      canImportToLibrary,
-      canDuplicateProjectToLibrary,
-      draggedProject?.id,
-      finishProjectDrag,
-      onDuplicateToLibrary,
-      onImportToLibrary,
-      projects,
-    ]
-  )
-  const isLibraryDragOver = useCallback(
-    (library: ProjectLibrary) => dragOverLibraryId === library.id,
-    [dragOverLibraryId]
-  )
-  useEffect(() => {
-    return () => removeDragPreviewElement(HOME_PROJECT_CARD_DRAG_PREVIEW_ID)
-  }, [])
-  return useMemo(
-    () => ({
-      getProjectCardDragProps,
-      getLibraryDropTargetProps,
-      isLibraryDragOver,
-    }),
-    [getLibraryDropTargetProps, getProjectCardDragProps, isLibraryDragOver]
-  )
-}
+import { useProjectLibraryDrag } from '@src/lib/home/useProjectLibraryDrag'
 
-// This route only opens in the desktop context for now,
-// as defined in Router.tsx, so we can use the desktop APIs and types.
+const projectViews = [
+  {
+    id: 'list',
+    label: 'List view',
+    icon: <path d="M2 3h1M2 8h1M2 13h1M6 3h8M6 8h8M6 13h8" />,
+  },
+  {
+    id: 'tiles',
+    label: 'Tile view',
+    icon: (
+      <>
+        <rect x="2" y="2" width="4.5" height="4.5" rx="0.75" />
+        <rect x="9.5" y="2" width="4.5" height="4.5" rx="0.75" />
+        <rect x="2" y="9.5" width="4.5" height="4.5" rx="0.75" />
+        <rect x="9.5" y="9.5" width="4.5" height="4.5" rx="0.75" />
+      </>
+    ),
+  },
+] as const
+
 export default function Libraries() {
   useSignals()
   const app = useApp()
@@ -271,12 +95,12 @@ export default function Libraries() {
     libraryId,
     selectedProjectLibrary,
     canCreateInLibrary,
-    location,
-    router,
+    navigation,
     onHome,
     selectLibrary,
     openCreateProjectCommand,
   } = useHomeLibraries()
+  const { directorySettings } = navigation
   const keymap = registry.optional(keymapService)
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
@@ -375,22 +199,12 @@ export default function Libraries() {
     platform()
   )
 
+  const [view, setView] = useState<'list' | 'tiles'>('tiles')
   const [localSort, setLocalSort] = useState('modified:desc')
-  const searchParams = new URLSearchParams(location.search)
-  const sort = onHome
-    ? (searchParams.get('sort_by') ?? 'modified:desc')
-    : localSort
-  function setSearchParams(params: Record<string, string>) {
-    if (!onHome) return setLocalSort(params.sort_by)
-    searchParams.set('sort_by', params.sort_by)
-    void router.navigate(
-      {
-        pathname: location.pathname,
-        search: searchParams.toString(),
-        hash: location.hash,
-      },
-      { state: location.state }
-    )
+  const sort = onHome ? navigation.sort : localSort
+  function setSearchParams({ sort_by }: Record<string, string>) {
+    if (onHome) navigation.setSort(sort_by)
+    else setLocalSort(sort_by)
   }
   const duplicateProjectToLibrary = useCallback(
     (project: HomeProjectEntry, libraryId?: string) => {
@@ -446,11 +260,43 @@ export default function Libraries() {
     }
   }, [directoryLibraryIds, libraryId, projectLibraryRealizations])
 
+  const viewControls = (
+    <div role="group" aria-label="Project view" className={styles.view}>
+      {projectViews.map(({ id, label, icon }) => (
+        <ActionButton
+          key={id}
+          Element="button"
+          type="button"
+          variant="ghost"
+          size="sm"
+          iconOnly
+          aria-label={label}
+          title={label}
+          aria-pressed={view === id}
+          onClick={() => setView(id)}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          >
+            {icon}
+          </svg>
+        </ActionButton>
+      ))}
+    </div>
+  )
+
   return (
     <div className={styles.frame}>
       <div className={styles.libraries}>
         <HomeHeader
+          librarySettings={directorySettings}
           compact
+          viewControls={viewControls}
           onCreateProject={openCreateProjectCommand}
           allLibrariesHref={PATHS.HOME + '?workspace=' + libraryView.id}
           selectLibrary={selectLibrary}
@@ -491,7 +337,9 @@ export default function Libraries() {
           }
         />
         <div
+          key={libraryId}
           data-library-list
+          data-project-view={view}
           className={`home-project-list min-h-0 ${
             selectedProjectLibrary &&
             projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
@@ -506,7 +354,7 @@ export default function Libraries() {
           {libraryId ? (
             <ProjectGrid
               focusProjectId={
-                !onHome || query ? undefined : location.state?.focusProjectId
+                !onHome || query ? undefined : navigation.focusProjectId
               }
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
@@ -535,6 +383,7 @@ export default function Libraries() {
               onDuplicateToLibrary={duplicateProjectToLibrary}
               projectLibraryDrag={projectLibraryDrag}
               projectLibraryTypes={projectLibraryTypes}
+              directorySettings={directorySettings}
               librarySections={librarySections}
             />
           )}
@@ -570,6 +419,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes: ReadonlyMap<string, ProjectLibraryTypeContribution>
+  directorySettings: ReturnType<typeof settingsLink>
   librarySections: readonly {
     type: ProjectLibrary['type']
     title: string
@@ -591,6 +441,7 @@ function ProjectLibraryOverview({
   onDuplicateToLibrary,
   projectLibraryDrag,
   projectLibraryTypes,
+  directorySettings,
   librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
@@ -648,7 +499,7 @@ function ProjectLibraryOverview({
         className="border-t b-4 pt-3 first-of-type:border-t-0"
       >
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h2 className="text-2xl font-bold">{title}</h2>
+          <h2 className="ps-1 text-2xl font-bold">{title}</h2>
           {actions && (
             <div
               data-library-actions
@@ -695,7 +546,7 @@ function ProjectLibraryOverview({
             isDesktop() && (
               <ActionButton
                 Element="link"
-                to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                {...directorySettings}
                 aria-label="Manage in Settings"
                 variant="secondary"
                 size="sm"

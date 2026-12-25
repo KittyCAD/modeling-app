@@ -1,8 +1,35 @@
+import type { Page } from '@playwright/test'
+import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import * as fsp from 'fs/promises'
 import path, { join } from 'path'
+
+async function launchWithQuery(page: Page, params: Record<string, string>) {
+  // Electron keeps its route in the hash. Reload so only startup reads it.
+  await page.evaluate((params) => {
+    const renderer = new URL(location.href)
+    const route = window.electron
+      ? new URL(renderer.hash.slice(1), renderer)
+      : renderer
+    for (const [key, value] of Object.entries(params))
+      route.searchParams.set(key, value)
+    if (window.electron) renderer.hash = route.pathname + route.search
+    history.replaceState(null, '', renderer.href)
+  }, params)
+  await page.reload()
+}
+
+function launchImportCommand(page: Page) {
+  return launchWithQuery(page, {
+    'create-file': '',
+    name: 'test',
+    units: 'mm',
+    code: btoa('extrusionDistance = 12'),
+    'ask-open-desktop': '',
+  })
+}
 
 test(
   'Command bar can change a setting, and switch back and forth between arguments',
@@ -80,27 +107,20 @@ test(
 )
 
 test.describe('Command bar tests', { tag: '@desktop' }, () => {
-  test('Command bar keybinding works from code editor and can change a setting', async ({
+  test('Mod+K from the code editor can change a setting through the command palette', async ({
     page,
-    homePage,
-
-    cmdBar,
+    editor,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await createProject({ page, name: 'shortcut-test' })
+    await editor.openPaneAndRevealCode()
+    await editor.codeContent.click()
+    await expect(editor.codeContent).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+k')
 
-    // Put the cursor in the code editor
-    await page.locator('.cm-content').click()
-
-    // Now try the same, but with the keyboard shortcut, check focus
-    await page.keyboard.press('ControlOrMeta+K')
-
-    let cmdSearchBar = page.getByPlaceholder('Search commands')
-    await expect(cmdSearchBar).toBeVisible()
-    await expect(cmdSearchBar).toBeFocused()
-
-    // Try typing in the command bar
-    await cmdSearchBar.fill('theme')
+    const search = page.getByPlaceholder('Search commands')
+    await expect(search).toBeFocused()
+    await search.fill('theme')
     const themeOption = page.getByRole('option', {
       name: 'Settings · app · theme',
     })
@@ -109,7 +129,6 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     const themeInput = page.getByPlaceholder('dark')
     await expect(themeInput).toBeVisible()
     await expect(themeInput).toBeFocused()
-    // Select dark theme
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
@@ -123,8 +142,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await expect(
       page.getByText(`Set theme to "system" as a user default`)
     ).toBeVisible()
-    // Check that the theme changed
-    await expect(page.locator('body')).not.toHaveClass(`body-bg dark`)
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.app.settings.get().app.theme.current)
+      )
+      .toBe('system')
   })
 
   test(`Reacts to query param to open "import from URL" command`, async ({
@@ -134,12 +156,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     homePage,
   }) => {
     await test.step(`Prepare and navigate to home page with query params`, async () => {
-      const targetURL = `?create-file&name=test&units=mm&code=ZXh0cnVzaW9uRGlzdGFuY2UgPSAxMg%3D%3D&ask-open-desktop`
       await homePage.expectState({
         projectCards: [],
         sortBy: 'last-modified-desc',
       })
-      await page.goto(page.url() + targetURL)
+      await launchImportCommand(page)
     })
 
     await test.step(`Submit the command`, async () => {
@@ -193,7 +214,6 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
       ])
     })
     await test.step(`Prepare and navigate to home page with query params`, async () => {
-      const targetURL = `?create-file&name=test&units=mm&code=ZXh0cnVzaW9uRGlzdGFuY2UgPSAxMg%3D%3D&ask-open-desktop`
       await homePage.expectState({
         projectCards: [
           {
@@ -203,7 +223,7 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
         ],
         sortBy: 'last-modified-desc',
       })
-      await page.goto(page.url() + targetURL)
+      await launchImportCommand(page)
     })
 
     await test.step(`Submit the command`, async () => {
@@ -445,7 +465,7 @@ export exported = 2`,
     homePage,
     cmdBar,
   }) => {
-    await page.goto(`${page.url()}/?cmd=app.theme&groupId=settings`)
+    await launchWithQuery(page, { cmd: 'app.theme', groupId: 'settings' })
     await homePage.expectState({
       projectCards: [],
       sortBy: 'last-modified-desc',
@@ -467,7 +487,7 @@ export exported = 2`,
     'Command palette can be opened via query parameter - web',
     { tag: '@web' },
     async ({ page, cmdBar }) => {
-      await page.goto(`${page.url()}/?cmd=app.theme&groupId=settings`)
+      await launchWithQuery(page, { cmd: 'app.theme', groupId: 'settings' })
       await expect(page).toHaveURL(
         (url) =>
           !url.searchParams.has('cmd') && !url.searchParams.has('groupId'),

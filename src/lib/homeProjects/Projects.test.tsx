@@ -20,12 +20,13 @@ import {
 import { contribute, provide, Registry } from 'plankton'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
-import Projects from '@src/lib/homeProjects/Projects'
+import Projects from '@src/lib/designAreas/Design'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   DIRECTORY_PROJECT_LIBRARY_TYPE,
 } from '@src/lib/projectLibraries'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import {
   type HomeProjectEntry,
@@ -94,6 +95,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   openProject.mockResolvedValue(undefined)
   refreshCloud.mockResolvedValue(undefined)
+  const tabs = createWorkspaceTabs()
   registry = new Registry()
   await registry.configure([
     provide(settingsService, {
@@ -122,13 +124,16 @@ beforeEach(async () => {
     }),
     provide(
       workspaceTabsService,
-      Object.assign(createWorkspaceTabs(), {
-        openProject,
-        selectProject,
-        newTab: vi.fn(),
-        closeTab: vi.fn(),
-        closeAll: vi.fn(),
-      })
+      Object.assign(
+        tabs,
+        createTabActions(
+          tabs,
+          () => undefined,
+          () => undefined,
+          () => undefined
+        ),
+        { openProject, selectProject }
+      )
     ),
     provide(
       homeProjectActionsService,
@@ -230,7 +235,7 @@ it('selects in a browsing workspace and keeps the separate open action independe
     id: 'browse',
     label: 'Browse',
     defaultScope: 'global',
-    scopes: ['global', 'project', 'file'],
+    scopes: ['global', 'project'],
     defaultVersion: 1,
     layout: area('cad', 'global'),
   }

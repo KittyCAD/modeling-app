@@ -1,9 +1,10 @@
+import type { ProblemFixer } from '@src/lib/editorProblems/registry/contract'
 import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { createTabActions } from '@src/lib/workspaces/tabActions'
 import { contract, Facet, service } from 'plankton'
-import type { Arrangement } from '@src/lib/workspaces/layout'
+import type { Arrangement, AreaConfig } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import type {
   createWorkspaceTabs,
@@ -15,25 +16,33 @@ import type {
   EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
+import type { ProjectTarget } from '@src/lib/projectSession/address'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+export type OpenWorkspaceFile = (
+  path: string,
+  destination?: 'newTab' | 'newWindow' | { workspace: string }
+) => void
+
 export type ProjectAreaProps = {
   sceneLifetime?: AbortSignal
   opening: OpenProjectSession
-  openFile?: (path: string, newTab?: boolean) => void
+  openFile?: OpenWorkspaceFile
   active?: EditorAreaGroup
 }
 export interface GlobalAreaProps {
+  config?: AreaConfig
   placement?: { id: string; arrangement: Pick<Arrangement, 'get'> }
 }
 export type AreaContext =
   | { scope: 'global' }
-  | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
+  | ({ scope: 'project'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
   | EditorAreaContribution
   | {
       scope: 'project'
       zookeeper?: AreaAutomation
+      fixer?: ProblemFixer
       id: string
       label: string
       icon: CustomIconName
@@ -48,18 +57,35 @@ export type AreaContribution =
       label: string
       icon: CustomIconName
       Component: ComponentType<GlobalAreaProps>
-      empty?: ReadonlySignal<boolean>
       badge?: ReadonlySignal<number>
     }
-export type ProjectDestination = {
+type ProjectDestination = {
   projectOnly?: boolean
-  file: string | null
+  target: ProjectTarget
   workspace: string | null
 }
-type Navigation = {
-  read: (url: URL) => ProjectDestination | undefined
-  publish: typeof projectWorkspaceHref
+/** Global Areas can present an owned resource without a Project Session. */
+export type GlobalResource = {
+  kind: string
+  /** A malformed address stays selected without exposing it as a fetchable ID. */
+  id: string | null
+  label: string
+  defaultWorkspace: string
+  problem?: string
+  missingWorkspace?: string
 }
+export type GlobalNavigation = {
+  kind: 'global'
+  read: (params: URLSearchParams) => GlobalResource | undefined
+  publish: (id: string) => Record<string, string>
+}
+export type Navigation =
+  | GlobalNavigation
+  | {
+      kind: 'project'
+      read: (url: URL) => ProjectDestination | undefined
+      publish: typeof projectWorkspaceHref
+    }
 export const {
   workspaceDefinitionsFacet,
   workspaceAreasFacet,

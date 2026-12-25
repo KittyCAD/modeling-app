@@ -6,11 +6,13 @@ import {
 } from '@preact/signals-core'
 import { contribute, factory, provide, service } from 'plankton'
 import { lazy } from 'react'
+import { personalStorage } from '@src/lib/resources/registry/personal'
 import { authService } from '@src/lib/auth/registry/contract'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import {
   chatRows,
+  createChatViewPreference,
   trackUnread,
   type RecentChat,
 } from '@src/lib/zookeeper/recentChats'
@@ -37,10 +39,12 @@ export const recentChatsService = service<{
   projects: ReadonlySignal<readonly HomeProjectEntry[]>
   rows: ReadonlySignal<readonly RecentChat[]>
   unread: ReadonlySignal<ReadonlySet<string>>
+  viewPreference: ReadonlySignal<ReturnType<typeof createChatViewPreference>>
 }>('zookeeper.recent-chats')
 
 export const recentChatsArea = factory({
   dependencies: {
+    collection: personalStorage,
     auth: observeService(authService),
     projects: observe(homeProjectEntriesFacet),
     home: observeService(zookeeperHomeService),
@@ -48,7 +52,7 @@ export const recentChatsArea = factory({
     composer: observeService(homeComposerPrompts),
     drafts: observeService(composerDraftService),
   },
-  create({ auth, projects, home, connections, composer, drafts }) {
+  create({ collection, auth, projects, home, connections, composer, drafts }) {
     const unread = signal<ReadonlySet<string>>(new Set())
     const inbox = trackUnread()
     const availableProjects = computed(() => {
@@ -81,14 +85,20 @@ export const recentChatsArea = factory({
         availableProjects.value,
         (project) =>
           loaded.value.get(conversationProjectPath(project) ?? '') ?? [],
-        drafts.current.value?.current.value.firstPrompts.value ?? []
+        drafts.current.value?.current.value.firstPrompts.value ?? [],
+        composer.current.value?.draftRequest.value
       )
     )
     const recent = new Map<string, Map<string, ProjectConversationSummary>>()
+    const resources = collection('zookeeper')
+    const accountId = computed(() => {
+      const session = auth.current.value
+      return session?.isLoggedIn.value ? session.user.value?.id : undefined
+    })
+    const viewPreference = signal(createChatViewPreference())
     let account: string | undefined
     function updateRows() {
-      const user = auth.current.value
-      const id = user?.isLoggedIn.value ? user.user.value?.id : undefined
+      const id = accountId.value
       if (account !== id) {
         account = id
         recent.clear()
@@ -121,14 +131,12 @@ export const recentChatsArea = factory({
       }
       loaded.value = summaries
     }
-    const autoCollapsed = signal(true)
     const area = {
       id: 'zookeeper.recent',
       zookeeper: { placement: 'left' },
       scope: 'global',
-      label: 'Recent Chats',
+      label: 'Chats',
       icon: 'chat',
-      empty: autoCollapsed,
       badge: computed(() => unread.value.size),
       Component: RecentChats,
     } as const
@@ -138,21 +146,28 @@ export const recentChatsArea = factory({
           projects: availableProjects,
           rows,
           unread,
+          viewPreference,
         }),
         contribute(workspaceAreasFacet, () => area),
       ],
       start() {
+        const stopPreference = effect(() => {
+          const id = accountId.value
+          const scope = resources.value
+          const preference = createChatViewPreference(
+            scope?.accountId === id ? scope?.directory : undefined
+          )
+          viewPreference.value = preference
+          void preference.load()
+        })
         const stopRows = effect(updateRows)
         const stopInbox = effect(() => {
           const chats = rows.value
           const activeKey = composer.current.value?.activeKey.value
           unread.value = inbox.update(chats, activeKey)
-          // Don't shift the composer sideways as its first draft enters the list.
-          const onlyDraft = chats.length === 1 && !chats[0].id
-          if (!onlyDraft || chats[0].key !== activeKey)
-            autoCollapsed.value = chats.length === 0
         })
         return () => {
+          stopPreference()
           stopInbox()
           stopRows()
         }

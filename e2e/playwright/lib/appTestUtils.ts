@@ -1,18 +1,29 @@
 import { openPane, type PaneId } from '@e2e/playwright/lib/paneSupport'
 import { expect, type Page } from '@playwright/test'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
-import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
+import {
+  stopSettingsWrites,
+  waitForAppLoad,
+} from '@e2e/playwright/lib/appSetup'
 
 export async function navigateToAppRoute(page: Page, route: string) {
   if (process.env.TARGET === 'web') await page.goto(route)
   else {
-    const url = new URL(page.url())
-    url.hash = route
-    await page.goto(url.toString())
-    // Fragment navigation can retain the Electron document. Reload storage as
-    // browser navigation does when testing direct entry into a route.
+    // Finish startup and drain settings first. The outgoing renderer can still
+    // publish its own visit while settings settle, overwriting the launch URL.
+    await waitForAppLoad(page)
+    await stopSettingsWrites(page)
+    await page.evaluate(
+      (path) => history.replaceState(null, '', '#' + path),
+      route
+    )
     await page.reload({ waitUntil: 'domcontentloaded' })
   }
+}
+
+export async function reloadApp(page: Page) {
+  if (process.env.TARGET === 'desktop') await stopSettingsWrites(page)
+  await page.reload({ waitUntil: 'domcontentloaded' })
 }
 
 export async function selectProjectLibraries(
@@ -62,4 +73,11 @@ export async function openProjectLibrary(page: Page, title: string) {
     })
     .click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+}
+
+export async function expectWorkspaceVisit(page: Page, workspace: string) {
+  await expect
+    .poll(() => page.evaluate(() => history.state?.workspace))
+    .toBe(workspace)
+  await expect(page).not.toHaveURL(/[?&]workspace=/)
 }

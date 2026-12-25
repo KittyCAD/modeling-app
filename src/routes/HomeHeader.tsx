@@ -1,5 +1,6 @@
-import { ListSortControls } from '@src/lib/homeProjects/ListSort'
-import { libraryListStyles } from '@src/lib/homeProjects/libraryListStyles'
+import { settingsLink } from '@src/lib/settings/navigation'
+import { ListSortControls } from '@src/lib/designAreas/ListSort'
+import { libraryListStyles } from '@src/lib/designAreas/libraryListStyles'
 import { libraryLink } from '@src/lib/home/libraryLink'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -7,7 +8,7 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
 import { RefreshProjectsButton } from '@src/lib/homeProjects/RefreshProjectsButton'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   getProjectLibraryDetailsDescription,
@@ -16,7 +17,7 @@ import {
 import { getNextSearchParams, getSortIcon } from '@src/lib/sorting'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import { type HTMLProps, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 type ReadWriteProjectState = {
   value: boolean
@@ -40,8 +41,10 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
   setSearchParams: (params: Record<string, string>) => void
   readWriteProjectDir: ReadWriteProjectState
   projectSearchKeybinding?: string
+  librarySettings?: ReturnType<typeof settingsLink>
   libraryDetails?: ReactNode
   libraryMenu?: ReactNode
+  viewControls?: ReactNode
 }
 
 export function HomeHeader({
@@ -61,8 +64,13 @@ export function HomeHeader({
   setSearchParams,
   readWriteProjectDir,
   projectSearchKeybinding,
+  librarySettings = settingsLink(
+    { pathname: PATHS.HOME, search: '' },
+    { tab: 'user', target: 'libraries' }
+  ),
   libraryDetails,
   libraryMenu,
+  viewControls,
   ...rest
 }: HomeHeaderProps) {
   const showAll = libraryLink(selectLibrary)
@@ -100,7 +108,7 @@ export function HomeHeader({
       aria-label="Create project"
       title="Create project"
     >
-      <CustomIcon name="folderPlus" aria-hidden="true" />
+      <CustomIcon name="plus" aria-hidden="true" />
       <span>Create project</span>
     </ActionButton>
   )
@@ -155,9 +163,14 @@ export function HomeHeader({
                 setSearchParams({ sort_by: reversed ? field : field + ':desc' })
               }}
             />
-            {search}
-            {refresh}
-            {create}
+            <div className="flex flex-1 basis-52 flex-wrap items-center gap-1">
+              {search}
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                {refresh}
+                {viewControls}
+                {create}
+              </div>
+            </div>
           </div>
         ) : (
           <div
@@ -215,7 +228,7 @@ export function HomeHeader({
                   Folder:{' '}
                   <Link
                     data-testid="project-directory-settings-link"
-                    to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                    {...librarySettings}
                     className="text-chalkboard-90 dark:text-chalkboard-20 underline underline-offset-2"
                   >
                     {library.path}
@@ -242,7 +255,7 @@ export function HomeHeader({
               {canManageLocalLibraries && (
                 <Link
                   data-testid="project-directory-settings-link"
-                  to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                  {...librarySettings}
                   className="py-1 text-white underline underline-offset-2 text-sm"
                 >
                   Manage Project Libraries

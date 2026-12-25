@@ -1,52 +1,76 @@
 import type { ChangeEvent } from 'react'
 import type { FactoryOptions } from '@src/lib/manufacturing/api'
+import { type PartFields, notesRequirement } from '@src/lib/manufacturing/draft'
 
 export function Specifications({
   catalog,
-  input,
+  fields,
+  onChange,
 }: {
   catalog: FactoryOptions
-  input: (
-    name: string,
-    fallback?: string
-  ) => {
-    name: string
-    value: string
-    onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void
-  }
+  fields: PartFields
+  onChange: (fields: PartFields) => void
 }) {
+  const requirement = notesRequirement(fields)
+
+  function input(name: keyof PartFields) {
+    return {
+      name,
+      value: fields[name],
+      onChange: (
+        event: ChangeEvent<
+          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+        >
+      ) => onChange({ ...fields, [name]: event.currentTarget.value }),
+    }
+  }
+
+  function choice(
+    name: 'material' | 'finish',
+    label: string,
+    options: string[]
+  ) {
+    const value = fields[name]
+    return (
+      <label>
+        {label}
+        <select required {...input(name)}>
+          <option disabled value="">
+            Select {name}
+          </option>
+          {value && !options.includes(value) && (
+            <option disabled value={value}>
+              {value} (unavailable)
+            </option>
+          )}
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
+
   return (
     <>
-      <label>
-        Material
-        <select required {...input('material')}>
-          <option disabled value="">
-            Select material
-          </option>
-          {catalog.materials.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Finish
-        <select required {...input('finish')}>
-          <option disabled value="">
-            Select finish
-          </option>
-          {catalog.finishes.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-      </label>
+      {choice('material', 'Material', catalog.materials)}
+      {choice('finish', 'Finish', catalog.finishes)}
       <label>
         Quantity
-        <input
-          required
-          type="number"
-          min={1}
-          step={1}
-          {...input('quantity', '1')}
+        <input required type="number" min={1} step={1} {...input('quantity')} />
+      </label>
+      <label>
+        {requirement ? 'Notes (required)' : 'Notes (optional)'}
+        <textarea
+          required={!!requirement}
+          ref={(field) => {
+            field?.setCustomValidity(fields.notes.trim() ? '' : requirement)
+          }}
+          {...input('notes')}
+          rows={1}
+          placeholder="Tolerances, special requests…"
         />
       </label>
     </>

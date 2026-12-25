@@ -1,3 +1,4 @@
+import { TestNavigation } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
@@ -7,13 +8,15 @@ import { HomeHeader } from '@src/routes/HomeHeader'
 import { ProjectLibraryPreviewRow } from '@src/routes/HomeProjectCards'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
-  default: () => null,
+  default: () => <li />,
 }))
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({ registry: { optional: () => undefined } }),
+}))
 
 const cloudLibrary = {
   id: 'cloud-personal',
@@ -65,7 +68,7 @@ function renderHomeHeader({
   isRefreshing?: boolean
 } = {}) {
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <HomeHeader
         title="Personal Cloud"
         onRefresh={onRefresh}
@@ -78,21 +81,35 @@ function renderHomeHeader({
         libraryDetails={libraryDetails}
         showLibraryBackLink={showLibraryBackLink}
       />
-    </MemoryRouter>
+    </TestNavigation>
   )
 }
 
 function renderProjectLibraryPreviewRow(
   library: ProjectLibrary,
-  selectLibrary?: (id?: string) => void
+  {
+    selectLibrary,
+    projectCount = 0,
+    query = '',
+  }: {
+    selectLibrary?: (id?: string) => void
+    projectCount?: number
+    query?: string
+  } = {}
 ) {
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <ProjectLibraryPreviewRow
         selectLibrary={selectLibrary}
         library={library}
-        projects={[]}
-        query=""
+        projects={Array.from({ length: projectCount }, (_, index) => ({
+          id: String(index),
+          name: 'Project ' + index,
+          source: 'remote',
+          status: 'cloud-only',
+          readWriteAccess: true,
+        }))}
+        query={query}
         projectStatuses={new Map()}
         projectActions={projectActions}
         fileOperations={{
@@ -101,7 +118,7 @@ function renderProjectLibraryPreviewRow(
         }}
         onDuplicateToLibrary={vi.fn()}
       />
-    </MemoryRouter>
+    </TestNavigation>
   )
 }
 
@@ -193,9 +210,9 @@ describe('HomeHeader', () => {
 
     expect(
       screen.getByRole('link', { name: '/projects/work' })
-    ).toHaveAttribute('href', '/home/settings?tab=user#libraries')
+    ).toHaveAttribute('href', '/?settings=user#libraries')
     const backLink = screen.getByRole('link', { name: 'All libraries' })
-    expect(backLink).toHaveAttribute('href', '/home')
+    expect(backLink).toHaveAttribute('href', '/')
     expect(backLink.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
 
     const detailsIcon = screen.getByTestId('project-library-details-icon')
@@ -207,11 +224,51 @@ describe('HomeHeader', () => {
 })
 
 describe('ProjectLibraryPreviewRow', () => {
+  it('links to the full library from the preview count and the footer', () => {
+    const selectLibrary = vi.fn()
+    renderProjectLibraryPreviewRow(cloudLibrary, {
+      selectLibrary,
+      projectCount: 19,
+    })
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(6)
+    const count = screen.getByRole('link', { name: 'Showing 6 of 19 projects' })
+    expect(count).toHaveAttribute('href', '/?library=' + cloudLibrary.id)
+    fireEvent.click(count)
+    expect(selectLibrary).toHaveBeenCalledWith(cloudLibrary.id)
+    selectLibrary.mockClear()
+
+    expect(screen.getByRole('region')).toHaveTextContent(
+      'Showing 6 of 19 \u00b7 View all 19 projects'
+    )
+    const link = screen.getByRole('link', { name: 'View all 19 projects' })
+    expect(link).toHaveAttribute('href', '/?library=' + cloudLibrary.id)
+    fireEvent.click(link)
+    expect(selectLibrary).toHaveBeenCalledWith(cloudLibrary.id)
+  })
+
+  it.each([
+    { projectCount: 0, query: '', label: '0 projects' },
+    { projectCount: 1, query: '', label: '1 project' },
+    { projectCount: 6, query: '', label: '6 projects' },
+    { projectCount: 7, query: 'Project', label: '7 projects' },
+  ])(
+    'keeps the short count when all $projectCount projects are visible',
+    ({ projectCount, query, label }) => {
+      renderProjectLibraryPreviewRow(cloudLibrary, { projectCount, query })
+
+      expect(screen.queryAllByRole('listitem')).toHaveLength(projectCount)
+      expect(screen.getByRole('link', { name: label })).toBeInTheDocument()
+      expect(screen.queryByText(/Showing/)).toBeNull()
+      expect(screen.queryByRole('link', { name: /View all/ })).toBeNull()
+    }
+  )
+
   it('selects a library inside the Area and preserves modified link clicks', () => {
     const selectLibrary = vi.fn()
-    renderProjectLibraryPreviewRow(cloudLibrary, selectLibrary)
+    renderProjectLibraryPreviewRow(cloudLibrary, { selectLibrary })
     const link = screen.getByTestId('project-library-link')
-    expect(link).toHaveAttribute('href', '/library/' + cloudLibrary.id)
+    expect(link).toHaveAttribute('href', '/?library=' + cloudLibrary.id)
     fireEvent.click(link, { ctrlKey: true })
     expect(selectLibrary).not.toHaveBeenCalled()
     fireEvent.click(link)
@@ -245,6 +302,7 @@ describe('ProjectLibraryPreviewRow', () => {
       'project-library-summary-description'
     )
     expect(libraryLink).toHaveTextContent('Personal Cloud')
+    expect(libraryLink).toHaveAttribute('href', '/?library=cloud-personal')
     expect(libraryLink.querySelector('svg')).toHaveAttribute(
       'aria-label',
       'cloud'

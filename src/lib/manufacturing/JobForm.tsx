@@ -1,58 +1,71 @@
-import type { Binding } from '@src/lib/manufacturing/PartPicker'
-import { PartsStep } from '@src/lib/manufacturing/PartsStep'
-import { Specifications } from '@src/lib/manufacturing/Specifications'
-import { ActionButton } from '@src/components/ActionButton'
-import { CustomIcon } from '@src/components/CustomIcon'
-import { editorsService } from '@src/lib/editors/registry/contract'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import { editorSaveService } from '@src/lib/save/registry/contract'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
-import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
-import toast from 'react-hot-toast'
-import {
-  projectSessionService,
-  type OpenProjectSession,
-} from '@src/lib/projectSession/next/contract'
-import {
-  newWorkspaceTabHistory,
-  projectWorkspaceHref,
-} from '@src/lib/workspaces/tabs'
-import { routerService } from '@src/registry/contracts/router'
-import { ModelError } from '@src/lib/manufacturing/Portal'
-import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
-import { useApp } from '@src/lib/boot'
-import {
-  type LocalCopy,
-  type LibraryChoice,
-  moveReviewedProject,
-  resolveCloudOrder,
-  resolveLocalOrder,
-  reviewCopy,
-  reviewDestination,
-  saveCopy,
-} from '@src/lib/manufacturing/project'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { ActionButton } from '@src/components/ActionButton'
+import { Spinner } from '@src/components/Spinner'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { useApp } from '@src/lib/boot'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type {
   FactoryAccount,
   FactoryDraft,
 } from '@src/lib/manufacturing/account'
 import {
-  completeAddress,
+  AddressRejectedError,
   type Catalog,
   type Delivery,
-  lineForPart,
+  deliveryFieldError,
   type Order,
-  type Outcome,
 } from '@src/lib/manufacturing/api'
 import {
+  AddressConfirmation,
+  MailingAddress,
+} from '@src/lib/manufacturing/AddressConfirmation'
+import { CloudQuoteDialog } from '@src/lib/manufacturing/CloudQuoteDialog'
+import {
+  isPending,
+  pendingPartsOf,
+  type DeliveryField,
+  type DraftPart,
+  defaultRevision,
+  shippingRevision,
+  hasPartEdits,
+  pendingDrawings,
+  sameRevisionParts,
+} from '@src/lib/manufacturing/draft'
+import type { Binding } from '@src/lib/manufacturing/PartPicker'
+import {
+  PartRevisionCard,
+  RemovedParts,
+  RevisionFields,
+  revisionSources,
+} from '@src/lib/manufacturing/PartRevisionCard'
+import { PartsStep } from '@src/lib/manufacturing/PartsStep'
+import { ModelError } from '@src/lib/manufacturing/Portal'
+import {
+  type Drawing,
+  type ModelFile,
+  BodyCheckError,
   needsCloudLibrary,
   type Part,
-  type ModelFile,
-  type Drawing,
 } from '@src/lib/manufacturing/part'
+import { cloudProjectLabel } from '@src/lib/manufacturing/project'
+import { createRevisionModels } from '@src/lib/manufacturing/revisionModels'
+import { ShippingState } from '@src/lib/manufacturing/ShippingState'
+import type {
+  AddressSuggestion,
+  CloudReview,
+  Submission,
+} from '@src/lib/manufacturing/submission'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import {
+  duplicateModels,
+  ModelWarnings,
+} from '@src/lib/manufacturing/ModelWarnings'
+import { navigateManufacture } from '@src/lib/manufacturing/openWorkspace'
+import { type ChangeEvent, useEffect, useId, useMemo, useState } from 'react'
+import toast from 'react-hot-toast'
 import styles from './Factory.module.css'
 
 function addressLabel({ contact, postal }: Delivery) {
@@ -71,58 +84,89 @@ function addressLabel({ contact, postal }: Delivery) {
     .join(', ')
 }
 
-// The same draft can be visible in more than one Area.
-function draftFields(account: FactoryAccount, prefix = '') {
-  const values = account.draft.value.fields
-  function input(key: string, fallback = '') {
-    const name = prefix + key
-    return {
-      name,
-      value: values?.[name] ?? fallback,
-      onChange(
-        event: ChangeEvent<
-          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-        >
-      ) {
-        const field = event.currentTarget
-        const value =
-          field instanceof HTMLInputElement && field.type === 'checkbox'
-            ? field.checked
-              ? 'on'
-              : ''
-            : field.value
-        if (account.pending.peek()) return
-        const draft = account.draft.peek()
-        account.draft.value = {
-          ...draft,
-          fields: { ...draft.fields, [name]: value },
-        }
-      },
-    }
-  }
-  return input
-}
+const addressFields = [
+  { name: 'recipient', label: 'Recipient', autoComplete: 'name' },
+  { name: 'phone', label: 'Phone', autoComplete: 'tel' },
+  {
+    name: 'company',
+    label: 'Company (optional)',
+    autoComplete: 'organization',
+  },
+  { name: 'street1', label: 'Street address', autoComplete: 'address-line1' },
+  { name: 'street2', label: 'Unit (optional)', autoComplete: 'address-line2' },
+  { name: 'city', label: 'City', autoComplete: 'address-level2' },
+] as const
 
-interface DetailProps {
+function DeliveryFields({
+  catalog,
+  account,
+}: {
   catalog: Catalog
-  input: ReturnType<typeof draftFields>
-}
-
-function DeliveryFields({ catalog, input }: DetailProps) {
-  const revision = input(
-    'revision',
-    catalog.addresses.find((item) => item.is_default_shipping)?.revision_id ??
-      ''
-  )
-  const expedited = input('expedited')
+  account: FactoryAccount
+}) {
+  const draft = account.draft.value
+  const saved = defaultRevision(catalog)
+  const revision = shippingRevision(draft, catalog)
+  const selected =
+    revision &&
+    catalog.addresses.find((address) => address.revision_id === revision)
+  const input = (name: DeliveryField) => ({
+    name,
+    value: draft.delivery?.[name] ?? '',
+    ref: (field: HTMLInputElement | HTMLSelectElement | null) => {
+      if (field && name === 'zip') {
+        field.setCustomValidity(
+          field.validity.patternMismatch
+            ? 'Please enter a valid US ZIP code, such as 12345 or 12345-6789.'
+            : ''
+        )
+      }
+      if (field && name === 'phone') {
+        field.setCustomValidity(deliveryFieldError(name, field.value))
+      }
+    },
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      account.setDelivery(draft, name, event.currentTarget.value),
+  })
   return (
     <section className={styles.stack}>
       <h3 className={styles.caption}>US delivery</h3>
-      {catalog.addresses.length > 0 && (
+      {saved && (
+        <div
+          role="radiogroup"
+          aria-label="Shipping address"
+          className="flex flex-wrap gap-3"
+        >
+          <label className={styles.check}>
+            <input
+              type="radio"
+              name="addressSource"
+              checked={!!revision}
+              onChange={() => account.setDelivery(draft, 'revision', saved)}
+            />
+            Use a saved address
+          </label>
+          <label className={styles.check}>
+            <input
+              type="radio"
+              name="addressSource"
+              checked={!revision}
+              onChange={() => account.setDelivery(draft, 'revision', '')}
+            />
+            Enter a new address
+          </label>
+        </div>
+      )}
+      {!revision && account.org && (
+        <p className={styles.status}>
+          This address is for this job only. Ask an organization admin to save
+          it for future jobs.
+        </p>
+      )}
+      {revision && (
         <label>
           Shipping address
-          <select {...revision}>
-            <option value="">Use a one-time address</option>
+          <select {...input('revision')} value={revision}>
             {catalog.addresses.map((address) => (
               <option key={address.revision_id} value={address.revision_id}>
                 {addressLabel(address)}
@@ -131,81 +175,72 @@ function DeliveryFields({ catalog, input }: DetailProps) {
           </select>
         </label>
       )}
-      {!revision.value && (
+      {selected && (
+        <div className="rounded-md bg-2 p-3 text-sm">
+          <MailingAddress postal={selected.postal} contact={selected.contact} />
+        </div>
+      )}
+      {!revision && (
         <div className={styles.fields}>
-          <label>
-            Recipient
-            <input
-              {...input('recipient')}
-              autoComplete="shipping name"
-              required
-            />
-          </label>
-          <label>
-            Phone
-            <input
-              {...input('phone')}
-              type="tel"
-              autoComplete="shipping tel"
-              required
-            />
-          </label>
-          <label className="col-span-full">
-            Company (optional)
-            <input {...input('company')} autoComplete="shipping organization" />
-          </label>
-          <label>
-            Street address
-            <input
-              {...input('street1')}
-              autoComplete="shipping address-line1"
-              required
-            />
-          </label>
-          <label>
-            Unit (optional)
-            <input
-              {...input('street2')}
-              autoComplete="shipping address-line2"
-            />
-          </label>
-          <label>
-            City
-            <input
-              {...input('city')}
-              autoComplete="shipping address-level2"
-              required
-            />
-          </label>
-          <div className={styles.stateZip}>
-            <label>
-              State
+          {addressFields.map(({ name, label, autoComplete }) => (
+            <label
+              key={name}
+              className={name === 'company' ? 'col-span-full' : undefined}
+            >
+              {label}
               <input
-                {...input('state')}
-                required
-                autoComplete="shipping address-level1"
-                maxLength={2}
-                placeholder="CA"
-                pattern="[A-Za-z]{2}"
+                {...input(name)}
+                type={name === 'phone' ? 'tel' : 'text'}
+                autoComplete={'shipping ' + autoComplete}
+                required={name !== 'company' && name !== 'street2'}
               />
             </label>
+          ))}
+          <div className={styles.stateZip}>
+            <ShippingState
+              value={draft.delivery?.state ?? ''}
+              onChange={(code) => account.setDelivery(draft, 'state', code)}
+            />
             <label>
               ZIP
               <input
                 {...input('zip')}
                 required
                 autoComplete="shipping postal-code"
-                pattern="[0-9]{5}(-[0-9]{4})?"
+                pattern="[0-9]{5}(-?[0-9]{4})?"
               />
             </label>
           </div>
         </div>
       )}
+      {!revision && !account.org && (
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={draft.delivery?.saveAddress === 'on'}
+            onChange={(event) =>
+              account.setDelivery(
+                draft,
+                'saveAddress',
+                event.currentTarget.checked ? 'on' : ''
+              )
+            }
+          />
+          Save this address for future jobs
+        </label>
+      )}
       <label className={styles.check}>
         <input
-          {...expedited}
+          name="expedited"
           type="checkbox"
-          checked={expedited.value === 'on'}
+          checked={draft.delivery?.expedited === 'on'}
+          onChange={(event) =>
+            account.setDelivery(
+              draft,
+              'expedited',
+              event.currentTarget.checked ? 'on' : ''
+            )
+          }
         />
         Request expedited shipping
       </label>
@@ -213,164 +248,169 @@ function DeliveryFields({ catalog, input }: DetailProps) {
   )
 }
 
-function reviewOrder(
-  parts: Part[],
-  catalog: Catalog,
-  form: FormData,
-  draft: FactoryDraft
-): Order | Error {
-  const { jobId } = draft
-  const field = (key: string) => String(form.get(key) ?? '').trim()
-  const revision = field('revision')
-  const delivery = jobId
-    ? undefined
-    : revision
-      ? catalog.addresses.find((item) => item.revision_id === revision)
-      : {
-          contact: {
-            recipient: field('recipient'),
-            phone: field('phone'),
-            company: field('company'),
-          },
-          postal: {
-            street1: field('street1'),
-            street2: field('street2'),
-            city: field('city'),
-            state: field('state').toUpperCase(),
-            zip: field('zip'),
-            country: 'US',
-          },
-        }
-  if (!jobId && (!delivery || !completeAddress(delivery)))
-    return new Error('Enter the delivery address, recipient and phone number.')
-  const lines = []
-  for (const part of parts) {
-    const line = lineForPart(part, catalog, (key) => {
-      const name = part.entry + ':' + key
-      return jobId ? field(name) : (draft.fields?.[name] ?? '')
-    })
-    if (isErr(line)) return line
-    lines.push(line)
+function QuoteProject({
+  account,
+  binding,
+  part,
+}: {
+  account: FactoryAccount
+  binding?: Binding
+  part?: Part
+}) {
+  useSignals()
+  const { registry } = useApp()
+  const bound = binding?.opening.project.value
+  const id = part ? part.project.id : bound?.storage?.projectId
+  const cloud = id
+    ? registry
+        .optional(cloudStorageService)
+        ?.projects.value.find((project) => project.id === id)
+    : undefined
+  // A previously submitted part carries the job ID as its source and no local root.
+  const title = part?.project.root
+    ? part.source
+    : (bound?.storage?.projectId === id ? bound?.metadata.title : undefined) ||
+      (id && cloudProjectLabel(id, cloud?.title))
+  if (!title || (!part && bound?.version)) return null
+  let location = 'Local'
+  if (id) {
+    if (part)
+      location =
+        part.project.transferToOrgId || !account.org
+          ? 'Personal Cloud'
+          : 'Zoo Cloud · ' + account.owner
+    else if (cloud?.access?.scope === 'personal') location = 'Personal Cloud'
+    else if (account.orgId && cloud?.access?.organization_id === account.orgId)
+      location = 'Zoo Cloud · ' + account.owner
+    else location = 'Zoo Cloud'
   }
-  return { lines, jobId, delivery, expedited: form.has('expedited') }
-}
-
-type CloudReview = {
-  draft: FactoryDraft
-  order: Order
-  opening: OpenProjectSession
-  choice: LibraryChoice | LocalCopy
-  fileCount: number
-  tab?: WorkspaceTab
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
+      <h3 className="m-0 min-w-0 text-sm font-semibold">Project: {title}</h3>
+      <small className="flex min-w-0 items-center gap-1 text-xs text-2">
+        <CustomIcon
+          name={id ? 'cloud' : 'folder'}
+          aria-hidden
+          className="size-3.5 shrink-0"
+        />
+        {location}
+      </small>
+    </div>
+  )
 }
 
 export function JobForm({
+  onDiscardRevision,
   parts,
   account,
-  change,
   binding,
   order,
-  review,
-  finish,
 }: {
-  parts: Part[]
+  parts: readonly DraftPart[]
   account: FactoryAccount
-  change: (index: number) => void
+  onDiscardRevision: () => void
   binding?: Binding
   order?: Order
-  review: (order?: Order) => void
-  finish: (result: Extract<Outcome, { kind: 'submitted' }>) => void
 }) {
   useSignals()
+  const [suggestion, setSuggestion] = useState<AddressSuggestion>()
   const [cloudReview, setCloudReview] = useState<CloudReview>()
   const [catalog, setCatalog] = useState<Catalog>()
-  const [error, setError] = useState<string | Error>('')
+  const [localError, setError] = useState<
+    string | { draft: FactoryDraft; issue: Error }
+  >('')
   const [attempt, reload] = useState(0)
-  const copyHandoff = useRef<{
-    opening: OpenProjectSession
-    tab: WorkspaceTab
-    id: string
-  }>(null)
   const app = useApp()
   const pending = account.pending.value
   const draft = account.draft.value
+  // Another pane can advance this revision to Review after a successful retry.
+  useEffect(() => {
+    if (order?.jobId)
+      setError((error) => (typeof error === 'string' ? error : ''))
+  }, [order?.jobId])
+
+  function visibleError() {
+    if (typeof localError === 'string') return localError
+    const { issue } = localError
+    if (localError.draft === draft) return issue
+    // Editing other parts doesn't invalidate a failed check of this saved model.
+    if (
+      draft.jobId &&
+      draft.jobId === localError.draft.jobId &&
+      !order &&
+      issue instanceof BodyCheckError &&
+      parts.some(
+        (part) =>
+          part.entry === issue.entry &&
+          part.project.id === issue.project.id &&
+          part.project.version === issue.project.version
+      )
+    )
+      return issue
+  }
+  const error =
+    visibleError() || (draft.order && !pending ? (draft.rejection ?? '') : '')
   const quote = cloudReview?.draft === draft ? cloudReview : undefined
-  const source = parts[0]?.project
-  const addingParts = !draft.jobId && !draft.shipping && !order
+  const submission = account.submission(app, draft, binding?.opening)
+  const addingParts = !draft.shipping && !order
 
   function showStep(shipping: boolean) {
-    if (
-      account.lifetime.aborted ||
-      account.draft.peek() !== draft ||
-      account.pending.peek()
-    )
-      return
-    if (shipping && (!parts.length || draft.candidate)) return
     setError('')
-    account.draft.value = {
-      ...draft,
-      editing: undefined,
-      order: undefined,
-      shipping,
-    }
+    return account.showDetails(draft, shipping, catalog)
   }
-  const drawingPending = parts.some((part) =>
-    part.drawings?.some((file) => file.pending)
+  const discardRevision = draft.jobId && (
+    <ActionButton
+      Element="button"
+      type="button"
+      variant="secondary"
+      disabled={pending}
+      onClick={onDiscardRevision}
+    >
+      Discard job revision
+    </ActionButton>
   )
+  const drawingPending = pendingDrawings(parts)
+  const hasCards = !!draft.parts?.some(isPending)
+  const incomplete =
+    hasCards ||
+    draft.picking !== undefined ||
+    hasPartEdits(draft) ||
+    !!account.readingPart.value
+  const guidanceId = useId()
+  const unchanged =
+    !!draft.submittedParts &&
+    !order &&
+    sameRevisionParts(draft.submittedParts, parts)
+  // Submitted lines have a model pin but no project listing. Read it once
+  // for the entire revision without changing the model or existing drawings.
+  const drawingProject =
+    draft.jobId && !order
+      ? parts.find((part) => !part.project.root)?.project.id
+      : undefined
+  const { submittedParts } = draft
+  const cloudRevision =
+    drawingProject &&
+    app.registry
+      .optional(cloudStorageService)
+      ?.projects.value.find((p) => p.id === drawingProject)?.revision
+  const models = useMemo(
+    () => createRevisionModels(account, drawingProject, submittedParts),
+    [account, drawingProject, submittedParts]
+  )
+  useEffect(() => models.load(), [models, draft.jobId, cloudRevision])
+  const listingError = models.listingError
+
   const sessions = app.registry.optional(projectSessionService)
   const tabs = app.registry.optional(workspaceTabsService)
-
-  function activeTab() {
-    return tabs?.items.value.find((tab) => tab.id === tabs.activeId.value)
-  }
-
-  function isCurrentOpening(opening: OpenProjectSession) {
-    return (
-      !opening.signal.aborted &&
-      app.registry.optional(projectSessionService) === sessions &&
-      (draft.opening ?? sessions?.currentSession.value) === opening
-    )
-  }
-
-  function copyProblem(opening: OpenProjectSession, tab?: WorkspaceTab) {
-    if (
-      !isCurrentOpening(opening) ||
-      !tabs ||
-      app.registry.optional(workspaceTabsService) !== tabs ||
-      !tab ||
-      activeTab() !== tab
-    )
-      return 'Return to the original local project tab and review the job again.'
-    const editors = app.registry.optional(editorsService)
-    const save = app.registry.optional(editorSaveService)
-    if (!editors || !save)
-      return 'Could not check for unsaved edits. Reopen the local project and try again.'
-    const unsaved = editors.editors.value.some((editor) => {
-      if (editors.openingFor(editor) !== opening) return false
-      const state = save.state(editor).value
-      return state.dirty || state.saving
-    })
-    if (unsaved)
-      return 'Save your local changes and wait for saving to finish before continuing.'
-  }
 
   async function openCloudProject(id: string) {
     const href = projectWorkspaceHref(
       { scope: 'project', project: { kind: 'cloud', id } },
       'manufacture'
     )
-    try {
-      await app.registry.required(routerService).navigate(href, {
-        state: newWorkspaceTabHistory,
-      })
-    } catch {
+    await navigateManufacture(app.registry, { href, show: 'copy' }, () =>
       setError('The project is saved. Find it in your Zoo Cloud library.')
-    }
-  }
-
-  function updateParts(next: Part[]) {
-    if (account.draft.peek() !== draft || account.pending.peek()) return
-    account.draft.value = { ...draft, parts: next }
+    )
   }
 
   useEffect(() => {
@@ -395,306 +435,36 @@ export function JobForm({
     return () => controller.abort()
   }, [account, attempt, draft.jobId])
 
-  async function prepareReview(result: Order) {
-    if (
-      account.lifetime.aborted ||
-      account.pending.peek() ||
-      account.draft.peek() !== draft ||
-      drawingPending
-    )
-      return
-    if (!result.jobId) {
-      review(result)
-      return
-    }
-    account.pending.value = true
-    try {
-      const helpers = await checkBodies(
-        app,
-        account.clientFor(account.lifetime),
-        parts,
-        account.lifetime
-      )
-      if (account.lifetime.aborted || account.draft.peek() !== draft) return
-      if (isErr(helpers)) {
-        setError(helpers)
-        return
-      }
-      review({ ...result, helpers })
-    } finally {
-      account.pending.value = false
-    }
-  }
-
-  async function prepareSubmission() {
-    if (
-      !order ||
-      order.jobId ||
-      !source ||
-      drawingPending ||
-      account.pending.peek() ||
-      account.lifetime.aborted ||
-      account.draft.peek() !== draft
-    )
-      return
+  async function run(action: ReturnType<Submission['confirm' | 'review']>) {
     setError('')
-    const opening = binding?.opening ?? sessions?.currentSession.peek()
-    const tab = activeTab()
-    const current = () =>
-      !account.lifetime.aborted && account.draft.peek() === draft
-    const sourceMatches = () =>
-      opening &&
-      isCurrentOpening(opening) &&
-      ((opening.project.peek().contents.path === source.root &&
-        opening.project.peek().storage?.projectId === source.id) ||
-        canRetryCopy())
-    const originalProject =
-      'Return to the original project and review the job again.'
-    if (!opening || !sourceMatches()) {
-      setError(originalProject)
+    const result = await action
+    if (!result) return
+    if (isErr(result)) {
+      const latest = account.draft.peek()
+      if (!latest.order || latest.rejection !== result)
+        setError({ draft: latest, issue: result })
       return
     }
-    if (source.id) {
-      // Check for pending edits here. The server supplies the revision to submit.
-      if (
-        !canRetryCopy() &&
-        !app.registry.optional(cloudStorageService)?.savedRevision(source.id)
-      ) {
-        setError(
-          'Save your changes and wait for Zoo Cloud to finish saving before submitting.'
-        )
-        return
-      }
-    } else {
-      const issue = copyProblem(opening, tab)
-      if (issue) {
-        setError(issue)
-        return
-      }
-    }
-
-    account.pending.value = true
-    let snapshot: Order
-    try {
-      const client = account.clientFor(account.lifetime)
-      const copy = source.id
-        ? undefined
-        : await reviewCopy(
-            app,
-            client,
-            account.orgId,
-            parts,
-            source.root,
-            opening
-          )
-      if (!current()) return
-      if (isErr(copy)) {
-        setError(copy.message)
-        return
-      }
-      const saved = copy
-        ? resolveLocalOrder(order, copy)
-        : await resolveCloudOrder(client, account.orgId, order)
-      if (!current()) return
-      if (isErr(saved)) {
-        setError(saved.message)
-        return
-      }
-      if (!sourceMatches()) {
-        setError(originalProject)
-        return
-      }
-      const helpers = await checkBodies(
-        app,
-        client,
-        saved.lines.map(({ part }) => part),
-        account.lifetime,
-        copy?.files
-      )
-      if (!current()) return
-      if (isErr(helpers)) {
-        setError(helpers)
-        return
-      }
-      snapshot = { ...saved, helpers }
-      const first = snapshot.lines[0].part
-      const choice =
-        copy ??
-        (needsCloudLibrary(first)
-          ? await reviewDestination(client, account.orgId)
-          : undefined)
-      if (!current()) return
-      if (isErr(choice)) {
-        setError(choice.message)
-        return
-      }
-      if (!sourceMatches()) {
-        setError(originalProject)
-        return
-      }
-      if (choice) {
-        const issue = copy && copyProblem(opening, tab)
-        if (issue) {
-          setError(issue)
-          return
-        }
-        const fileCount = first.project.fileCount
-        if (!fileCount) {
-          setError('Reopen the project to check the files before submitting.')
-          return
-        }
-        setCloudReview({
-          draft,
-          order: snapshot,
-          choice,
-          opening,
-          fileCount,
-          tab,
-        })
-        return
-      }
-    } catch {
-      if (current())
-        setError(
-          'Could not read the saved project and Zoo Cloud libraries. Check your files and try again.'
-        )
+    if ('suggested' in result) {
+      setSuggestion(result)
       return
-    } finally {
-      account.pending.value = false
     }
-    if (!current()) return
-    review(snapshot)
-    await submitPrepared(snapshot)
+    if ('openCopy' in result) {
+      try {
+        await tabs?.selectProject({ remoteProjectId: result.openCopy })
+      } catch {
+        toast.error(
+          'The quote was requested. Open the cloud project from the job details.'
+        )
+      }
+    } else setCloudReview(result)
   }
 
-  async function submitCloudQuote(libraryId?: string) {
-    if (!quote || !order || account.pending.peek() || account.lifetime.aborted)
-      return
-    const { choice, opening, tab, order: snapshot } = quote
-    const current = () =>
-      !account.lifetime.aborted && account.draft.peek() === quote.draft
-    if (!current() || !isCurrentOpening(opening)) {
-      setError('Return to the original project and review the job again.')
-      return
-    }
-    if ('files' in choice) {
-      const issue = copyProblem(opening, tab)
-      if (issue) {
-        setError(issue)
-        return
-      }
-    }
-    if (
-      account.org &&
-      !choice.libraries.some((library) => library.id === libraryId)
-    ) {
-      setError('Choose an organization library.')
-      return
-    }
-
-    setError('')
-    account.pending.value = true
-    let saved: Order | Error | 'uncertain'
-    try {
-      saved =
-        'files' in choice
-          ? await saveCopy(
-              app,
-              account.clientFor(account.lifetime),
-              account.orgId,
-              snapshot,
-              { ...choice, libraryId },
-              opening,
-              () => current() && !copyProblem(opening, tab)
-            )
-          : await moveReviewedProject(
-              app,
-              account,
-              snapshot,
-              { ...choice, libraryId },
-              () => current() && isCurrentOpening(opening)
-            )
-    } catch {
-      setError(
-        'Could not verify the project and library. No job was submitted.'
-      )
-      return
-    } finally {
-      account.pending.value = false
-    }
-    if (!current()) return
-    if (saved === 'uncertain') {
-      account.draft.value = { ...quote.draft, copyUncertain: true }
-      return
-    }
-    if (isErr(saved)) {
-      setError(saved.message)
-      return
-    }
-
-    // A job retry uses the acknowledged project without repeating the copy or move.
-    review(saved)
-    setCloudReview(undefined)
-    const id = saved.lines[0].part.project.id
-    if ('files' in choice && id && tab)
-      copyHandoff.current = { opening, tab, id }
-    if (
-      !isCurrentOpening(opening) ||
-      ('files' in choice && copyProblem(opening, tab))
-    ) {
-      setError(
-        'Your project is in Zoo Cloud. Open it to finish submitting your job.'
-      )
-      return
-    }
-    await submitPrepared(saved)
-  }
-
-  async function submitPrepared(snapshot: Order) {
-    setError('')
-    if (
-      account.draft.peek().order !== snapshot ||
-      account.pending.peek() ||
-      account.lifetime.aborted
-    )
-      return
-    const result = await account.submit(snapshot)
-    if (account.lifetime.aborted || account.draft.peek().order !== snapshot)
-      return
-    if (result.kind === 'submitted') {
-      finish(result)
-      const copy = copyHandoff.current
-      if (copy && snapshot.lines[0].part.project.id === copy.id) {
-        // Never replace an unrelated tab with the submitted cloud copy.
-        if (
-          copy.tab.scope === 'global' ||
-          copy.tab.opening !== copy.opening ||
-          copyProblem(copy.opening, copy.tab)
-        )
-          return
-        try {
-          await tabs?.selectProject({ remoteProjectId: copy.id })
-        } catch {
-          toast.error(
-            'The quote was requested. Open the cloud project from the job receipt.'
-          )
-        }
-      }
-    }
-    if (result.kind === 'rejected') {
-      // Reuse a one-time destination if only the job request was rejected.
-      if (result.revision && snapshot.delivery)
-        review({
-          ...snapshot,
-          delivery: { ...snapshot.delivery, revision_id: result.revision },
-        })
-      setError(result.message)
-    }
-  }
-
-  const destination = order?.lines[0].part.project
+  const destination = order?.parts[0].project
   const targetId = destination?.destinationLibrary ? destination.id : undefined
   const pinned = !!order?.jobId
+  const sources = order && revisionSources(order.parts, draft.submittedParts)
+  const duplicates = order && duplicateModels(order.parts.map((p) => p.entry))
   const preparedProjectIsOpen = () => {
     const session = sessions?.currentSession.value
     return (
@@ -703,16 +473,51 @@ export function JobForm({
       session.project.value.storage?.projectId === targetId
     )
   }
-  function canRetryCopy() {
-    const copy = copyHandoff.current
-    return (
-      !!copy && copy.id === targetId && !copyProblem(copy.opening, copy.tab)
+  const needsOpen = !!targetId && !preparedProjectIsOpen() && !draft.copiedFrom
+
+  const revisionFooter = (checkPending: () => boolean) =>
+    draft.jobId &&
+    catalog && (
+      <>
+        {listingError && <p role="status">{listingError.message}</p>}
+        <p className="m-0 text-xs text-2">
+          Each part must have one solid body. Hidden solids count.
+        </p>
+        {unchanged && !incomplete && (
+          <p id={guidanceId} role="status" className="m-0 text-xs text-2">
+            Make a change to review this revision.
+          </p>
+        )}
+        <div className={styles.actions}>
+          {discardRevision}
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="primary"
+            aria-describedby={unchanged && !incomplete ? guidanceId : undefined}
+            disabled={
+              pending ||
+              drawingPending ||
+              (!hasCards && (unchanged || incomplete)) ||
+              !!pendingPartsOf(draft).some((card) => card.reading)
+            }
+            onClick={() => {
+              if (checkPending()) void run(submission.review(catalog))
+            }}
+          >
+            {pending ? 'Preparing…' : 'Update job for review'}
+          </ActionButton>
+        </div>
+      </>
     )
-  }
-  const needsOpen = !!targetId && !preparedProjectIsOpen() && !canRetryCopy()
 
   return (
     <div className={styles.sections}>
+      <QuoteProject
+        account={account}
+        binding={binding}
+        part={parts[0] ?? pendingPartsOf(draft).find((card) => card.part)?.part}
+      />
       {!catalog &&
         (error ? (
           <ActionButton
@@ -726,151 +531,88 @@ export function JobForm({
         ) : (
           <p role="status">Loading Zoo Manufacturing options…</p>
         ))}
+      {addingParts && !catalog && discardRevision}
       {addingParts && catalog && (
         <PartsStep
           account={account}
           binding={binding}
           catalog={catalog}
           onNext={() => showStep(true)}
+          revision={
+            draft.jobId
+              ? {
+                  modelChange: (part) =>
+                    models.change(app, draft, part, setError),
+                  renderDrawings: (part, update) => (
+                    <Drawings
+                      part={part}
+                      project={models.drawingsFor(part)}
+                      update={update}
+                    />
+                  ),
+                  footer: revisionFooter,
+                }
+              : undefined
+          }
         />
       )}
-      {!order && !addingParts && (
+      {draft.shipping && catalog && (
         <form
           className={styles.detailsForm}
           onSubmit={(event) => {
             event.preventDefault()
-            if (!catalog) return
-            const result = reviewOrder(
-              parts,
-              catalog,
-              new FormData(event.currentTarget),
-              draft
-            )
-            if (isErr(result)) {
-              setError(result.message)
-              return
-            }
-            setError('')
-            void prepareReview(result)
+            void run(submission.review(catalog))
           }}
         >
           <fieldset className={styles.formFields} disabled={pending}>
-            {draft.jobId &&
-              parts.map((part, index) => {
-                const input = draftFields(account, part.entry + ':')
-                return (
-                  <section className={styles.stack} key={part.entry}>
-                    <SelectedPart
-                      part={part}
-                      title={
-                        parts.length === 1
-                          ? 'Selected part'
-                          : 'Part ' + (index + 1)
-                      }
-                    />
-                    <div className={styles.partActions}>
-                      <ActionButton
-                        Element="button"
-                        type="button"
-                        variant="secondary"
-                        className={styles.changePart}
-                        onClick={() => change(index)}
-                      >
-                        <CustomIcon name="arrowLeft" aria-hidden />
-                        <span className="text-balance">
-                          Change part in step 1
-                        </span>
-                      </ActionButton>
-                      {parts.length > 1 && (
-                        <ActionButton
-                          Element="button"
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() =>
-                            updateParts(parts.filter((item) => item !== part))
-                          }
-                        >
-                          Remove part
-                        </ActionButton>
-                      )}
-                    </div>
-                    {catalog && (
-                      <>
-                        <h3 className={styles.caption}>Specifications</h3>
-                        <div className={styles.specifications}>
-                          <Specifications catalog={catalog} input={input} />
-                          <label>
-                            Notes (optional)
-                            <textarea
-                              {...input('notes')}
-                              rows={1}
-                              placeholder="Tolerances, special requests…"
-                            />
-                          </label>
-                        </div>
-                      </>
-                    )}
-                    <Drawings
-                      part={part}
-                      revision={!!draft.jobId}
-                      update={(drawings) =>
-                        updateParts(
-                          parts.map((item) =>
-                            item === part ? { ...item, drawings } : item
-                          )
-                        )
-                      }
-                    />
-                  </section>
-                )
-              })}
-            {draft.jobId && parts.length < 100 && (
-              <ActionButton
-                Element="button"
-                type="button"
-                variant="secondary"
-                className="self-start"
-                onClick={() => change(parts.length)}
-              >
-                Add part
-              </ActionButton>
-            )}
-            {catalog && !draft.jobId && (
-              <DeliveryFields catalog={catalog} input={draftFields(account)} />
-            )}
-            {draft.jobId && (
-              <p className="m-0 text-xs text-2">
-                Each part must have one solid body. Hidden solids count.
-              </p>
-            )}
+            <DeliveryFields catalog={catalog} account={account} />
           </fieldset>
-          {catalog && (
-            <div className={draft.jobId ? styles.actions : styles.stepActions}>
-              {!draft.jobId && (
-                <ActionButton
-                  Element="button"
-                  type="button"
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={() => showStep(false)}
-                >
-                  Back
-                </ActionButton>
+          {error && (
+            <div
+              role="alert"
+              tabIndex={-1}
+              className={
+                error instanceof AddressRejectedError
+                  ? `${styles.submissionWarning} grid gap-1 border border-warn-70 dark:border-warn-80`
+                  : undefined
+              }
+              ref={(element) => {
+                element?.focus()
+              }}
+            >
+              {error instanceof AddressRejectedError && (
+                <strong className="flex items-center gap-1.5 text-warn-70 dark:text-warn-20">
+                  <CustomIcon
+                    name="triangleExclamation"
+                    className="size-4 shrink-0"
+                    aria-hidden
+                  />
+                  Check your shipping address
+                </strong>
               )}
-              <ActionButton
-                Element="button"
-                type="submit"
-                variant="primary"
-                aria-label={
-                  !draft.jobId && !pending ? 'Next: Review' : undefined
-                }
-                disabled={pending || drawingPending}
-              >
-                {pending ? 'Preparing…' : draft.jobId ? 'Review job' : 'Next'}
-              </ActionButton>
+              {isErr(error) ? error.message : error}
             </div>
           )}
+          <div className={styles.stepActions}>
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={() => showStep(false)}
+            >
+              Back
+            </ActionButton>
+            <ActionButton
+              Element="button"
+              type="submit"
+              variant="primary"
+              aria-label={!pending ? 'Next: Review' : undefined}
+              disabled={pending || drawingPending}
+            >
+              {pending ? 'Verifying address…' : 'Next'}
+            </ActionButton>
+          </div>
         </form>
       )}
       {order && (
@@ -881,41 +623,37 @@ export function JobForm({
               <ActionButton
                 Element="button"
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 disabled={pending}
                 onClick={() => showStep(false)}
               >
-                Edit parts
+                Edit part details
               </ActionButton>
             </div>
           )}
-          {order.lines.map(
-            ({ part, material, finish, quantity, notes }, index) => (
-              <section className={styles.stack} key={part.entry}>
+          <RemovedParts parts={order.parts} previous={draft.submittedParts} />
+          {order.parts.map((part, index) => (
+            <PartRevisionCard key={part.entry} part={part} previous={sources}>
+              <section className={styles.stack}>
                 <SelectedPart
                   part={part}
                   pinned={pinned}
                   helpers={pinned ? order.helpers?.get(part.entry) : undefined}
                   title={
-                    order.lines.length === 1
+                    order.parts.length === 1
                       ? 'Selected part'
                       : 'Part ' + (index + 1)
                   }
                 />
+                <ModelWarnings
+                  part={part}
+                  duplicates={duplicates?.get(part.entry)}
+                  reviewAgain={order.reviewWarnings?.includes(part.entry)}
+                  focus={order.reviewWarnings?.[0] === part.entry}
+                />
                 <dl className={styles.review}>
-                  <dt>Material</dt>
-                  <dd>{material}</dd>
-                  <dt>Finish</dt>
-                  <dd>{finish}</dd>
-                  <dt>Quantity</dt>
-                  <dd>{quantity}</dd>
-                  {notes && (
-                    <>
-                      <dt>Notes</dt>
-                      <dd>{notes}</dd>
-                    </>
-                  )}
+                  <RevisionFields part={part} previous={sources} />
                   {!!part.drawings?.length && (
                     <>
                       <dt>Supporting PDFs</dt>
@@ -937,20 +675,20 @@ export function JobForm({
                   )}
                 </dl>
               </section>
-            )
-          )}
+            </PartRevisionCard>
+          ))}
           {!order.jobId && (
             <div className={styles.partHeader}>
               <h3 className={styles.caption}>US delivery</h3>
               <ActionButton
                 Element="button"
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 disabled={pending}
                 onClick={() => showStep(true)}
               >
-                Edit shipping
+                Edit shipping details
               </ActionButton>
             </div>
           )}
@@ -960,7 +698,12 @@ export function JobForm({
             {order.delivery && (
               <>
                 <dt>Delivery</dt>
-                <dd>{addressLabel(order.delivery)}</dd>
+                <dd>
+                  <MailingAddress
+                    postal={order.delivery.postal}
+                    contact={order.delivery.contact}
+                  />
+                </dd>
                 <dt>Shipping</dt>
                 <dd>{order.expedited ? 'Expedited' : 'Standard'}</dd>
               </>
@@ -980,49 +723,54 @@ export function JobForm({
                 : 'Zoo Manufacturing will use the latest saved version of your project when you submit.'}
           </p>
           <div className={order.jobId ? styles.actions : styles.stepActions}>
+            {discardRevision}
             <ActionButton
               Element="button"
               type="button"
               variant="secondary"
               disabled={pending}
-              onClick={() => {
-                if (!order.jobId) return showStep(true)
-                setError('')
-                review()
-              }}
+              onClick={() => showStep(!order.jobId)}
             >
-              {order.jobId ? 'Edit details' : 'Back'}
+              {order.jobId ? 'Edit part details' : 'Back'}
             </ActionButton>
             <ActionButton
               Element="button"
               type="button"
               variant="primary"
+              aria-live="polite"
               disabled={pending || drawingPending}
               onClick={() => {
-                if (targetId && !preparedProjectIsOpen() && !canRetryCopy()) {
+                if (targetId && needsOpen) {
                   void openCloudProject(targetId)
                   return
                 }
-                if (!order.jobId) {
-                  void prepareSubmission()
-                  return
-                }
-                void submitPrepared(order)
+                void run(submission.confirm())
               }}
             >
-              {needsOpen
-                ? 'Open cloud project'
-                : pending
-                  ? 'Submitting…'
-                  : order.jobId
-                    ? 'Submit revision'
-                    : 'Confirm and submit'}
+              {pending ? (
+                <>
+                  <Spinner className="size-4 shrink-0" aria-hidden="true" />
+                  {!order.jobId && needsCloudLibrary(order.parts[0])
+                    ? 'Preparing request…'
+                    : 'Submitting…'}
+                </>
+              ) : needsOpen ? (
+                'Open cloud project'
+              ) : order.jobId ? (
+                'Submit revision'
+              ) : (
+                'Confirm and submit'
+              )}
             </ActionButton>
           </div>
         </>
       )}
+      {suggestion?.draft === draft && (
+        <AddressConfirmation suggestion={suggestion} />
+      )}
       {quote ? (
         <CloudQuoteDialog
+          projectName={quote.order.parts[0].source}
           owner={account.owner}
           org={account.org}
           moving={!('files' in quote.choice)}
@@ -1035,10 +783,12 @@ export function JobForm({
             setError('')
             setCloudReview(undefined)
           }}
-          onConfirm={(libraryId) => void submitCloudQuote(libraryId)}
+          onConfirm={(libraryId) =>
+            void run(submission.approve(quote, libraryId))
+          }
         />
       ) : (
-        error && <ModelError issue={error} />
+        error && !(draft.shipping && catalog) && <ModelError issue={error} />
       )}
     </div>
   )
@@ -1084,14 +834,6 @@ function SelectedPart({
           name={part.entry}
           size={pinned ? (model?.data.size ?? part.project.size) : undefined}
         />
-        <span className="text-xs text-2">
-          {part.source} ·{' '}
-          {part.project.transferToOrgId
-            ? 'Personal Cloud'
-            : part.project.id
-              ? 'Zoo Cloud'
-              : 'Local'}
-        </span>
         {pinned && part.project.version && (
           <span className="text-xs text-2">
             Saved version {part.project.version}
@@ -1120,27 +862,37 @@ function SelectedPart({
   )
 }
 
-function availableDrawings(part: Part) {
-  return part.project.pdfs.filter(
-    (path) =>
-      !part.drawings?.some(
-        (drawing) =>
-          drawing.path === path && drawing.version === part.project.version
-      )
-  )
-}
-
 function Drawings({
   part,
-  revision,
+  project,
   update,
 }: {
   part: Part
-  revision: boolean
+  project: Pick<Part['project'], 'pdfs' | 'version'>
   update: (files: Drawing[]) => void
 }) {
   const drawings = part.drawings ?? []
-  const options = availableDrawings(part)
+  const options = project.pdfs.filter(
+    (path) =>
+      !drawings.some(
+        (drawing) =>
+          drawing.path === path && drawing.version === project.version
+      )
+  )
+  function add(file: Drawing) {
+    const existing = drawings.find((drawing) => drawing.path === file.path)
+    if (!existing) {
+      update([...drawings, file])
+      return
+    }
+    if (
+      window.confirm(
+        `Replace the attached ${file.path} with the version from this project save?`
+      )
+    ) {
+      update(drawings.map((item) => (item === existing ? file : item)))
+    }
+  }
   return (
     <>
       {drawings.map((file) => (
@@ -1171,8 +923,13 @@ function Drawings({
           </div>
           {file.pending && (
             <DrawingDecision
-              revision={revision}
-              part={part}
+              options={options.filter(
+                (path) =>
+                  !drawings.some(
+                    (other) => other !== file && other.path === path
+                  )
+              )}
+              version={project.version}
               file={file}
               decide={(replacement) =>
                 update(
@@ -1186,60 +943,74 @@ function Drawings({
         </div>
       ))}
       {options.length > 0 && !drawings.some((file) => file.pending) && (
-        <label>
-          Supporting PDF
-          <select
-            value=""
-            onChange={(event) => {
-              const path = event.currentTarget.value
-              if (options.includes(path))
-                update([...drawings, { path, version: part.project.version }])
-            }}
-          >
-            <option value="">Choose a PDF</option>
-            {options.map((path) => (
-              <option key={path}>{path}</option>
-            ))}
-          </select>
-        </label>
+        <DrawingPicker
+          options={options}
+          version={project.version}
+          onPick={add}
+        />
       )}
     </>
   )
 }
 
+// Only revisions can carry a drawing from a previous version.
+type DrawingOptions = { options: string[]; version?: string }
+
+function DrawingPicker({
+  options,
+  version,
+  onPick,
+  replace,
+}: DrawingOptions & {
+  onPick: (file: Drawing) => void
+  replace?: boolean
+}) {
+  if (!options.length) return <span>No other PDFs in this saved version.</span>
+  return (
+    <label>
+      {replace ? 'Replacement PDF' : 'Supporting PDF'}
+      <select
+        value=""
+        onChange={(event) => {
+          const path = event.currentTarget.value
+          if (options.includes(path)) onPick({ path, version })
+        }}
+      >
+        <option value="">
+          {replace ? 'Choose a saved PDF' : 'Choose a PDF'}
+        </option>
+        {options.map((path) => (
+          <option key={path} value={path}>
+            {path}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 function DrawingDecision({
-  revision,
-  part,
   file,
   decide,
-}: {
-  part: Part
+  ...options
+}: DrawingOptions & {
   file: Drawing
-  revision: boolean
   decide: (file?: Drawing) => void
 }) {
   const [replace, choose] = useState(false)
-  const choices = availableDrawings(part)
-  const canKeep = revision || file.version === part.project.version
   return (
     <section className={styles.stack}>
-      <strong>
-        {canKeep
-          ? 'Model changed. Does this drawing still apply?'
-          : 'Choose a PDF from the new saved version or remove the drawing.'}
-      </strong>
+      <strong>Model changed. Does this drawing still apply?</strong>
       <div className={styles.actions}>
-        {canKeep && (
-          <ActionButton
-            Element="button"
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => decide({ ...file, pending: false })}
-          >
-            Keep
-          </ActionButton>
-        )}
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => decide({ ...file, pending: false })}
+        >
+          Keep
+        </ActionButton>
         <ActionButton
           Element="button"
           type="button"
@@ -1259,27 +1030,7 @@ function DrawingDecision({
           Remove
         </ActionButton>
       </div>
-      {replace &&
-        (choices.length ? (
-          <label>
-            Replacement PDF
-            <select
-              value=""
-              onChange={(e) => {
-                const path = e.currentTarget.value
-                if (choices.includes(path))
-                  decide({ path, version: part.project.version })
-              }}
-            >
-              <option value="">Choose a saved PDF</option>
-              {choices.map((path) => (
-                <option key={path}>{path}</option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <span>No other PDFs in this saved version.</span>
-        ))}
+      {replace && <DrawingPicker {...options} replace onPick={decide} />}
     </section>
   )
 }

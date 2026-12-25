@@ -324,61 +324,64 @@ extrude001 = extrude(sketch001, length = 50)
     await expect(page.locator('.cm-lint-marker-error')).toBeVisible()
   })
 
-  test(
-    'when engine fails export we handle the failure and alert the user',
-    { tag: '@skipLocalEngine' },
-    async ({ scene, page, homePage, cmdBar, toolbar, editor }) => {
-      await page.setBodyDimensions({ width: 1000, height: 500 })
+  test('when engine fails export we handle the failure and alert the user', async ({
+    scene,
+    page,
+    homePage,
+    cmdBar,
+    toolbar,
+    editor,
+  }) => {
+    await page.setBodyDimensions({ width: 1000, height: 500 })
 
-      await homePage.goToModelingScene()
-      await toolbar.openPane(DefaultLayoutPaneID.Code)
-      await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR)
-      )
-      await scene.settled()
+    await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR)
+    )
+    await scene.settled()
 
-      // An empty scene is valid glTF, but STEP requires geometry.
-      const exportStep = async () => {
-        await selectProjectAction(page, 'Export 3D model')
-        const stepOption = cmdBar.selectOption({ name: 'STEP' })
-        await expect(stepOption).toBeVisible()
-        await stepOption.click()
-        await cmdBar.submit()
-      }
-
-      await exportStep()
-
-      const exportingToastMessage = page.getByText(`Exporting...`)
-
-      const engineErrorToastMessage = page.getByText(`Nothing to export`)
-      await expect(engineErrorToastMessage).toBeVisible({ timeout: 15_000 })
-
-      // Make sure the exporting toast is gone
-      await expect(exportingToastMessage).not.toBeVisible()
-
-      // Click the code editor
-      await page.locator('.cm-content').click()
-
-      // Expect the toast to be gone
-      await expect(engineErrorToastMessage).not.toBeVisible({ timeout: 7_000 })
-
-      // Now add in code that works.
-      await scene.waitForExecutionDoneAfter(async () => {
-        await page.locator('.cm-content').fill(bracket)
-        await page.keyboard.press('End')
-        await page.keyboard.press('Enter')
-      })
-      await scene.settled()
-
-      await exportStep()
-
-      // A fast export can complete before its progress toast is observed.
-      const successToastMessage = page.getByText(`Exported successfully`)
-      await expect(successToastMessage.first()).toBeVisible({ timeout: 15_000 })
-      await expect(exportingToastMessage).not.toBeVisible()
-      await expect(engineErrorToastMessage).not.toBeVisible()
+    // An empty scene is valid glTF, but STEP requires geometry.
+    const exportStep = async () => {
+      await selectProjectAction(page, 'Export 3D model')
+      const stepOption = cmdBar.selectOption({ name: 'STEP' })
+      await expect(stepOption).toBeVisible()
+      await stepOption.click()
+      await cmdBar.submit()
     }
-  )
+
+    await exportStep()
+
+    const exportingToastMessage = page.getByText(`Exporting...`)
+
+    const engineErrorToastMessage = page.getByText(`Nothing to export`)
+    await expect(engineErrorToastMessage).toBeVisible({ timeout: 15_000 })
+
+    // Make sure the exporting toast is gone
+    await expect(exportingToastMessage).not.toBeVisible()
+
+    // Click the code editor
+    await page.locator('.cm-content').click()
+
+    // Expect the toast to be gone
+    await expect(engineErrorToastMessage).not.toBeVisible({ timeout: 7_000 })
+
+    // Now add in code that works.
+    await scene.waitForExecutionDoneAfter(async () => {
+      await page.locator('.cm-content').fill(bracket)
+      await page.keyboard.press('End')
+      await page.keyboard.press('Enter')
+    })
+    await scene.settled()
+
+    await exportStep()
+
+    // A fast export can complete before its progress toast is observed.
+    const successToastMessage = page.getByText(`Exported successfully`)
+    await expect(successToastMessage.first()).toBeVisible({ timeout: 15_000 })
+    await expect(exportingToastMessage).not.toBeVisible()
+    await expect(engineErrorToastMessage).not.toBeVisible()
+  })
 
   test(`Modeling units appear when opening a project from Home`, async ({
     page,
@@ -396,7 +399,9 @@ extrude001 = extrude(sketch001, length = 50)
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     // Locators
-    const projectLink = page.getByRole('link', { name: 'bracket' })
+    const projectLink = page
+      .getByTestId('project-link')
+      .filter({ hasText: 'bracket' })
     const units = page.getByTestId('units-menu')
 
     await test.step('Check the home page', async () => {
@@ -409,7 +414,11 @@ extrude001 = extrude(sketch001, length = 50)
     })
 
     await test.step('Check the modeling view', async () => {
-      await expect(projectLink).not.toBeVisible()
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Workspace tabs' })
+          .getByRole('link', { name: 'bracket', exact: true })
+      ).toHaveAttribute('aria-current', 'page')
       await expect(units).toBeVisible()
       await expect(page.getByTestId(/network-toggle/)).not.toBeVisible()
     })

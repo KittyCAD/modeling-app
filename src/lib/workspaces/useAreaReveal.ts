@@ -1,12 +1,16 @@
-import { useLayoutEffect } from 'react'
-import toast from 'react-hot-toast'
-import { openAndRevealArea } from '@src/lib/workspaces/automation'
-import type { Arrangement } from '@src/lib/workspaces/layout'
+import { isErr } from '@src/lib/trap'
+import {
+  revealEditorArea,
+  openAndRevealArea,
+} from '@src/lib/workspaces/automation'
+import { type Arrangement, revealDefaultArea } from '@src/lib/workspaces/layout'
 import type {
   AreaContext,
   AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { useLayoutEffect } from 'react'
+import toast from 'react-hot-toast'
 
 /** Editors select the file first. Workspace owns placement and focus for
  * both editor requests and requests carried by navigation. */
@@ -21,7 +25,7 @@ export function useAreaReveal(
   const editor = editors?.areaToReveal.value
   const file =
     editor?.areaId &&
-    context.scope === 'file' &&
+    context.scope === 'project' &&
     context.active?.id === editor.id
       ? {
           areaId: editor.areaId,
@@ -33,9 +37,17 @@ export function useAreaReveal(
       ? navigation
       : file
   const area = request && choices.find((item) => item.id === request.areaId)
+  const fromEditor = request === file
   useLayoutEffect(() => {
     if (!arrangement || !area || !request?.consume()) return
-    const result = openAndRevealArea(arrangement, area)
-    if (result instanceof Error) toast.error(result.message)
-  }, [arrangement, area, request])
+    if ('keepVisible' in request && request.keepVisible) {
+      const next = revealDefaultArea(arrangement, area.id)
+      if (next !== arrangement.get()) arrangement.set(next)
+      return
+    }
+    const result = fromEditor
+      ? revealEditorArea(arrangement, area)
+      : openAndRevealArea(arrangement, area)
+    if (isErr(result)) toast.error(result.message)
+  }, [arrangement, area, request, fromEditor])
 }

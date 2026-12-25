@@ -1,3 +1,4 @@
+import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { FilePreviewRequired } from '@src/lib/editors/textSource'
 import {
   isExtensionARelevantExtension,
@@ -15,7 +16,10 @@ import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { useSignals } from '@preact/signals-react/runtime'
-import { listProjectFiles } from '@src/lib/projectSession/next/fileTree'
+import {
+  listProjectFiles,
+  visibleEntries,
+} from '@src/lib/projectSession/next/fileTree'
 import { use, useMemo, useRef } from 'react'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
 import {
@@ -29,7 +33,6 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   FILE_EXT,
   PROJECT_SETTINGS_FILE_NAME,
-  SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type {
@@ -66,7 +69,7 @@ export function createProjectPaneFiles(
   save?: EditorSave,
   history?: ProjectHistory,
   storage?: ProjectStorage,
-  navigateFile?: (path: string, newTab?: boolean) => void
+  navigateFile?: OpenWorkspaceFile
 ) {
   const root = session.project.peek().contents.path
   const isLive = () => !session.signal.aborted
@@ -102,6 +105,12 @@ export function createProjectPaneFiles(
     })
     if (isErr(error)) return Promise.reject(error)
   }
+  const codeOrSelectedArea = (view: EditorAreaGroup) => {
+    const { available, selected } = editors.areaState(view).peek()
+    return available.some((area) => area.id === 'editors.code')
+      ? 'editors.code'
+      : selected?.id
+  }
   const open = async (
     path: string,
     {
@@ -116,7 +125,7 @@ export function createProjectPaneFiles(
   ) => {
     if (!canPresent()) return
     openRequest.peek()?.abort()
-    // Reopening the same URL won't remount the Workspace. Reveal Code in
+    // Reopening the same URL won't remount the Workspace. Reveal the Area in
     // this Tab's presentation, even if another Tab shares the Editor.
     if (
       intent !== 'newTab' &&
@@ -124,7 +133,7 @@ export function createProjectPaneFiles(
       (intent === 'revealCode' ||
         active.editor.classification.peek()?.languageId !== 'kcl')
     ) {
-      editors.revealArea(active.id, 'editors.code')
+      editors.revealArea(active.id, codeOrSelectedArea(active))
       return active
     }
     const controller = new AbortController()
@@ -153,14 +162,14 @@ export function createProjectPaneFiles(
       if (isErr(view)) return Promise.reject(view)
       // The route loader reuses this editor once the preview has been approved.
       if (navigateFile) {
-        navigateFile(path, intent === 'newTab')
+        navigateFile(path, intent === 'newTab' ? 'newTab' : undefined)
         return view
       }
       editors.revealArea(
         view.id,
         intent === 'revealCode' ||
           editor.classification.peek()?.languageId !== 'kcl'
-          ? 'editors.code'
+          ? codeOrSelectedArea(view)
           : undefined
       )
       return view
@@ -398,21 +407,6 @@ export function createProjectPaneFiles(
   }
 }
 
-function visibleEntries(entries: FileEntry[]): FileEntry[] {
-  return entries
-    .filter(
-      ({ name, children }) =>
-        !name.startsWith('.') &&
-        (children !== null ||
-          (name !== PROJECT_SETTINGS_FILE_NAME && name !== SETTINGS_FILE_NAME))
-    )
-    .map((entry) =>
-      entry.children
-        ? { ...entry, children: visibleEntries(entry.children) }
-        : entry
-    )
-}
-
 export function ProjectFilesPane({
   session,
   editors,
@@ -445,7 +439,7 @@ export function ProjectFilesPane({
   getImportAction: (
     target: EditorAreaGroup
   ) => ((path: string) => void) | undefined
-  openFile?: (path: string, newTab?: boolean) => void
+  openFile?: OpenWorkspaceFile
   rowItems: readonly ProjectExplorerRowContextMenuItem[]
 }) {
   useSignals()
@@ -602,6 +596,17 @@ export function ProjectFilesPane({
               fileOperations: files,
               rowContextMenuItems: [
                 ...rowItems.filter(({ id }) => id !== 'import-in-current-file'),
+                ...(openFile && window.electron?.openInNewWindow
+                  ? [
+                      {
+                        id: 'workspace.open-new-window',
+                        label: 'Open in new window',
+                        dataTestId: 'context-menu-open-in-new-window',
+                        isVisible: ({ row }) => !row.isFake && !row.isFolder,
+                        onSelect: ({ row }) => openFile(row.path, 'newWindow'),
+                      } satisfies ProjectExplorerRowContextMenuItem,
+                    ]
+                  : []),
                 ...(openFile
                   ? [
                       {

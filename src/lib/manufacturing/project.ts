@@ -3,30 +3,37 @@ import type {
   ProjectAccessResponse,
   ProjectResponse,
 } from '@kittycad/lib'
-import { projects, orgs, ApiError } from '@kittycad/lib'
-import { v4 } from 'uuid'
-import isEqual from 'react-fast-compare'
+import { ApiError, orgs, projects } from '@kittycad/lib'
 import type { App } from '@src/lib/app'
-import { PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE } from '@src/lib/projectLibraries'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type {
   ProjectArchiveFile,
   RemoteProject,
 } from '@src/lib/cloudProjects/runtime/types'
-import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
+import type { FactoryAccount } from '@src/lib/manufacturing/account'
+import type { ConfiguredPart } from '@src/lib/manufacturing/api'
+import type { NewOrder } from '@src/lib/manufacturing/draft'
 import {
-  projectSessionService,
-  type OpenProjectSession,
-} from '@src/lib/projectSession/next/contract'
-import {
+  isModelEntry,
   isProjectPdf,
-  partExtension,
-  selectionError,
   type Part,
 } from '@src/lib/manufacturing/part'
-import type { Order } from '@src/lib/manufacturing/api'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import type { FactoryAccount } from '@src/lib/manufacturing/account'
+import { PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE } from '@src/lib/projectLibraries'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
+import {
+  prepareProjectTomlForDuplication,
+  setProjectDefaultFileInProjectTomlContents,
+} from '@src/lib/projectTomlMetadata'
 import { isErr, reportRejection } from '@src/lib/trap'
+import isEqual from 'react-fast-compare'
+import { v4 } from 'uuid'
+
+export function cloudProjectLabel(id: string, title?: string | null) {
+  return title || 'Cloud project · ' + id.slice(-8)
+}
 
 function canTransfer(access: ProjectAccessResponse) {
   return (
@@ -72,6 +79,44 @@ function savedProjectDetails(
   }
 }
 
+export async function savedDrawings(
+  account: Pick<FactoryAccount, 'clientFor' | 'orgId'>,
+  id: string,
+  signal: AbortSignal
+) {
+  const project = await projects.get_project({
+    client: account.clientFor(signal),
+    id,
+  })
+  const saved = savedProjectDetails(project, account.orgId, id, true)
+  return isErr(saved)
+    ? saved
+    : { ...saved.metadata, title: project.title, files: saved.files }
+}
+
+export type SavedListing = Exclude<
+  Awaited<ReturnType<typeof savedDrawings>>,
+  Error
+>
+
+export function partFromListing(
+  { title, files, ...metadata }: SavedListing,
+  entry: string,
+  root = ''
+): Part | Error {
+  if (!isModelEntry(entry))
+    return new Error('Choose a KCL, STEP, or STP model from Project Files.')
+  const model = files.get(entry)
+  if (!model)
+    return new Error('Save ' + entry + ' to Zoo Cloud before choosing it.')
+  return {
+    source: title,
+    entry,
+    files: [],
+    project: { ...metadata, root, size: model.byte_size },
+  }
+}
+
 export async function savedPart(
   client: Client,
   orgId: string | undefined,
@@ -80,62 +125,83 @@ export async function savedPart(
   entry: string,
   revising: boolean
 ): Promise<Part | Error> {
-  if (!partExtension.test(entry))
-    return new Error('Choose a KCL model from Project Files.')
+  if (!isModelEntry(entry))
+    return new Error('Choose a KCL, STEP, or STP model from Project Files.')
   const project = await projects.get_project({ client, id })
   const saved = savedProjectDetails(project, orgId, id, revising)
   if (isErr(saved)) return saved
-  const model = saved.files.get(entry)
-  if (!model)
-    return new Error('Save this model to Zoo Cloud before choosing it.')
-  return {
-    source: project.title,
+  return partFromListing(
+    { ...saved.metadata, title: project.title, files: saved.files },
     entry,
-    files: [],
-    project: {
-      ...saved.metadata,
-      root,
-      size: model.byte_size,
-    },
-  }
-}
-
-function modelMissing(entry: string) {
-  return new Error(
-    'The saved project no longer contains ' +
-      entry +
-      '. Save the model or choose another model from Project Files.'
+    root
   )
 }
 
-function checkDrawings(part: Part, hasFile: (path: string) => boolean) {
-  for (const drawing of part.drawings ?? []) {
-    if (drawing.pending)
-      return new Error(
-        'Decide which supporting PDFs to keep before submitting.'
-      )
-    if (!hasFile(drawing.path))
-      return new Error(
-        'The saved project no longer contains ' +
-          drawing.path +
-          '. Save the PDF, choose another one, or remove it from this job.'
-      )
+export class MissingDrawingError extends Error {
+  constructor(
+    path: string,
+    readonly parts: NewOrder['parts']
+  ) {
+    super(
+      'The saved project no longer contains ' +
+        path +
+        '. Save the PDF, choose another one, or remove it from this job.'
+    )
   }
 }
+
+// Resolve every model and drawing from the same saved file listing.
+function resolveSaved<T>(
+  order: NewOrder,
+  source: SavedOrder['source'],
+  files: ReadonlyMap<string, T>,
+  resolve: (part: ConfiguredPart, model: T) => ConfiguredPart
+): SavedOrder | Error {
+  const parts: ConfiguredPart[] = []
+  for (const part of order.parts) {
+    const model = files.get(part.entry)
+    if (model === undefined)
+      return new Error(
+        'The saved project no longer contains ' +
+          part.entry +
+          '. Save the model or choose another model from Project Files.'
+      )
+    const saved = resolve(part, model)
+    const missing = part.drawings?.find((d) => !files.has(d.path))
+    if (missing) {
+      // Refresh the pickers without changing any selected paths or pins.
+      const pdfs = saved.project.pdfs
+      return new MissingDrawingError(
+        missing.path,
+        mapParts(order.parts, (item) => ({
+          ...item,
+          project: { ...item.project, pdfs },
+        }))
+      )
+    }
+    parts.push(saved)
+  }
+  const [first, ...rest] = parts
+  return { ...order, source, parts: [first, ...rest], helpers: undefined }
+}
+
+export function mapParts(
+  [first, ...rest]: NewOrder['parts'],
+  f: (part: ConfiguredPart) => ConfiguredPart
+): NewOrder['parts'] {
+  return [f(first), ...rest.map(f)]
+}
+
+// Only a snapshot resolved against the saved files may be offered for
+// copy or transfer. The user approves exactly the versions checked here.
+export type SavedOrder = NewOrder & { readonly source: 'cloud' | 'local' }
 
 export async function resolveCloudOrder(
   client: Client,
   orgId: string | undefined,
-  order: Order
-): Promise<Order | Error> {
-  if (order.jobId !== undefined)
-    return new Error('Revisions use their selected saved versions.')
-  const issue = selectionError(
-    order.lines.map(({ part }) => part),
-    'draft'
-  )
-  if (issue) return new Error(issue)
-  const id = order.lines[0].part.project.id
+  order: NewOrder
+): Promise<SavedOrder | Error> {
+  const id = order.parts[0].project.id
   if (!id) return new Error('Choose a saved Zoo Cloud project.')
   const project = await projects.get_project({ client, id })
   const saved = savedProjectDetails(project, orgId, id, false)
@@ -146,47 +212,35 @@ export async function resolveCloudOrder(
   // confirmation must still finish that move, even from a different pane.
   if (
     orgId &&
-    order.lines.some(({ part }) => part.project.transferToOrgId === orgId)
+    order.parts.some((part) => part.project.transferToOrgId === orgId)
   )
     saved.metadata.transferToOrgId = orgId
-  const lines: Order['lines'] = []
-  for (const line of order.lines) {
-    const { part } = line
-    const model = saved.files.get(part.entry)
-    if (!model) return modelMissing(part.entry)
-    const drawingIssue = checkDrawings(part, (path) => saved.files.has(path))
-    if (drawingIssue) return drawingIssue
-    lines.push({
-      ...line,
-      part: {
-        ...part,
-        source: project.title,
-        project: {
-          ...saved.metadata,
-          destinationLibrary: part.project.destinationLibrary,
-          root: part.project.root,
-          size: model.byte_size,
-        },
-        drawings: part.drawings?.map((d) => ({
-          ...d,
-          version: project.revision,
-        })),
-      },
-    })
-  }
-  return { ...order, lines, helpers: undefined }
+  return resolveSaved(order, 'cloud', saved.files, (part, model) => ({
+    ...part,
+    source: project.title,
+    project: {
+      ...saved.metadata,
+      destinationLibrary: part.project.destinationLibrary,
+      root: part.project.root,
+      size: model.byte_size,
+    },
+    drawings: part.drawings?.map((d) => ({
+      ...d,
+      version: project.revision,
+    })),
+  }))
 }
 
 // Verify the ownership transfer and library assignment before requesting the quote.
 export async function moveReviewedProject(
   app: App,
   account: FactoryAccount,
-  order: Order,
+  order: SavedOrder,
   destination: LibraryChoice,
   currentDraft: () => boolean
-): Promise<Order | Error> {
-  const project = order.lines[0]?.part.project
-  const id = project?.id
+): Promise<NewOrder | Error> {
+  const project = order.parts[0].project
+  const id = project.id
   const orgId = account.orgId
   const storage = app.registry.optional(cloudStorageService)
   const sessions = app.registry.optional(projectSessionService)
@@ -207,13 +261,9 @@ export async function moveReviewedProject(
     !orgId ||
     !account.org ||
     !storage ||
-    order.jobId ||
+    order.source !== 'cloud' ||
     !current() ||
-    project.transferToOrgId !== orgId ||
-    order.lines.some(({ part }) =>
-      part.drawings?.some((file) => file.pending)
-    ) ||
-    selectionError(order.lines.map(({ part }) => part))
+    project.transferToOrgId !== orgId
   )
     return new Error('Return to the original project and review the job again.')
 
@@ -233,7 +283,7 @@ export async function moveReviewedProject(
     org.name !== account.owner ||
     saved.id !== id ||
     saved.revision !== project.version ||
-    saved.title !== order.lines[0].part.source
+    saved.title !== order.parts[0].source
   )
     return new Error(
       'The project or organization changed. Choose the saved model again.'
@@ -290,15 +340,12 @@ export async function moveReviewedProject(
   }
   return {
     ...order,
-    lines: order.lines.map((line) => ({
-      ...line,
-      part: {
-        ...line.part,
-        project: {
-          ...line.part.project,
-          transferToOrgId: undefined,
-          destinationLibrary: selected.name,
-        },
+    parts: mapParts(order.parts, (part) => ({
+      ...part,
+      project: {
+        ...part.project,
+        transferToOrgId: undefined,
+        destinationLibrary: selected.name,
       },
     })),
   }
@@ -372,12 +419,10 @@ export async function reviewCopy(
   app: App,
   client: Client,
   orgId: string | undefined,
-  parts: Part[],
+  parts: readonly Part[],
   root: string,
   opening: OpenProjectSession
 ): Promise<LocalCopy | Error> {
-  const issue = selectionError(parts, 'draft')
-  if (issue) return new Error(issue)
   if (
     parts.some(({ project }) => project.id || project.root !== root) ||
     !localProjectOpen(opening, root)
@@ -392,63 +437,40 @@ export async function reviewCopy(
 }
 
 export function resolveLocalOrder(
-  order: Order,
+  order: NewOrder,
   copy: LocalCopy
-): Order | Error {
-  if (order.jobId !== undefined)
-    return new Error('Revisions use their selected saved versions.')
-  const parts = order.lines.map(({ part }) => part)
-  const issue = selectionError(parts, 'draft')
-  if (issue) return new Error(issue)
-  if (parts[0].project.id || parts[0].project.root !== copy.root)
+): SavedOrder | Error {
+  const project = order.parts[0].project
+  if (project.id || project.root !== copy.root)
     return new Error('Choose models from the original local project.')
   const files = new Map(copy.files.map((f) => [f.relativePath, f.data]))
   const pdfs = [...files.keys()].filter(isProjectPdf)
-  const lines: Order['lines'] = []
-  for (const line of order.lines) {
-    const { part } = line
-    const data = files.get(part.entry)
-    if (!data) return modelMissing(part.entry)
-    const drawingIssue = checkDrawings(part, (path) => files.has(path))
-    if (drawingIssue) return drawingIssue
-    lines.push({
-      ...line,
-      part: {
-        ...part,
-        project: {
-          root: part.project.root,
-          fileCount: files.size,
-          size: data.byteLength,
-          pdfs,
-        },
-        files: [{ path: part.entry, data: new Blob([data.slice()]) }],
-      },
-    })
-  }
-  return { ...order, lines, helpers: undefined }
+  return resolveSaved(order, 'local', files, (part, data) => ({
+    ...part,
+    project: {
+      root: part.project.root,
+      fileCount: files.size,
+      size: data.byteLength,
+      pdfs,
+    },
+    files: [{ path: part.entry, data: new Blob([data.slice()]) }],
+  }))
 }
 
 export async function saveCopy(
   app: App,
   client: Client,
   orgId: string | undefined,
-  order: Order,
+  order: SavedOrder,
   copy: LocalCopy,
   opening: OpenProjectSession,
   current: () => boolean
-): Promise<Order | Error | 'uncertain'> {
-  if (
-    order.jobId ||
-    selectionError(order.lines.map(({ part }) => part)) ||
-    order.lines.some(
-      ({ part }) =>
-        part.project.id || part.drawings?.some((file) => file.pending)
-    )
-  )
-    return new Error('Choose saved KCL models from the original local project.')
+): Promise<NewOrder | Error | 'uncertain'> {
+  if (order.source !== 'local')
+    return new Error('Choose saved models from the original local project.')
   const storage = app.registry.required(cloudStorageService)
-  const first = order.lines[0].part
-  const root = first.project?.root
+  const first = order.parts[0]
+  const root = first.project.root
   if (!root || root !== copy.root || !localProjectOpen(opening, root))
     return new Error('Return to the original local project to submit this job.')
   const dest = orgId
@@ -460,12 +482,16 @@ export async function saveCopy(
     return new Error(
       'Saved files changed. Edit details and review the job again. Nothing was uploaded.'
     )
-  const { withUpdatedProjectTomlInArchiveFiles } = await import(
-    '@src/lib/cloudProjects/runtime/archive'
-  )
-  const archive = withUpdatedProjectTomlInArchiveFiles(files, (toml) =>
-    prepareProjectTomlForDuplication(toml, first.source, v4())
-  )
+  const {
+    withUpdatedProjectTomlInArchiveFiles,
+    getProjectArchiveEntrypointPath,
+  } = await import('@src/lib/cloudProjects/runtime/archive')
+  const archive = withUpdatedProjectTomlInArchiveFiles(files, (toml) => {
+    const copy = prepareProjectTomlForDuplication(toml, first.source, v4())
+    // A STEP-only folder can lack a default file. Set it on the cloud copy only.
+    if (isErr(copy) || getProjectArchiveEntrypointPath(files)) return copy
+    return setProjectDefaultFileInProjectTomlContents(copy, first.entry)
+  })
   if (isErr(archive))
     return new Error('Check project.toml before copying this project.')
   const { createRemoteProject, CloudApiError } = await import(
@@ -492,22 +518,19 @@ export async function saveCopy(
     const version = String(result.revision)
     return {
       ...order,
-      lines: order.lines.map((line) => ({
-        ...line,
-        part: {
-          ...line.part,
-          files: [],
-          project: {
-            ...line.part.project,
-            root: storage.pathFor(result.id),
-            destinationLibrary:
-              dest?.name ?? PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
-            id: result.id,
-            version,
-            size: line.part.files[0]?.data.size,
-          },
-          drawings: line.part.drawings?.map((d) => ({ ...d, version })),
+      parts: mapParts(order.parts, (part) => ({
+        ...part,
+        files: [],
+        project: {
+          ...part.project,
+          root: storage.pathFor(result.id),
+          destinationLibrary:
+            dest?.name ?? PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
+          id: result.id,
+          version,
+          size: part.files[0]?.data.size,
         },
+        drawings: part.drawings?.map((d) => ({ ...d, version })),
       })),
     }
   } catch (error) {

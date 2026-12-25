@@ -1,3 +1,5 @@
+import { expectWorkspaceVisit } from '@e2e/playwright/lib/appTestUtils'
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { openUserSettings } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
@@ -134,7 +136,7 @@ test(
       docs.getByRole('button', { name: 'Extrude Solid', exact: true })
     ).toBeVisible()
     expect(result.displayed).toBe(true)
-    await expect(page).toHaveURL(/workspace=home.preview/)
+    await expectWorkspaceVisit(page, 'home.preview')
     const inspection = (await command('workspaces.inspect'))?.result
     if (!isRecord(inspection)) throw new Error('No area context')
     expect(inspection.areaContext).toContainEqual(
@@ -157,7 +159,7 @@ test(
     await expect(
       docs.getByRole('article', { name: 'Extrude Solid' })
     ).toBeVisible()
-    await expect(page).toHaveURL(/workspace=home.preview/)
+    await expectWorkspaceVisit(page, 'home.preview')
     expect(await openDocs('https://example.org/docs')).toMatchObject({
       status: 'rejected',
     })
@@ -232,7 +234,7 @@ test(
         intent: 'proactive',
       })
     ).toMatchObject({ status: 'succeeded' })
-    await expect(page).toHaveURL(/workspace=modeling/)
+    await expectWorkspaceVisit(page, 'modeling')
     const modeling = (await command('workspaces.inspect'))?.result
     expect(JSON.stringify(modeling)).toContain('revealLine')
     const response = await command('application.area', {
@@ -249,7 +251,7 @@ test(
       tree.getByRole('treeitem', { name: 'main.kcl' })
     ).toHaveAttribute('aria-selected', 'true')
     await chat.getByRole('button', { name: 'Undo all' }).click()
-    await expect(page).toHaveURL(/workspace=home.preview/)
+    await expectWorkspaceVisit(page, 'home.preview')
     await expect(tree).toBeHidden()
     const state = (await command('workspaces.inspect'))?.result
     if (!isRecord(state)) throw new Error('No Workspace snapshot')
@@ -464,7 +466,7 @@ test(
 )
 
 test(
-  'switching between completed chats in Recent Chats shows the latest reply',
+  'switching between completed chats in both Chats views shows the latest reply',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const { project } = await mockCloudStorage(context)
@@ -509,7 +511,8 @@ test(
     await page.goto(`/project/${project.id}`)
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     const transcript = page.getByTestId('zookeeper-conversation-scroll')
-    const recent = page.getByRole('region', { name: 'Recent Chats' })
+    const chats = page.getByRole('region', { name: 'Chats', exact: true })
+    await openPane(page, 'recent-chats')
     const lastLine = transcript.getByText('Checks complete.')
     async function ask(question: string) {
       await prompt.fill(question)
@@ -518,12 +521,21 @@ test(
       await expect(transcript).toContainText('Checks complete.')
     }
     await ask('Check the bracket')
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    const url = page.url()
+    await prompt.fill('Unsent reply')
+    await page
+      .getByRole('region', { name: 'Zookeeper', exact: true })
+      .getByRole('button', { name: 'New chat', exact: true })
+      .click()
+    await page.getByRole('menuitem', { name: `In ${project.title}` }).click()
+    await expect(prompt).toHaveValue('')
+    await expect(prompt).toBeFocused()
+    await expect(page).toHaveURL(url)
     await ask('Check the base plate')
     await transcript.evaluate((node) => node.scrollTo(0, 0))
     await expect(lastLine).not.toBeInViewport()
-    const bracket = recent.getByRole('button', { name: /Check the bracket/ })
-    const plate = recent.getByRole('button', { name: /Check the base plate/ })
+    const bracket = chats.getByRole('button', { name: /Check the bracket/ })
+    const plate = chats.getByRole('button', { name: /Check the base plate/ })
     async function checkSelection(selected: Locator, inactive: Locator) {
       await page.mouse.move(0, 0)
       const transparent = 'rgba(0, 0, 0, 0)'
@@ -537,11 +549,20 @@ test(
         )
       ).toBe('none')
     }
+    await expect(
+      chats.getByRole('button', { name: 'Recent', pressed: true })
+    ).toBeVisible()
     await bracket.click()
     await expect(transcript).toContainText('Check the bracket')
+    await expect(prompt).toHaveValue('Unsent reply')
     await expect(lastLine).toBeInViewport()
     await checkSelection(bracket, plate)
 
+    await chats.getByRole('button', { name: 'By project' }).click()
+    await expect(
+      chats.getByRole('button', { name: project.title, expanded: true })
+    ).toBeVisible()
+    await expect(bracket).toHaveAttribute('aria-current', 'true')
     await page.getByRole('button', { name: 'Collapse Zookeeper' }).click()
     await plate.click()
     await expect(transcript).toContainText('Check the base plate')
@@ -551,7 +572,85 @@ test(
 )
 
 test(
-  'Zookeeper selects Corner Rectangle and switches tools in the same Home sketch',
+  'Home modeling shortcuts open editable Areas and reuse collapsed ones',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context, { mockModeling: false })
+    project.files['main.kcl'] = `@settings(kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle1 = circle(center = [var 0mm, var 0mm], start = [var 10mm, var 0mm])
+}
+region001 = region(segments = [sketch001.circle1])
+extrude001 = extrude(region001, length = 5)`
+    await mockChat(page)
+    await setup(context, page, info, [])
+    await page.goto('/home')
+    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await page.getByRole('option', { name: project.title }).click()
+    const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
+    const tool = (name: string) =>
+      viewer.getByRole('button', { name, exact: true })
+    const tree = page.getByTestId('area-kcl.feature-tree')
+    await expect(tool('Show toolbar')).toBeVisible({ timeout: 30000 })
+    await expect(viewer.getByTestId('toolbar')).toHaveCount(0)
+    const reveal = async (name: string) => {
+      const menu = tool('Modeling shortcuts')
+      if (await menu.isVisible()) {
+        await menu.click()
+        await page.getByRole('menuitem', { name, exact: true }).click()
+      } else {
+        await tool(name).click()
+      }
+    }
+    await page.setViewportSize({ width: 480, height: 800 })
+    await expect(tool('Modeling shortcuts')).toBeVisible()
+    await reveal('Feature Tree')
+    await expect(tree).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 800 })
+    await tree.getByText('extrude001', { exact: true }).dblclick()
+    const dialog = page.getByTestId('modeling-dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await tree.getByRole('button', { name: 'Feature Tree menu' }).click()
+    await page.getByText('Create parameter', { exact: true }).click()
+    const palette = page.getByTestId('command-bar-wrapper')
+    await expect(palette).toContainText('Create parameter')
+    await page.keyboard.press('Escape')
+    await expect(palette).toBeHidden()
+    await reveal('Project Files')
+    await expect(page.getByRole('treeitem', { name: 'main.kcl' })).toBeVisible()
+    await reveal('KCL')
+    await expect(
+      page.getByTestId('area-editors.code').locator('.cm-content')
+    ).toBeEditable()
+    await tree.getByRole('button', { name: 'Collapse Feature Tree' }).click()
+    await reveal('Feature Tree')
+    await reveal('Feature Tree')
+    await expect(tree).toHaveCount(1)
+    await tool('Show toolbar').click()
+    await tool('Start Sketch').click()
+    await tree.getByRole('button', { name: /Top plane/ }).click()
+    await expect(tool('Exit Sketch')).toBeEnabled({ timeout: 15000 })
+    await tool('Corner Rectangle').click()
+    await expect(tool('Corner Rectangle')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    for (const action of ['More', 'Less']) {
+      await tool(action).click()
+      await expect(tool('Corner Rectangle')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    }
+    await tool('Exit Sketch').click()
+    await expect(tool('Start Sketch')).toBeEnabled({ timeout: 15000 })
+    await expect(tool('Open in Design Workspace')).toBeVisible()
+  }
+)
+
+test(
+  'Zookeeper switches sketch tools in Design after opening a Home preview',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     const { project } = await mockCloudStorage(context, { mockModeling: false })
@@ -588,20 +687,35 @@ sketch001 = sketch(on = XY) {
     await page.getByRole('combobox', { name: 'Project', exact: true }).click()
     await page.getByRole('option', { name: project.title }).click()
     const viewer = page.getByRole('region', { name: 'Modeling', exact: true })
-    await expect(
-      viewer.getByRole('button', { name: 'Start Sketch' })
-    ).toBeVisible({ timeout: 30000 })
+    await expect(viewer).toBeVisible({ timeout: 30000 })
+    const start = viewer.getByRole('button', { name: 'Start Sketch' })
     const more = viewer.getByRole('button', { name: 'More', exact: true })
-    const less = viewer.getByRole('button', { name: 'Less', exact: true })
-    const extrude = viewer.getByRole('button', { name: 'Extrude', exact: true })
-    await expect(extrude).toBeHidden()
+    const showToolbar = viewer.getByRole('button', { name: 'Show toolbar' })
+    await expect(showToolbar).toBeVisible({ timeout: 30000 })
+    await expect(start).toHaveCount(0)
+    await showToolbar.click()
+    await expect(start).toBeEnabled({ timeout: 30000 })
     await more.click()
-    await expect(extrude).toBeVisible()
-    await expect(extrude).toBeEnabled()
-    await expect(less).toHaveAttribute('aria-expanded', 'true')
-    await less.click()
-    await expect(extrude).toBeHidden()
-    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await viewer.getByRole('button', { name: 'Less', exact: true }).click()
+    await viewer.getByRole('button', { name: 'Hide toolbar' }).click()
+    await expect(start).toHaveCount(0)
+    await showToolbar.click()
+    await start.click()
+    await viewer.getByRole('button', { name: 'Cancel Sketch' }).click()
+    await expect(more).toBeVisible()
+    await viewer
+      .getByRole('button', { name: 'Open in Design Workspace' })
+      .click()
+    await expect(
+      viewer.getByRole('button', { name: 'Open in Design Workspace' })
+    ).toHaveCount(0)
+    await expect(start).toBeVisible({ timeout: 30000 })
+    await expect(more).toHaveCount(0)
+    await expect(showToolbar).toHaveCount(0)
+    await expect(
+      viewer.getByRole('group', { name: 'Modeling shortcuts' })
+    ).toHaveCount(0)
+    await page.getByRole('button', { name: 'Expand Zookeeper' }).click()
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill(
       'Let me draw rectangles alongside the circles in sketch001.'
@@ -614,7 +728,7 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Center Circle', pressed: true })
     ).toBeVisible({ timeout: 20000 })
-    await expect(page).toHaveURL(/workspace=home\.preview/)
+    await expectWorkspaceVisit(page, 'modeling')
     await expect(prompt).toBeVisible()
   }
 )
@@ -648,7 +762,7 @@ test(
     await select(project.title)
     const initial = await width()
     await page
-      .locator('[data-layout-divider]:has(+ [data-panel-id="modeling-scene"])')
+      .locator('[data-panel-id="ttc"] + [data-layout-divider]')
       .press('Shift+ArrowLeft')
     await expect.poll(width).toBeGreaterThan(initial)
     const resized = await width()
@@ -667,7 +781,11 @@ test(
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
     await mockCloudStorage(context)
-    await mockChat(page)
+    await mockChat(page, (socket) => {
+      socket.send(
+        JSON.stringify({ end_of_stream: { whole_response: 'Send the width.' } })
+      )
+    })
     await setup(context, page, info, [])
     await page.goto('/home')
     const picker = page.getByRole('combobox', { name: 'Project', exact: true })
@@ -676,7 +794,8 @@ test(
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
     await expect(viewer).toBeVisible()
-    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    await picker.click()
+    await page.getByRole('option', { name: 'New project', exact: true }).click()
     await expect(picker).toHaveValue('New project')
     await prompt.fill('What dimensions do you need?')
     await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -686,6 +805,9 @@ test(
     await expect(
       page.getByTestId('zookeeper-conversation-scroll')
     ).toContainText('What dimensions do you need?')
+    await expect(
+      page.getByRole('button', { name: 'Send', exact: true })
+    ).toBeVisible()
     await expect(viewer).toHaveCount(0)
     await picker.click()
     await page.getByRole('option', { name: 'Cloud memory model' }).click()
@@ -699,8 +821,8 @@ test(
     await prompt.waitFor()
     await expect(
       page.getByRole('button', { name: 'Expand Modeling' })
-    ).toBeVisible()
-    await expect(viewer).toHaveCount(0)
+    ).toHaveCount(0)
+    await expect(viewer).toBeVisible()
   }
 )
 
@@ -841,18 +963,19 @@ for (const { project, reduceMotion } of [
       })
       await page.goto('/home')
       if (reduceMotion === 'app') {
-        await openUserSettings(page)
-        const motion = page.getByTestId('reduceMotion')
-        await motion.getByText('On', { exact: true }).click()
-        await expect(motion.getByRole('checkbox')).toBeChecked()
+        await page.waitForFunction(() =>
+          window.app?.settings.actor.getSnapshot().matches('idle')
+        )
+        await page.evaluate(() => {
+          window.app.settings.actor.send({
+            type: 'set.app.reduceMotion',
+            data: { level: 'user', value: true },
+          })
+        })
         await expect(page.locator('html')).toHaveAttribute(
           'data-reduce-motion',
           ''
         )
-        await page
-          .getByRole('dialog')
-          .getByRole('button', { name: 'close' })
-          .click()
       }
       const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
       const send = page.getByRole('button', { name: 'Send', exact: true })

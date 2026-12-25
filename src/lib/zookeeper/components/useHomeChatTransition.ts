@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Registry } from 'plankton'
 import { useApp } from '@src/lib/boot'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
-import { reportRejection } from '@src/lib/trap'
+import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition'
 
 export const homeSlideDuration = 320
 type Scene = 'welcome' | 'chat'
@@ -83,29 +83,12 @@ export async function returnToHomeChat(
   )
     return navigate()
 
-  const ready = Promise.withResolvers<boolean>()
-  departure.arrived = ready.resolve
-  let navigation: Promise<void> | undefined
-  const transition = document.startViewTransition({
-    types: ['new-chat'],
-    async update() {
-      const timeout = setTimeout(() => ready.resolve(false), 150)
-      try {
-        navigation = Promise.resolve().then(navigate)
-        void navigation.catch(() => ready.resolve(false))
-        if (!(await ready.promise)) transition.skipTransition()
-      } finally {
-        clearTimeout(timeout)
-      }
-    },
+  return navigateWithTransition('new-chat', navigate, (resolve) => {
+    departure.arrived = resolve
+    return () => {
+      departure.arrived = undefined
+    }
   })
-  // Skipping a slow snapshot rejects ready even when navigation succeeds.
-  void transition.ready.catch((error: unknown) => {
-    if (!(error instanceof DOMException && error.name === 'AbortError'))
-      reportRejection(error)
-  })
-  await transition.updateCallbackDone
-  return navigation
 }
 
 export function useHomeChatTransition(scene: Scene | undefined) {

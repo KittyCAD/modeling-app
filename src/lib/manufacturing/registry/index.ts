@@ -1,21 +1,35 @@
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { computed, effect, signal } from '@preact/signals-core'
+import { isPending } from '@src/lib/manufacturing/draft'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
+import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { lazy } from 'react'
+import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { contribute, factory, provide } from 'plankton'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
-import type { Layout } from '@src/lib/workspaces/layout'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
+import toast from 'react-hot-toast'
+import type { Arrangement } from '@src/lib/workspaces/layout'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
+  workspaceTabsService,
+  navigationFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
-import { observeService } from '@src/registry/inputs'
+import { observe, observeService } from '@src/registry/inputs'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
-import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import {
+  createFactoryAccount,
+  hasSubmissionChanges,
+  type FactoryAccount,
+} from '@src/lib/manufacturing/account'
+import {
+  createJobView,
   factoryService,
   type FactoryState,
 } from '@src/lib/manufacturing/registry/contract'
@@ -27,20 +41,26 @@ const account = factory({
     projects: observeService(projectSessionService),
   },
   create: ({ auth, projects }) => {
+    const view = createJobView()
     const state = signal<FactoryState>({
+      view,
       message: 'Checking Zoo Manufacturing access…',
     })
-    // A profile edit replaces the user object without changing the quote owner.
-    const userId = computed(() => auth.current.value?.user.value?.id)
+    // An organization refresh can temporarily hide the quote without ending its lifetime.
+    const session = signal<{
+      view: typeof view
+      userId: string
+      account: FactoryAccount
+      generation: number
+    }>()
     let generation = 0
     return {
       items: [provide(factoryService, state)],
       start: () => {
         // A draft owns its source even after the last tab leaves that project.
-        const source = computed(() => {
-          const value = state.value
-          if ('account' in value) return value.account.draft.value.opening
-        })
+        const source = computed(
+          () => session.value?.account.draft.value.opening
+        )
         const stop = effect(() => {
           const opening = source.value
           if (!opening) return
@@ -48,36 +68,61 @@ const account = factory({
           if (release instanceof Error) return
           return release
         })
+        function clearSession() {
+          if (session.peek()) view.close()
+          session.peek()?.account.dispose()
+          session.value = undefined
+        }
         const release = effect(() => {
           const identity = auth.current.value
+          const userId = identity?.user.value?.id
           const organization = identity?.organization
-          if (!identity || !userId.value || !identity.isLoggedIn.value)
+          const prior = session.peek()
+          if (!identity || !userId || !identity.isLoggedIn.value) {
+            clearSession()
             state.value = {
+              view,
               message: 'Sign in to submit a Zoo Manufacturing job.',
             }
-          else if (organization?.loading.value)
-            state.value = { message: 'Checking your organization…' }
-          else if (organization?.error.value)
+            return
+          }
+          if (prior && prior.userId !== userId) clearSession()
+          if (organization?.loading.value) {
+            state.value = { view, message: 'Checking your organization…' }
+            return
+          }
+          if (organization?.error.value) {
             state.value = {
+              view,
               message:
                 'Could not verify the delivery account. Reopen Manufacture after reconnecting.',
             }
-          else {
-            const org = organization?.current.value
-            const account = createFactoryAccount(
-              identity.token.value,
-              !!org,
-              org?.name || (org ? 'Organization' : 'Personal account'),
-              org?.id
-            )
-            state.value = { account, generation: ++generation }
-            void account.refresh()
-            return account.dispose
+            return
           }
+          const org = organization?.current.value
+          if (prior?.userId === userId && prior.account.orgId === org?.id) {
+            state.value = prior
+            return
+          }
+          clearSession()
+          const account = createFactoryAccount(
+            () => auth.current.peek()?.token.peek() ?? '',
+            !!org,
+            () =>
+              auth.current.value?.organization?.current.value?.name ||
+              (org ? 'Organization' : 'Personal account'),
+            org?.id,
+            () => 'account' in state.peek()
+          )
+          const next = { view, userId, account, generation: ++generation }
+          session.value = next
+          state.value = next
+          void account.refresh()
         })
         return () => {
           stop()
           release()
+          clearSession()
         }
       },
     }
@@ -92,72 +137,116 @@ const areas: AreaContribution[] = [
     icon: 'factory',
     Component: lazy(() => import('@src/lib/manufacturing/ManufacturingJobs')),
   },
-  {
-    id: 'factory.part',
-    Unbound: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/FactoryArea'))
-        .GlobalFactoryArea,
-    })),
-    scope: 'project',
-    label: 'New Manufacturing Job',
-    icon: 'clipboardCheckmark',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/FactoryArea'))
-        .ProjectFactoryArea,
-    })),
-  },
 ]
 
 // Every placement uses the same Tab, including when it has no file yet.
 function manufactureWorkspace(): WorkspaceCandidate {
-  const chat = area('ttc', 'project', 'ttc', true)
-  const viewer = area('viewer', 'file')
-  const browser: Layout = {
-    kind: 'split',
-    id: 'manufacture-browser',
-    direction: 'vertical',
-    sizes: [77.356, 22.644],
-    children: [area('cad', 'global'), area('files', 'project')],
-  }
-  const factoryStack: Layout = {
-    kind: 'split',
-    id: 'factory',
-    direction: 'vertical',
-    sizes: [50, 50],
-    children: [
-      area('manufacturing', 'global'),
-      area('job', 'project', 'factory.part'),
-    ],
-  }
   return {
     priority: -1,
     workspace: {
       id: 'manufacture',
       label: 'Manufacture',
       defaultScope: 'global',
-      scopes: ['global', 'project', 'file'],
-      defaultVersion: 7,
+      scopes: ['global', 'project'],
+      defaultVersion: 2,
       layout: {
         kind: 'split',
         id: 'manufacture',
         direction: 'horizontal',
-        sizes: [70, 30],
+        sizes: [26, 34, 40],
         children: [
-          {
-            kind: 'split',
-            id: 'manufacture-content',
-            direction: 'horizontal',
-            sizes: [20, 26.412, 30.588],
-            children: [browser, viewer, factoryStack],
-          },
-          chat,
+          area('cad', 'global'),
+          area('viewer', 'file'),
+          area('manufacturing', 'global'),
         ],
       },
     },
   }
 }
 
-export default createZdsPlugin({
+// Remember selections per arrangement so layout edits and tab switches never
+// reopen a pane the user just removed. The arrangement owns the actual panes.
+const browsing = factory({
+  key: 'factory.browsing',
+  dependencies: {
+    tabs: observeService(workspaceTabsService),
+    choices: observe(workspaceAreasFacet),
+    manufacturing: observeService(factoryService),
+  },
+  create: ({ tabs, choices, manufacturing }) => ({
+    start() {
+      const seen = new WeakMap<
+        Arrangement,
+        { opening?: OpenProjectSession; file?: string }
+      >()
+      return effect(() => {
+        const store = tabs.current.value
+        const active = store?.selection.value
+        if (!active || active.workspace.id !== 'manufacture') return
+        const tab = store?.items.value.find((t) => t.id === active.tabId)
+        // History can restore job details without invoking the open-job action.
+        // Dismiss only this tab's form. Its draft still belongs to the account.
+        if (
+          tab?.scope === 'global' &&
+          tab.resource?.kind === 'manufacturing.job'
+        ) {
+          const view = manufacturing.current.value?.value.view
+          if (view?.target.peek()?.tabId === tab.id) view.close()
+          return
+        }
+        if (!tab || tab.scope === 'global' || tab.opening.signal.aborted) return
+        const { arrangement, fileAreas } = active
+        const previous = seen.get(arrangement)
+        const contributions = choices.value
+        const files = contributions.find((a) => a.id === 'files')
+        const viewer = contributions.find((a) => a.id === 'viewer')
+        const projectChanged = previous?.opening !== tab.opening
+        const file =
+          fileAreas?.some((a) => a.id === 'viewer') && viewer
+            ? tab.file
+            : undefined
+        const fileChanged = projectChanged || previous?.file !== file
+        untracked(() => {
+          if (projectChanged && previous?.opening) {
+            const state = manufacturing.current.value?.value
+            if (
+              state &&
+              'account' in state &&
+              state.view.target.value?.tabId === tab.id
+            ) {
+              const draft = state.account.draft.value
+              if (hasSubmissionChanges(draft) || draft.parts?.some(isPending)) {
+                state.view.close()
+              }
+            }
+          }
+          if (projectChanged && files) {
+            const result = openAndRevealArea(arrangement, files, {
+              below: 'cad',
+            })
+            if (result instanceof Error) toast.error(result.message)
+          }
+          if (fileChanged && file && viewer) {
+            const result = openAndRevealArea(arrangement, viewer, {
+              afterColumn: 'files',
+            })
+            if (result instanceof Error) toast.error(result.message)
+          }
+        })
+        seen.set(arrangement, {
+          opening: files ? tab.opening : undefined,
+          file,
+        })
+      })
+    },
+  }),
+})
+// Keep the address recognizable while the optional workspace is disabled.
+const jobAddress = contribute(navigationFacet, () => jobNavigation)
+const workspace = contribute(workspaceDefinitionsFacet, manufactureWorkspace)
+export const manufacturingNavigation = [jobAddress, workspace]
+
+const manufacturing = createZdsPlugin({
   id: 'factory',
   title: 'Manufacture',
   description:
@@ -165,8 +254,11 @@ export default createZdsPlugin({
   items: [
     [
       account,
+      browsing,
+      workspace,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
+        workspace: 'hidden' as const,
         side: 'end' as const,
         order: 65,
         Component: lazy(async () => ({
@@ -175,7 +267,8 @@ export default createZdsPlugin({
         })),
       })),
       ...areas.map((item) => contribute(workspaceAreasFacet, () => item)),
-      contribute(workspaceDefinitionsFacet, manufactureWorkspace),
     ],
   ],
 })
+
+export default [jobAddress, ...manufacturing]

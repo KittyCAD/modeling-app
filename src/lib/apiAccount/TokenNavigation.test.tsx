@@ -1,3 +1,5 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import {
   act,
@@ -8,16 +10,18 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Interface } from '@src/lib/apiAccount/Interface'
+import { interfaceArea } from '@src/lib/apiAccount/registry/interface'
+import { commandsFacet } from '@src/registry/contracts/commands'
 import api from '@src/lib/apiAccount/registry'
 import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
+import {
+  GlobalWorkspace,
+  globalWorkspaceFor,
+} from '@src/test-setup/globalWorkspace'
 import { area } from '@src/lib/workspaces/presets'
 import workspaces from '@src/lib/workspaces/registry'
 import homeAreas from '@src/lib/home/registry'
@@ -27,9 +31,8 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { WorkspaceTabs } from '@src/lib/workspaces/WorkspaceTabs'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let registry: Registry
 vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))
@@ -58,7 +61,7 @@ const click = (name: string) =>
 
 async function setup() {
   registry = new Registry()
-  const routes = createRouterRegistryService()
+  const routes = createNavigationService()
   const user = signal<{ id: string } | undefined>({ id: 'example' })
   const pending = Promise.withResolvers<Response>()
   let active = false
@@ -89,22 +92,22 @@ async function setup() {
     } as unknown as AuthRegistryService),
   ])
   const tabs = registry.required(workspaceTabsService)
-  const controller = homeWorkspaceFor(registry)
-  const router = createMemoryRouter(
+  const controller = globalWorkspaceFor(registry)
+  const router = testNavigation(
     [
       {
         path: '*',
         element: (
           <>
-            <RouterServiceSync router={routes} />
-            <HomeWorkspace controller={controller} header={<WorkspaceTabs />} />
+            <WorkspaceTabs />
+            <GlobalWorkspace controller={controller} />
           </>
         ),
       },
     ],
     { initialEntries: ['/home?workspace=home.dashboard'] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView service={routes} router={router} />)
   const create = async () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Create an API Token' })
@@ -145,13 +148,13 @@ async function setup() {
 
 it('consumes Create once, keeps the tab and other parameters, and accepts a fresh shortcut', async () => {
   const flow = await setup()
-  expect(flow.router.state.location.search).toBe('?workspace=api')
-  expect(flow.router.state.location.state).toEqual({ workspaceTabId: flow.id })
+  expect(flow.router.entry.search).toBe('?workspace=api')
+  expect(flow.router.entry.state).toEqual({ workspaceTabId: flow.id })
   click('Cancel')
   await flow.home()
   await flow.back()
   expect(screen.queryByLabelText('Token label')).toBeNull()
-  expect(flow.router.state.location.search).toBe('?workspace=api')
+  expect(flow.router.entry.search).toBe('?workspace=api')
   expect(flow.tabs.activeId.peek()).toBe(flow.id)
   expect(flow.posts()).toBe(0)
   await act(() =>
@@ -161,7 +164,7 @@ it('consumes Create once, keeps the tab and other parameters, and accepts a fres
   )
   await flow.home()
   await flow.create()
-  expect(flow.router.state.location.search).toBe('?workspace=api&guide=cli')
+  expect(flow.router.entry.search).toBe('?workspace=api&guide=cli')
   expect(screen.getByLabelText('Token label')).toHaveFocus()
   expect(flow.tabs.items.peek()).toHaveLength(2)
 })
@@ -178,9 +181,7 @@ it.each(['before', 'after'])(
     await flow.back()
     expect(await screen.findByText(example.token)).toBeVisible()
     expect(screen.getByText('Copy token')).toHaveFocus()
-    expect(JSON.stringify(flow.router.state.location)).not.toContain(
-      example.token
-    )
+    expect(JSON.stringify(flow.router.entry)).not.toContain(example.token)
     expect(JSON.stringify(localStorage)).not.toContain(example.token)
     expect(JSON.stringify(sessionStorage)).not.toContain(example.token)
     click('Done')
@@ -378,12 +379,23 @@ it('expands a saved guide pane without overwriting its siblings or targeting ano
 it('removes unavailable destinations and restores them when their area returns', async () => {
   registry = new Registry()
   const areas = slot([])
+  const routes = createNavigationService()
+  routes.commit({
+    ...selectionEntry(routes.selection.peek()),
+    pathname: '/home',
+  })
   await registry.configure([
     workspaces,
+    interfaceArea,
     areas,
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, routes),
   ])
-  render(<Interface />)
+  const area = registry
+    .get(workspaceAreasFacet)
+    .find((area) => area.id === 'interface')
+  if (area?.scope !== 'global') throw new Error('Missing Interface')
+  render(<area.Component config={{ intro: true }} />)
+  await screen.findByText('Interface tools are unavailable.')
   expect(screen.queryByRole('button')).toBeNull()
   const integrations = contribute(
     workspaceAreasFacet,
@@ -395,14 +407,45 @@ it('removes unavailable destinations and restores them when their area returns',
       Component: () => null,
     })
   )
+  const tokens = contribute(
+    workspaceAreasFacet,
+    (): AreaContribution => ({
+      id: 'api.tokens',
+      scope: 'global',
+      label: 'API tokens',
+      icon: 'lockClosed',
+      Component: () => null,
+    })
+  )
   for (const available of [true, false, true]) {
     await act(async () => {
       await registry.replace(areas, available ? [integrations] : [])
     })
     expect(screen.queryAllByRole('button')).toHaveLength(available ? 3 : 0)
     expect(
+      registry
+        .get(commandsFacet)
+        .filter((command) => command.groupId === 'interface')
+    ).toHaveLength(available ? 3 : 0)
+    expect(
       screen.queryByRole('button', { name: 'Create an API Token' })
     ).toBeNull()
+    await act(async () => {
+      await registry.replace(areas, [tokens, integrations])
+    })
+    expect(
+      screen.getByRole('button', { name: 'Interface Workspace' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Create an API Token' })
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'All tools' }))
+    expect(
+      await screen.findByRole('menuitem', { name: 'Manage API Tokens' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('menuitem', { name: 'AI Assistant (MCP)' })
+    ).toBeVisible()
   }
 })
 

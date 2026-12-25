@@ -1,14 +1,14 @@
 import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import {
   libraryListStyles,
   listProjectCardClassNames,
-} from '@src/lib/homeProjects/libraryListStyles'
+} from '@src/lib/designAreas/libraryListStyles'
 import {
   editedLabel,
   projectDetails,
-} from '@src/lib/homeProjects/projectDetails'
+} from '@src/lib/designAreas/projectDetails'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
@@ -30,10 +30,8 @@ import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
-import {
-  activeProjectEntry,
-  projectRowState,
-} from '@src/lib/homeProjects/projectRowState'
+import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
+import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useApp } from '@src/lib/boot'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
@@ -47,8 +45,7 @@ import type {
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-card opening and creation (useNavigate).
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, useNavigation } from '@src/lib/navigation/NavigationView'
 
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   list?: boolean
@@ -115,7 +112,7 @@ function AppProjectCard({
     return () => observer.disconnect()
   }, [])
 
-  const navigate = useNavigate()
+  const { navigate, entry } = useNavigation()
   useHotkeys('esc', () => setIsEditing(false))
   const [isEditing, setIsEditing] = useState(false)
   const [isOpening, setIsOpening] = useState(false)
@@ -126,7 +123,6 @@ function AppProjectCard({
   const isCurrent =
     list && tabs && activeProjectEntry([project], selectedProject(tabs))
   const requestedWorkspace = projectWorkspace ?? tabs?.projectDestination
-  const ProjectLink = requestedWorkspace ? NavLink : Link
   const workspaceHref =
     activeTab || requestedWorkspace
       ? recentProjectHref(project, requestedWorkspace)
@@ -142,7 +138,12 @@ function AppProjectCard({
     hasCloudSyncFailure,
     hasDuplicateProjectId,
     hasDuplicateRealizations,
-  } = projectRowState(project, projectActions, !!workspaceHref, isOpening)
+  } = getHomeProjectOpenState(
+    project,
+    projectActions,
+    !!(workspaceHref || project.defaultFile || project.remoteProjectId),
+    isOpening
+  )
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false)
   const [isReviewingDuplicates, setIsReviewingDuplicates] = useState(false)
   const [isSeparatingProjectCopies, setIsSeparatingProjectCopies] =
@@ -571,7 +572,9 @@ function AppProjectCard({
             )}
           </span>
           {list && badges && (
-            <span className="mt-1 flex flex-wrap gap-1">{badges}</span>
+            <span className="mt-1 flex flex-wrap gap-1 *:flex *:items-center">
+              {badges}
+            </span>
           )}
         </>
       }
@@ -724,10 +727,15 @@ function AppProjectCard({
         openProject(event.metaKey || event.ctrlKey)
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
-        <ProjectLink
+        <Link
           {...linkProps}
           to={openHref}
-          aria-current={isCurrent ? 'page' : undefined}
+          aria-current={
+            isCurrent ||
+            (requestedWorkspace && openHref.split('?')[0] === entry.pathname)
+              ? 'page'
+              : undefined
+          }
           aria-description={openDisabledReason ?? readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
         >
@@ -743,7 +751,7 @@ function AppProjectCard({
               {openDisabledReason}
             </Tooltip>
           )}
-        </ProjectLink>
+        </Link>
       )}
     />
   )

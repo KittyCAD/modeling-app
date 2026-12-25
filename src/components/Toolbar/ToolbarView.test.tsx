@@ -45,6 +45,48 @@ it('keeps active and disabled states, modifier clicks, and rich command help in 
   ).toHaveAttribute('href', extrude.links[0].url)
 })
 
+it('keeps Home shortcuts above expanded tools without duplicating commands from a menu', () => {
+  const line = action('Line')
+  const rectangle = action('Rectangle')
+  const center = action('Center Rectangle')
+  const expansion = {
+    compact: [line, rectangle],
+    expanded: true,
+    toggle: vi.fn(),
+    hide: vi.fn(),
+  }
+  const items = [line, { id: 'Rectangles', array: [rectangle, center] }]
+  const { rerender } = render(
+    <ToolbarView
+      items={items}
+      mode="sketchSolve"
+      platform="linux"
+      expansion={expansion}
+    />
+  )
+  const button = (name: string) => screen.getByRole('button', { name })
+  fireEvent.click(button('Line'))
+  fireEvent.click(button('Rectangle'))
+  fireEvent.click(button('Center Rectangle'))
+  expect(line.onClick).toHaveBeenCalledOnce()
+  expect(rectangle.onClick).toHaveBeenCalledOnce()
+  expect(center.onClick).toHaveBeenCalledOnce()
+  fireEvent.click(button('Less'))
+  expect(expansion.toggle).toHaveBeenCalledOnce()
+  rerender(
+    <ToolbarView
+      items={items}
+      mode="sketchSolve"
+      platform="linux"
+      expansion={{ ...expansion, expanded: false }}
+    />
+  )
+  expect(button('More')).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('button', { name: 'Center Rectangle' })).toBeNull()
+  fireEvent.click(button('Hide toolbar'))
+  expect(expansion.hide).toHaveBeenCalledOnce()
+})
+
 it('retains split-button choices so the selected command can be invoked again', () => {
   const extrude = action('Extrude'),
     loft = action('Loft')

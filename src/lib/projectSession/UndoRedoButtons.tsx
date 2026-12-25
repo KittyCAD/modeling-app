@@ -3,8 +3,6 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import usePlatform from '@src/hooks/usePlatform'
 import type { KclManager } from '@src/lang/KclManager'
-import { reportRejection } from '@src/lib/trap'
-import { refreshPage } from '@src/lib/utils'
 import type { CommandScope } from '@src/registry/contracts/commands'
 import {
   findKeymapItemForCommand,
@@ -15,7 +13,7 @@ import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { type HTMLProps, type MouseEventHandler } from 'react'
 
 export const headerHistoryControlsClassName =
-  'flex items-center px-2 border-x border-chalkboard-30 dark:border-chalkboard-80'
+  'flex shrink-0 items-center border-l b-4 pl-2 ml-1'
 
 export function UndoRedoButtons({
   kclManager,
@@ -25,12 +23,7 @@ export function UndoRedoButtons({
 }: HTMLProps<HTMLDivElement> & {
   kclManager: Pick<
     KclManager,
-    | 'undo'
-    | 'redo'
-    | 'undoDepth'
-    | 'redoDepth'
-    | 'historyOperationInProgress'
-    | 'flushWriteToFile'
+    'undo' | 'redo' | 'undoDepth' | 'redoDepth' | 'historyOperationInProgress'
   >
   keymap?: Pick<KeymapService, 'getCurrentScopes' | 'keymap'>
   keymapScopes: readonly CommandScope[]
@@ -51,14 +44,6 @@ export function UndoRedoButtons({
         kclManager.redoDepth.value === 0 ||
         kclManager.historyOperationInProgress.value
       }
-      reload={() => {
-        kclManager
-          .flushWriteToFile()
-          .then((saved) => {
-            if (saved) return refreshPage('Top app bar')
-          })
-          .catch(reportRejection)
-      }}
     />
   )
 }
@@ -70,7 +55,6 @@ export function UndoRedoControls({
   redoDisabled,
   keymap,
   keymapScopes,
-  reload,
   ...props
 }: HTMLProps<HTMLDivElement> & {
   keymap?: Pick<KeymapService, 'getCurrentScopes' | 'keymap'>
@@ -79,7 +63,6 @@ export function UndoRedoControls({
   redo: MouseEventHandler
   undoDisabled: boolean
   redoDisabled: boolean
-  reload?: MouseEventHandler
 }) {
   useSignals()
   const platform = usePlatform()
@@ -119,19 +102,9 @@ export function UndoRedoControls({
         ])}
         iconName="arrowTurnRight"
         onClick={redo}
-        className="rounded-none"
+        className="rounded-l-none"
         disabled={redoDisabled}
       />
-      {/** TODO: Remove the refresh button when users don't need it so much. */}
-      {reload && (
-        <UndoOrRedoButton
-          label="Reload"
-          iconName="arrowRotateFullRight"
-          onClick={reload}
-          className="rounded-l-none"
-          disabled={false}
-        />
-      )}
     </div>
   )
 }
@@ -139,7 +112,7 @@ export function UndoRedoControls({
 interface UndoOrRedoButtonProps extends HTMLProps<HTMLButtonElement> {
   label: string
   onClick: MouseEventHandler
-  iconName: 'arrowTurnRight' | 'arrowTurnLeft' | 'arrowRotateFullRight'
+  iconName: 'arrowTurnRight' | 'arrowTurnLeft'
   keyboardShortcut?: string
   disabled: boolean
 }

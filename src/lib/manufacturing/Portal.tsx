@@ -5,21 +5,15 @@ import {
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ActionButton } from '@src/components/ActionButton'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useContext, useState } from 'react'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
-import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
-import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import { useState } from 'react'
+import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import { useApp } from '@src/lib/boot'
 import {
-  foreignImportMessage,
   MultipleSolidsError,
   sameProject,
+  stepExtension,
 } from '@src/lib/manufacturing/part'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
-import { leaves } from '@src/lib/workspaces/layout'
-import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { isErr } from '@src/lib/trap'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -80,24 +74,17 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
   const sessions = registry.optional(projectSessionService)
   const opening = sessions?.currentSession.value
   const project = opening?.project.value
-  const context = useContext(ProjectZookeeperContext)
-  const controller =
-    context && context.opening === opening
-      ? context.controller.value
-      : undefined
-  const conversationId = controller?.currentConversationId.value
   const [request, setRequest] = useState<{
     issue: MultipleSolidsError
+    sent: boolean
     problem?: string
   }>()
-  const visibility = registry.optional(workspaceVisibilityService)
-  const chat = registry
-    .observe(workspaceAreasFacet)
-    .value.find((area) => area.scope === 'project' && area.id === 'ttc')
+  const chat =
+    opening &&
+    registry.optional(zookeeperQuickPromptService)?.forProject(opening)
   if (
     !chat ||
-    !visibility ||
-    !project?.metadata.readWriteAccess ||
+    !project ||
     !sameProject(
       { root: project.contents.path, id: project.storage?.projectId },
       issue.project
@@ -105,64 +92,19 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
   )
     return null
 
-  const asked = request?.issue === issue && !request.problem
+  const asked = request?.issue === issue && request.sent
 
-  function ask() {
-    if (
-      !context ||
-      !controller ||
-      context.controller.peek() !== controller ||
-      !context.auth.peek()?.isLoggedIn.peek() ||
-      controller.projectPath !== project?.contents.path ||
-      controller.showManualConnect.peek()
-    )
-      return 'Connect Zookeeper to this project, then try again.'
-    const state = controller.actor.getSnapshot().context
-    if (state.abruptlyClosed || state.setupFailed || state.accessDeniedCode)
-      return 'Connect Zookeeper to this project, then try again.'
-    if (
-      controller.currentConversationId.peek() !== conversationId ||
-      controller.isClearingChat.peek() ||
-      controller.hasPendingWork.peek() ||
-      controller.queue.peek().length
-    )
-      return 'Wait for Zookeeper to finish, then try again.'
-
-    const source =
-      context.editor.peek()?.src.peek() ?? controller.activeFilePath?.()
-    if (!source || !sessions?.listFiles().some((file) => file.path === source))
-      return 'Open a file in this project, then try again.'
-
-    // The first message changes the composer's draft key. Leave unsent text
-    // and attachments visible until the user finishes that draft.
-    const path = controller.projectPath
-    if (
-      registry.optional(homeComposerPrompts)?.activeKey.peek() ===
-        firstPromptKey(path) &&
-      registry
-        .optional(composerDraftService)
-        ?.current.peek()
-        .firstPrompts.peek()
-        .some((draft) => draft.projectPath === path)
-    )
-      return 'Finish your unsent Zookeeper message, then try again.'
-
-    const prompt = [
+  function helpPrompt() {
+    return [
       'How can I get this project ready to submit to Zoo Manufacturing?',
       'ZDS found multiple solid bodies in ' + JSON.stringify(issue.entry) + '.',
       'Review the project and suggest how to prepare one solid body per KCL file while keeping the assembly intact.',
       'Which files and quantities should I select? Ask me if the intended parts are unclear.',
       'Give me a plan only. Do not edit files or submit a job.',
     ].join(' ')
-    const mode = context.settings.peek().current.peek().app.zookeeperMode
-    try {
-      controller.sendOrQueue(prompt, mode.project ?? mode.user, [])
-    } catch {
-      return 'Could not ask Zookeeper. Check the project chat and try again.'
-    }
   }
 
-  if (asked && visibility.isOpen(chat.id))
+  if (asked && chat.visible)
     return (
       <p className="m-0 text-sm" role="status">
         Follow the conversation in Zookeeper.
@@ -173,33 +115,19 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
       <ActionButton
         Element="button"
         type="button"
-        variant="secondary"
+        variant="primary"
         size="sm"
         className="self-start"
         onClick={() => {
-          if (
-            !opening ||
-            opening.signal.aborted ||
-            sessions?.currentSession.peek() !== opening ||
-            !opening.project.peek().metadata.readWriteAccess
-          )
-            return
-          visibility.setOpen(chat, true)
-          const workspace = visibility.active.peek()
-          const pane =
-            workspace &&
-            leaves(workspace.get()).find(
-              (item) => item.areaId === chat.id && !item.collapsed
-            )
-          if (pane) workspace.revealPlacement(pane.id)
-          if (!asked) setRequest({ issue, problem: ask() })
+          const problem = asked ? chat.reveal() : chat.ask(helpPrompt())
+          setRequest({
+            issue,
+            problem: problem?.message,
+            sent: asked || !problem,
+          })
         }}
       >
-        <CustomIcon
-          name="sparkles"
-          className="size-4 text-ml-green"
-          aria-hidden
-        />
+        <CustomIcon name="sparkles" className="size-4" aria-hidden />
         {asked ? 'Show Zookeeper' : 'Ask Zookeeper for help'}
       </ActionButton>
       {request?.issue === issue && request.problem && (
@@ -222,27 +150,33 @@ export function ModelError({
   className?: string
   onRetry?: () => void
 }) {
-  if (issue instanceof MultipleSolidsError)
+  if (issue instanceof MultipleSolidsError) {
+    const step = stepExtension.test(issue.entry)
     return (
       <div className={styles.solidWarning} ref={revealError}>
         <div role="alert" id={id} className={styles.solidDescription}>
-          <strong className="flex items-center gap-1.5 text-warn-80 dark:text-warn-20">
+          <strong className="flex items-center gap-1.5 text-default">
             <CustomIcon
               name="triangleExclamation"
-              className="size-5 shrink-0"
+              className="size-5 shrink-0 text-destroy-80 dark:text-destroy-30"
               aria-hidden
             />
             One solid body per part
           </strong>
-          <p className="m-0">{issue.message} Hidden solids count.</p>
           <p className="m-0">
-            Save each part in its own KCL file, or combine the bodies if they
-            form one part.
+            {issue.message}
+            {!step && ' Hidden solids count.'}
+          </p>
+          <p className="m-0">
+            {step
+              ? 'Export each part as a separate STEP file with one solid body and add it to this project.'
+              : 'Save each part in its own KCL file, or combine the bodies if they form one part.'}
           </p>
         </div>
-        <SolidHelp issue={issue} />
+        {!step && <SolidHelp issue={issue} />}
       </div>
     )
+  }
   const message = isErr(issue) ? issue.message : issue
   if (onRetry)
     return (
@@ -265,27 +199,6 @@ export function ModelError({
   return (
     <div role="alert" id={id} className={className} ref={revealError}>
       {message}
-      {message === foreignImportMessage && (
-        <>
-          {' '}
-          Upload it to the <UploadPortal />.
-        </>
-      )}
-    </div>
-  )
-}
-
-export function StepUploadHelp() {
-  return (
-    <div className="space-y-1 text-2">
-      <p className="m-0">
-        There’s an even easier option! Upload your STEP files directly to the{' '}
-        <UploadPortal />.
-      </p>
-      <p className="m-0">
-        If your STEP file is an unchanged export of a native KCL model, submit
-        that KCL model from its project to keep future revisions linked.
-      </p>
     </div>
   )
 }
@@ -293,8 +206,8 @@ export function StepUploadHelp() {
 export function FileUploadHelp() {
   return (
     <p className="m-0 text-2">
-      Add standalone KCL files to a project before submitting. For STEP or STP,
-      use the <UploadPortal />.
+      For standalone files, upload one KCL file or up to 100 STEP or STP files
+      to the <UploadPortal />.
     </p>
   )
 }

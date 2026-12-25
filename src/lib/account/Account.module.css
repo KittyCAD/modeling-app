@@ -63,19 +63,7 @@
   }
 }
 .deletion {
-  @apply border-t b-4/50 pt-4;
-}
-.deletion summary {
-  @apply flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-2 hover:text-default focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary;
-}
-.deletion summary::-webkit-details-marker {
-  display: none;
-}
-.deletion:not([open]) summary svg {
-  transform: rotate(-90deg);
-}
-.deletion[open] > :not(summary) {
-  margin-top: 0.75rem;
+  @apply grid gap-3 border-t b-4/50 pt-4;
 }
 :where(.area) :is(p, dl, dd, ul, h3, h4) {
   margin: 0;
@@ -138,20 +126,6 @@
 .switchFace {
   @apply inline-flex min-h-6 items-center gap-1.5 text-xs text-2;
 }
-.switchFace > span {
-  @apply relative h-4 w-[30px] rounded-full bg-3;
-}
-.switchFace > span::after {
-  @apply absolute left-0.5 top-0.5 size-3 rounded-full bg-current;
-  content: "";
-}
-.switchFace[data-enabled="true"] > span {
-  @apply bg-primary;
-}
-.switchFace[data-enabled="true"] > span::after {
-  @apply bg-white;
-  transform: translateX(14px);
-}
 .preference input:focus-visible + .switchFace {
   @apply rounded outline outline-2 outline-offset-2 outline-primary;
 }
@@ -182,38 +156,25 @@
   @apply rounded-md bg-2 px-2 py-0.5 text-xs capitalize text-2;
 }
 .status[data-status="paid"] {
-  @apply bg-succeed-40/10 text-green-800;
+  @apply bg-succeed-40/10 text-succeed-70;
 }
 :global(.dark) .status[data-status="paid"] {
   @apply text-succeed-20;
 }
-.status[data-status="open"] {
-  background-color: var(--status-slate-bg);
-  color: var(--status-slate);
+.status:is([data-status="open"], [data-status="pending"]) {
+  @apply bg-warn-30/15 text-warn-70;
 }
-.status[data-status="pending"] {
-  @apply bg-warn-30/15 text-amber-800;
-}
-:global(.dark) .status[data-status="pending"] {
+:global(.dark) .status:is([data-status="open"], [data-status="pending"]) {
   @apply text-warn-20;
 }
 .status:is([data-status="uncollectible"], [data-status="failed"]) {
-  @apply bg-red-500/10 text-red-800;
+  @apply bg-destroy-40/10 text-destroy-70;
 }
 :global(.dark)
   .status:is([data-status="uncollectible"], [data-status="failed"]) {
-  @apply text-red-300;
+  @apply text-destroy-20;
 }
-@media (prefers-reduced-motion: no-preference) {
-  :global(html:not([data-reduce-motion])) .switchFace > span {
-    transition: background-color 140ms ease-in-out;
-  }
-  :global(html:not([data-reduce-motion])) .switchFace > span::after {
-    transition:
-      transform 140ms ease-in-out,
-      background-color 140ms ease-in-out;
-  }
-}
+
 .entry {
   display: flex;
   flex-wrap: wrap;

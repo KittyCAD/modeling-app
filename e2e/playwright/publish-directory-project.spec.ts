@@ -1,3 +1,4 @@
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
 import * as fsp from 'node:fs/promises'
 import path from 'node:path'
 import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -291,13 +292,12 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
       clonedProjectPath,
       { timeout: FLOW_TIMEOUT }
     )
-    await expect(page.getByTestId('app-header-project-name')).toHaveText(
-      publicationTitle
-    )
+    // The previous tab and the clone's header can overlap during navigation.
+    await expect(page.getByTestId('app-header-project-name')).toHaveText([
+      publicationTitle,
+    ])
     await expect.poll(() => page.url()).toContain(`/project/${remoteProjectId}`)
-    await expect(page.getByTestId('app-header-file-name')).toHaveText(
-      'main.kcl'
-    )
+    await expect(areaFileName(page)).toHaveText('main.kcl')
 
     await expect.poll(() => apiCalls.creates.length).toBe(1)
     await expect
