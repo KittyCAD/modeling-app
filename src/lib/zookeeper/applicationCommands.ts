@@ -1,11 +1,7 @@
 import type { Command, CommandArgument } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { getPropertyByPath } from '@src/lib/objectPropertyByPath'
-import {
-  buildDialogReturnUrl,
-  buildDialogUrl,
-  PATHS,
-} from '@src/lib/routePaths'
+import { openSettings, isSettingsTab } from '@src/lib/settings/navigation'
 import { Setting } from '@src/lib/settings/Setting'
 import type { SettingsPaths } from '@src/lib/settings/settingsTypes'
 import { isRecord } from '@src/lib/utils'
@@ -249,31 +245,18 @@ async function showSettings(
   const router = deps.inputs.router()
   if (!router?.isReady.peek())
     return new ClientCommandError('Settings navigation is unavailable.')
-  if (
-    tab !== 'user' &&
-    tab !== 'project' &&
-    tab !== 'plugins' &&
-    tab !== 'keybindings'
-  )
+  if (!isSettingsTab(tab))
     return new ClientCommandError('Unknown Settings tab.')
   if (
     typeof section !== 'string' ||
     (section && !/^[\w-]+(\.[\w-]+)?$/.test(section))
   )
     return new ClientCommandError('Unknown Settings section.')
-  const { pathname, search } = router.location.peek()
-  const base = buildDialogReturnUrl(
-    pathname,
-    pathname.endsWith(PATHS.TELEMETRY) ? PATHS.TELEMETRY : PATHS.SETTINGS,
-    ''
-  )
   const id =
     section === 'zookeeper'
       ? 'zookeeperInstructions'
       : (section.split('.')[1] ?? (section && 'category-' + section))
-  await router.navigate(
-    buildDialogUrl(base, PATHS.SETTINGS, search, tab) + (id ? '#' + id : '')
-  )
+  await openSettings(router, { tab, target: id || undefined })
   deps.activity('Opened Settings')
   return { status: 'opened', tab, section }
 }

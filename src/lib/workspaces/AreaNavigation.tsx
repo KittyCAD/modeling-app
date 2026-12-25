@@ -6,7 +6,7 @@ import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import type { AreaPreset, Arrangement } from '@src/lib/workspaces/layout'
-import { revealEditorArea } from '@src/lib/workspaces/useAreaReveal'
+import { revealEditorArea } from '@src/lib/workspaces/automation'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
@@ -18,12 +18,14 @@ export function AreaNavigation({
   preset,
   arrangement,
   selection,
+  lockedFile,
   choices,
   label,
 }: {
   preset: AreaPreset
   arrangement: Arrangement
   selection?: WorkspaceSelection
+  lockedFile?: string
   choices: readonly AreaContribution[]
   label: string
 }) {
@@ -34,7 +36,9 @@ export function AreaNavigation({
     destination &&
     selection &&
     current?.arrangement === arrangement &&
-    current.options.some((option) => option.id === destination.id)
+    (lockedFile
+      ? !!current.openFile
+      : current.options.some((option) => option.id === destination.id))
   const available =
     shortcuts?.flatMap((shortcut) => {
       const area = choices.find((item) => item.id === shortcut.id)
@@ -99,9 +103,9 @@ export function AreaNavigation({
             size="sm"
             onClick={() => {
               if (selection.peek()?.arrangement === arrangement)
-                void switchWorkspace(selection, destination.id).catch(
-                  reportRejection
-                )
+                void switchWorkspace(selection, destination.id, {
+                  file: lockedFile,
+                }).catch(reportRejection)
             }}
           >
             <CustomIcon name="arrowRight" aria-hidden="true" />

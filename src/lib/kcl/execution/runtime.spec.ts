@@ -1,4 +1,6 @@
+import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
 import { readFile } from 'node:fs/promises'
+import type { Connection } from '@src/lib/engineConnection/connection'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { requireSuccess } from '@src/lib/editors/testViews'
@@ -946,6 +948,7 @@ it('uses the requested STEP representation when switching from preview to inspec
 
 function linkedAreas() {
   const acquire = createLocalExecutions()
+  const transports: ConnectionManager[] = []
   const executor = {}
   const settingsActor = createTestSettings().actor
   const manager = () => new ConnectionManager({ settingsActor })
@@ -954,6 +957,7 @@ function linkedAreas() {
   const detachFromPresentation = vi.fn()
   const open = vi.fn(async () => {
     const transport = manager()
+    transports.push(transport)
     vi.spyOn(transport, 'isReady', 'get').mockReturnValue(true)
     return {
       manager: transport,
@@ -1006,8 +1010,96 @@ function linkedAreas() {
       },
     }
   }
-  return { area, open, released, replaceScene, detachFromPresentation }
+  return {
+    area,
+    open,
+    released,
+    replaceScene,
+    detachFromPresentation,
+    transports,
+  }
 }
+
+it('sends live previews only to local views attached to the executing model', async () => {
+  const { area, transports } = linkedAreas()
+  const previews: string[] = []
+  const endings: string[] = []
+  function observe(commands: ConnectionManager, name: string) {
+    commands.executionBatchPreview = async () => {
+      previews.push(name)
+    }
+    commands.endExecutionPreview = () => endings.push(name)
+  }
+  async function check(transport: ConnectionManager, ...expected: string[]) {
+    transport.connection = {} as Connection
+    vi.spyOn(transport, 'sendCommand').mockResolvedValue([
+      {
+        success: true,
+        resp: { type: 'modeling_batch', data: { responses: {} } },
+      },
+    ])
+    const finish = transport.trackExecution()
+    try {
+      await transport.sendModelingCommandFromWasm(
+        'batch',
+        '[0,0,0]',
+        JSON.stringify({
+          type: 'modeling_cmd_batch_req',
+          batch_id: 'batch',
+          requests: [
+            {
+              cmd_id: 'extrude',
+              cmd: { type: 'extrude', target: 'profile', distance: 5 },
+            },
+          ],
+          responses: true,
+        }),
+        '{}'
+      )
+      await transport.sendModelingCommandFromWasm(
+        'end',
+        '[0,0,0]',
+        JSON.stringify({
+          type: 'modeling_cmd_req',
+          cmd_id: 'end',
+          cmd: { type: 'end_execution' },
+        }),
+        '{}'
+      )
+    } finally {
+      finish()
+    }
+    expect(previews.splice(0).sort()).toEqual(expected)
+    expect(endings.splice(0).sort()).toEqual(expected)
+  }
+  const a = await area()
+  observe(a.commands, 'a')
+  const [shared] = transports
+  await check(shared, 'a')
+  const b = await area()
+  observe(b.commands, 'b')
+  await check(shared, 'a', 'b')
+
+  await a.runtime.execute(snapshot('@settings(kclVersion = 3.0)\nx = 1'))
+  const edit = requireSuccess(
+    a.runtime.borrowModel(async (): Promise<void> => edit.release())
+  )
+  await a.runtime.nativeContextHost.forkForSketch?.()
+  const draft = transports[1]
+  await check(shared, 'b')
+  await check(draft, 'a')
+  shared.executionIsStale = true
+  expect(b.commands.executionIsStale).toBe(true)
+  expect(a.commands.executionIsStale).toBe(false)
+  shared.executionIsStale = false
+
+  await a.rejoin()
+  await check(draft)
+  await check(shared, 'a', 'b')
+  await b.dispose()
+  await check(shared, 'a')
+  await a.dispose()
+})
 
 it('edits the only local view in place and shares the completed model again', async () => {
   const { area, open, replaceScene, detachFromPresentation } = linkedAreas()
@@ -1171,4 +1263,104 @@ it('drops a late fork without releasing the other viewport', async () => {
   expect(released).toHaveBeenCalledOnce()
   expect(await b.runtime.execute(initial)).toBe(result)
   await b.dispose()
+})
+
+it('reports only the current KCL run, including warnings and parse failures without a Code view', async () => {
+  const model = await runtime()
+  const code = '@settings(kclVersion = 3.0)\nanswer = PI * 2'
+  const successfulSources = snapshot(code)
+  const result = await model.execute(successfulSources)
+  const output = { running: false, stale: false, successfulSources, result }
+  expect(executionDiagnostics(output, code)).toMatchObject([
+    { severity: 'warning' },
+  ])
+  const invalid = '@settings(kclVersion = 3.0)\nanswer = missingValue'
+  const invalidSources = snapshot(invalid)
+  const failure = await model
+    .execute(invalidSources)
+    .catch((cause: unknown) => cause)
+  if (!(failure instanceof Error))
+    throw new Error('Expected an undefined variable')
+  expect(
+    executionDiagnostics(
+      { ...output, error: failure, failedSources: invalidSources },
+      invalid
+    )
+  ).toMatchObject([
+    {
+      severity: 'error',
+      from: invalid.indexOf('missingValue'),
+      message: expect.stringContaining('missingValue'),
+    },
+  ])
+  const incomplete = code + '\nwidth = ('
+  const failedSources = snapshot(incomplete)
+  const error = await model
+    .execute(failedSources)
+    .catch((cause: unknown) => cause)
+  if (!(error instanceof Error)) throw new Error('Expected invalid KCL')
+  const failed = { ...output, failedSources, error, stale: true }
+  expect(executionDiagnostics(failed, incomplete)).toEqual(
+    expect.arrayContaining([expect.objectContaining({ severity: 'error' })])
+  )
+  expect(executionDiagnostics(failed, code)).toEqual([])
+  expect(
+    executionDiagnostics({ ...failed, running: true }, incomplete)
+  ).toEqual([])
+})
+
+it('preserves the failing file and range through nested imports', async () => {
+  const model = await runtime()
+  const settings = '@settings(kclVersion = 3.0)\n'
+  const code =
+    settings +
+    'import assemblyValue from "assembly.kcl"\nanswer = assemblyValue'
+  const broken = settings + '// π\nexport brokenValue = missingName + 1'
+  const failedSources = snapshot(code, {
+    '/model/assembly.kcl':
+      settings +
+      'import brokenValue from "broken.kcl"\nexport assemblyValue = brokenValue',
+    '/model/broken.kcl': broken,
+  })
+  const error = await model.execute(failedSources).catch((e: unknown) => e)
+  if (!(error instanceof Error)) throw new Error('Expected nested failure')
+  const diagnostics = executionDiagnostics(
+    { error, failedSources, running: false, stale: true },
+    code
+  )
+  expect(diagnostics).toMatchObject([
+    {
+      severity: 'error',
+      message: expect.stringContaining('import broken.kcl'),
+      origin: {
+        path: '/model/broken.kcl',
+        from: broken.indexOf('missingName'),
+        to: broken.indexOf('missingName') + 11,
+      },
+    },
+  ])
+})
+
+it('recognizes geometry displayed by an imported module without treating settings as a model', async () => {
+  const settings = createTestKclExecutionSettings(() => createSettings())
+  const hasGeometry = (part: string) =>
+    snapshotHasModelGeometry(
+      snapshot(
+        '@settings(kclVersion = 3.0)\nimport "part.kcl" as component\ncomponent',
+        {
+          '/model/part.kcl': '@settings(kclVersion = 3.0)\n' + part,
+        }
+      ),
+      Promise.resolve(wasm),
+      settings.configuration.peek(),
+      new AbortController().signal
+    )
+  await expect(hasGeometry('diameter = 20mm')).resolves.toBe(false)
+  await expect(
+    hasGeometry(`profile = sketch(on = XY) {
+  perimeter = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+}
+body = extrude(region(segments = [profile.perimeter]), length = 5mm)
+`)
+  ).resolves.toBe(true)
 })

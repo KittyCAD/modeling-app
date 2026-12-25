@@ -31,11 +31,11 @@ import {
   type FileOperationsRegistryService,
 } from '@src/registry/contracts/fileOperations'
 import { projectSession } from '@src/registry/contracts/projectSession'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { cloudProjectSessionExtension } from '@src/lib/cloudProjects/registry/session'
 import projectSessionRegistryItem from '@src/lib/projectSession/registry/legacy'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 vi.mock('@src/lib/fs-zds', () => ({
   default: posix,
@@ -116,9 +116,9 @@ async function setup(
     new TextEncoder().encode('title = "Project"\ndefault_file = "main.kcl"\n')
   )
   const writeFile = vi.fn(async () => {})
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const navigate = vi.fn(async (_path?: unknown, _options?: unknown) => {})
-  router.setNavigate(navigate)
+  router.connect(navigate)
   const registry = new Registry()
   const lateCloud = createSlot([], Symbol())
   await registry.configure([
@@ -375,7 +375,7 @@ describe('direct project session file actions', () => {
     s.navigate.mockImplementationOnce(async () => {
       await gate.promise
     })
-    s.router.setLocation({
+    s.router.commit({
       pathname: '/home',
       search: '?keep=value&project-id=remote',
       hash: '',
@@ -386,7 +386,6 @@ describe('direct project session file actions', () => {
     const opening = s.session
       .openFile('/project/new.kcl', {
         projectPath: '/project',
-        clearProjectId: true,
       })
       .then(complete)
     expect(s.resetForFileSwitch).not.toHaveBeenCalled()

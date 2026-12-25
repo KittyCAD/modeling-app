@@ -1,3 +1,5 @@
+import { svgDocument } from '@src/lib/image/svg'
+import { imageDecodeFailed } from '@src/lib/image/diagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useMemo } from 'react'
 import type { EditorSurfaceProps } from '@src/lib/editors/registry/contract'
@@ -9,8 +11,9 @@ export default function ImageView({ editor }: EditorSurfaceProps) {
   const src = editor.src.value
   const type = editor.classification.value?.mediaType
   const bytes = editor.binary?.value
-  const text =
-    type === 'image/svg+xml' && !bytes ? editor.contents.value : undefined
+  const svg = svgDocument(editor)
+  const text = svg?.text
+  const failed = bytes ? imageDecodeFailed(bytes) : svg?.failed
   const source = useMemo(() => {
     // SVG stays editable in Code. Display it as an isolated image, never as app markup.
     if (text !== undefined)
@@ -27,5 +30,18 @@ export default function ImageView({ editor }: EditorSurfaceProps) {
         Open an image file to preview it.
       </p>
     )
-  return <ImageCanvas key={src} source={source} name={fsZds.basename(src)} />
+  return (
+    <ImageCanvas
+      onDecode={
+        failed
+          ? (success) => {
+              failed.value = !success
+            }
+          : undefined
+      }
+      key={src}
+      source={source}
+      name={fsZds.basename(src)}
+    />
+  )
 }

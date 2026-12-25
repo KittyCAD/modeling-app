@@ -110,11 +110,13 @@ export function createReasoningModes() {
 
   function requestFromProject() {
     if (home || pending || disposed || current.peek()) return
-    const socket = projects.values().next().value
-    if (!socket) return
-    pending = socket
-    timeout = setTimeout(() => remove(socket), timeoutMs)
-    socket.send(listModes)
+    for (const socket of projects) {
+      if (socket.readyState !== WebSocket.OPEN) continue
+      pending = socket
+      timeout = setTimeout(() => remove(socket), timeoutMs)
+      socket.send(listModes)
+      return
+    }
   }
 
   function remove(socket: WebSocket) {

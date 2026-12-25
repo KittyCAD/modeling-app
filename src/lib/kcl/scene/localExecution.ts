@@ -219,14 +219,16 @@ export function localView(
   }
   const progress = () =>
     events.dispatchEvent(new Event(SceneExecutionEvents.ModelingResponse))
+  let detachPreviews: (() => void) | undefined
   function detach() {
+    detachPreviews?.()
     const { events } = active.peek()
     events.removeEventListener(SceneExecutionEvents.ExecutionDone, done)
     events.removeEventListener(SceneExecutionEvents.ModelingResponse, progress)
   }
   function activate(model: Model) {
     detach()
-    manager.useLocalTransport(model.manager)
+    detachPreviews = manager.useLocalTransport(model.manager)
     active.value = model.runtime
     received = false
     model.runtime.events.addEventListener(
@@ -352,6 +354,9 @@ export function localView(
     get logs() {
       return active.value.logs
     },
+    get machineFailure() {
+      return active.value.machineFailure
+    },
     get failed() {
       return active.value.failed
     },
@@ -384,8 +389,8 @@ export function localView(
         publish: (state) => {
           if (owner === invalidate) lease?.publish(state)
         },
-        completed: (detail) => {
-          if (owner === invalidate) lease?.completed(detail)
+        completed: (detail, error) => {
+          if (owner === invalidate) lease?.completed(detail, error)
         },
         release() {
           if (owner !== invalidate) return
