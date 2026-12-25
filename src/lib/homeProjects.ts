@@ -14,7 +14,8 @@ import type {
 } from '@src/registry/contracts/homeProjects'
 
 export function getHomeProjectDisplayName(project: HomeProjectEntry) {
-  return (project.title || project.name).replace(FILE_EXT, '')
+  const name = project.title || project.name
+  return name.endsWith(FILE_EXT) ? name.slice(0, -FILE_EXT.length) : name
 }
 
 export function findHomeProjectByPath(
