@@ -73,28 +73,22 @@ it('shares the scene lifetime across Home and two openings until the last claim 
   projects.suspend()
 })
 
-it('keeps Home tabs on the left when a workspace changes in place', () => {
+it('keeps Home and other workspaces in tab order until the user moves them', () => {
   const tabs = createWorkspaceTabs()
   tabs.visitHome('/home', 'home')
   tabs.visitHome('/home?workspace=api', 'home:api', 'api', 'Interface')
-  tabs.visitHome('/home?workspace=home.dashboard', 'home:second')
+  tabs.visitHome('/home', 'home:second')
   const order = () => tabs.items.peek().map((tab) => tab.id)
-  expect(order()).toEqual(['home', 'home:second', 'home:api'])
-  tabs.reorder('home:second', 0)
-  expect(order()).toEqual(['home:second', 'home', 'home:api'])
-  tabs.visitHome('/home?workspace=account', 'home:second', 'account', 'Account')
-  expect(order()).toEqual(['home', 'home:second', 'home:api'])
-  tabs.visitHome('/home', 'home:api')
   expect(order()).toEqual(['home', 'home:api', 'home:second'])
-  // A user-defined default may also be named Home and have no workspace parameter.
-  tabs.visitHome('/home', 'home', 'custom', 'Home', false, {
-    workspaceId: 'user.global.custom',
-  })
-  expect(order()).toEqual(['home:api', 'home', 'home:second'])
+  tabs.reorder('home', 2)
+  expect(order()).toEqual(['home:api', 'home:second', 'home'])
+  tabs.visitHome('/home?workspace=account', 'home', 'account', 'Account')
+  tabs.visitHome('/home', 'home')
+  expect(order()).toEqual(['home:api', 'home:second', 'home'])
   tabs.dispose()
 })
 
-it('moves a rebound Home behind the other Homes and protects its project on Back', () => {
+it('rebinds the chosen Home in place and protects its project when Back revisits the library', () => {
   const tabs = createWorkspaceTabs()
   const projects = createProjectSessionService({
     readFile: vi.fn(),
@@ -120,16 +114,16 @@ it('moves a rebound Home behind the other Homes and protects its project on Back
     tabs.activeId.peek()
   )
   expect(tabs.items.peek()).toMatchObject([
-    { id: 'home:second', href: '/home?library=second' },
     { id: 'home', scope: 'project', file: 'main.kcl' },
+    { id: 'home:second', href: '/home?library=second' },
   ])
   projects.suspend()
   tabs.visitHome('/home?library=first', 'home', 'entry')
   expect(opening.signal.aborted).toBe(false)
   expect(tabs.items.peek()).toMatchObject([
+    { scope: 'project', opening },
     { scope: 'global', href: '/home?library=second' },
     { scope: 'global', href: '/home?library=first' },
-    { scope: 'project', opening },
   ])
   tabs.dispose()
   expect(opening.signal.aborted).toBe(true)
@@ -504,9 +498,6 @@ it('keeps files together when reordering and closing projects with matching file
   expect(tabs.items.peek()).toHaveLength(3)
   expect(paper).toMatchObject({ file: 'base.kcl' })
   expect(lamp).toMatchObject({ file: 'main.kcl' })
-  tabs.reorder(home.id, 2)
-  tabs.reorder(lamp.id, 0)
-  expect(tabs.items.peek()).toEqual([home, paper, lamp])
   tabs.reorder(paper.id, 2)
   expect(tabs.items.peek()).toEqual([home, lamp, paper])
   await actions.openProject({ localProjectPath: '/lamp' })

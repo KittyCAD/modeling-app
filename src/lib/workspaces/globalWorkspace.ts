@@ -116,14 +116,8 @@ export function createGlobalWorkspace({
         key,
         resource?.label ?? workspace?.label,
         workspace?.id === 'design' && state?.designDraft === true,
-        {
-          resource,
-          workspaceId: workspace?.id,
-          initialQuery:
-            typeof state?.initialQuery === 'string'
-              ? state.initialQuery
-              : undefined,
-        }
+        resource,
+        typeof state?.initialQuery === 'string' ? state.initialQuery : undefined
       )
     })
     return () => {

@@ -15,7 +15,7 @@ test.use({
 })
 
 test(
-  'The active title switches workspaces and dragging cannot move a tab ahead of Home',
+  'The active tab title switches workspaces on click and reorders tabs on drag',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
     const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
@@ -32,20 +32,22 @@ test(
     await expect(links.last()).toHaveAttribute('aria-current', 'page')
 
     await picker.dragTo(links.first())
-    await expect(links.first()).toHaveAccessibleName('Home')
-    await expect(links.last()).toHaveAttribute('aria-current', 'page')
+    await expect(links.first()).toHaveAccessibleName('Interface')
+    await expect(links.first()).toHaveAttribute('aria-current', 'page')
     await expect(picker).toHaveAttribute('aria-expanded', 'false')
 
+    await links.last().click()
+    await expect(picker).toHaveAttribute('placeholder', 'Home')
+    await expect(links.first()).toHaveAccessibleName('Interface')
     await links.last().press('Alt+Shift+ArrowLeft')
     await expect(links.first()).toHaveAccessibleName('Home')
-    await links.first().click()
-    await expect(picker).toHaveAttribute('placeholder', 'Home')
+    await expect(links.first()).toHaveAttribute('aria-current', 'page')
     await expect(links.last()).toHaveAccessibleName('Interface')
   }
 )
 
 test(
-  'Zoo adds Home on the left and tab actions leave a usable Home after the final close',
+  'Zoo appends a new Home and closing the final tab opens Home',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page, context }) => {
     const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
@@ -56,22 +58,22 @@ test(
     await expect(links).toHaveAccessibleName('Interface')
     await page.getByTestId('app-logo').click()
     await expect(links).toHaveCount(2)
-    await expect(links.first()).toHaveAccessibleName('Home')
-    await expect(links.first()).toHaveAttribute('aria-current', 'page')
-    await expect(links.last()).toHaveAccessibleName('Interface')
+    await expect(links.first()).toHaveAccessibleName('Interface')
+    await expect(links.last()).toHaveAccessibleName('Home')
+    await expect(links.last()).toHaveAttribute('aria-current', 'page')
 
     const menu = page.getByRole('dialog', { name: 'Home', exact: true })
     await picker.click({ button: 'right' })
     await menu.getByRole('button', { name: 'Clone', exact: true }).click()
     await expect(links).toHaveCount(3)
-    await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
-    await links.first().click({ button: 'right' })
+    await expect(links.last()).toHaveAttribute('aria-current', 'page')
+    await links.nth(1).click({ button: 'right' })
     await menu.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(links).toHaveCount(2)
-    await expect(links.first()).toHaveAttribute('aria-current', 'page')
+    await expect(links.last()).toHaveAttribute('aria-current', 'page')
 
     const pages = context.pages().length
-    await links.first().click({ button: 'middle' })
+    await links.last().click({ button: 'middle' })
     await expect(links).toHaveCount(1)
     await expect(links).toHaveAccessibleName('Interface')
     await picker.click({ button: 'middle' })

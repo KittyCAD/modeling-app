@@ -4,7 +4,7 @@ export type TabDrop = { index: number; offsets: ReadonlyMap<string, number> }
 
 /** Predict the whole strip for each destination, preserving variable Tab widths. */
 export function tabCandidates(
-  tabs: readonly { id: string; box: Rect; home: boolean }[],
+  tabs: readonly { id: string; box: Rect }[],
   from: number,
   strip: Rect,
   pointerX: number
@@ -16,7 +16,6 @@ export function tabCandidates(
   const positions = prepareDrag({
     actions: tabs.map((_, index) => index),
     project(index) {
-      if (tabs[index].home !== source.home) return
       const order = tabs.slice()
       order.splice(index, 0, ...order.splice(from, 1))
       let x = tabs[0].box.x

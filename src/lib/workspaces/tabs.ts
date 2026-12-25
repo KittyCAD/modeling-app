@@ -41,7 +41,6 @@ export type WorkspaceTab =
       readonly id: string
       readonly href: string
       readonly scope: typeof globalScope.id
-      readonly workspaceId?: string
       readonly resource?: GlobalResource
       readonly designDraft?: boolean
       readonly label: string
@@ -72,17 +71,17 @@ export function isHomePreview(tab: WorkspaceTab) {
   return tab.scope !== 'global' && workspaceIdForTab(tab) === 'home.preview'
 }
 
-export function isHomeTab(tab: WorkspaceTab) {
-  if (tab.scope !== 'global') return isHomePreview(tab)
-  if (tab.resource) return false
-  // The default workspace may be omitted from the URL, even for custom layouts.
-  const workspace =
-    tab.workspaceId ?? workspaceIdForTab(tab) ?? 'home.dashboard'
-  return workspace === 'home.dashboard' || workspace === 'home.composer'
-}
-
 export function isDesignDraft(tab: WorkspaceTab) {
   return tab.scope === 'global' && tab.designDraft === true
+}
+
+function homeTab(
+  id: string,
+  href: string,
+  label = 'Home',
+  initialQuery = ''
+): Extract<WorkspaceTab, { scope: 'global' }> {
+  return { id, href, label, scope: globalScope.id, query: signal(initialQuery) }
 }
 
 export type RecentProject = Pick<
@@ -269,13 +268,7 @@ export function createWorkspaceTabs(
   location?: () => Entry | undefined,
   definitions?: () => readonly WorkspaceCandidate[]
 ) {
-  const initialHome: WorkspaceTab = {
-    id: 'home',
-    href: PATHS.HOME,
-    label: 'Home',
-    scope: globalScope.id,
-    query: signal(''),
-  }
+  const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
   // Resolving a route can create an Arrangement. Publish it before any Facet
@@ -309,16 +302,10 @@ export function createWorkspaceTabs(
   const releases = new Map<string, () => void>()
   function activate(tab: WorkspaceTab) {
     const previous = items.peek()
-    const index = previous.findIndex(({ id }) => id === tab.id)
-    const next = previous.slice()
-    if (index < 0) next.push(tab)
-    else next[index] = tab
-    // A tab can move between Home and a project without changing its ID.
-    const wasHome = index >= 0 && isHomeTab(previous[index])
-    if (wasHome !== isHomeTab(tab))
-      next.sort((a, b) => Number(isHomeTab(b)) - Number(isHomeTab(a)))
     batch(() => {
-      items.value = next
+      items.value = previous.some(({ id }) => id === tab.id)
+        ? previous.map((item) => (item.id === tab.id ? tab : item))
+        : [...previous, tab]
       activeId.value = tab.id
     })
   }
@@ -370,7 +357,6 @@ export function createWorkspaceTabs(
       const from = next.findIndex((tab) => tab.id === id)
       if (from < 0 || from === index || index < 0 || index >= next.length)
         return
-      if (isHomeTab(next[from]) !== isHomeTab(next[index])) return
       next.splice(index, 0, ...next.splice(from, 1))
       items.value = next
     },
@@ -541,15 +527,8 @@ export function createWorkspaceTabs(
       locationKey?: string,
       label = 'Home',
       designDraft = false,
-      {
-        resource,
-        workspaceId,
-        initialQuery,
-      }: {
-        resource?: GlobalResource
-        workspaceId?: string
-        initialQuery?: string
-      } = {}
+      resource?: GlobalResource,
+      initialQuery?: string
     ) {
       // Closing can clear the selection before the next route mounts. Ignore
       // the outgoing entry until navigation advances, including between two
@@ -590,26 +569,16 @@ export function createWorkspaceTabs(
         previous?.scope === 'global' &&
         previous.href === href &&
         previous.label === label &&
-        previous.workspaceId === workspaceId &&
         previous.resource?.kind === resource?.kind &&
         previous.resource?.id === resource?.id &&
         isDesignDraft(previous) === designDraft &&
         activeId.peek() === id
       )
         return
-      const destination: WorkspaceTab = {
-        id,
-        scope: globalScope.id,
-        href,
-        label,
-        workspaceId,
-        designDraft,
-        resource,
-        query:
-          previous?.scope === 'global'
-            ? previous.query
-            : signal(initialQuery ?? ''),
-      }
+      const destination =
+        previous?.scope === 'global'
+          ? { ...previous, href, label, designDraft, resource }
+          : { ...homeTab(id, href, label, initialQuery), designDraft, resource }
       // A reload can land on a second Home's history entry. Adopt its ID
       // before publishing the initial strip.
       if (!activeId.peek() && items.peek()[0] === initialHome)

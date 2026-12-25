@@ -1,14 +1,13 @@
 import type { Navigate } from '@src/lib/navigation/entry'
 import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition'
 import {
-  isHomeTab,
   newWorkspaceTabHistory,
   type createWorkspaceTabs,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
 
 type Tabs = ReturnType<typeof createWorkspaceTabs>
-type Destination = WorkspaceTab | 'new' | 'home'
+type Destination = WorkspaceTab | 'new'
 
 function canAnimateTabs() {
   return (
@@ -31,21 +30,19 @@ export async function transitionTab(
   const active = tabs.activeId.peek()
   const from = items.findIndex((tab) => tab.id === active)
   const to =
-    typeof destination === 'string'
+    destination === 'new'
       ? items.length
       : items.findIndex((tab) => tab.id === destination.id)
   if (from === to || to < 0) return navigate()
-  const forward =
-    destination === 'home' ? from < 0 || isHomeTab(items[from]) : to > from
 
   // New Tabs publish their identity as the route becomes active.
   const arrived = (id: string | undefined) =>
-    typeof destination === 'string'
+    destination === 'new'
       ? !!id && !items.some((tab) => tab.id === id)
       : id === destination.id
 
   return navigateWithTransition(
-    forward ? 'tab-next' : 'tab-previous',
+    to > from ? 'tab-next' : 'tab-previous',
     navigate,
     (resolve) =>
       tabs.activeId.subscribe((id) => {

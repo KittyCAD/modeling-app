@@ -26,7 +26,6 @@ import {
 } from '@src/lib/workspaces/WorkspaceTabMenu'
 import {
   isHomePreview,
-  isHomeTab,
   isIndependentProjectTab,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
@@ -106,9 +105,8 @@ export function WorkspaceTabs() {
             const strip = stripRef.current
             if (event.button !== 0 || !strip || items.length < 2) return
             if (strip.children.length !== items.length) return
-            const tabs = items.map((item, index) => ({
-              id: item.id,
-              home: isHomeTab(item),
+            const tabs = items.map(({ id }, index) => ({
+              id,
               box: strip.children[index].getBoundingClientRect(),
             }))
             drag(event, {

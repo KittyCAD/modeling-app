@@ -12,7 +12,6 @@ import {
   historyForTab,
   findOpenProjectTab,
   isDesignDraft,
-  isHomeTab,
   newHomeTab,
   workspaceIdForTab,
   recentProjectHref,
@@ -103,7 +102,7 @@ export function createTabActions(
           current.slice(index + 1).find((tab) => !ids.has(tab.id)) ??
           current.slice(0, index).findLast((tab) => !ids.has(tab.id))
         let switched = false
-        await transitionTab(store, neighbor ?? 'home', async () => {
+        await transitionTab(store, neighbor ?? 'new', async () => {
           if (!stillCurrent() || unsaved().length) return
           await router.navigate(neighbor?.href ?? newHomeTab.to, {
             state: neighbor ? historyForTab(neighbor) : newHomeTab.state,
@@ -151,7 +150,7 @@ export function createTabActions(
     cloneTab: async (tab: WorkspaceTab) => {
       const router = getRouter()
       if (!router || !store.items.peek().includes(tab)) return
-      await transitionTab(store, isHomeTab(tab) ? 'home' : 'new', () => {
+      await transitionTab(store, 'new', () => {
         if (getRouter() !== router || !store.items.peek().includes(tab)) return
         return router.navigate(tab.href, { state: cloneTabHistory(tab) })
       })
@@ -268,7 +267,7 @@ export function createTabActions(
     newTab: async () => {
       const router = getRouter()
       if (!router) return
-      await transitionTab(store, 'home', () =>
+      await transitionTab(store, 'new', () =>
         router.navigate(newHomeTab.to, {
           replace: !store.items.peek().length,
           state: newHomeTab.state,
