@@ -16,6 +16,8 @@ export interface SceneTransport {
 }
 
 export interface SceneTransportLease extends SceneTransport {
+  /** Transfer a live transport from its opening presentation to a shared model. */
+  detachFromPresentation?: () => void
   release: (
     cleanup: Promise<void>,
     disposition: ConnectionDisposition
@@ -25,6 +27,8 @@ export interface SceneTransportLease extends SceneTransport {
 export interface SceneConnectionPolicy {
   acquire: (options: {
     signal: AbortSignal
+    /** An executor can outlive the presentation that starts its connection. */
+    owner?: 'presentation' | 'executor'
     token: string | undefined
     presentation: ScenePresentation
     kclVersion?: KclVersion
@@ -66,22 +70,27 @@ export function createSceneConnectionHandoff(
   let transport: SceneTransport | undefined
   let ownerToken: string | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
-  const drop = () => {
+  const forget = () => {
     clearTimeout(expiry)
-    transport?.connection.dispose()
     transport = undefined
     ownerToken = undefined
     lifetime.removeEventListener('abort', drop)
+  }
+  const drop = () => {
+    transport?.connection.dispose()
+    forget()
   }
   function lease(
     leased: SceneTransport,
     done: () => void
   ): SceneTransportLease {
     let releasing: Promise<void> | undefined
+    let detached = false
     async function release(
       cleanup: Promise<void>,
       disposition: ConnectionDisposition
     ) {
+      if (detached) return cleanup.finally(leased.connection.dispose)
       try {
         if (disposition === 'drop' || lifetime.aborted) {
           drop()
@@ -91,6 +100,7 @@ export function createSceneConnectionHandoff(
         const ready = await prepareForHandoff(leased, cleanup)
         if (!ready || lifetime.aborted) return drop()
         // Switching to a non-modeling file can leave the presentation alive without a successor.
+        lifetime.addEventListener('abort', drop, { once: true })
         expiry = setTimeout(drop, warmConnectionMs)
       } finally {
         done()
@@ -98,14 +108,21 @@ export function createSceneConnectionHandoff(
     }
     return {
       ...leased,
+      detachFromPresentation() {
+        if (detached || releasing) return
+        detached = true
+        forget()
+        done()
+      },
       release: (cleanup, disposition) =>
         (releasing ??= release(cleanup, disposition)),
     }
   }
   return {
-    async acquire({ signal, token, presentation, kclVersion, open }) {
+    async acquire({ signal, owner, token, presentation, kclVersion, open }) {
       const cancelled = new Error('The KCL scene closed while opening')
-      const openingSignal = AbortSignal.any([signal, lifetime])
+      const openingSignal =
+        owner === 'executor' ? signal : AbortSignal.any([signal, lifetime])
       if (openingSignal.aborted) return cancelled
       const previous = available
       const done = Promise.withResolvers<undefined>()
@@ -151,11 +168,12 @@ export function createSceneConnectionHandoff(
             }
             transport = opened
             ownerToken = token
-            lifetime.addEventListener('abort', drop, { once: true })
           } finally {
             openingSignal.removeEventListener('abort', cancelOpening)
           }
         }
+        if (owner === 'executor') lifetime.removeEventListener('abort', drop)
+        else lifetime.addEventListener('abort', drop, { once: true })
         handedOff = true
         return lease(transport, () => done.resolve(undefined))
       } finally {

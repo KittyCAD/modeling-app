@@ -1075,8 +1075,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "sourceRange": []
           },
           "from": [
-            1.075,
-            1.86195462
+            1.0749999997120463,
+            1.861954620153197
           ],
           "tag": {
             "commentStart": 4739,
@@ -1087,8 +1087,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "innerLine"
           },
           "to": [
-            0.73953238,
-            -0.12486734
+            0.7395323811001122,
+            -0.12486734018574981
           ],
           "type": "ToPoint",
           "units": "m"
@@ -1100,14 +1100,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
           },
           "ccw": false,
           "center": [
-            -0.0,
-            -0.0
+            -0.0000000029633956399877093,
+            0.000000002468298745950115
           ],
           "from": [
-            0.73953238,
-            -0.12486734
+            0.7395323811001122,
+            -0.12486734018574981
           ],
-          "radius": 0.7499999957780933,
+          "radius": 0.7500000002267595,
           "tag": {
             "commentStart": 4840,
             "end": 4849,
@@ -1117,8 +1117,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "innerBase"
           },
           "to": [
-            -0.2565151068453768,
-            0.7047694613327431
+            -0.256515109506857,
+            0.7047694686451018
           ],
           "type": "Arc",
           "units": "m"
@@ -1130,14 +1130,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
           },
           "ccw": true,
           "center": [
-            -1.0985888999999998,
-            3.0183482
+            -1.0985888996472057,
+            3.0183482003066047
           ],
           "from": [
-            -0.25651511,
-            0.70476947
+            -0.256515109506857,
+            0.7047694686451018
           ],
-          "radius": 2.4620590585348228,
+          "radius": 2.4620590601441266,
           "tag": {
             "commentStart": 5018,
             "end": 5028,
@@ -1147,8 +1147,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "innerFlank"
           },
           "to": [
-            1.0749999981434675,
-            1.8619546209877131
+            1.0749999997120463,
+            1.8619546201531973
           ],
           "type": "Arc",
           "units": "m"
@@ -1187,12 +1187,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
       },
       "start": {
         "from": [
-          1.075,
-          1.86195462
+          1.0749999997120463,
+          1.861954620153197
         ],
         "to": [
-          1.075,
-          1.86195462
+          1.0749999997120463,
+          1.861954620153197
         ],
         "units": "m",
         "tag": null,
@@ -1236,7 +1236,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": -0.25651511,
+                        "n": -0.25651510950685696,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1246,7 +1246,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.70476947,
+                        "n": 0.7047694686451017,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1258,7 +1258,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.73953238,
+                        "n": 0.7395323811001122,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1268,7 +1268,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": -0.12486734,
+                        "n": -0.12486734018574981,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1280,7 +1280,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 0.0,
+                        "n": -0.000000002963395606309487,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1290,7 +1290,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.0,
+                        "n": 0.00000000246829872962534,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1400,7 +1400,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": -0.25651511,
+                        "n": -0.25651510950685696,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1410,7 +1410,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.70476947,
+                        "n": 0.7047694686451017,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1422,7 +1422,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 1.075,
+                        "n": 1.0749999997120463,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1432,7 +1432,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 1.86195462,
+                        "n": 1.861954620153197,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1444,7 +1444,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": -1.0985889,
+                        "n": -1.098588899647206,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1454,7 +1454,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 3.0183482,
+                        "n": 3.0183482003066042,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1564,7 +1564,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "line": {
                     "start": [
                       {
-                        "n": 1.075,
+                        "n": 1.0749999997120463,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1574,7 +1574,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 1.86195462,
+                        "n": 1.861954620153197,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1586,7 +1586,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.73953238,
+                        "n": 0.7395323811001122,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1596,7 +1596,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": -0.12486734,
+                        "n": -0.12486734018574981,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1695,8 +1695,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "sourceRange": []
                   },
                   "from": [
-                    1.075,
-                    1.86195462
+                    1.0749999997120463,
+                    1.861954620153197
                   ],
                   "tag": {
                     "commentStart": 4739,
@@ -1707,8 +1707,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "innerLine"
                   },
                   "to": [
-                    0.73953238,
-                    -0.12486734
+                    0.7395323811001122,
+                    -0.12486734018574981
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -1720,14 +1720,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   },
                   "ccw": false,
                   "center": [
-                    -0.0,
-                    -0.0
+                    -0.0000000029633956399877093,
+                    0.000000002468298745950115
                   ],
                   "from": [
-                    0.73953238,
-                    -0.12486734
+                    0.7395323811001122,
+                    -0.12486734018574981
                   ],
-                  "radius": 0.7499999957780933,
+                  "radius": 0.7500000002267595,
                   "tag": {
                     "commentStart": 4840,
                     "end": 4849,
@@ -1737,8 +1737,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "innerBase"
                   },
                   "to": [
-                    -0.2565151068453768,
-                    0.7047694613327431
+                    -0.256515109506857,
+                    0.7047694686451018
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -1748,33 +1748,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    -0.2565151068453768,
-                    0.7047694613327431
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.25651511,
-                    0.70476947
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
                   "ccw": true,
                   "center": [
-                    -1.0985888999999998,
-                    3.0183482
+                    -1.0985888996472057,
+                    3.0183482003066047
                   ],
                   "from": [
-                    -0.25651511,
-                    0.70476947
+                    -0.256515109506857,
+                    0.7047694686451018
                   ],
-                  "radius": 2.4620590585348228,
+                  "radius": 2.4620590601441266,
                   "tag": {
                     "commentStart": 5018,
                     "end": 5028,
@@ -1784,8 +1767,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "innerFlank"
                   },
                   "to": [
-                    1.0749999981434675,
-                    1.8619546209877131
+                    1.0749999997120463,
+                    1.8619546201531973
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -1824,12 +1807,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               },
               "start": {
                 "from": [
-                  1.075,
-                  1.86195462
+                  1.0749999997120463,
+                  1.861954620153197
                 ],
                 "to": [
-                  1.075,
-                  1.86195462
+                  1.0749999997120463,
+                  1.861954620153197
                 ],
                 "units": "m",
                 "tag": null,
@@ -1855,7 +1838,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -1876,8 +1859,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "sourceRange": []
           },
           "from": [
-            1.175,
-            2.0351597
+            1.1749999996756457,
+            2.035159700230581
           ],
           "tag": {
             "commentStart": 4137,
@@ -1888,8 +1871,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerLine"
           },
           "to": [
-            0.94452276,
-            -0.10186633
+            0.9445227605962899,
+            -0.10186633006430955
           ],
           "type": "ToPoint",
           "units": "m"
@@ -1901,14 +1884,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
           },
           "ccw": false,
           "center": [
-            0.00000000000000011102230246251565,
-            -0.0
+            -0.000000001602830757008178,
+            0.0000000012557760803444395
           ],
           "from": [
-            0.94452276,
-            -0.10186633
+            0.9445227605962899,
+            -0.10186633006430955
           ],
-          "radius": 0.9499999964977297,
+          "radius": 0.9499999988257212,
           "tag": {
             "commentStart": 4237,
             "end": 4246,
@@ -1918,8 +1901,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerBase"
           },
           "to": [
-            -0.3249191382714496,
-            0.8927079852508462
+            -0.32491913965876384,
+            0.8927079890624606
           ],
           "type": "Arc",
           "units": "m"
@@ -1931,14 +1914,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
           },
           "ccw": true,
           "center": [
-            -1.40944659,
-            3.87242268
+            -1.4094465896235135,
+            3.8724226802867614
           ],
           "from": [
-            -0.32491914,
-            0.89270799
+            -0.32491913965876384,
+            0.8927079890624606
           ],
-          "radius": 3.1709461401299928,
+          "radius": 3.1709461412684026,
           "tag": {
             "commentStart": 4415,
             "end": 4425,
@@ -1948,8 +1931,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerFlank"
           },
           "to": [
-            1.1749999986331199,
-            2.035159700971704
+            1.174999999675646,
+            2.0351597002305812
           ],
           "type": "Arc",
           "units": "m"
@@ -1988,12 +1971,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
       },
       "start": {
         "from": [
-          1.175,
-          2.0351597
+          1.1749999996756457,
+          2.035159700230581
         ],
         "to": [
-          1.175,
-          2.0351597
+          1.1749999996756457,
+          2.035159700230581
         ],
         "units": "m",
         "tag": null,
@@ -2040,8 +2023,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "sourceRange": []
                   },
                   "from": [
-                    1.175,
-                    2.0351597
+                    1.1749999996756457,
+                    2.035159700230581
                   ],
                   "tag": {
                     "commentStart": 4137,
@@ -2052,8 +2035,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerLine"
                   },
                   "to": [
-                    0.94452276,
-                    -0.10186633
+                    0.9445227605962899,
+                    -0.10186633006430955
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -2065,14 +2048,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   },
                   "ccw": false,
                   "center": [
-                    0.00000000000000011102230246251565,
-                    -0.0
+                    -0.000000001602830757008178,
+                    0.0000000012557760803444395
                   ],
                   "from": [
-                    0.94452276,
-                    -0.10186633
+                    0.9445227605962899,
+                    -0.10186633006430955
                   ],
-                  "radius": 0.9499999964977297,
+                  "radius": 0.9499999988257212,
                   "tag": {
                     "commentStart": 4237,
                     "end": 4246,
@@ -2082,8 +2065,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerBase"
                   },
                   "to": [
-                    -0.3249191382714496,
-                    0.8927079852508462
+                    -0.32491913965876384,
+                    0.8927079890624606
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -2093,33 +2076,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    -0.3249191382714496,
-                    0.8927079852508462
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.32491914,
-                    0.89270799
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
                   "ccw": true,
                   "center": [
-                    -1.40944659,
-                    3.87242268
+                    -1.4094465896235135,
+                    3.8724226802867614
                   ],
                   "from": [
-                    -0.32491914,
-                    0.89270799
+                    -0.32491913965876384,
+                    0.8927079890624606
                   ],
-                  "radius": 3.1709461401299928,
+                  "radius": 3.1709461412684026,
                   "tag": {
                     "commentStart": 4415,
                     "end": 4425,
@@ -2129,8 +2095,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerFlank"
                   },
                   "to": [
-                    1.1749999986331199,
-                    2.035159700971704
+                    1.174999999675646,
+                    2.0351597002305812
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -2169,12 +2135,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               },
               "start": {
                 "from": [
-                  1.175,
-                  2.0351597
+                  1.1749999996756457,
+                  2.035159700230581
                 ],
                 "to": [
-                  1.175,
-                  2.0351597
+                  1.1749999996756457,
+                  2.035159700230581
                 ],
                 "units": "m",
                 "tag": null,
@@ -2200,7 +2166,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -2218,7 +2184,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": -0.32491914,
+                        "n": -0.32491913965876346,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2228,7 +2194,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.89270799,
+                        "n": 0.8927079890624607,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2240,7 +2206,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.94452276,
+                        "n": 0.9445227605962899,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2250,7 +2216,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": -0.10186633,
+                        "n": -0.10186633006430955,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2262,7 +2228,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 0.0,
+                        "n": -0.000000001602830752676474,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2272,7 +2238,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.0,
+                        "n": 0.0000000012557760696070988,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2382,7 +2348,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": -0.32491914,
+                        "n": -0.32491913965876346,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2392,7 +2358,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.89270799,
+                        "n": 0.8927079890624607,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2404,7 +2370,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 1.175,
+                        "n": 1.1749999996756457,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2414,7 +2380,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 2.0351597,
+                        "n": 2.035159700230581,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2426,7 +2392,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": -1.40944659,
+                        "n": -1.409446589623513,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2436,7 +2402,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 3.87242268,
+                        "n": 3.872422680286761,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2546,7 +2512,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "line": {
                     "start": [
                       {
-                        "n": 1.175,
+                        "n": 1.1749999996756457,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2556,7 +2522,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 2.0351597,
+                        "n": 2.035159700230581,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2568,7 +2534,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.94452276,
+                        "n": 0.9445227605962899,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2578,7 +2544,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": -0.10186633,
+                        "n": -0.10186633006430955,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2677,8 +2643,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "sourceRange": []
           },
           "from": [
-            0.39332316,
-            1.08064651
+            0.3933231603929423,
+            1.0806465092791724
           ],
           "tag": {
             "commentStart": 6211,
@@ -2689,8 +2655,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "innerLine"
           },
           "to": [
-            0.70155661,
-            0.26517601
+            0.7015566103969211,
+            0.2651760101500291
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2702,14 +2668,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
           },
           "ccw": false,
           "center": [
-            -0.0,
-            -0.0
+            -0.0000000012181708974878802,
+            0.00000000043490105960941605
           ],
           "from": [
-            0.70155661,
-            0.26517601
+            0.7015566103969211,
+            0.2651760101500291
           ],
-          "radius": 0.7499999955428082,
+          "radius": 0.7499999969528578,
           "tag": {
             "commentStart": 6316,
             "end": 6325,
@@ -2719,8 +2685,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "innerBase"
           },
           "to": [
-            -0.3749999990004365,
-            0.6495190482687053
+            -0.3750000001983221,
+            0.6495190503435033
           ],
           "type": "Arc",
           "units": "m"
@@ -2730,16 +2696,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            17.601965869999994,
-            -30.48749919
+            17.601965870035084,
+            -30.48749918998031
           ],
           "from": [
-            0.39332316,
-            1.08064651
+            -0.3750000001983221,
+            0.6495190503435033
           ],
-          "radius": 35.95393173015803,
+          "radius": 35.95393172933657,
           "tag": {
             "commentStart": 6488,
             "end": 6498,
@@ -2749,8 +2715,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "innerFlank"
           },
           "to": [
-            -0.37500000060931526,
-            0.6495190510553321
+            0.3933231603929386,
+            1.0806465092791733
           ],
           "type": "Arc",
           "units": "m"
@@ -2789,12 +2755,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
       },
       "start": {
         "from": [
-          0.39332316,
-          1.08064651
+          0.3933231603929423,
+          1.0806465092791724
         ],
         "to": [
-          0.39332316,
-          1.08064651
+          0.3933231603929423,
+          1.0806465092791724
         ],
         "units": "m",
         "tag": null,
@@ -2838,7 +2804,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": -0.375,
+                        "n": -0.3750000001983219,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2848,7 +2814,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.64951905,
+                        "n": 0.6495190503435034,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2860,7 +2826,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.70155661,
+                        "n": 0.7015566103969211,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2870,7 +2836,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.26517601,
+                        "n": 0.2651760101500291,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2882,7 +2848,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 0.0,
+                        "n": -0.0000000012181709167234502,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2892,7 +2858,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.0,
+                        "n": 0.0000000004349010091879734,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3002,7 +2968,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": 0.39332316,
+                        "n": 0.39332316039294235,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3012,7 +2978,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 1.08064651,
+                        "n": 1.0806465092791724,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3024,7 +2990,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": -0.375,
+                        "n": -0.3750000001983219,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3034,7 +3000,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.64951905,
+                        "n": 0.6495190503435034,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3046,7 +3012,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 17.60196587,
+                        "n": 17.601965870035087,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3056,7 +3022,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": -30.48749919,
+                        "n": -30.487499189980312,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3166,7 +3132,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "line": {
                     "start": [
                       {
-                        "n": 0.39332316,
+                        "n": 0.3933231603929423,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3176,7 +3142,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 1.08064651,
+                        "n": 1.0806465092791724,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3188,7 +3154,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.70155661,
+                        "n": 0.7015566103969211,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3198,7 +3164,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.26517601,
+                        "n": 0.2651760101500291,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3297,8 +3263,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "sourceRange": []
                   },
                   "from": [
-                    0.39332316,
-                    1.08064651
+                    0.3933231603929423,
+                    1.0806465092791724
                   ],
                   "tag": {
                     "commentStart": 6211,
@@ -3309,8 +3275,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "innerLine"
                   },
                   "to": [
-                    0.70155661,
-                    0.26517601
+                    0.7015566103969211,
+                    0.2651760101500291
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -3322,14 +3288,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   },
                   "ccw": false,
                   "center": [
-                    -0.0,
-                    -0.0
+                    -0.0000000012181708974878802,
+                    0.00000000043490105960941605
                   ],
                   "from": [
-                    0.70155661,
-                    0.26517601
+                    0.7015566103969211,
+                    0.2651760101500291
                   ],
-                  "radius": 0.7499999955428082,
+                  "radius": 0.7499999969528578,
                   "tag": {
                     "commentStart": 6316,
                     "end": 6325,
@@ -3339,8 +3305,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "innerBase"
                   },
                   "to": [
-                    -0.3749999990004365,
-                    0.6495190482687053
+                    -0.3750000001983221,
+                    0.6495190503435033
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -3350,33 +3316,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    -0.3749999990004365,
-                    0.6495190482687053
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.39332316,
-                    1.08064651
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
+                  "ccw": false,
                   "center": [
-                    17.601965869999994,
-                    -30.48749919
+                    17.601965870035084,
+                    -30.48749918998031
                   ],
                   "from": [
-                    0.39332316,
-                    1.08064651
+                    -0.3750000001983221,
+                    0.6495190503435033
                   ],
-                  "radius": 35.95393173015803,
+                  "radius": 35.95393172933657,
                   "tag": {
                     "commentStart": 6488,
                     "end": 6498,
@@ -3386,8 +3335,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "innerFlank"
                   },
                   "to": [
-                    -0.37500000060931526,
-                    0.6495190510553321
+                    0.3933231603929386,
+                    1.0806465092791733
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -3426,12 +3375,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               },
               "start": {
                 "from": [
-                  0.39332316,
-                  1.08064651
+                  0.3933231603929423,
+                  1.0806465092791724
                 ],
                 "to": [
-                  0.39332316,
-                  1.08064651
+                  0.3933231603929423,
+                  1.0806465092791724
                 ],
                 "units": "m",
                 "tag": null,
@@ -3457,7 +3406,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -3478,8 +3427,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "sourceRange": []
           },
           "from": [
-            0.46172719,
-            1.26858504
+            0.4617271907941032,
+            1.268585037921187
           ],
           "tag": {
             "commentStart": 5609,
@@ -3490,8 +3439,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerLine"
           },
           "to": [
-            0.86291008,
-            0.39734897
+            0.8629100791131024,
+            0.3973489695916054
           ],
           "type": "ToPoint",
           "units": "m"
@@ -3503,14 +3452,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
           },
           "ccw": false,
           "center": [
-            -0.0,
-            -0.0
+            0.000000002750203287327224,
+            -0.0000000008743996637861073
           ],
           "from": [
-            0.86291008,
-            0.39734897
+            0.8629100791131024,
+            0.3973489695916054
           ],
-          "radius": 0.9500000053292986,
+          "radius": 0.950000002220536,
           "tag": {
             "commentStart": 5714,
             "end": 5723,
@@ -3520,8 +3469,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerBase"
           },
           "to": [
-            -0.47500000422142374,
-            0.8227241373117204
+            -0.4750000016008656,
+            0.8227241327727804
           ],
           "type": "Arc",
           "units": "m"
@@ -3531,16 +3480,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            2.7968039200000008,
-            -4.84420648
+            2.796803920637117,
+            -4.844206479696748
           ],
           "from": [
-            0.46172719,
-            1.26858504
+            -0.4750000016008656,
+            0.8227241327727804
           ],
-          "radius": 6.543607835282567,
+          "radius": 6.54360783300131,
           "tag": {
             "commentStart": 5886,
             "end": 5896,
@@ -3550,8 +3499,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerFlank"
           },
           "to": [
-            -0.47500000276946164,
-            0.8227241347968466
+            0.4617271907941016,
+            1.2685850379211852
           ],
           "type": "Arc",
           "units": "m"
@@ -3590,12 +3539,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
       },
       "start": {
         "from": [
-          0.46172719,
-          1.26858504
+          0.4617271907941032,
+          1.268585037921187
         ],
         "to": [
-          0.46172719,
-          1.26858504
+          0.4617271907941032,
+          1.268585037921187
         ],
         "units": "m",
         "tag": null,
@@ -3642,8 +3591,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "sourceRange": []
                   },
                   "from": [
-                    0.46172719,
-                    1.26858504
+                    0.4617271907941032,
+                    1.268585037921187
                   ],
                   "tag": {
                     "commentStart": 5609,
@@ -3654,8 +3603,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerLine"
                   },
                   "to": [
-                    0.86291008,
-                    0.39734897
+                    0.8629100791131024,
+                    0.3973489695916054
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -3667,14 +3616,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   },
                   "ccw": false,
                   "center": [
-                    -0.0,
-                    -0.0
+                    0.000000002750203287327224,
+                    -0.0000000008743996637861073
                   ],
                   "from": [
-                    0.86291008,
-                    0.39734897
+                    0.8629100791131024,
+                    0.3973489695916054
                   ],
-                  "radius": 0.9500000053292986,
+                  "radius": 0.950000002220536,
                   "tag": {
                     "commentStart": 5714,
                     "end": 5723,
@@ -3684,8 +3633,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerBase"
                   },
                   "to": [
-                    -0.47500000422142374,
-                    0.8227241373117204
+                    -0.4750000016008656,
+                    0.8227241327727804
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -3695,33 +3644,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    -0.47500000422142374,
-                    0.8227241373117204
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.46172719,
-                    1.26858504
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
+                  "ccw": false,
                   "center": [
-                    2.7968039200000008,
-                    -4.84420648
+                    2.796803920637117,
+                    -4.844206479696748
                   ],
                   "from": [
-                    0.46172719,
-                    1.26858504
+                    -0.4750000016008656,
+                    0.8227241327727804
                   ],
-                  "radius": 6.543607835282567,
+                  "radius": 6.54360783300131,
                   "tag": {
                     "commentStart": 5886,
                     "end": 5896,
@@ -3731,8 +3663,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerFlank"
                   },
                   "to": [
-                    -0.47500000276946164,
-                    0.8227241347968466
+                    0.4617271907941016,
+                    1.2685850379211852
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -3771,12 +3703,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               },
               "start": {
                 "from": [
-                  0.46172719,
-                  1.26858504
+                  0.4617271907941032,
+                  1.268585037921187
                 ],
                 "to": [
-                  0.46172719,
-                  1.26858504
+                  0.4617271907941032,
+                  1.268585037921187
                 ],
                 "units": "m",
                 "tag": null,
@@ -3802,7 +3734,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -3820,7 +3752,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": -0.475,
+                        "n": -0.47500000160086564,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3830,7 +3762,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.82272413,
+                        "n": 0.8227241327727804,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3842,7 +3774,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.86291008,
+                        "n": 0.8629100791131024,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3852,7 +3784,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.39734897,
+                        "n": 0.3973489695916054,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3864,7 +3796,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 0.0,
+                        "n": 0.000000002750203247205865,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3874,7 +3806,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.0,
+                        "n": -0.0000000008743996613458469,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3984,7 +3916,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": 0.46172719,
+                        "n": 0.4617271907941032,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3994,7 +3926,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 1.26858504,
+                        "n": 1.268585037921187,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4006,7 +3938,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": -0.475,
+                        "n": -0.47500000160086564,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4016,7 +3948,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.82272413,
+                        "n": 0.8227241327727804,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4028,7 +3960,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 2.79680392,
+                        "n": 2.7968039206371165,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4038,7 +3970,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": -4.84420648,
+                        "n": -4.844206479696747,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4148,7 +4080,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "line": {
                     "start": [
                       {
-                        "n": 0.46172719,
+                        "n": 0.4617271907941032,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4158,7 +4090,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 1.26858504,
+                        "n": 1.268585037921187,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4170,7 +4102,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.86291008,
+                        "n": 0.8629100791131024,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4180,7 +4112,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.39734897,
+                        "n": 0.3973489695916054,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4330,8 +4262,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "sourceRange": []
             },
             "from": [
-              0.46172719,
-              1.26858504
+              0.4617271907941032,
+              1.268585037921187
             ],
             "tag": {
               "commentStart": 7357,
@@ -4342,8 +4274,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "value": "outerLine"
             },
             "to": [
-              0.86291008,
-              0.39734897
+              0.8629100791131024,
+              0.3973489695916054
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4355,14 +4287,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             },
             "ccw": false,
             "center": [
-              -0.0,
-              -0.0
+              0.000000002750203287327224,
+              -0.0000000008743996637861073
             ],
             "from": [
-              0.86291008,
-              0.39734897
+              0.8629100791131024,
+              0.3973489695916054
             ],
-            "radius": 0.9500000053292986,
+            "radius": 0.950000002220536,
             "tag": {
               "commentStart": 7462,
               "end": 7471,
@@ -4372,8 +4304,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "value": "outerBase"
             },
             "to": [
-              -0.47500000422142374,
-              0.8227241373117204
+              -0.4750000016008656,
+              0.8227241327727804
             ],
             "type": "Arc",
             "units": "m"
@@ -4383,16 +4315,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              2.7968039200000008,
-              -4.84420648
+              2.796803920637117,
+              -4.844206479696748
             ],
             "from": [
-              0.46172719,
-              1.26858504
+              -0.4750000016008656,
+              0.8227241327727804
             ],
-            "radius": 6.543607835282567,
+            "radius": 6.54360783300131,
             "tag": {
               "commentStart": 7634,
               "end": 7644,
@@ -4402,8 +4334,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "value": "outerFlank"
             },
             "to": [
-              -0.47500000276946164,
-              0.8227241347968466
+              0.4617271907941016,
+              1.2685850379211852
             ],
             "type": "Arc",
             "units": "m"
@@ -4442,12 +4374,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
         },
         "start": {
           "from": [
-            0.46172719,
-            1.26858504
+            0.4617271907941032,
+            1.268585037921187
           ],
           "to": [
-            0.46172719,
-            1.26858504
+            0.4617271907941032,
+            1.268585037921187
           ],
           "units": "m",
           "tag": null,
@@ -4752,8 +4684,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "sourceRange": []
           },
           "from": [
-            0.46172719,
-            1.26858504
+            0.4617271907941032,
+            1.268585037921187
           ],
           "tag": {
             "commentStart": 7357,
@@ -4764,8 +4696,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerLine"
           },
           "to": [
-            0.86291008,
-            0.39734897
+            0.8629100791131024,
+            0.3973489695916054
           ],
           "type": "ToPoint",
           "units": "m"
@@ -4777,14 +4709,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
           },
           "ccw": false,
           "center": [
-            -0.0,
-            -0.0
+            0.000000002750203287327224,
+            -0.0000000008743996637861073
           ],
           "from": [
-            0.86291008,
-            0.39734897
+            0.8629100791131024,
+            0.3973489695916054
           ],
-          "radius": 0.9500000053292986,
+          "radius": 0.950000002220536,
           "tag": {
             "commentStart": 7462,
             "end": 7471,
@@ -4794,8 +4726,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerBase"
           },
           "to": [
-            -0.47500000422142374,
-            0.8227241373117204
+            -0.4750000016008656,
+            0.8227241327727804
           ],
           "type": "Arc",
           "units": "m"
@@ -4805,16 +4737,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            2.7968039200000008,
-            -4.84420648
+            2.796803920637117,
+            -4.844206479696748
           ],
           "from": [
-            0.46172719,
-            1.26858504
+            -0.4750000016008656,
+            0.8227241327727804
           ],
-          "radius": 6.543607835282567,
+          "radius": 6.54360783300131,
           "tag": {
             "commentStart": 7634,
             "end": 7644,
@@ -4824,8 +4756,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerFlank"
           },
           "to": [
-            -0.47500000276946164,
-            0.8227241347968466
+            0.4617271907941016,
+            1.2685850379211852
           ],
           "type": "Arc",
           "units": "m"
@@ -4864,12 +4796,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
       },
       "start": {
         "from": [
-          0.46172719,
-          1.26858504
+          0.4617271907941032,
+          1.268585037921187
         ],
         "to": [
-          0.46172719,
-          1.26858504
+          0.4617271907941032,
+          1.268585037921187
         ],
         "units": "m",
         "tag": null,
@@ -4916,8 +4848,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "sourceRange": []
                   },
                   "from": [
-                    0.46172719,
-                    1.26858504
+                    0.4617271907941032,
+                    1.268585037921187
                   ],
                   "tag": {
                     "commentStart": 7357,
@@ -4928,8 +4860,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerLine"
                   },
                   "to": [
-                    0.86291008,
-                    0.39734897
+                    0.8629100791131024,
+                    0.3973489695916054
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -4941,14 +4873,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   },
                   "ccw": false,
                   "center": [
-                    -0.0,
-                    -0.0
+                    0.000000002750203287327224,
+                    -0.0000000008743996637861073
                   ],
                   "from": [
-                    0.86291008,
-                    0.39734897
+                    0.8629100791131024,
+                    0.3973489695916054
                   ],
-                  "radius": 0.9500000053292986,
+                  "radius": 0.950000002220536,
                   "tag": {
                     "commentStart": 7462,
                     "end": 7471,
@@ -4958,8 +4890,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerBase"
                   },
                   "to": [
-                    -0.47500000422142374,
-                    0.8227241373117204
+                    -0.4750000016008656,
+                    0.8227241327727804
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -4969,33 +4901,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    -0.47500000422142374,
-                    0.8227241373117204
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.46172719,
-                    1.26858504
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
+                  "ccw": false,
                   "center": [
-                    2.7968039200000008,
-                    -4.84420648
+                    2.796803920637117,
+                    -4.844206479696748
                   ],
                   "from": [
-                    0.46172719,
-                    1.26858504
+                    -0.4750000016008656,
+                    0.8227241327727804
                   ],
-                  "radius": 6.543607835282567,
+                  "radius": 6.54360783300131,
                   "tag": {
                     "commentStart": 7634,
                     "end": 7644,
@@ -5005,8 +4920,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerFlank"
                   },
                   "to": [
-                    -0.47500000276946164,
-                    0.8227241347968466
+                    0.4617271907941016,
+                    1.2685850379211852
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -5045,12 +4960,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               },
               "start": {
                 "from": [
-                  0.46172719,
-                  1.26858504
+                  0.4617271907941032,
+                  1.268585037921187
                 ],
                 "to": [
-                  0.46172719,
-                  1.26858504
+                  0.4617271907941032,
+                  1.268585037921187
                 ],
                 "units": "m",
                 "tag": null,
@@ -5076,7 +4991,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -5094,7 +5009,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": -0.475,
+                        "n": -0.47500000160086564,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5104,7 +5019,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.82272413,
+                        "n": 0.8227241327727804,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5116,7 +5031,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.86291008,
+                        "n": 0.8629100791131024,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5126,7 +5041,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.39734897,
+                        "n": 0.3973489695916054,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5138,7 +5053,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 0.0,
+                        "n": 0.000000002750203247205865,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5148,7 +5063,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.0,
+                        "n": -0.0000000008743996613458469,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5258,7 +5173,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": 0.46172719,
+                        "n": 0.4617271907941032,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5268,7 +5183,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 1.26858504,
+                        "n": 1.268585037921187,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5280,7 +5195,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": -0.475,
+                        "n": -0.47500000160086564,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5290,7 +5205,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.82272413,
+                        "n": 0.8227241327727804,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5302,7 +5217,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 2.79680392,
+                        "n": 2.7968039206371165,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5312,7 +5227,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": -4.84420648,
+                        "n": -4.844206479696747,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5422,7 +5337,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "line": {
                     "start": [
                       {
-                        "n": 0.46172719,
+                        "n": 0.4617271907941032,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5432,7 +5347,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 1.26858504,
+                        "n": 1.268585037921187,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5444,7 +5359,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.86291008,
+                        "n": 0.8629100791131024,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5454,7 +5369,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.39734897,
+                        "n": 0.3973489695916054,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5553,8 +5468,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "sourceRange": []
           },
           "from": [
-            0.12825755,
-            0.35238473
+            0.1282575492823845,
+            0.35238473241984647
           ],
           "tag": {
             "commentStart": 8054,
@@ -5565,8 +5480,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerLine"
           },
           "to": [
-            0.2446628,
-            0.12555921
+            0.24466279988985556,
+            0.12555920994347466
           ],
           "type": "ToPoint",
           "units": "m"
@@ -5578,14 +5493,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
           },
           "ccw": false,
           "center": [
-            -0.000000000000000027755575615628914,
-            -0.0
+            0.0000000003440909501772893,
+            -0.00000000010138051509400725
           ],
           "from": [
-            0.2446628,
-            0.12555921
+            0.24466279988985556,
+            0.12555920994347466
           ],
-          "radius": 0.2750000016721166,
+          "radius": 0.275000001288471,
           "tag": {
             "commentStart": 8158,
             "end": 8167,
@@ -5595,8 +5510,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerBase"
           },
           "to": [
-            -0.13749999912164018,
-            0.2381569884786358
+            -0.13749999879989577,
+            0.23815698792135778
           ],
           "type": "Arc",
           "units": "m"
@@ -5606,16 +5521,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            0.4785795700000005,
-            -0.8289241299999999
+            0.4785795689112205,
+            -0.8289241304679783
           ],
           "from": [
-            0.12825755,
-            0.35238473
+            -0.13749999879989577,
+            0.23815698792135778
           ],
-          "radius": 1.2321591376163146,
+          "radius": 1.2321591402794334,
           "tag": {
             "commentStart": 8330,
             "end": 8340,
@@ -5625,8 +5540,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
             "value": "outerFlank"
           },
           "to": [
-            -0.1374999973987815,
-            0.238156985494558
+            0.12825754928238436,
+            0.35238473241984647
           ],
           "type": "Arc",
           "units": "m"
@@ -5665,12 +5580,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
       },
       "start": {
         "from": [
-          0.12825755,
-          0.35238473
+          0.1282575492823845,
+          0.35238473241984647
         ],
         "to": [
-          0.12825755,
-          0.35238473
+          0.1282575492823845,
+          0.35238473241984647
         ],
         "units": "m",
         "tag": null,
@@ -5717,8 +5632,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "sourceRange": []
                   },
                   "from": [
-                    0.12825755,
-                    0.35238473
+                    0.1282575492823845,
+                    0.35238473241984647
                   ],
                   "tag": {
                     "commentStart": 8054,
@@ -5729,8 +5644,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerLine"
                   },
                   "to": [
-                    0.2446628,
-                    0.12555921
+                    0.24466279988985556,
+                    0.12555920994347466
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -5742,14 +5657,14 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   },
                   "ccw": false,
                   "center": [
-                    -0.000000000000000027755575615628914,
-                    -0.0
+                    0.0000000003440909501772893,
+                    -0.00000000010138051509400725
                   ],
                   "from": [
-                    0.2446628,
-                    0.12555921
+                    0.24466279988985556,
+                    0.12555920994347466
                   ],
-                  "radius": 0.2750000016721166,
+                  "radius": 0.275000001288471,
                   "tag": {
                     "commentStart": 8158,
                     "end": 8167,
@@ -5759,8 +5674,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerBase"
                   },
                   "to": [
-                    -0.13749999912164018,
-                    0.2381569884786358
+                    -0.13749999879989577,
+                    0.23815698792135778
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -5770,33 +5685,16 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    -0.13749999912164018,
-                    0.2381569884786358
-                  ],
-                  "tag": null,
-                  "to": [
-                    0.12825755,
-                    0.35238473
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
+                  "ccw": false,
                   "center": [
-                    0.4785795700000005,
-                    -0.8289241299999999
+                    0.4785795689112205,
+                    -0.8289241304679783
                   ],
                   "from": [
-                    0.12825755,
-                    0.35238473
+                    -0.13749999879989577,
+                    0.23815698792135778
                   ],
-                  "radius": 1.2321591376163146,
+                  "radius": 1.2321591402794334,
                   "tag": {
                     "commentStart": 8330,
                     "end": 8340,
@@ -5806,8 +5704,8 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     "value": "outerFlank"
                   },
                   "to": [
-                    -0.1374999973987815,
-                    0.238156985494558
+                    0.12825754928238436,
+                    0.35238473241984647
                   ],
                   "type": "Arc",
                   "units": "m"
@@ -5846,12 +5744,12 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               },
               "start": {
                 "from": [
-                  0.12825755,
-                  0.35238473
+                  0.1282575492823845,
+                  0.35238473241984647
                 ],
                 "to": [
-                  0.12825755,
-                  0.35238473
+                  0.1282575492823845,
+                  0.35238473241984647
                 ],
                 "units": "m",
                 "tag": null,
@@ -5877,7 +5775,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -5895,7 +5793,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": -0.1375,
+                        "n": -0.13749999879989577,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5905,7 +5803,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.23815699,
+                        "n": 0.23815698792135784,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5917,7 +5815,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.2446628,
+                        "n": 0.24466279988985556,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5927,7 +5825,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.12555921,
+                        "n": 0.12555920994347466,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5939,7 +5837,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 0.0,
+                        "n": 0.00000000034409094145889886,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5949,7 +5847,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.0,
+                        "n": -0.00000000010138050488296209,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6059,7 +5957,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "arc": {
                     "start": [
                       {
-                        "n": 0.12825755,
+                        "n": 0.1282575492823845,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6069,7 +5967,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.35238473,
+                        "n": 0.35238473241984647,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6081,7 +5979,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": -0.1375,
+                        "n": -0.13749999879989577,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6091,7 +5989,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.23815699,
+                        "n": 0.23815698792135784,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6103,7 +6001,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "center": [
                       {
-                        "n": 0.47857957,
+                        "n": 0.4785795689112203,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6113,7 +6011,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": -0.82892413,
+                        "n": -0.8289241304679785,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6223,7 +6121,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                   "line": {
                     "start": [
                       {
-                        "n": 0.12825755,
+                        "n": 0.1282575492823845,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6233,7 +6131,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.35238473,
+                        "n": 0.35238473241984647,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6245,7 +6143,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                     ],
                     "end": [
                       {
-                        "n": 0.2446628,
+                        "n": 0.24466279988985556,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6255,7 +6153,7 @@ description: Variables in memory after executing wind-turbine-blade-root-inserts
                         }
                       },
                       {
-                        "n": 0.12555921,
+                        "n": 0.12555920994347466,
                         "ty": {
                           "type": "Known",
                           "value": {

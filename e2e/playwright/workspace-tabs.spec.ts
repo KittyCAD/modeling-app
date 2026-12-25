@@ -1,4 +1,8 @@
 import { openPane } from '@e2e/playwright/lib/paneSupport'
+import {
+  areaFileName,
+  expectActiveFile,
+} from '@e2e/playwright/lib/editorTestUtils'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
@@ -20,19 +24,52 @@ test(
     const links = tabs.getByRole('link')
     await expect(links).toHaveCount(2)
     await picker.click()
-    await picker.fill('Des')
+    await expect(page.getByRole('option', { name: 'Interface' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Design' })).toHaveCount(0)
+    await picker.fill('Inter')
     await picker.press('Enter')
-    await expect(links.last()).toHaveAccessibleName('Design')
+    await expect(links.last()).toHaveAccessibleName('Interface')
     await expect(links.last()).toHaveAttribute('aria-current', 'page')
 
     await picker.dragTo(links.first())
-    await expect(links.first()).toHaveAccessibleName('Design')
+    await expect(links.first()).toHaveAccessibleName('Interface')
     await expect(links.first()).toHaveAttribute('aria-current', 'page')
     await expect(picker).toHaveAttribute('aria-expanded', 'false')
 
     await links.last().click()
     await expect(picker).toHaveAttribute('placeholder', 'Home')
-    await expect(links.first()).toHaveAccessibleName('Design')
+    await expect(links.first()).toHaveAccessibleName('Interface')
+  }
+)
+
+test(
+  'Opening more projects keeps the account menu and active tab in view',
+  { tag: ['@web', '@browsers', '@default-workspace'] },
+  async ({ page, homePage, toolbar }) => {
+    // Switching projects can close a chat socket while Playwright is forwarding a reply.
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await page.setViewportSize({ width: 1024, height: 800 })
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const home = tabs.getByRole('link', { name: 'Home', exact: true })
+    const projects = [
+      'Gearbox assembly',
+      'Motor mounting plate',
+      'Drive shaft coupling',
+      'Bearing housing',
+    ]
+    for (const name of projects) {
+      await home.click()
+      await homePage.projectButtonNew.click()
+      await homePage.projectTextName.fill(name)
+      await homePage.projectButtonContinue.click()
+      await expect(toolbar.projectName).toHaveText(name)
+    }
+
+    await expect(tabs.getByRole('link')).toHaveCount(projects.length + 1)
+    await expect(toolbar.projectName).toBeInViewport({ ratio: 1 })
+    await expect(toolbar.userSidebarButton).toBeInViewport({ ratio: 1 })
+    await toolbar.userSidebarButton.click()
+    await expect(page.getByTestId('user-settings')).toBeVisible()
   }
 )
 
@@ -49,10 +86,15 @@ test(
     const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
     const tab = tabs.getByRole('link', { name: 'Mascot' })
     await expect(tab).toHaveAttribute('aria-current', 'page')
-    const scope = page.getByTestId('project-sidebar-toggle')
+    const scope = page.getByRole('button', {
+      name: 'Reveal main.kcl in Project Files',
+      exact: true,
+    })
     const icon = scope.getByLabel('file box', { exact: true })
     const mascot = scope.getByTitle('Kitt')
-    await expect(scope).toContainText('main.kcl')
+    await expect(
+      page.getByTestId('project-sidebar-toggle').getByLabel('file box')
+    ).toHaveCount(0)
     await icon.click({ clickCount: 9 })
     await expect(mascot).toHaveCount(0)
     await icon.click()
@@ -63,7 +105,7 @@ test(
 )
 
 test(
-  'The filename label uses the Project Files icon as the active file changes',
+  'The scope indicator uses the Project Files icon as the active file changes',
   { tag: ['@web', '@zookeeper', '@default-workspace'] },
   async ({ page, fs, folderSetupFn }) => {
     const files = [
@@ -94,7 +136,13 @@ test(
       await row.click()
       const tab = tabs.getByRole('link', { name: 'tab-icons', exact: true })
       await expect(tab).toHaveAttribute('aria-current', 'page')
-      const scope = page.getByTestId('project-sidebar-toggle')
+      const scope = page.getByRole('button', {
+        name: `Reveal ${name} in Project Files`,
+        exact: true,
+      })
+      await expect(page).toHaveURL(
+        (url) => url.searchParams.get('file') === name
+      )
       await expect(scope).toContainText(name)
       await expect(scope.getByLabel(icon, { exact: true })).toBeVisible()
     }
@@ -125,11 +173,13 @@ test(
     )
     const header = page.getByTestId('app-header')
     const tabs = header.getByRole('navigation', { name: 'Workspace tabs' })
-    const scope = header.getByTestId('project-sidebar-toggle')
+    const filename = areaFileName(page)
     const expectWorkspaceOn = async (name: string) => {
       const picker = header.getByRole('combobox', { name: 'Workspace' })
       await expect(picker).toHaveCount(1)
-      const tab = tabs.getByRole('link', { name, exact: true })
+      const tab = tabs
+        .getByRole('link', { name, exact: true })
+        .and(page.locator('[aria-current=page]'))
       await expect(tab).toHaveAttribute('aria-current', 'page')
       await expect(
         tab.locator('..').getByRole('combobox', { name: 'Workspace' })
@@ -144,7 +194,12 @@ test(
     await page
       .getByText('Open in new Tab', { exact: true })
       .click({ timeout: 5000 })
-    await expect(scope).toContainText('base.kcl')
+    const independent = paper + ' / base.kcl'
+    await expect(filename).toContainText('base.kcl')
+    await expectWorkspaceOn(independent)
+    await expect(
+      tabs.getByRole('link', { name: paper, exact: true })
+    ).toHaveCount(1)
 
     await openPane(page, 'libraries')
     await page
@@ -154,18 +209,47 @@ test(
     await page
       .getByRole('treeitem', { name: 'main.kcl', exact: true })
       .click({ timeout: 7000 })
-    await expect(scope).toContainText('main.kcl')
-    const independent = paper + ' / base.kcl'
+    await expect(filename).toHaveText('main.kcl')
     await tabs.getByRole('link', { name: paper, exact: true }).click()
-    await expect(scope).toContainText('main.kcl')
+    await expect(filename).toHaveText('main.kcl')
     await tabs.getByRole('link', { name: independent, exact: true }).click()
     await expectWorkspaceOn(independent)
-    await expect(scope).toContainText('base.kcl')
-    await scope.click()
+    await expect(filename).toContainText('base.kcl')
+    const modeling = page.getByTestId('area-kcl.modeling')
+    const modelFile = modeling.getByTestId('area-file-name')
+    const lock = modeling.getByTitle('Lock to this file')
+    await tabs.getByRole('link', { name: paper }).last().focus()
+    const binding = modeling.locator('[data-file-binding]')
+    const collapse = modeling.getByTestId('area-toggle-kcl.modeling')
+    await tabs.hover()
+    await expect(binding).toHaveCSS('opacity', '0')
+    await expect(collapse).toHaveCSS('opacity', '0')
+    await modeling.locator('header').hover()
+    await expect(binding).toHaveCSS('opacity', '1')
+    await expect(collapse).toHaveCSS('opacity', '1')
+    await tabs.hover()
+    await modeling.focus()
+    await expect(binding).toHaveCSS('opacity', '1')
+    await expect(lock).toBeVisible()
+    await modelFile.click()
     await expect(page.getByTestId('project-sidebar-menu')).toHaveCount(0)
+    await lock.focus()
+    await lock.press('Space')
+    await page.getByRole('treeitem', { name: 'plate.kcl', exact: true }).click()
+    await expectActiveFile(page, 'plate.kcl')
+    await tabs.getByRole('link', { name: paper }).last().focus()
+    await expect(binding).toHaveCSS('opacity', '1')
+    await expect(modelFile).toHaveText('base.kcl')
+    await modeling
+      .getByRole('button', { name: 'Unlock and follow selected file' })
+      .click()
+    await expect(modelFile).toHaveText('plate.kcl')
+    await tabs.getByRole('link', { name: paper }).last().focus()
+    await tabs.hover()
+    await expect(binding).toHaveCSS('opacity', '0')
     for (const name of ['main.kcl', 'plate.kcl']) {
       await page.getByRole('treeitem', { name, exact: true }).click()
-      await expect(scope).toHaveText(name)
+      await expect(filename).toHaveText(name)
     }
     const actions = page.getByTestId('project-tab-menu')
     await tabs
@@ -177,7 +261,7 @@ test(
     ).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(actions).toHaveCount(0)
-    await expect(scope).toHaveText('main.kcl')
+    await expect(filename).toHaveText('main.kcl')
     await tabs
       .getByRole('link', { name: paper, exact: true })
       .press('Shift+F10')

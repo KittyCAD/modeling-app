@@ -7,23 +7,23 @@ description: Physical properties inner-thread.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 5.499999999725001
+      "z": 5.500000000274731
     },
     "dimensions": {
       "x": 12.0,
       "y": 12.0,
-      "z": 11.499999999650004
+      "z": 11.499510328764412
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 742.4918589996748
+    "value": 741.4240964847968
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 0.2534087189798152
+    "value": 0.25310466446164515
   }
 }

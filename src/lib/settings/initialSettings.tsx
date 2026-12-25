@@ -798,6 +798,7 @@ type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
   layout: CoreSettingsType['layout'] & {
+    startupWorkspace: Setting<string | undefined>
     workspaces: Setting<readonly Workspace[]>
   }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }

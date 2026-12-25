@@ -44,6 +44,31 @@ describe('getCurrentProjectFile', () => {
     await fs.rm(tmpProjectDir, { recursive: true, force: true })
   })
 
+  test.each(['pocket-pocket2.step', 'Bracket.STP'])(
+    'defaults a new %s wrapper to mesh and preserves an existing wrapper',
+    async (fileName) => {
+      const { instance } = await buildTheWorldAndNoEngineConnection()
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'step-open-'))
+      const file = path.join(dir, fileName)
+      const wrapper = file + '.kcl'
+      try {
+        await fs.writeFile(file, 'original STEP bytes')
+        expect(await getCurrentProjectFile(file, instance)).toBe(wrapper)
+        expect(await fs.readFile(wrapper, 'utf8')).toContain(
+          `@(targetRepresentation = mesh)\nimport "${fileName}" as `
+        )
+
+        const custom = `@(targetRepresentation = brep)\nimport "${fileName}" as custom`
+        await fs.writeFile(wrapper, custom)
+        expect(await getCurrentProjectFile(file, instance)).toBe(wrapper)
+        expect(await fs.readFile(wrapper, 'utf8')).toBe(custom)
+        expect(await fs.readFile(file, 'utf8')).toBe('original STEP bytes')
+      } finally {
+        await fs.rm(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
   test('wraps a versioned Creo part file', async () => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
     const name = `kittycad-modeling-projects-${uuidv4()}`
