@@ -1,3 +1,5 @@
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { Launcher } from '@src/lib/workspaces/Launcher'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
 import { factory, contribute } from 'plankton'
@@ -21,8 +23,31 @@ export const activityItems = factory({
       const current = feed.current.value?.value
       return current ? createElement(Activity, { history: current }) : null
     }
+    function present() {
+      const history = feed.current.value?.value
+      return {
+        icon: 'logs' as const,
+        label: 'Activity',
+        badge: history?.unread.value,
+        detail: history?.entries.value[0]?.message ?? 'No recent activity',
+      }
+    }
+    function ActivityTray() {
+      useSignals()
+      return createElement(Launcher, {
+        top: true,
+        side: 'end',
+        value: present(),
+        children: createElement(ActivityArea),
+      })
+    }
     return {
       items: [
+        contribute(appHeaderEndItemsFacet, () => ({
+          id: 'activity.tray',
+          order: 900,
+          Component: ActivityTray,
+        })),
         contribute(
           workspaceAreasFacet,
           (): AreaContribution => ({
@@ -40,17 +65,7 @@ export const activityItems = factory({
             areaType: 'activity',
             label: 'Activity',
             scope: 'global',
-            launcher: true,
-            present: () => {
-              const history = feed.current.value?.value
-              return {
-                icon: 'logs',
-                label: 'Activity',
-                badge: history?.unread.value,
-                detail:
-                  history?.entries.value[0]?.message ?? 'No recent activity',
-              }
-            },
+            present,
           })
         ),
       ],

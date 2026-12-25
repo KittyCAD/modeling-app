@@ -129,10 +129,10 @@ description: Variables in memory after executing bone-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4613,
-            "end": 4621,
+            "commentStart": 4616,
+            "end": 4624,
             "moduleId": 0,
-            "start": 4613,
+            "start": 4616,
             "type": "TagDeclarator",
             "value": "circle01"
           },
@@ -160,10 +160,10 @@ description: Variables in memory after executing bone-plate.kcl
             ],
             "radius": 2.25,
             "tag": {
-              "commentStart": 4613,
-              "end": 4621,
+              "commentStart": 4616,
+              "end": 4624,
               "moduleId": 0,
-              "start": 4613,
+              "start": 4616,
               "type": "TagDeclarator",
               "value": "circle01"
             },
@@ -268,10 +268,10 @@ description: Variables in memory after executing bone-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4613,
-            "end": 4621,
+            "commentStart": 4616,
+            "end": 4624,
             "moduleId": 0,
-            "start": 4613,
+            "start": 4616,
             "type": "TagDeclarator",
             "value": "circle01"
           },
@@ -299,10 +299,10 @@ description: Variables in memory after executing bone-plate.kcl
             ],
             "radius": 2.25,
             "tag": {
-              "commentStart": 4613,
-              "end": 4621,
+              "commentStart": 4616,
+              "end": 4624,
               "moduleId": 0,
-              "start": 4613,
+              "start": 4616,
               "type": "TagDeclarator",
               "value": "circle01"
             },
@@ -392,10 +392,10 @@ description: Variables in memory after executing bone-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4613,
-            "end": 4621,
+            "commentStart": 4616,
+            "end": 4624,
             "moduleId": 0,
-            "start": 4613,
+            "start": 4616,
             "type": "TagDeclarator",
             "value": "circle01"
           },
@@ -423,10 +423,10 @@ description: Variables in memory after executing bone-plate.kcl
             ],
             "radius": 2.25,
             "tag": {
-              "commentStart": 4613,
-              "end": 4621,
+              "commentStart": 4616,
+              "end": 4624,
               "moduleId": 0,
-              "start": 4613,
+              "start": 4616,
               "type": "TagDeclarator",
               "value": "circle01"
             },
@@ -516,10 +516,10 @@ description: Variables in memory after executing bone-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4613,
-            "end": 4621,
+            "commentStart": 4616,
+            "end": 4624,
             "moduleId": 0,
-            "start": 4613,
+            "start": 4616,
             "type": "TagDeclarator",
             "value": "circle01"
           },
@@ -547,10 +547,10 @@ description: Variables in memory after executing bone-plate.kcl
             ],
             "radius": 2.25,
             "tag": {
-              "commentStart": 4613,
-              "end": 4621,
+              "commentStart": 4616,
+              "end": 4624,
               "moduleId": 0,
-              "start": 4613,
+              "start": 4616,
               "type": "TagDeclarator",
               "value": "circle01"
             },
@@ -640,10 +640,10 @@ description: Variables in memory after executing bone-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4613,
-            "end": 4621,
+            "commentStart": 4616,
+            "end": 4624,
             "moduleId": 0,
-            "start": 4613,
+            "start": 4616,
             "type": "TagDeclarator",
             "value": "circle01"
           },
@@ -671,10 +671,10 @@ description: Variables in memory after executing bone-plate.kcl
             ],
             "radius": 2.25,
             "tag": {
-              "commentStart": 4613,
-              "end": 4621,
+              "commentStart": 4616,
+              "end": 4624,
               "moduleId": 0,
-              "start": 4613,
+              "start": 4616,
               "type": "TagDeclarator",
               "value": "circle01"
             },
@@ -764,10 +764,10 @@ description: Variables in memory after executing bone-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4613,
-            "end": 4621,
+            "commentStart": 4616,
+            "end": 4624,
             "moduleId": 0,
-            "start": 4613,
+            "start": 4616,
             "type": "TagDeclarator",
             "value": "circle01"
           },
@@ -795,10 +795,10 @@ description: Variables in memory after executing bone-plate.kcl
             ],
             "radius": 2.25,
             "tag": {
-              "commentStart": 4613,
-              "end": 4621,
+              "commentStart": 4616,
+              "end": 4624,
               "moduleId": 0,
-              "start": 4613,
+              "start": 4616,
               "type": "TagDeclarator",
               "value": "circle01"
             },
@@ -888,10 +888,10 @@ description: Variables in memory after executing bone-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4613,
-            "end": 4621,
+            "commentStart": 4616,
+            "end": 4624,
             "moduleId": 0,
-            "start": 4613,
+            "start": 4616,
             "type": "TagDeclarator",
             "value": "circle01"
           },
@@ -919,10 +919,10 @@ description: Variables in memory after executing bone-plate.kcl
             ],
             "radius": 2.25,
             "tag": {
-              "commentStart": 4613,
-              "end": 4621,
+              "commentStart": 4616,
+              "end": 4624,
               "moduleId": 0,
-              "start": 4613,
+              "start": 4616,
               "type": "TagDeclarator",
               "value": "circle01"
             },
@@ -1012,10 +1012,10 @@ description: Variables in memory after executing bone-plate.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4613,
-            "end": 4621,
+            "commentStart": 4616,
+            "end": 4624,
             "moduleId": 0,
-            "start": 4613,
+            "start": 4616,
             "type": "TagDeclarator",
             "value": "circle01"
           },
@@ -1043,10 +1043,10 @@ description: Variables in memory after executing bone-plate.kcl
             ],
             "radius": 2.25,
             "tag": {
-              "commentStart": 4613,
-              "end": 4621,
+              "commentStart": 4616,
+              "end": 4624,
               "moduleId": 0,
-              "start": 4613,
+              "start": 4616,
               "type": "TagDeclarator",
               "value": "circle01"
             },
@@ -1144,10 +1144,10 @@ description: Variables in memory after executing bone-plate.kcl
           ],
           "radius": 2.25,
           "tag": {
-            "commentStart": 4613,
-            "end": 4621,
+            "commentStart": 4616,
+            "end": 4624,
             "moduleId": 0,
-            "start": 4613,
+            "start": 4616,
             "type": "TagDeclarator",
             "value": "circle01"
           },
@@ -1503,10 +1503,10 @@ description: Variables in memory after executing bone-plate.kcl
                   ],
                   "radius": 2.25,
                   "tag": {
-                    "commentStart": 4613,
-                    "end": 4621,
+                    "commentStart": 4616,
+                    "end": 4624,
                     "moduleId": 0,
-                    "start": 4613,
+                    "start": 4616,
                     "type": "TagDeclarator",
                     "value": "circle01"
                   },

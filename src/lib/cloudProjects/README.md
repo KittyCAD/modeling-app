@@ -155,6 +155,6 @@ mocked cloud API calls; no browser, engine, or Wasm binary is needed.
 
 Project-card routing and cloud loading are already covered by
 `src/components/AppProjectCard/AppProjectCard.spec.tsx` and
-`src/lib/routeLoaders.test.ts`. Generic autosave and read-only policy behavior
+`src/lib/projectSession/registry/loadProject.test.ts`. Generic autosave and read-only policy behavior
 belongs in `src/lib/save/autosave/autosave.test.ts`; snapshot tree and metadata
 variations are covered by `next/snapshot.test.ts` properties.
