@@ -1289,7 +1289,14 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
-        let pos = position_to_char_index(params.text_document_position_params.position, current_code);
+        let Position { line, character } = params.text_document_position_params.position;
+        let Some(text) = current_code.lines().nth(line as usize) else {
+            return Ok(None);
+        };
+        let text = ropey::RopeSlice::from(text);
+        let column = (character as usize).min(text.len_utf16_cu());
+        let byte_column = text.char_to_byte(text.utf16_cu_to_char(column));
+        let pos = position_to_char_index(Position::new(line, 0), current_code) + byte_column;
 
         // Let's iterate over the AST and find the node that contains the cursor.
         let Some(ast) = self.ast_map.get(&filename) else {
