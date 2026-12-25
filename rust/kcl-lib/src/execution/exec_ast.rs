@@ -1093,16 +1093,22 @@ impl ExecutorContext {
             }
         }
 
+        let mut restore_on_error = |err, state: &mut ExecState| {
+            if preserve_mem.normal() {
+                std::mem::swap(&mut state.mod_local, &mut local_state);
+            }
+            (err, None, None)
+        };
         let no_prelude = self
             .handle_annotations(program.inner_attrs.iter(), crate::execution::BodyType::Root, exec_state)
             .await
-            .map_err(|err| (err, None, None))?;
+            .map_err(|err| restore_on_error(err, exec_state))?;
 
         if preserve_mem.normal() {
             exec_state
                 .mut_stack()
                 .push_new_root_env(!no_prelude)
-                .map_err(|err| (err, None, None))?;
+                .map_err(|err| restore_on_error(err, exec_state))?;
         }
 
         let result = self
@@ -1113,7 +1119,7 @@ impl ExecutorContext {
             PreserveMem::Always => exec_state.mut_stack().pop_and_preserve_env(),
             PreserveMem::Normal => exec_state.mut_stack().pop_env(),
         }
-        .map_err(|err| (err, None, None))?;
+        .map_err(|err| restore_on_error(err, exec_state))?;
         let module_artifacts = match preserve_mem {
             PreserveMem::Always => std::mem::take(&mut exec_state.mod_local.artifacts),
             PreserveMem::Normal => {
