@@ -110,7 +110,7 @@ class APIReporter implements Reporter {
       id: test.id, // computed file/test/project ID used for reruns
       logs: logsAsString,
       retry: result.retry,
-      tags: test.tags, // e.g. '@snapshot' or '@skipLocalEngine'
+      tags: test.tags, // e.g. '@snapshot' or '@web'
       // Extra environment variables
       CI_COMMIT_SHA: process.env.CI_COMMIT_SHA || null,
       CI_PR_NUMBER: process.env.CI_PR_NUMBER || null,

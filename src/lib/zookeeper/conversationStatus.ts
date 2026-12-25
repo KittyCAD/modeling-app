@@ -1,3 +1,4 @@
+import { visiblePrompt } from '@src/lib/zookeeper/applicationContext'
 import type { Conversation } from '@src/lib/zookeeper/zookeeperManagerMachine'
 
 export type ConversationStatus =
@@ -29,7 +30,7 @@ export function shouldListConversation({
 }
 
 export function summarizePrompt(prompt: string): string | undefined {
-  return prompt
+  return visiblePrompt(prompt)
     .split('\n')
     .map((line) => line.trim())
     .find(Boolean)

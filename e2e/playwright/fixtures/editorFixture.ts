@@ -22,12 +22,10 @@ interface EditorState {
 export class EditorFixture {
   public page: Page
 
-  private paneButtonTestId = 'code-pane-button'
   private diagnosticsTooltip!: Locator
   private diagnosticsGutterIcon!: Locator
   public codeContent!: Locator
   public activeLine!: Locator
-  public lines!: Locator
 
   constructor(page: Page) {
     this.page = page
@@ -35,7 +33,6 @@ export class EditorFixture {
     this.diagnosticsTooltip = page.locator('.cm-tooltip-lint')
     this.diagnosticsGutterIcon = page.locator('.cm-lint-marker-error')
     this.activeLine = this.page.locator('.cm-activeLine')
-    this.lines = this.page.locator('.cm-line')
   }
 
   private _expectEditorToContain =
@@ -196,9 +193,12 @@ export class EditorFixture {
     if (!(await this.checkIfPaneIsOpen())) {
       await this.openPane()
     }
-    await this.page.evaluate(
-      ({ findCode, replaceCode }) => {
-        const editorView = window.app.singletons.kclManager.editorView
+    await this.codeContent.evaluate(
+      (element, { findCode, replaceCode }) => {
+        if (!(element instanceof HTMLElement))
+          throw new Error('Expected an HTML code editor')
+        const editorView = window.EditorView.findFromDOM(element)
+        if (!editorView) throw new Error('The Code pane has no mounted editor')
         const currentCode = editorView.state.doc.toString()
         const from = currentCode.indexOf(findCode)
         if (from === -1) {
@@ -212,32 +212,54 @@ export class EditorFixture {
     )
   }
   checkIfPaneIsOpen() {
-    return checkIfPaneIsOpen(this.page, this.paneButtonTestId)
+    return checkIfPaneIsOpen(this.page, 'code')
   }
   closePane() {
-    return closePane(this.page, this.paneButtonTestId)
+    return closePane(this.page, 'code')
   }
   openPane() {
-    return openPane(this.page, this.paneButtonTestId)
+    return openPane(this.page, 'code')
   }
   async scrollToBottom() {
-    let nextLineCount = await this.lines.count()
+    let nextLineCount = await this.scrollLastEditorLineIntoView()
     let currLineCount: number
     do {
       currLineCount = nextLineCount
-      await this.lines.last().scrollIntoViewIfNeeded()
       await this.page.waitForTimeout(50)
-      nextLineCount = await this.lines.count()
+      nextLineCount = await this.scrollLastEditorLineIntoView()
     } while (nextLineCount !== currLineCount)
+  }
+  private async scrollLastEditorLineIntoView() {
+    return this.codeContent.evaluate((element) => {
+      if (!(element instanceof HTMLElement)) {
+        throw new Error('Expected an HTML code editor')
+      }
+      const lines = element.querySelectorAll('.cm-line')
+      const lastLine = lines.item(lines.length - 1)
+      if (lastLine instanceof HTMLElement) {
+        const line = lastLine as HTMLElement & {
+          scrollIntoViewIfNeeded?: () => void
+        }
+        if (typeof line.scrollIntoViewIfNeeded === 'function') {
+          line.scrollIntoViewIfNeeded()
+        } else {
+          line.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        }
+      }
+      return lines.length
+    })
   }
   async scrollToText(text: string, placeCursor?: boolean) {
     if (!(await this.checkIfPaneIsOpen())) {
       await this.openPane()
     }
     await expect(this.codeContent).not.toBeEmpty()
-    return this.page.evaluate(
-      (args: { text: string; placeCursor?: boolean }) => {
-        const editorView = window.app.singletons.kclManager.editorView
+    return this.codeContent.evaluate(
+      (element, args: { text: string; placeCursor?: boolean }) => {
+        if (!(element instanceof HTMLElement))
+          throw new Error('Expected an HTML code editor')
+        const editorView = window.EditorView.findFromDOM(element)
+        if (!editorView) throw new Error('The Code pane has no mounted editor')
         const index = editorView.state.doc.toString().indexOf(args.text)
         editorView.focus()
         editorView.dispatch({

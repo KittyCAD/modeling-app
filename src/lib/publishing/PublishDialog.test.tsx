@@ -1,9 +1,14 @@
 import { Popover } from '@headlessui/react'
 import type { MarkdownEditorActions } from '@kittycad/ui-components'
-import { PublishDialog } from '@src/lib/publishing/PublishDialog'
+import { PublishControl } from '@src/lib/publishing/PublishControl'
+import {
+  PublishDialog,
+  type PublishDraft,
+} from '@src/lib/publishing/PublishDialog'
 import type { CurrentProjectPublicationDetails } from '@src/lib/publishing/publication'
+import { Editor } from '@tiptap/core'
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const category = {
@@ -54,12 +59,103 @@ describe('PublishDialog', () => {
     vi.unstubAllGlobals()
   })
 
+  it('accepts a saved username on refocus and keeps the draft', async () => {
+    let username: string | undefined
+    const getProfile = vi.fn(() => Response.json({ username }))
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      String(input).endsWith('/user')
+        ? getProfile()
+        : Response.json({ items: [category], next_page: null })
+    )
+    render(
+      <PublishControl
+        workflow={{ loadDetails: async () => null, submit: vi.fn() }}
+        draftKey="bracket"
+        disabled={false}
+        token="test-token"
+        isCheckingUser={false}
+        willCloneProjectToCloud={false}
+        onOpenAccount={vi.fn()}
+        projectStatus={null}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    await screen.findByRole('checkbox', { name: /Robotics/ })
+    expect(getProfile).toHaveBeenCalledTimes(1)
+    const submit = screen.getByRole('button', { name: 'Submit for review' })
+    expect(submit).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Title*'), {
+      target: { value: 'My bracket' },
+    })
+
+    username = 'zoonaut'
+    fireEvent.focus(window)
+
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(screen.getByLabelText('Title*')).toHaveValue('My bracket')
+  })
+
+  it('restores an edited draft when reopened and clears it after submission', async () => {
+    let draft: PublishDraft = {}
+    const onSubmit = vi.fn().mockResolvedValue(true)
+    const dialog = () => (
+      <Popover>
+        <PublishDialog
+          draft={draft}
+          onDraftChange={(update) => {
+            draft = typeof update === 'function' ? update(draft) : update
+          }}
+          onSubmit={onSubmit}
+          onOpenAccount={vi.fn()}
+          publicationDetails={makePublicationDetails('draft')}
+        />
+      </Popover>
+    )
+    const firstOpen = render(dialog())
+    const element = await screen.findByTestId(
+      'publish-project-description-editor'
+    )
+    if (!('editor' in element) || !(element.editor instanceof Editor)) {
+      throw new Error('Missing project description editor')
+    }
+    const { editor } = element
+    act(() => {
+      editor.commands.selectAll()
+      editor.commands.insertContent('My draft description.')
+    })
+    fireEvent.change(screen.getByLabelText('Title*'), {
+      target: { value: 'My draft title' },
+    })
+    const checkbox = await screen.findByRole('checkbox', { name: /Robotics/ })
+    fireEvent.click(checkbox)
+    fireEvent.click(checkbox)
+    firstOpen.unmount()
+
+    render(dialog())
+    expect(screen.getByLabelText('Title*')).toHaveValue('My draft title')
+    expect(
+      screen.getByTestId('publish-project-description-editor')
+    ).toHaveTextContent('My draft description.')
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Submit for review' })
+      ).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }))
+    await waitFor(() => expect(draft).toEqual({}))
+    expect(onSubmit).toHaveBeenCalledWith({
+      title: 'My draft title',
+      description: 'My draft description.',
+      categoryIds: ['robotics'],
+    })
+  })
+
   it('shows Aquarium review feedback and republishing guidance', () => {
     render(
       <Popover>
         <PublishDialog
           onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           projectStatus={{
             publicationStatus: 'changes_requested',
             feedback: 'Add another view.',
@@ -85,7 +181,7 @@ describe('PublishDialog', () => {
         <Popover>
           <PublishDialog
             onSubmit={vi.fn()}
-            accountUrl="https://zoo.dev/account"
+            onOpenAccount={vi.fn()}
             publicationDetails={makePublicationDetails(publicationStatus)}
           />
         </Popover>
@@ -108,7 +204,7 @@ describe('PublishDialog', () => {
       <Popover>
         <PublishDialog
           onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           publicationDetails={makePublicationDetails('pending_review')}
         />
       </Popover>
@@ -127,7 +223,7 @@ describe('PublishDialog', () => {
       <Popover>
         <PublishDialog
           onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           willCloneProjectToCloud={true}
         />
       </Popover>
@@ -158,7 +254,7 @@ describe('PublishDialog', () => {
       <Popover>
         <PublishDialog
           onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           markdownEditorKeymap={{ focusScope, registerActions }}
         />
       </Popover>
@@ -208,10 +304,7 @@ describe('PublishDialog', () => {
 
     render(
       <Popover>
-        <PublishDialog
-          onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
-        />
+        <PublishDialog onSubmit={vi.fn()} onOpenAccount={vi.fn()} />
       </Popover>
     )
 
@@ -236,10 +329,7 @@ describe('PublishDialog', () => {
 
     render(
       <Popover>
-        <PublishDialog
-          onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
-        />
+        <PublishDialog onSubmit={vi.fn()} onOpenAccount={vi.fn()} />
       </Popover>
     )
 
@@ -266,10 +356,7 @@ describe('PublishDialog', () => {
 
     render(
       <Popover>
-        <PublishDialog
-          onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
-        />
+        <PublishDialog onSubmit={vi.fn()} onOpenAccount={vi.fn()} />
       </Popover>
     )
 
@@ -285,7 +372,7 @@ describe('PublishDialog', () => {
       <Popover>
         <PublishDialog
           onSubmit={onSubmit}
-          accountUrl="https://zoo.dev/account"
+          onOpenAccount={vi.fn()}
           publicationDetails={{
             ...makePublicationDetails('draft'),
             categoryIds: [],
@@ -335,7 +422,7 @@ describe('PublishDialog', () => {
           next_page: null,
         })
       )
-      const onSubmit = vi.fn().mockResolvedValue(true)
+      const onSubmit = vi.fn().mockResolvedValue(false)
       const publicationDetails = makePublicationDetails(
         categoryIds.length ? 'published' : 'draft'
       )
@@ -343,7 +430,7 @@ describe('PublishDialog', () => {
         <Popover>
           <PublishDialog
             onSubmit={onSubmit}
-            accountUrl="https://zoo.dev/account"
+            onOpenAccount={vi.fn()}
             publicationDetails={{ ...publicationDetails, categoryIds }}
           />
         </Popover>
@@ -399,7 +486,7 @@ describe('PublishDialog', () => {
         <Popover>
           <PublishDialog
             onSubmit={onSubmit}
-            accountUrl="https://zoo.dev/account"
+            onOpenAccount={vi.fn()}
             publicationDetails={{
               ...makePublicationDetails('published'),
               categoryIds: [retiredId],

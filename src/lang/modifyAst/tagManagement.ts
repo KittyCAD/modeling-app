@@ -46,8 +46,8 @@ import {
   addTagForSketchOnFace,
   addTagToEdgeCutSelector,
   addTagToSingletonEdgeCut,
-  isTaggableSketchSegment,
 } from '@src/lang/std/sketchTaggingHelpers'
+import { isTaggableSketchSegment } from '@src/lang/std/sketchSegmentFunctions'
 import type {
   ArtifactGraph,
   CallExpressionKw,

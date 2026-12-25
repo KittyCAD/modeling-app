@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { posix } from '@chainner/node-path'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'

@@ -50,8 +50,7 @@ export interface ProjectStorage {
   ) => Promise<T>
   /** Report when adopted contents need the project to rebuild its Rust snapshot. */
   refresh: (
-    isCurrent: () => boolean,
-    revision?: string
+    isCurrent: () => boolean
   ) => Promise<{ readonly refreshed: boolean } | undefined>
   retry: () => Promise<void>
   editorChanged: (path: string) => void

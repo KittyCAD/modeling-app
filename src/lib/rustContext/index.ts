@@ -301,8 +301,12 @@ class RustContext {
   }
 
   /** The current project source, including edits awaiting registration in Wasm. */
-  get projectSourceFiles(): readonly Readonly<ApiFile>[] {
-    return this.projectSnapshot?.files ?? []
+  get projectSourceFiles(): readonly Readonly<
+    Pick<ApiFile, 'path' | 'text'>
+  >[] {
+    return (
+      this.nativeHost?.projectSourceFiles() ?? this.projectSnapshot?.files ?? []
+    )
   }
 
   /** Helper to verify the state on the WASM side, useful for testing */
@@ -719,6 +723,21 @@ class RustContext {
         return Promise.reject(err)
       }
     })
+  }
+
+  /** The wrapper stays with the machine while its native execution changes. */
+  async forkForSketch() {
+    if (!this.nativeHost?.forkForSketch) return
+    const result = await this.nativeHost.forkForSketch()
+    if (this.destroyed)
+      return Promise.reject(new Error('The modeling area closed'))
+    if (!result) return
+    this.#ctxInstance = await this.nativeHost.create()
+    await this.adoptExecutedProject(
+      result.defaultPlanes,
+      result.engineSceneGeneration
+    )
+    return result
   }
 
   /** Call once before a tool first generates source, never between draft mutations. */

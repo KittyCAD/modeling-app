@@ -3,7 +3,11 @@ import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { FsFixture } from '@e2e/playwright/fixtures/fsFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
-import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
+import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
+import {
+  mockCloudStorage,
+  mockProjectEvents,
+} from '@e2e/playwright/lib/cloudStorageFixture'
 import { projectToml } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import {
   navigateToAppRoute,
@@ -31,9 +35,11 @@ export async function prepareStorage(
   {
     modeling = false,
     creationGate,
+    notifyOnReplace = false,
   }: {
     modeling?: boolean
     creationGate?: Promise<void>
+    notifyOnReplace?: boolean
   } = {}
 ) {
   if (kind === 'local' && process.env.TARGET === 'web')
@@ -46,10 +52,15 @@ export async function prepareStorage(
     beforeCreate:
       kind === 'cloud' && creationGate ? () => creationGate : undefined,
   })
+  const notifyChange =
+    kind === 'cloud' && notifyOnReplace
+      ? await mockProjectEvents(page)
+      : undefined
   if (process.env.TARGET === 'web') await setup(context, page, testInfo)
   const navigate = (route: string) => navigateToAppRoute(page, route)
-  await navigate('/home')
+  await navigate('/home?workspace=home.library')
   await waitForAppLoad(page)
+  if (process.env.TARGET === 'web') await applyTestSceneMode(page)
   const home = new HomePageFixture(page)
   await expect(page.getByTestId('home-header')).toBeVisible()
   const fs = FsFixture(page)
@@ -73,7 +84,7 @@ export async function prepareStorage(
     await home.projectsLoaded()
   }
   const goHome = async () => {
-    await page.getByTestId('app-logo').click()
+    await home.goToHomePageFromModeling()
     await enterLibrary()
   }
   await selectLibrary()
@@ -126,6 +137,7 @@ export async function prepareStorage(
       if (!project) throw new Error('Missing remote project')
       project.files['main.kcl'] = code
       project.revision = String(Number(project.revision) + 1)
+      await notifyChange?.(project.id)
     } else {
       await fs.writeFile(
         await fs.join(root, 'main.kcl'),
@@ -160,6 +172,7 @@ export async function prepareStorage(
     return root
   }
   return {
+    kind,
     remote,
     fs,
     home,

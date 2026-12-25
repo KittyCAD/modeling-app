@@ -1,7 +1,7 @@
 // Walkie Talkie Case
 // The plastic case for the front of the walkie talkie
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 caseProfile = sketch(on = XZ) {
   line1 = line(start = [var -1.115in, var 1.62727in], end = [var -0.87727in, var 1.865in])

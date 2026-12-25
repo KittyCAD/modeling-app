@@ -1,3 +1,4 @@
+import { LegacyToastCapture } from '@src/lib/notifications/LegacyToastCapture'
 import { AppStreamProvider } from '@src/AppState'
 import { AppToaster } from '@src/components/AppToaster'
 import type { App } from '@src/lib/app'
@@ -109,6 +110,7 @@ function mountAppToReact(app: App, root: Root) {
       <HotkeysProvider>
         <AppStreamProvider>
           <Router />
+          <LegacyToastCapture registry={app.registry} />
           <AppToaster />
           <ModalContainer enterTimeout={0} exitTimeout={0} />
         </AppStreamProvider>
