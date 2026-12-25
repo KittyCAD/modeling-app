@@ -3977,34 +3977,38 @@ part001 = startSketchOn(XY)
 #[tokio::test(flavor = "multi_thread")]
 async fn kcl_test_kcl_lsp_completions_number_literal() {
     let server = kcl_lsp_server(false).await.unwrap();
-
     server
-        .did_open(tower_lsp::lsp_types::DidOpenTextDocumentParams {
-            text_document: tower_lsp::lsp_types::TextDocumentItem {
-                uri: "file:///test.kcl".try_into().unwrap(),
-                language_id: "kcl".to_string(),
-                version: 1,
-                text: "thing = 10".to_string(),
-            },
-        })
+        .did_open(did_open_params(
+            r#"thing = 10
+x = ["π", 1, 2]
+y = ["🚄", 12, 3]"#,
+        ))
         .await;
 
-    let completions = server
-        .completion(tower_lsp::lsp_types::CompletionParams {
+    let complete = |line, character| {
+        server.completion(tower_lsp::lsp_types::CompletionParams {
             text_document_position: tower_lsp::lsp_types::TextDocumentPositionParams {
                 text_document: tower_lsp::lsp_types::TextDocumentIdentifier {
                     uri: "file:///test.kcl".try_into().unwrap(),
                 },
-                position: tower_lsp::lsp_types::Position { line: 0, character: 10 },
+                position: tower_lsp::lsp_types::Position { line, character },
             },
             context: None,
             partial_result_params: Default::default(),
             work_done_progress_params: Default::default(),
         })
-        .await
-        .unwrap();
+    };
 
-    assert_eq!(completions.is_none(), true);
+    assert!(complete(0, 10).await.unwrap().is_none());
+    for (line, first_digit, comma) in [(1, 11, 12), (2, 12, 14)] {
+        for character in first_digit..comma {
+            assert!(complete(line, character).await.unwrap().is_none(), "{line}:{character}");
+        }
+        assert!(matches!(
+            complete(line, comma).await.unwrap(),
+            Some(tower_lsp::lsp_types::CompletionResponse::Array(items)) if !items.is_empty()
+        ));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

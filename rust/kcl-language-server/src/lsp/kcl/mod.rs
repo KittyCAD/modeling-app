@@ -1495,9 +1495,10 @@ impl LanguageServer for Backend {
             .lines()
             .nth(params.text_document_position.position.line as usize)
         {
-            let char_pos = params.text_document_position.position.character as usize;
-            if char_pos <= line.len() {
-                let line_prefix = &line[..char_pos];
+            let utf16_pos = params.text_document_position.position.character as usize;
+            let line_slice = ropey::RopeSlice::from(line);
+            if let Ok(char_pos) = line_slice.try_utf16_cu_to_char(utf16_pos) {
+                let line_prefix = &line[..line_slice.char_to_byte(char_pos)];
                 // Get last word
                 let last_word = line_prefix
                     .split(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
