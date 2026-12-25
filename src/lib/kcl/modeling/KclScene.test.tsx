@@ -13,6 +13,7 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
+import { createEmptyAst } from '@src/editor/plugins/ast'
 import { observedReferences } from '@src/lib/kcl/machine/picking'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
@@ -314,6 +315,42 @@ it('keeps selection across remounts and clears it from the owning view status ba
   } finally {
     first.dispose()
     second.dispose()
+  }
+})
+
+it('counts composite solids as bodies in the selection status', async () => {
+  const view = modelingTestContext()
+  const { runtime, selection } = view.resource
+  const owner = selection.handoff()
+  const selectSolids = (...ids: string[]) =>
+    owner.observe(
+      ids.map((id) => ({ type: 'solid3d', solid3d_id: id })),
+      ['solid3d']
+    )
+  try {
+    runtime.ast.value = createEmptyAst()
+    for (const id of ['first', 'second']) {
+      runtime.state.value.artifactGraph.set(id, {
+        id,
+        type: 'compositeSolid',
+        subType: 'subtract',
+        solidIds: ['plate'],
+        toolIds: ['cutter'],
+        consumed: false,
+        codeRef: { range: [0, 0, 0], nodePath: { steps: [] }, pathToNode: [] },
+      })
+    }
+    selectSolids('first')
+    render(<KclScene context={view.context} />)
+    const status = await screen.findByLabelText('Scene selection')
+    expect(status).toHaveTextContent('1 body')
+    await act(async () => selectSolids('first', 'second'))
+    expect(status).toHaveTextContent('2 bodies')
+    await act(async () => selectSolids('first', 'missing'))
+    expect(status).toHaveTextContent('2 paths')
+  } finally {
+    owner.release()
+    view.dispose()
   }
 })
 
