@@ -856,6 +856,36 @@ describe('zookeeperManagerMachine', () => {
       }
     )
 
+    it.each(['CLOSING', 'CLOSED'] as const)(
+      'skips a %s project socket when retrying the reasoning modes request',
+      (state) => {
+        const discovery = createReasoningModes()
+        const connect = () => {
+          const socket = new TestSocket() as TestWebSocket
+          socket.readyState = WebSocket.OPEN
+          discovery.connectProject(socket)
+          return socket
+        }
+        try {
+          const first = connect()
+          const stale = connect()
+          const next = connect()
+          const listModes = JSON.stringify({ type: 'list_modes' })
+          expect(first.sentPayloads).toEqual([listModes])
+          expect(next.sentPayloads).toEqual([])
+
+          stale.readyState = WebSocket[state]
+          first.readyState = WebSocket.CLOSED
+          first.dispatchEvent(new Event('close'))
+
+          expect(stale.sentPayloads).toEqual([])
+          expect(next.sentPayloads).toEqual([listModes])
+        } finally {
+          discovery.dispose()
+        }
+      }
+    )
+
     it('parses the modes_response envelope from the API', () => {
       expect(
         parseMlCopilotModesResult({
