@@ -1,0 +1,98 @@
+{
+  "block-p1s-1": {
+    "sha256": "c81367ec68c3cd78b6e2d80496371e50dfa47d021b2190dae9c0f15ad3864501",
+    "seconds": 865,
+    "grams": 2.4896,
+    "length": 808.63,
+    "layers": 42,
+    "supportGrams": 0.0
+  },
+  "block-p1s-2": {
+    "sha256": "a9cff86625ea4c5775d88b19ebc0fd1908861cf54b386e8640ecbaf3051d1a11",
+    "seconds": 1014,
+    "grams": 4.8825,
+    "length": 1585.86,
+    "layers": 42,
+    "supportGrams": 0.0
+  },
+  "block-p1s-3": {
+    "sha256": "9cb2dbd0f5fb8393605858bd1034208a32b800e130ea186a5ed0467f1b82cdcc",
+    "seconds": 1240,
+    "grams": 7.2754,
+    "length": 2363.1,
+    "layers": 42,
+    "supportGrams": 0.0
+  },
+  "block-x1c-1": {
+    "sha256": "c5833d84dc2c00b4c81b7b40f714553d7dadefa11a3cbce237e2c708e6653c34",
+    "seconds": 746,
+    "grams": 2.3779,
+    "length": 784.62,
+    "layers": 50,
+    "supportGrams": 0.0
+  },
+  "block-x1c-2": {
+    "sha256": "30e86fb64c958fba0d12f30e9899432ed5f0e92c1fbdc6cfa6d8ed45cd186804",
+    "seconds": 933,
+    "grams": 4.4233,
+    "length": 1459.52,
+    "layers": 50,
+    "supportGrams": 0.0
+  },
+  "block-x1c-3": {
+    "sha256": "e7489eb8f2768dc4ddd9f9e8c0a7a3766636bbaa89a2c3135c861530d0fd7295",
+    "seconds": 1158,
+    "grams": 6.4687,
+    "length": 2134.43,
+    "layers": 50,
+    "supportGrams": 0.0
+  },
+  "mount-p1s-1": {
+    "sha256": "213b4ffa84719ddf990c3569c78bfa44165fc8456a7a350c0358c01dd4cb43a0",
+    "seconds": 5123,
+    "grams": 31.1995,
+    "length": 10133.77,
+    "layers": 208,
+    "supportGrams": 2.8487
+  },
+  "mount-p1s-2": {
+    "sha256": "7d7e46c34cdf352f75c4b1fdd24f76b47d66b75d1bfdef4e4942437b334e342a",
+    "seconds": 9389,
+    "grams": 62.1827,
+    "length": 20197.31,
+    "layers": 208,
+    "supportGrams": 5.6973
+  },
+  "mount-p1s-3": {
+    "sha256": "7fc4907bd2637cc2418cd764118421d39355c39d1e4549a44dca999d62693721",
+    "seconds": 13838,
+    "grams": 93.1659,
+    "length": 30260.84,
+    "layers": 208,
+    "supportGrams": 8.546
+  },
+  "mount-x1c-1": {
+    "sha256": "f850f63bfeecebe642f3c7f76727705cf883a4ce8f208117333d8b79063b404f",
+    "seconds": 4513,
+    "grams": 26.657,
+    "length": 8795.78,
+    "layers": 250,
+    "supportGrams": 2.652
+  },
+  "mount-x1c-2": {
+    "sha256": "e7cb3e7104069c421a15fc25017c90bdc5265f195981f80865d943b00028b0f1",
+    "seconds": 8533,
+    "grams": 52.9814,
+    "length": 17481.84,
+    "layers": 250,
+    "supportGrams": 5.3041
+  },
+  "mount-x1c-3": {
+    "sha256": "a3a4b0b5ded1c580109aabf6efaf0ba2041db7583c1b63c00bf1efd00ac54c50",
+    "seconds": 12615,
+    "grams": 79.5036,
+    "length": 26233.14,
+    "layers": 250,
+    "supportGrams": 8.1538
+  }
+}
