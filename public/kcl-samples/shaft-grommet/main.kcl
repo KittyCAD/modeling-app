@@ -3,7 +3,7 @@
 // Categories: Mechanical Components
 
 // Set units in inches (in)
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define parameters
 id = 1 / 8
@@ -44,4 +44,4 @@ grommetRegion = region(segments = [
   grommetProfile.line2
 ])
 // Revolve the profile to create the grommet
-grommet = revolve(grommetRegion, axis = Y, angle = 330.0)
+grommet = revolve(grommetRegion, axis = Y, angle = 330.0deg)

@@ -1594,7 +1594,9 @@ description: Artifact commands pillow-block-bearing.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {

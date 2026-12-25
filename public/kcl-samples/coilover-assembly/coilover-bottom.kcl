@@ -2,7 +2,7 @@
 // Part consists of a 70 mm diameter retainer plate with a cylindrical lower mount body below it, and a eye-end mount (or hole) at the bottom. Above the retainer plate, there is a cylindrical damper body with a hole through its length that allows a piston shaft to pass through it when included in the coilover assembly.
 
 // Set units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Import parameters
 import * from "parameters.kcl"
@@ -105,6 +105,8 @@ eyeEndExtrude = extrude(
      )
   |> fillet(
        radius = eyeEndRootFillet,
+       // The tip fillet splits the circular root edge into tangent arcs.
+       tangentChain = true,
        edges = [
          {
            sideFaces = [region004.tags.circle1, capStart002]
