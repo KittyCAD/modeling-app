@@ -2,9 +2,10 @@
 #![allow(dead_code)]
 
 use std::cell::Cell;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::Mutex;
 
 use anyhow::Result;
 use clap::Parser;
@@ -525,21 +526,20 @@ impl crate::lsp::backend::Backend for Backend {
         if tokens_changed {
             // Update our token map.
             self.token_map.insert(params.uri.to_string(), tokens.clone());
-            // Update our semantic tokens.
+        }
+
+        let parsed = match lex_error {
+            Some(err) => Err(err),
+            None => crate::parsing::parse_tokens(tokens.clone()).0,
+        };
+        // Keep highlighting against the previous AST on failure and before publishing
+        // diagnostics. A clean parse can go straight to the final AST below.
+        let clean_parse = matches!(&parsed, Ok((Some(_), errs)) if errs.is_empty());
+        if tokens_changed && !clean_parse {
             self.update_semantic_tokens(&tokens, &params).await;
         }
 
-        // Report lexical errors without producing an AST.
-        if let Some(err) = lex_error {
-            self.add_to_diagnostics(&params, &[err], Replaces::All).await;
-            self.remove_from_ast_maps(&filename);
-            self.notify_analysis(&params).await;
-            return;
-        }
-
-        // Lets update the ast.
-
-        let (program, errs) = match crate::parsing::parse_tokens(tokens.clone()).0 {
+        let (program, errs) = match parsed {
             Ok(result) => result,
             Err(err) => {
                 self.add_to_diagnostics(&params, &[err], Replaces::All).await;
@@ -583,6 +583,10 @@ impl crate::lsp::backend::Backend for Backend {
             }
             None => true,
         };
+
+        if !ast_changed && tokens_changed && clean_parse {
+            self.update_semantic_tokens(&tokens, &params).await;
+        }
 
         if !ast_changed && !force && !had_diagnostics {
             self.notify_analysis(&params).await;
@@ -704,8 +708,13 @@ impl Backend {
     }
 
     async fn update_semantic_tokens(&self, tokens: &TokenStream, params: &TextDocumentItem) {
-        // Update the semantic tokens map.
-        let mut semantic_tokens = vec![];
+        let mut semantic_tokens = Vec::new();
+        let mut starts = Vec::new();
+        // The existing semantic token wire format uses UTF-8 bytes for both
+        // columns and lengths. LF advances the line for both LF and CRLF.
+        let mut newlines = params.text.match_indices('\n').peekable();
+        let mut line_start = 0;
+        let mut line = 0;
         let mut last_position = Position::new(0, 0);
         for token in tokens.as_slice() {
             let Ok(token_type) = SemanticTokenType::try_from(token.token_type) else {
@@ -714,7 +723,7 @@ impl Backend {
                 continue;
             };
 
-            let mut token_type_index = match self.get_semantic_token_type_index(&token_type) {
+            let token_type_index = match self.get_semantic_token_type_index(&token_type) {
                 Some(index) => index,
                 // This is actually bad this should not fail.
                 // The test for listing all semantic token types should make this never happen.
@@ -729,153 +738,13 @@ impl Backend {
                 }
             };
 
-            let source_range: SourceRange = token.into();
-            let position = source_range.start_to_lsp_position(&params.text);
-
-            // Calculate the token modifiers.
-            // Get the value at the current position.
-            let token_modifiers_bitset = match self.ast_map.get(params.uri.as_str()) {
-                Some(ast) => {
-                    let token_index = Arc::new(Mutex::new(token_type_index));
-                    let modifier_index: Arc<Mutex<u32>> = Arc::new(Mutex::new(0));
-                    crate::walk::walk(&ast.ast, |node: crate::walk::Node| {
-                        let Ok(node_range): Result<SourceRange, _> = (&node).try_into() else {
-                            return Ok(true);
-                        };
-
-                        if !node_range.contains(source_range.start()) {
-                            return Ok(true);
-                        }
-
-                        let get_modifier = |modifier: Vec<SemanticTokenModifier>| -> Result<bool> {
-                            let mut mods = modifier_index.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
-                            let Some(token_modifier_index) = self.get_semantic_token_modifier_index(modifier) else {
-                                return Ok(true);
-                            };
-                            if *mods == 0 {
-                                *mods = token_modifier_index;
-                            } else {
-                                *mods |= token_modifier_index;
-                            }
-                            Ok(false)
-                        };
-
-                        match node {
-                            crate::walk::Node::TagDeclarator(_) => {
-                                return get_modifier(vec![
-                                    SemanticTokenModifier::DEFINITION,
-                                    SemanticTokenModifier::STATIC,
-                                ]);
-                            }
-                            crate::walk::Node::VariableDeclarator(variable) => {
-                                let sr: SourceRange = (&variable.id).into();
-                                if sr.contains(source_range.start()) {
-                                    if let Expr::FunctionExpression(_) = &variable.init {
-                                        let mut ti = token_index.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
-                                        *ti = match self.get_semantic_token_type_index(&SemanticTokenType::FUNCTION) {
-                                            Some(index) => index,
-                                            None => token_type_index,
-                                        };
-                                    }
-
-                                    return get_modifier(vec![
-                                        SemanticTokenModifier::DECLARATION,
-                                        SemanticTokenModifier::READONLY,
-                                    ]);
-                                }
-                            }
-                            crate::walk::Node::Parameter(_) => {
-                                let mut ti = token_index.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
-                                *ti = match self.get_semantic_token_type_index(&SemanticTokenType::PARAMETER) {
-                                    Some(index) => index,
-                                    None => token_type_index,
-                                };
-                                return Ok(false);
-                            }
-                            crate::walk::Node::MemberExpression(member_expression) => {
-                                let sr: SourceRange = (&member_expression.property).into();
-                                if sr.contains(source_range.start()) {
-                                    let mut ti = token_index.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
-                                    *ti = match self.get_semantic_token_type_index(&SemanticTokenType::PROPERTY) {
-                                        Some(index) => index,
-                                        None => token_type_index,
-                                    };
-                                    return Ok(false);
-                                }
-                            }
-                            crate::walk::Node::ObjectProperty(object_property) => {
-                                let sr: SourceRange = (&object_property.key).into();
-                                if sr.contains(source_range.start()) {
-                                    let mut ti = token_index.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
-                                    *ti = match self.get_semantic_token_type_index(&SemanticTokenType::PROPERTY) {
-                                        Some(index) => index,
-                                        None => token_type_index,
-                                    };
-                                }
-                                return get_modifier(vec![SemanticTokenModifier::DECLARATION]);
-                            }
-                            crate::walk::Node::CallExpressionKw(call_expr) if call_expr.sketch_block().is_none() => {
-                                let sr: SourceRange = (&call_expr.callee).into();
-                                if sr.contains(source_range.start()) {
-                                    let mut ti = token_index.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
-                                    *ti = match self.get_semantic_token_type_index(&SemanticTokenType::FUNCTION) {
-                                        Some(index) => index,
-                                        None => token_type_index,
-                                    };
-
-                                    if block_builtin_available(&call_expr.callee.name.name, ast.kcl_version)
-                                        && self.stdlib_completions.contains_key(&call_expr.callee.name.name)
-                                    {
-                                        // This is a stdlib function.
-                                        return get_modifier(vec![SemanticTokenModifier::DEFAULT_LIBRARY]);
-                                    }
-
-                                    return Ok(false);
-                                }
-                            }
-                            _ => {}
-                        }
-                        Ok(true)
-                    })
-                    .unwrap_or_default();
-
-                    let t = match token_index.lock() {
-                        Ok(guard) => *guard,
-                        _ => 0,
-                    };
-                    token_type_index = t;
-
-                    match modifier_index.lock() {
-                        Ok(guard) => *guard,
-                        _ => 0,
-                    }
-                }
-                _ => 0,
-            };
-
-            // We need to check if we are on the last token of the line.
-            // If we are starting from the end of the last line just add 1 to the line.
-            // Check if we are on the last token of the line.
-            if let Some(line) = params.text.lines().nth(position.line as usize)
-                && line.len() == position.character as usize
-            {
-                // We are on the last token of the line.
-                // We need to add a new line.
-                let semantic_token = SemanticToken {
-                    delta_line: position.line - last_position.line + 1,
-                    delta_start: 0,
-                    length: (token.end - token.start) as u32,
-                    token_type: token_type_index,
-                    token_modifiers_bitset,
-                };
-
-                semantic_tokens.push(semantic_token);
-
-                last_position = Position::new(position.line + 1, 0);
-                continue;
+            while let Some((offset, _)) = newlines.next_if(|&(offset, _)| offset < token.start) {
+                line += 1;
+                line_start = offset + 1;
             }
-
-            let semantic_token = SemanticToken {
+            let position = Position::new(line, (token.start - line_start) as u32);
+            starts.push(token.start);
+            semantic_tokens.push(SemanticToken {
                 delta_line: position.line - last_position.line,
                 delta_start: if position.line != last_position.line {
                     position.character
@@ -884,14 +753,85 @@ impl Backend {
                 },
                 length: (token.end - token.start) as u32,
                 token_type: token_type_index,
-                token_modifiers_bitset,
-            };
-
-            semantic_tokens.push(semantic_token);
-
+                token_modifiers_bitset: 0,
+            });
             last_position = position;
         }
+        if let Some(ast) = self.ast_map.get(params.uri.as_str()) {
+            self.apply_semantic_overrides(&ast, starts, &mut semantic_tokens);
+        }
         self.semantic_tokens_map.insert(params.uri.to_string(), semantic_tokens);
+    }
+
+    fn apply_semantic_overrides(&self, ast: &Program, starts: Vec<usize>, tokens: &mut [SemanticToken]) {
+        use crate::walk::Node;
+
+        // The first matching node stops the walk for a token. Remove claimed
+        // starts so even nested object properties process each token at most once.
+        let pending = RefCell::new(starts.into_iter().zip(tokens).collect::<BTreeMap<_, _>>());
+        let modifiers = |items| self.get_semantic_token_modifier_index(items).unwrap_or_default();
+        let tag = modifiers(vec![SemanticTokenModifier::DEFINITION, SemanticTokenModifier::STATIC]);
+        let variable = modifiers(vec![
+            SemanticTokenModifier::DECLARATION,
+            SemanticTokenModifier::READONLY,
+        ]);
+        let declaration = modifiers(vec![SemanticTokenModifier::DECLARATION]);
+        let library = modifiers(vec![SemanticTokenModifier::DEFAULT_LIBRARY]);
+        let function = self.get_semantic_token_type_index(&SemanticTokenType::FUNCTION);
+        let parameter = self.get_semantic_token_type_index(&SemanticTokenType::PARAMETER);
+        let property = self.get_semantic_token_type_index(&SemanticTokenType::PROPERTY);
+
+        let _ = crate::walk::walk(&ast.ast, |node: Node| {
+            let Ok(range): Result<SourceRange, _> = (&node).try_into() else {
+                return Ok(true);
+            };
+            let (target, kind, modifier) = match node {
+                Node::TagDeclarator(_) => (range, None, tag),
+                Node::VariableDeclarator(var) => {
+                    let kind = if matches!(&var.init, Expr::FunctionExpression(_)) {
+                        function
+                    } else {
+                        None
+                    };
+                    ((&var.id).into(), kind, variable)
+                }
+                Node::Parameter(_) => (range, parameter, 0),
+                Node::MemberExpression(member) => ((&member.property).into(), property, 0),
+                Node::ObjectProperty(_) => (range, property, declaration),
+                Node::CallExpressionKw(call) if call.sketch_block().is_none() => {
+                    let name = &call.callee.name.name;
+                    let modifier = if block_builtin_available(name, ast.kcl_version)
+                        && self.stdlib_completions.contains_key(name)
+                    {
+                        library
+                    } else {
+                        0
+                    };
+                    ((&call.callee).into(), function, modifier)
+                }
+                _ => return Ok(true),
+            };
+
+            // SourceRange::contains includes the end offset. Both the node
+            // and its target must contain the start, even for a recovered AST.
+            let start = range.start().max(target.start());
+            let end = range.end().min(target.end());
+            if start <= end {
+                for (offset, token) in pending.borrow_mut().extract_if(start..=end, |_, _| true) {
+                    token.token_modifiers_bitset = modifier;
+                    // An object property claims its whole value but only retypes the key.
+                    if let Node::ObjectProperty(prop) = node
+                        && !SourceRange::from(&prop.key).contains(offset)
+                    {
+                        continue;
+                    }
+                    if let Some(kind) = kind {
+                        token.token_type = kind;
+                    }
+                }
+            }
+            Ok::<_, anyhow::Error>(true)
+        });
     }
 
     /// Publish `diagnostics` for the document, replacing what `replaces`
@@ -2219,6 +2159,133 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    // Expected values captured from the original per-token walker, in LSP wire order.
+    async fn assert_highlighting(server: &Backend, text: &str, version: i32, expected: &[(u32, u32, u32, u32, u32)]) {
+        let doc = TextDocumentItem {
+            uri: "file:///highlight.kcl".parse().unwrap(),
+            language_id: "kcl".into(),
+            version,
+            text: text.into(),
+        };
+        let uri = doc.uri.clone();
+        server.on_change(doc).await;
+        let actual = server.semantic_tokens_map.get(uri.as_str()).unwrap();
+        let expected = expected
+            .iter()
+            .map(
+                |&(delta_line, delta_start, length, token_type, token_modifiers_bitset)| SemanticToken {
+                    delta_line,
+                    delta_start,
+                    length,
+                    token_type,
+                    token_modifiers_bitset,
+                },
+            )
+            .collect::<Vec<_>>();
+        assert_eq!(*actual, expected);
+    }
+
+    #[tokio::test]
+    async fn highlighting_typed_function_and_calls() {
+        let server = crate::lsp::test_util::kcl_lsp_server(false).await.unwrap();
+        assert_highlighting(
+            &server,
+            "fn twice(@x: number) { return x + x }\ny = twice(2)\nz = sqrt(4)",
+            1,
+            &[
+                (0, 0, 2, 2, 0),
+                (0, 3, 5, 7, 3),
+                (0, 7, 1, 8, 0),
+                (0, 3, 6, 1, 0),
+                (0, 10, 6, 2, 0),
+                (0, 7, 1, 1, 0),
+                (0, 2, 1, 5, 0),
+                (0, 2, 1, 1, 0),
+                (1, 0, 1, 1, 3),
+                (0, 2, 1, 5, 0),
+                (0, 2, 5, 7, 0),
+                (0, 6, 1, 0, 0),
+                (1, 0, 1, 1, 3),
+                (0, 2, 1, 5, 0),
+                (0, 2, 4, 7, 2),
+                (0, 5, 1, 0, 0),
+            ],
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn highlighting_properties_and_tag_declaration() {
+        let server = crate::lsp::test_util::kcl_lsp_server(false).await.unwrap();
+        assert_highlighting(
+            &server,
+            "a = { key = 1 }\nb = a.key\nc = line(end = [1,2], tag = $edge)",
+            1,
+            &[
+                (0, 0, 1, 1, 3),
+                (0, 2, 1, 5, 0),
+                (0, 4, 3, 9, 0),
+                (0, 4, 1, 5, 0),
+                (0, 2, 1, 0, 0),
+                (1, 0, 1, 1, 3),
+                (0, 2, 1, 5, 0),
+                (0, 2, 1, 1, 0),
+                (0, 2, 3, 9, 0),
+                (1, 0, 1, 1, 3),
+                (0, 2, 1, 5, 0),
+                (0, 2, 4, 7, 2),
+                (0, 5, 3, 1, 0),
+                (0, 4, 1, 5, 0),
+                (0, 3, 1, 0, 0),
+                (0, 2, 1, 0, 0),
+                (0, 4, 3, 1, 0),
+                (0, 4, 1, 5, 0),
+                (0, 3, 4, 1, 5),
+            ],
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn highlighting_multiline_unicode_and_crlf() {
+        let server = crate::lsp::test_util::kcl_lsp_server(false).await.unwrap();
+        assert_highlighting(
+            &server,
+            "/* é😀\r\nabc */ x = \"é😀\" + \"foo\nbar\"\r\n// 😀\ny = 2",
+            1,
+            &[
+                (0, 0, 17, 6, 0),
+                (1, 7, 1, 1, 0),
+                (0, 2, 1, 5, 0),
+                (0, 2, 8, 4, 0),
+                (0, 9, 1, 5, 0),
+                (0, 2, 9, 4, 0),
+                (2, 0, 7, 6, 0),
+                (1, 0, 1, 1, 0),
+                (0, 2, 1, 5, 0),
+                (0, 2, 1, 0, 0),
+            ],
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn highlighting_parse_failure_uses_previous_ast_until_removed() {
+        let server = crate::lsp::test_util::kcl_lsp_server(false).await.unwrap();
+        let resolved = &[(0, 0, 1, 1, 3), (0, 2, 1, 5, 0), (0, 2, 4, 7, 2)];
+        assert_highlighting(
+            &server,
+            "x = sqrt(4)",
+            1,
+            &[(0, 0, 1, 1, 3), (0, 2, 1, 5, 0), (0, 2, 4, 7, 2), (0, 5, 1, 0, 0)],
+        )
+        .await;
+        assert_highlighting(&server, "x = sqrt(", 2, resolved).await;
+        assert!(server.ast_map.is_empty());
+        let unresolved = &[(0, 0, 1, 1, 0), (0, 2, 1, 5, 0), (0, 2, 4, 1, 0)];
+        assert_highlighting(&server, "x = sqrt( ", 3, unresolved).await;
+    }
 
     // Close the connection before resuming an assertion failure or other panic.
     async fn with_context<T>(
