@@ -7,7 +7,8 @@ import { currentCompletions, startCompletion } from '@codemirror/autocomplete'
 import { foldable } from '@codemirror/language'
 import { kclExtensions } from '@src/lib/kcl/lsp/extensions'
 import { diagnosticCount } from '@codemirror/lint'
-import { LSPPlugin, type Transport } from '@codemirror/lsp-client'
+import { LSPPlugin, renameSymbol, type Transport } from '@codemirror/lsp-client'
+import { fireEvent, within } from '@testing-library/react'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import editorsExtension from '@src/lib/editors/registry'
 import {
@@ -47,6 +48,10 @@ function server() {
       }
       messages.push(request)
       if (request.id === undefined) return
+      if (request.method === 'textDocument/rename') {
+        queueMicrotask(() => receive({ id: request.id, result: null }))
+        return
+      }
       const result =
         request.method === 'initialize'
           ? {
@@ -54,6 +59,7 @@ function server() {
                 textDocumentSync: 1,
                 completionProvider: {},
                 foldingRangeProvider: true,
+                renameProvider: true,
               },
             }
           : request.method === 'textDocument/foldingRange'
@@ -240,6 +246,40 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
     requireSuccess(editors.openEditor('/one/another.kcl', ''))
     editors.closeAreaGroup(second.id)
     await vi.waitFor(() => expect(client.messages('didClose')).toHaveLength(1))
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it('explains a refused rename in the requesting Code surface', async () => {
+  const { registry, workers, editors } = await setup()
+  try {
+    const code = 'width = 3\nlength = width * 2'
+    const editor = requireSuccess(editors.openEditor('/one/main.kcl', code))
+    const first = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
+    const second = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
+    const client = server()
+    workers[0].publish(client)
+    await vi.waitFor(() =>
+      expect(
+        LSPPlugin.get(second)?.client.serverCapabilities?.renameProvider
+      ).toBe(true)
+    )
+    second.dispatch({ selection: { anchor: code.lastIndexOf('width') } })
+    expect(renameSymbol(second)).toBe(true)
+    const form = within(second.dom)
+    const input = form.getByRole('textbox', { name: /New name/ })
+    fireEvent.change(input, { target: { value: 'panelWidth' } })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 })
+    await vi.waitFor(() => expect(client.messages('rename')).toHaveLength(1))
+    const hint = /Try an unused name at the symbol’s declaration/
+    await form.findByText(hint)
+    expect(within(first.dom).queryByText(hint)).toBeNull()
+    expect(editor.state.doc.toString()).toBe(code)
   } finally {
     await registry.dispose()
   }
