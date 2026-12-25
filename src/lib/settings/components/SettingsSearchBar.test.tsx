@@ -101,6 +101,36 @@ it.each(['/local/legacy', '/local/%2Fprojects%2Fpart', '/project/cloud-id'])(
   }
 )
 
+it.each([
+  ['Variables', '{Escape}'],
+  ['zzMissQCC', '{Enter}'],
+  ['Default Unit', '{ArrowDown}{Enter}'],
+])('clears the %s filter when search closes', async (term, key) => {
+  registry = new Registry()
+  router = testNavigation([
+    {
+      path: '*',
+      element: (
+        <SettingsNavigation>
+          <SettingsSearchBar hasOpenProject />
+        </SettingsNavigation>
+      ),
+    },
+  ])
+  render(<TestView router={router} />)
+  const user = userEvent.setup()
+  const input = screen.getByRole('combobox')
+  await user.click(input)
+  await user.keyboard('{ArrowDown}')
+  const count = screen.getAllByRole('option').length
+  await user.keyboard(term)
+  expect(screen.queryAllByRole('option').length).toBeLessThan(count)
+  await user.keyboard(key)
+  expect(input).toHaveValue('')
+  await user.keyboard('{ArrowDown}')
+  expect(screen.queryAllByRole('option')).toHaveLength(count)
+})
+
 it('links a registered plugin search result to its actual toggle row', async () => {
   registry = new Registry()
   await registry.configure([

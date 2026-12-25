@@ -146,6 +146,7 @@ export function SettingsSearchBar({
   )
 
   function handleSelection({ level, name }: SettingsSearchItem) {
+    setQuery('')
     select({ tab: level, target: name })
   }
 
@@ -157,6 +158,12 @@ export function SettingsSearchBar({
             {...noAutofillInputProps}
             ref={inputRef}
             onChange={(event) => setQuery(event.target.value)}
+            // Headless UI clears the input on dismissal. Drop the matching filter too.
+            onBlur={() => setQuery('')}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return
+              if (event.key === 'Escape' || event.key === 'Enter') setQuery('')
+            }}
             aria-label="Search settings"
             className="min-w-0 w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
             placeholder={
