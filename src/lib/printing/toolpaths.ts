@@ -13,6 +13,7 @@ export interface Paths {
   layers: { z: number; end: number }[]
   bounds: number[]
   features: number[]
+  supportLength: number
 }
 function featureIndex(label: string) {
   if (label === 'Custom') return -1
@@ -45,6 +46,7 @@ export async function toolpaths(
     width = 0.42,
     height = 0.2
   let count = 0
+  let supportLength = 0
   const chunks: Float32Array[] = []
   const chunkSize = 16384 * stride
   let chunk = new Float32Array(chunkSize)
@@ -170,6 +172,7 @@ export async function toolpaths(
       back = Math.max(back, y, ny)
       layer.end = ++count
       kinds.add(kind)
+      if (kind === 3) supportLength += extrude
     }
     x = nx
     y = ny
@@ -212,5 +215,6 @@ export async function toolpaths(
     layers,
     bounds: [left, front, right, back],
     features: [...kinds].sort(),
+    supportLength,
   }
 }

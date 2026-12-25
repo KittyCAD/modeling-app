@@ -219,3 +219,38 @@ export function Preview({ model, mesh, paths, flat, fallback, ready }: Props) {
     </>
   )
 }
+
+export type Mode = 'part' | 'paths' | 'layer'
+
+export function PreviewMode({
+  mode,
+  onChange,
+}: {
+  mode: Mode
+  onChange: (view: Mode) => void
+}) {
+  return (
+    <div className="zp-switch" role="group" aria-label="Preview mode">
+      {(
+        [
+          ['part', 'Part', 'box'],
+          ['paths', 'Toolpaths', 'layers'],
+          ['layer', '2D', 'top'],
+        ] as const
+      ).map(([view, label, icon]) => (
+        <button
+          type="button"
+          key={view}
+          aria-pressed={mode === view}
+          onClick={() => {
+            if (mode === view) return
+            onChange(view)
+          }}
+        >
+          <Icon name={icon} />
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}

@@ -11,6 +11,7 @@ export function viewSource(
   const scene = view.session.resource.value
   const model = scene?.selection.model.value
   if (!scene || !model) return
+  const selection = view.selection.items.value
   const revision = scene.runtime.executionRevision.value
   const current = () => {
     const state = view.viewExecution.state.value
@@ -21,6 +22,7 @@ export function viewSource(
       !view.preview?.value &&
       view.session.resource.value === scene &&
       scene.selection.model.value === model &&
+      view.selection.items.value === selection &&
       scene.isConnected() &&
       !state.running &&
       !state.stale &&
@@ -38,7 +40,7 @@ export function viewSource(
   return {
     current,
     name: path.basename(editor.src.value ?? '') || 'Model',
-    selected: view.selection.items.value.flatMap((item) =>
+    selected: selection.flatMap((item) =>
       item.kind === 'model' && item.value.model === model
         ? [item.value.reference]
         : []

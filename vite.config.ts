@@ -9,6 +9,7 @@ import viteTsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
 import { wasmFactory } from './vite.wasm-factory'
+import { orcaPreview } from './vite.orca'
 
 export default defineConfig(({ command, mode }) => {
   const zookeeperProxyTarget =
@@ -141,6 +142,7 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     plugins: [
+      process.env.VERCEL_ENV === 'preview' && orcaPreview(),
       wasmFactory(),
       nodePolyfills({
         include: ['path'],

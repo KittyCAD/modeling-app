@@ -11,7 +11,12 @@ import './example.css'
 import { ProjectPlate } from '@src/lib/printing/ProjectPlate'
 import type { Source } from '@src/lib/printing/part'
 import { Icon } from '@src/lib/printing/icons'
-import { duration, Preview, Stats } from '@src/lib/printing/Preview'
+import {
+  duration,
+  Preview,
+  PreviewMode,
+  Stats,
+} from '@src/lib/printing/Preview'
 import {
   download,
   loadPlate,
@@ -30,9 +35,8 @@ interface PrintingProps {
 
 export default function PrintingArea({ source, project }: PrintingProps) {
   const [selection, setSelection] = useState(initial)
-  const [design, setDesign] = useState<boolean>()
+  const [showDesign, setDesign] = useState(true)
   const [simulating, setSimulating] = useState(false)
-  const showDesign = design ?? Boolean(source?.selected.length)
   const { part, profile, copies } = selection
   const key = [part, profile, copies].join('-')
   const switcher = project && (
@@ -57,7 +61,13 @@ export default function PrintingArea({ source, project }: PrintingProps) {
   )
   return (
     <div className="zp-area">
-      <div className="zoo-print zp-example">
+      <div
+        className={
+          showDesign && project
+            ? 'zoo-print zp-example zp-live'
+            : 'zoo-print zp-example'
+        }
+      >
         {showDesign && project ? (
           <ProjectPlate
             source={source}
@@ -235,8 +245,10 @@ function ExamplePlate({
                 <dd>{model.supports}</dd>
               </dl>
               <p className="zp-help">
-                These settings come from the selected OrcaSlicer profile. Choose
-                another profile to compare plates.
+                This is a pre-sliced sample.{' '}
+                {switcher
+                  ? 'Choose Current design to slice a solid from this project.'
+                  : 'To slice your own part, open a project and choose Print in the top bar.'}
               </p>
             </section>
           </fieldset>
@@ -245,29 +257,13 @@ function ExamplePlate({
               Viewing one layer at a time. Enable WebGL 2 for 3D views.
             </p>
           ) : (
-            <div className="zp-switch" role="group" aria-label="Preview mode">
-              {(
-                [
-                  ['part', 'Part', 'box'],
-                  ['paths', 'Toolpaths', 'layers'],
-                  ['layer', '2D', 'top'],
-                ] as const
-              ).map(([view, label, icon]) => (
-                <button
-                  type="button"
-                  key={view}
-                  aria-pressed={mode === view}
-                  onClick={() => {
-                    if (mode === view) return
-                    setReady(false)
-                    setMode(view)
-                  }}
-                >
-                  <Icon name={icon} />
-                  {label}
-                </button>
-              ))}
-            </div>
+            <PreviewMode
+              mode={mode}
+              onChange={(view) => {
+                setReady(false)
+                setMode(view)
+              }}
+            />
           )}
         </aside>
         <main className="zp-content">

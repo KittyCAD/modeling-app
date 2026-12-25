@@ -1,5 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { createElement, lazy } from 'react'
+import { createElement, lazy, useMemo } from 'react'
+import { computed } from '@preact/signals-core'
 import { contribute, factory } from 'plankton'
 import toast from 'react-hot-toast'
 import {
@@ -32,7 +33,7 @@ import { observeService } from '@src/registry/inputs'
 
 const title = '3D Printing'
 const description =
-  'Choose Print in the top bar to preview a solid or explore OrcaSlicer toolpaths on simulated Bambu printers.'
+  'Choose Print in a project to slice a solid locally in your browser with OrcaSlicer and Bambu printer profiles.'
 
 function workspaces(): WorkspaceCandidate[] {
   const plate = area('printing', 'project')
@@ -79,29 +80,34 @@ function browserPrinting() {
     create({ pane, contexts, editors, tabs }) {
       function ProjectPrinting({ opening, active }: ProjectAreaProps) {
         useSignals()
-        const available =
-          editors.current.value?.areaGroupsForProject(opening) ?? []
-        const views = pane
-          .modelingViews()
-          .filter(
-            (group) =>
-              available.includes(group) &&
-              (!active || group.editor === active.editor)
-          )
-        const target = pane.preferred(views)
-        const current = () =>
-          target && contexts.current.value?.value.get(target)
-        const context = current()
-        const source =
-          target &&
-          context &&
-          viewSource(
-            context,
-            () =>
-              !opening.signal.aborted &&
-              current() === context &&
-              editors.current.value?.openingFor(target.editor) === opening
-          )
+        const editor = active?.editor
+        const source = useMemo(
+          () =>
+            computed(() => {
+              const available =
+                editors.current.value?.areaGroupsForProject(opening) ?? []
+              const views = pane
+                .modelingViews()
+                .filter(
+                  (group) =>
+                    available.includes(group) &&
+                    (!editor || group.editor === editor)
+                )
+              const target = pane.preferred(views)
+              const current = () =>
+                target && contexts.current.value?.value.get(target)
+              const context = current()
+              if (!target || !context) return undefined
+              return viewSource(
+                context,
+                () =>
+                  !opening.signal.aborted &&
+                  current() === context &&
+                  editors.current.value?.openingFor(target.editor) === opening
+              )
+            }),
+          [opening, editor]
+        ).value
         return createElement(PrintingArea, { source, project: true })
       }
       const contribution: AreaContribution = {

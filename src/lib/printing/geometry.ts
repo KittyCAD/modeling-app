@@ -1,7 +1,7 @@
 import { maxStlBytes } from '@src/lib/printing/print'
 
 /** Only a single binary, millimetre STL exported by the active scene enters Orca. */
-export function bounds(bytes: Uint8Array) {
+export function bounds(bytes: Uint8Array, centerOnBed = false) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (
     bytes.length < 134 ||
@@ -25,7 +25,22 @@ export function bounds(bytes: Uint8Array) {
     }
   }
   const size = max.map((v, i) => v - min[i])
-  return size.every((v) => v > 0 && v <= 1000)
-    ? size
-    : new Error('Select a solid part that fits the printer.')
+  if (!size.every((v) => v > 0 && v <= 1000)) {
+    return new Error('Select a solid part that fits the printer.')
+  }
+  if (centerOnBed) {
+    // Only the worker-owned copy is translated. Preserve normals and winding.
+    const offset = [(max[0] + min[0]) / 2, (max[1] + min[1]) / 2, min[2]]
+    for (let start = 84; start < bytes.length; start += 50) {
+      for (let i = 0; i < 9; i++) {
+        const address = start + 12 + i * 4
+        view.setFloat32(
+          address,
+          view.getFloat32(address, true) - offset[i % 3],
+          true
+        )
+      }
+    }
+  }
+  return size
 }
