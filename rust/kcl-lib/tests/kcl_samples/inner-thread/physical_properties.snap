@@ -18,12 +18,12 @@ description: Physical properties inner-thread.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 741.4240964847968
+    "value": 741.4342850209505
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 0.25310466446164515
+    "value": 0.2531091734067493
   }
 }
