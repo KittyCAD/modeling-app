@@ -413,6 +413,32 @@ it('opens analysis in the owning viewport and sends requests only to that scene'
   }
 })
 
+it('explains a failed run in the open analysis panel until the model recovers', async () => {
+  const view = modelingTestContext()
+  const panel = within(view.resource.element)
+  try {
+    view.resource.runtime.failed.value = true
+    render(<KclScene context={view.context} />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Physical analysis' })
+    )
+    const message = await panel.findByText(/check the model for errors/i)
+    expect(message).toBeVisible()
+    expect(panel.queryByTestId('physical-analysis-length-unit')).toBeNull()
+    expect(view.resource.commands.sendSceneCommand).not.toHaveBeenCalled()
+
+    await act(async () => {
+      view.resource.runtime.failed.value = false
+    })
+    expect(
+      await panel.findByTestId('physical-analysis-length-unit')
+    ).toBeVisible()
+    expect(message).not.toBeInTheDocument()
+  } finally {
+    view.dispose()
+  }
+})
+
 it('keeps displayed selection and analysis available when the model is out of date', async () => {
   const view = modelingTestContext()
   try {
