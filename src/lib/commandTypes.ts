@@ -216,7 +216,7 @@ export type CommandArgumentConfig<
         machineContext?: C
       ) => boolean)
   skip?: boolean
-  /** If `true`, this argument will be automatically prepopulated with default value, but may still be cleared */
+  /** Prefill this argument for a new command. Optional values can still be cleared. */
   prepopulate?: boolean
   /** Collapse this field under Advanced; its value is still submitted. */
   dialog?: { advanced?: boolean }
@@ -412,7 +412,7 @@ export type CommandArgument<
         commandBarContext: { argumentsToSubmit: Record<string, unknown> }, // Should be the commandbarMachine's context, but it creates a circular dependency
         machineContext?: ContextFrom<T>
       ) => boolean)
-  /** If `true`, this argument will be automatically prepopulated with default value, but may still be cleared */
+  /** Prefill this argument for a new command. Optional values can still be cleared. */
   prepopulate?: boolean
   /** Collapse this field under Advanced; its value is still submitted. */
   dialog?: { advanced?: boolean }

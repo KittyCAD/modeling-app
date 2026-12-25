@@ -3814,6 +3814,9 @@ region001 = region(segments = [sketch001.circle1])`
     await dialog
       .getByRole('combobox', { name: /^orientation/i })
       .selectOption({ label: 'Top' })
+    await modelingDialog
+      .options('projection')
+      .selectOption({ label: 'Orthographic' })
     await dialog.getByText('Advanced', { exact: true }).click()
     await modelingDialog.fillInput('distance', '200mm')
     await dialog

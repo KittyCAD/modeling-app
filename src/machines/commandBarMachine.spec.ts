@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { initializeArguments } from '@src/components/ModelingDialog/arguments'
 import { validateGdtText } from '@src/lib/gdtTextValidation'
 import { createActor } from 'xstate'
 import toast from 'react-hot-toast'
@@ -488,6 +489,57 @@ describe('commandBarMachine', () => {
         },
       }).start()
     }
+
+    it.each([false, true])(
+      'prefills optional arguments only on creation (editing: %s)',
+      async (editing) => {
+        const command = {
+          ...createDialogCommand('Test command'),
+          args: {
+            length: {
+              inputType: 'kcl',
+              required: false,
+              prepopulate: true,
+              defaultValue: '5',
+            },
+            axis: {
+              inputType: 'options',
+              required: false,
+              prepopulate: true,
+              options: [{ name: 'Z-axis', value: 'Z', isCurrent: true }],
+            },
+            name: { inputType: 'string', required: true, defaultValue: 'body' },
+            metadata: {
+              inputType: 'string',
+              required: false,
+              skip: true,
+              defaultValue: 'source',
+            },
+          },
+        } satisfies Command
+        const actor = startActor([command])
+        try {
+          actor.send({
+            type: 'Find and select command',
+            data: {
+              name: command.name,
+              groupId: command.groupId,
+              argDefaultValues: editing ? { nodeToEdit: ['body', 0] } : {},
+            },
+          })
+          const { context } = actor.getSnapshot()
+          expect(context.currentArgument?.name).toBe(editing ? 'name' : 'axis')
+          expect(await initializeArguments(context)).toMatchObject({
+            length: editing ? undefined : '5',
+            axis: editing ? undefined : 'Z',
+            name: 'body',
+            metadata: 'source',
+          })
+        } finally {
+          actor.stop()
+        }
+      }
+    )
 
     it('keeps argument and codemod validation failures editable', async () => {
       const toastError = vi.spyOn(toast, 'error').mockReturnValue('error')
