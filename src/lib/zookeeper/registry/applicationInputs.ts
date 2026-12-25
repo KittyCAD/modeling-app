@@ -25,7 +25,7 @@ import {
   isCommandSearchable,
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 
 export function canRunCommand(command: Command) {

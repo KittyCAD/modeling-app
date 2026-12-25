@@ -891,7 +891,7 @@ export function MeasurementDraggablePanelView({
       data-testid="measurement-draggable-panel"
       style={{
         position: 'absolute',
-        bottom: 8,
+        bottom: 'calc(8px + var(--modeling-footer-height, 0px))',
         left: 8,
         width: 320,
         zIndex: 20,

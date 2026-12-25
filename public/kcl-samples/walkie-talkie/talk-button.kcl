@@ -1,6 +1,6 @@
 // Walkie talkie talk button
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 import talkButtonHeight from "parameters.kcl"
 

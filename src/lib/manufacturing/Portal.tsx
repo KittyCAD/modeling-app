@@ -9,9 +9,9 @@ import { useState } from 'react'
 import { zookeeperQuickPromptService } from '@src/lib/zookeeper/registry/contract'
 import { useApp } from '@src/lib/boot'
 import {
-  foreignImportMessage,
   MultipleSolidsError,
   sameProject,
+  stepExtension,
 } from '@src/lib/manufacturing/part'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
@@ -115,7 +115,7 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
       <ActionButton
         Element="button"
         type="button"
-        variant="secondary"
+        variant="primary"
         size="sm"
         className="self-start"
         onClick={() => {
@@ -127,11 +127,7 @@ function SolidHelp({ issue }: { issue: MultipleSolidsError }) {
           })
         }}
       >
-        <CustomIcon
-          name="sparkles"
-          className="size-4 text-ml-green"
-          aria-hidden
-        />
+        <CustomIcon name="sparkles" className="size-4" aria-hidden />
         {asked ? 'Show Zookeeper' : 'Ask Zookeeper for help'}
       </ActionButton>
       {request?.issue === issue && request.problem && (
@@ -154,27 +150,33 @@ export function ModelError({
   className?: string
   onRetry?: () => void
 }) {
-  if (issue instanceof MultipleSolidsError)
+  if (issue instanceof MultipleSolidsError) {
+    const step = stepExtension.test(issue.entry)
     return (
       <div className={styles.solidWarning} ref={revealError}>
         <div role="alert" id={id} className={styles.solidDescription}>
-          <strong className="flex items-center gap-1.5 text-warn-80 dark:text-warn-20">
+          <strong className="flex items-center gap-1.5 text-default">
             <CustomIcon
               name="triangleExclamation"
-              className="size-5 shrink-0"
+              className="size-5 shrink-0 text-destroy-80 dark:text-destroy-30"
               aria-hidden
             />
             One solid body per part
           </strong>
-          <p className="m-0">{issue.message} Hidden solids count.</p>
           <p className="m-0">
-            Save each part in its own KCL file, or combine the bodies if they
-            form one part.
+            {issue.message}
+            {!step && ' Hidden solids count.'}
+          </p>
+          <p className="m-0">
+            {step
+              ? 'Export each part as a separate STEP file with one solid body and add it to this project.'
+              : 'Save each part in its own KCL file, or combine the bodies if they form one part.'}
           </p>
         </div>
-        <SolidHelp issue={issue} />
+        {!step && <SolidHelp issue={issue} />}
       </div>
     )
+  }
   const message = isErr(issue) ? issue.message : issue
   if (onRetry)
     return (
@@ -197,27 +199,6 @@ export function ModelError({
   return (
     <div role="alert" id={id} className={className} ref={revealError}>
       {message}
-      {message === foreignImportMessage && (
-        <>
-          {' '}
-          Upload it to the <UploadPortal />.
-        </>
-      )}
-    </div>
-  )
-}
-
-export function StepUploadHelp() {
-  return (
-    <div className="space-y-1 text-2">
-      <p className="m-0">
-        There’s an even easier option! Upload your STEP files directly to the{' '}
-        <UploadPortal />.
-      </p>
-      <p className="m-0">
-        If your STEP file is an unchanged export of a native KCL model, submit
-        that KCL model from its project to keep future revisions linked.
-      </p>
     </div>
   )
 }
@@ -225,8 +206,8 @@ export function StepUploadHelp() {
 export function FileUploadHelp() {
   return (
     <p className="m-0 text-2">
-      Add standalone KCL files to a project before submitting. For STEP or STP,
-      use the <UploadPortal />.
+      For standalone files, upload one KCL file or up to 100 STEP or STP files
+      to the <UploadPortal />.
     </p>
   )
 }

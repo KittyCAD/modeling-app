@@ -17,6 +17,8 @@
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
+  /* Leave focused fields above the sticky Parts and Shipping actions. */
+  scroll-padding-block-end: 4rem;
 }
 :global(.dark) .scroll {
   color-scheme: dark;
@@ -106,9 +108,6 @@
     position: static;
   }
 }
-.partActions {
-  @apply flex flex-wrap items-center gap-2;
-}
 .partHeader {
   @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-1;
 }
@@ -123,14 +122,22 @@
   @apply text-xs text-2 tabular-nums;
 }
 .fields,
-.specifications,
 .stateZip {
   @apply grid min-w-0 grid-cols-2 gap-3;
+}
+.stateZip {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 2fr) minmax(5rem, 1fr);
 }
 .main label {
   @apply flex min-w-0 flex-col gap-1 text-xs text-2;
 }
-.main :is(input:not([type="checkbox"], [type="file"]), textarea, select) {
+.main
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="file"]),
+    textarea,
+    select
+  ) {
   @apply m-0 min-h-8 min-w-0 w-full rounded-lg border b-4/50 bg-2 px-2 text-sm text-default focus:outline focus:outline-1 focus:outline-primary;
 }
 .main :is(input, textarea)::placeholder {
@@ -155,14 +162,14 @@
   border-inline-start: 3px solid var(--warn-30);
 }
 .solidWarning {
-  @apply flex min-w-0 flex-col gap-2.5 rounded-lg border border-warn-60 bg-warn-30/10 p-3 text-sm text-default;
+  @apply flex min-w-0 flex-col gap-2.5 rounded-lg border b-4 bg-2 p-3 text-sm text-default;
   scroll-margin-block-end: 4rem;
 }
 .solidDescription {
   @apply grid min-w-0 gap-1.5;
 }
 .main select[aria-invalid="true"] {
-  @apply ring-1 ring-inset ring-warn-60;
+  @apply ring-1 ring-inset ring-destroy-60;
 }
 .actions {
   @apply flex flex-wrap items-center justify-end gap-2;
@@ -176,34 +183,12 @@
 .review dd {
   @apply m-0 whitespace-pre-wrap;
 }
-@container quote (20rem <= width < 30rem) {
-  .specifications {
-    @apply grid-cols-4;
-  }
-  .specifications label:has(select) {
-    @apply col-span-2;
-  }
-  .specifications label:has(textarea) {
-    @apply col-span-3;
-  }
-}
-@container quote (width >= 30rem) {
-  .specifications {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) 6rem;
-  }
-  .specifications label:has(textarea) {
-    grid-column: 1 / -1;
-  }
-}
 @container quote (width < 24rem) {
   .fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @container quote (width < 20rem) {
-  .specifications {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .steps {
     gap: 0;
   }
@@ -225,9 +210,6 @@
   }
 }
 @container quote (width < 16rem) {
-  .main .changePart {
-    @apply px-2 py-1 text-xs;
-  }
   .review {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0.25rem;
@@ -251,6 +233,12 @@
 }
 .secondary {
   @apply inline-flex max-w-full shrink-0 items-center justify-center gap-2 self-start rounded-md text-xs font-medium text-link no-underline hover:underline;
+}
+.area button.revise {
+  @apply bg-primary text-white;
+}
+.area button.revise:hover {
+  @apply bg-primary/90;
 }
 .project {
   @apply flex min-w-0 flex-col gap-1 rounded-md bg-2 px-3 pb-3 pt-1 text-sm;

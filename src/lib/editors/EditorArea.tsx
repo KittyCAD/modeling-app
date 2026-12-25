@@ -1,3 +1,4 @@
+import { attachEditorSurface } from '@src/lib/editors/focus'
 import type { Signal } from '@preact/signals-core'
 import type { AreaConfig } from '@src/lib/workspaces/layout'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
@@ -16,6 +17,7 @@ export function EditorArea({
   presentationLifetime,
   areaId,
   primary = true,
+  documentHistory,
   workspaceRole,
 }: {
   config?: AreaConfig
@@ -25,10 +27,14 @@ export function EditorArea({
   presentationLifetime?: AbortSignal
   areaId?: string
   primary?: boolean
+  documentHistory?: boolean
   workspaceRole?: 'primary' | 'additional'
 }) {
   useSignals()
   const root = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (root.current) return attachEditorSurface(root.current, instance)
+  }, [instance])
   useEffect(() => {
     if (!primary) return
     const element = instance.element as Signal<HTMLElement | undefined>
@@ -60,6 +66,7 @@ export function EditorArea({
   return (
     <div
       ref={root}
+      data-document-history={documentHistory || undefined}
       tabIndex={-1}
       className="flex h-full min-h-0 w-full min-w-0 outline-none"
       onPointerDownCapture={(event) => {
