@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { Registry, contribute } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'

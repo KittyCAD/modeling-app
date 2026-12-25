@@ -668,7 +668,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
             initialProject,
           })
           refreshLocalProjectRealizations(library)
-          return project
+          return { ...project, address: { type: 'local', path: project.path } }
         },
       },
       openProject: {
@@ -677,6 +677,11 @@ const directoryProjectLibraryType: Factory = defineFactory({
             return undefined
           }
           return {
+            address: {
+              type: 'local',
+              path:
+                project.localProjectPath ?? fsZds.dirname(project.defaultFile),
+            },
             defaultFile: project.defaultFile,
           }
         },
@@ -752,7 +757,10 @@ const directoryProjectLibraryType: Factory = defineFactory({
             wasmInstancePromise,
           })
           refreshLocalProjectRealizations(library)
-          return result
+          return {
+            ...result,
+            address: { type: 'local', path: result.localProjectPath },
+          }
         },
       },
     }

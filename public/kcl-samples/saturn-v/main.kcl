@@ -2,7 +2,7 @@
 // Modular construction of the iconic multi-stage rocket using parametric and revolve-based shapes
 // Categories: Aerospace; Science & Education; Parametric
 
-@settings(defaultLengthUnit = m, kclVersion = 2.0)
+@settings(defaultLengthUnit = m, kclVersion = 3.0)
 
 r1 = 4.5 // baseRadiusStage1
 r2 = 3.2 // baseRadiusUpperStage
@@ -32,7 +32,7 @@ nozzleProfile = sketch(on = YZ) {
   horizontalDistance([line4.start, line4.end]) == 0.1
 }
 region001 = region(segments = [nozzleProfile.line1])
-nozzle1 = revolve(region001, angle = 360, axis = Y)
+nozzle1 = revolve(region001, angle = 360deg, axis = Y)
   |> translate(
        x = -r1,
        y = 0,
@@ -42,23 +42,23 @@ nozzle1 = revolve(region001, angle = 360, axis = Y)
   |> appearance(color = "#292929")
 nozzle2 = clone(nozzle1)
   |> rotate(
-       roll = 0,
-       pitch = 0,
-       yaw = 90,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 90deg,
        global = true,
      )
 nozzle3 = clone(nozzle1)
   |> rotate(
-       roll = 0,
-       pitch = 0,
-       yaw = 180,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 180deg,
        global = true,
      )
 nozzle4 = clone(nozzle1)
   |> rotate(
-       roll = 0,
-       pitch = 0,
-       yaw = 270,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 270deg,
        global = true,
      )
 
@@ -86,7 +86,7 @@ hoodProfile = sketch(on = YZ) {
   verticalDistance([line1.start, line1.end]) == 8.5
 }
 region002 = region(segments = [hoodProfile.line1, hoodProfile.line2])
-hood1 = revolve(region002, angle = 360, axis = Y)
+hood1 = revolve(region002, angle = 360deg, axis = Y)
   |> translate(
        x = -r1,
        y = 0,
@@ -96,25 +96,25 @@ hood1 = revolve(region002, angle = 360, axis = Y)
   |> appearance(color = "#ffffff")
 hood2 = clone(hood1)
   |> rotate(
-       roll = 0,
-       pitch = 0,
-       yaw = 90,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 90deg,
        global = true,
      )
   |> appearance(color = "#000000")
 hood3 = clone(hood1)
   |> rotate(
-       roll = 0,
-       pitch = 0,
-       yaw = 180,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 180deg,
        global = true,
      )
   |> appearance(color = "#ffffff")
 hood4 = clone(hood1)
   |> rotate(
-       roll = 0,
-       pitch = 0,
-       yaw = 270,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 270deg,
        global = true,
      )
   |> appearance(color = "#000000")
@@ -148,23 +148,23 @@ fin1 = extrude(region003, length = 0.1)
   |> appearance(color = "#ffffff")
 fin2 = clone(fin1)
   |> rotate(
-       roll = 0,
-       pitch = 0,
-       yaw = 90,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 90deg,
        global = true,
      )
 fin3 = clone(fin1)
   |> rotate(
-       roll = 0,
-       pitch = 0,
-       yaw = 180,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 180deg,
        global = true,
      )
 fin4 = clone(fin1)
   |> rotate(
-       roll = 0,
-       pitch = 0,
-       yaw = 270,
+       roll = 0deg,
+       pitch = 0deg,
+       yaw = 270deg,
        global = true,
      )
 
@@ -311,7 +311,7 @@ region011 = region(segments = [
   transitionLowerConeWhiteProfile.line1,
   transitionLowerConeWhiteProfile.line2
 ])
-transitionLowerConeWhite = revolve(region011, angle = 180, axis = Y)
+transitionLowerConeWhite = revolve(region011, angle = 180deg, axis = Y)
   |> appearance(color = "#ffffff")
 
 transitionLowerConeBlackProfile = sketch(on = YZ) {
@@ -336,7 +336,7 @@ region012 = region(segments = [
   transitionLowerConeBlackProfile.line1,
   transitionLowerConeBlackProfile.line2
 ])
-transitionLowerConeBlack = revolve(region012, angle = -180, axis = Y)
+transitionLowerConeBlack = revolve(region012, angle = -180deg, axis = Y)
   |> appearance(color = "#000000")
 
 // upper cones
@@ -362,7 +362,7 @@ region013 = region(segments = [
   transitionUpperConeBlackProfile.line1,
   transitionUpperConeBlackProfile.line2
 ])
-transitionUpperConeBlack = revolve(region013, angle = 180, axis = Y)
+transitionUpperConeBlack = revolve(region013, angle = 180deg, axis = Y)
   |> appearance(color = "#000000")
 
 transitionUpperConeWhiteProfile = sketch(on = YZ) {
@@ -387,7 +387,7 @@ region014 = region(segments = [
   transitionUpperConeWhiteProfile.line1,
   transitionUpperConeWhiteProfile.line2
 ])
-transitionUpperConeWhite = revolve(region014, angle = -180, axis = Y)
+transitionUpperConeWhite = revolve(region014, angle = -180deg, axis = Y)
   |> appearance(color = "#ffffff")
 
 // ----------------------------
@@ -455,5 +455,5 @@ lesProfile = sketch(on = XZ) {
   verticalDistance([line6.start, line6.end]) == 0.6
 }
 region017 = region(segments = [lesProfile.line1, lesProfile.line2])
-launchEscapeSystem = revolve(region017, angle = 360, axis = Y)
+launchEscapeSystem = revolve(region017, angle = 360deg, axis = Y)
   |> appearance(color = "#FFFFFF")

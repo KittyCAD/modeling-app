@@ -184,9 +184,8 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
       projectFiles,
       selections,
       artifactGraph: world.kclManager.artifactGraph,
-      kclManager: world.kclManager,
-      engineCommandManager: world.engineCommandManager,
-      wasmInstance: world.instance,
+      resolveReferences: await world.kclManager.prepareSelectionReferences(),
+      engineApiCallId: world.kclManager.engineApiCallId,
     })
 
     await waitFor(actor, (state) => state.context.awaitingResponse)

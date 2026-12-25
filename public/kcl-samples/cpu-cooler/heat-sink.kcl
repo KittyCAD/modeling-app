@@ -2,7 +2,7 @@
 // Conductive metal device made from brazed tubes and fins
 
 // Set units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0, experimentalFeatures = allow)
 
 // Import parameters
 import * from "parameters.kcl"
@@ -34,7 +34,7 @@ export endTube = sweep(region001, path = endTubePath)
        instances = 2,
        axis = [0, 0, 1],
        center = [0, 0, 0],
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        rotateDuplicates = false,
      )
 
@@ -73,7 +73,7 @@ export centerTube = sweep(region002, path = centerTubePath)
        instances = 2,
        axis = [0, 0, 1],
        center = [-4 * 2, 0, 0],
-       arcDegrees = 360,
+       arcDegrees = 360deg,
        rotateDuplicates = true,
      )
   |> patternLinear3d(instances = 2, distance = 4 * 4, axis = [1, 0, 0])

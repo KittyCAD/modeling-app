@@ -18,6 +18,7 @@ use crate::errors::KclErrorDetails;
 use crate::exec::PlaneKind;
 use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
+use crate::execution::KclObjectKind;
 use crate::execution::KclVersion;
 use crate::execution::Plane;
 use crate::execution::PlaneInfo;
@@ -207,6 +208,16 @@ impl RuntimeType {
         )
     }
 
+    pub(crate) fn hideable_sketches() -> Self {
+        Self::Array(
+            Box::new(Self::Union(vec![
+                Self::sketch(),
+                Self::Primitive(PrimitiveType::SketchWithoutPath),
+            ])),
+            ArrayLen::Minimum(1),
+        )
+    }
+
     /// `[Face; 1+]`
     pub fn faces() -> Self {
         RuntimeType::Array(
@@ -233,6 +244,14 @@ impl RuntimeType {
 
     pub fn solid() -> Self {
         RuntimeType::Primitive(PrimitiveType::Solid)
+    }
+
+    pub fn part() -> Self {
+        RuntimeType::Primitive(PrimitiveType::Part)
+    }
+
+    pub fn part_instance() -> Self {
+        RuntimeType::Primitive(PrimitiveType::PartInstance)
     }
 
     pub fn gdt() -> Self {
@@ -636,6 +655,7 @@ pub enum PrimitiveType {
     GdtAnnotation,
     Segment,
     Sketch,
+    SketchWithoutPath,
     Constraint,
     Solid,
     Plane,
@@ -650,7 +670,10 @@ pub enum PrimitiveType {
     CameraView,
     NamedView,
     Sheet,
+    AnchorOrientation,
     Block,
+    Part,
+    PartInstance,
 }
 
 impl PrimitiveType {
@@ -665,7 +688,7 @@ impl PrimitiveType {
             PrimitiveType::Boolean => "bools".to_owned(),
             PrimitiveType::GdtAnnotation => "GD&T Annotations".to_owned(),
             PrimitiveType::Segment => "Segments".to_owned(),
-            PrimitiveType::Sketch => "Sketches".to_owned(),
+            PrimitiveType::Sketch | PrimitiveType::SketchWithoutPath => "Sketches".to_owned(),
             PrimitiveType::Constraint => "Constraints".to_owned(),
             PrimitiveType::Solid => "Solids".to_owned(),
             PrimitiveType::Plane => "Planes".to_owned(),
@@ -684,6 +707,9 @@ impl PrimitiveType {
             PrimitiveType::NamedView => "named views".to_owned(),
             PrimitiveType::Block => "blocks".to_owned(),
             PrimitiveType::Sheet => "drawing sheets".to_owned(),
+            PrimitiveType::AnchorOrientation => "anchor orientations".to_owned(),
+            PrimitiveType::Part => "part".to_owned(),
+            PrimitiveType::PartInstance => "part instance".to_owned(),
         }
     }
 
@@ -716,7 +742,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::TaggedFace => write!(f, "tagged face"),
             PrimitiveType::GdtAnnotation => write!(f, "GD&T Annotation"),
             PrimitiveType::Segment => write!(f, "Segment"),
-            PrimitiveType::Sketch => write!(f, "Sketch"),
+            PrimitiveType::Sketch | PrimitiveType::SketchWithoutPath => write!(f, "Sketch"),
             PrimitiveType::Constraint => write!(f, "Constraint"),
             PrimitiveType::Solid => write!(f, "Solid"),
             PrimitiveType::Plane => write!(f, "Plane"),
@@ -731,7 +757,10 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::CameraView => write!(f, "CameraView"),
             PrimitiveType::NamedView => write!(f, "NamedView"),
             PrimitiveType::Block => write!(f, "Block"),
+            PrimitiveType::Part => write!(f, "Part"),
+            PrimitiveType::PartInstance => write!(f, "PartInstance"),
             PrimitiveType::Sheet => write!(f, "Sheet"),
+            PrimitiveType::AnchorOrientation => write!(f, "AnchorOrientation"),
         }
     }
 }
@@ -1622,8 +1651,19 @@ impl KclValue {
                 KclValue::Sheet { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
+            PrimitiveType::AnchorOrientation => match self {
+                KclValue::AnchorOrientation { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
             PrimitiveType::Segment => match self {
                 KclValue::Segment { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
+            PrimitiveType::SketchWithoutPath => match self {
+                KclValue::Object {
+                    object_kind: KclObjectKind::SketchWithoutPath(_),
+                    ..
+                } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
             PrimitiveType::Sketch => match self {
@@ -1651,6 +1691,14 @@ impl KclValue {
             },
             PrimitiveType::Solid => match self {
                 KclValue::Solid { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
+            PrimitiveType::Part => match self {
+                KclValue::Part { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
+            PrimitiveType::PartInstance => match self {
+                KclValue::PartInstance { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
             PrimitiveType::Plane => {
@@ -2022,9 +2070,12 @@ impl KclValue {
             KclValue::NamedView { .. } => Some(RuntimeType::Primitive(PrimitiveType::NamedView)),
             KclValue::Block { .. } => Some(RuntimeType::Primitive(PrimitiveType::Block)),
             KclValue::Sheet { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sheet)),
+            KclValue::AnchorOrientation { .. } => Some(RuntimeType::Primitive(PrimitiveType::AnchorOrientation)),
             KclValue::Plane { .. } => Some(RuntimeType::Primitive(PrimitiveType::Plane)),
             KclValue::Sketch { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sketch)),
             KclValue::Solid { .. } => Some(RuntimeType::Primitive(PrimitiveType::Solid)),
+            KclValue::Part { .. } => Some(RuntimeType::Primitive(PrimitiveType::Part)),
+            KclValue::PartInstance { .. } => Some(RuntimeType::Primitive(PrimitiveType::PartInstance)),
             KclValue::Face { .. } => Some(RuntimeType::Primitive(PrimitiveType::Face)),
             KclValue::Segment { .. } => Some(RuntimeType::Primitive(PrimitiveType::Segment)),
             KclValue::Helix { .. } => Some(RuntimeType::Primitive(PrimitiveType::Helix)),
@@ -2073,6 +2124,8 @@ mod test {
     use crate::execution::kcl_value::EnumTypeDef;
     use crate::execution::kcl_value::EnumValue;
     use crate::execution::parse_execute;
+    use crate::std::anchors::AnchorOrientation;
+    use crate::std::fillet::EdgeReference;
 
     async fn new_exec_state() -> (crate::ExecutorContext, ExecState) {
         let ctx = crate::ExecutorContext::new_mock(None).await;
@@ -2117,6 +2170,12 @@ mod test {
                 value: Box::new(
                     Plane::from_plane_data_skipping_engine(crate::std::sketch::PlaneData::XY, exec_state).unwrap(),
                 ),
+            },
+            KclValue::AnchorOrientation {
+                value: Box::new(AnchorOrientation::edge_direction(
+                    EdgeReference::Uuid(uuid::Uuid::from_u128(1)),
+                    SourceRange::from([30, 50, 0]),
+                )),
             },
             // No easy way to make a Face, Sketch, Solid, or Helix
             KclValue::ImportedGeometry(crate::execution::ImportedGeometry::new(

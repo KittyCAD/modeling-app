@@ -1,6 +1,14 @@
+import { testNavigation, TestView } from '@src/test-setup/navigation'
+import { Auth } from '@src/Auth'
 import { SessionExpiredDialogHostContent } from '@src/components/SessionExpiredDialog'
-import { SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY } from '@src/lib/constants'
-import { PATHS } from '@src/lib/paths'
+import { saveBrowserApiSubdomain, updateEnvironment } from '@src/env'
+import { useAuthNavigation } from '@src/hooks/useAuthNavigation'
+import {
+  IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM,
+  SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY,
+} from '@src/lib/constants'
+import type * as DesktopModule from '@src/lib/desktop'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   clearSessionExpiredNotice,
   fetchWithSessionExpiration,
@@ -15,15 +23,23 @@ import {
 } from '@src/lib/auth/registry/contract'
 import authRegistryItem from '@src/lib/auth/registry'
 import SignIn from '@src/routes/SignIn'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { authEntry, generateSignInUrl } from '@src/lib/auth/navigation'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { Registry } from 'plankton'
 import { useMemo, useState } from 'react'
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const sessionExpiredDialogSpecMocks = vi.hoisted<{
   app: unknown
   readEnvironmentFile: ReturnType<typeof vi.fn>
+  readEnvironmentConfigurationApiSubdomain: ReturnType<typeof vi.fn>
   writeEnvironmentFile: ReturnType<typeof vi.fn>
   toast: {
     error: ReturnType<typeof vi.fn>
@@ -32,6 +48,7 @@ const sessionExpiredDialogSpecMocks = vi.hoisted<{
 }>(() => ({
   app: undefined,
   readEnvironmentFile: vi.fn().mockResolvedValue(''),
+  readEnvironmentConfigurationApiSubdomain: vi.fn().mockResolvedValue(''),
   writeEnvironmentFile: vi.fn().mockResolvedValue(undefined),
   toast: {
     error: vi.fn(),
@@ -43,7 +60,10 @@ vi.mock('@src/lib/boot', () => ({
   useApp: () => sessionExpiredDialogSpecMocks.app,
 }))
 
-vi.mock('@src/lib/desktop', () => ({
+vi.mock('@src/lib/desktop', async (importOriginal) => ({
+  ...(await importOriginal<typeof DesktopModule>()),
+  readEnvironmentConfigurationApiSubdomain:
+    sessionExpiredDialogSpecMocks.readEnvironmentConfigurationApiSubdomain,
   readEnvironmentFile: sessionExpiredDialogSpecMocks.readEnvironmentFile,
   writeEnvironmentFile: sessionExpiredDialogSpecMocks.writeEnvironmentFile,
 }))
@@ -52,7 +72,11 @@ vi.mock('react-hot-toast', () => ({
   default: sessionExpiredDialogSpecMocks.toast,
 }))
 
-type AuthStateName = 'loggedIn' | 'sessionExpired' | 'loggedOut'
+type AuthStateName =
+  | 'checkIfLoggedIn'
+  | 'loggedIn'
+  | 'sessionExpired'
+  | 'loggedOut'
 type AuthEvent = Parameters<AuthRegistryService['send']>[0]
 
 const sentAuthEvents: AuthEvent[] = []
@@ -92,7 +116,7 @@ function createAuthSnapshot(stateName: AuthStateName) {
   } as unknown as ReturnType<AuthRegistryService['useAuthState']>
 }
 
-function AuthShell() {
+function AuthShell({ children }: { children: React.ReactNode }) {
   const [authStateName, setAuthStateName] = useState<AuthStateName>('loggedIn')
   const auth = useMemo(
     () =>
@@ -130,23 +154,36 @@ function AuthShell() {
   return (
     <>
       <SessionExpiredDialogHostContent auth={auth} />
-      <Outlet />
+      {children}
     </>
   )
 }
+
+function AuthNavigation({ children }: { children: React.ReactNode }) {
+  useAuthNavigation()
+  return children
+}
+
 afterEach(async () => {
+  cleanup()
+  vi.useRealTimers()
   await registry?.dispose()
   registry = undefined
   clearSessionExpiredNotice()
+  updateEnvironment(null)
+  sessionExpiredDialogSpecMocks.readEnvironmentConfigurationApiSubdomain.mockResolvedValue(
+    ''
+  )
   expireFakeAuthSession = undefined
   sentAuthEvents.length = 0
   sessionExpiredDialogSpecMocks.app = undefined
+  saveBrowserApiSubdomain('')
   window.electron = originalElectron
   vi.unstubAllGlobals()
 })
 
 describe('SessionExpiredDialog', () => {
-  test('starts desktop sign-in after a monitored 401 expires auth', async () => {
+  test('restarts desktop sign-in against the configured API preview', async () => {
     const startDeviceFlow = vi.fn().mockResolvedValue({
       userCode: 'ABCD-EFGH',
       verificationUri: 'https://zoo.dev/device',
@@ -155,6 +192,7 @@ describe('SessionExpiredDialog', () => {
     window.electron = {
       createFallbackMenu: vi.fn().mockResolvedValue(undefined),
       disableMenu: vi.fn().mockResolvedValue(undefined),
+      menuOn: vi.fn(() => vi.fn()),
       startDeviceFlow,
       loginWithDeviceFlow,
     } as unknown as Window['electron']
@@ -182,29 +220,31 @@ describe('SessionExpiredDialog', () => {
       authRegistryItem,
     ])
     registry.required(authService)
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
-          path: '/',
-          element: <AuthShell />,
-          children: [
-            {
-              path: '*',
-              element: <div>Modeling workspace</div>,
-            },
-            {
-              path: 'signin',
-              element: <SignIn />,
-            },
-          ],
+          path: '*',
+          element: (
+            <AuthShell>
+              <div>Modeling workspace</div>
+            </AuthShell>
+          ),
+        },
+        {
+          path: '/signin',
+          element: (
+            <AuthShell>
+              <SignIn />
+            </AuthShell>
+          ),
         },
       ],
       {
-        initialEntries: ['/file/project/main.kcl'],
+        initialEntries: ['/local/project/main.kcl'],
       }
     )
 
-    render(<RouterProvider router={router} />)
+    render(<TestView router={router} />)
 
     await act(async () => {
       await fetchWithSessionExpiration('/user/projects')
@@ -222,15 +262,21 @@ describe('SessionExpiredDialog', () => {
       screen.getByRole('link', { name: /check your account standing/i })
     ).toHaveAttribute('href', withSiteBaseURL('/account'))
 
+    sessionExpiredDialogSpecMocks.readEnvironmentConfigurationApiSubdomain.mockResolvedValue(
+      'api-review'
+    )
     fireEvent.click(screen.getByRole('button', { name: /sign in again/i }))
 
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(PATHS.SIGN_IN)
+      expect(router.entry.pathname).toBe(PATHS.SIGN_IN)
     })
-    expect(router.state.location.state).toEqual({
+    expect(router.entry.state).toEqual({
       [SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY]: true,
     })
     await waitFor(() => expect(startDeviceFlow).toHaveBeenCalledTimes(1))
+    expect(startDeviceFlow).toHaveBeenCalledWith(
+      'https://api-review.dev.zoo.dev'
+    )
     await waitFor(() => expect(loginWithDeviceFlow).toHaveBeenCalledTimes(1))
     expect(sentAuthEvents).toContainEqual({ type: 'Session expired' })
     expect(sentAuthEvents).toContainEqual({
@@ -241,4 +287,108 @@ describe('SessionExpiredDialog', () => {
       token: 'fresh-token',
     })
   })
+})
+
+function stubPreviewLocation() {
+  const previewUrl = Object.assign(
+    new URL('https://test.vercel.dev.zoo.dev/'),
+    { reload: vi.fn() }
+  )
+  vi.stubGlobal('window', {
+    ...window,
+    electron: undefined,
+    navigator: window.navigator,
+    localStorage: window.localStorage,
+    location: previewUrl,
+  })
+  return previewUrl
+}
+
+test('a saved API override keeps browser sign-in on the app after a failed login', async () => {
+  const previewUrl = stubPreviewLocation()
+  expect(saveBrowserApiSubdomain('api-typo')).toBeUndefined()
+  sessionExpiredDialogSpecMocks.app = {
+    auth: { useAuthState: () => createAuthSnapshot('loggedOut') },
+    settings: fakeSettings,
+  }
+  const router = testNavigation(
+    [
+      {
+        path: '/',
+        element: (
+          <AuthNavigation>
+            <div>Modeling workspace</div>
+          </AuthNavigation>
+        ),
+      },
+      {
+        path: PATHS.SIGN_IN,
+        element: (
+          <AuthNavigation>
+            <SignIn />
+          </AuthNavigation>
+        ),
+      },
+    ],
+    {
+      initialEntries: [`/?${IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM}`],
+    }
+  )
+
+  render(<TestView router={router} />)
+
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Clear API override' })
+  )
+  expect(previewUrl.reload).toHaveBeenCalledOnce()
+  expect(window.localStorage.getItem('zds-api-subdomain-override')).toBeNull()
+  expect(router.entry.pathname).toBe(PATHS.SIGN_IN)
+  expect(previewUrl.href).toBe('https://test.vercel.dev.zoo.dev/')
+})
+
+test.each([true, false])(
+  'shows startup recovery after a slow connection when an override is set: %s',
+  async (hasOverride) => {
+    vi.useFakeTimers()
+    const previewUrl = stubPreviewLocation()
+    if (hasOverride) expect(saveBrowserApiSubdomain('api-typo')).toBeUndefined()
+    sessionExpiredDialogSpecMocks.app = {
+      auth: { useAuthState: () => createAuthSnapshot('checkIfLoggedIn') },
+    }
+
+    render(<Auth />)
+    const clear = () =>
+      screen.queryByRole('button', { name: 'Clear API override' })
+    expect(clear()).not.toBeInTheDocument()
+
+    await act(() => vi.advanceTimersByTimeAsync(4000))
+    expect(
+      screen.getByText(/connecting is taking longer than expected/i)
+    ).toBeVisible()
+    if (hasOverride) {
+      await act(async () =>
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Clear API override' })
+        )
+      )
+      expect(previewUrl.reload).toHaveBeenCalledOnce()
+      expect(
+        window.localStorage.getItem('zds-api-subdomain-override')
+      ).toBeNull()
+    } else {
+      expect(clear()).not.toBeInTheDocument()
+    }
+  }
+)
+
+test('sign-in after clearing an API override preserves the shared project URL', () => {
+  const previewUrl = new URL('https://test.vercel.dev.zoo.dev/signin')
+  const projectUrl = `${previewUrl.origin}/project/remote-123?source=shared%2Blink`
+  previewUrl.searchParams.set('callbackUrl', projectUrl)
+  vi.stubGlobal('window', { ...window, location: previewUrl })
+
+  const signInUrl = new URL(
+    generateSignInUrl(authEntry(previewUrl, previewUrl.origin).callback)
+  )
+  expect(signInUrl.searchParams.get('callbackUrl')).toBe(projectUrl)
 })

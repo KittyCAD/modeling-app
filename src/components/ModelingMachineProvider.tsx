@@ -3,8 +3,6 @@ import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
 export { ModelingMachineContext } from '@src/machines/modelingMachineContext'
 import { useAppState } from '@src/AppState'
-import { enterSketchModeAndSyncCamera } from '@src/clientSideScene/CameraControls'
-import { SKETCH_GROUP_SEGMENTS } from '@src/clientSideScene/sceneUtils'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { useNetworkContext } from '@src/hooks/useNetworkContext'
 import { useSketchModeMenuEnableDisable } from '@src/hooks/useSketchModeMenuEnableDisable'
@@ -46,7 +44,6 @@ export const ModelingMachineProvider = ({
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const settingsValues = settings.useSettings()
   const {
-    app: { allowOrbitInSketchMode },
     modeling: { defaultUnit, cameraProjection, cameraOrbit },
   } = settingsValues
   const machineApiEnabled = settingsValues.app.machineApi.current
@@ -258,44 +255,6 @@ export const ModelingMachineProvider = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [kclManager.engineCommandManager.connection, modelingSend])
-
-  useEffect(() => {
-    const inSketchMode = modelingState.matches('Sketch')
-
-    // If you are in sketch mode and you disable the orbit, return back to the normal view to the target
-    if (!allowOrbitInSketchMode.current) {
-      const targetId = modelingState.context.sketchDetails?.animateTargetId
-      if (inSketchMode && targetId) {
-        enterSketchModeAndSyncCamera(
-          kclManager.engineCommandManager,
-          targetId,
-          kclManager.sceneInfra.camControls,
-          modelingState.context.sketchDetails?.animateTargetIsFace
-        )
-          .then(() =>
-            kclManager.sceneInfra.camControls.transitionToSketch(
-              kclManager.sceneInfra.scene.children.find(
-                (object) => object.userData.type === SKETCH_GROUP_SEGMENTS
-              ) ?? kclManager.sceneEntitiesManager.intersectionPlane
-            )
-          )
-          .catch((e) => {
-            console.error(
-              'failed to sync engine and client scene after disabling allow orbit in sketch mode'
-            )
-            console.error(e)
-          })
-      }
-    }
-
-    // While you are in sketch mode you should be able to control the enable rotate
-    // Once you exit it goes back to normal
-    if (inSketchMode) {
-      kclManager.sceneInfra.camControls.enableRotate =
-        allowOrbitInSketchMode.current
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [allowOrbitInSketchMode.current])
 
   useModelingMachineCommands({
     machineId: 'modeling',

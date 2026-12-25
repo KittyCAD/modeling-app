@@ -98,14 +98,17 @@ export type KITTYCAD_UUID_EXTRAS = {
   }
 }
 
-type KIITYCAD_GLTF_SURFACE = {
-  type: 'plane'
-  plane: {
-    xAxis: KIITYCAD_GLTF_VERTEX
-    yAxis: KIITYCAD_GLTF_VERTEX
-    origin: KIITYCAD_GLTF_VERTEX
-  }
-} & KITTYCAD_UUID_EXTRAS
+type SurfaceFrame = {
+  xAxis: KIITYCAD_GLTF_VERTEX
+  yAxis: KIITYCAD_GLTF_VERTEX
+  origin: KIITYCAD_GLTF_VERTEX
+}
+
+type KIITYCAD_GLTF_SURFACE = (
+  | { type: 'plane'; plane: SurfaceFrame }
+  | { type: 'cylinder'; cylinder: SurfaceFrame & { radius: number } }
+) &
+  KITTYCAD_UUID_EXTRAS
 
 export type KITTYCAD_GLTF_CURVE3D =
   | {

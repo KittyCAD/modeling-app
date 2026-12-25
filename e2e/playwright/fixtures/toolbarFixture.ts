@@ -1,19 +1,20 @@
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
 import { type Locator, type Page, test } from '@playwright/test'
-import { SIDEBAR_BUTTON_SUFFIX } from '@src/lib/constants'
 import type { ToolbarModeName } from '@src/lib/toolbar'
 import {
   checkIfPaneIsOpen,
   closePane,
+  openLogsPane,
   openPane,
+  openVariablesPane,
+  paneButton,
+  paneRegion,
+  type PaneId,
 } from '@e2e/playwright/lib/paneSupport'
 import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import { expect } from '@playwright/test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { type baseUnitLabels } from '@src/lib/settings/settingsTypes'
-import {
-  openLogsPane,
-  openVariablesPane,
-} from '@e2e/playwright/lib/paneSupport'
 
 type LengthUnitLabel = (typeof baseUnitLabels)[keyof typeof baseUnitLabels]
 
@@ -55,7 +56,6 @@ export class ToolbarFixture {
   gizmo!: Locator
   gizmoDisabled!: Locator
   experimentalFeaturesMenu!: Locator
-  loadButton!: Locator
   /** User button for the user sidebar menu */
   userSidebarButton!: Locator
   /** Project button for the project's settings */
@@ -69,7 +69,7 @@ export class ToolbarFixture {
 
     this.locator = page.getByTestId('toolbar')
     this.projectName = page.getByTestId('app-header-project-name')
-    this.fileName = page.getByTestId('app-header-file-name')
+    this.fileName = areaFileName(page)
     this.extrudeButton = page.getByTestId('extrude')
     this.loftButton = page.getByTestId('loft')
     this.sweepButton = page.getByTestId('sweep')
@@ -94,10 +94,9 @@ export class ToolbarFixture {
     this.rectangleBtn = page.getByTestId('corner-rectangle')
     this.lengthConstraintBtn = page.getByTestId('constraint-length')
     this.exitSketchBtn = page.getByTestId('sketch-exit')
-    this.debugPaneBtn = page.locator('[id="debug-button-holder"]')
-    this.loadButton = page.getByTestId('add-file-to-project-pane-button')
+    this.debugPaneBtn = paneButton(page, 'debug')
 
-    this.featureTreePane = page.locator('#operations-list-pane')
+    this.featureTreePane = paneRegion(page, 'feature-tree')
 
     // Note to test writers: having two locators like this is preferable to one
     // which changes another el property because it means our test "signal" is
@@ -134,6 +133,8 @@ export class ToolbarFixture {
     await this.page.getByRole('button', { name: plane }).click()
     if (!isFtOpen) {
       await this.closeFeatureTreePane()
+      // Toggling the rail can take focus after the sketch has already opened.
+      await this.page.getByTestId('stream').focus()
     }
     await this.page.waitForTimeout(1000)
   }
@@ -282,13 +283,13 @@ export class ToolbarFixture {
   }
 
   async closePane(paneId: DefaultLayoutPaneID) {
-    return closePane(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+    return closePane(this.page, paneId)
   }
   async openPane(paneId: DefaultLayoutPaneID) {
-    return openPane(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+    return openPane(this.page, paneId)
   }
   async checkIfPaneIsOpen(paneId: DefaultLayoutPaneID) {
-    return checkIfPaneIsOpen(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+    return checkIfPaneIsOpen(this.page, paneId)
   }
 
   async openFeatureTreePane() {
@@ -420,10 +421,10 @@ export class ToolbarFixture {
 
   openLogsPane = () => openLogsPane(this.page)
 
-  openPanes = async (paneIds: string[]) => {
+  openPanes = async (paneIds: PaneId[]) => {
     return test?.step(`Setting ${paneIds} panes to be open`, async () => {
       for (const paneId of paneIds) {
-        await openPane(this.page, paneId + SIDEBAR_BUTTON_SUFFIX)
+        await openPane(this.page, paneId)
       }
     })
   }

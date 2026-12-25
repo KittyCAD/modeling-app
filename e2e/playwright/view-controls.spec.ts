@@ -1,7 +1,6 @@
 import { TEST_CODE_GIZMO } from '@e2e/playwright/storageStates'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Locator } from '@playwright/test'
-import { uuidv4 } from '@src/lib/utils'
 import { PNG } from 'pngjs'
 
 // Local camera changes can leave the gizmo between orientations. Locate its
@@ -113,7 +112,6 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
 
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.waitForExecutionDoneAfter(() =>
         editor.replaceCode('', TEST_CODE_GIZMO)
       )
@@ -151,139 +149,55 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
     })
   }
 
-  for (const streamRenderer of [false, true]) {
-    test(`Context menu and popover menu${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      debug: debugFixture,
-    }) => {
-      const testCase = {
-        testDescription: 'Right view',
-        expectedCameraPosition: { x: 5660.02, y: -152, z: 26 },
-        expectedCameraTarget: { x: 800, y: -152, z: 26 },
-      }
+  test('Context menu and popover menu', async ({
+    page,
+    homePage,
+    scene,
+    editor,
+  }) => {
+    const testCase = {
+      testDescription: 'Right view',
+      expectedCameraPosition: { x: 5660.02, y: -152, z: 26 },
+      expectedCameraTarget: { x: 800, y: -152, z: 26 },
+    }
 
-      // Test prelude taken from the above test
+    // Test prelude taken from the above test
 
-      await page.setBodyDimensions({ width: 1000, height: 500 })
+    await page.setBodyDimensions({ width: 1000, height: 500 })
 
-      await homePage.goToModelingScene()
-      await scene.settled()
-      await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', TEST_CODE_GIZMO)
-      )
-      await page.waitForTimeout(100)
-      // wait for execution done
-      if (streamRenderer) {
-        await debugFixture.open()
-        await debugFixture.expectCommandLog(
-          '[data-message-type="execution-done"]'
-        )
-      }
-      if (!streamRenderer) {
-        await scene.moveCameraTo(
-          { x: 3000, y: 3000, z: 3000 },
-          { x: 800, y: -152, z: 26 }
-        )
-      } else {
-        await debugFixture.sendCommand({
-          type: 'modeling_cmd_req',
-          cmd_id: uuidv4(),
-          cmd: {
-            type: 'default_camera_look_at',
-            vantage: {
-              x: 3000,
-              y: 3000,
-              z: 3000,
-            },
-            center: {
-              x: 800,
-              y: -152,
-              z: 26,
-            },
-            up: { x: 0, y: 0, z: 1 },
-          },
-        })
-        await page.waitForTimeout(100)
-        await debugFixture.clearCommandLogs()
-        await debugFixture.sendCommand({
-          type: 'modeling_cmd_req',
-          cmd_id: uuidv4(),
-          cmd: {
-            type: 'default_camera_get_settings',
-          },
-        })
-        await debugFixture.waitForCommandReceived('default_camera_get_settings')
-      }
+    await homePage.goToModelingScene()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', TEST_CODE_GIZMO)
+    )
+    await scene.moveCameraTo(
+      { x: 3000, y: 3000, z: 3000 },
+      { x: 800, y: -152, z: 26 }
+    )
 
-      // Now find and select the correct
-      // view from the context menu
-      if (streamRenderer) await debugFixture.clearCommandLogs()
-      const gizmo = page.locator('[aria-label*=gizmo]')
-      await gizmo.click({ button: 'right' })
-      const buttonToTest = page.getByRole('button', {
-        name: testCase.testDescription,
-      })
-      await expect(buttonToTest).toBeVisible()
-      await buttonToTest.click()
-
-      if (streamRenderer) {
-        // Now assert we've moved to the correct view
-        // Taken from the above test
-        await debugFixture.waitForCommandReceived('default_camera_look_at')
-
-        await debugFixture.sendCommand({
-          type: 'modeling_cmd_req',
-          cmd_id: uuidv4(),
-          cmd: {
-            type: 'default_camera_get_settings',
-          },
-        })
-        await debugFixture.waitForCommandReceived('default_camera_get_settings')
-        await page.waitForTimeout(400)
-      }
-      if (!streamRenderer) {
-        await expect
-          .poll(() => scene.getCameraInfo())
-          .toEqual({
-            position: Object.values(testCase.expectedCameraPosition),
-            target: Object.values(testCase.expectedCameraTarget),
-          })
-      } else {
-        await Promise.all([
-          // position
-          expect(page.getByTestId('cam-x-position')).toHaveValue(
-            testCase.expectedCameraPosition.x.toString()
-          ),
-          expect(page.getByTestId('cam-y-position')).toHaveValue(
-            testCase.expectedCameraPosition.y.toString()
-          ),
-          expect(page.getByTestId('cam-z-position')).toHaveValue(
-            testCase.expectedCameraPosition.z.toString()
-          ),
-          // target
-          expect(page.getByTestId('cam-x-target')).toHaveValue(
-            testCase.expectedCameraTarget.x.toString()
-          ),
-          expect(page.getByTestId('cam-y-target')).toHaveValue(
-            testCase.expectedCameraTarget.y.toString()
-          ),
-          expect(page.getByTestId('cam-z-target')).toHaveValue(
-            testCase.expectedCameraTarget.z.toString()
-          ),
-        ])
-      }
-      // Now test the popover menu.
-      // It has the same click handlers, so we can just
-      // test that it opens and contains the same content.
-      const gizmoPopoverButton = page.getByRole('button', {
-        name: 'view settings',
-      })
-      await expect(gizmoPopoverButton).toBeVisible()
-      await gizmoPopoverButton.click()
-      await expect(buttonToTest).toBeVisible()
+    // Now find and select the correct
+    // view from the context menu
+    const gizmo = page.locator('[aria-label*=gizmo]')
+    await gizmo.click({ button: 'right' })
+    const buttonToTest = page.getByRole('button', {
+      name: testCase.testDescription,
     })
-  }
+    await expect(buttonToTest).toBeVisible()
+    await buttonToTest.click()
+
+    await expect
+      .poll(() => scene.getCameraInfo())
+      .toEqual({
+        position: Object.values(testCase.expectedCameraPosition),
+        target: Object.values(testCase.expectedCameraTarget),
+      })
+    // Now test the popover menu.
+    // It has the same click handlers, so we can just
+    // test that it opens and contains the same content.
+    const gizmoPopoverButton = page.getByRole('button', {
+      name: 'view settings',
+    })
+    await expect(gizmoPopoverButton).toBeVisible()
+    await gizmoPopoverButton.click()
+    await expect(buttonToTest).toBeVisible()
+  })
 })
