@@ -31,8 +31,11 @@ Most of the architecture of this system is fixated on correcting problems with l
 | [Native runtime](execution/runtime.ts) | Native model memory and the queue for execution, export, and disposal |
 
 The geometry extension consumes the snapshots published by the editor executor.
-Interactive views each need a live scene because engine entity IDs belong to
-one connection. Drawings can reuse the evaluated variables of a matching run.
+[Linked local views](scene/localExecution.ts) share the geometry connection and
+native execution for a capture of the same editor. Each viewport owns its camera,
+selection handlers and modeling machine. Streamed views need separate connections
+because the engine owns their cameras. Drawings can reuse the evaluated variables
+of a matching full run.
 Inspection queries the connection that produced the geometry and checks its
 revision again before returning. A changed model, different file bytes, or
 ambiguous visibility requires an independent run. Both read-only workflows
@@ -80,7 +83,13 @@ which forwards reads and clearing to that context. No context means the owner is
 not ready or has closed.
 
 `interactions.exit()` asks Sketch to return to Modeling through the existing
-machine's exit flow. It keeps the manager, actor, and native editing lease alive.
+machine's exit flow. A single local area edits its loaded model in place. A view
+opened during that edit gets a complete model, which the editing area joins on
+exit. When local areas already share a model, the editing area opens a separate
+geometry connection and executes the current sources. Its partial executions
+stay private while other areas render the shared document. On exit the area
+retires the editing machine, releases the private runtime and opens a new
+machine on the completed shared model. The viewport and editor stay mounted.
 Behavior disposal retires that owner and drains its native work; disposing the
 interaction observer only withdraws its context and contributed views.
 

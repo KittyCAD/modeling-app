@@ -13,8 +13,8 @@ description: Lints global_tags.kcl
     },
     "description": "fillet uses 'tags'; prefer edges",
     "pos": [
-      1809,
-      2068,
+      1837,
+      2096,
       0
     ],
     "overridden": false,
@@ -30,8 +30,8 @@ description: Lints global_tags.kcl
     },
     "description": "fillet uses 'tags'; prefer edges",
     "pos": [
-      2832,
-      2977,
+      2860,
+      3005,
       0
     ],
     "overridden": false,
@@ -47,8 +47,8 @@ description: Lints global_tags.kcl
     },
     "description": "fillet uses 'tags'; prefer edges",
     "pos": [
-      3660,
-      3805,
+      3688,
+      3833,
       0
     ],
     "overridden": false,

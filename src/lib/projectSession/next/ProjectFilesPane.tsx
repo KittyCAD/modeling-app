@@ -106,6 +106,12 @@ export function createProjectPaneFiles(
     })
     if (isErr(error)) return Promise.reject(error)
   }
+  const codeOrSelectedArea = (view: EditorAreaGroup) => {
+    const { available, selected } = editors.areaState(view).peek()
+    return available.some((area) => area.id === 'editors.code')
+      ? 'editors.code'
+      : selected?.id
+  }
   const open = async (
     path: string,
     {
@@ -120,7 +126,7 @@ export function createProjectPaneFiles(
   ) => {
     if (!canPresent()) return
     openRequest.peek()?.abort()
-    // Reopening the same URL won't remount the Workspace. Reveal Code in
+    // Reopening the same URL won't remount the Workspace. Reveal the Area in
     // this Tab's presentation, even if another Tab shares the Editor.
     if (
       intent !== 'newTab' &&
@@ -128,7 +134,7 @@ export function createProjectPaneFiles(
       (intent === 'revealCode' ||
         active.editor.classification.peek()?.languageId !== 'kcl')
     ) {
-      editors.revealArea(active.id, 'editors.code')
+      editors.revealArea(active.id, codeOrSelectedArea(active))
       return active
     }
     const controller = new AbortController()
@@ -164,7 +170,7 @@ export function createProjectPaneFiles(
         view.id,
         intent === 'revealCode' ||
           editor.classification.peek()?.languageId !== 'kcl'
-          ? 'editors.code'
+          ? codeOrSelectedArea(view)
           : undefined
       )
       return view

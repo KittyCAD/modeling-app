@@ -25,7 +25,6 @@ motorBody = extrude(
   |> appearance(color = "#021b55")
   |> fillet(
        radius = 2,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [region001.tags.circle1, capStart001]

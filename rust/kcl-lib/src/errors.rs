@@ -715,7 +715,8 @@ mod tests {
         // file (line 0), not at imported offsets.
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].range.start.line, 0);
-        assert_eq!(diagnostics[0].range.end.line, 0);
+        // The import range includes the newline, so its exclusive end starts the next line.
+        assert_eq!(diagnostics[0].range.end, tower_lsp::lsp_types::Position::new(1, 0));
 
         // The imported frame is related information located in its own file,
         // with the range computed against that file's source.

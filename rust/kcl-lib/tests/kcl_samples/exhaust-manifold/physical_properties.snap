@@ -6,7 +6,7 @@ description: Physical properties exhaust-manifold.kcl
   "bounding_box": {
     "center": {
       "x": 76.56391684900001,
-      "y": 132.85735749829672,
+      "y": 132.85735749829678,
       "z": 195.8168201542004
     },
     "dimensions": {
@@ -18,12 +18,12 @@ description: Physical properties exhaust-manifold.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 595469.9754342841
+    "value": 595469.9754348524
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 318.1383738538231
+    "value": 318.1386170631277
   }
 }
