@@ -2,7 +2,7 @@
 // A parametric model of a golf tee with realistic proportions, including a pointed tip, cylindrical shaft, and flared cup to hold the ball. Designed for prototyping, printing, or sports equipment simulations.
 // Categories: Toys, Games, & Recreation; 3D Printable; Parametric
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Primary dimensions
 teeHeight = 70
@@ -52,4 +52,4 @@ teeProfile = sketch(on = YZ) {
 
 teeRegion = region(segments = [teeProfile.tipEdge])
 hide(teeProfile)
-golfTee = revolve(teeRegion, axis = Y, angle = 360)
+golfTee = revolve(teeRegion, axis = Y, angle = 360deg)

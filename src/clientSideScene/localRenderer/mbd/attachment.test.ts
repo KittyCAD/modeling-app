@@ -60,3 +60,95 @@ it('places a point on a planar face from its boundary on the surface axes', () =
     resolver.resolve({ type: 'entity', id: 'missing' }, { type: 'centroid' })
   ).toBeUndefined()
 })
+
+function halfCylinder(): KITTYCAD_GLTF_BREP {
+  const circle = (z: number): KITTYCAD_GLTF_BREP['curves3D'][number] => ({
+    type: 'circle',
+    circle: {
+      origin: [0, 0, z],
+      xAxis: [1, 0, 0],
+      yAxis: [0, 1, 0],
+      radius: 0.006,
+    },
+  })
+  return {
+    solids: [],
+    shells: [],
+    vertices: [
+      [0.006, 0, 0],
+      [-0.006, 0, 0],
+      [-0.006, 0, 0.01],
+      [0.006, 0, 0.01],
+    ],
+    faces: [{ surface: [0, 1], loops: [[0, 1]], ...uuid('wall') }],
+    loops: [
+      {
+        edges: [
+          [0, 1],
+          [1, 1],
+          [2, -1],
+          [3, -1],
+        ],
+      },
+    ],
+    edges: [
+      { curve: [0, 1], t: [0, Math.PI], start: 0, end: 1, ...uuid('bottom') },
+      { curve: [1, 1], t: [0, 0.01], start: 1, end: 2, ...uuid('left') },
+      { curve: [2, 1], t: [0, Math.PI], start: 3, end: 2, ...uuid('top') },
+      { curve: [3, 1], t: [0, 0.01], start: 0, end: 3, ...uuid('right') },
+    ],
+    surfaces: [
+      {
+        type: 'cylinder',
+        cylinder: {
+          origin: [0, 0, 0],
+          xAxis: [1, 0, 0],
+          yAxis: [0, 1, 0],
+          radius: 0.006,
+        },
+        ...uuid('surface'),
+      },
+    ],
+    curves3D: [
+      circle(0),
+      { type: 'line', line: { origin: [-0.006, 0, 0], direction: [0, 0, 1] } },
+      circle(0.01),
+      { type: 'line', line: { origin: [0.006, 0, 0], direction: [0, 0, 1] } },
+    ],
+  }
+}
+
+const wall = { type: 'entity', id: 'wall' } as const
+const middle = { type: 'normalizedPos', x: 0.5, y: 0.5 } as const
+
+it.each([1, -1])(
+  'places a control frame on the visible half of an extruded arc (side %i)',
+  (side) => {
+    const brep = halfCylinder()
+    if (side < 0) {
+      for (const i of [0, 2]) {
+        brep.edges[i].t = [Math.PI, 2 * Math.PI]
+        brep.edges[i].curve[1] = -1
+      }
+    }
+    const resolver = new BrepAttachmentResolver(brep)
+    const point = resolver.resolveLeader(wall, middle)
+    expect(point?.x).toBeCloseTo(0, 10)
+    expect(point?.y).toBeCloseTo(side * 0.006, 10)
+    expect(point?.z).toBeCloseTo(0.005, 10)
+    expect(resolver.resolve(wall, middle)).toBeUndefined()
+    expect(resolver.resolveLeader(wall, { type: 'centroid' })).toBeUndefined()
+  }
+)
+
+it('rejects mismatched boundary arcs and faces with inner loops', () => {
+  const mismatch = halfCylinder()
+  mismatch.edges[2].t = [Math.PI, 2 * Math.PI]
+  const cut = halfCylinder()
+  cut.faces[0].loops.push([1, 1])
+  for (const brep of [mismatch, cut]) {
+    expect(
+      new BrepAttachmentResolver(brep).resolveLeader(wall, middle)
+    ).toBeUndefined()
+  }
+})

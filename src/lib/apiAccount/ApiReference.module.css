@@ -73,6 +73,9 @@
 .index li a {
   @apply flex justify-between no-underline p-2 text-2 hover:bg-2 font-normal text-xs;
 }
+.unpublished {
+  @apply flex flex-col gap-1 p-2 text-2 text-xs;
+}
 .index code {
   @apply block text-default text-sm mb-1 whitespace-normal;
 }
