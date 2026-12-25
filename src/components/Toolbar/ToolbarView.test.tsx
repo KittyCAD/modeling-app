@@ -22,6 +22,31 @@ function action(title: string): ToolbarViewItem {
   }
 }
 
+it('keeps toolbar help out of the way during a quick pass', ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers()
+  const show = vi.spyOn(HTMLElement.prototype, 'showPopover').mockClear()
+  onTestFinished(() => {
+    show.mockRestore()
+    vi.useRealTimers()
+  })
+  render(
+    <ToolbarView items={[action('Point')]} mode="sketch" platform="linux" />
+  )
+  const trigger = screen.getByRole('button', { name: 'Point' }).parentElement
+  if (!trigger) throw new Error('Expected a toolbar item')
+
+  fireEvent.mouseEnter(trigger)
+  fireEvent.mouseLeave(trigger)
+  vi.advanceTimersByTime(500)
+  expect(show).not.toHaveBeenCalled()
+
+  fireEvent.mouseEnter(trigger)
+  vi.advanceTimersByTime(500)
+  expect(show).toHaveBeenCalledWith({ source: trigger })
+})
+
 it('keeps active and disabled states, modifier clicks, and rich command help in the shared toolbar', () => {
   const extrude = { ...action('Extrude'), isActive: true }
   const loft = { ...action('Loft'), disabled: true }
