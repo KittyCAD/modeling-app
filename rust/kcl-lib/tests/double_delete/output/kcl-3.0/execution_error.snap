@@ -6,9 +6,9 @@ KCL Engine error
 
   × engine: command RemoveSceneObjects resulted in errors:
   │  No such object exists
-    ╭─[12:1]
- 11 │ // Delete it again.
- 12 │ delete(cylinder)
+    ╭─[14:1]
+ 13 │ // Delete it again.
+ 14 │ delete(cylinder)
     · ────────┬───────
     ·         ╰── tests/double_delete/input.kcl
     ╰────
