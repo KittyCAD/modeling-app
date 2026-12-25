@@ -246,7 +246,7 @@ it('restores Docs history only for the same tab and area', async ({
   fireEvent.change(await screen.findByRole('searchbox'), {
     target: { value: 'extrude solid' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Extrude Solid' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Extrude Solid' }))
   rerender(<></>)
   rerender(reader(second))
   expect(screen.getByRole('heading', { name: 'Browse by topic' })).toBeVisible()
