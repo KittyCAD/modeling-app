@@ -104,7 +104,7 @@ export default factory({
       if (
         !selected ||
         !tab ||
-        tab.scope !== 'file' ||
+        tab.scope === 'global' ||
         !tab.file ||
         tab.id !== selected.tabId ||
         tab.opening !== opening

@@ -135,7 +135,7 @@ export function createProjectSessionService(
     currentProject,
     listFiles: () =>
       listProjectFiles(currentProject.value?.contents.children ?? []),
-    openProject: (project, { reuse = false } = {}) =>
+    openProject: (project, { reuse = false, deferSelection = false } = {}) =>
       batch(() => {
         const current = currentSession.peek()
         const retained = reuse
@@ -149,7 +149,7 @@ export function createProjectSessionService(
           // The loader may have discovered new files since the opening was
           // created. Resolve the requested file against that same listing.
           retained.session.project.value = project
-          select(retained.session)
+          if (!deferSelection) select(retained.session)
           return retained.session
         }
         const lifetime = new AbortController()
@@ -165,7 +165,7 @@ export function createProjectSessionService(
           },
           { once: true, signal: lifetime.signal }
         )
-        select(session)
+        if (!deferSelection) select(session)
         return session
       }),
     findRetained: (source) => {

@@ -2,6 +2,19 @@
 
 For the current contribution contract and responsive design guidance, see [Author an Area type](../../../docs/app/authoring-areas.md).
 
+## Startup workspace
+
+**User Settings → Layout → Startup workspace** lists the Workspaces available
+to a Tab without a project. Settings saves the selected ID in
+`settings.layout.startup_workspace`. **Automatic** clears that key and follows
+the account rollout. If a saved definition is unavailable, Automatic applies
+until the definition returns or the user changes the preference.
+
+Workspaces captures the startup ID when the initial user settings read finishes.
+Only a Tab that needs a default Workspace waits for that read. Later edits affect
+the next launch. An explicit Workspace or resource takes precedence, and Back and
+Forward restore the committed visit.
+
 ## Docs
 
 Select **Docs** in any Area picker to browse Zoo guides, KCL references, CLI commands, API operations and FAQs. Enter opens the first search result. Back returns to the previous article or search. Each copy has its own history.
@@ -34,18 +47,31 @@ Adding a card, changing or canceling a plan, and reviewing account deletion open
 
 ## Browse projects in one Tab
 
-A Workspace can declare `scopes: ['global', 'project', 'file']` alongside its
-`defaultScope`. Its layout stays with the Tab. Select a project in Projects
-to populate Project Files, then select a file to show it in compatible Areas.
-Selecting a project in Manufacture reuses a Manufacture Tab for that project
-when one exists. Otherwise it binds the current Tab to the project, keeping
-any Modeling Tab and its selected file intact. Opening a project without a
-Workspace preference can resume its existing Tab. A bare project link opens
-its entrypoint. In Project Files, **Open in new Tab** explicitly opens another
-visible Tab for the same project. These Tabs share document buffers and keep
-separate file selections and arrangements.
+A Project Tab selects a file within its project. A Workspace can use
+`fileRules` to match that file by path, extension or language. An Area can still
+require a file even though the Tab has Project scope.
 
-To save a personal layout that works this way, enable **Keep this Workspace
+For an older file-scoped layout, set `defaultScope` to `project` and replace
+`file` in the Workspace’s `scopes` list if present. Keep the file rules and
+Area scopes. [Personal definitions](library.ts) also need an ID that starts
+with `user.project.` instead of `user.file.`. One invalid definition can
+prevent the entire personal library from loading.
+See the [shared layout example](../../../docs/app/examples/bracket/.zoo/workspaces/manufacturing-review.json).
+
+A Workspace that supports `scopes: ['global', 'project']` can keep its layout
+as the Tab moves from browsing to editing. Select a project in Projects to
+populate Project Files, then select a file to show it in compatible Areas.
+
+Selecting a project in Manufacture reuses a Manufacture Tab for that project
+when one exists. Otherwise the current Tab opens the project. A Modeling Tab
+for the same project keeps its file selection. A bare project link opens the
+entrypoint. Use **Open in new Tab** in Project Files to share the document
+buffers while keeping separate file selections and layouts.
+
+See [Navigation](../../../docs/app/architecture.md#navigation) for how links
+select a project, file or global resource.
+
+To extend a global layout to projects, enable **Keep this Workspace
 when selecting projects and files** in Workspace settings. An Area can supply
 an `Unbound` component to show until the Tab has its required project or file.
 
@@ -87,7 +113,7 @@ In Arrange mode, **Insert space to right** and **Insert space below** create a g
 
 Implement layout operations as ordinary functions on the Layout document. Header menus, keyboard commands, drag targets, and a dedicated **Arrange mode** should all invoke the same operations. Keep previews transient. A completed gesture makes one layout history entry. Cancel restores the previous arrangement. Document undo stays independent.
 
-[WorkspaceShell](WorkspaceShell.tsx) keeps the app and workspace headers mounted across global, local and cloud selections. Home and Manufacture can each use a global Tab. A retained project in another Tab provides no controls to that global Tab. Mark header contributions that need a bound project with `requiresProject`. Use `workspacePlacement` to choose a position in the second row.
+[WorkspaceShell](WorkspaceShell.tsx) keeps the app and workspace headers mounted across global, local and cloud selections. Home and Manufacture can each use a global Tab. A retained project in another Tab provides no controls to that global Tab. Header items that need a bound project declare `requires: projectHeaderControls`. The project controller supplies the session, active editor and model validity to those items through `ProjectHeaderSessionContext`. Previews with editing controls hidden omit that capability. Use `workspacePlacement` to choose a position in the second row.
 
 The status bar sits below the tabs in every Workspace. It shows the selected file, the project name if no file is selected, or **Global** if there is no project. Select the filename on the left to reveal it in Project Files. Unlocked file Areas follow that selection. Hover over or focus an Area and use its lock to keep a different file open. Locked filenames stay visible.
 
@@ -141,14 +167,24 @@ and collapsed states across projects. Rotate, pan,
 zoom, or select a face or edge to include in your prompt. Zookeeper can change
 the model from the chat.
 
-In a writable project, choose **Start Sketch** at the top of the Modeling
-Area and pick a plane or face to open the sketch toolbar. Select an existing
+From the Modeling header on Home, choose **Feature Tree**, **Project Files** or
+**KCL** to open a resizable Area in the same tab. **KCL** opens the Code Area.
+In a narrow Modeling Area, open the **Modeling shortcuts** menu to find these actions.
+Each shortcut reveals the existing Area if it is already open or collapsed.
+Edits use the current project's normal permissions.
+
+On Home, the Modeling toolbar starts fully collapsed. In a writable project,
+the sketch icon stays dimmed while the model loads. Click it when ready to
+show the compact toolbar.
+Choose **Start Sketch** and pick a plane or face to open the sketch toolbar. Select an existing
 sketch to use **Edit Sketch** instead. **Cancel Sketch** and **Exit Sketch**
 return you to the preview. The Modeling Workspace has the full modeling toolbar.
 
-On Home, choose **More** to expand the regular modeling toolbar in place. Choose
-**Less** to collapse it. In the compact toolbar, selecting geometry brings
-matching tools into the row between **Start Sketch** and **More**.
+On Home, select geometry to see up to three matching tools between **Start Sketch**
+and **More**. In a sketch, the compact toolbar offers **Line**, **Corner Rectangle**
+and **Center Circle**. Choose **More** to expand either toolbar or **Less** to return to
+the compact row. Use the minus button to hide the toolbar and the sketch icon
+in the Modeling header to bring it back.
 
 Ask Zookeeper, “Let me draw rectangles alongside the circles in sketch001.”
 Zookeeper opens the sketch on Home with **Corner Rectangle** selected.

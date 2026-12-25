@@ -174,8 +174,8 @@ it.each([
     parts: [platePart, rawPart('shaft.kcl')],
   },
   {
-    name: 'a STEP entry inside a cloud project',
-    parts: [withPart({ entry: 'plate.step' })],
+    name: 'a mesh inside a cloud project',
+    parts: [withPart({ entry: 'plate.stl' })],
   },
   {
     name: 'an unsaved local project',
@@ -429,7 +429,7 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
     project: { root: '/example', id: 'assembly', version, pdfs: [] },
   })
   const plate = source('plate.kcl', 'one')
-  const shaft = source('shaft.kcl', 'one')
+  const shaft = source('shaft.STP', 'one')
   const pins = [{ path: 'plate.pdf', version: 'one' }]
   const changed = { ...source('plate.kcl', 'two'), drawings: pins }
   await submitJob(client, true, { ...order, parts: [changed, shaft] }, signal)
@@ -447,7 +447,7 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
     shipping_address_revision_id: 'saved-revision',
     parts: [
       { path: 'plate.kcl', project_version_id: 'one' },
-      { path: 'shaft.kcl', project_version_id: 'one' },
+      { path: 'shaft.STP', project_version_id: 'one' },
     ],
   })
   expect(request.mock.calls[1][0]).toBe(
@@ -463,7 +463,7 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
         project_version_id: 'two',
         supporting_files: [{ path: 'plate.pdf', project_version_id: 'one' }],
       },
-      { path: 'shaft.kcl', project_version_id: 'one' },
+      { path: 'shaft.STP', project_version_id: 'one' },
     ],
   })
 })
