@@ -39,10 +39,13 @@ export function PhysicalAnalysisItem({
   context: ModelingViewContext
 }) {
   useSignals()
+  const execution = context.viewExecution.state.value
+  const interaction = context.interactions.active.value
   const runFailed =
-    context.session.resource.value?.runtime.failed.value === true &&
-    context.interactions.active.value?.id === 'kcl.modeling' &&
-    !context.interactions.busy.value
+    !!execution.error &&
+    !execution.running &&
+    !context.interactions.busy.value &&
+    (!interaction || interaction.id === 'kcl.modeling')
   return (
     <PhysicalAnalysisRunFailedContext.Provider value={runFailed}>
       <PhysicalAnalysisStatusBarItemView host={viewSceneToolsHost(context)} />

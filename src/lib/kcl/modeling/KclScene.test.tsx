@@ -413,22 +413,36 @@ it('opens analysis in the owning viewport and sends requests only to that scene'
   }
 })
 
-it('explains a failed run in the open analysis panel until the model recovers', async () => {
+it('explains why analysis is empty when a failed edit leaves no modeling interaction', async () => {
   const view = modelingTestContext()
   const panel = within(view.resource.element)
+  const modeling = view.context.interactions.active.peek()
+  const ready = view.areaState.peek()
   try {
-    view.resource.runtime.failed.value = true
     render(<KclScene context={view.context} />)
     fireEvent.click(
       await screen.findByRole('button', { name: 'Physical analysis' })
     )
+    const units = await panel.findByTestId('physical-analysis-length-unit')
+    view.resource.commands.sendSceneCommand.mockClear()
+    await act(async () => {
+      view.context.interactions.observe(undefined)
+      view.resource.runtime.failed.value = true
+      view.areaState.value = {
+        ...ready,
+        stale: true,
+        error: new Error('Invalid KCL'),
+      }
+    })
     const message = await panel.findByText(/check the model for errors/i)
     expect(message).toBeVisible()
-    expect(panel.queryByTestId('physical-analysis-length-unit')).toBeNull()
+    expect(units).not.toBeInTheDocument()
     expect(view.resource.commands.sendSceneCommand).not.toHaveBeenCalled()
 
     await act(async () => {
+      view.areaState.value = ready
       view.resource.runtime.failed.value = false
+      view.context.interactions.observe(modeling)
     })
     expect(
       await panel.findByTestId('physical-analysis-length-unit')
