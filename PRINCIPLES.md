@@ -28,6 +28,10 @@ These are principles we try to follow as a team working on this product. Anyone 
 
 6. A resource can participate in a higher-level operation without exposing that operation through its public interface. Keep coordination with the owner of the broader operation. For example, each Editor reports document edits and can undo its own changes. Project History orders those edits across files and chooses which resource to undo when the user invokes Undo.
 
+7. React context should earn its keep. Prefer explicit props for decisions the parent can make, and use Plankton for shared application services. Before adding a provider, ask what descendants need from their nearest ancestor and why that value belongs to this subtree.
+    - Two views of one Editor can have different cameras. Pass each view its own camera target and decide separately which view contributes commands. A shared “active view” conflates those decisions.
+    - A header slot is a good use of context when deeply nested controls need to render into the nearest enclosing header. Mounting a second copy of the component gives its controls a separate destination.
+
 ## 1. UX Design
 
 1. Animate sparingly
