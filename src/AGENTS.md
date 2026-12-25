@@ -27,6 +27,14 @@ This file applies to TypeScript and React development under `src/`. It supplemen
 - Do not run `npm run organize-imports` unless the task is specifically about organizing imports.
 - Preserve deliberate test import ordering. Some tests call `vi.mock(...)` before importing the component under test because the mocked modules have import-time side effects.
 - Prefer local, boring fixes over new abstractions. Add helpers only when they remove real duplication or match an existing local pattern.
+- When a feature spans KCL language or standard-library changes and point-and-click wiring, prefer separate, reviewable PRs. Put KCL behavior and its tests in the prerequisite PR, then stack the app integration and workflow tests on top. Link the PRs and state their review order.
+
+## Point-and-click modeling tools
+
+- Keep AST codemods synchronous. Resolve geometry-dependent information through engine queries before invoking the codemod, and pass the resolved inputs to it.
+- Put reusable engine queries and communication utilities in `src/lib/engineConnection/`.
+- Use Face API references for geometry selection in new and extended tools. Preserve existing legacy edit compatibility where the tool already supports it.
+- Test both creating operations and editing them from the feature tree. Verify that an edit preserves selections, arguments outside the edit, and user-authored expressions.
 
 ## Documentation
 
