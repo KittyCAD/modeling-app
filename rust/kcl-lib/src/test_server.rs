@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+#[cfg(test)]
+use kittycad_modeling_cmds::ModelingCmd;
 use kittycad_modeling_cmds::websocket::RawFile;
 #[cfg(test)]
 use serde::Deserialize;
@@ -73,6 +75,7 @@ async fn execute_locally_and_render_on_engine(
     ctx: &ExecutorContext,
     program: Program,
     deprecation_version_override: Option<&str>,
+    #[cfg(test)] apply_plane_colors: bool,
 ) -> Result<(ExecState, EnvironmentRef, image::DynamicImage), ExecErrorWithState> {
     // CPU sessions start without graphics. Enable them before KCL so that plane
     // appearance commands and camera setup see the same lifecycle as GPU sessions.
@@ -105,7 +108,24 @@ async fn execute_locally_and_render_on_engine(
             None,
         ));
     }
-    let snapshot = ctx.prepare_snapshot().await;
+    let snapshot = async {
+        #[cfg(test)]
+        if apply_plane_colors {
+            // KCL records plane appearance on geometry-only sessions. The software
+            // graphics can apply it now that the plane views are available.
+            let artifacts = exec_state.root_module_artifact_state();
+            for command in artifacts.commands.iter().chain(&artifacts.unprocessed_commands) {
+                if matches!(command.command, ModelingCmd::PlaneSetColor(_)) {
+                    ctx.engine
+                        .send_modeling_cmd(&ctx.engine_batch, command.cmd_id, command.range, &command.command)
+                        .await
+                        .map_err(KclErrorWithOutputs::no_outputs)?;
+                }
+            }
+        }
+        ctx.prepare_snapshot().await
+    }
+    .await;
     if ctx.settings.geometry_only {
         ctx.disable_engine_graphics(&mut exec_state).await.map_err(|err| {
             ExecErrorWithState::new(
@@ -217,10 +237,10 @@ impl TestGraphicsArtifact {
 #[cfg(test)]
 #[derive(Deserialize, Debug, Clone, Default)]
 pub enum TestGraphicsParams {
-    /// use the 3d engine scene to render an image
-    EngineRender { reason: String },
     /// Render an Engine snapshot using temporary CPU software graphics.
     CpuEngineRender,
+    /// Render plane colors recorded by KCL using CPU software graphics.
+    CpuEngineRenderWithPlaneColors,
     /// the model is exportable. export and CPU render
     #[default]
     ExportAndRender,
@@ -230,19 +250,11 @@ pub enum TestGraphicsParams {
 
 #[cfg(test)]
 impl TestGraphicsParams {
-    fn geometry_only(&self) -> bool {
-        matches!(self, Self::CpuEngineRender | Self::ExportAndRender | Self::None)
-    }
-    /// kcl tests have `no3d` or `norun` flags in their declaration.
-    /// `norun` means "no graphics" and "no3d" means we want graphics but the model can't yet be exported for local rendering.
-    /// `gpu` overrides the default renderer for one example; `norun` still takes precedence.
-    /// Translate these requirements into a more descriptive type here.
-    pub(crate) fn from_kcl_sample_spec(no_3d: bool, no_run: bool, gpu: bool) -> Self {
-        match (no_3d, no_run, gpu) {
+    /// Use CPU Engine snapshots for examples with plane appearance or without an exportable mesh.
+    pub(crate) fn from_kcl_sample_spec(no_3d: bool, no_run: bool, use_engine_appearance: bool) -> Self {
+        match (no_3d, no_run, use_engine_appearance) {
             (_, true, _) => Self::None,
-            (_, false, true) => Self::EngineRender {
-                reason: "KCL example explicitly requests GPU snapshots".to_owned(),
-            },
+            (_, false, true) => Self::CpuEngineRenderWithPlaneColors,
             (true, false, false) => Self::CpuEngineRender,
             (false, false, false) => Self::ExportAndRender,
         }
@@ -257,10 +269,9 @@ async fn execute_from_graphics_params(
     ctx: &ExecutorContext,
 ) -> Result<(ExecState, EnvironmentRef, TestGraphicsArtifact), ExecErrorWithState> {
     match graphics {
-        // maybe there's something we can do to pipe reason into test output,
-        // or maybe the main importance of the field is just that it must exist in config.toml files
-        TestGraphicsParams::EngineRender { .. } | TestGraphicsParams::CpuEngineRender => {
-            execute_locally_and_render_on_engine(ctx, program, deprecation_version_override)
+        TestGraphicsParams::CpuEngineRender | TestGraphicsParams::CpuEngineRenderWithPlaneColors => {
+            let apply_plane_colors = matches!(graphics, TestGraphicsParams::CpuEngineRenderWithPlaneColors);
+            execute_locally_and_render_on_engine(ctx, program, deprecation_version_override, apply_plane_colors)
                 .await
                 .map(|(state, env, image)| (state, env, TestGraphicsArtifact::Image(image)))
         }
@@ -292,7 +303,7 @@ pub async fn kcl_doc_execute_and_snapshot(
 ) -> Result<TestGraphicsArtifact, ExecError> {
     let program = Program::parse_no_errs(code).map_err(KclErrorWithOutputs::no_outputs)?;
     let version = program.language_version().map_err(KclErrorWithOutputs::no_outputs)?;
-    let ctx = new_context(true, current_file, graphics.geometry_only(), version).await?;
+    let ctx = new_context(true, current_file, true, version).await?;
 
     let result: Result<TestGraphicsArtifact, ExecError> = execute_from_graphics_params(graphics, program, None, &ctx)
         .await
@@ -330,7 +341,7 @@ pub async fn execute_sim_test_no_close(
             error
         })
         .map_err(ExecError::from)?;
-    let ctx = new_context_with_heartbeats(true, current_file, heartbeats, graphics.geometry_only(), version).await?;
+    let ctx = new_context_with_heartbeats(true, current_file, heartbeats, true, version).await?;
     let result = execute_from_graphics_params(graphics, ast, deprecation_version_override, &ctx).await;
     // we shouldn't let the ctx leave this function without closing, but an open ctx is relied on downstream.
     // needs to be refactored.
@@ -347,10 +358,16 @@ pub async fn execute_and_snapshot_no_auth(
     let program = Program::parse_no_errs(code).map_err(KclErrorWithOutputs::no_outputs)?;
     let version = program.language_version().map_err(KclErrorWithOutputs::no_outputs)?;
     let ctx = new_context_engine_graphics(false, current_file, version).await?;
-    let res = execute_locally_and_render_on_engine(&ctx, program, None)
-        .await
-        .map(|(_, env_ref, image)| (image, env_ref))
-        .map_err(|err| err.error);
+    let res = execute_locally_and_render_on_engine(
+        &ctx,
+        program,
+        None,
+        #[cfg(test)]
+        false,
+    )
+    .await
+    .map(|(_, env_ref, image)| (image, env_ref))
+    .map_err(|err| err.error);
     ctx.close().await;
     res
 }

@@ -1,7 +1,6 @@
 import { requireSuccess, codeSurface } from '@src/lib/editors/testViews'
 import { matchesEditor } from '@src/lib/editors/matching'
-import { editorViewsFacet } from '@src/lib/editors/registry/contract'
-import '@src/lib/projectSession/next/testFeature'
+import { workspaceAreasFacet } from '@src/lib/editors/registry/contract'
 import { language } from '@codemirror/language'
 import { Registry, contribute } from 'plankton'
 import { signal } from '@preact/signals-core'
@@ -79,7 +78,7 @@ describe('Markdown extension', () => {
       expect(isolated.get(executorCapabilityFacet)).toEqual([
         markdownExecutorCapability,
       ])
-      expect(isolated.get(editorViewsFacet)).toEqual([
+      expect(isolated.get(workspaceAreasFacet)).toEqual([
         expect.objectContaining({
           matches: '.md',
           id: 'markdown.preview',

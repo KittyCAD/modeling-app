@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals-core'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { emptyExecState } from '@src/lang/wasm'
 import type {
@@ -70,6 +71,24 @@ it('disposes the scene only once when cleanup repeats', async () => {
     session.dispose()
     session.dispose()
     expect(resource.dispose).toHaveBeenCalledOnce()
+    expect(resource.dispose).toHaveBeenCalledWith('drop')
+  } finally {
+    session.dispose()
+  }
+})
+
+it('hands off the connection when deleting the editor before its viewport detaches', async () => {
+  const resource = scene()
+  const session = createKclSession(async () => resource)
+  const detach = session.attach(container(), { acquire: vi.fn() })
+  try {
+    await session.execute(snapshot, runSignal())
+    session.dispose()
+    detach()
+    expect(resource.dispose).toHaveBeenCalledOnce()
+    expect(resource.dispose).toHaveBeenCalledWith('handoff')
+    expect(session.resource.peek()).toBeUndefined()
+    expect(session.state.peek().type).toBe('closed')
   } finally {
     session.dispose()
   }
@@ -211,6 +230,43 @@ it('bounds startup even when WASM initialization never settles', async () => {
   session.dispose()
 })
 
+it('allows long executions with modeling replies but still times out a stalled run', async () => {
+  vi.useFakeTimers()
+  const resource = scene('local')
+  const pending = Promise.withResolvers<ReturnType<typeof emptyExecState>>()
+  vi.mocked(resource.runtime.execute)
+    .mockReturnValueOnce(pending.promise)
+    .mockReturnValueOnce(new Promise(() => {}))
+  const session = createKclSession(async () => resource)
+  session.attach(container())
+  try {
+    const first = session.execute(snapshot, runSignal())
+    for (let i = 0; i < 3; i++) {
+      await vi.advanceTimersByTimeAsync(45_000)
+      resource.runtime.events.dispatchEvent(
+        new Event(SceneExecutionEvents.ModelingResponse)
+      )
+    }
+    pending.resolve(emptyExecState())
+    expect(await first).not.toBeInstanceOf(Error)
+
+    const stalled = session.execute(snapshot, runSignal())
+    await vi.advanceTimersByTimeAsync(30_000)
+    resource.runtime.events.dispatchEvent(
+      new Event(SceneExecutionEvents.ModelingResponse)
+    )
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(session.state.peek().type).toBe('ready')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await stalled).toMatchObject({
+      message: expect.stringContaining('KCL execution timed out'),
+    })
+    expect(resource.dispose).toHaveBeenCalledOnce()
+  } finally {
+    session.dispose()
+  }
+})
+
 it('settles running and queued work on disconnect without starting another native execution', async () => {
   const resource = scene()
   vi.mocked(resource.runtime.execute).mockReturnValue(new Promise(() => {}))
@@ -340,7 +396,43 @@ it('keeps local scenes alive past the idle timeout', async () => {
   }
 })
 
-it('restores the streamed camera after resuming from idle', async () => {
+it.each(['local', 'streamed'] as const)(
+  'retires the %s scene while offline and reconnects when the browser goes online',
+  async (mode) => {
+    vi.useFakeTimers()
+    const first = scene(mode)
+    const second = scene(mode)
+    const open = vi
+      .fn<OpenKclScene>()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second)
+    const session = createKclSession(open)
+    session.attach(container())
+    const online = vi.spyOn(navigator, 'onLine', 'get')
+    try {
+      await session.execute(snapshot, runSignal())
+      online.mockReturnValue(false)
+      window.dispatchEvent(new Event('offline'))
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(session.state.peek()).toMatchObject({
+        type: 'error',
+        error: { message: 'The network is offline.' },
+      })
+      expect(first.dispose).toHaveBeenCalledOnce()
+      expect(open).toHaveBeenCalledOnce()
+      online.mockReturnValue(true)
+      window.dispatchEvent(new Event('online'))
+      await session.execute(snapshot, runSignal())
+      expect(session.state.peek().type).toBe('ready')
+      expect(session.resource.peek()).toBe(second)
+    } finally {
+      online.mockRestore()
+      session.dispose()
+    }
+  }
+)
+
+it('resumes the streamed camera when the pointer moves over the paused overlay', async () => {
   vi.useFakeTimers()
   const first = scene('streamed'),
     second = scene('streamed')
@@ -351,6 +443,10 @@ it('restores the streamed camera after resuming from idle', async () => {
     .mockResolvedValueOnce(second)
   const session = createKclSession(open)
   const parent = container()
+  const viewport = document.createElement('div')
+  viewport.dataset.modelingViewport = ''
+  const overlay = document.createElement('div')
+  viewport.append(parent, overlay)
   session.attach(parent)
   try {
     await session.execute(snapshot, runSignal())
@@ -358,8 +454,9 @@ it('restores the streamed camera after resuming from idle', async () => {
     await vi.advanceTimersByTimeAsync(1100)
     expect(session.state.peek().type).toBe('idle')
     expect(first.dispose).toHaveBeenCalledOnce()
-    parent.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    overlay.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
     await vi.advanceTimersByTimeAsync(0)
+    expect(session.state.peek().type).toBe('ready')
     await session.execute(snapshot, runSignal())
     expect(second.restoreCamera).toHaveBeenCalledWith({
       ...pose,

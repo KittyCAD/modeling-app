@@ -7,18 +7,18 @@ description: Physical properties flange.kcl
     "center": {
       "x": 0.000000004444984824658604,
       "y": 0.0,
-      "z": 8.800599999999996
+      "z": 8.800599999999998
     },
     "dimensions": {
       "x": 140.97000002667,
       "y": 140.97000002667,
-      "z": 20.651200000000003
+      "z": 20.6512
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 30493.84910127628
+    "value": 30493.849101276282
   },
   "weight": {
     "material_density": 1000.0,

@@ -2199,40 +2199,14 @@ type SelectionToEngine = {
   range: SourceRange
 }
 
-export function processCodeMirrorRanges({
-  codeMirrorRanges,
-  selectionRanges,
-  isShiftDown,
-  ast,
-  artifactGraph,
-  artifactIndex,
-  systemDeps,
-}: {
-  codeMirrorRanges: readonly SelectionRange[]
-  selectionRanges: Selections
-  isShiftDown: boolean
-  ast: Node<Program>
-  artifactGraph: ArtifactGraph
+/** Resolve source ranges to typed operations as well as engine entities. Some
+ * profiles have no EntityReference, but can still seed a modeling command. */
+export function selectionFromCodeRanges(
+  codeMirrorRanges: readonly Pick<SelectionRange, 'from' | 'to'>[],
+  ast: Node<Program>,
+  artifactGraph: ArtifactGraph,
   artifactIndex: ArtifactIndex
-  systemDeps: {
-    sceneEntitiesManager: SceneEntities
-    engineCommandManager: ConnectionManager
-    wasmInstance: ModuleType
-  }
-}): null | {
-  modelingEvent: ModelingMachineEvent
-  engineEvents: WebSocketRequest[]
-} {
-  const isChange =
-    codeMirrorRanges.length !== selectionRanges?.graphSelections?.length ||
-    codeMirrorRanges.some(({ from, to }, i) => {
-      return (
-        from !== selectionRanges.graphSelections[i]?.codeRef?.range[0] ||
-        to !== selectionRanges.graphSelections[i]?.codeRef?.range[1]
-      )
-    })
-
-  if (!isChange) return null
+) {
   const codeBasedSelections: Array<{ codeRef: CodeRef; artifact?: Artifact }> =
     codeMirrorRanges.map(({ from, to }) => {
       const pathToNode = getNodePathFromSourceRange(
@@ -2290,6 +2264,45 @@ export function processCodeMirrorRanges({
     }
   }
 
+  return { codeBasedSelections, idBasedSelections, graphSelections }
+}
+
+export function processCodeMirrorRanges({
+  codeMirrorRanges,
+  selectionRanges,
+  isShiftDown,
+  ast,
+  artifactGraph,
+  artifactIndex,
+  systemDeps,
+}: {
+  codeMirrorRanges: readonly SelectionRange[]
+  selectionRanges: Selections
+  isShiftDown: boolean
+  ast: Node<Program>
+  artifactGraph: ArtifactGraph
+  artifactIndex: ArtifactIndex
+  systemDeps: {
+    sceneEntitiesManager: SceneEntities
+    engineCommandManager: ConnectionManager
+    wasmInstance: ModuleType
+  }
+}): null | {
+  modelingEvent: ModelingMachineEvent
+  engineEvents: WebSocketRequest[]
+} {
+  const isChange =
+    codeMirrorRanges.length !== selectionRanges?.graphSelections?.length ||
+    codeMirrorRanges.some(({ from, to }, i) => {
+      return (
+        from !== selectionRanges.graphSelections[i]?.codeRef?.range[0] ||
+        to !== selectionRanges.graphSelections[i]?.codeRef?.range[1]
+      )
+    })
+
+  if (!isChange) return null
+  const { codeBasedSelections, idBasedSelections, graphSelections } =
+    selectionFromCodeRanges(codeMirrorRanges, ast, artifactGraph, artifactIndex)
   if (!selectionRanges) return null
   updateSceneObjectColors(codeBasedSelections, ast, systemDeps)
   return {
@@ -2616,6 +2629,12 @@ export function getSelectionCountByType(
           break
         }
         case 'region':
+          incrementOrInitializeSelectionType(
+            inlineArtifact?.type === 'path' &&
+              inlineArtifact.subType === 'region'
+              ? 'pathRegion'
+              : 'engineRegion'
+          )
           break
       }
     } else if (inlineArtifact?.type === 'helix') {

@@ -75,7 +75,13 @@ function setTestWorld(world: TestWorld) {
 
 /** Scope live sessions to engine-backed suites and refresh their globals before each retry. */
 function useEngineWorld() {
-  setupEngineTestWorld(setTestWorld, { webrtc: false })
+  setupEngineTestWorld(
+    (world) => {
+      world.kclManager.sceneInfra.camControls.localCameraMode = true
+      setTestWorld(world)
+    },
+    { webrtc: false, geometryOnly: true }
+  )
   afterAll(() => {
     setTestWorld(worldWithoutEngine)
   })
@@ -436,8 +442,10 @@ describe('modelingMachine.test.ts', () => {
     })
     describe('selection synchronization', () => {
       it('synchronizes default plane selection with the engine and editor', () => {
-        const code = 'body001 = extrude(region001, length = 10)'
+        const body = 'body001 = extrude(region001, length = 10)'
+        const code = body + '\n// More code follows'
         const dispatch = vi.fn()
+        const revealCodeSelection = vi.fn()
         const sendSceneCommand = vi.fn().mockResolvedValue(undefined)
         const context = {
           ...modelingMachineInitialInternalContext,
@@ -445,7 +453,7 @@ describe('modelingMachine.test.ts', () => {
             graphSelections: [
               {
                 entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
-                codeRef: { range: [0, code.length, 0], pathToNode: [] },
+                codeRef: { range: [0, body.length, 0], pathToNode: [] },
               },
             ],
             otherSelections: [],
@@ -455,6 +463,7 @@ describe('modelingMachine.test.ts', () => {
             ast: { body: [] },
             code,
             editorView: { dispatch },
+            revealCodeSelection,
             hidePlanes: vi.fn().mockResolvedValue(undefined),
             isShiftDown: false,
             sceneEntitiesManager: { activeSegments: {} },
@@ -504,6 +513,7 @@ describe('modelingMachine.test.ts', () => {
           ]
         )
 
+        expect(revealCodeSelection).not.toHaveBeenCalled()
         sendSceneCommand.mockClear()
 
         actor.send({
@@ -513,7 +523,7 @@ describe('modelingMachine.test.ts', () => {
             selection: {
               entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
               codeRef: {
-                range: [0, code.length, 0],
+                range: [0, body.length, 0],
                 pathToNode: [],
               },
             },
@@ -525,7 +535,7 @@ describe('modelingMachine.test.ts', () => {
             {
               entityRef: { type: 'solid3d', solid3d_id: 'body-id' },
               codeRef: {
-                range: [0, code.length, 0],
+                range: [0, body.length, 0],
                 pathToNode: [],
               },
             },
@@ -539,6 +549,14 @@ describe('modelingMachine.test.ts', () => {
               entities: [{ type: 'solid3d', solid3d_id: 'body-id' }],
             },
           ]
+        )
+        expect(revealCodeSelection).toHaveBeenCalledWith(
+          expect.objectContaining({
+            main: expect.objectContaining({
+              anchor: body.length,
+              head: body.length,
+            }),
+          })
         )
         expect(dispatch).toHaveBeenLastCalledWith(
           expect.objectContaining({ scrollIntoView: true })
@@ -830,12 +848,14 @@ sketch001 = sketch(on = YZ) {
       })
     })
 
-    it.each<{ projection: 'perspective' | 'orthographic' }>([
-      { projection: 'perspective' },
-      { projection: 'orthographic' },
-    ])(
-      'exits a disposed sketch when the disconnected engine cannot restore $projection',
-      async ({ projection }) => {
+    it.each([
+      { projection: 'perspective', retired: false },
+      { projection: 'orthographic', retired: false },
+      { projection: 'perspective', retired: true },
+      { projection: 'orthographic', retired: true },
+    ] as const)(
+      'cleans up a disconnected sketch with $projection (scene retired: $retired)',
+      async ({ projection, retired }) => {
         const {
           instance,
           kclManager,
@@ -881,6 +901,8 @@ sketch001 = sketch(on = YZ) {
             ),
           },
         })
+        let current = true
+        context.isSceneCurrent = () => current
         const actor = createActor(machine, { input: context }).start()
         try {
           actor.send({ type: 'Enter sketch' })
@@ -891,6 +913,15 @@ sketch001 = sketch(on = YZ) {
           await waitFor(actor, (snapshot) =>
             snapshot.matches({ sketchSolveMode: 'active' })
           )
+          current = !retired
+          const controls = kclManager.sceneInfra.camControls
+          const restore = vi.spyOn(
+            controls,
+            projection === 'perspective'
+              ? 'snapToPerspectiveBeforeHandingBackControlToEngine'
+              : 'disableSketchMode'
+          )
+          const execute = vi.spyOn(kclManager, 'executeCode')
           toastErrorSpy.mockClear()
           actor.send({ type: 'Exit sketch' })
           await waitFor(
@@ -909,9 +940,14 @@ sketch001 = sketch(on = YZ) {
           expect(kclManager.sceneInfra.camControls.syncDirection).toBe(
             'engineToClient'
           )
-          expect(toastErrorSpy).toHaveBeenCalledWith(
-            'Camera command sketch_mode_disable was not acknowledged'
-          )
+          if (retired) {
+            expect(restore).not.toHaveBeenCalled()
+            expect(execute).not.toHaveBeenCalled()
+          } else {
+            expect(toastErrorSpy).toHaveBeenCalledWith(
+              'Camera command sketch_mode_disable was not acknowledged'
+            )
+          }
           expect(actor.getSnapshot().context.sketchDetails).toBeNull()
         } finally {
           actor.stop()

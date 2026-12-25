@@ -51,19 +51,33 @@ function ModelingArea() {
     engineSceneStreamClassNames
   )
 
+  const Replacement = engineSceneViewExtensions.find(
+    (view) =>
+      view.replacesScene && (view.shouldRegister?.(engineSceneContext) ?? true)
+  )?.Component
   return (
-    <div className="relative z-0 min-w-64 min-h-64 flex flex-col flex-1 items-center overflow-hidden">
-      <ConnectionStream
-        authToken={authToken}
-        sketchSolveDimming={sketchSolveDimming}
-        streamClassName={streamClassName || undefined}
-        streamLayers={engineSceneStreamLayers}
-        streamLayerProps={engineSceneContext}
-      />
-      <EngineSceneViewExtensionOverlay
-        extensions={engineSceneViewExtensions}
-        {...engineSceneContext}
-      />
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div
+        className={'absolute inset-0 flex ' + (Replacement ? 'invisible' : '')}
+        inert={!!Replacement}
+      >
+        <div className="relative z-0 min-w-64 min-h-64 flex flex-col flex-1 items-center overflow-hidden">
+          <ConnectionStream
+            authToken={authToken}
+            sketchSolveDimming={sketchSolveDimming}
+            streamClassName={streamClassName || undefined}
+            streamLayers={engineSceneStreamLayers}
+            streamLayerProps={engineSceneContext}
+          />
+          <EngineSceneViewExtensionOverlay
+            extensions={engineSceneViewExtensions.filter(
+              (view) => !view.replacesScene
+            )}
+            {...engineSceneContext}
+          />
+        </div>
+      </div>
+      {Replacement && <Replacement {...engineSceneContext} />}
     </div>
   )
 }
@@ -142,12 +156,12 @@ export const useDefaultAreaLibrary = () => {
           },
         },
         variables: {
-          hide: () => false,
+          hide: () => getSettings().debug.showPanel.current === false,
           shortcut: 'Shift + V',
           Component: MemoryPane,
         },
         logs: {
-          hide: () => false,
+          hide: () => getSettings().debug.showPanel.current === false,
           shortcut: 'Shift + L',
           Component: LogsPane,
         },

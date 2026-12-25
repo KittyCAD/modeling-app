@@ -1,3 +1,4 @@
+import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { factory, contribute, provide } from 'plankton'
 
 import routing from '@src/lib/editors/selectionBridges/registry'
@@ -24,8 +25,10 @@ export default factory({
           id: 'editors.kcl-correspondence',
           lifetime: 'attached' as const,
           matches: ({ languageId }) => languageId === 'kcl',
-          extensions: (host) =>
+          extensions: (host) => [
+            codeCursor,
             correspondenceCodeExtension(host, owner.registrations),
+          ],
         })),
         provide(kclCorrespondenceEndpointsService, owner.registrations),
         provide(kclCorrespondenceStatusService, owner.service),

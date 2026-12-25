@@ -2,7 +2,7 @@ import { StatusBarTextItem } from '@src/lib/statusBar/StatusBar'
 import { engineExecutionStatusItem } from '@src/lib/engineConnection/executionIndicator/statusItem'
 import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { ScreenshotStatusBarItemView } from '@src/registry/extensions/engineScene/ScreenshotStatusBarItemView'
+import { ScreenshotStatusBarItemView } from '@src/lib/viewportScreenshot/ScreenshotStatusBarItemView'
 import { MeasurementStatusBarItemView } from '@src/registry/extensions/engineScene/MeasurementToolView'
 import { PhysicalAnalysisStatusBarItemView } from '@src/registry/extensions/engineScene/physicalAnalysis/PhysicalAnalysisToolView'
 import { SelectionFilterControlsView } from '@src/registry/extensions/engineScene/SelectionFilterControlsView'
@@ -70,7 +70,7 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
         ? `${count} selected`
         : null
   return (
-    <div className="flex" aria-label="Scene selection">
+    <div className="flex" data-scene-selection aria-label="Scene selection">
       <SelectionStatusBarItem
         label={label ?? 'No selection'}
         popoverSections={[
@@ -98,11 +98,16 @@ export function UnitsItem({ context }: { context: ModelingViewContext }) {
   return (
     <UnitsMenuView
       currentUnit={host.unit}
-      disabled={context.executor.editor.readOnly.value || !host.idle}
+      disabled={
+        context.preview?.value ||
+        context.executor.editor.readOnly.value ||
+        !host.idle
+      }
       onUnitChange={(unit) => {
         setViewFileUnits(context, unit)
           .then((error) => {
             if (isErr(error)) toast.error(error.message)
+            else toast.success(`Updated per-file units to ${unit}.`)
           })
           .catch(reportRejection)
       }}
@@ -110,7 +115,13 @@ export function UnitsItem({ context }: { context: ModelingViewContext }) {
   )
 }
 
-export function ExecutionItem({ context }: { context: ModelingViewContext }) {
+export function ExecutionItem({
+  context,
+  projectBar,
+}: {
+  context: ModelingViewContext
+  projectBar?: boolean
+}) {
   useSignals()
   const state = context.session.state.value
   const scene = context.session.resource.value
@@ -120,14 +131,22 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
       : (context.behaviorError.value ??
         scene?.selection.error.value ??
         context.viewExecution.state.value.error)
+  if (
+    projectBar &&
+    error &&
+    error === context.viewExecution.state.value.error &&
+    context.viewExecution.state.value.failedSources
+  )
+    return null
   if (error)
     return (
       <span
-        className={defaultStatusBarItemClassNames}
+        className={`${defaultStatusBarItemClassNames} min-w-0 max-w-[30vw]`}
         role="status"
         aria-label={error.message}
+        title={error.message}
       >
-        {error.message}
+        <span className="truncate">{error.message}</span>
       </span>
     )
   const item = engineExecutionStatusItem(
@@ -138,5 +157,32 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
         Object.keys(scene.commands.pendingCommands).length,
     }
   )
-  return item && <StatusBarTextItem {...item} tooltipPosition="top-right" />
+  if (!item) return null
+  const elapsed = scene?.runtime.executionElapsedMs.value
+  if (
+    projectBar &&
+    scene &&
+    !scene.runtime.executing.value &&
+    elapsed != null
+  ) {
+    return (
+      <StatusBarTextItem
+        {...item}
+        label={
+          elapsed < 1000
+            ? Math.round(elapsed) + ' ms'
+            : (elapsed / 1000).toFixed(1) + ' s'
+        }
+        hideLabel={false}
+        className="border-l b-4 tabular-nums [&_svg]:text-succeed-60 dark:[&_svg]:text-succeed-40"
+        tooltipPosition="bottom-left"
+      />
+    )
+  }
+  return (
+    <StatusBarTextItem
+      {...item}
+      tooltipPosition={projectBar ? 'bottom-left' : 'top-right'}
+    />
+  )
 }

@@ -1,5 +1,6 @@
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
+import { createEditorSave } from '@src/lib/save/save'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
-import '@src/lib/projectSession/next/testFeature'
 import {
   requireSuccess,
   codeSurface,
@@ -120,18 +121,75 @@ describe('editors extension', () => {
         readWriteAccess: true,
       },
     })
+  it('keeps an Editor bound to its retained opening until the last owner releases it', async () => {
+    const service = registry.required(editorsService)
+    const first = selectProject('/one')
+    const release = requireSuccess(
+      registry.required(projectSessionService).retain(first)
+    )
+    const original = requireSuccess(await loadFile('/one/main.kcl'))
+    const second = selectProject('/two')
+    const other = requireSuccess(await loadFile('/two/main.kcl'))
+    expect(service.openingFor(original)).toBe(first)
+    expect(service.openingFor(other)).toBe(second)
+    release()
+    expect(original.signal.aborted).toBe(true)
+    expect(service.openingFor(original)).toBeUndefined()
+    expect(other.signal.aborted).toBe(false)
+  })
+  it('applies a background turn to the retained editor after the last tab closes', async () => {
+    const projects = registry.required(projectSessionService)
+    const editors = registry.required(editorsService)
+    const opening = selectProject('/one')
+    const closeTab = requireSuccess(projects.retain(opening))
+    const endTurn = requireSuccess(projects.retain(opening))
+    const editor = requireSuccess(await loadFile('/one/main.kcl'))
+    const saving = createEditorSave(() => [])
+    const cleanup: Array<() => void> = []
+    saving.setup({ editor, onDispose: (stop) => cleanup.push(stop) })
+    const started = Promise.withResolvers<undefined>()
+    const write = Promise.withResolvers<undefined>()
+    const edits = openingEdits(
+      opening,
+      {
+        applyEdits: async () => {
+          started.resolve(undefined)
+          await write.promise
+        },
+      },
+      editors,
+      saving.service
+    )
+    const pending = edits.applyEdits('/one', [
+      { path: '/one/main.kcl', contents: 'updated' },
+    ])
+    await started.promise
+    selectProject('/two')
+    const other = requireSuccess(await loadFile('/two/main.kcl'))
+    closeTab()
+    write.resolve(undefined)
+    await pending
+    expect(editor.contents.peek()).toBe('updated')
+    expect(saving.service.state(editor).peek().dirty).toBe(false)
+    expect(other.contents.peek()).toBe('file contents')
+    endTurn()
+    expect(editor.signal.aborted).toBe(true)
+    expect(other.signal.aborted).toBe(false)
+    for (const stop of cleanup) stop()
+    saving.dispose()
+  })
   it('only lists views whose editor belongs to the requested project opening', () => {
     const service = registry.required(editorsService)
     const standalone = requireSuccess(service.createEditor())
     const first = selectProject()
-    requireSuccess(service.createView(standalone))
+    requireSuccess(service.createAreaGroup(standalone))
     const owned = requireSuccess(service.createEditor())
-    const view = requireSuccess(service.createView(owned))
-    expect(service.viewsForProject(first)).toEqual([view])
+    const view = requireSuccess(service.createAreaGroup(owned))
+    expect(service.areaGroupsForProject(first)).toEqual([view])
     registry.required(projectSessionService).closeProject()
     const reopened = selectProject()
-    expect(service.viewsForProject(first)).toEqual([])
-    expect(service.viewsForProject(reopened)).toEqual([])
+    expect(service.areaGroupsForProject(first)).toEqual([])
+    expect(service.areaGroupsForProject(reopened)).toEqual([])
   })
   it('creates a fully populated view synchronously without reading storage', () => {
     const service = registry.required(editorsService)
@@ -146,6 +204,16 @@ describe('editors extension', () => {
     ).toBe('initial contents')
     expect(service.editors.value).toEqual([editor])
     expect(readFile).not.toHaveBeenCalled()
+  })
+  it('uses CodeMirror offsets for CRLF files before the first edit', () => {
+    const service = registry.required(editorsService)
+    const editor = requireSuccess(
+      service.openEditor('/main.kcl', 'a = 1\r\nb = 2\r\n')
+    )
+    const start = editor.contents.peek().indexOf('b')
+    expect(start).toBe(editor.state.doc.line(2).from)
+    editor.dispatch({ changes: { from: start, to: start + 1, insert: 'c' } })
+    expect(editor.contents.peek()).toBe('a = 1\nc = 2\n')
   })
   it('tracks independent editor instances for the same source', () => {
     const service = registry.required(editorsService)
@@ -419,12 +487,12 @@ describe('editors extension', () => {
   it('names a new buffer without replacing its document, history, or explicitly selected Code surface', async () => {
     const service = registry.required(editorsService)
     const editor = requireSuccess(service.createEditor())
-    requireSuccess(service.createView(editor, 'editors.code'))
+    requireSuccess(service.createAreaGroup(editor, 'editors.code'))
     const view = codeSurface(registry.required(editorsService), editor)
     expect(editor.src.value).toBeUndefined()
     expect(editor.classification.value).toBeUndefined()
     expect(
-      service.viewState(presentation(registry.required(editorsService), editor))
+      service.areaState(presentation(registry.required(editorsService), editor))
         .value.selected?.id
     ).toBe('editors.code')
     view.dispatch({
@@ -452,7 +520,9 @@ describe('editors extension', () => {
   it('reclassifies renamed sources and preserves the view, contents, and history', () => {
     const service = registry.required(editorsService)
     const editor = requireSuccess(service.openEditor('/notes.MD', '# Heading'))
-    const instance = requireSuccess(service.createView(editor, 'editors.code'))
+    const instance = requireSuccess(
+      service.createAreaGroup(editor, 'editors.code')
+    )
     const view = instance.codeView.peek()!
     expect(view.state.facet(language)?.name).toBe('markdown')
     const sources: (string | undefined)[] = []
@@ -588,8 +658,8 @@ describe('editors extension', () => {
     const editors = registry.required(editorsService)
     const editor = requireSuccess(editors.createEditor())
     editors.closeEditor(editor.id)
-    expect(editors.createView(editor)).toBeInstanceOf(Error)
-    expect(editors.views.peek()).toHaveLength(0)
+    expect(editors.createAreaGroup(editor)).toBeInstanceOf(Error)
+    expect(editors.areaGroups.peek()).toHaveLength(0)
     await registry.dispose()
     expect(editors.createEditor()).toBeInstanceOf(Error)
     expect(editors.editors.peek()).toHaveLength(0)

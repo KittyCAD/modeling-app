@@ -1,5 +1,6 @@
 import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
 import type { CameraViewState } from '@kittycad/lib'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { effect, signal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
@@ -14,6 +15,8 @@ import type {
   ConnectionDisposition,
   SceneConnectionPolicy,
 } from '@src/lib/kcl/scene/connectionHandoff'
+
+const EXECUTION_INACTIVITY_MS = 60_000
 
 type KclConnectionState =
   | { type: 'preparing' | 'connecting' | 'ready' | 'closed' | 'idle' }
@@ -429,7 +432,10 @@ export function createKclSession<
         'wheel',
         'touchstart',
       ]
-      for (const event of inputEvents) container.addEventListener(event, input)
+      // The paused overlay is a sibling of the canvas container.
+      const viewport =
+        container.closest('[data-modeling-viewport]') ?? container
+      for (const event of inputEvents) viewport.addEventListener(event, input)
       window.addEventListener('online', online)
       window.addEventListener('offline', offline)
       window.addEventListener('focus', focus)
@@ -446,7 +452,7 @@ export function createKclSession<
         detachments.delete(detach)
         cancelRetry()
         for (const event of inputEvents)
-          container.removeEventListener(event, input)
+          viewport.removeEventListener(event, input)
         window.removeEventListener('online', online)
         window.removeEventListener('offline', offline)
         window.removeEventListener('focus', focus)
@@ -484,15 +490,24 @@ export function createKclSession<
         if (scene instanceof Error) return scene
         if (!current(owner) || signal.aborted)
           return new Error('KCL execution was cancelled')
-        const timer = setTimeout(
-          () =>
-            fail(
-              new Error(
-                'KCL execution timed out. Return to this view to reconnect.'
-              ),
-              owner
+        // Large models can need many sequential round trips. Only modeling
+        // replies count as progress, so socket traffic cannot mask a stalled run.
+        const timeout = () =>
+          fail(
+            new Error(
+              'KCL execution timed out. Return to this view to reconnect.'
             ),
-          60_000
+            owner
+          )
+        let timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
+        const onResponse = () => {
+          if (signal.aborted) return
+          clearTimeout(timer)
+          timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
+        }
+        scene.runtime.events.addEventListener(
+          SceneExecutionEvents.ModelingResponse,
+          onResponse
         )
         try {
           const work = async () => {
@@ -523,6 +538,10 @@ export function createKclSession<
             ? cause
             : new Error('KCL execution failed', { cause })
         } finally {
+          scene.runtime.events.removeEventListener(
+            SceneExecutionEvents.ModelingResponse,
+            onResponse
+          )
           clearTimeout(timer)
         }
       })
@@ -546,7 +565,9 @@ export function createKclSession<
       const error = new Error('The executor closed')
       attempt.ready.resolve(error)
       attempt.closed.resolve(error)
-      retire()
+      // Deleting the editor can close this session before React detaches the
+      // viewport. The presentation still owns the connection across files.
+      retire(connectionPolicy ? 'handoff' : 'drop')
       state.value = { type: 'closed' }
       element.remove()
     },

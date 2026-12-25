@@ -31,23 +31,32 @@ export const kclLanguageServer = factory({
               waitForSettledKclRuntimeFlags(features, startup.signal),
               import('@src/lib/kcl/lsp/worker'),
               import('@src/lib/kcl/lsp/extensions'),
+              import('@src/lib/kcl/lsp/diagnostic'),
             ])
-              .then(([, { openKclLanguageWorker }, { kclExtensions }]) => {
-                if (startup.signal.aborted) return
-                unsubscribe = effect(() => {
-                  const flags = kclRuntimeFlagsFromUserFeatures(features)
-                  if (worker && kclRuntimeFlagsEqual(worker.flags, flags))
-                    return
-                  publish(undefined)
-                  worker?.dispose()
-                  worker = openKclLanguageWorker(token, flags, files)
-                  publish({
-                    transport: worker.transport,
-                    requireDiagnosticVersion: true,
-                    extensions: kclExtensions(),
+              .then(
+                ([
+                  ,
+                  { openKclLanguageWorker },
+                  { kclExtensions },
+                  { kclDiagnostic },
+                ]) => {
+                  if (startup.signal.aborted) return
+                  unsubscribe = effect(() => {
+                    const flags = kclRuntimeFlagsFromUserFeatures(features)
+                    if (worker && kclRuntimeFlagsEqual(worker.flags, flags))
+                      return
+                    publish(undefined)
+                    worker?.dispose()
+                    worker = openKclLanguageWorker(token, flags, files)
+                    publish({
+                      transport: worker.transport,
+                      requireDiagnosticVersion: true,
+                      diagnostic: kclDiagnostic,
+                      extensions: kclExtensions(),
+                    })
                   })
-                })
-              })
+                }
+              )
               .catch(reportRejection)
             return () => {
               startup.abort()
