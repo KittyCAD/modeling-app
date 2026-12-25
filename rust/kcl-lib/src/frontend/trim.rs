@@ -503,7 +503,7 @@ fn rewrite_constraint_with_map(
                     .collect(),
             })),
         },
-        Constraint::Angle(_) | Constraint::Fixed(_) | Constraint::LinesEqualLength(_) => None,
+        Constraint::Angle(_) | Constraint::Fixed(_) | Constraint::LinesEqualLength(_) | Constraint::Mirror(_) => None,
     }
 }
 
@@ -527,6 +527,7 @@ fn point_axis_constraint_references_point(constraint: &Constraint, point_id: Obj
         | Constraint::Perpendicular(_)
         | Constraint::Radius(_)
         | Constraint::Symmetric(_)
+        | Constraint::Mirror(_)
         | Constraint::Tangent(_)
         | Constraint::Vertical(Vertical::Line { .. })
         | Constraint::VerticalDistance(_) => false,
@@ -2926,6 +2927,38 @@ fn find_termination_in_direction(
     }
 }
 
+fn ensure_mirror_trim_allowed(
+    objects: &[Object],
+    intersection_counts: &IndexMap<ArtifactId, usize>,
+) -> Result<(), String> {
+    for object in objects {
+        let ObjectKind::Constraint {
+            constraint: Constraint::Mirror(mirror),
+        } = &object.kind
+        else {
+            continue;
+        };
+        let touches_group = mirror
+            .input
+            .iter()
+            .flatten()
+            .chain(std::iter::once(&mirror.axis))
+            .any(|id| {
+                objects.iter().find(|object| object.id == *id).is_some_and(|object| {
+                    intersection_counts
+                        .get(&object.artifact_id)
+                        .copied()
+                        .unwrap_or_default()
+                        > 0
+                })
+            });
+        if touches_group {
+            return Err("Break the mirror constraint before trimming its elements or axis".to_owned());
+        }
+    }
+    Ok(())
+}
+
 /// Execute the core trim loop.
 /// This function handles the iteration through trim points, finding intersections,
 /// and determining strategies. It calls the provided callback to execute operations.
@@ -2978,6 +3011,10 @@ where
         default_unit,
         &initial_segment_ids,
     );
+    ensure_mirror_trim_allowed(
+        &current_scene_graph_delta.new_graph.objects,
+        &selected_intersection_counts,
+    )?;
     let initial_intersection_count: usize = selected_intersection_counts.values().sum();
     let mut processed_intersection_counts: IndexMap<ArtifactId, usize> = IndexMap::new();
     let circle_delete_fallback_strategy =
@@ -3356,6 +3393,10 @@ pub async fn execute_trim_loop_with_context(
         default_unit,
         &active_sketch_segment_ids,
     );
+    ensure_mirror_trim_allowed(
+        &current_scene_graph_delta.new_graph.objects,
+        &selected_intersection_counts,
+    )?;
     let initial_intersection_count: usize = selected_intersection_counts.values().sum();
     let mut processed_intersection_counts: IndexMap<ArtifactId, usize> = IndexMap::new();
 
@@ -5921,6 +5962,7 @@ pub(crate) async fn execute_trim_operations_simple(
                         | Constraint::Parallel(_)
                         | Constraint::Perpendicular(_)
                         | Constraint::Symmetric(_)
+                        | Constraint::Mirror(_)
                         | Constraint::Vertical(_) => {}
                     }
                 }
@@ -6417,6 +6459,7 @@ pub(crate) async fn execute_trim_operations_simple(
                         | Constraint::Midpoint(_)
                         | Constraint::Radius(_)
                         | Constraint::Symmetric(_)
+                        | Constraint::Mirror(_)
                         | Constraint::Tangent(_)
                         | Constraint::VerticalDistance(_) => false,
                     };

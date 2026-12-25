@@ -1485,6 +1485,38 @@ sketch(on = YZ) {
 }
 
 #[tokio::test]
+async fn test_mirror_trim_requires_breaking_group_before_any_changes() {
+    let code = r#"
+@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  axis = line(start = [0mm, -4mm], end = [0mm, 4mm])
+  original = line(start = [2mm, 0mm], end = [5mm, 0mm])
+  mate = line(start = [var -2mm, var 0mm], end = [var -5mm, var 0mm])
+  unrelated = line(start = [var 8mm, var -1mm], end = [var 8mm, var 1mm])
+  mirror([[original, mate]], axis = axis)
+}
+"#;
+    for stroke in [
+        [Coords2d { x: 3.0, y: -1.0 }, Coords2d { x: 3.0, y: 1.0 }],
+        [Coords2d { x: -3.0, y: -1.0 }, Coords2d { x: -3.0, y: 1.0 }],
+        [Coords2d { x: -1.0, y: 0.0 }, Coords2d { x: 1.0, y: 0.0 }],
+        [Coords2d { x: 8.0, y: 0.0 }, Coords2d { x: -3.0, y: 0.1 }],
+    ] {
+        let error = execute_trim_flow(code, &stroke, ObjectId(1)).await.unwrap_err();
+        assert!(error.contains("Break the mirror constraint"), "{error}");
+    }
+    let result = execute_trim_flow(
+        code,
+        &[Coords2d { x: 7.0, y: 0.0 }, Coords2d { x: 9.0, y: 0.0 }],
+        ObjectId(1),
+    )
+    .await
+    .unwrap();
+    assert!(result.kcl_code.contains("mirror([[original, mate]], axis = axis)"));
+    assert!(!result.kcl_code.contains("unrelated ="));
+}
+
+#[tokio::test]
 async fn test_trim_line2_left_side() {
     // This test mirrors: "Case 1: trim line2 from [-2, -2] to [-2, 2] - should trim left side (start)"
     // from the TypeScript test file
