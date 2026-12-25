@@ -1,3 +1,4 @@
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { Auth } from '@src/Auth'
 import { SessionExpiredDialogHostContent } from '@src/components/SessionExpiredDialog'
 import { saveBrowserApiSubdomain, updateEnvironment } from '@src/env'
@@ -7,7 +8,7 @@ import {
   SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY,
 } from '@src/lib/constants'
 import type * as DesktopModule from '@src/lib/desktop'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   clearSessionExpiredNotice,
   fetchWithSessionExpiration,
@@ -22,7 +23,7 @@ import {
 } from '@src/lib/auth/registry/contract'
 import authRegistryItem from '@src/lib/auth/registry'
 import SignIn from '@src/routes/SignIn'
-import { generateSignInUrl } from '@src/routes/utils'
+import { authEntry, generateSignInUrl } from '@src/lib/auth/navigation'
 import {
   act,
   cleanup,
@@ -33,7 +34,6 @@ import {
 } from '@testing-library/react'
 import { Registry } from 'plankton'
 import { useMemo, useState } from 'react'
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const sessionExpiredDialogSpecMocks = vi.hoisted<{
@@ -116,7 +116,7 @@ function createAuthSnapshot(stateName: AuthStateName) {
   } as unknown as ReturnType<AuthRegistryService['useAuthState']>
 }
 
-function AuthShell() {
+function AuthShell({ children }: { children: React.ReactNode }) {
   const [authStateName, setAuthStateName] = useState<AuthStateName>('loggedIn')
   const auth = useMemo(
     () =>
@@ -154,14 +154,14 @@ function AuthShell() {
   return (
     <>
       <SessionExpiredDialogHostContent auth={auth} />
-      <Outlet />
+      {children}
     </>
   )
 }
 
-function AuthNavigation() {
+function AuthNavigation({ children }: { children: React.ReactNode }) {
   useAuthNavigation()
-  return <Outlet />
+  return children
 }
 
 afterEach(async () => {
@@ -220,21 +220,23 @@ describe('SessionExpiredDialog', () => {
       authRegistryItem,
     ])
     registry.required(authService)
-    const router = createMemoryRouter(
+    const router = testNavigation(
       [
         {
-          path: '/',
-          element: <AuthShell />,
-          children: [
-            {
-              path: '*',
-              element: <div>Modeling workspace</div>,
-            },
-            {
-              path: 'signin',
-              element: <SignIn />,
-            },
-          ],
+          path: '*',
+          element: (
+            <AuthShell>
+              <div>Modeling workspace</div>
+            </AuthShell>
+          ),
+        },
+        {
+          path: '/signin',
+          element: (
+            <AuthShell>
+              <SignIn />
+            </AuthShell>
+          ),
         },
       ],
       {
@@ -242,7 +244,7 @@ describe('SessionExpiredDialog', () => {
       }
     )
 
-    render(<RouterProvider router={router} />)
+    render(<TestView router={router} />)
 
     await act(async () => {
       await fetchWithSessionExpiration('/user/projects')
@@ -266,9 +268,9 @@ describe('SessionExpiredDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /sign in again/i }))
 
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(PATHS.SIGN_IN)
+      expect(router.entry.pathname).toBe(PATHS.SIGN_IN)
     })
-    expect(router.state.location.state).toEqual({
+    expect(router.entry.state).toEqual({
       [SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY]: true,
     })
     await waitFor(() => expect(startDeviceFlow).toHaveBeenCalledTimes(1))
@@ -309,14 +311,23 @@ test('a saved API override keeps browser sign-in on the app after a failed login
     auth: { useAuthState: () => createAuthSnapshot('loggedOut') },
     settings: fakeSettings,
   }
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
-        element: <AuthNavigation />,
-        children: [
-          { path: '/', element: <div>Modeling workspace</div> },
-          { path: PATHS.SIGN_IN, element: <SignIn /> },
-        ],
+        path: '/',
+        element: (
+          <AuthNavigation>
+            <div>Modeling workspace</div>
+          </AuthNavigation>
+        ),
+      },
+      {
+        path: PATHS.SIGN_IN,
+        element: (
+          <AuthNavigation>
+            <SignIn />
+          </AuthNavigation>
+        ),
       },
     ],
     {
@@ -324,14 +335,14 @@ test('a saved API override keeps browser sign-in on the app after a failed login
     }
   )
 
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
 
   fireEvent.click(
     await screen.findByRole('button', { name: 'Clear API override' })
   )
   expect(previewUrl.reload).toHaveBeenCalledOnce()
   expect(window.localStorage.getItem('zds-api-subdomain-override')).toBeNull()
-  expect(router.state.location.pathname).toBe(PATHS.SIGN_IN)
+  expect(router.entry.pathname).toBe(PATHS.SIGN_IN)
   expect(previewUrl.href).toBe('https://test.vercel.dev.zoo.dev/')
 })
 
@@ -376,6 +387,8 @@ test('sign-in after clearing an API override preserves the shared project URL', 
   previewUrl.searchParams.set('callbackUrl', projectUrl)
   vi.stubGlobal('window', { ...window, location: previewUrl })
 
-  const signInUrl = new URL(generateSignInUrl())
+  const signInUrl = new URL(
+    generateSignInUrl(authEntry(previewUrl, previewUrl.origin).callback)
+  )
   expect(signInUrl.searchParams.get('callbackUrl')).toBe(projectUrl)
 })

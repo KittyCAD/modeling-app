@@ -1,10 +1,10 @@
 import {
   checkBodies,
-  collectFiles,
-  uploadProject,
-  registry,
   clickButton,
+  collectFiles,
+  registry,
   submittedParts,
+  uploadProject,
 } from '@src/lib/manufacturing/FactoryAreaFixtures'
 import { prepareProjectSubmission } from '@src/lib/manufacturing/FactoryAreaSubmissionFixture'
 import type { App } from '@src/lib/app'
@@ -16,10 +16,10 @@ import {
   within,
 } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
-import { getProjectArchiveEntrypointPath } from '@src/lib/cloudProjects/runtime/archive'
+import { TestNavigation } from '@src/test-setup/navigation'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
+import { getProjectArchiveEntrypointPath } from '@src/lib/cloudProjects/runtime/archive'
 import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 
 it('validates and copies the files saved when a local quote is confirmed', async () => {
@@ -206,9 +206,9 @@ it('resumes an acknowledged cloud copy in a fresh Area after the local source cl
   cleanup()
   closeProject()
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <JobFormView />
-    </MemoryRouter>
+    </TestNavigation>
   )
   clickButton('Confirm and submit')
   expect(await screen.findByText('Job job-5')).toBeVisible()

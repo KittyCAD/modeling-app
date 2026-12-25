@@ -345,7 +345,12 @@ export async function openMachineModelingOwner(
     })
     rollback.push(stopGrid)
     const done = (event: Event) =>
-      lease.completed((event as CustomEvent).detail)
+      lease.completed(
+        (event as CustomEvent).detail,
+        model.hasEditsSinceLastExecutionSignal.peek()
+          ? undefined
+          : model.errors[0]
+      )
     model.addEventListener(KclManagerEvents.ExecutionDone, done)
     actor.start()
     // The scene executed before this actor could observe the empty graph.

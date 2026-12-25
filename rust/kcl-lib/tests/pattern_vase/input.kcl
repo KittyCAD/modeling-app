@@ -1,3 +1,4 @@
+@settings(kclVersion = 3.0)
 // Parameters
 r = 50 // base radius
 h = 10 // layer height

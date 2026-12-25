@@ -61,20 +61,23 @@ export async function openProjectRouteEditor(
   signal: AbortSignal,
   operations: Pick<FileOperationsRegistryService, 'readFile'>
 ) {
-  const projects = app.registry.required(projectSessionService)
   const editors = app.registry.required(editorsService)
-  if (projects.currentSession.peek() !== session || session.signal.aborted)
+  if (session.signal.aborted)
     return new Error('The project changed before its editor opened')
   const editor = await loadProjectEditor(
     file.path,
     editors,
     () => app.registry.optional(projectSessionService),
     () => operations,
-    { signal: AbortSignal.any([signal, session.signal]), reuseExisting: true }
+    {
+      owner: session,
+      signal: AbortSignal.any([signal, session.signal]),
+      reuseExisting: true,
+    }
   )
   signal.throwIfAborted()
   if (isErr(editor)) return editor
-  if (projects.currentSession.peek() !== session || session.signal.aborted)
+  if (session.signal.aborted)
     return new Error('The project changed before its editor opened')
   if (!editors.areaGroups.peek().some((view) => view.editor === editor)) {
     const view = editors.createAreaGroup(editor)

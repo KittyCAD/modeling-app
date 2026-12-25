@@ -14,9 +14,18 @@ export const libraryView: Workspace = {
   id: 'home.library',
   label: 'Libraries',
   defaultScope: 'global',
-  defaultVersion: 1,
+  defaultVersion: 2,
   statusBar,
-  layout: area('home.libraries', 'global'),
+  layout: {
+    kind: 'split',
+    id: 'home',
+    direction: 'horizontal',
+    sizes: [26, 74],
+    children: [
+      area('home.welcome', 'global'),
+      area('home.libraries', 'global'),
+    ],
+  },
 }
 
 function dashboard(top: Layout): Layout {
@@ -121,7 +130,6 @@ function projectHome(preview: boolean): Workspace {
         destination: { id: 'modeling', label: 'Open in Design Workspace' },
       },
       'kcl.feature-tree': {
-        config: { commands: 'bound' },
         preferBelow: 'files',
       },
       'kcl.named-views': {},
@@ -135,7 +143,7 @@ function projectHome(preview: boolean): Workspace {
     globalId: 'home.dashboard',
     statusBar,
     label: 'Home',
-    defaultScope: 'file',
+    defaultScope: 'project',
     defaultVersion: 2,
     layout: dashboard({
       kind: 'split',
@@ -294,15 +302,16 @@ export function stackDesignFiles(content: Layout): Layout {
 // Keep the same columns before and after the first model opens. A starter
 // occupies the placement only until its project or editor can supply the tool.
 export function designLayout(
-  scope: Workspace['defaultScope'] | 'code' | 'draft'
+  variant: Workspace['defaultScope'] | 'modeling' | 'code' | 'draft'
 ): Layout {
-  const hasProject = scope !== 'global' && scope !== 'draft'
-  const kcl = scope === 'file'
+  const hasProject = variant !== 'global' && variant !== 'draft'
+  const kcl = variant === 'modeling'
   const toolbar = [
     area('feature-tree', 'file', 'kcl.feature-tree'),
     area('named-views', 'file', 'kcl.named-views', true),
   ]
-  if (scope !== 'code') toolbar.push(area('code', 'file', 'editors.code', true))
+  if (variant !== 'code')
+    toolbar.push(area('code', 'file', 'editors.code', true))
   toolbar.push(files)
   if (kcl) toolbar.push(area('debug', 'file', 'kcl.debug', true))
 
@@ -322,7 +331,7 @@ export function designLayout(
       },
       kcl
         ? area('modeling-scene', 'file', 'kcl.modeling')
-        : scope === 'code'
+        : variant === 'code'
           ? area('codeEditor', 'file', 'editors.code')
           : area('viewer', 'file', 'viewer'),
       hasProject
@@ -330,7 +339,7 @@ export function designLayout(
         : {
             ...projectChat,
             children: [
-              { ...recentChats, collapsed: scope !== 'draft' },
+              { ...recentChats, collapsed: variant !== 'draft' },
               area('ttc', 'global', 'home.composer'),
             ],
           },

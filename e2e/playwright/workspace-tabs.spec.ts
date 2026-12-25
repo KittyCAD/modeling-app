@@ -24,19 +24,52 @@ test(
     const links = tabs.getByRole('link')
     await expect(links).toHaveCount(2)
     await picker.click()
-    await picker.fill('Des')
+    await expect(page.getByRole('option', { name: 'Interface' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Design' })).toHaveCount(0)
+    await picker.fill('Inter')
     await picker.press('Enter')
-    await expect(links.last()).toHaveAccessibleName('Design')
+    await expect(links.last()).toHaveAccessibleName('Interface')
     await expect(links.last()).toHaveAttribute('aria-current', 'page')
 
     await picker.dragTo(links.first())
-    await expect(links.first()).toHaveAccessibleName('Design')
+    await expect(links.first()).toHaveAccessibleName('Interface')
     await expect(links.first()).toHaveAttribute('aria-current', 'page')
     await expect(picker).toHaveAttribute('aria-expanded', 'false')
 
     await links.last().click()
     await expect(picker).toHaveAttribute('placeholder', 'Home')
-    await expect(links.first()).toHaveAccessibleName('Design')
+    await expect(links.first()).toHaveAccessibleName('Interface')
+  }
+)
+
+test(
+  'Opening more projects keeps the account menu and active tab in view',
+  { tag: ['@web', '@browsers', '@default-workspace'] },
+  async ({ page, homePage, toolbar }) => {
+    // Switching projects can close a chat socket while Playwright is forwarding a reply.
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await page.setViewportSize({ width: 1024, height: 800 })
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const home = tabs.getByRole('link', { name: 'Home', exact: true })
+    const projects = [
+      'Gearbox assembly',
+      'Motor mounting plate',
+      'Drive shaft coupling',
+      'Bearing housing',
+    ]
+    for (const name of projects) {
+      await home.click()
+      await homePage.projectButtonNew.click()
+      await homePage.projectTextName.fill(name)
+      await homePage.projectButtonContinue.click()
+      await expect(toolbar.projectName).toHaveText(name)
+    }
+
+    await expect(tabs.getByRole('link')).toHaveCount(projects.length + 1)
+    await expect(toolbar.projectName).toBeInViewport({ ratio: 1 })
+    await expect(toolbar.userSidebarButton).toBeInViewport({ ratio: 1 })
+    await toolbar.userSidebarButton.click()
+    await expect(page.getByTestId('user-settings')).toBeVisible()
   }
 )
 
