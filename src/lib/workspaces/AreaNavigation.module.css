@@ -7,6 +7,14 @@
   display: none;
 }
 
+.compact:is(:focus-within, :has([aria-expanded="true"])) {
+  display: block;
+
+  & + .row {
+    display: none;
+  }
+}
+
 @container workspaceArea (inline-size < 22rem) {
   .row {
     display: none;
