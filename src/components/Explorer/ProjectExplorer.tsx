@@ -596,9 +596,9 @@ export function ProjectExplorerTree({
     newOpenedRows[key] = !value
     setOpenedRowsWrapper(newOpenedRows)
 
-    // If you press the left arrow and you are at the first child in a folder,
-    // move to the parent and close it.
+    // Only a first-child file should also close its parent.
     if (
+      !focusedEntry.isFolder &&
       focusedEntry.positionInSet === 1 &&
       focusedEntry.level !== 0 &&
       activeIndexRef.current > 0
