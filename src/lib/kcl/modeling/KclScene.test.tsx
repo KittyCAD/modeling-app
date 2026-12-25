@@ -1,4 +1,11 @@
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import {
+  AreaCaptureContext,
+  type AreaCapture,
+} from '@src/lib/workspaces/AreaCaptureContext'
+import {
+  AreaPortal,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, expect, it, vi } from 'vitest'
@@ -6,7 +13,9 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
+import { observedReferences } from '@src/lib/kcl/machine/picking'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { Themes } from '@src/lib/theme'
 import { createContextualCommands } from '@src/lib/commands/contextual'
@@ -149,7 +158,9 @@ it.each(['local', 'streamed'] as const)(
   }
 )
 
-it('hides editing tools in a Home Modeling Area without preview settings', () => {
+const interactivePreview = { preview: true, toolbar: 'collapsible' }
+
+it('only mounts collapsible tools for an editable preview without exposing Design shortcuts', async () => {
   const view = modelingTestContext()
   const attachCommands = vi.fn(() => () => {})
   const offerCommandsInPalette = vi.fn(() => () => {})
@@ -162,21 +173,69 @@ it('hides editing tools in a Home Modeling Area without preview settings', () =>
   try {
     const scene = <KclScene context={view.context} workspaceRole="primary" />
     const { rerender } = render(
-      <HomePreviewContext.Provider value={true}>
+      <AreaPresentationContext.Provider value={{ config: interactivePreview }}>
         {scene}
-      </HomePreviewContext.Provider>
+      </AreaPresentationContext.Provider>
     )
     expect(screen.queryByRole('toolbar', { name: 'Modeling tools' })).toBeNull()
+    await act(async () => {
+      view.preview.value = true
+    })
+    expect(
+      screen.getByRole('toolbar', { name: 'Modeling tools' })
+    ).toBeVisible()
     expect(attachCommands).not.toHaveBeenCalled()
     expect(offerCommandsInPalette).not.toHaveBeenCalled()
+    await act(async () => {
+      view.editor.readOnly.value = true
+    })
+    expect(screen.queryByRole('toolbar', { name: 'Modeling tools' })).toBeNull()
+    await act(async () => {
+      view.preview.value = false
+      view.editor.readOnly.value = false
+    })
     rerender(
-      <HomePreviewContext.Provider value={false}>
+      <AreaPresentationContext.Provider value={{}}>
         {scene}
-      </HomePreviewContext.Provider>
+      </AreaPresentationContext.Provider>
     )
     expect(
       screen.getByRole('toolbar', { name: 'Modeling tools' })
     ).toBeVisible()
+  } finally {
+    view.dispose()
+  }
+})
+
+it('keeps the collapsed pencil disabled during setup only on editable interactive previews', async () => {
+  const view = modelingTestContext()
+  view.preview.value = true
+  const pencil = () => screen.queryByRole('button', { name: 'Show toolbar' })
+  const scene = (interactive: boolean, projectReadOnly = false) => (
+    <AreaPresentationContext.Provider
+      value={{
+        config: interactive ? interactivePreview : undefined,
+        projectReadOnly,
+      }}
+    >
+      <KclScene context={view.context} />
+    </AreaPresentationContext.Provider>
+  )
+  try {
+    const { rerender } = render(scene(true))
+    expect(pencil()).toBeDisabled()
+    await act(async () => {
+      view.editor.readOnly.value = true
+    })
+    expect(pencil()).toBeNull()
+    await act(async () => {
+      view.editor.readOnly.value = false
+    })
+    expect(pencil()).toBeDisabled()
+    rerender(scene(true, true))
+    expect(pencil()).toBeNull()
+    rerender(scene(false))
+    expect(pencil()).toBeNull()
   } finally {
     view.dispose()
   }
@@ -489,6 +548,75 @@ it('shows the engine spinner only during native execution', async () => {
   }
 })
 
+it('measures the picked edge after the machine separates topology from the face reference', async () => {
+  const view = modelingTestContext()
+  const { resource, context } = view
+  const owner = resource.selection.handoff()
+  const send = resource.commands.sendSceneCommand
+  send.mockImplementation(async (request) => {
+    if (request.type !== 'modeling_cmd_req') return null
+    const { cmd } = request
+    if (cmd.type !== 'solid3d_get_edge_uuid' && cmd.type !== 'edge_get_length')
+      return null
+    return {
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response:
+            cmd.type === 'solid3d_get_edge_uuid'
+              ? { type: cmd.type, data: { edge_id: 'picked-edge' } }
+              : { type: cmd.type, data: { length: 42 } },
+        },
+      },
+    }
+  })
+  const mounted = render(<KclScene workspaceRole="primary" context={context} />)
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: 'Measure' }))
+    act(() =>
+      owner.observe(
+        observedReferences({
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: ['wall', 'cap'],
+                index: 3,
+              },
+              engineTopologyFallback: { parentId: 'body', primitiveIndex: 0 },
+            },
+          ],
+          otherSelections: [],
+        }),
+        ['edge']
+      )
+    )
+    const panel = await within(resource.element).findByTestId(
+      'measurement-draggable-panel'
+    )
+    expect(await within(panel).findByText('42')).toBeVisible()
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cmd: {
+          type: 'solid3d_get_edge_uuid',
+          object_id: 'body',
+          edge_index: 0,
+        },
+      })
+    )
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cmd: { type: 'edge_get_length', edge_id: 'picked-edge' },
+      })
+    )
+  } finally {
+    mounted.unmount()
+    owner.release()
+    view.dispose()
+  }
+})
+
 it.each(['Measure', 'Physical analysis'])(
   'opens %s in the view whose status control was clicked',
   async (name) => {
@@ -567,5 +695,38 @@ it('enables file-unit changes only in a ready Modeling context and follows Sketc
     expect(screen.getByRole('button', { name: 'File units' })).toBeDisabled()
   } finally {
     view.dispose()
+  }
+})
+
+it('offers only the visible primary viewer and releases it on collapse or replacement', () => {
+  const first = modelingTestContext()
+  const second = modelingTestContext()
+  const placement = createAreaPlacement()
+  const current = signal<AreaCapture>()
+  const source = (view: typeof first, visible = true) => (
+    <AreaCaptureContext.Provider
+      value={{ editorId: view.editor.id, source: current }}
+    >
+      <AreaPortal id="preview" placement={placement} visible={visible}>
+        <KclScene context={first.context} workspaceRole="primary" />
+        <KclScene context={second.context} workspaceRole="primary" />
+      </AreaPortal>
+    </AreaCaptureContext.Provider>
+  )
+  vi.spyOn(first.resource, 'captureScreenshot').mockReturnValue('first')
+  vi.spyOn(second.resource, 'captureScreenshot').mockReturnValue('second')
+  const mounted = render(source(first))
+  try {
+    expect(current.value?.capture()).toBe('first')
+    const target = current.value?.target
+    mounted.rerender(source(second))
+    expect(current.value?.target).not.toBe(target)
+    expect(current.value?.capture()).toBe('second')
+    mounted.rerender(source(second, false))
+    expect(current.value).toBeUndefined()
+  } finally {
+    mounted.unmount()
+    first.dispose()
+    second.dispose()
   }
 })

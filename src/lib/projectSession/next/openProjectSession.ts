@@ -5,28 +5,27 @@ import { getProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 import type {
   CloudProjectAddress,
   LocalProjectAddress,
+  ProjectTarget,
 } from '@src/lib/projectSession/address'
 import type {
   OpenProjectSession,
   ProjectSessionService,
 } from '@src/lib/projectSession/next/contract'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
+import type { Project } from '@src/lib/projectSession/next/types'
 import {
-  cloudProjectId,
-  type Project,
-} from '@src/lib/projectSession/next/types'
-import { readProject } from '@src/lib/projectSession/next/utils'
+  getProjectContents,
+  readProject,
+} from '@src/lib/projectSession/next/utils'
 import type {
   PreparedProjectSettings,
   ProjectSettingsTarget,
 } from '@src/lib/settings/project'
 import { isErr } from '@src/lib/trap'
-import type { ProjectDestination } from '@src/lib/workspaces/registry/contract'
 
 type OpeningInputs = {
   projects: ProjectSessionService
   files: Parameters<typeof readProject>[0]
-  retained: readonly OpenProjectSession[]
   ownsServices: () => boolean
   libraries: () => readonly ProjectLibrarySetting[]
   prepare: (
@@ -51,7 +50,7 @@ export async function openProjectSession(
         cloud: CloudStorageService
         versionId?: string
       }),
-  target: ProjectDestination,
+  target: ProjectTarget,
   signal: AbortSignal,
   inputs: OpeningInputs
 ): Promise<OpeningResult> {
@@ -69,35 +68,35 @@ export async function openProjectSession(
       signal
     )
   }
-  const opening = inputs.retained.find((session) => {
-    if (session.signal.aborted) return false
-    const current = session.project.peek()
-    if (source.type === 'local')
-      return (
-        !current.storage &&
-        !current.version &&
-        current.contents.path === source.path
-      )
-    return (
-      cloudProjectId(current) === source.projectId &&
-      current.version?.versionId === source.versionId
-    )
-  })
+  const opening = projects.findRetained(source)
   if (opening) {
+    // Inactive local openings miss filesystem events. Refresh the tree before
+    // resolving the entrypoint or a link, preserving edits made during the read.
+    if (source.type === 'local' && projects.currentSession.peek() !== opening) {
+      const previous = opening.project.peek().contents
+      const contents = await getProjectContents(
+        inputs.files,
+        previous.path,
+        signal
+      )
+      signal.throwIfAborted()
+      if (!ownsServices() || opening.signal.aborted) return 'superseded'
+      const latest = opening.project.peek()
+      if (latest.contents === previous) {
+        const error = projects.updateProject(opening, { ...latest, contents })
+        if (isErr(error)) return Promise.reject(error)
+      }
+    }
     const project = opening.project.peek()
     const file = projectRouteFile(target, project)
     if (isErr(file)) return Promise.reject(file)
-    if (projects.currentSession.peek() !== opening) {
-      const settings = await prepareSettings(project)
-      signal.throwIfAborted()
-      if (!ownsServices() || opening.signal.aborted) return 'superseded'
-      const error = settings.applyToSession(opening.signal)
-      if (isErr(error)) return Promise.reject(error)
-      projects.openProject(project, { reuse: true })
-    }
-    const error = file && (await inputs.openEditor(opening, file))
-    if (isErr(error)) return Promise.reject(error)
-    return opening
+    const settings =
+      projects.currentSession.peek() === opening
+        ? undefined
+        : await prepareSettings(project)
+    signal.throwIfAborted()
+    if (!ownsServices() || opening.signal.aborted) return 'superseded'
+    return finishOpening(opening, file, settings)
   }
   if (source.type === 'cloud' && source.versionId) {
     const { cloud, projectId, versionId } = source
@@ -184,18 +183,41 @@ export async function openProjectSession(
     signal.throwIfAborted()
     if (!ownsServices()) return 'superseded'
     project.version?.signal.throwIfAborted()
-    const session = batch(() => {
-      if (source.type === 'cloud') inputs.closeLegacyProject()
-      const projectSession = projects.openProject(project, { reuse: true })
-      onOpen?.(projectSession)
-      return prepared.applyToSession(projectSession.signal) ?? projectSession
+    const session = projects.openProject(project, {
+      reuse: true,
+      deferSelection: true,
     })
-    if (isErr(session)) {
-      projects.suspend()
-      return Promise.reject(session)
+    const release = projects.retain(session)
+    if (isErr(release)) return Promise.reject(release)
+    // A superseding navigation can look up this source before the read settles.
+    // Drop the provisional claim immediately so it cannot reuse a cancelled load.
+    signal.addEventListener('abort', release, { once: true })
+    try {
+      onOpen?.(session)
+      return await finishOpening(session, file, prepared)
+    } finally {
+      signal.removeEventListener('abort', release)
+      release()
     }
+  }
+
+  // The outgoing Tab owns selection and project settings until all editor IO
+  // succeeds. The pending editor belongs to its own opening throughout.
+  async function finishOpening(
+    session: OpenProjectSession,
+    file: { path: string } | undefined,
+    prepared?: PreparedProjectSettings
+  ): Promise<OpeningResult> {
     const error = file && (await inputs.openEditor(session, file))
+    signal.throwIfAborted()
     if (isErr(error)) return Promise.reject(error)
-    return session
+    if (!ownsServices() || session.signal.aborted) return 'superseded'
+    if (!prepared) return session
+    return batch(() => {
+      const problem = prepared.applyToSession(session.signal)
+      if (isErr(problem)) return Promise.reject(problem)
+      if (source.type === 'cloud') inputs.closeLegacyProject()
+      return projects.resume(session) ? session : 'superseded'
+    })
   }
 }

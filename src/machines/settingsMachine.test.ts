@@ -5,6 +5,8 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import type { BaseUnit, SettingsLevel } from '@src/lib/settings/settingsTypes'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
+import { area } from '@src/lib/workspaces/presets'
+import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import {
@@ -24,8 +26,7 @@ vi.mock('react-hot-toast', () => ({ default: mockToast }))
 
 afterEach(() => vi.restoreAllMocks())
 
-function createColorSettingsHarness() {
-  const initialSettings = createSettings()
+function createColorSettingsHarness(initialSettings = createSettings()) {
   const wasmInstancePromise = new Promise<ModuleType>(() => {})
   const commandBarActor = createActor(commandBarMachine, {
     input: {
@@ -491,6 +492,34 @@ describe('settingsMachine', () => {
       }
     }
   )
+
+  it('reports a Workspace update without printing the saved definitions', async () => {
+    const harness = createColorSettingsHarness(
+      createSettings(workspaceSettings)
+    )
+    try {
+      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      mockToast.success.mockClear()
+      const workspace = {
+        id: 'user.global.review',
+        label: 'Review',
+        defaultScope: 'global' as const,
+        defaultVersion: 1,
+        layout: area('files', 'global'),
+      }
+      harness.actor.send({
+        type: 'set.layout.workspaces',
+        data: { level: 'user', value: [workspace] },
+        doNotPersist: true,
+      })
+      expect(mockToast.success).toHaveBeenLastCalledWith(
+        'Updated personal Workspaces.',
+        { id: 'set.layout.workspaces.success' }
+      )
+    } finally {
+      harness.stop()
+    }
+  })
 
   it('keeps service dependencies out of settings values', () => {
     const settings = createSettings()

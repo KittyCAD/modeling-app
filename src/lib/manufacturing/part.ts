@@ -11,6 +11,11 @@ export interface ModelFile {
   size: number
 }
 
+export type ModelWarning = {
+  fingerprint: string
+  reason: 'unverified' | 'unavailable'
+}
+
 // New requests follow a path. Only a saved attachment carried across a
 // model replacement can be waiting for a keep/remove decision.
 export type Drawing = { path: string } & (
@@ -29,6 +34,7 @@ export interface Part {
     size?: number
   }
   drawings?: Drawing[]
+  modelWarning?: ModelWarning
   source: string
   entry: string
   files: { path: string; data: Blob }[]
@@ -74,10 +80,9 @@ export class MultipleSolidsError extends BodyCheckError {
 export const partExtension = /\.kcl$/i
 export const stepExtension = /\.ste?p$/i
 export const foreignImportMessage =
-  'This model imports geometry. Export the finished part as STEP, including your edits.'
+  'This model imports geometry. Export the finished part as STEP, including your edits. Add it to this project and choose it from Project Files.'
 
-const projectOnly =
-  'Add KCL files to a project and choose a model from Project Files. Use the Zoo Manufacturing web portal for STEP or STP files.'
+const projectOnly = 'Choose a saved KCL, STEP, or STP model from Project Files.'
 
 export function sameProject(
   a: Pick<Part['project'], 'root' | 'id'>,
@@ -98,6 +103,12 @@ function validPath(path: string) {
   return Schema.is(ProjectFilePath)(path) && !/(^|\/)\.|["\r\n]/.test(path)
 }
 
+export function isModelEntry(path: string) {
+  return (
+    (partExtension.test(path) || stepExtension.test(path)) && validPath(path)
+  )
+}
+
 // A selection always has a first model to supply the project. Revisions
 // can combine versions, but never projects or duplicate model paths.
 export function parseSelection<P extends Part>(
@@ -113,8 +124,7 @@ export function parseSelection<P extends Part>(
   const paths = new Set<string>()
   for (const part of parts) {
     const { project, entry } = part
-    if (!project || !validPath(entry) || !partExtension.test(entry))
-      return new Error(projectOnly)
+    if (!project || !isModelEntry(entry)) return new Error(projectOnly)
     if (paths.has(entry)) return new Error('Choose each model only once.')
     paths.add(entry)
     if (
@@ -123,9 +133,7 @@ export function parseSelection<P extends Part>(
         (project.transferToOrgId !== first.transferToOrgId ||
           (!revision && project.version !== first.version)))
     )
-      return new Error(
-        'Choose KCL models from the same saved project and version.'
-      )
+      return new Error('Choose models from the same saved project and version.')
     if (project.id) {
       if (
         !project.id.trim() ||
@@ -142,7 +150,9 @@ export function parseSelection<P extends Part>(
     ) {
       return new Error(projectOnly)
     }
-    if (part.files.some(({ path }) => !partExtension.test(path)))
+    if (stepExtension.test(entry)) {
+      if (part.files.length > 1) return new Error(projectOnly)
+    } else if (part.files.some(({ path }) => !partExtension.test(path)))
       return new Error(foreignImportMessage)
     for (const drawing of part.drawings ?? []) {
       if (!isProjectPdf(drawing.path) || 'data' in drawing)
@@ -195,7 +205,7 @@ export async function capturePart(
   imports: (data: Blob) => Promise<string[] | Error>,
   project: Part['project']
 ): Promise<Part | Error> {
-  if (!partExtension.test(entry)) return new Error(projectOnly)
+  if (!isModelEntry(entry)) return new Error(projectOnly)
   const paths = new Set([entry])
   const files: Part['files'] = []
   for (const path of paths) {
@@ -203,12 +213,14 @@ export async function capturePart(
       project.id && path !== entry
         ? isSafeProjectArchivePath(path) && !isExcludedProjectPath(path)
         : validPath(path)
-    if (!safe) return new Error('Choose KCL files inside the project.')
-    if (!partExtension.test(path)) return new Error(foreignImportMessage)
+    if (!safe) return new Error('Choose files inside the project.')
+    if (path !== entry && !partExtension.test(path))
+      return new Error(foreignImportMessage)
     const data = await read(path)
     if (!data) return new Error('Save ' + path + ' in this project first.')
     if (!data.size) return new Error(path + ' is empty.')
     files.push({ path, data })
+    if (stepExtension.test(path)) break
     const dependencies = await imports(data)
     if (isErr(dependencies)) return dependencies
     for (const name of dependencies) {

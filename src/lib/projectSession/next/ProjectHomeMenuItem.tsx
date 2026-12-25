@@ -1,5 +1,5 @@
 import { ActionButton } from '@src/components/ActionButton'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { ProjectMenuItemProps } from '@src/lib/projectSession/next/projectMenu'
 
 export function ProjectHomeMenuItem({

@@ -6,7 +6,10 @@ import {
   authService,
   type AuthRegistryService,
 } from '@src/lib/auth/registry/contract'
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import {
+  createComposerDrafts,
+  firstPromptKey,
+} from '@src/lib/zookeeper/composerDrafts'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import {
   composerDrafts,
@@ -32,6 +35,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await registry.dispose()
   localStorage.clear()
+  sessionStorage.clear()
 })
 
 it('isolates first prompts, replies and files across sign-out and account switches', () => {
@@ -165,6 +169,33 @@ it('moves a prompt and its attachments both ways, preserving the destination whe
   expect(drafts().firstPrompts.value).toHaveLength(1)
   act(() => result.current.newProject.draft.setAttachments([]))
   expect(drafts().firstPrompts.value).toHaveLength(0)
+})
+
+it('warns about a missing paste only on its own draft after reload', () => {
+  const key = firstPromptKey()
+  const draft = drafts().get(key)
+  const file = new File(['sizing notes'], 'notes.txt')
+  draft.setAttachments([{ file, isPastedText: true }])
+  expect(draft.missingPaste()).toBe(false)
+  const reload = () => createComposerDrafts(account).drafts
+  const restored = reload()
+  expect(restored.get(key).missingPaste()).toBe(true)
+  expect(restored.get(key).attachments()).toEqual([])
+  expect(restored.get('reply').missingPaste()).toBe(false)
+  expect(createComposerDrafts('other').drafts.get(key).missingPaste()).toBe(
+    false
+  )
+  expect(Object.values(sessionStorage)).toEqual(['paste'])
+  restored.get(key).setText('Use the dimensions below')
+  restored.get(key).setAttachments([{ file, isPastedText: false }])
+  expect(restored.get(key).missingPaste()).toBe(true)
+  restored.get(key).setAttachments([])
+  expect(restored.get(key).missingPaste()).toBe(true)
+  restored.get(key).dismissMissingPaste()
+  expect(reload().get(key).missingPaste()).toBe(false)
+  draft.setAttachments([{ file, isPastedText: true }])
+  draft.setAttachments([])
+  expect(reload().get(key).missingPaste()).toBe(false)
 })
 
 it('lists saved project drafts before their composers mount after a reload', async () => {
