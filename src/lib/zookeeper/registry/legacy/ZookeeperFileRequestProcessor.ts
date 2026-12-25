@@ -334,7 +334,7 @@ export class ZookeeperFileRequestProcessor {
           }
           const editorPath = kclManager?.path
           const editorCode = kclManager?.code
-          if (kclManager && shouldRecordHistory && payload.zookeeperEditPatch) {
+          if (shouldRecordHistory && payload.zookeeperEditPatch) {
             await this.deps.history?.begin({
               activeFilePath,
               exchangeId: request.exchangeId,
@@ -410,11 +410,7 @@ export class ZookeeperFileRequestProcessor {
               cancelHistory()
               return
             }
-            if (
-              kclManager &&
-              shouldRecordHistory &&
-              payload.zookeeperEditPatch
-            ) {
+            if (shouldRecordHistory && payload.zookeeperEditPatch) {
               if (this.deps.isBackground()) {
                 cancelHistory()
               } else {

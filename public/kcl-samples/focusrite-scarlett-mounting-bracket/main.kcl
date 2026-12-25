@@ -37,7 +37,6 @@ bodyBlank = extrude(bodyRegion, length = length + 2 * thk, symmetric = true)
 bracketBody = fillet(
   bodyBlank,
   radius = radius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -90,7 +89,6 @@ rightTabCut = extrude(rightTabRegion, length = -tabThk)
 rightTab = fillet(
   rightTabCut,
   radius = holeDiam / 2,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -130,7 +128,6 @@ leftTabCut = extrude(leftTabRegion, length = -tabThk)
 leftTab = fillet(
   leftTabCut,
   radius = holeDiam / 2,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
