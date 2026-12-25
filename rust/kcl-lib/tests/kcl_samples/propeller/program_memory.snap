@@ -259,14 +259,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": true,
             "center": [
-              4.154527795604477,
-              3.875955087682557
+              4.15452779560208,
+              3.8759550876831996
             ],
             "from": [
-              3.0489331069392986,
-              2.5583586455162908
+              3.048933106941186,
+              2.5583586455185405
             ],
-            "radius": 1.720000000004028,
+            "radius": 1.7200000000000428,
             "tag": {
               "commentStart": 5255,
               "end": 5262,
@@ -276,8 +276,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "rootArc"
             },
             "to": [
-              4.453202661190057,
-              2.1820857524971973
+              4.4532026611891835,
+              2.1820857525021555
             ],
             "type": "Arc",
             "units": "in"
@@ -289,14 +289,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": false,
             "center": [
-              37.22226787699814,
-              -183.6607771810847
+              37.22226782948494,
+              -183.66077664290427
             ],
             "from": [
-              4.453202661190057,
-              2.1820857524971973
+              4.4532026611891835,
+              2.1820857525021555
             ],
-            "radius": 188.7097807175558,
+            "radius": 188.70978017930597,
             "tag": {
               "commentStart": 5492,
               "end": 5499,
@@ -306,8 +306,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "wideArc"
             },
             "to": [
-              37.53012573811913,
-              5.048752419318191
+              37.530125738112346,
+              5.048752419170569
             ],
             "type": "Arc",
             "units": "in"
@@ -317,16 +317,16 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              37.52090220505797,
-              -0.44957821077709814
+              37.521088628749396,
+              -0.44937583531656067
             ],
             "from": [
-              43.00000000000004,
-              0.010000000000003843
+              37.530125738112346,
+              5.048752419170569
             ],
-            "radius": 5.498338365211816,
+            "radius": 5.498135681495622,
             "tag": {
               "commentStart": 5727,
               "end": 5733,
@@ -336,8 +336,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "tipArc"
             },
             "to": [
-              37.530125738110414,
-              5.0487524181318415
+              43.000000000003055,
+              0.010000000010784715
             ],
             "type": "Arc",
             "units": "in"
@@ -348,8 +348,8 @@ description: Variables in memory after executing propeller.kcl
               "sourceRange": []
             },
             "from": [
-              43.00000000000004,
-              0.010000000000003843
+              43.000000000003055,
+              0.010000000010784715
             ],
             "tag": {
               "commentStart": 5955,
@@ -408,8 +408,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "rootEdge"
             },
             "to": [
-              3.048933106939298,
-              2.5583586455162903
+              3.048933106941186,
+              2.5583586455185405
             ],
             "type": "ToPoint",
             "units": "in"
@@ -448,12 +448,12 @@ description: Variables in memory after executing propeller.kcl
         },
         "start": {
           "from": [
-            3.0489331069392986,
-            2.5583586455162908
+            3.048933106941186,
+            2.5583586455185405
           ],
           "to": [
-            3.0489331069392986,
-            2.5583586455162908
+            3.048933106941186,
+            2.5583586455185405
           ],
           "units": "in",
           "tag": null,
@@ -678,14 +678,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": true,
             "center": [
-              4.154527795604477,
-              3.875955087682557
+              4.15452779560208,
+              3.8759550876831996
             ],
             "from": [
-              3.0489331069392986,
-              2.5583586455162908
+              3.048933106941186,
+              2.5583586455185405
             ],
-            "radius": 1.720000000004028,
+            "radius": 1.7200000000000428,
             "tag": {
               "commentStart": 5255,
               "end": 5262,
@@ -695,8 +695,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "rootArc"
             },
             "to": [
-              4.453202661190057,
-              2.1820857524971973
+              4.4532026611891835,
+              2.1820857525021555
             ],
             "type": "Arc",
             "units": "in"
@@ -708,14 +708,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": false,
             "center": [
-              37.22226787699814,
-              -183.6607771810847
+              37.22226782948494,
+              -183.66077664290427
             ],
             "from": [
-              4.453202661190057,
-              2.1820857524971973
+              4.4532026611891835,
+              2.1820857525021555
             ],
-            "radius": 188.7097807175558,
+            "radius": 188.70978017930597,
             "tag": {
               "commentStart": 5492,
               "end": 5499,
@@ -725,8 +725,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "wideArc"
             },
             "to": [
-              37.53012573811913,
-              5.048752419318191
+              37.530125738112346,
+              5.048752419170569
             ],
             "type": "Arc",
             "units": "in"
@@ -736,16 +736,16 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              37.52090220505797,
-              -0.44957821077709814
+              37.521088628749396,
+              -0.44937583531656067
             ],
             "from": [
-              43.00000000000004,
-              0.010000000000003843
+              37.530125738112346,
+              5.048752419170569
             ],
-            "radius": 5.498338365211816,
+            "radius": 5.498135681495622,
             "tag": {
               "commentStart": 5727,
               "end": 5733,
@@ -755,8 +755,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "tipArc"
             },
             "to": [
-              37.530125738110414,
-              5.0487524181318415
+              43.000000000003055,
+              0.010000000010784715
             ],
             "type": "Arc",
             "units": "in"
@@ -767,8 +767,8 @@ description: Variables in memory after executing propeller.kcl
               "sourceRange": []
             },
             "from": [
-              43.00000000000004,
-              0.010000000000003843
+              43.000000000003055,
+              0.010000000010784715
             ],
             "tag": {
               "commentStart": 5955,
@@ -827,8 +827,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "rootEdge"
             },
             "to": [
-              3.048933106939298,
-              2.5583586455162903
+              3.048933106941186,
+              2.5583586455185405
             ],
             "type": "ToPoint",
             "units": "in"
@@ -867,12 +867,12 @@ description: Variables in memory after executing propeller.kcl
         },
         "start": {
           "from": [
-            3.0489331069392986,
-            2.5583586455162908
+            3.048933106941186,
+            2.5583586455185405
           ],
           "to": [
-            3.0489331069392986,
-            2.5583586455162908
+            3.048933106941186,
+            2.5583586455185405
           ],
           "units": "in",
           "tag": null,
@@ -931,14 +931,14 @@ description: Variables in memory after executing propeller.kcl
           },
           "ccw": true,
           "center": [
-            4.154527795604477,
-            3.875955087682557
+            4.15452779560208,
+            3.8759550876831996
           ],
           "from": [
-            3.0489331069392986,
-            2.5583586455162908
+            3.048933106941186,
+            2.5583586455185405
           ],
-          "radius": 1.720000000004028,
+          "radius": 1.7200000000000428,
           "tag": {
             "commentStart": 5255,
             "end": 5262,
@@ -948,8 +948,8 @@ description: Variables in memory after executing propeller.kcl
             "value": "rootArc"
           },
           "to": [
-            4.453202661190057,
-            2.1820857524971973
+            4.4532026611891835,
+            2.1820857525021555
           ],
           "type": "Arc",
           "units": "in"
@@ -961,14 +961,14 @@ description: Variables in memory after executing propeller.kcl
           },
           "ccw": false,
           "center": [
-            37.22226787699814,
-            -183.6607771810847
+            37.22226782948494,
+            -183.66077664290427
           ],
           "from": [
-            4.453202661190057,
-            2.1820857524971973
+            4.4532026611891835,
+            2.1820857525021555
           ],
-          "radius": 188.7097807175558,
+          "radius": 188.70978017930597,
           "tag": {
             "commentStart": 5492,
             "end": 5499,
@@ -978,8 +978,8 @@ description: Variables in memory after executing propeller.kcl
             "value": "wideArc"
           },
           "to": [
-            37.53012573811913,
-            5.048752419318191
+            37.530125738112346,
+            5.048752419170569
           ],
           "type": "Arc",
           "units": "in"
@@ -989,16 +989,16 @@ description: Variables in memory after executing propeller.kcl
             "id": "[uuid]",
             "sourceRange": []
           },
-          "ccw": true,
+          "ccw": false,
           "center": [
-            37.52090220505797,
-            -0.44957821077709814
+            37.521088628749396,
+            -0.44937583531656067
           ],
           "from": [
-            43.00000000000004,
-            0.010000000000003843
+            37.530125738112346,
+            5.048752419170569
           ],
-          "radius": 5.498338365211816,
+          "radius": 5.498135681495622,
           "tag": {
             "commentStart": 5727,
             "end": 5733,
@@ -1008,8 +1008,8 @@ description: Variables in memory after executing propeller.kcl
             "value": "tipArc"
           },
           "to": [
-            37.530125738110414,
-            5.0487524181318415
+            43.000000000003055,
+            0.010000000010784715
           ],
           "type": "Arc",
           "units": "in"
@@ -1020,8 +1020,8 @@ description: Variables in memory after executing propeller.kcl
             "sourceRange": []
           },
           "from": [
-            43.00000000000004,
-            0.010000000000003843
+            43.000000000003055,
+            0.010000000010784715
           ],
           "tag": {
             "commentStart": 5955,
@@ -1080,8 +1080,8 @@ description: Variables in memory after executing propeller.kcl
             "value": "rootEdge"
           },
           "to": [
-            3.048933106939298,
-            2.5583586455162903
+            3.048933106941186,
+            2.5583586455185405
           ],
           "type": "ToPoint",
           "units": "in"
@@ -1120,12 +1120,12 @@ description: Variables in memory after executing propeller.kcl
       },
       "start": {
         "from": [
-          3.0489331069392986,
-          2.5583586455162908
+          3.048933106941186,
+          2.5583586455185405
         ],
         "to": [
-          3.0489331069392986,
-          2.5583586455162908
+          3.048933106941186,
+          2.5583586455185405
         ],
         "units": "in",
         "tag": null,
@@ -1185,14 +1185,14 @@ description: Variables in memory after executing propeller.kcl
                   },
                   "ccw": true,
                   "center": [
-                    4.154527795604477,
-                    3.875955087682557
+                    4.15452779560208,
+                    3.8759550876831996
                   ],
                   "from": [
-                    3.0489331069392986,
-                    2.5583586455162908
+                    3.048933106941186,
+                    2.5583586455185405
                   ],
-                  "radius": 1.720000000004028,
+                  "radius": 1.7200000000000428,
                   "tag": {
                     "commentStart": 5255,
                     "end": 5262,
@@ -1202,8 +1202,8 @@ description: Variables in memory after executing propeller.kcl
                     "value": "rootArc"
                   },
                   "to": [
-                    4.453202661190057,
-                    2.1820857524971973
+                    4.4532026611891835,
+                    2.1820857525021555
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -1215,14 +1215,14 @@ description: Variables in memory after executing propeller.kcl
                   },
                   "ccw": false,
                   "center": [
-                    37.22226787699814,
-                    -183.6607771810847
+                    37.22226782948494,
+                    -183.66077664290427
                   ],
                   "from": [
-                    4.453202661190057,
-                    2.1820857524971973
+                    4.4532026611891835,
+                    2.1820857525021555
                   ],
-                  "radius": 188.7097807175558,
+                  "radius": 188.70978017930597,
                   "tag": {
                     "commentStart": 5492,
                     "end": 5499,
@@ -1232,8 +1232,8 @@ description: Variables in memory after executing propeller.kcl
                     "value": "wideArc"
                   },
                   "to": [
-                    37.53012573811913,
-                    5.048752419318191
+                    37.530125738112346,
+                    5.048752419170569
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -1243,33 +1243,16 @@ description: Variables in memory after executing propeller.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    37.53012573811913,
-                    5.048752419318191
-                  ],
-                  "tag": null,
-                  "to": [
-                    43.00000000000004,
-                    0.010000000000003843
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
+                  "ccw": false,
                   "center": [
-                    37.52090220505797,
-                    -0.44957821077709814
+                    37.521088628749396,
+                    -0.44937583531656067
                   ],
                   "from": [
-                    43.00000000000004,
-                    0.010000000000003843
+                    37.530125738112346,
+                    5.048752419170569
                   ],
-                  "radius": 5.498338365211816,
+                  "radius": 5.498135681495622,
                   "tag": {
                     "commentStart": 5727,
                     "end": 5733,
@@ -1279,8 +1262,8 @@ description: Variables in memory after executing propeller.kcl
                     "value": "tipArc"
                   },
                   "to": [
-                    37.530125738110414,
-                    5.0487524181318415
+                    43.000000000003055,
+                    0.010000000010784715
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -1291,25 +1274,8 @@ description: Variables in memory after executing propeller.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    37.530125738110414,
-                    5.0487524181318415
-                  ],
-                  "tag": null,
-                  "to": [
-                    43.00000000000004,
-                    0.010000000000003843
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    43.00000000000004,
-                    0.010000000000003843
+                    43.000000000003055,
+                    0.010000000010784715
                   ],
                   "tag": {
                     "commentStart": 5955,
@@ -1368,8 +1334,8 @@ description: Variables in memory after executing propeller.kcl
                     "value": "rootEdge"
                   },
                   "to": [
-                    3.048933106939298,
-                    2.5583586455162903
+                    3.048933106941186,
+                    2.5583586455185405
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1408,12 +1374,12 @@ description: Variables in memory after executing propeller.kcl
               },
               "start": {
                 "from": [
-                  3.0489331069392986,
-                  2.5583586455162908
+                  3.048933106941186,
+                  2.5583586455185405
                 ],
                 "to": [
-                  3.0489331069392986,
-                  2.5583586455162908
+                  3.048933106941186,
+                  2.5583586455185405
                 ],
                 "units": "in",
                 "tag": null,
@@ -1597,7 +1563,7 @@ description: Variables in memory after executing propeller.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 3.0489331069392986,
+                        "n": 3.048933106941186,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1607,7 +1573,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 2.5583586455162908,
+                        "n": 2.5583586455185405,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1619,7 +1585,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "end": [
                       {
-                        "n": 4.453202661188654,
+                        "n": 4.453202661189168,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1629,7 +1595,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 2.1820857525051536,
+                        "n": 2.18208575250224,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1641,7 +1607,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "center": [
                       {
-                        "n": 4.154527795604477,
+                        "n": 4.15452779560208,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1651,7 +1617,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 3.875955087682557,
+                        "n": 3.8759550876831996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1783,7 +1749,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.048933106939298,
+                        "n": 3.048933106941186,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1793,7 +1759,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 2.5583586455162903,
+                        "n": 2.5583586455185405,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1889,7 +1855,7 @@ description: Variables in memory after executing propeller.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 43.00000000000004,
+                        "n": 43.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1899,7 +1865,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 0.010000000000003843,
+                        "n": 0.010000000000000012,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1911,7 +1877,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "end": [
                       {
-                        "n": 37.53012573811085,
+                        "n": 37.53012573811223,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1921,7 +1887,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 5.048752418389949,
+                        "n": 5.048752419160031,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1933,7 +1899,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "center": [
                       {
-                        "n": 37.52090220505797,
+                        "n": 37.52108862874928,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1943,7 +1909,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": -0.4495782107770982,
+                        "n": -0.4493758353270988,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2053,7 +2019,7 @@ description: Variables in memory after executing propeller.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 43.00000000000004,
+                        "n": 43.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2063,7 +2029,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 0.010000000000003843,
+                        "n": 0.010000000000000012,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2181,7 +2147,7 @@ description: Variables in memory after executing propeller.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 37.53012573811218,
+                        "n": 37.53012573811225,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2191,7 +2157,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 5.04875241916883,
+                        "n": 5.048752419168876,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2203,7 +2169,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "end": [
                       {
-                        "n": 4.4532026611834015,
+                        "n": 4.4532026611891125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2213,7 +2179,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 2.1820857525349444,
+                        "n": 2.1820857525025557,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2225,7 +2191,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "center": [
                       {
-                        "n": 37.22226787699149,
+                        "n": 37.22226782948485,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2235,7 +2201,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": -183.66077718104697,
+                        "n": -183.66077664290387,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2428,14 +2394,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": true,
             "center": [
-              4.154527795604477,
-              3.875955087682557
+              4.15452779560208,
+              3.8759550876831996
             ],
             "from": [
-              3.0489331069392986,
-              2.5583586455162908
+              3.048933106941186,
+              2.5583586455185405
             ],
-            "radius": 1.720000000004028,
+            "radius": 1.7200000000000428,
             "tag": {
               "commentStart": 5255,
               "end": 5262,
@@ -2445,8 +2411,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "rootArc"
             },
             "to": [
-              4.453202661190057,
-              2.1820857524971973
+              4.4532026611891835,
+              2.1820857525021555
             ],
             "type": "Arc",
             "units": "in"
@@ -2458,14 +2424,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": false,
             "center": [
-              37.22226787699814,
-              -183.6607771810847
+              37.22226782948494,
+              -183.66077664290427
             ],
             "from": [
-              4.453202661190057,
-              2.1820857524971973
+              4.4532026611891835,
+              2.1820857525021555
             ],
-            "radius": 188.7097807175558,
+            "radius": 188.70978017930597,
             "tag": {
               "commentStart": 5492,
               "end": 5499,
@@ -2475,8 +2441,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "wideArc"
             },
             "to": [
-              37.53012573811913,
-              5.048752419318191
+              37.530125738112346,
+              5.048752419170569
             ],
             "type": "Arc",
             "units": "in"
@@ -2486,16 +2452,16 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": []
             },
-            "ccw": true,
+            "ccw": false,
             "center": [
-              37.52090220505797,
-              -0.44957821077709814
+              37.521088628749396,
+              -0.44937583531656067
             ],
             "from": [
-              43.00000000000004,
-              0.010000000000003843
+              37.530125738112346,
+              5.048752419170569
             ],
-            "radius": 5.498338365211816,
+            "radius": 5.498135681495622,
             "tag": {
               "commentStart": 5727,
               "end": 5733,
@@ -2505,8 +2471,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "tipArc"
             },
             "to": [
-              37.530125738110414,
-              5.0487524181318415
+              43.000000000003055,
+              0.010000000010784715
             ],
             "type": "Arc",
             "units": "in"
@@ -2517,8 +2483,8 @@ description: Variables in memory after executing propeller.kcl
               "sourceRange": []
             },
             "from": [
-              43.00000000000004,
-              0.010000000000003843
+              43.000000000003055,
+              0.010000000010784715
             ],
             "tag": {
               "commentStart": 5955,
@@ -2577,8 +2543,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "rootEdge"
             },
             "to": [
-              3.048933106939298,
-              2.5583586455162903
+              3.048933106941186,
+              2.5583586455185405
             ],
             "type": "ToPoint",
             "units": "in"
@@ -2617,12 +2583,12 @@ description: Variables in memory after executing propeller.kcl
         },
         "start": {
           "from": [
-            3.0489331069392986,
-            2.5583586455162908
+            3.048933106941186,
+            2.5583586455185405
           ],
           "to": [
-            3.0489331069392986,
-            2.5583586455162908
+            3.048933106941186,
+            2.5583586455185405
           ],
           "units": "in",
           "tag": null,
@@ -2708,14 +2674,14 @@ description: Variables in memory after executing propeller.kcl
           },
           "ccw": true,
           "center": [
-            8.549999999554798,
-            0.0000000005026408908132008
+            8.549999999999999,
+            -0.00000000000000013484379250578407
           ],
           "from": [
-            8.600000000506691,
-            0.0000000000003052674654059167
+            8.6,
+            0.000000000000000000000004417621069237666
           ],
-          "radius": 0.050000000951893504,
+          "radius": 0.05000000000000071,
           "tag": {
             "commentStart": 7841,
             "end": 7850,
@@ -2725,8 +2691,8 @@ description: Variables in memory after executing propeller.kcl
             "value": "upperNose"
           },
           "to": [
-            8.55609346734071,
-            0.04962730896815601
+            8.556093467170257,
+            0.04962730758206661
           ],
           "type": "Arc",
           "units": "in"
@@ -2743,7 +2709,7 @@ description: Variables in memory after executing propeller.kcl
           ],
           "from": [
             8.556093467170257,
-            0.0496273075820661
+            0.04962730758206661
           ],
           "radius": 70.20710236146941,
           "tag": {
@@ -2768,14 +2734,14 @@ description: Variables in memory after executing propeller.kcl
           },
           "ccw": true,
           "center": [
-            -8.549999999554798,
-            0.0000000005026408941843918
+            -8.550000000000006,
+            0.000000000000004649058915617843
           ],
           "from": [
-            -8.556093467108767,
-            0.04962730707911994
+            -8.556093467170264,
+            0.04962730758207101
           ],
-          "radius": 0.0499999990486711,
+          "radius": 0.05000000000000033,
           "tag": {
             "commentStart": 8430,
             "end": 8439,
@@ -2785,8 +2751,8 @@ description: Variables in memory after executing propeller.kcl
             "value": "upperTail"
           },
           "to": [
-            -8.599999998603469,
-            0.00000000000030527011380401917
+            -8.600000000000007,
+            0.0000000000000047662044520760965
           ],
           "type": "Arc",
           "units": "in"
@@ -2798,14 +2764,14 @@ description: Variables in memory after executing propeller.kcl
           },
           "ccw": true,
           "center": [
-            -8.549999999554798,
-            -0.0000000005026408784946687
+            -8.550000000000006,
+            0.000000000000004883349988534351
           ],
           "from": [
-            -8.600000000506691,
-            -0.0000000000003052674654059167
+            -8.600000000000007,
+            0.0000000000000047662044520760965
           ],
-          "radius": 0.050000000951893504,
+          "radius": 0.05000000000000071,
           "tag": {
             "commentStart": 8744,
             "end": 8753,
@@ -2815,8 +2781,8 @@ description: Variables in memory after executing propeller.kcl
             "value": "lowerTail"
           },
           "to": [
-            -8.55609346734071,
-            -0.049627308968155995
+            -8.556093467170264,
+            -0.04962730758206186
           ],
           "type": "Arc",
           "units": "in"
@@ -2828,12 +2794,12 @@ description: Variables in memory after executing propeller.kcl
           },
           "ccw": true,
           "center": [
-            0.000000000000023092638912203256,
-            69.63416195918276
+            0.000000000000015987211554602254,
+            69.63416195918278
           ],
           "from": [
-            -8.556093467170257,
-            -0.0496273075820661
+            -8.556093467170264,
+            -0.04962730758206186
           ],
           "radius": 70.20710236146941,
           "tag": {
@@ -2845,8 +2811,8 @@ description: Variables in memory after executing propeller.kcl
             "value": "lowerCamber"
           },
           "to": [
-            8.556093467170264,
-            -0.04962730758207101
+            8.556093467170257,
+            -0.0496273075820568
           ],
           "type": "Arc",
           "units": "in"
@@ -2858,14 +2824,14 @@ description: Variables in memory after executing propeller.kcl
           },
           "ccw": true,
           "center": [
-            8.549999999554798,
-            -0.0000000005026408941843918
+            8.549999999999999,
+            0.00000000000000956179579958416
           ],
           "from": [
-            8.556093467108767,
-            -0.04962730707911994
+            8.556093467170257,
+            -0.0496273075820568
           ],
-          "radius": 0.0499999990486711,
+          "radius": 0.05000000000000033,
           "tag": {
             "commentStart": 9377,
             "end": 9386,
@@ -2875,8 +2841,8 @@ description: Variables in memory after executing propeller.kcl
             "value": "lowerNose"
           },
           "to": [
-            8.599999998603469,
-            -0.00000000000030528996110036333
+            8.6,
+            0.000000000000009426951300591212
           ],
           "type": "Arc",
           "units": "in"
@@ -2915,12 +2881,12 @@ description: Variables in memory after executing propeller.kcl
       },
       "start": {
         "from": [
-          8.600000000506691,
-          0.0000000000003052674654059167
+          8.6,
+          0.000000000000000000000004417621069237666
         ],
         "to": [
-          8.600000000506691,
-          0.0000000000003052674654059167
+          8.6,
+          0.000000000000000000000004417621069237666
         ],
         "units": "in",
         "tag": null,
@@ -3020,7 +2986,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.0000000000000000000005161037720034402,
+                        "n": 0.00000000000000000000001002186369261481,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3140,7 +3106,7 @@ description: Variables in memory after executing propeller.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 8.556093467108767,
+                        "n": 8.556093467170257,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3150,7 +3116,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": -0.04962730707911994,
+                        "n": -0.04962730758206623,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3162,7 +3128,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "end": [
                       {
-                        "n": 8.600000000506691,
+                        "n": 8.6,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3172,7 +3138,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": -0.0000000000003052674653932394,
+                        "n": -0.000000000000000000000004417621069237666,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3184,7 +3150,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "center": [
                       {
-                        "n": 8.549999999554798,
+                        "n": 8.549999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3194,7 +3160,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": -0.0000000005026408908098126,
+                        "n": 0.00000000000000013484449457532898,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3304,7 +3270,7 @@ description: Variables in memory after executing propeller.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -8.600000000506691,
+                        "n": -8.6,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3314,7 +3280,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": -0.0000000000003052674654059167,
+                        "n": -0.000000000000000000000004417621069237666,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3326,7 +3292,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "end": [
                       {
-                        "n": -8.556093467108767,
+                        "n": -8.556093467170257,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3336,7 +3302,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": -0.04962730707911994,
+                        "n": -0.04962730758206623,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3348,7 +3314,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "center": [
                       {
-                        "n": -8.549999999554798,
+                        "n": -8.549999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3358,7 +3324,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": -0.0000000005026408908132007,
+                        "n": 0.00000000000000013484379250578407,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3472,14 +3438,14 @@ description: Variables in memory after executing propeller.kcl
                   },
                   "ccw": true,
                   "center": [
-                    8.549999999554798,
-                    0.0000000005026408908132008
+                    8.549999999999999,
+                    -0.00000000000000013484379250578407
                   ],
                   "from": [
-                    8.600000000506691,
-                    0.0000000000003052674654059167
+                    8.6,
+                    0.000000000000000000000004417621069237666
                   ],
-                  "radius": 0.050000000951893504,
+                  "radius": 0.05000000000000071,
                   "tag": {
                     "commentStart": 7841,
                     "end": 7850,
@@ -3489,27 +3455,10 @@ description: Variables in memory after executing propeller.kcl
                     "value": "upperNose"
                   },
                   "to": [
-                    8.55609346734071,
-                    0.04962730896815601
+                    8.556093467170257,
+                    0.04962730758206661
                   ],
                   "type": "Arc",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    8.55609346734071,
-                    0.04962730896815601
-                  ],
-                  "tag": null,
-                  "to": [
-                    8.556093467170257,
-                    0.0496273075820661
-                  ],
-                  "type": "ToPoint",
                   "units": "in"
                 },
                 {
@@ -3524,7 +3473,7 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "from": [
                     8.556093467170257,
-                    0.0496273075820661
+                    0.04962730758206661
                   ],
                   "radius": 70.20710236146941,
                   "tag": {
@@ -3547,33 +3496,16 @@ description: Variables in memory after executing propeller.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
+                  "ccw": true,
+                  "center": [
+                    -8.550000000000006,
+                    0.000000000000004649058915617843
+                  ],
                   "from": [
                     -8.556093467170264,
                     0.04962730758207101
                   ],
-                  "tag": null,
-                  "to": [
-                    -8.556093467108767,
-                    0.04962730707911994
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "ccw": true,
-                  "center": [
-                    -8.549999999554798,
-                    0.0000000005026408941843918
-                  ],
-                  "from": [
-                    -8.556093467108767,
-                    0.04962730707911994
-                  ],
-                  "radius": 0.0499999990486711,
+                  "radius": 0.05000000000000033,
                   "tag": {
                     "commentStart": 8430,
                     "end": 8439,
@@ -3583,8 +3515,8 @@ description: Variables in memory after executing propeller.kcl
                     "value": "upperTail"
                   },
                   "to": [
-                    -8.599999998603469,
-                    0.00000000000030527011380401917
+                    -8.600000000000007,
+                    0.0000000000000047662044520760965
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -3594,33 +3526,16 @@ description: Variables in memory after executing propeller.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    -8.599999998603469,
-                    0.00000000000030527011380401917
-                  ],
-                  "tag": null,
-                  "to": [
-                    -8.600000000506691,
-                    -0.0000000000003052674654059167
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
                   "ccw": true,
                   "center": [
-                    -8.549999999554798,
-                    -0.0000000005026408784946687
+                    -8.550000000000006,
+                    0.000000000000004883349988534351
                   ],
                   "from": [
-                    -8.600000000506691,
-                    -0.0000000000003052674654059167
+                    -8.600000000000007,
+                    0.0000000000000047662044520760965
                   ],
-                  "radius": 0.050000000951893504,
+                  "radius": 0.05000000000000071,
                   "tag": {
                     "commentStart": 8744,
                     "end": 8753,
@@ -3630,8 +3545,8 @@ description: Variables in memory after executing propeller.kcl
                     "value": "lowerTail"
                   },
                   "to": [
-                    -8.55609346734071,
-                    -0.049627308968155995
+                    -8.556093467170264,
+                    -0.04962730758206186
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -3641,31 +3556,14 @@ description: Variables in memory after executing propeller.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    -8.55609346734071,
-                    -0.049627308968155995
-                  ],
-                  "tag": null,
-                  "to": [
-                    -8.556093467170257,
-                    -0.0496273075820661
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
                   "ccw": true,
                   "center": [
-                    0.000000000000023092638912203256,
-                    69.63416195918276
+                    0.000000000000015987211554602254,
+                    69.63416195918278
                   ],
                   "from": [
-                    -8.556093467170257,
-                    -0.0496273075820661
+                    -8.556093467170264,
+                    -0.04962730758206186
                   ],
                   "radius": 70.20710236146941,
                   "tag": {
@@ -3677,8 +3575,8 @@ description: Variables in memory after executing propeller.kcl
                     "value": "lowerCamber"
                   },
                   "to": [
-                    8.556093467170264,
-                    -0.04962730758207101
+                    8.556093467170257,
+                    -0.0496273075820568
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -3688,33 +3586,16 @@ description: Variables in memory after executing propeller.kcl
                     "id": "[uuid]",
                     "sourceRange": []
                   },
-                  "from": [
-                    8.556093467170264,
-                    -0.04962730758207101
-                  ],
-                  "tag": null,
-                  "to": [
-                    8.556093467108767,
-                    -0.04962730707911994
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
                   "ccw": true,
                   "center": [
-                    8.549999999554798,
-                    -0.0000000005026408941843918
+                    8.549999999999999,
+                    0.00000000000000956179579958416
                   ],
                   "from": [
-                    8.556093467108767,
-                    -0.04962730707911994
+                    8.556093467170257,
+                    -0.0496273075820568
                   ],
-                  "radius": 0.0499999990486711,
+                  "radius": 0.05000000000000033,
                   "tag": {
                     "commentStart": 9377,
                     "end": 9386,
@@ -3724,8 +3605,8 @@ description: Variables in memory after executing propeller.kcl
                     "value": "lowerNose"
                   },
                   "to": [
-                    8.599999998603469,
-                    -0.00000000000030528996110036333
+                    8.6,
+                    0.000000000000009426951300591212
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -3764,12 +3645,12 @@ description: Variables in memory after executing propeller.kcl
               },
               "start": {
                 "from": [
-                  8.600000000506691,
-                  0.0000000000003052674654059167
+                  8.6,
+                  0.000000000000000000000004417621069237666
                 ],
                 "to": [
-                  8.600000000506691,
-                  0.0000000000003052674654059167
+                  8.6,
+                  0.000000000000000000000004417621069237666
                 ],
                 "units": "in",
                 "tag": null,
@@ -3807,7 +3688,7 @@ description: Variables in memory after executing propeller.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "in",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -3869,7 +3750,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.0000000000000000000005161037720034402,
+                        "n": -0.00000000000000000000001002186369261481,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3989,7 +3870,7 @@ description: Variables in memory after executing propeller.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 8.600000000506691,
+                        "n": 8.6,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3999,7 +3880,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 0.0000000000003052674654059167,
+                        "n": 0.000000000000000000000004417621069237666,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4011,7 +3892,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "end": [
                       {
-                        "n": 8.556093467108767,
+                        "n": 8.556093467170257,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4021,7 +3902,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 0.04962730707911994,
+                        "n": 0.04962730758206623,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4033,7 +3914,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "center": [
                       {
-                        "n": 8.549999999554798,
+                        "n": 8.549999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4043,7 +3924,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 0.0000000005026408908132007,
+                        "n": -0.00000000000000013484379250578407,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4153,7 +4034,7 @@ description: Variables in memory after executing propeller.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -8.556093467108767,
+                        "n": -8.556093467170257,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4163,7 +4044,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 0.04962730707911994,
+                        "n": 0.04962730758206623,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4175,7 +4056,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "end": [
                       {
-                        "n": -8.600000000506691,
+                        "n": -8.6,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4185,7 +4066,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 0.0000000000003052674653932394,
+                        "n": 0.000000000000000000000004417621069237666,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4197,7 +4078,7 @@ description: Variables in memory after executing propeller.kcl
                     ],
                     "center": [
                       {
-                        "n": -8.549999999554798,
+                        "n": -8.549999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4207,7 +4088,7 @@ description: Variables in memory after executing propeller.kcl
                         }
                       },
                       {
-                        "n": 0.0000000005026408908098126,
+                        "n": -0.00000000000000013484449457532898,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4441,14 +4322,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": true,
             "center": [
-              8.549999999554798,
-              0.0000000005026408908132008
+              8.549999999999999,
+              -0.00000000000000013484379250578407
             ],
             "from": [
-              8.600000000506691,
-              0.0000000000003052674654059167
+              8.6,
+              0.000000000000000000000004417621069237666
             ],
-            "radius": 0.050000000951893504,
+            "radius": 0.05000000000000071,
             "tag": {
               "commentStart": 7841,
               "end": 7850,
@@ -4458,8 +4339,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "upperNose"
             },
             "to": [
-              8.55609346734071,
-              0.04962730896815601
+              8.556093467170257,
+              0.04962730758206661
             ],
             "type": "Arc",
             "units": "in"
@@ -4476,7 +4357,7 @@ description: Variables in memory after executing propeller.kcl
             ],
             "from": [
               8.556093467170257,
-              0.0496273075820661
+              0.04962730758206661
             ],
             "radius": 70.20710236146941,
             "tag": {
@@ -4501,14 +4382,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": true,
             "center": [
-              -8.549999999554798,
-              0.0000000005026408941843918
+              -8.550000000000006,
+              0.000000000000004649058915617843
             ],
             "from": [
-              -8.556093467108767,
-              0.04962730707911994
+              -8.556093467170264,
+              0.04962730758207101
             ],
-            "radius": 0.0499999990486711,
+            "radius": 0.05000000000000033,
             "tag": {
               "commentStart": 8430,
               "end": 8439,
@@ -4518,8 +4399,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "upperTail"
             },
             "to": [
-              -8.599999998603469,
-              0.00000000000030527011380401917
+              -8.600000000000007,
+              0.0000000000000047662044520760965
             ],
             "type": "Arc",
             "units": "in"
@@ -4531,14 +4412,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": true,
             "center": [
-              -8.549999999554798,
-              -0.0000000005026408784946687
+              -8.550000000000006,
+              0.000000000000004883349988534351
             ],
             "from": [
-              -8.600000000506691,
-              -0.0000000000003052674654059167
+              -8.600000000000007,
+              0.0000000000000047662044520760965
             ],
-            "radius": 0.050000000951893504,
+            "radius": 0.05000000000000071,
             "tag": {
               "commentStart": 8744,
               "end": 8753,
@@ -4548,8 +4429,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "lowerTail"
             },
             "to": [
-              -8.55609346734071,
-              -0.049627308968155995
+              -8.556093467170264,
+              -0.04962730758206186
             ],
             "type": "Arc",
             "units": "in"
@@ -4561,12 +4442,12 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": true,
             "center": [
-              0.000000000000023092638912203256,
-              69.63416195918276
+              0.000000000000015987211554602254,
+              69.63416195918278
             ],
             "from": [
-              -8.556093467170257,
-              -0.0496273075820661
+              -8.556093467170264,
+              -0.04962730758206186
             ],
             "radius": 70.20710236146941,
             "tag": {
@@ -4578,8 +4459,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "lowerCamber"
             },
             "to": [
-              8.556093467170264,
-              -0.04962730758207101
+              8.556093467170257,
+              -0.0496273075820568
             ],
             "type": "Arc",
             "units": "in"
@@ -4591,14 +4472,14 @@ description: Variables in memory after executing propeller.kcl
             },
             "ccw": true,
             "center": [
-              8.549999999554798,
-              -0.0000000005026408941843918
+              8.549999999999999,
+              0.00000000000000956179579958416
             ],
             "from": [
-              8.556093467108767,
-              -0.04962730707911994
+              8.556093467170257,
+              -0.0496273075820568
             ],
-            "radius": 0.0499999990486711,
+            "radius": 0.05000000000000033,
             "tag": {
               "commentStart": 9377,
               "end": 9386,
@@ -4608,8 +4489,8 @@ description: Variables in memory after executing propeller.kcl
               "value": "lowerNose"
             },
             "to": [
-              8.599999998603469,
-              -0.00000000000030528996110036333
+              8.6,
+              0.000000000000009426951300591212
             ],
             "type": "Arc",
             "units": "in"
@@ -4648,12 +4529,12 @@ description: Variables in memory after executing propeller.kcl
         },
         "start": {
           "from": [
-            8.600000000506691,
-            0.0000000000003052674654059167
+            8.6,
+            0.000000000000000000000004417621069237666
           ],
           "to": [
-            8.600000000506691,
-            0.0000000000003052674654059167
+            8.6,
+            0.000000000000000000000004417621069237666
           ],
           "units": "in",
           "tag": null,
@@ -4821,14 +4702,14 @@ description: Variables in memory after executing propeller.kcl
                 },
                 "ccw": true,
                 "center": [
-                  4.154527795604477,
-                  3.875955087682557
+                  4.15452779560208,
+                  3.8759550876831996
                 ],
                 "from": [
-                  3.0489331069392986,
-                  2.5583586455162908
+                  3.048933106941186,
+                  2.5583586455185405
                 ],
-                "radius": 1.720000000004028,
+                "radius": 1.7200000000000428,
                 "tag": {
                   "commentStart": 5255,
                   "end": 5262,
@@ -4838,8 +4719,8 @@ description: Variables in memory after executing propeller.kcl
                   "value": "rootArc"
                 },
                 "to": [
-                  4.453202661190057,
-                  2.1820857524971973
+                  4.4532026611891835,
+                  2.1820857525021555
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -4851,14 +4732,14 @@ description: Variables in memory after executing propeller.kcl
                 },
                 "ccw": false,
                 "center": [
-                  37.22226787699814,
-                  -183.6607771810847
+                  37.22226782948494,
+                  -183.66077664290427
                 ],
                 "from": [
-                  4.453202661190057,
-                  2.1820857524971973
+                  4.4532026611891835,
+                  2.1820857525021555
                 ],
-                "radius": 188.7097807175558,
+                "radius": 188.70978017930597,
                 "tag": {
                   "commentStart": 5492,
                   "end": 5499,
@@ -4868,8 +4749,8 @@ description: Variables in memory after executing propeller.kcl
                   "value": "wideArc"
                 },
                 "to": [
-                  37.53012573811913,
-                  5.048752419318191
+                  37.530125738112346,
+                  5.048752419170569
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -4879,16 +4760,16 @@ description: Variables in memory after executing propeller.kcl
                   "id": "[uuid]",
                   "sourceRange": []
                 },
-                "ccw": true,
+                "ccw": false,
                 "center": [
-                  37.52090220505797,
-                  -0.44957821077709814
+                  37.521088628749396,
+                  -0.44937583531656067
                 ],
                 "from": [
-                  43.00000000000004,
-                  0.010000000000003843
+                  37.530125738112346,
+                  5.048752419170569
                 ],
-                "radius": 5.498338365211816,
+                "radius": 5.498135681495622,
                 "tag": {
                   "commentStart": 5727,
                   "end": 5733,
@@ -4898,8 +4779,8 @@ description: Variables in memory after executing propeller.kcl
                   "value": "tipArc"
                 },
                 "to": [
-                  37.530125738110414,
-                  5.0487524181318415
+                  43.000000000003055,
+                  0.010000000010784715
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -4910,8 +4791,8 @@ description: Variables in memory after executing propeller.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  43.00000000000004,
-                  0.010000000000003843
+                  43.000000000003055,
+                  0.010000000010784715
                 ],
                 "tag": {
                   "commentStart": 5955,
@@ -4970,8 +4851,8 @@ description: Variables in memory after executing propeller.kcl
                   "value": "rootEdge"
                 },
                 "to": [
-                  3.048933106939298,
-                  2.5583586455162903
+                  3.048933106941186,
+                  2.5583586455185405
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -5010,12 +4891,12 @@ description: Variables in memory after executing propeller.kcl
             },
             "start": {
               "from": [
-                3.0489331069392986,
-                2.5583586455162908
+                3.048933106941186,
+                2.5583586455185405
               ],
               "to": [
-                3.0489331069392986,
-                2.5583586455162908
+                3.048933106941186,
+                2.5583586455185405
               ],
               "units": "in",
               "tag": null,
@@ -5153,14 +5034,14 @@ description: Variables in memory after executing propeller.kcl
                 },
                 "ccw": true,
                 "center": [
-                  4.154527795604477,
-                  3.875955087682557
+                  4.15452779560208,
+                  3.8759550876831996
                 ],
                 "from": [
-                  3.0489331069392986,
-                  2.5583586455162908
+                  3.048933106941186,
+                  2.5583586455185405
                 ],
-                "radius": 1.720000000004028,
+                "radius": 1.7200000000000428,
                 "tag": {
                   "commentStart": 5255,
                   "end": 5262,
@@ -5170,8 +5051,8 @@ description: Variables in memory after executing propeller.kcl
                   "value": "rootArc"
                 },
                 "to": [
-                  4.453202661190057,
-                  2.1820857524971973
+                  4.4532026611891835,
+                  2.1820857525021555
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -5183,14 +5064,14 @@ description: Variables in memory after executing propeller.kcl
                 },
                 "ccw": false,
                 "center": [
-                  37.22226787699814,
-                  -183.6607771810847
+                  37.22226782948494,
+                  -183.66077664290427
                 ],
                 "from": [
-                  4.453202661190057,
-                  2.1820857524971973
+                  4.4532026611891835,
+                  2.1820857525021555
                 ],
-                "radius": 188.7097807175558,
+                "radius": 188.70978017930597,
                 "tag": {
                   "commentStart": 5492,
                   "end": 5499,
@@ -5200,8 +5081,8 @@ description: Variables in memory after executing propeller.kcl
                   "value": "wideArc"
                 },
                 "to": [
-                  37.53012573811913,
-                  5.048752419318191
+                  37.530125738112346,
+                  5.048752419170569
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -5211,16 +5092,16 @@ description: Variables in memory after executing propeller.kcl
                   "id": "[uuid]",
                   "sourceRange": []
                 },
-                "ccw": true,
+                "ccw": false,
                 "center": [
-                  37.52090220505797,
-                  -0.44957821077709814
+                  37.521088628749396,
+                  -0.44937583531656067
                 ],
                 "from": [
-                  43.00000000000004,
-                  0.010000000000003843
+                  37.530125738112346,
+                  5.048752419170569
                 ],
-                "radius": 5.498338365211816,
+                "radius": 5.498135681495622,
                 "tag": {
                   "commentStart": 5727,
                   "end": 5733,
@@ -5230,8 +5111,8 @@ description: Variables in memory after executing propeller.kcl
                   "value": "tipArc"
                 },
                 "to": [
-                  37.530125738110414,
-                  5.0487524181318415
+                  43.000000000003055,
+                  0.010000000010784715
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -5242,8 +5123,8 @@ description: Variables in memory after executing propeller.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  43.00000000000004,
-                  0.010000000000003843
+                  43.000000000003055,
+                  0.010000000010784715
                 ],
                 "tag": {
                   "commentStart": 5955,
@@ -5302,8 +5183,8 @@ description: Variables in memory after executing propeller.kcl
                   "value": "rootEdge"
                 },
                 "to": [
-                  3.048933106939298,
-                  2.5583586455162903
+                  3.048933106941186,
+                  2.5583586455185405
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -5342,12 +5223,12 @@ description: Variables in memory after executing propeller.kcl
             },
             "start": {
               "from": [
-                3.0489331069392986,
-                2.5583586455162908
+                3.048933106941186,
+                2.5583586455185405
               ],
               "to": [
-                3.0489331069392986,
-                2.5583586455162908
+                3.048933106941186,
+                2.5583586455185405
               ],
               "units": "in",
               "tag": null,

@@ -14,19 +14,26 @@ import type { FactoryAccount } from '@src/lib/manufacturing/account'
 import type { ConfiguredPart } from '@src/lib/manufacturing/api'
 import type { NewOrder } from '@src/lib/manufacturing/draft'
 import {
+  isModelEntry,
   isProjectPdf,
   type Part,
-  partExtension,
 } from '@src/lib/manufacturing/part'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE } from '@src/lib/projectLibraries'
 import {
   type OpenProjectSession,
   projectSessionService,
 } from '@src/lib/projectSession/next/contract'
-import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
+import {
+  prepareProjectTomlForDuplication,
+  setProjectDefaultFileInProjectTomlContents,
+} from '@src/lib/projectTomlMetadata'
 import { isErr, reportRejection } from '@src/lib/trap'
 import isEqual from 'react-fast-compare'
 import { v4 } from 'uuid'
+
+export function cloudProjectLabel(id: string, title?: string | null) {
+  return title || 'Cloud project · ' + id.slice(-8)
+}
 
 function canTransfer(access: ProjectAccessResponse) {
   return (
@@ -72,6 +79,44 @@ function savedProjectDetails(
   }
 }
 
+export async function savedDrawings(
+  account: Pick<FactoryAccount, 'clientFor' | 'orgId'>,
+  id: string,
+  signal: AbortSignal
+) {
+  const project = await projects.get_project({
+    client: account.clientFor(signal),
+    id,
+  })
+  const saved = savedProjectDetails(project, account.orgId, id, true)
+  return isErr(saved)
+    ? saved
+    : { ...saved.metadata, title: project.title, files: saved.files }
+}
+
+export type SavedListing = Exclude<
+  Awaited<ReturnType<typeof savedDrawings>>,
+  Error
+>
+
+export function partFromListing(
+  { title, files, ...metadata }: SavedListing,
+  entry: string,
+  root = ''
+): Part | Error {
+  if (!isModelEntry(entry))
+    return new Error('Choose a KCL, STEP, or STP model from Project Files.')
+  const model = files.get(entry)
+  if (!model)
+    return new Error('Save ' + entry + ' to Zoo Cloud before choosing it.')
+  return {
+    source: title,
+    entry,
+    files: [],
+    project: { ...metadata, root, size: model.byte_size },
+  }
+}
+
 export async function savedPart(
   client: Client,
   orgId: string | undefined,
@@ -80,23 +125,28 @@ export async function savedPart(
   entry: string,
   revising: boolean
 ): Promise<Part | Error> {
-  if (!partExtension.test(entry))
-    return new Error('Choose a KCL model from Project Files.')
+  if (!isModelEntry(entry))
+    return new Error('Choose a KCL, STEP, or STP model from Project Files.')
   const project = await projects.get_project({ client, id })
   const saved = savedProjectDetails(project, orgId, id, revising)
   if (isErr(saved)) return saved
-  const model = saved.files.get(entry)
-  if (!model)
-    return new Error('Save this model to Zoo Cloud before choosing it.')
-  return {
-    source: project.title,
+  return partFromListing(
+    { ...saved.metadata, title: project.title, files: saved.files },
     entry,
-    files: [],
-    project: {
-      ...saved.metadata,
-      root,
-      size: model.byte_size,
-    },
+    root
+  )
+}
+
+export class MissingDrawingError extends Error {
+  constructor(
+    path: string,
+    readonly parts: NewOrder['parts']
+  ) {
+    super(
+      'The saved project no longer contains ' +
+        path +
+        '. Save the PDF, choose another one, or remove it from this job.'
+    )
   }
 }
 
@@ -116,20 +166,26 @@ function resolveSaved<T>(
           part.entry +
           '. Save the model or choose another model from Project Files.'
       )
+    const saved = resolve(part, model)
     const missing = part.drawings?.find((d) => !files.has(d.path))
-    if (missing)
-      return new Error(
-        'The saved project no longer contains ' +
-          missing.path +
-          '. Save the PDF, choose another one, or remove it from this job.'
+    if (missing) {
+      // Refresh the pickers without changing any selected paths or pins.
+      const pdfs = saved.project.pdfs
+      return new MissingDrawingError(
+        missing.path,
+        mapParts(order.parts, (item) => ({
+          ...item,
+          project: { ...item.project, pdfs },
+        }))
       )
-    parts.push(resolve(part, model))
+    }
+    parts.push(saved)
   }
   const [first, ...rest] = parts
   return { ...order, source, parts: [first, ...rest], helpers: undefined }
 }
 
-function mapParts(
+export function mapParts(
   [first, ...rest]: NewOrder['parts'],
   f: (part: ConfiguredPart) => ConfiguredPart
 ): NewOrder['parts'] {
@@ -411,7 +467,7 @@ export async function saveCopy(
   current: () => boolean
 ): Promise<NewOrder | Error | 'uncertain'> {
   if (order.source !== 'local')
-    return new Error('Choose saved KCL models from the original local project.')
+    return new Error('Choose saved models from the original local project.')
   const storage = app.registry.required(cloudStorageService)
   const first = order.parts[0]
   const root = first.project.root
@@ -426,12 +482,16 @@ export async function saveCopy(
     return new Error(
       'Saved files changed. Edit details and review the job again. Nothing was uploaded.'
     )
-  const { withUpdatedProjectTomlInArchiveFiles } = await import(
-    '@src/lib/cloudProjects/runtime/archive'
-  )
-  const archive = withUpdatedProjectTomlInArchiveFiles(files, (toml) =>
-    prepareProjectTomlForDuplication(toml, first.source, v4())
-  )
+  const {
+    withUpdatedProjectTomlInArchiveFiles,
+    getProjectArchiveEntrypointPath,
+  } = await import('@src/lib/cloudProjects/runtime/archive')
+  const archive = withUpdatedProjectTomlInArchiveFiles(files, (toml) => {
+    const copy = prepareProjectTomlForDuplication(toml, first.source, v4())
+    // A STEP-only folder can lack a default file. Set it on the cloud copy only.
+    if (isErr(copy) || getProjectArchiveEntrypointPath(files)) return copy
+    return setProjectDefaultFileInProjectTomlContents(copy, first.entry)
+  })
   if (isErr(archive))
     return new Error('Check project.toml before copying this project.')
   const { createRemoteProject, CloudApiError } = await import(

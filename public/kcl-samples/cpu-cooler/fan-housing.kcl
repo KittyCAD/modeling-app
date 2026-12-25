@@ -1,7 +1,7 @@
 // Fan Housing
 // The plastic housing that contains the fan and the motor
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0, experimentalFeatures = allow)
 
 import * from "parameters.kcl"
 

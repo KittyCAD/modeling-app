@@ -5,12 +5,12 @@ description: Physical properties i-beam.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 0.000000000000007105427357601002,
+      "x": 0.0,
       "y": 0.0,
       "z": -0.000000000000007105427357601002
     },
     "dimensions": {
-      "x": 81.16824000000007,
+      "x": 81.16824000000001,
       "y": 1828.8,
       "z": 121.92000000000002
     },
@@ -18,12 +18,12 @@ description: Physical properties i-beam.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 814299.7917357206
+    "value": 814299.6464484895
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 2849.8867905000225
+    "value": 2849.89019837667
   }
 }

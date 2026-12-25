@@ -3,7 +3,7 @@
 // Categories: Industrial & Manufacturing
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 tankHeight = 2.5ft
 tankDiameter = 9

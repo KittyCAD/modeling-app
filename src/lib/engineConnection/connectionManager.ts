@@ -1051,6 +1051,21 @@ export class ConnectionManager extends EventTarget {
     return snapshot.type === 'take_snapshot' ? snapshot.data.contents : null
   }
 
+  private localTransport?: ConnectionManager
+  // WASM runs on the transport. Each renderer installs its callbacks on a viewport.
+  private readonly previewTargets = new Set<ConnectionManager>([this])
+
+  /** Each local viewport handles its own selection and camera commands.
+   * Forward geometry requests to the manager that owns the socket and replies. */
+  useLocalTransport(transport: ConnectionManager) {
+    this.localTransport = transport
+    this.connection = transport.connection
+    this.started = transport.started
+    this.pendingCommands = transport.pendingCommands
+    transport.previewTargets.add(this)
+    return () => transport.previewTargets.delete(this)
+  }
+
   async sendSceneCommand(
     command: EngineCommand,
     forceWebsocket = false
@@ -1076,6 +1091,9 @@ export class ConnectionManager extends EventTarget {
         return Promise.resolve(localSelectionResult.websocketResponse ?? null)
       }
     }
+
+    if (this.localTransport)
+      return this.localTransport.sendSceneCommand(command, forceWebsocket)
 
     if (
       this.geometryOnly &&
@@ -1962,7 +1980,15 @@ export class ConnectionManager extends EventTarget {
    * A way for outside systems to let us know if we're stale
    * and we should cancel all future commands before they're sent
    */
-  public executionIsStale = false
+  private stale = false
+
+  get executionIsStale(): boolean {
+    return this.stale || this.localTransport?.executionIsStale === true
+  }
+
+  set executionIsStale(value: boolean) {
+    this.stale = value
+  }
 
   /**
    * A wrapper around the sendCommand where all inputs are JSON strings
@@ -2031,12 +2057,14 @@ export class ConnectionManager extends EventTarget {
 
   private offerExecutionPreview(command: EngineCommand) {
     if (this.executionIsStale || this.activeExecutions.size === 0) return
-    try {
-      void this.executionBatchPreview?.(command).catch((error) => {
+    for (const target of this.previewTargets) {
+      try {
+        void target.executionBatchPreview?.(command).catch((error) => {
+          console.warn('Execution preview unavailable', error)
+        })
+      } catch (error) {
         console.warn('Execution preview unavailable', error)
-      })
-    } catch (error) {
-      console.warn('Execution preview unavailable', error)
+      }
     }
   }
 
@@ -2079,7 +2107,7 @@ export class ConnectionManager extends EventTarget {
         command.type === 'modeling_cmd_req' &&
         command.cmd.type === 'end_execution'
       ) {
-        this.endExecutionPreview?.()
+        for (const target of this.previewTargets) target.endExecutionPreview?.()
       }
       const resp = await this.sendCommand(id, {
         command,

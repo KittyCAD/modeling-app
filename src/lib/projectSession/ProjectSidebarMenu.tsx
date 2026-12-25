@@ -15,7 +15,7 @@ import { hotkeyDisplay } from '@src/lib/hotkeys'
 import { isDesktop } from '@src/lib/isDesktop'
 import { getProjectRelativeFilePath } from '@src/lib/paths'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
-import type { IndexLoaderData } from '@src/lib/types'
+import type { FileEntry, Project } from '@src/lib/project'
 import type {
   CommandScope,
   CommandSystemService,
@@ -94,8 +94,8 @@ export default function ProjectSidebarMenu({
   contributedProjectMenuItems,
   contributedProjectBreadcrumbBadges,
 }: {
-  project: NonNullable<IndexLoaderData['project']>
-  file?: IndexLoaderData['file']
+  project: Project
+  file?: FileEntry
   onOpenSettings: () => void
   onGoHome: () => void
   onAddFile: () => void
@@ -458,8 +458,8 @@ export function ProjectBreadcrumbButton({
   file,
   contributedBadges = [],
 }: {
-  project?: IndexLoaderData['project']
-  file?: IndexLoaderData['file']
+  project?: Project
+  file?: FileEntry
   contributedBadges?: ProjectBreadcrumbBadgeItem[]
 }) {
   // Breadcrumb for project and project-relative file path
