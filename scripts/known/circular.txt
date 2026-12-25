@@ -1,6 +1,5 @@
 
 > zoo-modeling-app@0.0.0 circular-deps
-> dpdm --no-warning --no-tree -T --skip-dynamic-imports=circular src/index.tsx
+> dpdm-fast --no-warning --no-tree -T --skip-dynamic-imports=circular src/index.tsx
 
 • Circular Dependencies
-  ✅ Congratulations, no circular dependency was found in your project.
