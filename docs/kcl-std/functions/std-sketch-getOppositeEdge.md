@@ -1,17 +1,23 @@
 ---
 title: "getOppositeEdge"
 subtitle: "Function in std::sketch"
-excerpt: "Get the opposite edge to the edge given."
+excerpt: "Get the edge opposite a tagged edge."
 layout: manual
 ---
 
-Get the opposite edge to the edge given.
+Get the edge opposite a tagged edge.
 
 ```kcl
 getOppositeEdge(@edge: TaggedEdge): Edge
 ```
 
+Pass a [`TaggedEdge`](/docs/kcl-std/types/std-types-TaggedEdge), such as a segment tag from an extruded region.
+[getCommonEdge](/docs/kcl-std/functions/std-sketch-getCommonEdge) returns
+an [`Edge`](/docs/kcl-std/types/std-types-Edge), so its result cannot be passed to `getOppositeEdge`.
 
+On a straight extrusion, the edge opposite the original sketch segment
+runs along the end cap. For a fillet or chamfer, select that edge directly
+with [sideFaces](/docs/kcl-lang/edge-references).
 
 ### Arguments
 
@@ -27,17 +33,21 @@ getOppositeEdge(@edge: TaggedEdge): Edge
 ### Examples
 
 ```kcl
-exampleSketch = startSketchOn(XZ)
-  |> startProfile(at = [0, 0])
-  |> line(end = [10, 0])
-  |> angledLine(angle = 60deg, length = 10)
-  |> angledLine(angle = 120deg, length = 10)
-  |> line(end = [-10, 0])
-  |> angledLine(angle = 240deg, length = 10, tag = $referenceEdge)
-  |> close()
+@settings(kclVersion = 3.0)
 
-example = extrude(exampleSketch, length = 5)
-  |> fillet(radius = 3, tags = [getOppositeEdge(referenceEdge)])
+profile = sketch(on = XY) {
+  front = line(start = [0mm, 0mm], end = [20mm, 0mm])
+  right = line(start = [20mm, 0mm], end = [20mm, 20mm])
+  back = line(start = [20mm, 20mm], end = [0mm, 20mm])
+  left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+}
+base = region(segments = [profile.front, profile.right])
+block = extrude(base, length = 20mm, tagEnd = $top)
+
+opposite = getOppositeEdge(base.tags.front)
+
+// Round the same edge using its two adjacent faces.
+rounded = fillet(block, edges = [{ sideFaces = [base.tags.front, top] }], radius = 3mm)
 
 ```
 
