@@ -2799,8 +2799,9 @@ describe('ZookeeperConversation', () => {
             )
             const context = canvas.getContext('2d')
             if (!context) throw new Error('Expected Zoodle canvas context')
-            fireEvent.pointerDown(canvas, { button: 0, pointerId: 1 })
-            fireEvent.pointerMove(canvas, { clientX: 3, clientY: 3 })
+            const pointerId = 1
+            fireEvent.pointerDown(canvas, { button: 0, pointerId })
+            fireEvent.pointerMove(canvas, { pointerId, clientX: 3, clientY: 3 })
 
             const pixels = new ImageData(16, 16)
             if (drawing !== 'erased') pixels.data[3] = 1
@@ -2810,7 +2811,11 @@ describe('ZookeeperConversation', () => {
               fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
             } else if (drawing === 'erased') {
               fireEvent.click(screen.getByRole('button', { name: 'Erase' }))
-              fireEvent.pointerMove(canvas, { clientX: 0, clientY: 0 })
+              fireEvent.pointerMove(canvas, {
+                pointerId,
+                clientX: 0,
+                clientY: 0,
+              })
             }
           }
 
