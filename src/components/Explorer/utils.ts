@@ -417,11 +417,11 @@ export function shouldDroppedEntryBeMoved(
   const targetIsFolder = target.children !== null
   const targetIsFileInDifferentFolder =
     !targetIsFolder && target.parentPath !== src.parentPath
-  const targetIsDroppedEntryParent = target.path.endsWith(src.parentPath)
-  const droppedEntryIsTargetParent =
-    target.path !== src.path && target.path.startsWith(src.path + sep)
+  const targetIsDroppedEntryParent = target.key === src.parentPath
+  const targetIsSourceOrDescendant =
+    target.path === src.path || target.path.startsWith(src.path + sep)
   const shouldDroppedEntryBeMoved =
-    !droppedEntryIsTargetParent &&
+    !targetIsSourceOrDescendant &&
     ((!targetIsDroppedEntryParent && targetIsFolder) ||
       targetIsFileInDifferentFolder)
 
