@@ -1,5 +1,6 @@
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
-import { settingsPersistence } from '@src/lib/settings/navigation'
+import { openSettings, settingsPersistence } from '@src/lib/settings/navigation'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { prepareProjectSettings } from '@src/lib/settings/project'
 import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
@@ -11,7 +12,11 @@ import {
   type SettingsActorType,
   settingsMachine,
 } from '@src/machines/settingsMachine'
-import type { CommandSystemService } from '@src/registry/contracts/commands'
+import {
+  type CommandSystemService,
+  GLOBAL_COMMAND_SCOPES,
+  provideCommand,
+} from '@src/registry/contracts/commands'
 import { commandsExtension } from '@src/registry/extensions/commands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { fileOperationsExtension } from '@src/registry/extensions/fileOperations'
@@ -22,6 +27,7 @@ import {
   settingsService,
 } from '@src/registry/contracts/settings'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
+import { observeService } from '@src/registry/inputs'
 import { useSelector } from '@xstate/react'
 import {
   factory as defineFactory,
@@ -30,6 +36,22 @@ import {
   type Factory,
 } from 'plankton'
 import { createActor } from 'xstate'
+
+const tabCommands = [
+  {
+    tab: 'keybindings',
+    displayName: 'Keybinds',
+    description: 'View and edit keyboard shortcuts',
+    icon: 'keyboard',
+  },
+  {
+    tab: 'plugins',
+    displayName: 'Plugins',
+    description: 'Choose which plugins to enable',
+    icon: 'function',
+  },
+] as const
+
 export const createSettingsExtension = ({
   commands = commandsExtension,
   files = fileOperationsExtension,
@@ -41,6 +63,7 @@ export const createSettingsExtension = ({
     dependencies: {
       wasm: wasmObservations,
       commands,
+      router: observeService(routerService),
       settings: settingsObservations,
       projectLibraries: projectLibrariesObservations,
       files,
@@ -49,6 +72,7 @@ export const createSettingsExtension = ({
     create: ({
       wasm: wasmInputs,
       commands,
+      router,
       settings: settingsInputs,
       projectLibraries: projectLibrariesInputs,
       files,
@@ -115,6 +139,16 @@ export const createSettingsExtension = ({
         exports: serviceImpl,
         items: [
           contribute(urlPersistenceFacet, () => settingsPersistence),
+          ...tabCommands.map(({ tab, ...command }) =>
+            provideCommand({
+              ...command,
+              name: tab,
+              groupId: 'routes',
+              scopes: GLOBAL_COMMAND_SCOPES,
+              needsReview: false,
+              onSubmit: () => openSettings(router.required(), { tab }),
+            })
+          ),
           provide(settingsService, serviceImpl),
           provide(projectSettingsService, {
             prepare: (target, signal) =>
