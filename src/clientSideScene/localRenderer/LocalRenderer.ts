@@ -143,6 +143,26 @@ const RETRO_CAD_GRID_CELLS = 32
 
 const MODEL_LOAD_ERROR_TOAST_ID = 'local-renderer-model-load-error'
 
+// The legacy host rejects with an Error, the runtime with the Wasm's KclError
+// JSON.
+function isNothingToExport(error: unknown) {
+  let failure = error
+  if (typeof error === 'string') {
+    try {
+      failure = JSON.parse(error)
+    } catch {
+      // A plain message.
+    }
+  }
+  const message =
+    failure instanceof Error
+      ? failure.message
+      : isRecord(failure) && isRecord(failure.details)
+        ? failure.details.msg
+        : failure
+  return message === 'Nothing to export'
+}
+
 // If the filter selects whole bodies, returns which kind: 'solid3d' (the "Bodies"
 // filter) or 'object' (set by commands, also allows planes and regions).
 // With any other type alongside it, e.g. ['face', 'object'], returns undefined.
@@ -2426,15 +2446,7 @@ export class LocalRenderer {
     this.syncPlaneScale()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
-      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
-      this.clearModel()
-      this.pickingSuspendedForPreview = false
-      this.rebuildSelectionTargets()
-      this.nativeFinalModelVersion = version
-      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
-      if (isCurrent()) {
-        this.settle(framed)
-      }
+      await this.showEmptyScene(version, sceneGeneration, isCurrent)
       return
     }
     this.rebuildSelectionTargets()
@@ -2553,7 +2565,30 @@ export class LocalRenderer {
         this.settle(framed)
       }
     } catch (error) {
-      if (isCurrent()) this.handleModelLoadError(error)
+      if (!isCurrent()) return
+      // Hiding every body leaves artifacts but nothing visible to export.
+      if (isNothingToExport(error)) {
+        await this.showEmptyScene(version, sceneGeneration, isCurrent)
+      } else {
+        this.handleModelLoadError(error)
+      }
+    }
+  }
+
+  private async showEmptyScene(
+    version: number,
+    sceneGeneration: number | null,
+    isCurrent: () => boolean
+  ) {
+    if (this.nativePreviewBusy) this.stopNativePreviewWorker()
+    this.clearModel()
+    this.pickingSuspendedForPreview = false
+    this.rebuildSelectionTargets()
+    toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
+    this.nativeFinalModelVersion = version
+    const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
+    if (isCurrent()) {
+      this.settle(framed)
     }
   }
 

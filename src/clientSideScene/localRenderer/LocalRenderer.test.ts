@@ -22,6 +22,7 @@ import { Signal } from '@src/lib/signal'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { Themes } from '@src/lib/theme'
 import { reportRejection } from '@src/lib/trap'
+import toast from 'react-hot-toast'
 import {
   BoxGeometry,
   Box3,
@@ -1980,6 +1981,39 @@ describe('local GLB loading', () => {
       expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
       expect(f.onModelLoadSettled).toHaveBeenLastCalledWith(undefined)
       expect(f.manager.rustContext.export).toHaveBeenCalledTimes(2)
+      f.renderer.dispose()
+    }
+  )
+
+  it.each([
+    ['legacy host', new Error('Nothing to export')],
+    [
+      'runtime',
+      JSON.stringify({
+        kind: 'engine',
+        details: { sourceRanges: [], msg: 'Nothing to export' },
+      }),
+    ],
+  ])(
+    'shows an empty scene without an error when every body is hidden (%s)',
+    async (_host, rejection) => {
+      const f = fixture()
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(f.state.currentModel).not.toBeNull()
+      const errorToast = vi.spyOn(toast, 'error')
+      const errorLog = vi.spyOn(console, 'error')
+      vi.mocked(reportRejection).mockClear()
+      f.manager.rustContext.export.mockRejectedValueOnce(rejection)
+      f.manager.isExecutingSignal.value = true
+      f.done()
+      await f.renderer.modelLoadSettled
+
+      expect(f.state.currentModel).toBeNull()
+      expect(errorToast).not.toHaveBeenCalled()
+      expect(errorLog).not.toHaveBeenCalled()
+      expect(reportRejection).not.toHaveBeenCalled()
+      expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
       f.renderer.dispose()
     }
   )
