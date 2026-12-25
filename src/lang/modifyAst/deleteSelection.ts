@@ -9,6 +9,7 @@ import { programUsesKclV3 } from '@src/lang/kclLanguageVersion'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import { deleteFromSelection } from '@src/lang/modifyAst/deleteFromSelection'
 import { rewireAfterDelete } from '@src/lang/modifyAst/rewire'
+import { validateSelectionScope } from '@src/lang/modifyAst/validateSelectionScope'
 import { getNodeFromPath, resolveToCodeRef } from '@src/lang/queryAst'
 import { EXECUTION_TYPE_REAL, SKETCH_FILE_VERSION } from '@src/lib/constants'
 import type RustContext from '@src/lib/rustContext'
@@ -39,11 +40,13 @@ export async function deleteSelectionPromise({
     rustContext: RustContext
   }
 }): Promise<Error | undefined> {
-  const ast = systemDeps.kclManager.ast
-  const resolvedSelection = resolveToCodeRef(
-    selection,
-    systemDeps.kclManager.artifactGraph
+  const { ast, artifactGraph } = systemDeps.kclManager
+  const scopeError = validateSelectionScope(
+    { graphSelections: [selection], otherSelections: [] },
+    artifactGraph
   )
+  if (scopeError) return scopeError
+  const resolvedSelection = resolveToCodeRef(selection, artifactGraph)
   if (!resolvedSelection) {
     return new Error(deletionErrorMessage)
   }

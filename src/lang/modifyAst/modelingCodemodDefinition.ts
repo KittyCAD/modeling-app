@@ -1,6 +1,7 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { KclManager } from '@src/lang/KclManager'
 import { setExperimentalFeatures } from '@src/lang/modifyAst/settings'
+import { validateCodemodSelections } from '@src/lang/modifyAst/validateSelectionScope'
 import type { PathToNode, Program } from '@src/lang/wasm'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 type ModelingCodemodRunContext<CommandArgs> = {
@@ -34,7 +35,12 @@ export type ModelingCodemod<CommandArgs> = {
 
 export const defineModelingCodemod = <CommandArgs>(
   codemod: ModelingCodemod<CommandArgs>
-) => codemod
+): ModelingCodemod<CommandArgs> => ({
+  ...codemod,
+  run: (context) =>
+    validateCodemodSelections(context.args, context.kclManager.artifactGraph) ??
+    codemod.run(context),
+})
 
 const shouldEnableExperimentalFeatures = <CommandArgs>(
   codemod: Pick<ModelingCodemod<CommandArgs>, 'enableExperimentalFeatures'>,
