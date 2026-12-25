@@ -1,3 +1,5 @@
+import { isTransientCloudRequestError } from '@src/lib/cloudProjects/runtime/api'
+
 /** Coalesce requests and run one follow-up if another arrives during a check. */
 export function createProjectPoller({
   check,
@@ -11,14 +13,17 @@ export function createProjectPoller({
   let inFlight = false
   let requested = false
   let retryNotBefore = 0
+  let backoffMs = 0
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const run = async () => {
     timer = undefined
+    if (Date.now() < retryNotBefore) return checkNow()
     requested = false
     inFlight = true
     try {
       await check()
+      backoffMs = 0
     } catch (error) {
       if (
         typeof error === 'object' &&
@@ -27,10 +32,18 @@ export function createProjectPoller({
         typeof error.retryAfterMs === 'number'
       )
         retryNotBefore = Date.now() + error.retryAfterMs
+      backoffMs =
+        isTransientCloudRequestError(error) && backoffMs < 4_000
+          ? Math.max(1_000, backoffMs * 2)
+          : 0
+      retryNotBefore = Math.max(
+        Number.isFinite(retryNotBefore) ? retryNotBefore : 0,
+        Date.now() + backoffMs
+      )
       if (!disposed) onError(error)
     } finally {
       inFlight = false
-      if (requested) checkNow()
+      if (requested || backoffMs > 0) checkNow()
     }
   }
   const checkNow = () => {
@@ -41,7 +54,7 @@ export function createProjectPoller({
     }
     timer = setTimeout(
       () => void run(),
-      Math.max(0, retryNotBefore - Date.now())
+      Math.min(2_147_483_647, Math.max(0, retryNotBefore - Date.now()))
     )
   }
   const cancel = () => {
