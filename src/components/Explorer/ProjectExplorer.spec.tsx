@@ -1067,4 +1067,43 @@ describe('ProjectExplorer', () => {
     expect(items[1].innerText).toBe('very')
     expect(items[2].innerText).toBe('cool')
   })
+  it('reaches the last row with one Arrow Up after a folder disappears', () => {
+    const roof = createFile('roof.kcl', '')
+    const parts = [1, 2, 3].map((n) => createFile(`part${n}.kcl`, 'parts/'))
+    const onRowEnter = vi.fn()
+    const tree = (children: FileEntry[]) => (
+      <ProjectExplorer
+        wasmInstance={wasmInstance}
+        project={{ ...project, children }}
+        file={oneFile}
+        createFilePressed={-1}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={() => {}}
+        onRowEnter={onRowEnter}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+
+    const { rerender } = render(
+      tree([createFolder('parts', parts), oneFile, roof])
+    )
+    fireEvent.click(screen.getByText('parts'))
+    for (let i = 0; i < parts.length; i++) {
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+    }
+
+    rerender(tree([oneFile, roof]))
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    expect(screen.getByRole('treeitem', { name: roof.name })).toHaveClass(
+      'outline-primary'
+    )
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onRowEnter).toHaveBeenCalledWith(
+      expect.objectContaining({ path: roof.path }),
+      1
+    )
+  })
 })

@@ -635,11 +635,18 @@ export function ProjectExplorerTree({
     if (isFileTreeInteractionDisabledRef.current) {
       return
     }
+    const lastRowIndex = rowsToRenderRef.current.length - 1
+    if (lastRowIndex < STARTING_INDEX_TO_SELECT) {
+      return
+    }
     setActiveIndex((previous) => {
       const next =
         previous === NOTHING_IS_SELECTED
           ? STARTING_INDEX_TO_SELECT
-          : Math.max(STARTING_INDEX_TO_SELECT, previous - 1)
+          : Math.min(
+              lastRowIndex,
+              Math.max(STARTING_INDEX_TO_SELECT, previous - 1)
+            )
       activeIndexRef.current = next
       return next
     })
