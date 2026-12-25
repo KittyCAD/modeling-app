@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
@@ -73,15 +74,37 @@ it('shows evaluated sheets as tabs and recovers when execution removes the selec
   expect(within(rightRuler).getByText('cm')).toBeVisible()
   expect(screen.getByText('mixed')).toBeVisible()
   expect(assembly).toHaveAttribute('title', 'Assembly: 8.5 in x 25.4 cm')
-  expect(
-    screen.getByRole('img', { name: 'assembly - Assembly drawing sheet' })
-  ).toHaveStyle({
+  const paper = screen.getByRole('img', {
+    name: 'assembly - Assembly drawing sheet',
+  })
+  expect(paper).toHaveStyle({
     width: '816px',
     height: '960px',
   })
   expect(
     screen.queryByRole('tab', { name: 'unrelated' })
   ).not.toBeInTheDocument()
+
+  // A centered sheet should end above the controls, even in a wide pane.
+  const panel = within(screen.getByRole('tabpanel'))
+  const canvas = panel.getByLabelText('Drawing canvas')
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 900 },
+    clientHeight: { value: 800 },
+  })
+  const controls = panel.getByRole('group', { name: 'Drawing navigation' })
+  Object.defineProperty(controls, 'offsetTop', { value: 744 })
+  fireEvent.click(within(controls).getByText('Fit sheet'))
+  await waitFor(() => {
+    const scale = Number(
+      paper.parentElement?.style.transform.match(/scale\(([^)]+)\)/)?.[1]
+    )
+    const fittedHeight = Number.parseFloat(paper.style.height) * scale
+    expect((canvas.clientHeight + fittedHeight) / 2).toBeLessThan(
+      controls.offsetTop
+    )
+  })
+
   act(() => {
     execution.value = {
       running: false,
