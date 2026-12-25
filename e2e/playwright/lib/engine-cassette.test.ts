@@ -5,6 +5,7 @@ import {
   installEngineCassette,
   replaySession,
 } from '@e2e/playwright/lib/engine-cassette'
+import { encode } from '@msgpack/msgpack'
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, it, vi } from 'vitest'
 
@@ -13,6 +14,133 @@ const b = '00000000-0000-4000-8000-000000000002'
 const frame = (from: 'engine' | 'client', value: object) => ({
   from,
   wire: JSON.stringify(value),
+})
+
+const adjacency = frame('client', {
+  type: 'modeling_cmd_req',
+  cmd_id: a,
+  cmd: { type: 'solid3d_get_adjacency_info' },
+})
+
+it('rejects a truncated session before sending any replay frames', () => {
+  const send = vi.fn()
+  const unrelated = frame('engine', { request_id: b, success: true })
+  expect(() => replaySession([unrelated, adjacency], send)).toThrow(
+    `missing response to solid3d_get_adjacency_info (${a})`
+  )
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('requires a batch reply only when requested and accepts binary errors', () => {
+  const batch = (responses: boolean) =>
+    frame('client', {
+      type: 'modeling_cmd_batch_req',
+      batch_id: b,
+      requests: [JSON.parse(adjacency.wire)],
+      responses,
+    })
+  expect(() => replaySession([batch(true)], vi.fn())).toThrow(
+    'missing response to modeling_cmd_batch_req'
+  )
+  const reply = {
+    from: 'engine' as const,
+    binary: true as const,
+    wire: Buffer.from(encode({ request_id: b, success: false })).toString(
+      'base64'
+    ),
+  }
+  const replay = replaySession([batch(true), reply, batch(false)], vi.fn())
+  replay.receive(batch(true))
+  replay.receive(batch(false))
+  expect(replay.complete()).toBe(true)
+})
+
+it('waits through the gap before end_execution and never saves an unanswered request', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'zds-cassette-test-'))
+  vi.stubEnv('ZDS_VCR_DIR', directory)
+  vi.stubEnv('ZDS_VCR_RECORDINGS', directory)
+  vi.stubEnv('ZDS_VCR_LIVE', 'true')
+  vi.stubEnv('ZDS_VCR_VERIFY', 'false')
+  vi.useFakeTimers()
+  try {
+    const routeWebSocket = vi.fn()
+    const page = { routeWebSocket } as unknown as Page
+    const info = {
+      tags: ['@vcr'],
+      project: { name: 'chrome', testDir: directory },
+      file: join(directory, 'sample.spec.ts'),
+      title: 'sample',
+      titlePath: ['sample'],
+      status: 'passed',
+    } as unknown as TestInfo
+    const finish = await installEngineCassette(page, info)
+    if (!finish) {
+      throw new Error('Cassette recording was not installed')
+    }
+    const server = { onMessage: vi.fn(), send: vi.fn() }
+    const socket = {
+      onMessage: vi.fn(),
+      send: vi.fn(),
+      connectToServer: () => server,
+    }
+    routeWebSocket.mock.calls[0][1](socket)
+    const request = socket.onMessage.mock.calls[0][0]
+    const reply = server.onMessage.mock.calls[0][0]
+    const begin = frame('client', {
+      type: 'modeling_cmd_req',
+      cmd_id: b,
+      cmd: { type: 'begin_execution' },
+    })
+    const ack = frame('engine', { request_id: b, success: true })
+    request(begin.wire)
+    reply(ack.wire)
+    request(adjacency.wire)
+    const saving = finish(true)
+    await vi.advanceTimersByTimeAsync(100)
+    const response = frame('engine', { request_id: a, success: true })
+    reply(response.wire)
+    await vi.advanceTimersByTimeAsync(100)
+    const end = frame('client', {
+      type: 'modeling_cmd_req',
+      cmd_id: b,
+      cmd: { type: 'end_execution' },
+    })
+    request(end.wire)
+    reply(ack.wire)
+    await vi.advanceTimersByTimeAsync(100)
+    await saving
+    const [file] = await readdir(directory)
+    const saved = await readFile(join(directory, file), 'utf8')
+    expect(JSON.parse(saved)).toEqual([
+      [begin, ack, adjacency, response, end, ack],
+    ])
+
+    const retry = await installEngineCassette(page, info)
+    if (!retry) {
+      throw new Error('Cassette recording was not installed')
+    }
+    routeWebSocket.mock.calls[1][1](socket)
+    server.onMessage.mock.calls[1][0](ack.wire)
+    socket.onMessage.mock.calls[1][0](adjacency.wire)
+    const failed = expect(retry(true)).rejects.toThrow(
+      'solid3d_get_adjacency_info'
+    )
+    await vi.runAllTimersAsync()
+    await failed
+    expect(await readFile(join(directory, file), 'utf8')).toBe(saved)
+
+    vi.stubEnv('ZDS_VCR_LIVE', 'false')
+    vi.stubEnv('ZDS_VCR_VERIFY', 'true')
+    await writeFile(join(directory, file), JSON.stringify([[begin, ack]]))
+    await expect(installEngineCassette(page, info)).rejects.toThrow(
+      'missing end_execution'
+    )
+    expect(routeWebSocket).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    await rm(directory, { recursive: true })
+  }
 })
 
 it('rejects a selection of a different entity supplied by the engine', () => {
