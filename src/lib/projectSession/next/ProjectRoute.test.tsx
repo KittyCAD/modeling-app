@@ -2776,12 +2776,13 @@ describe('project screen', () => {
         await screen.findByRole('button', { name: 'Edit pin.kcl' })
       ).toBeVisible()
       const cancel = screen.getByRole('button', {
-        name: 'Discard job revision',
+        name: 'Discard revision',
       })
       expect(screen.getByTestId('area-manufacturing')).toContainElement(cancel)
       fireEvent.click(cancel)
+      const dialog = await screen.findByRole('dialog')
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Discard revision' })
+        within(dialog).getByRole('button', { name: 'Discard revision' })
       )
       expect(await screen.findByTestId('area-manufacturing')).toBeVisible()
       expect(

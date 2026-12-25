@@ -357,12 +357,14 @@ export function PartsStep({
   binding,
   catalog,
   onNext,
+  discard,
   revision,
 }: {
   account: FactoryAccount
   binding?: Binding
   catalog: Catalog
   onNext: () => Error | undefined
+  discard?: ReactNode
   revision?: RevisionControls
 }) {
   useSignals()
@@ -909,6 +911,7 @@ export function PartsStep({
         revision.footer(checkPending)
       ) : (
         <footer className={styles.footer}>
+          {discard}
           {(!parts.length || cards.length > 0) && (
             <p className={styles.note}>
               {cards.length
