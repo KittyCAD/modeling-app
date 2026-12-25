@@ -2,6 +2,7 @@ import { Combobox } from '@headlessui/react'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import {
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
@@ -66,6 +67,10 @@ export function SearchablePicker({
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const openingMenu = useRef(false)
+  const committed = useRef(false)
+  const resetSelection = useCallback((node: HTMLDivElement | null) => {
+    if (node) committed.current = false
+  }, [])
   const [query, setQuery] = useState<string>()
   const selected = options.find((option) => option.id === value)
   const compact = placement !== 'header'
@@ -83,7 +88,9 @@ export function SearchablePicker({
       value={value}
       onChange={(id) => {
         // Headless UI selects the highlighted row on blur, even when opening the Area menu.
-        if (openingMenu.current) return
+        // A new workspace can take focus and select the old highlight on blur before the list closes.
+        if (openingMenu.current || committed.current) return
+        committed.current = true
         setQuery('')
         // Mouse selection keeps the input focused, so blur won't clear its text.
         if (input.current) input.current.value = ''
@@ -93,6 +100,7 @@ export function SearchablePicker({
       {({ open }) => (
         <>
           <div
+            ref={open ? resetSelection : undefined}
             className={`group/picker relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 app-motion:transition-colors app-motion:duration-150 focus-within:ring-1 focus-within:ring-primary ${triggerStyle[placement]} ${compact && open ? 'w-44 max-w-full' : ''}`}
           >
             <Combobox.Button
