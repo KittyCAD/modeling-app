@@ -29,7 +29,7 @@ subsequent operations.
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
-| `solids` | [[`Solid`](/docs/kcl-std/types/std-types-Solid); 2+] | The solids to intersect. Every input solid is consumed by this operation. | Yes |
+| `solids` | [[`Solid`](/docs/kcl-std/types/std-types-Solid); 2+] | Pass at least two solids in one array, as in `intersect([a, b])`. The operation consumes every input solid. | Yes |
 | `tolerance` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | Defines the smallest distance below which two entities are considered coincident, intersecting, coplanar, or similar. For most use cases, it should not be changed from its default value of 10^-7 millimeters. | No |
 | `legacyMethod` | [`bool`](/docs/kcl-std/types/std-types-bool) | **Deprecated as of KCL 2.0.** **Removed in KCL 3.0.** You probably shouldn't set this or care about this, it's for opting back into an older version of an engine algorithm. If true, revert to older engine SSI algorithm. Defaults to false. | No |
 
@@ -41,23 +41,22 @@ subsequent operations.
 ### Examples
 
 ```kcl
-// Intersect two cubes using the stdlib functions.
+@settings(kclVersion = 3.0)
 
-fn cube(center, size) {
-  return startSketchOn(XY)
-    |> startProfile(at = [center[0] - size, center[1] - size])
-    |> line(endAbsolute = [center[0] + size, center[1] - size])
-    |> line(endAbsolute = [center[0] + size, center[1] + size])
-    |> line(endAbsolute = [center[0] - size, center[1] + size])
-    |> close()
-    |> extrude(length = 10)
+// Keep only the volume shared by both blocks.
+fn block(low, high, base) {
+  outline = sketch(on = offsetPlane(XY, offset = base)) {
+    bottom = line(start = low, end = [high[0], low[1]])
+    right = line(start = [high[0], low[1]], end = high)
+    top = line(start = high, end = [low[0], high[1]])
+    left = line(start = [low[0], high[1]], end = low)
+  }
+  return extrude(region(segments = [outline.bottom, outline.right]), length = 10mm)
 }
 
-part001 = cube(center = [0, 0], size = 10)
-part002 = cube(center = [7, 3], size = 5)
-  |> translate(z = 1)
-
-intersectedPart = intersect([part001, part002])
+a = block(low = [-10mm, -10mm], high = [10mm, 10mm], base = 0mm)
+b = block(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
+overlap = intersect([a, b])
 
 ```
 
@@ -76,26 +75,23 @@ intersectedPart = intersect([part001, part002])
 </model-viewer>
 
 ```kcl
-// Intersect two cubes using operators.
-// NOTE: This will not work when using codemods through the UI.
-// Codemods will generate the stdlib function call instead.
+@settings(kclVersion = 3.0)
 
-fn cube(center, size) {
-  return startSketchOn(XY)
-    |> startProfile(at = [center[0] - size, center[1] - size])
-    |> line(endAbsolute = [center[0] + size, center[1] - size])
-    |> line(endAbsolute = [center[0] + size, center[1] + size])
-    |> line(endAbsolute = [center[0] - size, center[1] + size])
-    |> close()
-    |> extrude(length = 10)
+// The & operator is equivalent to intersect([a, b]).
+// Point-and-click edits generate the function call.
+fn block(low, high, base) {
+  outline = sketch(on = offsetPlane(XY, offset = base)) {
+    bottom = line(start = low, end = [high[0], low[1]])
+    right = line(start = [high[0], low[1]], end = high)
+    top = line(start = high, end = [low[0], high[1]])
+    left = line(start = [low[0], high[1]], end = low)
+  }
+  return extrude(region(segments = [outline.bottom, outline.right]), length = 10mm)
 }
 
-part001 = cube(center = [0, 0], size = 10)
-part002 = cube(center = [7, 3], size = 5)
-  |> translate(z = 1)
-
-// This is the equivalent of: intersect([part001, part002])
-intersectedPart = part001 & part002
+a = block(low = [-10mm, -10mm], high = [10mm, 10mm], base = 0mm)
+b = block(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
+overlap = a & b
 
 ```
 
