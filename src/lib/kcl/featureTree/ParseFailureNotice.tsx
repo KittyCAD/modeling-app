@@ -1,3 +1,6 @@
+import { useContext } from 'react'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { areaNotice } from '@src/lib/workspaces/areaNotice'
 
 export function ParseFailureNotice({
@@ -11,6 +14,22 @@ export function ParseFailureNotice({
   showError?: () => void
   quickFix?: { name: string; run: () => void }
 }) {
+  // Workspace headers handle navigation. Keep the parser's direct edit available.
+  if (useContext(AreaPresentationContext).hasProblemIndicator) {
+    return quickFix ? (
+      <button
+        type="button"
+        className={getActionButtonClasses({
+          variant: 'secondary',
+          size: 'sm',
+          className: 'mb-2 self-start',
+        })}
+        onClick={quickFix.run}
+      >
+        {quickFix.name}
+      </button>
+    ) : null
+  }
   return (
     <div
       className={`${areaNotice.blockingError} flex flex-col gap-2 flex-none mb-2`}

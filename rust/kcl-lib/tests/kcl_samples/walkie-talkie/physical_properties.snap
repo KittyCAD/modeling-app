@@ -1,0 +1,29 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Physical properties walkie-talkie.kcl
+---
+{
+  "bounding_box": {
+    "center": {
+      "x": 0.0,
+      "y": -12.7,
+      "z": 22.224999999999998
+    },
+    "dimensions": {
+      "x": 68.58,
+      "y": 30.48000000000004,
+      "z": 158.75
+    },
+    "unit": "mm"
+  },
+  "surface_area": {
+    "unit": "mm2",
+    "value": 35327.03786551905
+  },
+  "weight": {
+    "material_density": 1000.0,
+    "material_density_unit": "kg:m3",
+    "unit": "g",
+    "value": 147.25319583523225
+  }
+}
