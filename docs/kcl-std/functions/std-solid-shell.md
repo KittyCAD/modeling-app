@@ -15,7 +15,10 @@ shell(
 ): [Solid]
 ```
 
-
+List one or more faces to remove in the required `faces` array. To open the
+end of an extrusion, declare `tagEnd = $lid` on the extrusion and pass
+`faces = [lid]` to `shell`. Use [hollow](/docs/kcl-std/functions/std-solid-hollow)
+to keep every face closed.
 
 ### Arguments
 
@@ -265,6 +268,8 @@ shell([thing1, thing2], faces = [END], thickness = 5)
 </model-viewer>
 
 ```kcl
+@settings(kclVersion = 3.0)
+
 boxProfile = sketch(on = XY) {
   edge1 = line(start = [var 0mm, var 0mm], end = [var 6mm, var 0mm])
   edge2 = line(start = [var 6mm, var 0mm], end = [var 6mm, var 4mm])
@@ -278,10 +283,14 @@ boxProfile = sketch(on = XY) {
   vertical(edge2)
   horizontal(edge3)
   vertical(edge4)
+  coincident([edge1.start, ORIGIN])
+  distance([edge1.start, edge1.end]) == 6mm
+  distance([edge2.start, edge2.end]) == 4mm
 }
 
-box = extrude(region(segments = [boxProfile.edge1, boxProfile.edge2]), length = 4mm)
-openBox = shell(box, faces = [END], thickness = 0.5mm)
+base = region(segments = [boxProfile.edge1, boxProfile.edge2])
+box = extrude(base, length = 4mm, tagEnd = $lid)
+openBox = shell(box, faces = [lid], thickness = 0.5mm)
 
 ```
 
