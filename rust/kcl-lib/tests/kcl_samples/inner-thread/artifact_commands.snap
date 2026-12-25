@@ -575,7 +575,10 @@ description: Artifact commands inner-thread.kcl
         "sectional": false,
         "tolerance": 0.0000001,
         "body_type": "solid",
-        "relative_to": "trajectory_curve"
+        "relative_to": null,
+        "version": 2,
+        "translate_profile_to_path": false,
+        "orient_profile_perpendicular": true
       }
     },
     {

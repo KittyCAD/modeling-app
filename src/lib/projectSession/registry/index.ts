@@ -1,4 +1,12 @@
-import { homePreview } from '@src/lib/projectSession/registry/homePreview'
+import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
+import { loadProject } from '@src/lib/projectSession/registry/loadProject'
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { fileLaunch } from '@src/lib/projectSession/registry/launch'
+import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
+import { localAddress } from '@src/lib/projectSession/registry/localAddress'
+import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
+import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   createProjectHistory,
@@ -28,7 +36,10 @@ import {
   type AppHeaderItemProps,
   appHeaderStartItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
-import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
+import {
+  ProjectHeaderSessionContext,
+  projectHeaderControls,
+} from '@src/lib/projectSession/next/headerContext'
 import { observe, observeService } from '@src/registry/inputs'
 import { projectMenuCommands } from '@src/lib/projectSession/registry/menuCommands'
 import { projectMenuActions } from '@src/lib/projectSession/registry/projectMenu'
@@ -67,7 +78,7 @@ export const createProjectSessionExtension = (
 ) =>
   defineFactory({
     dependencies: {
-      homePreview,
+      projectCommandsHidden,
       settings: observeService(settingsService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
@@ -78,7 +89,7 @@ export const createProjectSessionExtension = (
     },
     key: id,
     create: ({
-      homePreview,
+      projectCommandsHidden,
       editors,
       save,
       keymap,
@@ -95,7 +106,10 @@ export const createProjectSessionExtension = (
       const forSession = (opening: OpenProjectSession) => {
         const existing = histories.get(opening)
         if (existing) return existing
-        const history = createProjectHistory(opening.signal, homePreview)
+        const history = createProjectHistory(
+          opening.signal,
+          projectCommandsHidden
+        )
         histories.set(opening, history)
         return history
       }
@@ -172,9 +186,14 @@ export const createProjectSessionExtension = (
             )
           }),
         items: [
+          registerScope(projectScope, loadProject, (inputs) =>
+            projectWorkspaceController(inputs, service.currentSession.value)
+          ),
           provide(projectSessionService, service),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.local-save',
+            requires: projectHeaderControls,
+            workspacePlacement: 'start' as const,
             order: 20,
             Component: LocalSaveStatus,
           })),
@@ -189,12 +208,15 @@ export const createProjectSessionExtension = (
           })),
           contribute(appHeaderStartItemsFacet, () => ({
             id: 'project-session.menu',
+            requires: projectHeaderControls,
             order: 0,
             Component: ProjectMenuHeaderItem,
           })),
           provide(projectHistoryService, { forSession }),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project-session.history',
+            requires: projectHeaderControls,
+            workspacePlacement: 'start' as const,
             order: 9,
             Component: HistoryHeader,
           })),
@@ -217,6 +239,8 @@ export const createProjectSessionExtension = (
   })
 
 export default [
+  contribute(launchFacet, () => fileLaunch),
+  contribute(scopeAddressFacet, () => localAddress),
   legacyProjectSession,
   createProjectSessionExtension(),
   projectSourcesExtension,
