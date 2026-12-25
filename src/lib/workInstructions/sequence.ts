@@ -19,6 +19,7 @@ export type Step = {
   check: string
   seconds: number
   from: Approach
+  travel?: number
 }
 export type Plan = {
   format: 'zoo-work-instructions/1'
@@ -273,6 +274,11 @@ export function readPlan(text: string, model: SolidModel): Plan | Error {
         !Number.isInteger(s.seconds) ||
         s.seconds < 0 ||
         s.seconds > 86400 ||
+        (s.travel !== undefined &&
+          (typeof s.travel !== 'number' ||
+            !Number.isFinite(s.travel) ||
+            s.travel < 0 ||
+            s.travel > 1000000)) ||
         !approaches.includes(s.from)
       ) {
         return invalid
@@ -284,7 +290,17 @@ export function readPlan(text: string, model: SolidModel): Plan | Error {
         seen.add(s.part)
       }
       const { kind, part, title, instruction, tool, check, seconds, from } = s
-      data.push({ kind, part, title, instruction, tool, check, seconds, from })
+      data.push({
+        kind,
+        part,
+        title,
+        instruction,
+        tool,
+        check,
+        seconds,
+        from,
+        ...(s.travel === undefined ? {} : { travel: s.travel }),
+      })
     }
     if (seen.size !== model.parts.length) {
       return invalid

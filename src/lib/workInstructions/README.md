@@ -10,6 +10,16 @@ The preview adds a Plankton plugin under **Settings → Plugins → Work instruc
 4. **Save plan** downloads editable JSON. **Open plan** checks the part identities and flags geometry changes. The in-memory draft belongs to the current project session. Save a copy before closing the project or switching devices.
 5. **Operator view** tracks checks during this run. Editing the plan clears the checks. **Export guide** creates an illustrated HTML document for offline review and browser printing. Neither action records a sign-off in cloud storage.
 
+## Animate the assembly
+
+**Animation** renders the same geometry as the plan. Choose **Draw** for a four-second blueprint with a progressive reveal and part callouts. **Explode** separates and reunites the parts. **Assemble** inserts them in placement order. The numbered callouts follow placements, excluding inspection steps. Each camera is orthographic. Drag to orbit and double-click for the initial view.
+
+Use **Edit motion** to adjust an individual direction or travel in millimeters. A travel of zero holds a part still. **Auto** restores estimated travel. A change of direction also changes that placement in the plan. Return to **Edit plan** and save to retain your edits. Spacing, camera, playback speed and display style are temporary viewing choices.
+
+**Save PNG** captures the current frame. **Export GIF** creates a looping animation in the browser. The normal-speed Draw mode outputs 1922 × 1042 and uses a two-second hold at the end. Dense assemblies can obscure or crowd callouts. Change the view and spacing, adjust individual travels or hide some solids in the model.
+
+From Home, **Instructions** opens a labeled ball-valve example with a simplified interface between the components. In a project, **Ball valve example** opens it separately. **Save KCL** downloads an editable design to open in Studio. **Back to design** returns to the current file.
+
 ## Review boundaries
 
 The initial sequence sorts by elevation and footprint. It checks a straight approach along one of the six world axes, using a swept bounding box and projected triangle intersections. If a model exceeds the detailed check budget, the planner marks possible interference from bounding boxes. These are tessellated parts. Review fits, tooling, clearances, instructions and inspection criteria before releasing a plan. Fastener torque, tolerances, materials and safe procedures need the applicable engineering specifications.
