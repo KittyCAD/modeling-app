@@ -584,6 +584,26 @@ describe('local GLB loading', () => {
     }
   }
 
+  it('declines the selection filter synchronously so it cannot clear a later selection', () => {
+    const f = planeFixture()
+    try {
+      const result = f.state.handleLocalSelectionCommand(
+        {
+          type: 'modeling_cmd_req',
+          cmd_id: 'filter',
+          cmd: {
+            type: 'set_selection_filter',
+            filter: [...defaultSelectionFilter],
+          },
+        },
+        { streamDimensions: { width: 800, height: 600 } }
+      )
+      expect(result).toBeNull()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
   it('lets the new picking adapter use the existing local GPU handler through ConnectionManager', async () => {
     const f = planeFixture()
     const commands = new ConnectionManager({
