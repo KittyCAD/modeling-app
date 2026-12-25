@@ -463,8 +463,16 @@ function mergeSettingsSectionMaps(
 const USER_APP_ONLY_SETTINGS_SECTIONS = [
   defineAppOnlySection('app', [
     defineStringAppOnlyField(
-      { category: 'app', field: 'onboardingStatus' },
-      'onboarding_status'
+      { category: 'app', field: 'shininess' },
+      'shininess'
+    ),
+    defineStringAppOnlyField(
+      { category: 'app', field: 'chatColorScheme' },
+      'chat_color_scheme'
+    ),
+    defineBooleanAppOnlyField(
+      { category: 'app', field: 'reduceMotion' },
+      'reduce_motion'
     ),
     defineBooleanAppOnlyField(
       { category: 'app', field: 'allowOrbitInSketchMode' },
@@ -591,10 +599,6 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
 
 const PROJECT_APP_ONLY_SETTINGS_SECTIONS = [
   defineAppOnlySection('app', [
-    defineStringAppOnlyField(
-      { category: 'app', field: 'onboardingStatus' },
-      'onboarding_status'
-    ),
     defineBooleanAppOnlyField(
       { category: 'app', field: 'allowOrbitInSketchMode' },
       'allow_orbit_in_sketch_mode'
@@ -1360,13 +1364,23 @@ export function setSettingsAtLevel(
   return allSettings
 }
 
+type SettingVisibility = Pick<
+  Setting,
+  | 'hideWhenDisabled'
+  | 'isEnabled'
+  | 'hideOnPlatform'
+  | 'hideOnLevel'
+  | 'hideWithoutFeature'
+  | 'hideWithoutFeatureOnPlatform'
+>
+
 /**
  * Synchronous version of shouldHideSetting
  * Async hideOnPlatform functions should have been resolved in loadAndValidateSettings,
  * so this works synchronously.
  */
 export function shouldHideSetting(
-  setting: Setting<unknown>,
+  setting: SettingVisibility,
   settingsLevel: SettingsLevel,
   settings: SettingsType,
   hasFeature?: (feature: Feature) => boolean
@@ -1509,7 +1523,7 @@ export function hiddenOnPlatform(
 }
 
 function hiddenWithoutFeature(
-  setting: Setting<unknown>,
+  setting: SettingVisibility,
   desktop: boolean,
   hasFeature?: (feature: Feature) => boolean
 ): boolean {

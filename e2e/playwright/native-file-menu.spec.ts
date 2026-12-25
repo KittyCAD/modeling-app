@@ -1,3 +1,4 @@
+import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { NativeMenuFixture } from '@e2e/playwright/fixtures/nativeMenuFixture'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
@@ -44,7 +45,6 @@ test.describe(
       editor,
     }) => {
       await homePage.goToModelingScene()
-      await scene.settled()
       await scene.isNativeFileMenuCreated()
 
       await editor.closePane()
@@ -69,7 +69,6 @@ test.describe(
 
       const projectName = 'native-menu-window-one'
       await homePage.goToModelingScene(projectName)
-      await scene.settled()
       await scene.connectionEstablished()
       await scene.isNativeFileMenuCreated()
 
@@ -78,6 +77,7 @@ test.describe(
       try {
         const secondHomePage = new HomePageFixture(secondPage)
         await secondHomePage.createAndGoToProject('native-menu-window-two')
+        await new SceneFixture(secondPage).settled()
 
         await expectModelingNativeMenuReady(page)
         await expectModelingNativeMenuReady(secondPage)
@@ -284,12 +284,6 @@ test.describe(
           await externalLinks.evaluate(({ restore }) => restore())
           await externalLinks.dispose()
         }
-      })
-      await test.step('Home.Help.Replay onboarding tutorial', async () => {
-        await page.reload()
-        await homePage.projectsLoaded()
-        await homePage.isNativeFileMenuCreated()
-        await nativeMenu.find('Help.Replay onboarding tutorial')
       })
       await test.step('Home.File.Preferences.Sign out', async () => {
         await page.reload()

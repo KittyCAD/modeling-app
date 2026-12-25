@@ -18,12 +18,12 @@ description: Physical properties t-slot-shelf.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 6034214.792481594
+    "value": 6034234.678726033
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 11079.062676568552
+    "value": 11079.021818296971
   }
 }

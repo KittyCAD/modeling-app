@@ -5,7 +5,7 @@ import type {
   ProjectSessionService,
 } from '@src/registry/contracts/projectSession'
 import { projectSession } from '@src/registry/contracts/projectSession'
-import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { statusBarLocalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import {
   factory as defineFactory,
   provide,
@@ -14,7 +14,7 @@ import {
 } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 import executionIndicator from '.'
-import { EXECUTION_INDICATOR_STATUS_BAR_ITEM_ID } from './constants'
+import { EXECUTION_INDICATOR_STATUS_BAR_ITEM_ID } from '@src/lib/engineConnection/executionIndicator/constants'
 
 function createProjectSession(
   isExecuting = signal(false),

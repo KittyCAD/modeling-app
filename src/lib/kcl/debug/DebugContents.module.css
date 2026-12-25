@@ -1,0 +1,20 @@
+.panel {
+  @apply h-full overflow-auto p-2;
+}
+
+.panel input:is([type="number"], [type="text"]) {
+  @apply min-h-6 max-w-full rounded-md border b-4 bg-2 px-1.5 py-0.5 text-[13px] text-default placeholder:text-2;
+}
+
+.panel button:not(details button) {
+  @apply mx-0 my-1 min-h-6 rounded-md border-0 bg-3 px-2 py-1 text-xs text-default disabled:opacity-50;
+}
+
+.panel button:enabled:hover,
+.panel summary:hover {
+  @apply bg-4/15;
+}
+
+.panel :is(button, input, summary):focus-visible {
+  @apply outline outline-1 outline-primary;
+}
