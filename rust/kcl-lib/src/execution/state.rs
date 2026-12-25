@@ -54,6 +54,8 @@ use crate::execution::memory::MemoryBackendKind;
 use crate::execution::memory::ProgramMemory;
 use crate::execution::memory::Stack;
 use crate::execution::sketch_solve::Solved;
+use crate::execution::topology_sources::BodyFaceSources;
+use crate::execution::topology_sources::TopologySources;
 use crate::execution::types::NumericType;
 use crate::id::IncIdGenerator;
 use crate::modules::ModuleId;
@@ -311,6 +313,8 @@ pub(crate) struct PendingLegacyAngleRefactorMeta {
 /// Artifact state for a single module.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct ModuleArtifactState {
+    #[serde(skip)]
+    topology_sources: TopologySources,
     /// Internal map of UUIDs to exec artifacts.
     pub artifacts: IndexMap<ArtifactId, Artifact>,
     /// Outgoing engine commands that have not yet been processed and integrated
@@ -574,6 +578,51 @@ pub(crate) struct SketchBlockState {
 }
 
 impl ExecState {
+    pub(crate) fn record_region_topology(
+        &mut self,
+        region: ArtifactId,
+        segments: std::collections::HashMap<Uuid, Uuid>,
+    ) {
+        self.mod_local
+            .artifacts
+            .topology_sources
+            .record_region(region, segments);
+    }
+
+    pub(crate) fn record_extrusion_topology(&mut self, solid: &super::Solid, source_range: SourceRange) {
+        let region_segments = solid.sketch().and_then(|profile| {
+            self.topology_sources()
+                .find_map(|sources| sources.region_segments(profile.artifact_id))
+        });
+        self.mod_local
+            .artifacts
+            .topology_sources
+            .record_extrusion(solid, source_range, region_segments.as_deref());
+    }
+
+    fn topology_sources(&self) -> impl Iterator<Item = &TopologySources> {
+        [
+            &self.mod_local.artifacts.topology_sources,
+            &self.global.root_module_artifacts.topology_sources,
+        ]
+        .into_iter()
+        .chain(
+            self.global
+                .module_infos
+                .values()
+                .filter_map(|module| match &module.repr {
+                    ModuleRepr::Kcl(_, Some(outcome)) => Some(&outcome.artifacts.topology_sources),
+                    _ => None,
+                }),
+        )
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn body_face_sources(&self, solid: &super::Solid) -> Option<&BodyFaceSources> {
+        let revision = solid.into();
+        self.topology_sources().find_map(|sources| sources.body(revision))
+    }
+
     /// Returns calculated views from the latest successful actual execution.
     pub fn named_views(&self) -> Option<&ResolvedViewBatch> {
         self.global.named_views.as_ref()
@@ -1878,6 +1927,7 @@ impl ModuleArtifactState {
     }
 
     pub(crate) fn clear(&mut self) {
+        self.topology_sources = Default::default();
         self.artifacts.clear();
         self.unprocessed_commands.clear();
         self.commands.clear();
@@ -1928,6 +1978,7 @@ impl ModuleArtifactState {
 
     /// When self is a cached state, extend it with new state.
     pub(crate) fn extend(&mut self, other: ModuleArtifactState) {
+        self.topology_sources.extend(other.topology_sources);
         self.artifacts.extend(other.artifacts);
         self.unprocessed_commands.extend(other.unprocessed_commands);
         self.commands.extend(other.commands);

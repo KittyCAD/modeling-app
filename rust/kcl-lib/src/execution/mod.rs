@@ -193,6 +193,7 @@ mod remote;
 mod sketch_solve;
 mod solver_arc;
 mod state;
+mod topology_sources;
 pub use kcl_api::typed_path;
 pub(crate) mod types;
 
