@@ -1,9 +1,8 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
-import { signal, type ReadonlySignal } from '@preact/signals-core'
-import { lazy, Suspense, useContext, type ComponentType } from 'react'
-import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
+import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
+import { lazy, Suspense, type ComponentType } from 'react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
@@ -37,10 +36,11 @@ const FeatureTreeEditorView = lazy(() =>
   )
 )
 
-/** A tab's modes share the Modeling instance retained by that tab. */
+/** Follow the visible Modeling surface for this group, including a duplicate. */
 export function createFeatureTreeArea(
   openModeling: (instance: EditorAreaGroup) => void,
-  modelingOpen: ReadonlySignal<boolean>
+  modelingOpen: ReadonlySignal<boolean>,
+  modelingTarget: (instance: EditorAreaGroup) => EditorAreaGroup
 ) {
   const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof newSlot>>()
   function newSlot() {
@@ -55,9 +55,9 @@ export function createFeatureTreeArea(
   }
   return {
     view: defineEditorArea(({ instance }) => ({
-      surface: slot(instance),
+      surface: computed(() => slot(modelingTarget(instance)).value),
       modelingOpen,
-      openModeling: () => openModeling(instance),
+      openModeling: () => openModeling(modelingTarget(instance)),
     }))({
       id: 'kcl.feature-tree',
       Unbound: () => (
@@ -72,16 +72,15 @@ export function createFeatureTreeArea(
       priority: -130,
       Component: function FeatureTreeArea({ context }) {
         useSignals()
-        const boundCommands =
-          useContext(AreaPresentationContext).config?.commands === 'bound'
-        const surface = boundCommands ? context.surface.value : undefined
+        // The workspace palette may belong to a pane locked to another file.
+        const surface = context.surface.value
         const activate =
           surface && !surface.execution.value.readOnly
             ? surface.activateCommands?.value
             : undefined
         return (
           <>
-            {(!boundCommands || activate) && (
+            {activate && (
               <AreaMenu>
                 <Suspense fallback={null}>
                   <FeatureTreeMenu activate={activate} />

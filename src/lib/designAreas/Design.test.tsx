@@ -460,6 +460,64 @@ it.each(['ctrlKey', 'metaKey'])(
   }
 )
 
+it.each([
+  {
+    name: 'Bearing',
+    entry: entries[0],
+    storage: { type: 'local', path: '/bearing' },
+  },
+  {
+    name: 'Hub',
+    entry: entries[1],
+    storage: { type: 'cloud', projectId: 'hub' },
+  },
+])(
+  'labels a return to $name only while a reusable tab exists',
+  async ({ name, entry, storage }) => {
+    const project = { contents: { path: '/bearing' }, storage }
+    const tab = {
+      id: 'project-tab:working',
+      scope: 'project',
+      href: '/project/hub?file=part.kcl&workspace=manufacture',
+      opening: { project: signal(project) },
+    }
+    const others = [
+      { ...tab, id: 'independent-tab:part' },
+      { ...tab, id: 'preview', href: '/project/hub?workspace=home.preview' },
+      {
+        ...tab,
+        id: 'revision',
+        opening: {
+          project: signal({ ...project, version: { origin: storage } }),
+        },
+      },
+    ]
+    const items = signal([tab, ...others])
+    workspaceTabs.mockReturnValue({
+      ...tabStore,
+      activeId: signal('home'),
+      items,
+    })
+    render(
+      <TestNavigation>
+        <Projects />
+      </TestNavigation>
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: new RegExp(name) }))
+    const action = screen.getByRole('button', { name: 'Switch to tab' })
+    action.focus()
+    await user.keyboard('{Enter}')
+    expect(tabStore.openProject).toHaveBeenCalledExactlyOnceWith(entry)
+    act(() => {
+      items.value = others
+    })
+    expect(
+      screen.getByRole('button', { name: 'Open in new tab' })
+    ).toBeEnabled()
+  }
+)
+
 it('delegates both the button and double-click to the workspace', async () => {
   const openProject = vi.fn()
   workspaceTabs.mockReturnValue({
@@ -834,6 +892,26 @@ it('shows all projects and all matches without pagination and resets on Escape',
   } finally {
     entries.splice(-extra.length)
   }
+})
+
+it.each([
+  ['Café washers', 'Cafe\u0301 washers'],
+  ['E\u0301querre de montage', 'ÉQUERRE DE MONTAGE'],
+])('finds canonically equivalent spellings of %s', (title, query) => {
+  entries.push({ ...entries[1], id: 'accented', name: 'sample', title })
+  onTestFinished(() => {
+    entries.pop()
+  })
+  render(
+    <TestNavigation>
+      <Projects />
+    </TestNavigation>
+  )
+  const search = screen.getByRole('searchbox', { name: 'Search projects' })
+  fireEvent.change(search, { target: { value: '  ' + query + '  ' } })
+  expect(screen.getByRole('listitem')).toHaveTextContent(title)
+  fireEvent.change(search, { target: { value: 'Cafe washers' } })
+  expect(screen.queryByRole('listitem')).toBeNull()
 })
 
 it('filters projects by displayed dates, file counts, locations and sync status', () => {

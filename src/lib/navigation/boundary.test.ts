@@ -173,6 +173,52 @@ it('uses traversal state even if the address differs and aborts superseded loads
   expect(push).not.toHaveBeenCalled()
   expect(replace).toHaveBeenCalledTimes(1)
 })
+it('follows a browser-only fragment change over the same project and restores both Settings visits', async () => {
+  const { service, push } = mount('/project/part?file=main.kcl', [
+    { path: '/project/:id', dialogs: { settings: 'settings' } },
+  ])
+  await service.navigate(
+    '/project/part?file=main.kcl&workspace=modeling&settings=user#textWrapping',
+    {
+      state: {
+        workspaceTabId: 'design',
+        settings: {
+          section: { tab: 'user', target: 'textWrapping' },
+          fromApp: true,
+        },
+      },
+    }
+  )
+  const original = history.state
+  const current = () => selectionEntry(service.selection.peek())
+  const address = location.pathname + location.search
+  history.replaceState(null, '', address + '#majorGridSpacing')
+  pop(null)
+  expect(current().hash).toBe('#majorGridSpacing')
+  expect(settingsVisit(current().state)).toEqual({
+    section: { tab: 'user', target: 'majorGridSpacing' },
+    fromApp: false,
+  })
+  expect(history.state.tabId).toBe('design')
+  expect(history.state.workspace).toBe('modeling')
+  expect(history.state.key).not.toBe(original.key)
+  const second = history.state
+  pop(original)
+  expect(current().hash).toBe('#textWrapping')
+  pop(second)
+  expect(current().hash).toBe('#majorGridSpacing')
+  expect(push).toHaveBeenCalledTimes(1)
+})
+
+it('ignores a stateless change to a different resource or query', () => {
+  const { service } = mount('/?settings=user#textWrapping')
+  for (const next of ['/?settings=project', '/project/part?settings=user']) {
+    history.replaceState(null, '', next + '#majorGridSpacing')
+    pop(null)
+    expect(selectionEntry(service.selection.peek()).hash).toBe('#textWrapping')
+  }
+})
+
 it('normalizes trailing slashes and restores a direct global Settings section', async () => {
   const { service } = mount('/settings?tab=user#workspaces', [
     { path: '/home', dialogs: { settings: 'settings' } },
