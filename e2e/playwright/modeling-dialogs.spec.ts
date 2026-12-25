@@ -9,6 +9,30 @@ sketch001 = sketch(on = XY) {
 region001 = region(segments = [sketch001.circle1])`
 
 test.describe('Modeling dialogs', { tag: '@web' }, () => {
+  test(
+    'Discards an unfinished dialog when switching projects',
+    { tag: '@browsers' },
+    async ({ homePage, scene, editor, toolbar, modelingDialog }) => {
+      await homePage.goToModelingScene('first-project')
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', profileCode)
+      )
+      await editor.selectText('region(')
+      await toolbar.extrudeButton.click()
+      await modelingDialog.fillInput(/^length$/i, '73mm')
+      await expect(modelingDialog.submitButton).toBeEnabled()
+
+      await homePage.goToHomePageFromModeling()
+      await homePage.goToModelingScene('second-project')
+      await scene.settled()
+      await expect(modelingDialog.locator).not.toBeAttached()
+      await toolbar.extrudeButton.click()
+      await expect(modelingDialog.input(/^length$/i)).toHaveText('5')
+      await expect(modelingDialog.submitButton).toBeDisabled()
+    }
+  )
+
   test(`Submits with Enter after scene selection`, async ({
     page,
     homePage,
