@@ -4,7 +4,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
-import { PATHS } from '@src/lib/paths'
+import { libraryHref } from '@src/lib/projectLibraries/navigation'
 import {
   getProjectLibrarySummaryDescription,
   getProjectLibrarySummaryTooltip,
@@ -18,7 +18,7 @@ import type {
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
 import { type HTMLProps, useRef, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 const PROJECT_LIBRARY_PREVIEW_LIMIT = 6
 
@@ -80,23 +80,25 @@ export function ProjectLibraryPreviewRow({
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
-  const libraryRoute = {
-    pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
-  }
+  const libraryRoute = libraryHref(library.id)
   const openLibrary = libraryLink(selectLibrary, library.id)
   const previewProjects =
     query.length > 0
       ? projects
       : projects.slice(0, PROJECT_LIBRARY_PREVIEW_LIMIT)
+  const previewCount =
+    previewProjects.length < projects.length
+      ? `Showing ${previewProjects.length} of ${projects.length}`
+      : null
   const libraryDropTargetProps =
     projectLibraryDrag?.getLibraryDropTargetProps(library)
   const isActiveDropTarget =
     projectLibraryDrag?.isLibraryDragOver(library) ?? false
   const descriptionMarkdown = library.presentation?.descriptionMarkdown
-  const sectionClassName = `flex flex-col gap-3 rounded-sm border py-2 ${
+  const sectionClassName = `-me-1 flex flex-col gap-3 rounded-sm py-2 ${
     isActiveDropTarget
-      ? 'border-primary bg-primary/5 ring-2 ring-inset ring-primary/30 dark:bg-primary/10'
-      : 'border-transparent'
+      ? 'outline outline-1 outline-primary bg-primary/5 ring-2 ring-inset ring-primary/30 dark:bg-primary/10'
+      : ''
   }`
 
   return (
@@ -108,7 +110,7 @@ export function ProjectLibraryPreviewRow({
     >
       <div
         data-library-summary
-        className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5"
+        className="group flex items-center gap-3 rounded-sm p-1 hover:outline hover:outline-1 hover:outline-primary/30 hover:bg-primary/5"
       >
         <Link
           to={libraryRoute}
@@ -142,9 +144,11 @@ export function ProjectLibraryPreviewRow({
           to={libraryRoute}
           onClick={openLibrary}
           data-library-count
-          className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
+          className="flex-none select-none text-xs text-2 !no-underline"
         >
-          {projectCountLabel(projects.length)}
+          {previewCount
+            ? `${previewCount} projects`
+            : projectCountLabel(projects.length)}
         </Link>
         <ProjectLibraryMenuSlot
           library={library}
@@ -154,7 +158,7 @@ export function ProjectLibraryPreviewRow({
           to={libraryRoute}
           onClick={openLibrary}
           aria-label={`Open ${library.title} library`}
-          className="flex flex-none !no-underline"
+          className="-col-end-1 -me-0.5 flex flex-none !no-underline"
         >
           <CustomIcon
             name="arrowRight"
@@ -167,7 +171,7 @@ export function ProjectLibraryPreviewRow({
           as="div"
           text={descriptionMarkdown}
           allowImages={false}
-          className="overflow-x-auto break-words text-xs text-2 [&_p+p]:mt-2"
+          className="overflow-x-auto break-words px-1 text-xs text-2 [&_p+p]:mt-2"
         />
       )}
       {previewProjects.length > 0 ? (
@@ -179,7 +183,7 @@ export function ProjectLibraryPreviewRow({
           onDuplicateToLibrary={onDuplicateToLibrary}
           projectLibraryDrag={projectLibraryDrag}
           density="compact"
-          className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+          className="grid w-full grid-cols-2 gap-3 pe-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
         />
       ) : (
         <p
@@ -188,6 +192,18 @@ export function ProjectLibraryPreviewRow({
           data-testid="project-library-empty"
         >
           No projects
+        </p>
+      )}
+      {previewCount && (
+        <p className="m-0 px-1 text-xs text-2">
+          {previewCount} &middot;{' '}
+          <Link
+            to={libraryRoute}
+            onClick={openLibrary}
+            className="font-medium text-link underline underline-offset-2"
+          >
+            View all {projectCountLabel(projects.length)}
+          </Link>
         </p>
       )}
     </section>
@@ -230,7 +246,7 @@ export function ProjectCardList({
     link.scrollIntoView({ block: 'center' })
   }, [focusProjectId, projects])
   return (
-    <ul ref={list} data-project-cards className={className}>
+    <ul ref={list} data-project-cards={density} className={className}>
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)

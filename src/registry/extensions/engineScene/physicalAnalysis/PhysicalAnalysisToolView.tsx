@@ -680,10 +680,14 @@ export function PhysicalAnalysisStatusBarItemView({
     if (element) {
       // Open near the bottom of the stream, matching where the measure panel
       // sits, without giving up top anchoring.
+      const footerHeight =
+        Number.parseFloat(
+          getComputedStyle(element).getPropertyValue('--modeling-footer-height')
+        ) || 0
       setPanelTop(
         Math.max(
           panelMargin,
-          element.clientHeight - defaultPanelHeight - panelMargin
+          element.clientHeight - defaultPanelHeight - panelMargin - footerHeight
         )
       )
     }
