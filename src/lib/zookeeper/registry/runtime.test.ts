@@ -218,6 +218,7 @@ function createController(
   const controller = {
     hasPendingWork,
     currentConversationId: signal(undefined),
+    conversationIds: signal([]),
     dispose,
     projectPath,
     rebindEditor,
@@ -729,6 +730,82 @@ it.each([true, false])(
       await runtime.dispose()
       await registry.dispose()
     }
+  }
+)
+
+it.each([false, true])(
+  'remembers the chosen saved chat after releasing a project connection (busy: %s)',
+  async (busy) => {
+    await using registry = new Registry()
+    await registry.configure([zookeeperRuntimeRegistryItem])
+    const sessions = registry.required(projectConnectionsService)
+    const opening = {}
+    const path = '/bracket'
+    const chat = createController(path)
+    const selected = signal<string | undefined>('chosen')
+    const history = signal(['chosen', 'latest'])
+    const start = vi.fn((_: ZookeeperSessionControllerDependencies) => ({
+      ...chat.controller,
+      currentConversationId: selected,
+      conversationIds: history,
+    }))
+    async function visit(
+      identity: object,
+      initialConversationId?: string | null
+    ) {
+      const lifetime = new AbortController()
+      await sessions.connect(
+        {
+          projectReference: { path },
+          projectHost: { identity: () => identity },
+          initialConversationId,
+        } as Extract<
+          ZookeeperSessionControllerDependencies,
+          { projectHost: unknown }
+        >,
+        start,
+        lifetime.signal,
+        () => () => {}
+      )
+      return lifetime
+    }
+    chat.hasPendingWork.value = busy
+    const first = await visit(opening)
+    first.abort()
+    if (busy) {
+      await Promise.resolve()
+      expect(chat.dispose).not.toHaveBeenCalled()
+      chat.hasPendingWork.value = false
+    }
+    await vi.waitFor(() => expect(chat.dispose).toHaveBeenCalledOnce())
+    const returned = await visit(opening)
+    expect(start.mock.lastCall?.[0]).toMatchObject({
+      resumeConversationId: 'chosen',
+    })
+    // A brief visit can end before the history read completes.
+    selected.value = undefined
+    history.value = []
+    returned.abort()
+    await Promise.resolve()
+    const again = await visit(opening)
+    expect(start.mock.lastCall?.[0]).toMatchObject({
+      resumeConversationId: 'chosen',
+    })
+    selected.value = 'chosen'
+    history.value = ['chosen', 'latest']
+    again.abort()
+    await Promise.resolve()
+    const reopened = await visit({})
+    expect(start.mock.lastCall?.[0]).not.toMatchObject({
+      resumeConversationId: 'chosen',
+    })
+    reopened.abort()
+    await Promise.resolve()
+    sessions.clear()
+    await visit(opening)
+    expect(start.mock.lastCall?.[0]).not.toMatchObject({
+      resumeConversationId: 'chosen',
+    })
   }
 )
 
