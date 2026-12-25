@@ -17,7 +17,7 @@ function pane(testId: string, legacyPanel: string, label: string) {
 }
 
 export const panes = {
-  code: pane(interactions.codePaneOpen.testId, '#code-pane', 'Code'),
+  code: pane(interactions.codePaneOpen.testId, '#code-pane', 'Text Editor'),
   files: pane(
     interactions.filesPaneOpen.testId,
     '#files-pane',

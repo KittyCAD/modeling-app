@@ -10,20 +10,20 @@ description: Physical properties wheel-hub.kcl
       "z": 0.0
     },
     "dimensions": {
-      "x": 182.88,
+      "x": 173.7360000030306,
       "y": 102.87000000000006,
-      "z": 182.88
+      "z": 173.73600000105847
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 114954.90477312754
+    "value": 114954.90488920179
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 472.6685008504446
+    "value": 472.668628269705
   }
 }

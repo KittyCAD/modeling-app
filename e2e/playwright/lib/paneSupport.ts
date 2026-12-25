@@ -5,6 +5,7 @@ const areaIds = {
   code: 'editors.code',
   bodies: 'kcl.bodies',
   files: 'files',
+  libraries: 'home.libraries',
   'feature-tree': 'kcl.feature-tree',
   variables: 'kcl.variables',
   logs: 'kcl.logs',

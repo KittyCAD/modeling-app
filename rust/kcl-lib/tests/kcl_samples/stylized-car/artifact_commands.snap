@@ -68,8 +68,8 @@ description: Artifact commands stylized-car.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -1849.9999959999993,
-          "y": 399.9999993999999,
+          "x": -1850.0,
+          "y": 400.0,
           "z": 0.0
         }
       }
@@ -90,24 +90,11 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1850.0000006000005,
-            "y": 399.9999985999999,
+            "x": 1850.0,
+            "y": 400.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1849.99999805,
-          "y": 399.9999981999999,
-          "z": 0.0
         }
       }
     },
@@ -120,24 +107,11 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1849.9999963499997,
-            "y": 750.0000019000001,
+            "x": 1850.0,
+            "y": 750.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1849.9999954999996,
-          "y": 750.0000016500002,
-          "z": 0.0
         }
       }
     },
@@ -150,24 +124,11 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1849.9999848999985,
-            "y": 750.0000011500001,
+            "x": -1850.0,
+            "y": 750.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -1849.9999867499985,
-          "y": 750.0000004000001,
-          "z": 0.0
         }
       }
     },
@@ -180,8 +141,8 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1849.999990449999,
-            "y": 399.9999989999999,
+            "x": -1850.0,
+            "y": 400.0,
             "z": 0.0
           },
           "relative": false
@@ -353,8 +314,8 @@ description: Artifact commands stylized-car.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -525.000000000283,
-          "y": 350.00000000001046,
+          "x": -524.9999999999999,
+          "y": 350.0,
           "z": 0.0
         }
       }
@@ -375,8 +336,8 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -262.5000000001482,
-            "y": 804.6633388240975,
+            "x": -262.5,
+            "y": 804.6633369868301,
             "z": 0.0
           },
           "relative": false
@@ -392,8 +353,8 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 262.50000000013557,
-            "y": 804.6633388241029,
+            "x": 262.49999999999994,
+            "y": 804.6633369868301,
             "z": 0.0
           },
           "relative": false
@@ -409,8 +370,8 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 525.0000000002279,
-            "y": 350.0000000000027,
+            "x": 524.9999999999999,
+            "y": 350.0,
             "z": 0.0
           },
           "relative": false
@@ -426,8 +387,8 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 262.50000000010874,
-            "y": -104.66333882410366,
+            "x": 262.5,
+            "y": -104.66333698683025,
             "z": 0.0
           },
           "relative": false
@@ -443,8 +404,8 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -262.5000000001813,
-            "y": -104.66333882409195,
+            "x": -262.4999999999999,
+            "y": -104.66333698683015,
             "z": 0.0
           },
           "relative": false
@@ -460,8 +421,8 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -525.0000000002846,
-            "y": 350.00000000000773,
+            "x": -524.9999999999999,
+            "y": 350.0,
             "z": 0.0
           },
           "relative": false
@@ -797,8 +758,8 @@ description: Artifact commands stylized-car.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -1749.9999959999993,
-          "y": 749.9999963999996,
+          "x": -1750.0,
+          "y": 750.0,
           "z": 0.0
         }
       }
@@ -819,24 +780,11 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1750.000001000001,
-            "y": 749.9999948999996,
+            "x": 1750.0,
+            "y": 750.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1749.9999987500003,
-          "y": 749.9999941499996,
-          "z": 0.0
         }
       }
     },
@@ -849,24 +797,11 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1749.9999972500002,
-            "y": 1149.9999948999996,
+            "x": 1750.0,
+            "y": 1150.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1749.9999965000002,
-          "y": 1149.9999950499996,
-          "z": 0.0
         }
       }
     },
@@ -879,24 +814,11 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1749.9999854999983,
-            "y": 1149.9999953499996,
+            "x": -1750.0,
+            "y": 1150.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -1749.9999872499984,
-          "y": 1149.9999957999996,
-          "z": 0.0
         }
       }
     },
@@ -909,8 +831,8 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1749.9999907499987,
-            "y": 749.9999956499995,
+            "x": -1750.0,
+            "y": 750.0,
             "z": 0.0
           },
           "relative": false
@@ -1574,8 +1496,8 @@ description: Artifact commands stylized-car.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 320.0560503374278,
-          "y": 209.97628856583404,
+          "x": 320.05605032534294,
+          "y": 209.97628857110922,
           "z": 0.0
         }
       }
@@ -1596,17 +1518,17 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.7138987956659997,
-            "y": 350.000000000005
+            "x": -0.7138987622838763,
+            "y": 350.0
           },
-          "radius": 350.0000000437822,
+          "radius": 350.0,
           "start": {
             "unit": "radians",
-            "value": -0.4115907651930058
+            "value": -0.41159076523115035
           },
           "end": {
             "unit": "radians",
-            "value": 5.87159454198658
+            "value": 5.871594541948436
           },
           "relative": false
         }
@@ -1619,8 +1541,8 @@ description: Artifact commands stylized-car.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 152.0856463105938,
-          "y": 435.3070868147664,
+          "x": 152.08564622253002,
+          "y": 435.3070867656013,
           "z": 0.0
         }
       }
@@ -1634,17 +1556,17 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.7138987956651703,
-            "y": 350.00000000000523
+            "x": -0.7138987622838763,
+            "y": 350.0
           },
-          "radius": 175.00000013000246,
+          "radius": 175.0,
           "start": {
             "unit": "radians",
-            "value": 0.509188744059662
+            "value": 0.509188744152675
           },
           "end": {
             "unit": "radians",
-            "value": 6.792374051239248
+            "value": 6.792374051332262
           },
           "relative": false
         }
@@ -2549,7 +2471,7 @@ description: Artifact commands stylized-car.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 834.9999981550001,
+          "x": 835.0000000000001,
           "y": 950.0,
           "z": 0.0
         }
@@ -2571,10 +2493,10 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 674.99999879,
+            "x": 675.0,
             "y": 950.0
           },
-          "radius": 159.9999993650001,
+          "radius": 160.00000000000003,
           "start": {
             "unit": "radians",
             "value": 0.0
@@ -2871,8 +2793,8 @@ description: Artifact commands stylized-car.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -819.9999908799994,
-          "y": 829.9999963999996,
+          "x": -820.0000000000001,
+          "y": 830.0000000000001,
           "z": 0.0
         }
       }
@@ -2893,24 +2815,11 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -459.99998503999893,
-            "y": 829.9999947399996,
+            "x": -460.00000000000006,
+            "y": 830.0000000000001,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -459.99998065999813,
-          "y": 829.9999939099995,
-          "z": 0.0
         }
       }
     },
@@ -2923,24 +2832,11 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -459.9999777399979,
-            "y": 1069.9999956999998,
+            "x": -460.0,
+            "y": 1070.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -459.9999762799978,
-          "y": 1069.9999957699997,
-          "z": 0.0
         }
       }
     },
@@ -2953,24 +2849,11 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -819.9999859599989,
-            "y": 1069.9999959099998,
+            "x": -820.0000000000001,
+            "y": 1070.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -819.999986779999,
-          "y": 1069.9999961199997,
-          "z": 0.0
         }
       }
     },
@@ -2983,8 +2866,8 @@ description: Artifact commands stylized-car.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -819.9999884199991,
-            "y": 829.9999955699996,
+            "x": -820.0000000000001,
+            "y": 830.0000000000001,
             "z": 0.0
           },
           "relative": false

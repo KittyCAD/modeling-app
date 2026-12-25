@@ -619,7 +619,9 @@ export const errFromErrWithOutputs = (e: any): KCLError => {
     artifactGraphFromRust(parsed.artifactGraph),
     parsed.filenames,
     parsed.defaultPlanes,
-    parsed.engineSceneGeneration
+    parsed.engineSceneGeneration,
+    parsed.error.details.sourceRanges[0] &&
+      sourceRangeFromRust(parsed.error.details.sourceRanges[0])
   )
 }
 
