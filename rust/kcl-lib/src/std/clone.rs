@@ -881,7 +881,7 @@ surfaceLoftClone = clone(surfaceLoft)
 
     #[tokio::test(flavor = "multi_thread")]
     async fn kcl_test_clone_edge_created_surface() {
-        let code = r#"@settings(kclVersion = 2.0)
+        let code = r#"@settings(kclVersion = 3.0)
 
 baseSketch = sketch(on = XY) {
   bottom = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -993,7 +993,7 @@ cloned = clone(source)
 
     #[tokio::test(flavor = "multi_thread")]
     async fn kcl_test_clone_procedural_blend_surface() {
-        let code = r#"@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+        let code = r#"@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 sketchA = sketch(on = YZ) {
   line1 = line(start = [var 4.1mm, var -0.1mm], end = [var 5.5mm, var 0mm])
@@ -1052,7 +1052,7 @@ bridgeClone = clone(bridge)
 
     #[tokio::test(flavor = "multi_thread")]
     async fn kcl_test_clone_multi_body_join_queries_body_type() {
-        let code = r#"@settings(kclVersion = 2.0)
+        let code = r#"@settings(kclVersion = 3.0)
 
 targetSketch = sketch(on = XY) {
   bottom = line(start = [var -10, var -10], end = [var 10, var -10])
@@ -1105,7 +1105,7 @@ joinedClone = clone(joined)
 
     #[tokio::test(flavor = "multi_thread")]
     async fn kcl_test_clone_loft() {
-        let code = r#"@settings(kclVersion = 2.0)
+        let code = r#"@settings(kclVersion = 3.0)
 
 firstSketch = sketch(on = XY) {
   circle1 = circle(start = [var 10, var 0], center = [var 0, var 0])

@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
@@ -6,8 +7,8 @@ import {
   isAtLeastKclV3,
   programUsesKclV3,
 } from '@src/lang/kclLanguageVersion'
-import { parse } from '@src/lang/wasm'
 import type { Program } from '@src/lang/wasm'
+import { parse } from '@src/lang/wasm'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import { isKclVersionAvailable } from '@src/lib/kclVersionRange'
 import { err } from '@src/lib/trap'
@@ -27,6 +28,30 @@ const getInstance = (): ModuleType => {
   }
   return instanceInThisFile
 }
+
+it('requires stable KCL 3 for new sample projects', () => {
+  const samples = join(process.cwd(), 'public/kcl-samples')
+  // These projects still need Engine fixes. Remove each exception when it migrates.
+  const pending = new Set([
+    'crash-box',
+    'enclosure',
+    'exhaust-manifold',
+    'hex-nut-with-chamfer',
+    'usb-c',
+  ])
+  for (const entry of readdirSync(samples, { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
+      continue
+    }
+    const path = join(samples, entry.name, 'main.kcl')
+    const code = readFileSync(path, 'utf8')
+    const version = getKclLanguageVersion(code, getInstance())
+    if (pending.has(entry.name) && version === '2.0') {
+      continue
+    }
+    expect(version, path).toBe('3.0')
+  }
+})
 
 const parseProgram = (code: string): Node<Program> => {
   const result = parse(code, getInstance())
@@ -74,7 +99,9 @@ describe('getKclLanguageVersion', () => {
 
   it('returns parse diagnostics and no version when there is no root program', () => {
     const result = parse('@settings(kclVersion = 3.0)\nx =', getInstance())
-    if (err(result)) throw result
+    if (err(result)) {
+      throw result
+    }
     expect(result.program).toBeNull()
     expect(result.kclVersion).toBeNull()
     expect(result.errors.length).toBeGreaterThan(0)

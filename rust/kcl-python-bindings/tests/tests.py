@@ -178,7 +178,7 @@ async def test_kcl_execute():
 @requires_engine
 @pytest.mark.asyncio
 async def test_kcl_session_connection_ids():
-    code = "@settings(kclVersion = 2.0)\nvalue = 1"
+    code = "@settings(kclVersion = 3.0)\nvalue = 1"
     async with await execute_with_retries(
         kcl.new_kcl_session_code, code, geometry_only=True
     ) as session:
@@ -191,7 +191,7 @@ async def test_kcl_session_connection_ids():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("from_file", [False, True])
 async def test_kcl_session_context_manager(tmp_path, from_file):
-    code = "@settings(kclVersion = 2.0)\nvalue = 1"
+    code = "@settings(kclVersion = 3.0)\nvalue = 1"
     if from_file:
         source = tmp_path / "main.kcl"
         source.write_text(code)
@@ -253,7 +253,7 @@ def modeling_api():
 
 @pytest.fixture(params=["code", "file"])
 def session_constructor(request, tmp_path):
-    code = "@settings(kclVersion = 2.0)\nvalue = 1"
+    code = "@settings(kclVersion = 3.0)\nvalue = 1"
     if request.param == "code":
         return kcl.new_kcl_session_code, code
     source = tmp_path / "main.kcl"
@@ -447,7 +447,7 @@ async def test_kcl_session_rejects_invalid_headers(
 @pytest.mark.asyncio
 async def test_kcl_session_context_manager_propagates_exception():
     session = await kcl.new_kcl_session_code(
-        "@settings(kclVersion = 2.0)\nvalue = 1", mock=True
+        "@settings(kclVersion = 3.0)\nvalue = 1", mock=True
     )
     error = ValueError("context body failed")
     with pytest.raises(ValueError) as raised:
@@ -461,7 +461,7 @@ async def test_kcl_session_context_manager_propagates_exception():
 @pytest.mark.asyncio
 async def test_kcl_session_explicit_close():
     session = await kcl.new_kcl_session_code(
-        "@settings(kclVersion = 2.0)\nvalue = 1", mock=True
+        "@settings(kclVersion = 3.0)\nvalue = 1", mock=True
     )
     await session.close()
     await session.close()
@@ -474,7 +474,7 @@ async def test_kcl_session_explicit_close():
 async def test_kcl_session_reuses_execution_for_tools(tmp_path):
     source = tmp_path / "main.kcl"
     source.write_text("""
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
   circle001 = circle(center = [var 0mm, var 0mm], start = [var 5mm, var 0mm])
 }
@@ -515,7 +515,7 @@ async def test_kcl_session_snapshots_respect_highlight_edges(geometry_only):
     # Regression test. graphics-on-CPU-only mode was ignoring the graphics settings,
     # e.g. whether to highlight edges or not.
     code = """
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
   circle001 = circle(center = [var 0mm, var 0mm], start = [var 5mm, var 0mm])
 }
@@ -570,7 +570,7 @@ clone(extrude001) |> translate(x = 1)
 async def test_kcl_session_sketch_constraint_report(tmp_path):
     source = tmp_path / "main.kcl"
     source.write_text("""
-@settings(kclVersion = 2.0, experimentalFeatures = allow)
+@settings(kclVersion = 3.0, experimentalFeatures = allow)
 fixedSketch = sketch(on = XY) {
   edge = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
   edge.start.at[0] == 0mm
@@ -1355,7 +1355,7 @@ warningSketch = sketch(on = XY) {
 """
 
 error_sketch_code = """
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 errorSketch = sketch(on = XY) {
   bottom = line(start = [var 0, var 0], end = [var 10, var 0])
