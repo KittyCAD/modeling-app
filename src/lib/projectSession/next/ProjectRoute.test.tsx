@@ -1239,6 +1239,49 @@ describe('project screen', () => {
     expect(editor.contents.peek()).toBe('draft')
   })
 
+  it.each(['checks.json', 'notes.txt'])(
+    'keeps Markdown selected and explains how to read %s',
+    async (target) => {
+      await services.replace(menuEntries, [executorsExtension])
+      const files = ['guide.md', 'checks.json', 'notes.txt'].map((name) => ({
+        name,
+        path: '/projects/Bracket/' + name,
+        children: null,
+      }))
+      const session = openProject('Bracket', files)
+      const editors = services.required(editorsService)
+      for (const { name, path } of files) {
+        const text = name === 'guide.md' ? '[Checks](checks.json)' : '42'
+        const editor = requireSuccess(editors.openEditor(path, text))
+        requireSuccess(editors.createAreaGroup(editor))
+      }
+      await renderFilesPane(
+        session,
+        undefined,
+        '/local/%2Fprojects%2FBracket?file=guide.md&workspace=code'
+      )
+      const user = userEvent.setup()
+      const editor = within(screen.getByRole('region', { name: 'Text Editor' }))
+      await user.click(editor.getByRole('button', { name: 'Show area types' }))
+      await user.click(screen.getByRole('option', { name: 'Markdown' }))
+      const link = await screen.findByRole('link', { name: 'Checks' })
+      await user.click(
+        target === 'checks.json'
+          ? link
+          : await screen.findByRole('treeitem', { name: target })
+      )
+      const preview = within(screen.getByRole('region', { name: 'Markdown' }))
+      expect(await preview.findByRole('status')).toHaveTextContent(
+        'Markdown can’t display this file. Choose Area type → Text Editor.'
+      )
+      expect(preview.getByRole('combobox', { name: 'Area type' })).toHaveValue(
+        'Markdown'
+      )
+      await act(() => services.required(routerService).navigate(-1))
+      expect(await screen.findByRole('link', { name: 'Checks' })).toBeVisible()
+    }
+  )
+
   it.each(['working copy', 'saved revision'])(
     'preserves layout undo through a Markdown link and Back in a cloud %s',
     async (kind) => {

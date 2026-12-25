@@ -115,6 +115,7 @@ type Host = {
 }
 
 type TreeHost = Omit<Host, 'update'> & {
+  previewLabel: (item: LayoutLeaf) => string | undefined
   change: (id: string, change: (node: Layout) => Layout) => void
   toggle: (item: LayoutLeaf) => void
   documentHistory: boolean
@@ -420,7 +421,7 @@ function AreaHeader({
     }
   }, [])
   const area = host.areas.find((a) => a.id === layout.areaId)
-  const label = area?.label ?? layout.areaId
+  const label = area?.label ?? host.previewLabel(layout) ?? layout.areaId
   const context = host.contextFor(layout)
   const locks = host.arrangement?.fileLocks
   const opening = context.scope === 'global' ? undefined : context.opening
@@ -632,7 +633,16 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
         )}
       </section>
     )
-  const label = area?.label ?? layout.areaId
+  const preview = area ? undefined : host.previewLabel(layout)
+  const label = area?.label ?? preview ?? layout.areaId
+  const editor =
+    preview &&
+    host.areas.find(
+      (a) =>
+        a.id === 'editors.code' &&
+        a.scope === 'file' &&
+        hasWorkspaceBinding(host.context, a)
+    )
   const { arranging, source } = host.edit
   return (
     <section
@@ -669,6 +679,14 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
                 layout={layout}
                 area={area}
               />
+            ) : preview ? (
+              <p
+                role="status"
+                className="m-auto p-4 text-balance text-center text-sm text-2"
+              >
+                {preview} can’t display this file.
+                {editor && ` Choose Area type → ${editor.label}.`}
+              </p>
             ) : (
               <p className="p-2">{label} is unavailable</p>
             )}
@@ -1026,6 +1044,10 @@ export function WorkspaceHost({
   }
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
+  const markdown = areas.find(
+    (a) =>
+      a.id === 'markdown.preview' && a.scope === 'file' && !disabled.has(a.id)
+  )
   for (const item of leaves(layout)) {
     if (!bound.has(item.id) || choices.some((a) => a.id === item.areaId))
       continue
@@ -1164,6 +1186,13 @@ export function WorkspaceHost({
     documentHistory: bound.size > 0,
     arrangement,
     areas: choices,
+    previewLabel: (item) =>
+      context.scope === 'project' &&
+      context.active &&
+      item.scope === 'file' &&
+      item.areaId === markdown?.id
+        ? markdown.label
+        : undefined,
     disabled,
     edit,
     placement,
