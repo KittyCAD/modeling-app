@@ -87,7 +87,6 @@ test.describe('Zookeeper tests', { tag: ZOOKEEPER_TEST_TAGS }, () => {
     await page.reload()
     await page.setBodyDimensions({ width: 1500, height: 1000 })
     await homePage.goToModelingScene()
-    await scene.settled()
 
     await test.step('Submit basic prompt', async () => {
       const prompt = `make a 10x10x10cm cube centered on the origin, name the last variable "cube" [${ZK_MOCK_REPLY_MARKER}]`

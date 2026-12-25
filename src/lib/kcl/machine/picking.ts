@@ -1,8 +1,14 @@
 import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { EntityReference } from '@kittycad/lib'
-import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
+import {
+  computed,
+  effect,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import type { ActorRefFrom, SnapshotFrom } from 'xstate'
 import type { KclManager } from '@src/lang/KclManager'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import type {
   modelingMachine,
   ModelingMachineEvent,
@@ -11,6 +17,7 @@ import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDi
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { PickingArgument } from '@src/lib/kcl/scene/selection'
 import type {
   SelectionSource,
   ActiveSelectionItem,
@@ -25,6 +32,37 @@ import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
 import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import { reportRejection } from '@src/lib/trap'
 
+export function observedReferences(ranges: Selections): EntityReference[] {
+  return [
+    ...ranges.graphSelections.flatMap<EntityReference>(
+      ({ entityRef, engineTopologyFallback }) => {
+        if (!entityRef) return []
+        // Point picks store topology separately. Measure needs the body and
+        // primitive index, not the index among edges sharing the same faces.
+        if (entityRef.type === 'edge' && engineTopologyFallback) {
+          return [
+            {
+              ...entityRef,
+              topology_fallback: {
+                parent_id: engineTopologyFallback.parentId,
+                primitive_index: engineTopologyFallback.primitiveIndex,
+              },
+            },
+          ]
+        }
+        return [entityRef]
+      }
+    ),
+    ...ranges.otherSelections.flatMap<EntityReference>((item) =>
+      isEngineRegionSelection(item)
+        ? [{ type: 'region', region_id: item.id }]
+        : isDefaultPlaneSelection(item)
+          ? [{ type: 'plane', plane_id: item.id }]
+          : []
+    ),
+  ]
+}
+
 /** Hand input to one machine while exposing selection through the existing mode-independent facade. Dialogs borrow picking without changing ordinary machine selection. */
 export function bindMachinePicking({
   scene,
@@ -34,6 +72,7 @@ export function bindMachinePicking({
   sketchSnapshot,
   commandState,
   readOnly,
+  preview,
   wasm,
   isInputBlocked,
 }: {
@@ -46,10 +85,12 @@ export function bindMachinePicking({
   >
   commandState: ReadonlySignal<SnapshotFrom<typeof commandBarMachine>>
   readOnly: ReadonlySignal<boolean>
+  preview?: ReadonlySignal<boolean>
   wasm: ModuleType
   /** Block picks after the editing owner starts shutting down. */
   isInputBlocked: () => boolean
 }) {
+  const argument = signal<PickingArgument | undefined>(undefined)
   const clear = () => {
     if (!isInputBlocked())
       actor.send({
@@ -64,6 +105,12 @@ export function bindMachinePicking({
     enabled: computed(
       () =>
         !modelingSnapshot.value.matches('sketchSolveMode') && !readOnly.value
+    ),
+    argument,
+    hasPrimitive: computed(() =>
+      modelingSnapshot.value.context.selectionRanges.otherSelections.some(
+        isEnginePrimitiveSelection
+      )
     ),
     dialogOpen: computed(() => {
       const command = commandState.value.context.selectedCommand
@@ -95,6 +142,12 @@ export function bindMachinePicking({
   const send = (event: ModelingMachineEvent) => {
     if (isInputBlocked()) return
     if (
+      preview?.peek() &&
+      event.type !== 'Set selection' &&
+      event.type !== 'Set mouse state'
+    )
+      return
+    if (
       scene.selection.internalPicking.peek() &&
       [
         'Set selection',
@@ -113,22 +166,11 @@ export function bindMachinePicking({
     const filter = model.selectionFilter.value
     void scene.selection.model.value
     picking.observe(
-      [
-        ...snapshot.context.selectionRanges.graphSelections.flatMap((item) =>
-          item.entityRef ? [item.entityRef] : []
-        ),
-        ...snapshot.context.selectionRanges.otherSelections.flatMap<EntityReference>(
-          (item) =>
-            isEngineRegionSelection(item)
-              ? [{ type: 'region', region_id: item.id }]
-              : isDefaultPlaneSelection(item)
-                ? [{ type: 'plane', plane_id: item.id }]
-                : []
-        ),
-      ],
+      observedReferences(snapshot.context.selectionRanges),
       filter
     )
   })
+  let pointQueryRevision = 0
   let pointQueryCallback:
     | Subscription<'query_entity_type_with_point'>['callback']
     | undefined
@@ -146,7 +188,8 @@ export function bindMachinePicking({
       return
     }
     const current = actor.getSnapshot()
-    if (current.matches('Sketch') || current.matches('sketchSolveMode')) return
+    if (current.matches('sketchSolveMode')) return
+    const revision = pointQueryRevision
     void sendQueryEntityTypeWithPointFromSceneClick(
       event,
       scene.sceneInfra.renderer.domElement,
@@ -157,6 +200,7 @@ export function bindMachinePicking({
         // the same connection must not consume a retired owner's late result.
         if (
           !result ||
+          revision !== pointQueryRevision ||
           isInputBlocked() ||
           scene.selection.internalPicking.peek()
         )
@@ -221,6 +265,17 @@ export function bindMachinePicking({
     clear,
   }
   return {
+    argument,
+    applyCodeSelection: (selection: Selections) => {
+      if (isInputBlocked()) {
+        return
+      }
+      pointQueryRevision++
+      actor.send({
+        type: 'Set selection',
+        data: { selectionType: 'completeSelection', selection },
+      })
+    },
     sketch,
     modeling,
     subscribeToPointQueries: ({

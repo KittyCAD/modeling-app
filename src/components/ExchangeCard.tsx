@@ -1,4 +1,7 @@
+import { SimulationCard } from '@src/lib/zookeeper/simulation/SimulationCard'
+import { simulationRuns } from '@src/lib/zookeeper/simulation/run'
 import type { AttachmentRef, MlCopilotServerMessage } from '@kittycad/lib'
+import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { PlaceholderLine } from '@src/components/PlaceholderLine'
@@ -10,6 +13,7 @@ import {
 import Tooltip from '@src/components/Tooltip'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { isArray } from '@src/lib/utils'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import {
@@ -28,14 +32,17 @@ import {
   type ReactNode,
   useEffect,
   isValidElement,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import toast from 'react-hot-toast'
+import styles from './ExchangeCard.module.css'
 
 export type ExchangeCardProps = Exchange & {
-  userAvatar?: string
   isLastResponse: boolean
+  onBeforeActivityToggle?: () => (() => void) | undefined
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
   onFetchAttachment?: (attachmentRef: AttachmentRef) => void
 }
@@ -96,8 +103,14 @@ export interface IButtonCopyProps {
 }
 
 export const ButtonCopy = (props: IButtonCopyProps) => (
-  <button
+  <ActionButton
+    Element="button"
     type="button"
+    variant="ghost"
+    size="sm"
+    iconOnly
+    data-zookeeper-copy=""
+    aria-label="Copy to clipboard"
     onClick={() => {
       if (!props.content) {
         return
@@ -111,7 +124,6 @@ export const ButtonCopy = (props: IButtonCopyProps) => (
         }
       )
     }}
-    className="pt-1 pb-1"
   >
     <CustomIcon name="clipboard" className="w-4 h-4" />
     <Tooltip
@@ -121,7 +133,7 @@ export const ButtonCopy = (props: IButtonCopyProps) => (
     >
       <span>Copy to clipboard</span>
     </Tooltip>
-  </button>
+  </ActionButton>
 )
 
 const ResponseCardToolBar = (props: {
@@ -137,7 +149,7 @@ const ResponseCardToolBar = (props: {
   }
 
   return (
-    <div className="pl-9 flex flex-row justify-between">
+    <div className="flex">
       {isEndOfStream ? (
         <ButtonCopy content={contentForClipboard ?? ''} />
       ) : (
@@ -186,28 +198,7 @@ export const ExchangeCardStatus = (props: {
   )
 }
 
-export const AvatarUser = (props: { src?: string }) => {
-  return (
-    <div className="avatar h-7 w-7">
-      {props.src ? (
-        <img
-          src={props.src || ''}
-          className="h-7 w-7 rounded-sm"
-          referrerPolicy="no-referrer"
-          alt="user avatar"
-        />
-      ) : (
-        <CustomIcon
-          name="person"
-          className="w-7 h-7 text-chalkboard-70 dark:text-chalkboard-40 bg-chalkboard-20 dark:bg-chalkboard-80"
-        />
-      )}
-    </div>
-  )
-}
-
 type RequestCardProps = Exchange['request'] & {
-  userAvatar?: ReactNode
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
   onFetchAttachment?: (attachmentRef: AttachmentRef) => void
 }
@@ -221,34 +212,33 @@ const hasVisibleChildren = (children: ReactNode) =>
 
 export const ChatBubble = (props: {
   side: 'left' | 'right'
-  userAvatar?: ReactNode
   wfull?: true
+  plain?: boolean
   children: ReactNode
   dataTestId?: string
   placeholderTestId?: string
   className?: string
 }) => {
-  const cssRequest =
-    `${props.wfull ? 'w-full ' : ''} select-text whitespace-pre-line hyphens-auto shadow-sm ${props.side === 'left' ? '' : 'border b-4'} bg-2 text-default rounded-t-md pl-4 pr-4 ${props.className} ` +
-    (props.side === 'left' ? 'rounded-br-md' : 'rounded-bl-md')
+  const surface = props.plain
+    ? ''
+    : props.side === 'right'
+      ? 'rounded-[0.625rem] bg-3/60 px-3'
+      : 'rounded-t-md rounded-br-md bg-2 px-4'
+  const width = props.side === 'right' ? 'max-w-[min(85%,30rem)]' : 'max-w-full'
+  const cssRequest = `${props.wfull ? 'w-full' : ''} min-w-0 ${width} select-text whitespace-pre-line hyphens-auto text-default ${surface} ${props.className ?? ''}`
 
   return (
     <div
-      className={`flex justify-end items-end gap-2 w-full ${props.side === 'right' ? 'flex-row' : 'flex-row-reverse'}`}
+      className={`flex w-full ${props.side === 'right' ? 'justify-end' : ''}`}
       data-testid={props.dataTestId}
     >
-      <div className="flex flex-col items-end gap-2 w-full">
-        <div style={{ wordBreak: 'break-word' }} className={cssRequest}>
-          {hasVisibleChildren(props.children) ? (
-            props.children
-          ) : (
-            <PlaceholderLine data-testid={props.placeholderTestId} />
-          )}
-        </div>
+      <div style={{ wordBreak: 'break-word' }} className={cssRequest}>
+        {hasVisibleChildren(props.children) ? (
+          props.children
+        ) : (
+          <PlaceholderLine data-testid={props.placeholderTestId} />
+        )}
       </div>
-      {props.userAvatar ? (
-        <div className="w-fit-content">{props.userAvatar}</div>
-      ) : null}
     </div>
   )
 }
@@ -270,14 +260,13 @@ export const RequestCard = (props: RequestCardProps) => {
     <>
       <ChatBubble
         side={'right'}
-        userAvatar={props.userAvatar}
         dataTestId="ml-request-chat-bubble"
-        className="pt-2 pb-2"
+        className="py-1.5 leading-5"
       >
         {props.content}
       </ChatBubble>
       {additionalFiles.length > 0 && (
-        <div className="flex justify-end pr-9">
+        <div className="flex justify-end">
           <div
             className="flex flex-col items-end gap-1"
             data-testid="ml-request-chat-bubble-attachments"
@@ -364,12 +353,15 @@ type ResponsesCardProp = {
 
 const MaybeError = (props: { maybeError?: MlCopilotServerMessageError }) =>
   props.maybeError ? (
-    <div className="text-rose-400 flex flex-row gap-1 items-start">
+    <div className={`${areaNotice.inlineError} flex items-start gap-1.5`}>
       <CustomIcon
         name="triangleExclamation"
-        className="w-4 h-4 inline valign"
+        className="mt-0.5 h-4 w-4 shrink-0"
       />
-      <MarkdownText text={props.maybeError?.error.detail} />
+      <MarkdownText
+        className="min-w-0 whitespace-normal"
+        text={props.maybeError.error.detail}
+      />
     </div>
   ) : null
 
@@ -407,20 +399,27 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
       <MarkdownText
         key="response"
         text={props.deltasAggregated}
-        className="whitespace-normal"
+        className="max-w-full whitespace-normal leading-normal [&_p+p]:mt-2.5 [&_pre]:rounded-md"
       />
     ) : null
   }, [props.deltasAggregated])
 
-  const exportDownloadFiles = props.items.flatMap((response) =>
-    'files' in response ? response.files.files.filter(isExportDownloadFile) : []
-  )
+  const { runs, other } = simulationRuns(props.items)
+  const exportDownloadFiles = other.filter(isExportDownloadFile)
 
   const children = [
     maybeError ? <MaybeError key="error" maybeError={maybeError} /> : null,
     props.deltasAggregated === maybeError?.error.detail
       ? null
       : deltasAggregatedMarkdown,
+    ...runs.map((run) => (
+      <SimulationCard
+        key={run.directory ?? run.job}
+        run={run}
+        attachmentFetches={props.attachmentFetches}
+        onFetchAttachment={props.onFetchAttachment}
+      />
+    )),
     exportDownloadFiles.length > 0 ? (
       <ExportDownloadFiles
         key="downloads"
@@ -443,10 +442,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
     (props.isLastResponse && props.showThinkingPlaceholder === false) ? (
     <>
       {hasTransientRetry && (
-        <p
-          className="text-xs text-chalkboard-70 dark:text-chalkboard-30"
-          data-testid="ml-response-retry-status"
-        >
+        <p className="text-xs text-2" data-testid="ml-response-retry-status">
           {TRANSIENT_RETRY_STATUS_TEXT}
         </p>
       )}
@@ -454,9 +450,8 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
         <ChatBubble
           side={'left'}
           wfull={true}
-          userAvatar={<div className="h-7 w-7 avatar bg-img-mel" />}
+          plain
           dataTestId="ml-response-info-chat-bubble"
-          className="py-4"
         >
           {infoItemsFilteredNulls}
         </ChatBubble>
@@ -465,10 +460,9 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
         <ChatBubble
           side={'left'}
           wfull={true}
-          userAvatar={<div className="h-7 w-7 avatar bg-img-mel" />}
+          plain
           dataTestId="ml-response-chat-bubble"
           placeholderTestId="ml-response-chat-bubble-thinking"
-          className="py-4"
         >
           {children}
         </ChatBubble>
@@ -485,13 +479,20 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
   const [showActivity, setShowActivity] = useState(false)
   const [showFullReasoning, setShowFullReasoning] = useState(true)
 
-  const cssCard = `flex flex-col px-4 py-2 gap-2 justify-between
-    overflow-hidden text-sm
-  `
+  const userRequest = isMlCopilotUserRequest(props.request)
+    ? props.request
+    : undefined
 
+  const restoreScroll = useRef<(() => void) | undefined>(undefined)
   const onToggleActivity = () => {
+    restoreScroll.current = props.onBeforeActivityToggle?.()
     setShowActivity((expanded) => !expanded)
   }
+
+  useLayoutEffect(() => {
+    restoreScroll.current?.()
+    restoreScroll.current = undefined
+  }, [showActivity])
 
   useEffect(() => {
     setUpdatedAt(new Date())
@@ -572,33 +573,44 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
     if (latestWarning !== undefined) break
   }
   const progressStatus = latestCommentary ?? 'Working…'
-  const durationText =
-    endOfStreamResponse && (!responseStartedAt || !completedAt)
-      ? 'Worked'
-      : `${isEndOfStream ? 'Worked' : 'Working'} for ${elapsedLabel}`
-  const activityCardClass = `rounded-md border border-chalkboard-30 p-3 text-xs text-chalkboard-70 dark:border-chalkboard-70 dark:text-chalkboard-30 ${
-    isEndOfStream ? '' : 'zk-activity-card-running'
+  const duration =
+    endOfStreamResponse && (!responseStartedAt || !completedAt) ? (
+      'Worked'
+    ) : isEndOfStream ? (
+      <>
+        <span className={styles.durationDetail}>Worked for </span>
+        {elapsedLabel}
+      </>
+    ) : (
+      <>
+        Working
+        <span className={styles.durationDetail}> for {elapsedLabel}</span>
+      </>
+    )
+  const activityCardClass = `rounded-md bg-2 px-3 py-2 text-xs text-2 ${
+    isEndOfStream ? 'border-0' : 'border !border-bg-2 zk-activity-card-running'
   }`
+  const compactActivity =
+    hasStructuredActivity &&
+    !!endOfStreamResponse &&
+    !showActivity &&
+    !latestWarning
 
-  return (
-    <div className={cssCard}>
-      <div className="p-7 text-chalkboard-70 text-center">
-        {ms(Date.now() - startedAt.getTime(), { long: true })} ago
-      </div>
-      {isMlCopilotUserRequest(props.request) && (
-        <RequestCard
-          {...props.request}
-          userAvatar={<AvatarUser src={props.userAvatar} />}
-          attachmentFetches={props.attachmentFetches}
-          onFetchAttachment={props.onFetchAttachment}
-        />
-      )}
+  const reply = (
+    <div
+      data-zookeeper-reply
+      className="flex min-w-0 flex-col gap-2 empty:hidden"
+    >
       {hasStructuredActivity && (
-        <div className="mt-2">
+        <div className={compactActivity ? undefined : 'mb-2'}>
           {!showActivity ? (
             <button
               type="button"
-              className={`${activityCardClass} w-full cursor-pointer bg-transparent text-left hover:bg-transparent`}
+              className={`group/activity m-0 w-full cursor-pointer text-left focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${
+                compactActivity
+                  ? 'rounded-md border-0 bg-transparent px-0 py-2 text-xs text-2 hover:bg-transparent'
+                  : `${activityCardClass} hover:bg-2`
+              }`}
               data-testid="zookeeper-activity-card"
               aria-expanded={false}
               onClick={onToggleActivity}
@@ -618,7 +630,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
                   )}
                   <span
                     aria-hidden="true"
-                    className="mt-2 block h-1 w-full animate-shimmer rounded-full bg-chalkboard-40 dark:bg-chalkboard-30"
+                    className="mt-2 block h-1 w-full zk-activity-pulse rounded-full bg-chalkboard-40 dark:bg-chalkboard-30"
                   />
                 </>
               )}
@@ -631,9 +643,20 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
                   <span>{latestWarning}</span>
                 </span>
               )}
-              <span className="mt-2 flex items-center justify-between gap-2">
-                <span>{durationText}</span>
-                <span className="hover:underline">View activity</span>
+              <span
+                className={`${styles.activityRow} [&:not(:first-child)]:mt-2 ${compactActivity ? 'justify-start' : 'justify-between'}`}
+              >
+                <span>{duration}</span>
+                {compactActivity && <span aria-hidden="true">·</span>}
+                <span
+                  className={
+                    compactActivity
+                      ? 'font-medium text-default/80 underline-offset-2 group-hover/activity:underline'
+                      : 'hover:underline'
+                  }
+                >
+                  View activity
+                </span>
               </span>
             </button>
           ) : (
@@ -669,11 +692,11 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
               />
               <button
                 type="button"
-                className="mt-2 flex w-full cursor-pointer items-center justify-between gap-2 border-none bg-transparent p-0 text-left hover:bg-transparent"
+                className={`${styles.activityRow} mt-2 w-full cursor-pointer justify-between border-none bg-transparent p-0 text-left hover:bg-transparent`}
                 aria-expanded={true}
                 onClick={onToggleActivity}
               >
-                <span>{durationText}</span>
+                <span>{duration}</span>
                 <span className="hover:underline">Hide activity</span>
               </button>
             </div>
@@ -696,11 +719,11 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         <div
           tabIndex={0}
           role="button"
-          className="pl-8 flex flex-row items-center cursor-pointer justify-start gap-2"
+          className="mb-2 flex cursor-pointer items-center gap-2 rounded-md bg-2 px-3 py-2 text-2"
           onClick={() => setShowFullReasoning((expanded) => !expanded)}
         >
           <div>
-            <button className="flex justify-center items-center flex-none pt-1 pb-1">
+            <button className="m-0 flex flex-none items-center justify-center border-0 bg-transparent p-0 hover:bg-transparent">
               {showFullReasoning ? (
                 <>
                   Collapse <CustomIcon name="collapse" className="w-5 h-5" />
@@ -729,6 +752,28 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         onFetchAttachment={props.onFetchAttachment}
         showThinkingPlaceholder={!hasStructuredActivity}
       />
+    </div>
+  )
+
+  return (
+    <div
+      className={`flex min-w-0 flex-col py-2 text-sm ${compactActivity ? 'gap-2' : 'gap-6'}`}
+    >
+      <div data-zookeeper-request className="flex min-w-0 flex-col gap-2">
+        <div
+          className={`text-xs text-2 ${userRequest ? 'text-right' : 'py-1 text-center'}`}
+        >
+          {ms(Date.now() - startedAt.getTime(), { long: true })} ago
+        </div>
+        {userRequest && (
+          <RequestCard
+            {...userRequest}
+            attachmentFetches={props.attachmentFetches}
+            onFetchAttachment={props.onFetchAttachment}
+          />
+        )}
+      </div>
+      {reply}
     </div>
   )
 }

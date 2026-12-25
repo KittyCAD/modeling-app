@@ -62,8 +62,6 @@ export interface ProjectSessionService {
     path: string,
     options?: {
       projectPath?: string
-      subRoute?: string
-      clearProjectId?: boolean
     }
   ) => Promise<void>
   /** Flush an affected editor, rename on storage, then update its owned path. */

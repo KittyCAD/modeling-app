@@ -1,10 +1,10 @@
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { OpenInDesktopAppHandler } from '@src/components/OpenInDesktopAppHandler'
 import { describe, expect, test } from 'vitest'
 
 function renderHandoff(location: string) {
-  const router = createMemoryRouter(
+  const router = testNavigation(
     [
       {
         path: '*',
@@ -17,7 +17,7 @@ function renderHandoff(location: string) {
     ],
     { initialEntries: [location] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   return router
 }
 
@@ -40,7 +40,7 @@ describe('OpenInDesktopAppHandler', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /Continue to web app/ }))
     await screen.findByText('App contents')
-    expect(router.state.location).toMatchObject({
+    expect(router.entry).toMatchObject({
       pathname: '/home',
       search: '?project-id=p&code=a%2Bb%3D&retained=x%26y',
       hash: '#details',

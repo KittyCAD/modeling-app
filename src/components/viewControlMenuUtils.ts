@@ -1,13 +1,11 @@
 type ModelingModeMatcher = {
-  matches: (state: 'Sketch' | 'sketchSolveMode') => boolean
+  matches: (state: 'sketchSolveMode') => boolean
 }
 
 export function isSketchSessionForViewControls(
   modelingState: ModelingModeMatcher
 ) {
-  return (
-    modelingState.matches('Sketch') || modelingState.matches('sketchSolveMode')
-  )
+  return modelingState.matches('sketchSolveMode')
 }
 
 export function shouldLockViewControls(
