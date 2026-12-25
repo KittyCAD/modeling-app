@@ -2892,6 +2892,7 @@ impl ExecutorContext {
 
         let OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::TakeSnapshot(contents),
+            ..
         } = resp
         else {
             return Err(ExecError::BadPng(format!(

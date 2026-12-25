@@ -193,7 +193,10 @@ impl WebSocketTransport {
                                 for (resp_id, batch_response) in responses {
                                     let id: uuid::Uuid = (*resp_id).into();
                                     match batch_response {
-                                        BatchResponse::Success { response } => {
+                                        BatchResponse::Success {
+                                            response,
+                                            change_report,
+                                        } => {
                                             // If the id is in our ids of async commands, remove
                                             // it.
                                             response_information_for_read
@@ -203,6 +206,7 @@ impl WebSocketTransport {
                                                         success: true,
                                                         request_id: Some(id),
                                                         resp: OkWebSocketResponseData::Modeling {
+                                                            change_report: change_report.clone(),
                                                             modeling_response: response.clone(),
                                                         },
                                                     }),
@@ -384,7 +388,7 @@ impl WebSocketTransport {
                                 &req,
                                 WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
                                     cmd: ModelingCmd::ImportFiles { .. },
-                                    cmd_id: _,
+                                    ..
                                 })
                                 | WebSocketRequest::ExecKclProject { .. }
                             );
@@ -585,6 +589,89 @@ mod tests {
     use super::*;
     use crate::ModuleId;
     use crate::errors::IsRetryable;
+
+    #[tokio::test]
+    async fn native_batch_preserves_change_reports_by_command_id() {
+        use super::super::EngineManager;
+
+        let reported_id = Uuid::new_v4();
+        let ordinary_id = Uuid::new_v4();
+        let batch_id = Uuid::new_v4();
+        let report = kcmc::websocket::ChangeReport {
+            changes: vec![],
+            face_owner_moves: vec![],
+            visibility_changes: vec![],
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let response = WebSocketResponse::success(
+            Some(batch_id),
+            OkWebSocketResponseData::ModelingBatch {
+                responses: HashMap::from([
+                    (
+                        reported_id.into(),
+                        BatchResponse::Success {
+                            response: kcmc::ok_response::OkModelingCmdResponse::Empty {},
+                            change_report: Some(report.clone()),
+                        },
+                    ),
+                    (
+                        ordinary_id.into(),
+                        BatchResponse::Success {
+                            response: kcmc::ok_response::OkModelingCmdResponse::Empty {},
+                            change_report: None,
+                        },
+                    ),
+                ]),
+            },
+        );
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let server = tokio::spawn(async move {
+                let (tcp, _) = listener.accept().await.unwrap();
+                let mut socket = tokio_tungstenite::accept_async(tcp).await.unwrap();
+                socket
+                    .send(WsMsg::Text(serde_json::to_string(&response).unwrap().into()))
+                    .await
+                    .unwrap();
+            });
+            let upgraded = reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .unwrap()
+                .get(format!("http://{address}"))
+                .header("Connection", "Upgrade")
+                .header("Upgrade", "websocket")
+                .header("Sec-WebSocket-Version", "13")
+                .header(
+                    "Sec-WebSocket-Key",
+                    tokio_tungstenite::tungstenite::handshake::client::generate_key(),
+                )
+                .send()
+                .await
+                .unwrap()
+                .upgrade()
+                .await
+                .unwrap();
+            let engine = EngineManager::new_websocket_transport(upgraded, None).await;
+            server.await.unwrap();
+            let mut recorded = engine.take_responses().await;
+            while !recorded.contains_key(&batch_id) {
+                tokio::task::yield_now().await;
+                recorded.extend(engine.take_responses().await);
+            }
+            for (id, expected) in [(ordinary_id, None), (reported_id, Some(report))] {
+                let WebSocketResponse::Success(reply) = &recorded[&id] else {
+                    panic!("expected successful batch member");
+                };
+                let OkWebSocketResponseData::Modeling { change_report, .. } = &reply.resp else {
+                    panic!("expected individual modeling response");
+                };
+                assert_eq!(change_report, &expected);
+            }
+        })
+        .await
+        .expect("receive batch response over the native WebSocket");
+    }
 
     fn connection_reset() -> tokio_tungstenite::tungstenite::Error {
         tokio_tungstenite::tungstenite::Error::Io(std::io::Error::from(std::io::ErrorKind::ConnectionReset))

@@ -31,6 +31,7 @@ async fn snapshot(ctx: &ExecutorContext) -> RgbImage {
     .await;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::TakeSnapshot(snapshot),
+        ..
     } = response
     else {
         panic!("expected a rendered PNG snapshot, received {response:?}");

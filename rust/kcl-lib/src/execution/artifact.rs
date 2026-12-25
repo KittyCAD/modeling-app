@@ -605,7 +605,7 @@ fn flatten_modeling_command_responses(
             continue;
         };
         match &response.resp {
-            OkWebSocketResponseData::Modeling { modeling_response } => {
+            OkWebSocketResponseData::Modeling { modeling_response, .. } => {
                 map.insert(*cmd_id, modeling_response.clone());
             }
             OkWebSocketResponseData::ModelingBatch { responses } =>
@@ -617,6 +617,7 @@ fn flatten_modeling_command_responses(
                 for (cmd_id, batch_response) in responses {
                     if let BatchResponse::Success {
                         response: modeling_response,
+                        ..
                     } = batch_response
                     {
                         map.insert(*cmd_id.as_ref(), modeling_response.clone());

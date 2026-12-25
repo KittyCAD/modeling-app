@@ -61,6 +61,7 @@ async fn inner_face_id(
             .await?;
         let OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::Solid3dGetFaceUuid(inner_resp),
+            ..
         } = face_uuid_response
         else {
             return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -168,6 +169,7 @@ async fn inner_edge_id(
 
         let OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::Solid3dGetEdgeUuid(inner_resp),
+            ..
         } = edge_uuid_response
         else {
             return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -227,6 +229,7 @@ async fn inner_edge_id_by_point(
 
         let OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::ClosestEdge(inner_resp),
+            ..
         } = edge_uuid_response
         else {
             return Err(KclError::new_semantic(KclErrorDetails::new(

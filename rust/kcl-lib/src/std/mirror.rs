@@ -130,6 +130,7 @@ async fn inner_mirror_3d(
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::EntityMirrorAcross(mirror_info),
+        ..
     } = &resp
     else {
         return Err(KclError::new_engine(KclErrorDetails::new(
@@ -241,6 +242,7 @@ async fn inner_mirror_2d(
 
             if let OkWebSocketResponseData::Modeling {
                 modeling_response: OkModelingCmdResponse::EntityMirror(mirror_info),
+                ..
             } = &resp
             {
                 let face_edge_info = &mirror_info.entity_face_edge_ids;
@@ -289,6 +291,7 @@ async fn inner_mirror_2d(
 
             if let OkWebSocketResponseData::Modeling {
                 modeling_response: OkModelingCmdResponse::EntityMirrorAcrossEdge(mirror_info),
+                ..
             } = &resp
             {
                 let face_edge_info = &mirror_info.entity_face_edge_ids;

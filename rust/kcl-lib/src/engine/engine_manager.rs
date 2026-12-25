@@ -453,6 +453,7 @@ impl EngineManager {
     ) -> Result<(), crate::errors::KclError> {
         self.validate_session(batch_context, source_range)?;
         let req = WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+            report_changes: false,
             cmd: cmd.clone(),
             cmd_id: id.into(),
         });
@@ -502,6 +503,7 @@ impl EngineManager {
     ) -> Result<(), crate::errors::KclError> {
         self.validate_session(batch_context, source_range)?;
         let req = WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+            report_changes: false,
             cmd: cmd.clone(),
             cmd_id: id.into(),
         });
@@ -528,6 +530,7 @@ impl EngineManager {
         // Add the command to the batch.
         requests.push((
             WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+                report_changes: false,
                 cmd: cmd.clone(),
                 cmd_id: id.into(),
             }),
@@ -563,6 +566,7 @@ impl EngineManager {
                 id,
                 source_range,
                 WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+                    report_changes: false,
                     cmd: cmd.clone(),
                     cmd_id: id.into(),
                 }),
@@ -584,6 +588,7 @@ impl EngineManager {
         // Return early if we have no commands to send.
         if orig_requests.is_empty() {
             return Ok(OkWebSocketResponseData::Modeling {
+                change_report: None,
                 modeling_response: OkModelingCmdResponse::Empty {},
             });
         }
@@ -591,10 +596,7 @@ impl EngineManager {
         let requests: Vec<ModelingCmdReq> = orig_requests
             .iter()
             .filter_map(|(val, _)| match val {
-                WebSocketRequest::ModelingCmdReq(ModelingCmdReq { cmd, cmd_id }) => Some(ModelingCmdReq {
-                    cmd: cmd.clone(),
-                    cmd_id: *cmd_id,
-                }),
+                WebSocketRequest::ModelingCmdReq(request) => Some(request.clone()),
                 _ => None,
             })
             .collect();
@@ -619,7 +621,7 @@ impl EngineManager {
         let mut id_to_command = HashMap::new();
         for (req, range) in orig_requests.iter() {
             match req {
-                WebSocketRequest::ModelingCmdReq(ModelingCmdReq { cmd, cmd_id }) => {
+                WebSocketRequest::ModelingCmdReq(ModelingCmdReq { cmd, cmd_id, .. }) => {
                     let id = Uuid::from(*cmd_id);
                     id_to_source_range.insert(id, *range);
                     id_to_command.insert(id, ModelingCmdEndpoint::from(cmd));
@@ -666,7 +668,7 @@ impl EngineManager {
                     )))
                 }
             }
-            WebSocketRequest::ModelingCmdReq(ModelingCmdReq { cmd: _, cmd_id }) => {
+            WebSocketRequest::ModelingCmdReq(ModelingCmdReq { cmd_id, .. }) => {
                 // You are probably wondering why we can't just return the source range we were
                 // passed with the function. Well this is actually really important.
                 // If this is the last command in the batch and there is only one and we've reached
@@ -859,10 +861,14 @@ impl EngineManager {
         for (cmd_id, resp) in responses.iter() {
             let cmd_id = Uuid::from(*cmd_id);
             match resp {
-                BatchResponse::Success { response } if cmd_id == id => {
+                BatchResponse::Success {
+                    response,
+                    change_report,
+                } if cmd_id == id => {
                     // This is the response we care about.
                     // Keep looking for errors after locating it.
                     target_ok = Some(OkWebSocketResponseData::Modeling {
+                        change_report: change_report.clone(),
                         modeling_response: response.clone(),
                     });
                 }
@@ -1111,6 +1117,10 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
     use std::sync::atomic::Ordering;
 
+    use kcmc::websocket::BatchResponse;
+    use kcmc::websocket::ChangeReport;
+    use kcmc::websocket::ModelingCmdReq;
+    use kcmc::websocket::OkWebSocketResponseData;
     use kcmc::websocket::WebSocketRequest;
     use kcmc::websocket::WebSocketResponse;
     use kittycad_modeling_cmds as kcmc;
@@ -1134,6 +1144,7 @@ mod tests {
         inner: Arc<Box<dyn EngineTransport>>,
         epoch: Arc<AtomicUsize>,
         requests: Arc<RwLock<Vec<(usize, WebSocketRequest)>>>,
+        report: Option<ChangeReport>,
     }
 
     #[async_trait::async_trait]
@@ -1167,7 +1178,21 @@ mod tests {
                 .write()
                 .await
                 .push((self.epoch.load(Ordering::SeqCst), cmd.clone()));
-            self.inner.inner_send_modeling_cmd(id, range, cmd, id_to_range).await
+            let mut result = self
+                .inner
+                .inner_send_modeling_cmd(id, range, cmd.clone(), id_to_range)
+                .await?;
+            if let (Some(report), WebSocketRequest::ModelingCmdBatchReq(batch), WebSocketResponse::Success(reply)) =
+                (&self.report, cmd, &mut result)
+                && let OkWebSocketResponseData::ModelingBatch { responses } = &mut reply.resp
+            {
+                for request in batch.requests.iter().filter(|request| request.report_changes) {
+                    if let Some(BatchResponse::Success { change_report, .. }) = responses.get_mut(&request.cmd_id) {
+                        *change_report = Some(report.clone());
+                    }
+                }
+            }
+            Ok(result)
         }
 
         async fn close(&self) -> Result<(), TransportCloseError> {
@@ -1182,6 +1207,10 @@ mod tests {
     }
 
     fn session_engine() -> SessionEngine {
+        session_engine_with_report(None)
+    }
+
+    fn session_engine_with_report(report: Option<ChangeReport>) -> SessionEngine {
         let epoch = Arc::new(AtomicUsize::new(0));
         let requests = Arc::new(RwLock::new(Vec::new()));
         let mut engine = EngineManager::new_mock();
@@ -1189,6 +1218,7 @@ mod tests {
             inner: engine.transport.clone(),
             epoch: epoch.clone(),
             requests: requests.clone(),
+            report,
         }));
         SessionEngine {
             engine: Arc::new(engine),
@@ -1249,6 +1279,80 @@ mod tests {
 
         assert_eq!(engine.session_identity(), handle.session_identity());
         assert_ne!(engine.session_identity(), replacement.session_identity());
+    }
+
+    #[tokio::test]
+    async fn mixed_batch_preserves_topology_report_by_command_id() {
+        let report = ChangeReport {
+            changes: vec![],
+            face_owner_moves: vec![],
+            visibility_changes: vec![],
+        };
+        let SessionEngine { engine, requests, .. } = session_engine_with_report(Some(report.clone()));
+        let batch = EngineBatchContext::for_session(engine.session_identity());
+        let ordinary = ModelingCmdReq {
+            report_changes: false,
+            cmd_id: Uuid::new_v4().into(),
+            cmd: kcmc::each_cmd::EndExecution::default().into(),
+        };
+        let reported = ModelingCmdReq {
+            report_changes: true,
+            cmd_id: Uuid::new_v4().into(),
+            cmd: kcmc::each_cmd::BooleanSubtract::builder()
+                .target_ids(vec![Uuid::new_v4()])
+                .tool_ids(vec![Uuid::new_v4()])
+                .tolerance(kcmc::length_unit::LengthUnit(1e-6))
+                .build()
+                .into(),
+        };
+        for (commands, expected_report) in [
+            ([ordinary.clone(), reported.clone()], Some(report.clone())),
+            ([reported.clone(), ordinary.clone()], None),
+        ] {
+            engine
+                .batch_modeling_cmds(&batch, SourceRange::default(), &commands)
+                .await
+                .unwrap();
+            let result = engine.flush_batch(&batch, false, SourceRange::default()).await.unwrap();
+            let OkWebSocketResponseData::Modeling { change_report, .. } = result else {
+                panic!("expected a single command result");
+            };
+            assert_eq!(change_report, expected_report);
+
+            let (_, request) = requests.write().await.pop().unwrap();
+            let WebSocketRequest::ModelingCmdBatchReq(request) = request else {
+                panic!("expected a batched request");
+            };
+            assert_eq!(
+                request
+                    .requests
+                    .iter()
+                    .map(|req| (req.cmd_id, req.report_changes))
+                    .collect::<Vec<_>>(),
+                commands
+                    .iter()
+                    .map(|req| (req.cmd_id, req.report_changes))
+                    .collect::<Vec<_>>(),
+            );
+
+            let mut recorded = engine.take_responses().await;
+            let WebSocketResponse::Success(reply) = recorded.shift_remove(request.batch_id.as_ref()).unwrap() else {
+                panic!("expected a successful response");
+            };
+            let OkWebSocketResponseData::ModelingBatch { responses } = reply.resp else {
+                panic!("expected the original batch response");
+            };
+            assert!(matches!(
+                &responses[&ordinary.cmd_id],
+                BatchResponse::Success {
+                    change_report: None,
+                    ..
+                }
+            ));
+            assert!(
+                matches!(&responses[&reported.cmd_id], BatchResponse::Success { change_report: Some(actual), .. } if actual == &report)
+            );
+        }
     }
 
     #[tokio::test]

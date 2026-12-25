@@ -58,6 +58,7 @@ impl MockTransport {
                     responses.insert(
                         request.cmd_id,
                         BatchResponse::Success {
+                            change_report: None,
                             response: if matches!(request.cmd, ModelingCmd::BoundingBox(_)) {
                                 Self::empty_bounding_box()?
                             } else {
@@ -75,9 +76,11 @@ impl MockTransport {
             WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
                 cmd: ModelingCmd::ImportFiles(ImportFiles { .. }),
                 cmd_id,
+                ..
             }) => WebSocketResponse::Success(SuccessWebSocketResponse {
                 request_id: Some(id),
                 resp: OkWebSocketResponseData::Modeling {
+                    change_report: None,
                     modeling_response: OkModelingCmdResponse::ImportFiles(
                         kittycad_modeling_cmds::output::ImportFiles::builder()
                             .object_id(cmd_id.into())
@@ -92,6 +95,7 @@ impl MockTransport {
             }) => WebSocketResponse::Success(SuccessWebSocketResponse {
                 request_id: Some(id),
                 resp: OkWebSocketResponseData::Modeling {
+                    change_report: None,
                     modeling_response: Self::empty_bounding_box()?,
                 },
                 success: true,
@@ -99,6 +103,7 @@ impl MockTransport {
             WebSocketRequest::ModelingCmdReq(_) => WebSocketResponse::Success(SuccessWebSocketResponse {
                 request_id: Some(id),
                 resp: OkWebSocketResponseData::Modeling {
+                    change_report: None,
                     modeling_response: OkModelingCmdResponse::Empty {},
                 },
                 success: true,
@@ -106,6 +111,7 @@ impl MockTransport {
             _ => WebSocketResponse::Success(SuccessWebSocketResponse {
                 request_id: Some(id),
                 resp: OkWebSocketResponseData::Modeling {
+                    change_report: None,
                     modeling_response: OkModelingCmdResponse::Empty {},
                 },
                 success: true,

@@ -651,6 +651,7 @@ mod tests {
                     OkWebSocketResponseData::Export { files: Vec::new() }
                 }
                 _ => OkWebSocketResponseData::Modeling {
+                    change_report: None,
                     modeling_response: kittycad_modeling_cmds::ok_response::OkModelingCmdResponse::Empty {},
                 },
             };

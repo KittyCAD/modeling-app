@@ -155,6 +155,7 @@ fn assert_execution_order(events: &[TransportEvent]) -> usize {
     let Some(WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
         cmd: ModelingCmd::BeginExecution(_),
         cmd_id: begin_id,
+        ..
     })) = events.first().and_then(TransportEvent::request)
     else {
         panic!("The first request must be a standalone BeginExecution: {events:#?}");
@@ -171,6 +172,7 @@ fn assert_execution_order(events: &[TransportEvent]) -> usize {
             Some(WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
                 cmd: ModelingCmd::EndExecution(_),
                 cmd_id,
+                ..
             })) => Some((index, Uuid::from(*cmd_id))),
             _ => None,
         })

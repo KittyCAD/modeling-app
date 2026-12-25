@@ -296,6 +296,7 @@ async fn assert_engine_entity_is_plane(ctx: &ExecutorContext, artifact_id: Artif
         .unwrap_or_else(|err| panic!("engine did not resolve plane artifact id {artifact_id:?}: {err}"));
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::GetEntityType(entity),
+        ..
     } = response
     else {
         panic!("expected GetEntityType for plane artifact id {artifact_id:?}, got {response:?}");

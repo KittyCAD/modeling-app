@@ -1000,6 +1000,7 @@ impl Sketch {
             // Before we extrude, we need to enable the sketch mode.
             // We do this here in case extrude is called out of order.
             ModelingCmdReq {
+                report_changes: false,
                 cmd: ModelingCmd::from(
                     mcmd::EnableSketchMode::builder()
                         .animated(false)
@@ -1019,6 +1020,7 @@ impl Sketch {
             },
             inner_cmd,
             ModelingCmdReq {
+                report_changes: false,
                 cmd: ModelingCmd::SketchModeDisable(mcmd::SketchModeDisable::builder().build()),
                 cmd_id: exec_state.next_uuid().into(),
             },
