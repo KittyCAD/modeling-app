@@ -55,8 +55,16 @@ export function WorkspaceTabs() {
     const strip = stripRef.current
     const tab = activeTab.current
     if (!strip || !tab) return
-    const reveal = () =>
-      tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    const reveal = () => {
+      // scrollIntoView can also scroll the entire workspace in narrow windows.
+      const bounds = strip.getBoundingClientRect()
+      const item = tab.getBoundingClientRect()
+      if (item.left < bounds.left || item.width > bounds.width) {
+        strip.scrollLeft += item.left - bounds.left
+      } else if (item.right > bounds.right) {
+        strip.scrollLeft += item.right - bounds.right
+      }
+    }
     reveal()
     return observeResize([strip], reveal)
   }, [active, selection?.workspace?.id, visible])
