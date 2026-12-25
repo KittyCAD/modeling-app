@@ -18,6 +18,7 @@ import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   listProjectFiles,
+  resolveProjectEntrypoint,
   visibleEntries,
 } from '@src/lib/projectSession/next/fileTree'
 import { use, useMemo, useRef } from 'react'
@@ -390,7 +391,8 @@ export function createProjectPaneFiles(
         .peek()
         .find(
           ({ path, children }) => children === null && path.endsWith(FILE_EXT)
-        )
+        ) ??
+      resolveProjectEntrypoint(session.project.peek())
     if (next) await open(next.path)
   }
   return {

@@ -1856,6 +1856,7 @@ describe('project screen', () => {
         await mkdir(join(folder, 'nested'), { recursive: true })
         await writeFile(notes, 'before')
         await writeFile(other, 'unrelated')
+        await writeFile(join(root, 'part.KCL'), starterKcl)
         const saveFile = vi.fn(async (src: string, contents: string) => {
           await saveGate.promise
           await testFileOperations.writeFile(src, contents)
@@ -1954,6 +1955,11 @@ describe('project screen', () => {
 
         await vi.waitFor(() => expect(editor.signal.aborted).toBe(true))
         expect(editors.editors.peek()).toContain(otherEditor)
+        await vi.waitFor(() => {
+          expect(screen.getByTestId('app-header-file-name')).toHaveTextContent(
+            'part.KCL'
+          )
+        })
         await act(async () => {
           expect(await history.run('undo')).toBe(true)
         })
