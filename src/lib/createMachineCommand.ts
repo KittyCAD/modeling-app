@@ -240,6 +240,7 @@ export function buildCommandArgument<
       validation: arg.validation,
       clearSelectionFirst: arg.clearSelectionFirst,
       selectionFilter: arg.selectionFilter,
+      selectionError: arg.selectionError,
     } satisfies CommandArgument<O, T> & { inputType: 'selection' }
   } else if (arg.inputType === 'kcl') {
     return {

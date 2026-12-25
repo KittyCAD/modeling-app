@@ -187,7 +187,8 @@ it('blocks Hole on a fillet until a flat face is selected', async () => {
   const config = modelingMachineCommandConfig.Hole
   assert(config && !isArray(config) && config.args?.face)
   const command = {
-    name: 'Hole',
+    // Validation follows the configured face argument even under a different command name.
+    name: 'Test hole',
     groupId: 'modeling',
     scopes: GLOBAL_COMMAND_SCOPES,
     useModelingDialog: true,

@@ -251,6 +251,7 @@ export type CommandArgumentConfig<
       allowCodeReferences?: boolean
       clearSelectionFirst?: boolean
       selectionFilter?: EntityType[]
+      selectionError?: (artifact: Artifact | undefined) => string | undefined
       multiple: boolean
       validation?: (props: {
         data: any
@@ -442,6 +443,7 @@ export type CommandArgument<
       allowCodeReferences?: boolean
       clearSelectionFirst?: boolean
       selectionFilter?: EntityType[]
+      selectionError?: (artifact: Artifact | undefined) => string | undefined
       multiple: boolean
       validation?: (props: {
         data: any
