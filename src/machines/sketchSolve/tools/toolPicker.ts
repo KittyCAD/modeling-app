@@ -18,6 +18,7 @@ import {
 export const toolPickerToolPolicy = {
   // Editing and compound-creation tools have no unique scene entity to pick.
   trimTool: 'not-directly-pickable',
+  constructionTool: 'not-directly-pickable',
   angledRectTool: 'not-directly-pickable',
   centerRectTool: 'not-directly-pickable',
   cornerRectTool: 'not-directly-pickable',

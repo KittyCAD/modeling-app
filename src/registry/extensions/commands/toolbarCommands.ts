@@ -419,7 +419,8 @@ export function createToolbarCommands(
     createSketchSolveActionCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.construction,
       displayName: 'Construction',
-      description: 'Toggle construction geometry on selected segments.',
+      description:
+        'Toggle construction geometry on selected segments or equip the tool to click segments.',
       icon: 'construction',
       event: 'construction',
     }),
