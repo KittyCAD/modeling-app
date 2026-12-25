@@ -1,0 +1,22 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_assembly_source_location.kcl
+---
+KCL UndefinedValue error
+
+  × undefined value: `later` is not defined
+   ╭─[2:40]
+ 1 │ fn save(body: Block) { return body }
+ 2 │ export fn make() { return save() { abs(later) } }
+   ·                                        ──┬──
+   ·                                          ╰── tests/kcl4_assembly_source_location/lib.kcl
+   ╰────
+  ╰─▶ KCL UndefinedValue error
+      
+        × undefined value: `later` is not defined
+         ╭─[7:1]
+       6 │ later = 7
+       7 │ assembly::assembly(block = saved)
+         · ────────────────┬────────────────
+         ·                 ╰── tests/kcl4_assembly_source_location/input.kcl
+         ╰────

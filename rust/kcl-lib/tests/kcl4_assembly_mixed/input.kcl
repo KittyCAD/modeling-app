@@ -1,0 +1,10 @@
+@settings(kclVersion = "4.0-preview")
+
+profile = sketch(on = XY) {
+  definition = assembly::assembly() { on = 1 }
+  marker = 2
+}
+assert(profile.marker, isEqualTo = 2)
+assembly::assembly() {
+  sketch(on = XZ) {}
+}

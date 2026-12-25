@@ -135,6 +135,7 @@ pub fn op_from_kcl_value(value: &KclValue) -> OpKclValue {
         // a dedicated representation later is additive.
         KclValue::NamedView { .. } => OpKclValue::KclNone {},
         KclValue::Block { .. } => OpKclValue::Block {},
+        KclValue::AssemblyDefinition { .. } => OpKclValue::KclNone {},
         KclValue::Sheet { .. } => OpKclValue::KclNone {},
         KclValue::AnchorOrientation { .. } => OpKclValue::KclNone {},
         KclValue::ImportedGeometry(imported_geometry) => OpKclValue::ImportedGeometry {

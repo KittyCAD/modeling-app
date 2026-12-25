@@ -1,0 +1,14 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_assembly_return.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+assembly::assembly() {
+  value = if false {
+    return 1
+    2
+  } else {
+    3
+  }
+}

@@ -1,0 +1,2 @@
+fn save(body: Block) { return body }
+export fn make() { return save() { abs(later) } }

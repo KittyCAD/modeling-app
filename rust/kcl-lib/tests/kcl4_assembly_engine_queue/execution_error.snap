@@ -1,0 +1,43 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_assembly_engine_queue.kcl
+---
+KCL InvalidExpression error
+
+  × invalid expression: Modeling commands communicating with the engine cannot
+  │ be used inside an assembly block
+   ╭─[4:10]
+ 3 │ fn coil() {
+ 4 │   return helix(revolutions = 1, angleStart = 0deg, radius = 1mm, axis = Z, length = 5mm)
+   ·          ───────────────────────────────────────┬───────────────────────────────────────
+   ·                                                 ╰── tests/kcl4_assembly_engine_queue/input.kcl
+ 5 │ }
+ 6 │ 
+ 7 │ assembly::assembly() { coil() }
+   ·                        ───┬──
+   ·                           ╰── in assembly::assembly()
+   ╰────
+  ├─▶ KCL InvalidExpression error
+  │   
+  │     × invalid expression: Modeling commands communicating with the engine
+  │     │ cannot be used inside an assembly block
+  │      ╭─[4:10]
+  │    3 │ fn coil() {
+  │    4 │   return helix(revolutions = 1, angleStart = 0deg, radius = 1mm,
+  │   axis = Z, length = 5mm)
+  │      ·
+  │   ───────────────────────────────────────┬────────────────────────────────
+  │   ───────
+  │      ·                                                 ╰── in coil()
+  │    5 │ }
+  │      ╰────
+  ╰─▶ KCL InvalidExpression error
+      
+        × invalid expression: Modeling commands communicating with the engine
+        │ cannot be used inside an assembly block
+         ╭─[7:1]
+       6 │
+       7 │ assembly::assembly() { coil() }
+         · ───────────────┬───────────────
+         ·                ╰── tests/kcl4_assembly_engine_queue/input.kcl
+         ╰────

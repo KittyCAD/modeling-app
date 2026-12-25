@@ -1,0 +1,5 @@
+@settings(kclVersion = "4.0-preview")
+
+assembly::assembly() {
+  fn meta() { return 0 }
+}

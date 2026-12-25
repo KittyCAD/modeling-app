@@ -1,0 +1,13 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_assembly_duplicate_block.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn save(body: Block) {
+  return body
+}
+saved = save() {
+}
+assembly::assembly(block = saved) {
+}

@@ -1,0 +1,17 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_assembly_pipeline.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn consume(body: Block) {
+  definition = assembly::assembly(block = body)
+  return abs(%)
+}
+result = 8
+  |> consume() {
+    local = 3
+      |> abs()
+    assert(local, isEqualTo = 3)
+  }
+assert(result, isEqualTo = 8)

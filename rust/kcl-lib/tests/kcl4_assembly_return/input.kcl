@@ -1,0 +1,8 @@
+@settings(kclVersion = "4.0-preview")
+
+assembly::assembly() {
+  value = if false {
+    return 1
+    2
+  } else { 3 }
+}
