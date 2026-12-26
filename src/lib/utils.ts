@@ -346,7 +346,13 @@ export function getActorNextEvents(snapshot: AnyMachineSnapshot) {
   return [...new Set([...snapshot._nodes.flatMap((sn) => sn.ownEvents)])]
 }
 
-export const onMouseDragRegex = /-?\.?\b\d+\.?\d*\b/g
+// A number can start after a range operator, but never inside a word or decimal.
+const dragNumber = /(?<=^|[^\p{Alphabetic}\d_.]|\.\.)(?:\d*\.)?\d+(?!\.\d)/u
+const kclSuffix = /_?(?:mm|cm|m|inch|in|ft|yd|deg|rad)?(?![\p{Alphabetic}\d_])/u
+export const onMouseDragRegex = new RegExp(
+  `-?${dragNumber.source}(?=${kclSuffix.source})`,
+  'gu'
+)
 
 export function simulateOnMouseDragMatch(text: string) {
   return text.match(onMouseDragRegex)
