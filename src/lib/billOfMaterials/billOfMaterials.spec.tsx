@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { readFileSync } from 'node:fs'
 import { signal } from '@preact/signals-core'
 import { assertParse } from '@src/lang/wasm'
@@ -6,7 +5,11 @@ import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { billOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
 import LegacyBillOfMaterialsPane from '@src/lib/billOfMaterials/LegacyBillOfMaterialsPane'
 import bomPlugin from '@src/lib/billOfMaterials/registry'
-import { EditorView } from '@src/lib/editors/EditorView'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { area } from '@src/lib/workspaces/presets'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import executorsExtension from '@src/lib/executors/registry'
 import {
   executorCapabilityFacet,
@@ -28,7 +31,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { plugins, Registry } from 'plankton'
+import { plugins, provide, Registry } from 'plankton'
 import { beforeAll, expect, it, vi } from 'vitest'
 
 let wasm: ModuleType
@@ -253,6 +256,11 @@ it('uses the pane header and prints the project title without the cloud mount', 
       'Bill of materials'
     )
     expect(pane).not.toHaveTextContent(project.path)
+    expect(pane).toHaveTextContent('5 parts · 6 pieces')
+    act(() => {
+      editor.codeSignal.value += '\nspare = clone(bracket)'
+    })
+    expect(pane).toHaveTextContent('5 parts · 7 pieces')
     fireEvent.click(within(pane).getByRole('button', { name: 'Print BOM' }))
     expect(print).toHaveBeenCalledOnce()
     const sheet = screen.getByRole('article', { hidden: true })
@@ -266,14 +274,23 @@ it('uses the pane header and prints the project title without the cloud mount', 
   }
 })
 
-it('shares a calculation across visible BOM views, catches up after hidden edits, and prints the current report', async () => {
+it('shares a calculation across visible BOM Areas, catches up after hidden edits, and prints the current report', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const registry = new Registry()
   const print = vi.fn()
   vi.stubGlobal('print', print)
   try {
     const parser = Promise.resolve(wasm)
+    const projects = createProjectSessionService({
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+    })
+    const opening = projects.openProject({
+      contents: { name: 'assembly', path: '/assembly', children: [] },
+      metadata: { title: 'Roller assembly', readWriteAccess: false },
+    })
     await registry.configure([
+      provide(projectSessionService, projects),
       editorsExtension,
       executorsExtension,
       provideWasmPromise(() => parser),
@@ -281,23 +298,32 @@ it('shares a calculation across visible BOM views, catches up after hidden edits
     ])
     const plugin = registry.required(registry.get(plugins)[0].service)
     await plugin.enable()
-    const mode = 'kcl.bill-of-materials'
+    const areaId = 'kcl.bill-of-materials'
     const capability = registry
       .get(executorCapabilityFacet)
-      .find((c) => c.id === mode)!
+      .find((c) => c.id === areaId)!
     const execute = vi.spyOn(capability, 'execute')
     const editors = registry.required(editorsService)
     const editor = requireSuccess(
       editors.openEditor('/assembly/main.kcl', benchRoller)
     )
-    const first = presentation(editors, editor)
-    requireSuccess(editors.setView(first.id, mode))
-    const second = requireSuccess(editors.createView(editor, mode))
-    const surfaces = (active: boolean) => (
-      <>
-        <EditorView editors={editors} instance={first} active={active} />
-        <EditorView editors={editors} instance={second} active={active} />
-      </>
+    const active = presentation(editors, editor)
+    const surfaces = (visible: boolean) => (
+      <WorkspaceHost
+        context={{ scope: 'project', opening, editors, active }}
+        areas={registry.get(workspaceAreasFacet)}
+        update={vi.fn()}
+        layout={{
+          kind: 'split',
+          id: 'root',
+          direction: 'horizontal',
+          sizes: [25, 75],
+          children: [
+            area('first', 'file', areaId, !visible),
+            area('second', 'file', areaId, !visible),
+          ],
+        }}
+      />
     )
     const { rerender } = render(surfaces(true))
     expect(await screen.findAllByText('5 parts · 6 pieces')).toHaveLength(2)
@@ -321,18 +347,32 @@ it('shares a calculation across visible BOM views, catches up after hidden edits
           changes: { from: 0, to: editor.contents.peek().length, insert: code },
         })
       })
+    replace('')
+    expect(
+      await screen.findAllByText('No imported KCL parts found in this file.')
+    ).toHaveLength(2)
     replace('broken = (')
     expect(await screen.findAllByRole('alert')).toHaveLength(2)
     for (const button of screen.getAllByRole('button', { name: 'Print BOM' }))
       expect(button).toBeDisabled()
     replace(carWheel)
     await screen.findAllByText('Partial BOM.')
-    const [view] = screen.getAllByRole('region', { name: 'Bill of materials' })
+    const reports = screen.getAllByRole('region', { name: 'Bill of materials' })
+    expect(reports).toHaveLength(2)
+    for (const report of reports) {
+      const header = within(report)
+        .getByRole('combobox', { name: 'Area type' })
+        .closest('header')
+      const button = within(report).getByRole('button', { name: 'Print BOM' })
+      expect(header).toContainElement(button)
+      expect(button.tabIndex).toBe(0)
+    }
+    const [view] = reports
     expect(view).not.toHaveTextContent('/assembly/')
     fireEvent.click(within(view).getByRole('button', { name: 'Print BOM' }))
     expect(print).toHaveBeenCalledOnce()
     const printed = screen.getByRole('article', { hidden: true })
-    expect(within(printed).getByText('main.kcl')).toBeTruthy()
+    expect(within(printed).getByText('Roller assembly / main.kcl')).toBeTruthy()
     expect(printed).not.toHaveTextContent('/assembly/')
     for (const surface of [view, printed]) {
       const sheet = within(surface)
@@ -346,9 +386,9 @@ it('shares a calculation across visible BOM views, catches up after hidden edits
     await act(async () => {
       await plugin.disable()
     })
-    expect(
-      screen.queryByRole('region', { name: 'Bill of materials' })
-    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Print BOM' })).toBeNull()
+    expect(screen.queryByRole('table', { name: 'Imported parts' })).toBeNull()
+    expect(editor.contents.value).toBe(carWheel)
     expect(registry.required(executorsService).executors.peek()).toHaveLength(0)
   } finally {
     cleanup()

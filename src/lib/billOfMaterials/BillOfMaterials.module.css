@@ -1,3 +1,26 @@
+.report {
+  container: billOfMaterials / size;
+}
+
+@container billOfMaterials (block-size < 8rem) {
+  .total {
+    order: -1;
+    margin-block: 0 0.5rem;
+  }
+}
+
+@container billOfMaterials (inline-size < 14rem) {
+  .report > div {
+    padding: 0.5rem;
+  }
+}
+
+@container workspaceArea (inline-size < 14rem) {
+  .printSubject {
+    display: none;
+  }
+}
+
 .printSheet {
   display: none;
 }

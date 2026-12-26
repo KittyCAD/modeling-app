@@ -4,7 +4,8 @@ import type { parseBillOfMaterials } from '@src/lib/billOfMaterials/billOfMateri
 import fsZds from '@src/lib/fs-zds'
 import type { Layout } from '@src/lib/layout/types'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import { useEffect, useId, useState } from 'react'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { useEffect, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import styles from './BillOfMaterials.module.css'
 
@@ -21,8 +22,6 @@ export default function BillOfMaterialsReport({
   result: ReturnType<typeof parseBillOfMaterials> | undefined
   onClose?: () => void
 }) {
-  const viewId = useId()
-  const id = layout?.id ?? viewId
   const title = layout?.label ?? 'Bill of materials'
   const bom = result instanceof Error ? undefined : result
   const [printing, setPrinting] = useState(false)
@@ -72,7 +71,7 @@ export default function BillOfMaterialsReport({
                       key={`${part.file}::${part.name}`}
                       className="border-b b-4"
                     >
-                      <td className="py-2">
+                      <td className="py-2 pr-2 [overflow-wrap:anywhere]">
                         <span className="block first-letter:uppercase">
                           {part.name}
                         </span>
@@ -88,7 +87,7 @@ export default function BillOfMaterialsReport({
                 </tbody>
               </table>
               {bom.total !== null && (
-                <p className="mt-3 text-2">
+                <p className={`${styles.total} mt-3 text-2`}>
                   {bom.parts.length} {bom.parts.length === 1 ? 'part' : 'parts'}{' '}
                   · {bom.total} {bom.total === 1 ? 'piece' : 'pieces'}
                 </p>
@@ -100,35 +99,31 @@ export default function BillOfMaterialsReport({
     </>
   )
 
-  return (
-    <LayoutPanel
-      title={title}
-      id={`${id}-pane`}
-      className="min-h-0 min-w-0 border-none"
+  const printButton = (
+    <ActionButton
+      Element="button"
+      type="button"
+      tabIndex={0}
+      className="shrink-0 py-1 focus-visible:outline focus-visible:outline-primary"
+      aria-label="Print BOM"
+      disabled={!bom?.parts.length}
+      onClick={() => {
+        flushSync(() => setPrinting(true))
+        window.print()
+      }}
+      title="Print or save the bill of materials as a PDF"
     >
-      <LayoutPanelHeader
-        id={id}
-        icon="clipboard"
-        title={title}
-        onClose={onClose}
-        Menu={
-          <ActionButton
-            Element="button"
-            type="button"
-            className="shrink-0 py-1"
-            disabled={!bom?.parts.length}
-            onClick={() => {
-              flushSync(() => setPrinting(true))
-              window.print()
-            }}
-            title="Print or save the bill of materials as a PDF"
-          >
-            Print BOM
-          </ActionButton>
-        }
-      />
-      <div className="min-h-0 min-w-0 overflow-auto p-3 text-sm">
-        <div className="mx-auto max-w-3xl">{contents}</div>
+      <span>
+        Print<span className={styles.printSubject}> BOM</span>
+      </span>
+    </ActionButton>
+  )
+  const report = (
+    <>
+      <div
+        className={`${styles.report} min-h-0 min-w-0 flex-1 overflow-auto text-sm text-default`}
+      >
+        <div className="mx-auto flex max-w-3xl flex-col p-3">{contents}</div>
       </div>
       {printing &&
         createPortal(
@@ -139,6 +134,30 @@ export default function BillOfMaterialsReport({
           </article>,
           document.body
         )}
+    </>
+  )
+  if (!layout)
+    return (
+      <>
+        <AreaMenu>{printButton}</AreaMenu>
+        {report}
+      </>
+    )
+
+  return (
+    <LayoutPanel
+      title={title}
+      id={`${layout.id}-pane`}
+      className="min-h-0 min-w-0 border-none"
+    >
+      <LayoutPanelHeader
+        id={layout.id}
+        icon="clipboard"
+        title={title}
+        onClose={onClose}
+        Menu={printButton}
+      />
+      {report}
     </LayoutPanel>
   )
 }

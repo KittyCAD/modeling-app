@@ -4,10 +4,9 @@ import {
   executorCapabilityFacet,
   observations as executorInputs,
 } from '@src/lib/executors/registry/contract'
-import { editorViewsFacet } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { observations as projectInputs } from '@src/lib/projectSession/next/contract'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { contribute, factory } from 'plankton'
@@ -18,7 +17,7 @@ const BillOfMaterialsView = lazy(
   () => import('@src/lib/billOfMaterials/BillOfMaterialsView')
 )
 
-const view = factory({
+const fileArea = factory({
   dependencies: {
     wasm: wasmInputs,
     executors: executorInputs,
@@ -26,11 +25,12 @@ const view = factory({
   },
   create: ({ wasm, executors, projects }) => {
     const capability = createBillOfMaterialsCapability(wasm.wasmPromiseFacet)
-    const bom = defineEditorView(
+    const bom = defineEditorArea(
       executionContext(capability, () => executors.executorsService.required())
     )({
-      id: 'kcl.bill-of-materials',
+      id: capability.id,
       label: 'Bill of materials',
+      icon: 'clipboard',
       matches: '.kcl',
       priority: -200,
       Component: ({ active, context }) =>
@@ -45,7 +45,7 @@ const view = factory({
     return {
       items: [
         contribute(executorCapabilityFacet, () => capability),
-        contribute(editorViewsFacet, () => bom),
+        contribute(workspaceAreasFacet, () => bom),
       ],
     }
   },
@@ -61,9 +61,9 @@ export default createZdsPlugin({
     category: 'plugins',
     settingName: 'billOfMaterials',
     title: 'Bill of materials',
-    description: 'Show the bill of materials view for KCL files.',
+    description: 'Show the bill of materials for KCL files.',
     hideOnLevel: 'project',
     userToml: { sectionKey: 'plugins', tomlKey: 'billOfMaterials' },
   },
-  items: [legacyPane, withProjectShellFeature(view, 'bill-of-materials')],
+  items: [legacyPane, fileArea],
 })
