@@ -683,16 +683,40 @@ async function buildSelectionReferencePrompt({
   }
 
   const references = await resolveReferences({
-    graphSelections: selections.graphSelections.filter(
-      (selection) =>
-        !isFaceApiTopologySelection(selection) ||
-        ((selection.entityRef?.type === 'edge' ||
-          selection.entityRef?.type === 'face') &&
-          !selection.artifact &&
-          selection.engineTopologyFallback?.parentId &&
-          selection.engineTopologyFallback.primitiveIndex != null &&
-          entityReferenceSelectionPrompt(selection, artifactGraph) === null)
-    ),
+    graphSelections: selections.graphSelections.filter((selection) => {
+      if (!isFaceApiTopologySelection(selection)) return true
+      const fallback = selection.engineTopologyFallback
+      if (
+        !fallback ||
+        !Number.isInteger(fallback.primitiveIndex) ||
+        fallback.primitiveIndex < 0 ||
+        fallback.primitiveIndex > 0xffff_ffff ||
+        selection.artifact ||
+        selection.entityRef?.type === 'vertex' ||
+        entityReferenceSelectionPrompt(selection, artifactGraph)
+      )
+        return false
+
+      const body = artifactGraph.get(fallback.parentId)
+      if (
+        (body?.type !== 'sweep' && body?.type !== 'compositeSolid') ||
+        body.consumed
+      )
+        return false
+
+      // A primitive index needs one unambiguous solid in the active file.
+      const { range } = body.codeRef
+      return (
+        range[2] === 0 &&
+        ![...artifactGraph.values()].some(
+          (other) =>
+            other !== body &&
+            (other.type === 'sweep' || other.type === 'compositeSolid') &&
+            !other.consumed &&
+            range.every((value, i) => value === other.codeRef.range[i])
+        )
+      )
+    }),
     enginePrimitives,
     artifactGraph,
   })

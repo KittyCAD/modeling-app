@@ -381,14 +381,20 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
   })
 
   it.each([
-    ['edge', 0],
-    ['edge', 7],
-    ['face', 0],
-    ['face', 7],
+    ['edge', 0, 'local'],
+    ['edge', 7, 'local'],
+    ['face', 0, 'local'],
+    ['face', 7, 'local'],
+    ['edge', 0, 'other module'],
+    ['face', 7, 'shared import'],
+    ['edge', -1, 'invalid index'],
   ] as const)(
-    'sends %s index %i once when the face artifacts are missing',
-    async (type, primitiveIndex) => {
-      const declaration = 'body = subtract(outer, tools = inner)'
+    'only sends an unambiguous %s index when face artifacts are missing (%i, %s)',
+    async (type, primitiveIndex, source) => {
+      const declaration =
+        source === 'shared import'
+          ? 'import "part.kcl" as body'
+          : 'body = subtract(outer, tools = inner)'
       const code = `@settings(kclVersion = 3.0)\n${declaration}\n`
       const ast = assertParse(code, world.instance)
       const range = sourceRangeForSnippet(code, declaration)
@@ -405,9 +411,15 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
           pathToNode: getNodePathFromSourceRange(ast, range),
         },
       }
+      const artifactGraph: ArtifactGraph = new Map([[body.id, body]])
+      if (source === 'other module')
+        body.codeRef.range = [range[0], range[1], 1]
+      if (source === 'shared import') {
+        artifactGraph.set('other', { ...body, id: 'other' })
+      }
       const selections = setupModelingSelection({
         code,
-        artifactGraph: new Map([[body.id, body]]),
+        artifactGraph,
         selection: {
           selectionType: 'completeSelection',
           selection: {
@@ -431,6 +443,10 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
       )
 
       expect(userPayload?.content).toBe('change the selected values')
+      if (source !== 'local') {
+        expect(userPayload?.source_ranges).toEqual([])
+        return
+      }
       expect(userPayload?.source_ranges).toHaveLength(1)
       const prompt = userPayload?.source_ranges?.[0].prompt
       expect(prompt?.match(/(?:edge|face)Id\([^)]+\)/g)).toEqual([
