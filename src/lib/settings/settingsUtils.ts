@@ -1465,6 +1465,7 @@ export function getSettingsFromActorContext(
     currentProject: _,
     commandBarActor: _cmd,
     wasmInstancePromise,
+    pendingConfirmation: _pendingConfirmation,
     ...settings
   } = s.getSnapshot().context
   return settings
