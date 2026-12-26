@@ -24,6 +24,7 @@ const signature: SignatureHelp = {
 describe('LSP signature help', () => {
   let view: EditorView
   let plugin: LanguageServerPlugin
+  let changed: MockInstance<LanguageServerClient['textDocumentDidChange']>
   let request: MockInstance<LanguageServerClient['textDocumentSignatureHelp']>
 
   const tooltip = () => document.querySelector('.cm-signature-tooltip')
@@ -34,7 +35,7 @@ describe('LSP signature help', () => {
     const fromServer = FromServer.create()
     if (fromServer instanceof Error) throw fromServer
     const client = new LanguageServerClient({
-      name: 'signature-help-test',
+      name: 'kcl',
       fromServer,
       intoServer: new IntoServer(),
       initializedCallback: () => {},
@@ -44,7 +45,9 @@ describe('LSP signature help', () => {
       signatureHelpProvider: { triggerCharacters: ['(', ','] },
     })
     vi.spyOn(client, 'textDocumentDidOpen').mockImplementation(() => {})
-    vi.spyOn(client, 'textDocumentDidChange').mockImplementation(() => {})
+    changed = vi
+      .spyOn(client, 'textDocumentDidChange')
+      .mockImplementation(() => {})
     request = vi
       .spyOn(client, 'textDocumentSignatureHelp')
       .mockResolvedValue(signature)
@@ -105,6 +108,28 @@ extrude(profile001, length = 6)
       expect(request).not.toHaveBeenCalled()
       expect(tooltip()).toBeNull()
     }
+  })
+
+  it('sends the paired edit before requesting KCL help at the opening parenthesis', async () => {
+    view.dispatch({
+      changes: { from: 9, insert: '()' },
+      selection: { anchor: 10 },
+      annotations: Transaction.userEvent.of('input.type'),
+    })
+
+    await vi.waitFor(() => {
+      expect(tooltip()?.textContent).toContain('Move a solid')
+    })
+    expect(changed).toHaveBeenCalledOnce()
+    expect(changed.mock.calls[0][0].contentChanges).toEqual([
+      { text: 'translate()' },
+    ])
+    expect(changed).toHaveBeenCalledBefore(request)
+    expect(request).toHaveBeenCalledOnce()
+    expect(request.mock.calls[0][0]).toMatchObject({
+      position: { line: 0, character: 9 },
+      context: { triggerCharacter: '(' },
+    })
   })
 
   it('still opens signature help when typing a trigger character', async () => {
