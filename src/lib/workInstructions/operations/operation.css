@@ -3,6 +3,11 @@
   & strong {
     font-weight: 600;
   }
+  & .wo-progress {
+    width: 4.6ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
   & .wi-header {
     justify-content: flex-end;
   }

@@ -162,7 +162,7 @@ export default function Operation({
                 save(undefined)
               }}
             >
-              Cancel export · {progress}%
+              Cancel export <span className="wo-progress">{progress}%</span>
             </button>
           ) : (
             <>
