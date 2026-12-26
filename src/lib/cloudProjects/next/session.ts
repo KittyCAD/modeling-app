@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast'
 import fsZds from '@src/lib/fs-zds'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { Transaction } from '@codemirror/state'
@@ -77,6 +78,11 @@ export function watchCloudEditorSession({
       })
   const adoptText = (editor: Editor, text: string) => {
     const changes = buildMinimalDocumentChange(editor.contents.peek(), text)
+    if (changes && saving.state(editor).peek().dirty)
+      toast.error(
+        'This project changed in the cloud. The latest cloud version replaced your unsaved edits.',
+        { id: 'cloud-project-conflict' }
+      )
     if (changes)
       editor.dispatch({
         changes,
