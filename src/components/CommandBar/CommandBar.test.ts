@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
+import {
+  isCommandVisibleInSearch,
+  paletteOptions,
+} from '@src/components/CommandBar/commandSearchVisibility'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 
@@ -58,5 +61,33 @@ describe('isCommandVisibleInSearch', () => {
     expect(isCommandVisibleInSearch(command({ hide: 'desktop' }), false)).toBe(
       true
     )
+  })
+})
+
+describe('paletteOptions', () => {
+  const file = command({ id: 'zds.view.reset', displayName: 'Reset view' })
+  const pane = command({
+    id: 'kcl.camera.reset',
+    displayName: 'Reset view',
+    scopes: ['pane'],
+  })
+  const scopes = new Set([...GLOBAL_COMMAND_SCOPES, 'pane'])
+
+  it('prefers the focused camera without deduplicating by display name', () => {
+    const other = command({ id: 'other.reset', displayName: 'Reset view' })
+    expect(paletteOptions([file, other, pane], scopes)).toEqual([other, pane])
+    expect(paletteOptions([pane, file], scopes)).toEqual([pane])
+  })
+
+  it('keeps the file action when the pane command is unavailable', () => {
+    expect(
+      paletteOptions([file, pane], new Set(GLOBAL_COMMAND_SCOPES))
+    ).toEqual([file])
+    expect(
+      paletteOptions([file, { ...pane, hideFromSearch: true }], scopes)
+    ).toEqual([file])
+    expect(
+      paletteOptions([file, { ...pane, disabled: true }], scopes)
+    ).toContain(file)
   })
 })
