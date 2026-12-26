@@ -565,3 +565,19 @@ extrude001 = extrude(region001, length = 10mm)`
     await cmdBar.expectState({ stage: 'commandBarClosed' })
   })
 })
+
+test(
+  'Step back closes the Command Bar when the only optional argument is unset',
+  { tag: ['@web', '@browsers'] },
+  async ({ cmdBar }) => {
+    for (const step of ['review', 'argument']) {
+      await cmdBar.openCmdBar()
+      await cmdBar.chooseCommand('Override Zookeeper')
+      if (step === 'argument') {
+        await cmdBar.clickOptionalArgument('url')
+      }
+      await cmdBar.stepBackButton.click()
+      await cmdBar.expectState({ stage: 'commandBarClosed' })
+    }
+  }
+)

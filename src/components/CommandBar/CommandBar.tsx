@@ -150,6 +150,11 @@ export const CommandBar = () => {
       return !isHidden && (value !== undefined || isRequired)
     })
 
+    if (entries.length === 0) {
+      cmd.send({ type: 'Close' })
+      return
+    }
+
     if (!currentArgument) {
       if (commandBarState.matches('Review')) {
         const currentArgName = entries[entries.length - 1][0]
