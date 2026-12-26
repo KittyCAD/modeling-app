@@ -2,7 +2,11 @@ import type { FileLock } from '@src/lib/workspaces/fileLocks'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { toProjectRelativePath } from '@src/lib/paths'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { leaves, type Arrangement } from '@src/lib/workspaces/layout'
+import {
+  leaves,
+  updateLayout,
+  type Arrangement,
+} from '@src/lib/workspaces/layout'
 import { insertArea, removeArea } from '@src/lib/workspaces/layoutEdits'
 import {
   area,
@@ -89,7 +93,8 @@ export function homeModelPreview(
     if (!lock || lock.view !== view) return
     viewers.set(arrangement, { id: item.id, lock })
     if (existing) return
-    const column = placed.some((other) => other.areaId === modeling)
+    const hasViewer = placed.some((other) => other.areaId === modeling)
+    const column = hasViewer
       ? item
       : homeModelColumn(
           item,
@@ -97,7 +102,14 @@ export function homeModelPreview(
             !arrangement.wasRemoved(candidate.areaId) &&
             !placed.some((other) => other.areaId === candidate.areaId)
         )
-    arrangement.set(insertArea(layout, chat.id, column, 'right'))
+    // Give a temporary viewer its own split so closing it restores chat's full share.
+    arrangement.set(
+      hasViewer
+        ? updateLayout(layout, chat.id, (node) =>
+            insertArea(node, chat.id, item, 'right')
+          )
+        : insertArea(layout, chat.id, column, 'right')
+    )
   }
 
   function finish() {
