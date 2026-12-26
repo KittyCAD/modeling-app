@@ -583,7 +583,7 @@ export const machine = setup({
   description: 'Creates a point',
   states: {
     'ready for user click': {
-      entry: 'add point listener',
+      entry: [assign({ pendingEndpoint: undefined }), 'add point listener'],
 
       on: {
         'add point': 'Adding point',
@@ -737,6 +737,15 @@ export const machine = setup({
     },
 
     'Adding point': {
+      on: {
+        'queue endpoint': {
+          actions: assign({
+            pendingEndpoint: ({ context, event }) =>
+              context.pendingEndpoint ?? event.click,
+          }),
+        },
+        escape: { actions: assign({ pendingEndpoint: undefined }) },
+      },
       invoke: {
         src: 'modAndSolveFirstClick',
         input: ({ event, context }) => {
@@ -787,7 +796,10 @@ export const machine = setup({
         },
       },
 
-      entry: 'animate draft segment listener',
+      entry: [
+        'animate draft segment listener',
+        assign({ pendingEndpoint: undefined }),
+      ],
       exit: 'remove point listener', // Stop the onMove listener when leaving this state
     },
     [constrainingDraftLine]: {

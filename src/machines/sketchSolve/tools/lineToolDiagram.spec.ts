@@ -216,6 +216,54 @@ describe('lineTool - XState', () => {
       actor.stop()
     })
 
+    it.each([false, true])(
+      'uses the first endpoint if a second click arrives during point creation (escape = %s)',
+      async (escape) => {
+        const point = createPointApiObject({ id: 1, x: 10, y: 20 })
+        const line = createLineApiObject({ id: 2, start: 1, end: 1 })
+        const confirm = vi.fn(async () => ({
+          kclSource: { text: 'done' },
+          sceneGraphDelta: createSceneGraphDelta([], []),
+        }))
+        const { machine, sceneInfra, rustContext, kclManager } =
+          createTestMachine({
+            modAndSolveFirstClick: async () => ({
+              kclSource: { text: 'draft' },
+              sceneGraphDelta: createSceneGraphDelta([point, line], [1, 2]),
+            }),
+            modAndSolve: confirm,
+          })
+        vi.mocked(sceneInfra.setCallbacks).mockImplementation(({ onClick }) => {
+          if (onClick) sceneInfra.onClickCallback = onClick
+        })
+        const actor = createActor(machine, {
+          input: { sceneInfra, rustContext, kclManager, sketchId: 0 },
+        }).start()
+        actor.send({ type: 'add point', data: [10, 20] })
+        const click = (x: number) =>
+          sceneInfra.onClickCallback({
+            mouseEvent: { which: 1, detail: 1 },
+            intersectionPoint: { twoD: { x, y: 40 } },
+          } as Parameters<typeof sceneInfra.onClickCallback>[0])
+        void click(30)
+        void click(60)
+        if (escape) actor.send({ type: 'escape' })
+        await waitFor(
+          actor,
+          (s) => s.matches('ShowDraftLine') || s.matches(confirmingDimensions)
+        )
+        expect(confirm).toHaveBeenCalledTimes(escape ? 0 : 1)
+        if (!escape) {
+          expect(confirm).toHaveBeenCalledWith(
+            expect.objectContaining({
+              input: expect.objectContaining({ pointData: [30, 40], id: 1 }),
+            })
+          )
+        }
+        actor.stop()
+      }
+    )
+
     it('should transition to Confirming dimensions when second point is added', async () => {
       const pointObj = createPointApiObject({ id: 1, x: 10, y: 20 })
       const lineObj = createLineApiObject({ id: 2, start: 1, end: 1 })
