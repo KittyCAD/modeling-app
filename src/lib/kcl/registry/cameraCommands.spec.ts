@@ -182,6 +182,26 @@ it.each(['streamed', 'local'] as const)(
   }
 )
 
+it('shows the view icons on focused camera commands', async () => {
+  const { registry } = await setup()
+  const icons = new Map(
+    registry.get(commandsFacet).map(({ id, icon }) => [id, icon])
+  )
+  for (const view of [
+    'top',
+    'right',
+    'front',
+    'back',
+    'bottom',
+    'left',
+    'center',
+  ]) {
+    expect(icons.get(`kcl.camera.${view}`)).toBe('camera')
+  }
+  expect(icons.get('kcl.camera.fit')).toBe('viewFrame')
+  expect(icons.get('kcl.camera.reset')).toBe('refresh')
+})
+
 it('honors user remapping and leaves Code views and text fields alone', async () => {
   const { attach, keymap, shortcuts } = await setup()
   const view = scene('local')
