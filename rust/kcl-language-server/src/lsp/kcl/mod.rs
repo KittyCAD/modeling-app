@@ -371,6 +371,7 @@ impl Backend {
             Hover::Signature {
                 name,
                 parameter_index: _,
+                parameter_label: _,
                 range: _,
             } => Some(name),
             Hover::Comment { .. } => None,
@@ -1701,6 +1702,7 @@ impl LanguageServer for Backend {
             Hover::Signature {
                 name,
                 parameter_index,
+                parameter_label,
                 range: _,
             } => {
                 let Some(signature) = stdlib_signatures.get(&name) else {
@@ -1710,6 +1712,10 @@ impl LanguageServer for Backend {
                 let mut signature = signature.clone();
 
                 signature.active_parameter = Some(parameter_index);
+                if let (Some(label), Some(sig)) = (parameter_label, signature.signatures.first()) {
+                    let params = sig.parameters.as_deref().unwrap_or_default();
+                    signature.active_parameter = params.iter().position(|p| p.label == label).map(|i| i as u32);
+                }
 
                 Ok(Some(signature))
             }
@@ -2461,6 +2467,39 @@ mod tests {
         assert!(with_cached_var(&b, "x", |_| ()).await.is_some());
         ctx_a.close().await;
         ctx_b.close().await;
+    }
+
+    #[tokio::test]
+    async fn signature_help_matches_keywords_by_name() {
+        let server = crate::lsp::test_util::kcl_lsp_server(false).await.unwrap();
+        let uri = url::Url::parse("file:///test.kcl").unwrap();
+        let call = "translate(shape001, z = 50, x = 12)";
+        server
+            .did_open(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem {
+                    uri: uri.clone(),
+                    language_id: "kcl".to_owned(),
+                    version: 1,
+                    text: format!("@settings(kclVersion = 3.0)\n{call}"),
+                },
+            })
+            .await;
+
+        for (value, expected) in [("shape001", 0), ("50", 3), ("12", 1)] {
+            let help = server
+                .signature_help(SignatureHelpParams {
+                    text_document_position_params: tower_lsp::lsp_types::TextDocumentPositionParams {
+                        text_document: tower_lsp::lsp_types::TextDocumentIdentifier { uri: uri.clone() },
+                        position: Position::new(1, call.find(value).unwrap() as u32),
+                    },
+                    context: None,
+                    work_done_progress_params: Default::default(),
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(help.active_parameter, Some(expected), "{value}");
+        }
     }
 
     #[test]

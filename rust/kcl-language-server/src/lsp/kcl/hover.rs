@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 use serde::Serialize;
+use tower_lsp::lsp_types::ParameterLabel;
 use tower_lsp::lsp_types::Range as LspRange;
 
 use crate::SourceRange;
@@ -19,6 +20,7 @@ pub(super) enum Hover {
     Signature {
         name: String,
         parameter_index: u32,
+        parameter_label: Option<ParameterLabel>,
         range: LspRange,
     },
     Comment {
@@ -187,6 +189,7 @@ impl HoverProvider for CallExpressionKw {
                     Some(Hover::Signature {
                         name: self.callee.to_string(),
                         parameter_index: index as u32,
+                        parameter_label: label.map(|id| ParameterLabel::Simple(id.name.clone())),
                         range: source_range.to_lsp_range(code),
                     })
                 } else {
