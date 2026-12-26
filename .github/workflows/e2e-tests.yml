@@ -481,7 +481,7 @@ jobs:
         run: cp rust/rust-toolchain.toml rust-toolchain.toml
 
       - name: Install Rust for Wasm recovery
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: false
           rustflags: ''
