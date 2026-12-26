@@ -1680,10 +1680,11 @@ describe('project screen', () => {
 
   it.each([
     { existingNames: ['main.kcl'], createdName: 'widget.kcl' },
+    { existingNames: ['main.kcl'], input: 'part.KcL', createdName: 'part.KcL' },
     { existingNames: ['main.kcl', 'widget.kcl'], createdName: 'widget-1.kcl' },
   ])(
     'creates and opens $createdName from the Files sidebar',
-    async ({ existingNames, createdName }) => {
+    async ({ existingNames, createdName, input = 'widget' }) => {
       const root = await mkdtemp(join(tmpdir(), 'project-sidebar-'))
       try {
         const children = existingNames.map((name) => ({
@@ -1720,7 +1721,7 @@ describe('project screen', () => {
           await screen.findByRole('menuitem', { name: 'New file' })
         )
         const field = await pane.findByRole('textbox')
-        fireEvent.change(field, { target: { value: 'widget' } })
+        fireEvent.change(field, { target: { value: input } })
         fireEvent.keyUp(field, { key: 'Enter' })
 
         const createdPath = join(root, createdName)

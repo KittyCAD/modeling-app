@@ -1298,14 +1298,15 @@ export function ProjectExplorerTree({
                 getParentAbsolutePath(row.path),
                 fileName
               )
-              const contents = fileName.endsWith(FILE_EXT)
+              const isKcl = fileName.toLowerCase().endsWith(FILE_EXT)
+              const contents = isKcl
                 ? newKclFile(undefined, host.defaultUnit, wasmInstance)
                 : ''
               if (isErr(contents)) {
                 trap(contents)
                 return
               }
-              if (fileName.endsWith(FILE_EXT) && file && canNavigate) {
+              if (isKcl && file && canNavigate) {
                 // Create the KCL file and navigate to (open) it in the editor.
                 void host
                   .flush()
