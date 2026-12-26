@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use anyhow::Result;
 use kcl_api::NumericSuffix;
 pub use kcl_api::ast::ItemVisibility;
+use kcl_syntax::syntax_kind::SyntaxKind;
 use kittycad_modeling_cmds::KclVersion;
 use parse_display::Display;
 use parse_display::FromStr;
@@ -1009,10 +1010,36 @@ impl Program {
     /// Returns whether anything was actually renamed. Only top-level
     /// declarations, import aliases, and parameters of top-level functions are
     /// supported; a position inside a nested declaration (e.g. a local in a
-    /// function body or an if-expression arm) renames nothing and returns
-    /// false.
+    /// function body or an if-expression arm) returns false. Top-level variables
+    /// also reject invalid names, duplicates and edits that change bindings.
     #[must_use = "if this returns false, nothing was renamed"]
     pub fn rename_symbol(&mut self, new_name: &str, pos: usize) -> bool {
+        if let Some(BodyItem::VariableDeclaration(var)) = self.get_body_item_for_position(pos)
+            && var.declaration.id.as_source_range().contains(pos)
+        {
+            if self.get_variable(new_name).is_some() {
+                return false;
+            }
+            let mut check = Node::no_src(self.clone());
+            let valid = match new_name {
+                // These two names only became keywords in KCL 3.
+                "enum" | "use" => matches!(crate::execution::declared_kcl_version(&check),
+                    Ok(version) if version.map(|(v, _)| v).unwrap_or_default() < KclVersion::V3Preview),
+                _ => matches!(kcl_syntax::lexer::lex(new_name).tokens(), [token] if token.kind() == SyntaxKind::Word),
+            };
+            // A reference captured by a parameter or local won't rename back.
+            if !valid
+                || !check.apply_rename(new_name, pos)
+                || !check.apply_rename(&var.declaration.id.name, pos)
+                || check.inner != *self
+            {
+                return false;
+            }
+        }
+        self.apply_rename(new_name, pos)
+    }
+
+    fn apply_rename(&mut self, new_name: &str, pos: usize) -> bool {
         // The position must be within the variable declaration.
         let mut old_name = None;
         for item in &mut self.body {
@@ -5728,6 +5755,40 @@ startSketchOn(XY)
 5
 "#
         );
+    }
+
+    #[test]
+    fn test_rename_preserves_the_original_bindings() {
+        for (body, target) in [
+            ("pinSize = 3", "pinSize"),
+            ("fn f(pinSize) { return pin_size + pinSize }", "pinSize"),
+            ("fn f() {\n  pinSize = 3\n  return pin_size + pinSize\n}", "pinSize"),
+            ("x = pin_size", "if"),
+            ("x = pin_size", "enum"),
+            ("x = pin_size", "use"),
+        ] {
+            let code = format!("@settings(kclVersion = 3.0)\npin_size = 4\n{body}");
+            let mut program = parse(&code);
+            let before = program.clone();
+            assert!(
+                !program.rename_symbol(target, code.find("pin_size").unwrap()),
+                "{code} -> {target}"
+            );
+            assert_eq!(program, before);
+        }
+    }
+
+    #[test]
+    fn test_rename_allows_an_unrelated_parameter_and_legacy_names() {
+        let code = "pin_size = 4\nfn f(pinSize) { return pinSize + 1 }\nx = pin_size";
+        for target in ["pinSize", "use", "enum"] {
+            let mut program = parse(code);
+            assert!(program.rename_symbol(target, 0));
+            assert_eq!(
+                program.recast_top(&Default::default(), 0),
+                parse(&code.replace("pin_size", target)).recast_top(&Default::default(), 0)
+            );
+        }
     }
 
     #[test]
