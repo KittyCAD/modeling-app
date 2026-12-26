@@ -79,6 +79,15 @@ test('promotes a selected search result after remounting, including keyboard ord
   })
 })
 
+test('leaving command search for Cancel does not select a command', () => {
+  render(<CommandComboBox options={[command('reset', 'Reset view')]} />)
+  searchForReset()
+  fireEvent.blur(screen.getByTestId('cmd-bar-search'), {
+    relatedTarget: document.createElement('button'),
+  })
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
 test('keyboard selection follows filtered order and skips disabled commands', async () => {
   const options = Array.from({ length: 100 }, (_, index) =>
     command(`command-${index}`, `Command ${String(index).padStart(3, '0')}`)

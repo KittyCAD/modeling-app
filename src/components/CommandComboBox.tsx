@@ -79,6 +79,8 @@ function CommandComboBox({
           <Combobox.Input
             {...noAutofillInputProps}
             data-testid="cmd-bar-search"
+            // Headless UI otherwise selects the active command on blur, even on Cancel.
+            onBlur={(event) => event.preventDefault()}
             onChange={(event) => setQuery(event.target.value)}
             className="min-h-7 w-full bg-transparent placeholder:text-2 focus:outline-none"
             onKeyDown={(event) => {
