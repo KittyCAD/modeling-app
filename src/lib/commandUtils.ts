@@ -34,6 +34,7 @@ export function isCommandSubmitPromise(
 export interface CommandWithDisabledState {
   command: Command
   disabled: boolean
+  lastUsedAt?: number
 }
 
 export function isModelingDialogCommand(command: Command | undefined): boolean {
@@ -56,6 +57,9 @@ export function sortCommands(
   }
   if (b.disabled && !a.disabled) {
     return -1
+  }
+  if (a.lastUsedAt !== b.lastUsedAt) {
+    return (b.lastUsedAt ?? -1) - (a.lastUsedAt ?? -1)
   }
   // Settings commands should be next-to-last
   if (a.command.groupId === 'settings' && b.command.groupId !== 'settings') {

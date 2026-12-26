@@ -10,6 +10,7 @@ import {
   rankCommandSearchResults,
   readCommandPaletteUsage,
   recordCommandPaletteUsage,
+  usageKey,
 } from '@src/lib/commandPaletteUsage'
 import type { Command } from '@src/lib/commandTypes'
 import { sortCommands } from '@src/lib/commandUtils'
@@ -25,6 +26,7 @@ function CommandComboBox({
   const [query, setQuery] = useState('')
   const { commands } = useApp()
   const usageHistory = useMemo(() => readCommandPaletteUsage(), [])
+  const unfilteredUsage = query ? undefined : usageHistory
 
   const defaultOption =
     options.find((o) => 'isCurrent' in o && o.isCurrent) || null
@@ -35,10 +37,11 @@ function CommandComboBox({
         .map((command) => ({
           command,
           disabled: optionIsDisabled(command),
+          lastUsedAt: unfilteredUsage?.get(usageKey(command))?.lastUsedAt,
         }))
         .sort(sortCommands)
         .map(({ command }) => command),
-    [options]
+    [options, unfilteredUsage]
   )
 
   const fuse = useMemo(
