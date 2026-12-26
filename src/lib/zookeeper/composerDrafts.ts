@@ -155,7 +155,7 @@ function createDraft(store: DraftStore, conversation?: string) {
   const key =
     prefix && conversation ? prefix + 'draft.' + conversation : undefined
   let text = ''
-  let insertion: { prefix: string; suffix: string } | undefined
+  let insertion: { prefix: string; suffix: string; prior: string } | undefined
   let cursor: number | undefined
   let attachments: Attachment[] = []
   // Only a reminder survives reload. Files stay in memory.
@@ -234,15 +234,17 @@ function createDraft(store: DraftStore, conversation?: string) {
     startSpeech(start: number, end: number) {
       insertion = {
         prefix: text.slice(0, start),
+        prior: text.slice(start, end),
         suffix: text.slice(end),
       }
     },
     insertSpeech(words: string, final: boolean) {
-      if (!insertion || !words) return
+      if (!insertion || (!words && final)) return
       const { prefix, suffix } = insertion
       const left = prefix && !/\s$/.test(prefix) && words ? ' ' : ''
       const right = suffix && !/^\s/.test(suffix) && words ? ' ' : ''
-      const spoken = prefix + left + words
+      const spoken = prefix + left + (words || insertion.prior)
+      if (!words && text === spoken + suffix) return
       this.setText(spoken + right + suffix, spoken.length)
       if (final) this.startSpeech(spoken.length, spoken.length)
     },
