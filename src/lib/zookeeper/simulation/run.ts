@@ -141,8 +141,9 @@ export function readSummary(data: unknown, job: string) {
     }
   }
   const total = outlets.reduce((sum, o) => sum + o.fraction, 0)
-  return {
-    peaks,
-    outlets: outlets.length >= 2 && Math.abs(1 - total) <= 0.005 ? outlets : [],
-  }
+  // Each addition after the first outlet can introduce rounding error.
+  const hasCompleteFlow =
+    outlets.length >= 2 &&
+    Math.abs(1 - total) <= 0.005 + Number.EPSILON * (outlets.length - 1)
+  return { peaks, outlets: hasCompleteFlow ? outlets : [] }
 }
