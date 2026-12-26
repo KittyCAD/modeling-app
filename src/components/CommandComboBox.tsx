@@ -83,6 +83,15 @@ function CommandComboBox({
             onBlur={(event) => event.preventDefault()}
             onChange={(event) => setQuery(event.target.value)}
             className="min-h-7 w-full bg-transparent placeholder:text-2 focus:outline-none"
+            onKeyDownCapture={(event) => {
+              // Let Tab move focus unless there is exactly one enabled result.
+              if (
+                event.key === 'Tab' &&
+                filteredOptions.filter((o) => !optionIsDisabled(o)).length !== 1
+              ) {
+                event.stopPropagation()
+              }
+            }}
             onKeyDown={(event) => {
               if (
                 (event.metaKey && event.key === 'k') ||
