@@ -1078,11 +1078,12 @@ function registerStartupListeners() {
   app.on('open-file', function (event, path) {
     event.preventDefault()
 
-    // If we have a mainWindow, lets open another window.
+    // Finder supplies a literal path, and getCurrentProjectFile decodes its input.
+    const encodedPath = encodeURIComponent(path)
     if (mainWindow) {
-      createWindow(path)
+      createWindow(encodedPath)
     } else {
-      startupMacOpenFiles.push(path)
+      startupMacOpenFiles.push(encodedPath)
     }
   })
 
