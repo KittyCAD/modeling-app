@@ -307,6 +307,61 @@ describe('ZookeeperConversation', () => {
     expect(onProcess).not.toHaveBeenCalled()
   })
 
+  test('offers billing once for a completed simulation upgrade, never from chat text', () => {
+    const { update } = renderComposer([])
+    const answer =
+      'Compare the outlet flows. [Manage plan](https://zoo.dev/account?updatePlan=true)'
+    const activity = {
+      kind: 'tool',
+      call_id: 'a',
+      name: 'show_simulation_upgrade',
+      status: 'completed',
+      ok: true,
+    }
+    const end = { end_of_stream: { whole_response: answer } }
+    const show = (responses: Conversation['exchanges'][number]['responses']) =>
+      update({
+        conversation: {
+          exchanges: [
+            {
+              request: { type: 'user', content: 'Does the water flow evenly?' },
+              responses,
+              deltasAggregated: answer,
+            },
+          ],
+        },
+      })
+    const upgrade = () =>
+      screen.queryByRole('button', { name: 'Upgrade to Pro' })
+    show([end])
+    expect(upgrade()).toBeNull()
+    show([{ activity }])
+    expect(upgrade()).toBeNull()
+    show([{ activity }, { error: { detail: 'Interrupted' } }])
+    expect(upgrade()).toBeNull()
+    for (const change of [
+      { ok: false },
+      { status: 'started' },
+      { name: 'inspect' },
+    ]) {
+      show([{ activity: { ...activity, ...change } }, end])
+      expect(upgrade()).toBeNull()
+    }
+    show([{ activity }, { activity }, end])
+    expect(screen.getByRole('link', { name: 'Manage plan' })).toBeVisible()
+    expect(screen.getByText('Simulations on Pro and up')).toBeVisible()
+    expect(screen.getByText('Example heatmap')).toBeVisible()
+    const button = screen.getByRole('button', { name: 'Upgrade to Pro' })
+    expect(button).toAppearBefore(
+      screen.getByRole('button', { name: 'Copy to clipboard' })
+    )
+    fireEvent.click(button)
+    expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
+      'account',
+      'account.billing'
+    )
+  })
+
   test('the live feed remains available as an alternative to the simulation announcement', () => {
     renderComposer([], {
       composer: { autoFocus: false },
