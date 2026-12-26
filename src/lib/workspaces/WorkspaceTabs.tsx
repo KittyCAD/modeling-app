@@ -1,5 +1,6 @@
 import styles from './AreaHeader.module.css'
 import './WorkspaceTabs.module.css'
+import { observeResize } from '@src/lib/observeResize'
 import { useGesture } from '@src/lib/dragging/useGesture'
 import { tabCandidates, type TabDrop } from '@src/lib/workspaces/tabDrag'
 import {
@@ -49,10 +50,28 @@ export function WorkspaceTabs() {
   const stripRef = useRef<HTMLDivElement>(null)
   const activeTab = useRef<HTMLDivElement>(null)
   const active = store?.activeId.value
+  const visible = store?.visible.value
   useLayoutEffect(() => {
-    activeTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [active, selection?.workspace?.id])
-  if (!store?.visible.value) return null
+    const strip = stripRef.current
+    const tab = activeTab.current
+    if (!strip || !tab) return
+    const reveal = () => {
+      // scrollIntoView can also scroll the entire workspace in narrow windows.
+      // Keep the title below the top edge when scrollbars take up space.
+      strip.scrollTop = 0
+      const left = strip.getBoundingClientRect().left
+      const right = left + strip.clientWidth
+      const item = tab.getBoundingClientRect()
+      if (item.left < left || item.width > strip.clientWidth) {
+        strip.scrollLeft += item.left - left
+      } else if (item.right > right) {
+        strip.scrollLeft += item.right - right
+      }
+    }
+    reveal()
+    return observeResize([strip], reveal)
+  }, [active, selection?.workspace?.id, visible])
+  if (!store || !visible) return null
 
   const items = store.items.value
   const labels = projectLabels(

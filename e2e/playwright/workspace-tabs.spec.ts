@@ -68,6 +68,13 @@ test(
     await expect(tabs.getByRole('link')).toHaveCount(projects.length + 1)
     await expect(toolbar.projectName).toBeInViewport({ ratio: 1 })
     await expect(toolbar.userSidebarButton).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 1680, height: 800 })
+    await expect(home).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await expect(toolbar.projectName).toBeInViewport({ ratio: 1 })
+    await expect(
+      tabs.getByRole('button', { name: 'Close Bearing housing tab' })
+    ).toBeInViewport({ ratio: 1 })
     await toolbar.userSidebarButton.click()
     await expect(page.getByTestId('user-settings')).toBeVisible()
   }
