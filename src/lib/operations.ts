@@ -7,6 +7,7 @@ import type {
 } from '@rust/kcl-lib/bindings/Operation'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { KclManager } from '@src/lang/KclManager'
+import { createArrayExpression, createLocalName } from '@src/lang/create'
 import { toUtf16 } from '@src/lang/errors'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
@@ -41,6 +42,7 @@ import {
   retrieveSelectionsFromOpArg,
 } from '@src/lang/queryAst'
 import type { StdLibCallOp } from '@src/lang/queryAst'
+import { getVariableDeclaration } from '@src/lang/queryAst/getVariableDeclaration'
 import type { Artifact } from '@src/lang/std/artifactGraph'
 import {
   getArtifactOfTypes,
@@ -4456,12 +4458,36 @@ export async function onUnhide(props: {
     wasmInstance,
     'CallExpressionKw'
   )
-  const hideArgIsSyntacticArray =
-    !err(hideCall) && hideCall.node.unlabeled?.type === 'ArrayExpression'
+  const value = props.hideOperation.unlabeledArg.value
+  const arg = err(hideCall) ? null : hideCall.node.unlabeled
+  const ids = artifactIdsInOpValue(value)
+  const list =
+    arg?.type === 'Name' && !arg.abs_path && !arg.path.length
+      ? getVariableDeclaration(modifiedAst, arg.name.name)?.declaration.init
+      : undefined
 
   if (
-    props.hideOperation.unlabeledArg.value.type === 'Array' &&
-    hideArgIsSyntacticArray &&
+    !err(hideCall) &&
+    value.type === 'Array' &&
+    list?.type === 'ArrayExpression' &&
+    list.elements.length === ids.length &&
+    ids.some((id) => id !== props.targetArtifact.id) &&
+    list.elements.every((e) => e.type === 'Name') &&
+    list.elements.every((e) => !e.abs_path && !e.path.length)
+  ) {
+    // Only rewrite this hide() call. Use the evaluated IDs so aliases work,
+    // and copy just the names to avoid repeating expressions or comments.
+    if (!ids.includes(props.targetArtifact.id)) {
+      return new Error('Selected body was not found in the hidden list')
+    }
+    hideCall.node.unlabeled = createArrayExpression(
+      list.elements
+        .filter((_, i) => ids[i] !== props.targetArtifact.id)
+        .map((e) => createLocalName(e.name.name))
+    )
+  } else if (
+    value.type === 'Array' &&
+    arg?.type === 'ArrayExpression' &&
     'codeRef' in props.targetArtifact &&
     props.targetArtifact.codeRef
   ) {
