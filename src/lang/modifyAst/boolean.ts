@@ -12,7 +12,9 @@ import {
   setCallInAst,
 } from '@src/lang/modifyAst'
 import {
+  getNodeFromPath,
   getVariableExprsFromSelection,
+  resolveToCodeRef,
   stringifyPathToNode,
   valueOrVariable,
 } from '@src/lang/queryAst'
@@ -303,6 +305,37 @@ export function addSubtract({
     ])
     if (selectionError) {
       return selectionError
+    }
+
+    const sweeps = [...solids.graphSelections, ...tools.graphSelections]
+      .map((selection) => resolveToCodeRef(selection, artifactGraph)?.artifact)
+      .filter((artifact) => artifact?.type === 'sweep')
+      .filter((sweep) => sweep.codeRef.pathToNode.at(-1)?.[0] === 'init')
+    for (const sweep of sweeps) {
+      const cap =
+        sweep.subType === 'extrusion' &&
+        sweep.method === 'merge' &&
+        !sweep.sourceSweepId &&
+        sweep.pathId
+          ? artifactGraph.get(sweep.pathId)
+          : undefined
+      if (
+        cap?.type !== 'cap' ||
+        cap.sweepId === sweep.id ||
+        !sweeps.some((other) => other.id === cap.sweepId)
+      )
+        continue
+      const call = getNodeFromPath<Expr>(
+        modifiedAst,
+        sweep.codeRef.pathToNode,
+        wasmInstance
+      )
+      if (
+        !err(call) &&
+        call.node.type === 'CallExpressionKw' &&
+        call.node.callee.name.name === 'extrude'
+      )
+        return new Error(BOOLEAN_SELECTION_ERROR_MESSAGE)
     }
   }
 
