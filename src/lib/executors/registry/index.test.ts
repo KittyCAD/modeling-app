@@ -1,5 +1,10 @@
 import { signal } from '@preact/signals-core'
-import { contribute, Registry, slot } from 'plankton'
+import { contribute, provide, Registry, slot } from 'plankton'
+import editorsExtension from '@src/lib/editors/registry'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createEditorDocument } from '@src/lib/editors/document'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
@@ -244,6 +249,43 @@ it('withdraws a capability and cancels its work without confusing a replacement 
   await run
   expect(executor.output.value.get(first)).toBeUndefined()
   expect(executor.output.value.get(replacement)).toEqual({ count: 42 })
+})
+
+it('keeps the incoming editor executor alive when the previous project closes', async () => {
+  const projects = createProjectSessionService(testFileOperations)
+  await registry.replace(capabilities, [
+    editorsExtension,
+    provide(projectSessionService, projects),
+  ])
+  const project = (path: string) => ({
+    contents: { name: 'project', path, children: [] },
+    metadata: { title: path, readWriteAccess: true },
+  })
+  const previous = projects.openProject(project('/first'))
+  const external = create(openEditor().editor)
+  const incoming = projects.openProject(project('/second'), {
+    deferSelection: true,
+  })
+  const release = requireSuccess(projects.retain(incoming))
+  const editor = requireSuccess(
+    registry
+      .required(editorsService)
+      .openEditor('/second/main.kcl', '', incoming)
+  )
+  const service = registry.required(executorsService)
+  const lease = requireSuccess(service.acquireExecutor(editor))
+  expect(projects.currentSession.value).toBe(previous)
+
+  expect(projects.resume(incoming)).toBe(true)
+  release()
+  expect(previous.signal.aborted).toBe(true)
+  expect(editor.signal.aborted).toBe(false)
+  expect(service.executors.value).not.toContain(external)
+  expect(service.executors.value).toContain(lease.executor)
+
+  projects.suspend()
+  expect(service.executors.value).toHaveLength(0)
+  lease.release()
 })
 
 it('shares leased executors but leaves explicitly created ones independent', async () => {
