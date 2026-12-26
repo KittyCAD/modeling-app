@@ -94,7 +94,9 @@ export function ShippingState({
             leaving.current = event.key === 'Tab'
             if (event.key === 'Escape') setQuery('')
           }}
-          onBlurCapture={() => {
+          onBlurCapture={(event) => {
+            // Clicking a result moves focus into the panel before the option receives its click.
+            if (panel?.contains(event.relatedTarget)) return
             leaving.current = true
             setQuery('')
           }}
