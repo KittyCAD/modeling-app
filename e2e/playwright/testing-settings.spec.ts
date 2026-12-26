@@ -9,6 +9,7 @@ import {
 import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import {
+  openUserSettings,
   selectSettingsCategory,
   settingsToToml,
   tomlToSettings,
@@ -42,6 +43,28 @@ const settingsSwitchTab = (page: Page) => async (tab: 'user' | 'proj') => {
       break
   }
 }
+
+test(
+  'Enter adds the highlighted keybinding context',
+  { tag: '@web' },
+  async ({ page, homePage }) => {
+    await homePage.projectsLoaded()
+    await openUserSettings(page)
+    await page.getByRole('radio', { name: 'Keybindings' }).click()
+    await page.getByRole('button', { name: 'Add keybinding' }).click()
+
+    const cancel = page.getByRole('button', { name: 'Cancel new keybinding' })
+    const row = page.getByRole('row').filter({ has: cancel })
+    const context = row.getByPlaceholder('Add context')
+    await context.fill('mode-sketch-solv')
+    await context.press('ArrowUp')
+    await context.press('Enter')
+    await expect(
+      row.getByRole('button', { name: 'Remove mode-sketch-solve condition' })
+    ).toBeVisible()
+    await cancel.click()
+  }
+)
 
 test.describe(
   'Testing settings',
