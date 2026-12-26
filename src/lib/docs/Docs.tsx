@@ -124,6 +124,22 @@ export default function Docs({
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const visible = useAreaVisibility()
+  // Each visit owns its position, even when two entries show the same page.
+  const positions = useRef(new WeakMap<View, number>())
+  useLayoutEffect(() => {
+    const pane = root.current?.querySelector<HTMLElement>(`.${styles.scroll}`)
+    if (!pane) return
+    const top = positions.current.get(view)
+    if (top !== undefined) pane.scrollTop = top
+    const remember = () => positions.current.set(view, pane.scrollTop)
+    // A click can open the next page before the final scroll event fires.
+    pane.addEventListener('click', remember)
+    pane.addEventListener('scroll', remember)
+    return () => {
+      pane.removeEventListener('click', remember)
+      pane.removeEventListener('scroll', remember)
+    }
+  }, [view])
   // The parent portal attaches its container during layout effects.
   useEffect(() => {
     if (!visible || !root.current || !register) return
