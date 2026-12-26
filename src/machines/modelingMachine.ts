@@ -53,7 +53,7 @@ import {
 import { artifactKey } from '@src/lib/kcl/machine/retainedSelection'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
 import type { Artifact, ArtifactId, PathToNode, Program } from '@src/lang/wasm'
-import { errFromErrWithOutputs } from '@src/lang/wasm'
+import { errFromErrWithOutputs, recast } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -569,6 +569,7 @@ export const modelingMachine = setup({
       sketchDetails: null,
       sketchEnginePathId: '',
       sketchPlaneId: '',
+      newSketchSource: undefined,
       showNonVisualConstraints: false,
       initialSceneGraphDelta: () => structuredClone(dummyInitSketchGraphDelta),
     }),
@@ -1041,7 +1042,8 @@ export const modelingMachine = setup({
     sketchExit: fromPromise(
       async (args: { input: { context: ModelingMachineContext } }) => {
         const context = args.input.context
-        const { store, engineCommandManager, kclManager } = context
+        const { store, engineCommandManager, kclManager, newSketchSource } =
+          context
         kclManager.sceneInfra.camControls.cancelSketchCameraTransition()
         const camControls = kclManager.sceneInfra.camControls
         try {
@@ -1062,6 +1064,15 @@ export const modelingMachine = setup({
           // TODO: Re-evaluate if this pause/play logic is needed.
           // TODO: Do I need this video element?
           store.videoElement?.pause()
+
+          // Undo the whole insertion, including any face tags, only if the generated source is unchanged.
+          if (
+            newSketchSource &&
+            kclManager.path === newSketchSource.path &&
+            kclManager.code === newSketchSource.empty
+          ) {
+            kclManager.updateCodeEditor(newSketchSource.before)
+          }
 
           await kclManager
             .executeCode()
@@ -1109,6 +1120,7 @@ export const modelingMachine = setup({
         plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
         sketchSolveId: number
         initialSceneGraphDelta: SceneGraphDelta
+        newSketchSource?: ModelingMachineContext['newSketchSource']
       }> => {
         if (!input || !input.artifactOrPlaneId) {
           return reject(new Error('No artifact or plane ID provided.'))
@@ -1221,6 +1233,8 @@ export const modelingMachine = setup({
             ? result
             : null
 
+        const before = kclManager.code
+        const path = kclManager.path
         if (faceRequiringSourceMaterialization) {
           // Edge-cut faces and legacy sketch V1 walls need a concrete Face
           // expression before the Rust frontend can create a sketch on them.
@@ -1271,7 +1285,8 @@ export const modelingMachine = setup({
             )
           }
 
-          return enterSketchSolveFromSketchBlockArtifact({
+          const empty = recast(legacySketchBlock.modifiedAst, wasmInstance)
+          const sketch = await enterSketchSolveFromSketchBlockArtifact({
             sketchBlockArtifact,
             kclManager,
             rustContext,
@@ -1280,6 +1295,10 @@ export const modelingMachine = setup({
             wasmInstance,
             signal,
           })
+          return {
+            ...sketch,
+            newSketchSource: err(empty) ? undefined : { path, before, empty },
+          }
         }
 
         // Call newSketch API
@@ -1427,6 +1446,11 @@ export const modelingMachine = setup({
           plane: result,
           sketchSolveId: newSketchResult.sketchId,
           initialSceneGraphDelta: newSketchResult.sceneGraphDelta,
+          newSketchSource: {
+            path,
+            before,
+            empty: newSketchResult.kclSource.text,
+          },
         }
       }
     ),
@@ -3476,17 +3500,12 @@ export const modelingMachine = setup({
         src: 'animate-to-sketch-solve',
         onDone: {
           target: 'sketchSolveMode',
-          actions: assign(({ event }) => {
-            // TODO remove any
-            const output = (event as any).output
-            return {
-              // Pipe the plane/face data from the actor into context
-              sketchSolveInit: output?.plane ?? null,
-              sketchSolveId: output?.sketchSolveId ?? undefined,
-              initialSceneGraphDelta:
-                output?.initialSceneGraphDelta ?? dummyInitSketchGraphDelta,
-            }
-          }),
+          actions: assign(({ event }) => ({
+            sketchSolveInit: event.output.plane,
+            sketchSolveId: event.output.sketchSolveId,
+            newSketchSource: event.output.newSketchSource,
+            initialSceneGraphDelta: event.output.initialSceneGraphDelta,
+          })),
         },
         onError: {
           target: 'Sketch no face',
@@ -3588,6 +3607,7 @@ export const modelingMachine = setup({
               // Pipe the plane/face data from the actor into context
               sketchSolveInit: output?.plane ?? null,
               sketchSolveId: output?.sketchSolveId || 0,
+              newSketchSource: undefined,
               initialSceneGraphDelta: output?.initialSceneGraphDelta,
             }
           }),

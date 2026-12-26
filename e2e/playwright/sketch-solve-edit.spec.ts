@@ -2197,6 +2197,7 @@ extrude001 = extrude(region001, length = 5)`
       }
     })
 
+    const before = await editor.getCurrentCode()
     await test.step('Start sketch and click center face', async () => {
       await toolbar.startSketchPlaneSelection()
       const [clickCenter] = await scene.makeSelectionHelpers({
@@ -2215,6 +2216,11 @@ extrude001 = extrude(region001, length = 5)`
         }`,
         { shouldNormalise: true }
       )
+    })
+
+    await test.step('Exiting without drawing removes the sketch and its face reference', async () => {
+      await toolbar.exitSketch()
+      await expect.poll(() => editor.getCurrentCode()).toBe(before)
     })
   })
 
@@ -2359,6 +2365,23 @@ detail = sketch(on = endPlane) {
     }
   )
 
+  test(
+    'keeps an existing empty sketch when leaving edit mode',
+    { tag: '@browsers' },
+    async ({ homePage, scene, editor, toolbar }) => {
+      const code = `@settings(kclVersion = 3.0)
+
+sketch001 = sketch(on = XY) {
+}`
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await toolbar.editSketch()
+      await toolbar.exitSketch()
+      await editor.expectEditor.toContain('sketch001 = sketch(on = XY)')
+    }
+  )
+
   test('starts and re-edits a sketch on a chamfer face', async ({
     page,
     homePage,
@@ -2415,6 +2438,10 @@ hide(sketch001)`
     await editor.expectEditor.toContain(
       'sketch002 = sketch(on = faceOf(chamfer001, face = chamferFace01))'
     )
+    await page.getByTestId('point').click()
+    const [placePoint] = scene.makeMouseHelpers(0.7, 0.6, { format: 'ratio' })
+    await placePoint()
+    await editor.expectEditor.toContain('point(at =')
     await toolbar.exitSketch()
     await toolbar.editSketch(1)
   })

@@ -42,14 +42,16 @@ test.describe('Regression tests', { tag: '@web' }, () => {
         }
         await expectActiveFile(page, fileName)
         await scene.settled()
+        const before = await editor.getCurrentCode()
         await toolbar.startSketchOnDefaultPlane('Top plane')
         await expect
           .poll(async () => {
             const code = await editor.getCurrentCode()
             return code.match(/sketch\(on = XY\)/g)?.length ?? 0
           })
-          .toBe(index === 2 ? 2 : 1)
+          .toBe(1)
         await toolbar.exitSketch()
+        await expect.poll(() => editor.getCurrentCode()).toBe(before)
       })
     }
   })
