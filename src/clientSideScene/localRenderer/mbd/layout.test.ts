@@ -74,7 +74,10 @@ it('lays out a datum like the engine', () => {
   ])
 })
 
-it('rounds a tolerance tie to even, like the engine', () => {
+it.each([
+  [0.125, '.12'],
+  [0.999, '1.00'],
+])('formats a flatness tolerance of %s as %s', (tolerance, expected) => {
   const control: GdtFeatureControl = {
     target: { type: 'entity', id: 'face' },
     leaderPosition: { type: 'normalizedPos', x: 0.5, y: 0.5 },
@@ -83,7 +86,7 @@ it('rounds a tolerance tie to even, like the engine', () => {
     controlFrame: {
       characteristic: 'flatness',
       diameter: false,
-      tolerance: 0.125,
+      tolerance,
       datums: [],
     },
     precision: 2,
@@ -94,7 +97,7 @@ it('rounds a tolerance tie to even, like the engine', () => {
   )
   // Without the backward underlines that follow each character.
   const text = layout?.labels[0]?.text.replace(/[_`\\]/g, '')
-  expect(text).toContain('|.12}')
+  expect(text).toContain(`|${expected}}`)
 })
 
 it("writes a distance in the program's units, like the engine", () => {
