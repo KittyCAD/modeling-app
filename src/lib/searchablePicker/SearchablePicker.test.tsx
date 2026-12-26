@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
@@ -159,4 +159,18 @@ it('keeps filtered options in place until the click selects one', async () => {
   await user.keyboard('tree')
   expect(input).toHaveValue('tree')
   expect(screen.getByRole('option', { name: 'Feature Tree' })).toBeVisible()
+})
+
+it('keeps the clicked option when its destination takes focus', async () => {
+  const { user, input, select } = renderPicker()
+  render(<button>New Job</button>)
+  const next = screen.getByRole('button', { name: 'New Job' })
+  select.mockImplementationOnce(() => next.focus())
+  await user.click(input)
+  fireEvent.click(screen.getByRole('option', { name: 'Code' }))
+  expect(select).toHaveBeenCalledExactlyOnceWith('editor')
+
+  await user.click(input)
+  await user.keyboard('tree{Enter}')
+  expect(select.mock.calls).toEqual([['editor'], ['tree']])
 })
