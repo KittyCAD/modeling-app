@@ -3,6 +3,7 @@ import { useHotkeys } from 'react-hotkeys-hook'
 
 import CommandBarDivider from '@src/components/CommandBar/CommandBarDivider'
 import CommandBarHeaderFooter from '@src/components/CommandBar/CommandBarHeaderFooter'
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { CodemodReviewDiff } from '@src/components/CommandBar/CodemodReviewDiff'
 import { evaluateCommandBarArg } from '@src/components/CommandBar/utils'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -100,12 +101,12 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
       ...selectedCommand.args,
     } as Record<string, CommandArgument<unknown>>
     for (const [name, arg] of Object.entries(s)) {
-      const { isHidden, isRequired, value } = evaluateCommandBarArg(
+      const { isHidden, isRequired } = evaluateCommandBarArg(
         name,
         arg,
         commandBarState.context
       )
-      if (isHidden || isRequired || value !== undefined) {
+      if (isHidden || isRequired) {
         delete s[name]
       }
     }
@@ -159,18 +160,21 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
             <span className="text-sm mr-4">Arguments</span>
             {Object.entries(availableOptionalArgs || {}).map(
               ([argName, arg]) => {
+                const clear =
+                  evaluateCommandBarArg(argName, arg, commandBarState.context)
+                    .value !== undefined
                 return (
                   <button
-                    data-testid={`cmd-bar-add-optional-arg-${argName}`}
+                    data-testid={`cmd-bar-${clear ? 'clear' : 'add'}-optional-arg-${argName}`}
                     type="button"
                     onClick={() => {
                       commands.send({
-                        type: 'Edit argument',
+                        type: clear ? 'Remove argument' : 'Edit argument',
                         data: { arg: { ...arg, name: argName } },
                       })
                     }}
                     key={argName}
-                    className="w-fit px-2 py-1 m-0 rounded-sm flex gap-2 items-center border"
+                    className={`m-0 ${commandBarStyles.argument}`}
                   >
                     {arg.status === 'experimental' && (
                       <span className="inline-flex items-center">
@@ -198,10 +202,15 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
                       </span>
                     )}
                     <span>
+                      {clear && 'Clear '}
                       {arg.displayName ||
                         capitaliseFC(decamelize(argName, { separator: ' ' }))}
                     </span>
-                    <CustomIcon name="plus" className="w-4 h-4" />
+                    <CustomIcon
+                      name={clear ? 'trash' : 'plus'}
+                      aria-hidden={clear || undefined}
+                      className="w-4 h-4"
+                    />
                   </button>
                 )
               }

@@ -35,6 +35,10 @@ it('clears an optional zero by keyboard and restores focus when review updates i
   screen.getByRole('button', { name: /Count.*0/ }).focus()
   await user.tab()
   expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: /Name.*keep/ })
+  )
+  await user.tab()
+  expect(document.activeElement).toBe(
     screen.getByRole('button', { name: 'Clear Count' })
   )
   await user.keyboard('{Enter}')

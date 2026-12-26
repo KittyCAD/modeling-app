@@ -1,4 +1,5 @@
-import { computed, effect, signal } from '@preact/signals-core'
+import { modelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
+import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DisabledControlTooltip } from '@src/components/DisabledControlTooltip'
 import { ActionButton } from '@src/components/ActionButton'
@@ -7,7 +8,7 @@ import { isDesktop } from '@src/lib/isDesktop'
 import type { Command } from '@src/lib/commandTypes'
 import {
   editorsService,
-  type EditorViewInstance,
+  type EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { ModelingBehaviorHost } from '@src/lib/kcl/modeling/behavior'
 import {
@@ -19,6 +20,7 @@ import { getRelativePathIfContained } from '@src/lib/paths'
 import {
   type ProjectMenuItem,
   type ProjectMenuItemProps,
+  openProjectMenuCommand,
   projectMenuItemsFacet,
 } from '@src/lib/projectSession/next/projectMenu'
 import { observeService } from '@src/registry/inputs'
@@ -32,26 +34,27 @@ import {
 import { observations as settings } from '@src/registry/contracts/settings'
 import { contribute, factory } from 'plankton'
 
+type ExportView = Pick<ModelingBehaviorHost, 'presentation'>
+
 /** Export and Make resolve the chosen or focused view when the command is selected. */
 export const modelingViewActions = factory({
   key: 'kcl-modeling-view-actions',
   dependencies: {
     settings,
+    paneTarget: modelingPaneTarget,
     contextual: observeService(contextualCommandsService),
     editors: observeService(editorsService),
     commands: observeService(commandSystemService),
   },
-  create: ({ settings, contextual, editors, commands }) => {
-    const mounted = signal(new Map<EditorViewInstance, ModelingBehaviorHost>())
-    // Header menus move DOM focus outside the viewport. Keep the last Modeling
-    // view for project-menu actions without keeping its keyboard shortcuts active.
-    let lastActiveView: EditorViewInstance | undefined
-    function modelTarget(view: EditorViewInstance) {
+  create: ({ settings, paneTarget, contextual, editors, commands }) => {
+    const mounted = signal(new Map<EditorAreaGroup, ExportView>())
+    function modelTarget(view: EditorAreaGroup) {
       return mounted.value.get(view)?.presentation.value?.modelExportActions
     }
     function focusedTarget() {
-      const view = contextual.current.value?.active.value?.view
-      return view && editors.current.value?.viewsForProject().includes(view)
+      const view = contextual.current.value?.commandSource.value?.view
+      return view &&
+        editors.current.value?.areaGroupsForProject().includes(view)
         ? modelTarget(view)
         : undefined
     }
@@ -85,17 +88,14 @@ export const modelingViewActions = factory({
         { key: commandKey(command) }
       )
     })
-    function MenuItem({
-      action,
-      session,
-      className,
-      close,
-    }: ProjectMenuItemProps & { action: ModelExportAction }) {
-      useSignals()
+    function projectAction(
+      session: ProjectMenuItemProps['session'],
+      action: ModelExportAction
+    ) {
       const views = (
-        editors.current.value?.viewsForProject(session) ?? []
+        editors.current.value?.areaGroupsForProject(session) ?? []
       ).filter((view) => mounted.value.has(view))
-      function reasonFor(view: EditorViewInstance) {
+      function reasonFor(view: EditorAreaGroup) {
         if (session.signal.aborted) return 'This project has closed.'
         const target = modelTarget(view)
         if (!target) return 'This Modeling view is unavailable.'
@@ -111,29 +111,22 @@ export const modelingViewActions = factory({
           : 'No Modeling view is ready for this action.'
       }
       const disabledReason = menuDisabledReason()
-      const label =
-        action === 'Export' ? EXPORT_MODEL_LABEL : 'Make current part'
       function open() {
         const system = commands.current.value
-        if (!system || disabledReason) return
+        if (disabledReason) return disabledReason
+        if (!system) return 'The command palette is unavailable.'
         const select = (command: Command) => {
           system.send({ type: 'Open' })
           system.send({ type: 'Select command', data: { command } })
         }
-        function commandFor(view: EditorViewInstance) {
+        function commandFor(view: EditorAreaGroup) {
           if (!reasonFor(view)) return modelTarget(view)?.prepare(action)
         }
         const eligible = views.filter((view) => !reasonFor(view))
-        const target =
-          lastActiveView && eligible.includes(lastActiveView)
-            ? lastActiveView
-            : eligible.length === 1
-              ? eligible[0]
-              : undefined
-        if (!eligible.length) return
+        const target = paneTarget.preferred(eligible)
         if (target) {
           const command = commandFor(target)
-          if (!command) return
+          if (!command) return 'This Modeling view is unavailable.'
           select(command)
         } else {
           // Keep the view instances captured when the menu action was invoked.
@@ -187,8 +180,20 @@ export const modelingViewActions = factory({
             },
           })
         }
-        close()
+        return undefined
       }
+      return { disabledReason, open }
+    }
+    function MenuItem({
+      action,
+      session,
+      className,
+      close,
+    }: ProjectMenuItemProps & { action: ModelExportAction }) {
+      useSignals()
+      const { disabledReason, open } = projectAction(session, action)
+      const label =
+        action === 'Export' ? EXPORT_MODEL_LABEL : 'Make current part'
       return (
         <li className="contents">
           <DisabledControlTooltip
@@ -201,7 +206,9 @@ export const modelingViewActions = factory({
               Element="button"
               className={className}
               disabled={!!disabledReason}
-              onClick={open}
+              onClick={() => {
+                openProjectMenuCommand({ session, close }, open)
+              }}
             >
               {label}
             </ActionButton>
@@ -210,19 +217,14 @@ export const modelingViewActions = factory({
       )
     }
     return {
-      start: () =>
-        effect(() => {
-          const view = contextual.current.value?.active.value?.view
-          if (view && mounted.value.has(view)) lastActiveView = view
-        }),
       exports: {
-        attach(view: EditorViewInstance, behavior: ModelingBehaviorHost) {
+        attach(view: EditorAreaGroup, behavior: ExportView) {
           mounted.value = new Map(mounted.peek()).set(view, behavior)
           return () => {
             if (mounted.peek().get(view) !== behavior) return
             const remaining = new Map(mounted.peek())
             remaining.delete(view)
-            if (lastActiveView === view) lastActiveView = undefined
+            paneTarget.forget(view)
             mounted.value = remaining
           }
         },
@@ -233,6 +235,10 @@ export const modelingViewActions = factory({
           projectMenuItemsFacet,
           (): ProjectMenuItem => ({
             id: 'kcl.export',
+            native: {
+              label: 'File.Export current part',
+              run: (session) => projectAction(session, 'Export').open(),
+            },
             group: 'files',
             order: 20,
             Component: (props) => <MenuItem {...props} action="Export" />,

@@ -1,0 +1,34 @@
+.start [data-status-popover] {
+  left: 0;
+  right: auto;
+}
+
+.end [data-status-popover] {
+  left: auto;
+  right: 0;
+}
+
+.arrange {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  padding-inline: 0.25rem;
+}
+
+.group {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.group:last-of-type > li:first-child {
+  /* An auto margin aligns short lists and leaves the start of long lists reachable. */
+  margin-inline-start: auto;
+}
+
+.group > li {
+  flex: none;
+  width: 7rem;
+}
+
+.chip > span {
+  max-width: calc(100% - 2rem);
+}

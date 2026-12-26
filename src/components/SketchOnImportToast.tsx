@@ -1,3 +1,4 @@
+import { notificationSummary } from '@src/lib/notifications/summary'
 import toast from 'react-hot-toast'
 
 interface SketchOnImportToastProps {
@@ -17,5 +18,11 @@ export function SketchOnImportToast({ fileName }: SketchOnImportToastProps) {
 }
 
 export function showSketchOnImportToast(fileName: string) {
-  toast.error(<SketchOnImportToast fileName={fileName} />)
+  toast.error(<SketchOnImportToast fileName={fileName} />, {
+    ariaProps: notificationSummary(
+      'This face is from an import. Select ' +
+        fileName +
+        ' in the files pane to edit it.'
+    ),
+  })
 }

@@ -2469,7 +2469,8 @@ description: Artifact commands axial-fan.kcl
         "extra_face_ids": [
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {

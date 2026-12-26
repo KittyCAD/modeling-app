@@ -3,31 +3,28 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
-import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import { StatusBar } from '@src/lib/statusBar/StatusBar'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import { WasmErrToast } from '@src/components/WasmErrToast'
 import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useHotKeyListener } from '@src/hooks/useHotKeyListener'
 import { useModelingContext } from '@src/hooks/useModelingContext'
-import { useQueryParamEffects } from '@src/hooks/useQueryParamEffects'
+import { useLaunchEffects } from '@src/lib/navigation/useLaunchEffects'
 import { lspService } from '@src/lang/lsp/registry/contract'
 import {
   autoUpdateDownloadProgressSignal,
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
-import { BillingTransition } from '@src/lib/billing'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { WASM_INIT_FAILED_TOAST_ID } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import { defaultLayout, LayoutRootNode } from '@src/lib/layout'
 import { useDefaultActionLibrary } from '@src/lib/layout/defaultActionLibrary'
 import { useDefaultAreaLibrary } from '@src/lib/layout/defaultAreaLibrary'
-import { PATHS } from '@src/lib/paths'
 import { maybeWriteToDisk } from '@src/lib/telemetry'
 import { reportRejection } from '@src/lib/trap'
 import { xStateValueToString } from '@src/lib/xStateValueToString'
@@ -35,13 +32,10 @@ import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
-import { useApplyRememberedOnboardingWorkflow } from '@src/routes/Onboarding/utils'
+} from '@src/lib/statusBar/registry/contract'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import ModalContainer from 'react-modal-promise'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project navigation and onboarding query detection (useLocation, useSearchParams).
-import { useLocation } from 'react-router-dom'
 export function OpenedProject() {
   useSignals()
   const app = useApp()
@@ -52,19 +46,17 @@ export function OpenedProject() {
       )
     }
   }, [app.fileOperations])
-  const { auth, billing, settings, layout, project, registry } = app
+  const { settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
   const defaultAreaLibrary = useDefaultAreaLibrary()
   const defaultActionLibrary = useDefaultActionLibrary()
   const { state: modelingState } = useModelingContext()
-  useQueryParamEffects()
+  useLaunchEffects()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
-  const location = useLocation()
   const autoUpdateDownloadProgress = autoUpdateDownloadProgressSignal.value
   const autoUpdateReady = autoUpdateReadySignal.value
   const lsp = registry.required(lspService)
   const networkHealthStatus = useNetworkHealthStatus()
-  const networkMachineStatus = useNetworkMachineStatus()
   const projectName = project?.name || null
   const projectPath = project?.path || null
 
@@ -80,7 +72,6 @@ export function OpenedProject() {
   }, [lsp, projectName, projectPath, project])
   useHotKeyListener(kclManager)
   const settingsValues = settings.useSettings()
-  const machineApiEnabled = settingsValues.app.machineApi.current
   const registryGlobalStatusBarItems = filterStatusBarItemsForScopes(
     registry.observe(statusBarGlobalItemsFacet).value,
     ['file']
@@ -89,34 +80,7 @@ export function OpenedProject() {
     registry.observe(statusBarLocalItemsFacet).value,
     ['file']
   )
-  const executingPath = project?.executingPathSignal.value?.value
-  const activeFileRoutePath = executingPath
-    ? PATHS.FILE + '/' + encodeURIComponent(executingPath)
-    : undefined
-  const authToken = auth.useToken()
-  const onboardingStatus =
-    settingsValues.app.onboardingStatus.current ||
-    settingsValues.app.onboardingStatus.default
-  useApplyRememberedOnboardingWorkflow(location.pathname, onboardingStatus)
   useEngineConnectionSubscriptions()
-  useEffect(() => {
-    // Not too useful for regular flows but on modeling view refresh,
-    // fetch the token count. The regular flow is the count is initialized
-    // by the Projects view.
-    billing.send({
-      type: BillingTransition.Update,
-      apiToken: authToken,
-    })
-
-    // Tell engineStream to wait for dependencies to start streaming.
-    // When leaving the modeling scene, cut the engine stream.
-
-    return () => {
-      // Add any logic to be called when the page gets unmounted.
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [])
-
   // We can't use the core `effect()` function for this signal, because
   // it is initially set to `true`, and will break the web app.
   // TODO: get the loading pattern of KclManager in order so that it's for real available,
@@ -187,10 +151,8 @@ export function OpenedProject() {
           />
         </section>
         <StatusBar
-          activeFileRoutePath={activeFileRoutePath}
           globalItems={[
             networkHealthStatus,
-            ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
             ...defaultGlobalStatusBarItems({
               autoUpdateDownloadProgress,
               autoUpdateReady,

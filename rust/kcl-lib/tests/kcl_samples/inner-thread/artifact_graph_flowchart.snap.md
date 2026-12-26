@@ -76,7 +76,7 @@ flowchart LR
     %% [ProgramBodyItem { index: 11 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   29["Helix<br>[1945, 2067, 0]: Consumed: true"]
     %% [ProgramBodyItem { index: 12 }, VariableDeclarationDeclaration, VariableDeclarationInit]
-  35["Sweep Sweep<br>[2168, 2214, 0]<br>Consumed: true"]
+  35["Sweep Sweep<br>[2168, 2249, 0]<br>Consumed: true"]
     %% [ProgramBodyItem { index: 14 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   36[Wall]
     %% face_code_ref=Missing NodePath
@@ -98,7 +98,7 @@ flowchart LR
   47["SweepEdge Adjacent"]
   48["SweepEdge Opposite"]
   49["SweepEdge Adjacent"]
-  50["CompositeSolid Subtract<br>[2269, 2319, 0]<br>Consumed: false"]
+  50["CompositeSolid Subtract<br>[2304, 2354, 0]<br>Consumed: false"]
     %% [ProgramBodyItem { index: 17 }, VariableDeclarationDeclaration, VariableDeclarationInit]
   51["SketchBlock<br>[225, 495, 0]"]
     %% [ProgramBodyItem { index: 1 }, VariableDeclarationDeclaration, VariableDeclarationInit]
@@ -208,19 +208,19 @@ flowchart LR
   30 ---- 35
   30 --- 50
   31 --- 36
-  31 x--> 40
+  31 x--> 41
   31 --- 42
   31 --- 43
   32 --- 37
-  32 x--> 40
+  32 x--> 41
   32 --- 44
   32 --- 45
   33 --- 38
-  33 x--> 40
+  33 x--> 41
   33 --- 46
   33 --- 47
   34 --- 39
-  34 x--> 40
+  34 x--> 41
   34 --- 48
   34 --- 49
   35 --- 36
@@ -249,8 +249,8 @@ flowchart LR
   43 <--x 39
   39 --- 48
   39 --- 49
-  42 <--x 41
-  44 <--x 41
-  46 <--x 41
-  48 <--x 41
+  42 <--x 40
+  44 <--x 40
+  46 <--x 40
+  48 <--x 40
 ```

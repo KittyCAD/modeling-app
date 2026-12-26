@@ -67,6 +67,7 @@ export function modelingTestContext(
     element: globalThis.document.createElement('div'),
     resource: signal<KclSceneResource | undefined>(resource),
     state: signal<KclSession['state']['value']>({ type: 'ready' }),
+    isParked: () => false,
     replaceScene: vi.fn(),
     reconnect: vi.fn(),
     execute: vi.fn<KclSession['execute']>(
@@ -78,7 +79,7 @@ export function modelingTestContext(
     },
     dispose: vi.fn(),
   } satisfies KclSession
-  const viewState = signal<
+  const areaState = signal<
     ModelingViewContext['viewExecution']['state']['value']
   >({
     revision: undefined,
@@ -87,7 +88,9 @@ export function modelingTestContext(
     stale: false,
     result: resource.runtime.state.peek(),
   })
+  const preview = signal(false)
   const context: ModelingViewContext = {
+    preview,
     settings,
     behavior: { presentation: signal(undefined), error: signal(undefined) },
     get behaviorError() {
@@ -99,8 +102,10 @@ export function modelingTestContext(
     interactions: createModelingInteractions(() => context, signal([])),
     executor: execution.executor,
     session,
+    attachScene: session.attach,
     viewExecution: {
-      state: viewState,
+      state: areaState,
+      cancelPending: vi.fn(() => false),
       run: vi.fn(),
       refresh: vi.fn(),
       dispose: vi.fn(),
@@ -138,9 +143,10 @@ export function modelingTestContext(
   })
   return {
     context,
+    preview,
     resource,
     editor,
-    viewState,
+    areaState,
     dispose: () => {
       stopContext()
       preferences.dispose()
@@ -157,6 +163,7 @@ export function modelingTestContext(
 export function modelingBehaviorTestContext(context: ModelingViewContext) {
   return {
     editor: context.executor.editor,
+    preview: context.preview,
     view: {
       id: Symbol(),
       editor: context.executor.editor,

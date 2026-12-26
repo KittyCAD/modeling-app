@@ -3,6 +3,7 @@ import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { reportRejection } from '@src/lib/trap'
 import type { CSSProperties, ReactNode, RefObject } from 'react'
 import { useEffect, useId, useRef } from 'react'
+import styles from './ToolbarDropdownPanel.module.css'
 
 type ToolbarDropdownPanelProps = {
   buttonRef: RefObject<HTMLButtonElement | null>
@@ -271,7 +272,7 @@ export function ToolbarDropdownPanel({
     <Popover.Panel
       ref={panelRef}
       popover="manual"
-      className="!pointer-events-auto absolute z-20 w-fit max-w-[280px] max-h-[80vh] overflow-y-auto text-inherit dark:text-chalkboard-10 bg-chalkboard-10 dark:bg-chalkboard-100 rounded shadow-lg border border-solid border-chalkboard-30 dark:border-chalkboard-80 text-sm m-0 p-0"
+      className={`${styles.panel} !pointer-events-auto absolute z-20 w-fit max-w-[280px] max-h-[80vh] overflow-y-auto text-default shadow-lg border border-solid text-sm m-0 p-0`}
       style={panelStyle}
       unmount={false}
     >

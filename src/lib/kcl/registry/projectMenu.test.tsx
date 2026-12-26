@@ -5,7 +5,8 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { signal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
+  EditorAreaState,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -43,6 +44,14 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+async function chooseMenuCommand(button: HTMLElement) {
+  fireEvent.click(button)
+  // Command focus moves on the first frame after menu dismissal.
+  await act(async () => {
+    await new Promise(requestAnimationFrame)
+  })
+}
+
 async function setup() {
   const projects = createProjectSessionService({
     readFile: async () => new Uint8Array(),
@@ -54,8 +63,28 @@ async function setup() {
   })
   const settings = createTestSettings()
   const close = vi.fn()
-  const views = signal<readonly EditorViewInstance[]>([])
-  const owners = new Map<EditorViewInstance, AbortSignal>()
+  const views = signal<readonly EditorAreaGroup[]>([])
+  const owners = new Map<EditorAreaGroup, AbortSignal>()
+  const editors: Pick<
+    EditorsService,
+    'areaGroups' | 'areaGroupsForProject' | 'areaState'
+  > = {
+    areaGroups: views,
+    areaState: () =>
+      signal<EditorAreaState>({
+        available: [],
+        selected: {
+          scope: 'file',
+          id: 'kcl.modeling',
+          label: 'Modeling',
+          matches: () => true,
+          bind: () => () => null,
+        },
+        binding: { type: 'unbound' as const },
+      }),
+    areaGroupsForProject: (opening = session): readonly EditorAreaGroup[] =>
+      views.value.filter((view) => owners.get(view) === opening.signal),
+  }
   const captureActions = vi.fn()
   const registry = new Registry()
   disposers.push(() => registry.dispose())
@@ -66,11 +95,7 @@ async function setup() {
       })
     ),
     provideWasmPromise(() => new Promise<ModuleType>(() => {})),
-    provide(editorsService, {
-      views,
-      viewsForProject: (opening = session): readonly EditorViewInstance[] =>
-        views.value.filter((view) => owners.get(view) === opening.signal),
-    } as EditorsService),
+    provide(editorsService, editors as EditorsService),
     provide(settingsService, settings),
     factory({
       dependencies: { actions: modelingViewActions },
@@ -88,10 +113,15 @@ async function setup() {
   const contextual = registry.required(contextualCommandsService)
   function addView(source: string | undefined, lifetime = session.signal) {
     const path = signal(source)
+    const element = document.createElement('button')
+    document.body.append(element)
+    disposers.push(async () => element.remove())
     const instance = {
       id: Symbol(),
-      editor: { src: path },
-    } as EditorViewInstance
+      editor: { src: path } as EditorAreaGroup['editor'],
+      element: signal(element),
+      codeView: signal(undefined),
+    } satisfies EditorAreaGroup
     const ready = signal(true)
     const exportModel = vi.fn()
     const makePart = vi.fn()
@@ -117,9 +147,6 @@ async function setup() {
           prepare,
         },
       } satisfies ModelingBehaviorPresentation),
-      error: signal(undefined),
-      closeDialog: () => {},
-      dispose: async () => {},
     })
     const sourceHandle = contextual.register({
       view: instance,
@@ -134,8 +161,12 @@ async function setup() {
       exportModel,
       makePart,
       prepare,
-      focus: sourceHandle.activate,
+      focus: () => {
+        element.focus()
+        sourceHandle.activate()
+      },
       blur: sourceHandle.deactivate,
+      offerInPalette: sourceHandle.offerInPalette,
       dispose() {
         detach()
         sourceHandle.dispose()
@@ -157,6 +188,13 @@ async function setup() {
   return {
     session,
     projects,
+    nativeExport: () => {
+      const item = registry
+        .get(projectMenuItemsFacet)
+        .find((item) => item.native?.label === 'File.Export current part')
+      if (!item?.native) throw new Error('Missing native Export action')
+      return item.native.run(session)
+    },
     close,
     addView,
     show,
@@ -165,6 +203,17 @@ async function setup() {
     machineApi: settings.current.value.app.machineApi,
   }
 }
+
+it('resolves native Export against the available Modeling views when invoked', async () => {
+  const { nativeExport, addView, commands } = await setup()
+  expect(nativeExport()).toBe('Open a Modeling view in this project.')
+  const first = addView('/part/main.kcl')
+  const second = addView('/part/main.kcl')
+  expect(nativeExport()).toBeUndefined()
+  expect(commands.getSnapshot().context.currentArgument?.name).toBe('view')
+  expect(first.prepare).not.toHaveBeenCalled()
+  expect(second.prepare).not.toHaveBeenCalled()
+})
 
 it('explains how to enable Export when no Modeling view is open', async () => {
   const { show, close } = await setup()
@@ -187,7 +236,9 @@ it('uses the current project opening even when an earlier opening has the same p
   previous.focus()
   addView('/part/loading.kcl').ready.value = false
   show()
-  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+  await chooseMenuCommand(
+    screen.getByRole('button', { name: 'Export 3D model' })
+  )
   expect(matching.prepare).toHaveBeenCalledWith('Export')
   expect(previous.prepare).not.toHaveBeenCalled()
   expect(close).toHaveBeenCalledOnce()
@@ -201,7 +252,7 @@ it('exports the chosen view without changing which same-file view has command fo
   show()
   const button = screen.getByRole('button', { name: 'Export 3D model' })
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-  fireEvent.click(button)
+  await chooseMenuCommand(button)
   expect(commands.getSnapshot().context.currentArgument?.name).toBe('view')
   const codeView = new EditorView()
   disposers.push(async () => codeView.destroy())
@@ -230,23 +281,30 @@ it('exports the chosen view without changing which same-file view has command fo
   expect(first.exportModel).not.toHaveBeenCalled()
 })
 
-it('remembers the last Modeling view for Export after focus leaves the viewport', async () => {
-  const { addView, commands, contextual, show } = await setup()
-  const first = addView('/part/main.kcl')
-  const second = addView('/part/main.kcl')
-  first.focus()
-  second.focus()
-  second.blur()
-  expect(contextual.active.peek()).toBeUndefined()
-  show()
-  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
-  expect(
-    commands.getSnapshot().context.selectedCommand?.args
-  ).not.toHaveProperty('view')
-  commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
-  expect(second.exportModel).toHaveBeenCalledWith({ format: 'step' })
-  expect(first.exportModel).not.toHaveBeenCalled()
-})
+it.each(['Export', 'Make'] as const)(
+  'remembers a pane click for %s after focus leaves the viewport',
+  async (action) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron')
+    const { addView, commands, contextual, show } = await setup()
+    const first = addView('/part/main.kcl')
+    const second = addView('/part/main.kcl')
+    fireEvent.pointerDown(first.instance.element.peek())
+    fireEvent.pointerDown(second.instance.element.peek())
+    expect(contextual.active.peek()).toBeUndefined()
+    show(action.toLowerCase())
+    const button = screen.getByRole('button', {
+      name: action === 'Export' ? 'Export 3D model' : 'Make current part',
+    })
+    button.focus()
+    await chooseMenuCommand(button)
+    expect(
+      commands.getSnapshot().context.selectedCommand?.args
+    ).not.toHaveProperty('view')
+    commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
+    expect(second.prepare).toHaveBeenCalledWith(action)
+    expect(first.prepare).not.toHaveBeenCalled()
+  }
+)
 
 it.each(['shortcut', 'palette', 'project menu'] as const)(
   'keeps the view selected by the %s when focus later changes',
@@ -257,7 +315,9 @@ it.each(['shortcut', 'palette', 'project menu'] as const)(
     first.focus()
     if (entry === 'project menu') {
       show()
-      fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+      await chooseMenuCommand(
+        screen.getByRole('button', { name: 'Export 3D model' })
+      )
       expect(
         commands.getSnapshot().context.selectedCommand?.args
       ).not.toHaveProperty('view')
@@ -280,6 +340,27 @@ it.each(['shortcut', 'palette', 'project menu'] as const)(
     expect(second.exportModel).not.toHaveBeenCalled()
   }
 )
+
+it('exports the docked model when the palette opens outside the viewport', async () => {
+  const { addView, commands } = await setup()
+  const model = addView('/part/main.kcl')
+  const withdraw = model.offerInPalette()
+  const exportCommand = () =>
+    commands
+      .getSnapshot()
+      .context.commands.find(
+        (command) => command.groupId === 'modeling' && command.name === 'Export'
+      )
+  expect(exportCommand()).toBeUndefined()
+  commands.send({ type: 'Open' })
+  const command = exportCommand()
+  expect(command?.displayName).toBe('Export 3D model')
+  expect(command?.disabled).toBe(false)
+  command?.prepare?.()
+  expect(model.prepare).toHaveBeenCalledWith('Export')
+  withdraw()
+  expect(exportCommand()).toBeUndefined()
+})
 
 it('offers one Export and Make for the focused view and leaves the legacy route its own commands', async () => {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron')
@@ -338,7 +419,9 @@ it('keeps a closed view from redirecting Export to a different model', async () 
   const first = addView('/part/main.kcl')
   const second = addView('/part/main.kcl')
   show()
-  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+  await chooseMenuCommand(
+    screen.getByRole('button', { name: 'Export 3D model' })
+  )
   act(() => second.dispose())
   commands.send({ type: 'Submit argument', data: { view: 1 } })
   await vi.waitFor(() =>
@@ -357,7 +440,9 @@ it('labels same-file views separately and preserves the chosen Make target', asy
   const first = addView('/part/main.kcl')
   const second = addView('/part/main.kcl')
   show('make')
-  fireEvent.click(screen.getByRole('button', { name: 'Make current part' }))
+  await chooseMenuCommand(
+    screen.getByRole('button', { name: 'Make current part' })
+  )
   expect(close).toHaveBeenCalledOnce()
   const context = commands.getSnapshot().context
   const arg = context.currentArgument

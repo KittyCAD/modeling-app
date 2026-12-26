@@ -1,6 +1,6 @@
 // Walkie Talkie Frequency Knob
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 import knobDiameter, knobHeight, knobFilletRadius from "parameters.kcl"
 
