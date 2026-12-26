@@ -104,6 +104,20 @@ test.each([false, true])(
   }
 )
 
+test.each(['reset', 'nomatches'])(
+  'Tab keeps the query when no command is enabled for %s',
+  (query) => {
+    const reset = command('reset', 'Reset view')
+    reset.disabled = true
+    render(<CommandComboBox options={[reset, command('open', 'Open')]} />)
+    const input = screen.getByTestId('cmd-bar-search')
+    fireEvent.change(input, { target: { value: query } })
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(true)
+    expect(input).toHaveValue(query)
+    expect(mocks.send).not.toHaveBeenCalled()
+  }
+)
+
 test('Tab accepts a single enabled match', () => {
   const view = command('reset', 'Reset view')
   const layout = command('layout', 'Reset layout')

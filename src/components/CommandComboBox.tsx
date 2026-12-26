@@ -84,10 +84,10 @@ function CommandComboBox({
             onChange={(event) => setQuery(event.target.value)}
             className="min-h-7 w-full bg-transparent placeholder:text-2 focus:outline-none"
             onKeyDownCapture={(event) => {
-              // Keep native Tab navigation without accepting an ambiguous result.
+              // Let Tab move focus unless there is exactly one enabled result.
               if (
                 event.key === 'Tab' &&
-                filteredOptions.filter((o) => !optionIsDisabled(o)).length > 1
+                filteredOptions.filter((o) => !optionIsDisabled(o)).length !== 1
               ) {
                 event.stopPropagation()
               }
