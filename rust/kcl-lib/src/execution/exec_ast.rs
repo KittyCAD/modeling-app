@@ -2417,7 +2417,6 @@ impl Node<CallExpressionKw> {
             // sketch block body so that no matter how many IDs are generated
             // due to objects in the body, the sketch ID is always stable.
             let sketch_id = exec_state.next_object_id();
-            exec_state.add_placeholder_scene_object(sketch_id, range, self.node_path.clone());
             let on_cache_name = sketch_on_cache_name(sketch_id);
             let arg_on_value = exec_state.stack().get_owned(&on_cache_name, range)?;
 
@@ -2429,11 +2428,9 @@ impl Node<CallExpressionKw> {
             };
             let mut sketch_surface = arg_on.into_sketch_surface();
 
-            // Ensure that the plane has an ObjectId. Always create an Object so
-            // that we're consistent with IDs.
+            // A cached default plane has no object ID. It is the last restored
+            // object until we append the sketch placeholder.
             if sketch_surface.object_id().is_none() {
-                // Look up the last object. Since this is where we would have
-                // created it in real execution, it will be the last object.
                 let Some(last_object) = exec_state.mod_local.artifacts.scene_objects.last() else {
                     return Err(internal_err(
                         "In sketch mode, the `on` plane argument must refer to an existing plane object.",
@@ -2444,6 +2441,7 @@ impl Node<CallExpressionKw> {
                 sketch_surface.set_object_id(last_object.id);
             }
 
+            exec_state.add_placeholder_scene_object(sketch_id, range, self.node_path.clone());
             Ok(PreparedSketch {
                 id: sketch_id,
                 surface: sketch_surface,
