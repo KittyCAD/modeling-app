@@ -40,6 +40,19 @@ describe('KCL color picker', () => {
     }
   )
 
+  it.each([
+    '#12345',
+    '#1234567',
+    '#123456789',
+    'part#123456',
+    '#123456.kcl',
+    "#abc'def",
+  ])('skips non-color string %s', (value) => {
+    const editor = createEditor(`label = "${value}"`)
+
+    expect(editor.dom.querySelector('input[type="color"]')).toBeNull()
+  })
+
   it('shows a swatch when background parsing reaches a visible color', () => {
     const editor = createEditor(longDocument)
     expect(syntaxTreeAvailable(editor.state)).toBe(false)
