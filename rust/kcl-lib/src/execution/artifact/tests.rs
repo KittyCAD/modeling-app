@@ -2540,3 +2540,211 @@ fn failed_mirror_3d_command_does_not_update_artifact_graph() {
 
     assert!(updated.is_empty());
 }
+
+fn replay_extrusion(count: u128, open: bool) -> ArtifactGraph {
+    use serde_json::json;
+
+    let id = |n| ArtifactId::new(Uuid::from_u128(n));
+    let path_id = id(2);
+    let sweep_id = id(3);
+    let mut artifacts = IndexMap::new();
+    artifacts.insert(
+        path_id,
+        Artifact::Path(Path {
+            id: path_id,
+            sub_type: PathSubType::Sketch,
+            plane_id: id(1),
+            seg_ids: (0..count).map(|i| id(10 + i * 4)).collect(),
+            consumed: true,
+            sweep_id: Some(sweep_id),
+            trajectory_sweep_id: None,
+            solid2d_id: None,
+            code_ref: placeholder_code_ref(),
+            composite_solid_id: None,
+            sketch_block_id: None,
+            origin_path_id: None,
+            inner_path_id: None,
+            outer_path_id: None,
+            pattern_ids: Vec::new(),
+        }),
+    );
+    for i in 0..count {
+        let source_seg_id = id(10 + i * 4);
+        artifacts.insert(
+            source_seg_id,
+            Artifact::Segment(Segment {
+                id: source_seg_id,
+                path_id,
+                source_segment_id: None,
+                original_seg_id: None,
+                surface_id: None,
+                edge_ids: Vec::new(),
+                edge_cut_id: None,
+                code_ref: placeholder_code_ref(),
+                common_surface_ids: Vec::new(),
+            }),
+        );
+    }
+    artifacts.insert(
+        sweep_id,
+        Artifact::Sweep(Sweep {
+            id: sweep_id,
+            sub_type: SweepSubType::Extrusion,
+            path_id: Some(path_id),
+            surface_ids: Vec::new(),
+            edge_ids: Vec::new(),
+            code_ref: placeholder_code_ref(),
+            source_sweep_id: None,
+            trajectory_id: None,
+            method: ArtifactSweepMethod::Merge,
+            consumed: true,
+            pattern_ids: Vec::new(),
+        }),
+    );
+
+    let mut faces = Vec::new();
+    let mut edges = Vec::new();
+    for i in 0..count {
+        let segment = 10 + i * 4;
+        let wall = id(segment + 1);
+        let previous = if i > 0 {
+            id(segment - 1)
+        } else if open {
+            id(9)
+        } else {
+            id(9 + count * 4)
+        };
+        let mut adjacent_faces = vec![wall];
+        if !open || i + 1 < count {
+            adjacent_faces.push(id(11 + (i + 1) % count * 4));
+        }
+        faces.push(json!({"curve_id": id(segment), "face_id": wall, "cap": "none"}));
+        edges.push(json!({
+            "original_info": {"edge_id": id(segment), "faces": [wall, id(6)]},
+            "opposite_info": {"edge_id": id(segment + 2), "faces": [id(7), wall]},
+            "adjacent_info": {"edge_id": id(segment + 3), "faces": adjacent_faces},
+            "previous_adjacent_info": {"edge_id": previous, "faces": [wall]}
+        }));
+    }
+    faces.push(json!({"face_id": id(6), "cap": "bottom"}));
+    faces.push(json!({"face_id": id(7), "cap": "top"}));
+
+    let command = |n, command| ArtifactCommand {
+        cmd_id: Uuid::from_u128(n),
+        range: SourceRange::synthetic(),
+        command,
+        entity_clone_info: None,
+        omit_from_graph: false,
+    };
+    let commands = [
+        command(
+            4,
+            kcmc::Solid3dGetExtrusionFaceInfo::builder()
+                .object_id(path_id.into())
+                .build()
+                .into(),
+        ),
+        command(
+            5,
+            kcmc::Solid3dGetAdjacencyInfo::builder()
+                .object_id(path_id.into())
+                .build()
+                .into(),
+        ),
+    ];
+    let response = |n, modeling_response| {
+        let cmd_id = Uuid::from_u128(n);
+        (
+            cmd_id,
+            WebSocketResponse::Success(kcmc::websocket::SuccessWebSocketResponse {
+                success: true,
+                request_id: Some(cmd_id),
+                resp: OkWebSocketResponseData::Modeling { modeling_response },
+            }),
+        )
+    };
+    let responses = IndexMap::from_iter([
+        response(
+            4,
+            OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(
+                serde_json::from_value(json!({"faces": faces})).unwrap(),
+            ),
+        ),
+        response(
+            5,
+            OkModelingCmdResponse::Solid3dGetAdjacencyInfo(serde_json::from_value(json!({"edges": edges})).unwrap()),
+        ),
+    ]);
+    let ast = crate::parsing::parse_str("", ModuleId::default()).unwrap();
+    let programs = crate::execution::ProgramLookup::new(ast.clone(), Default::default());
+    let graph = ArtifactGraph::from_parts(artifacts, 0);
+    build_artifact_graph(
+        &commands,
+        &responses,
+        &ast,
+        &mut IndexMap::default(),
+        graph,
+        &programs,
+        &Default::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn extrusion_preserves_face_and_edge_order_for_open_components() {
+    let graph = replay_extrusion(2, true);
+    let id = |n| ArtifactId::new(Uuid::from_u128(n));
+    let ids = |values: &[u128]| values.iter().copied().map(id).collect::<Vec<_>>();
+    let Some(Artifact::Sweep(sweep)) = graph.get(&id(3)) else {
+        panic!("missing sweep")
+    };
+    assert_eq!(sweep.surface_ids, ids(&[11, 15, 6, 7]));
+    assert_eq!(sweep.edge_ids, ids(&[12, 13, 9, 16, 17]));
+    for (seg, expected) in [(10, ids(&[12, 13, 9])), (14, ids(&[16, 17]))] {
+        let Some(Artifact::Segment(segment)) = graph.get(&id(seg)) else {
+            panic!("missing segment")
+        };
+        let Some(Artifact::Wall(wall)) = graph.get(&id(seg + 1)) else {
+            panic!("missing wall")
+        };
+        assert_eq!(segment.common_surface_ids, ids(&[seg + 1, 6]));
+        assert_eq!(segment.edge_ids, expected);
+        assert_eq!(wall.edge_cut_edge_ids, expected);
+    }
+    let edges: Vec<_> = graph
+        .values()
+        .filter_map(|a| match a {
+            Artifact::SweepEdge(edge) => Some(edge.clone()),
+            _ => None,
+        })
+        .collect();
+    let edge = |n, sub_type, index: usize, faces: &[u128]| SweepEdge {
+        id: id(n),
+        sub_type,
+        seg_id: id(if index == 0 { 10 } else { 14 }),
+        cmd_id: Uuid::from_u128(5),
+        index,
+        sweep_id: id(3),
+        common_surface_ids: ids(faces),
+    };
+    assert_eq!(
+        edges,
+        vec![
+            edge(12, SweepEdgeSubType::Opposite, 0, &[7, 11]),
+            edge(13, SweepEdgeSubType::Adjacent, 0, &[11, 15]),
+            edge(9, SweepEdgeSubType::PreviousAdjacent, 0, &[11]),
+            edge(16, SweepEdgeSubType::Opposite, 1, &[7, 15]),
+            edge(17, SweepEdgeSubType::Adjacent, 1, &[15]),
+        ]
+    );
+}
+
+#[test]
+fn closed_extrusion_does_not_repeat_the_last_adjacent_edge_at_the_start() {
+    let graph = replay_extrusion(3, false);
+    let id = |n| ArtifactId::new(Uuid::from_u128(n));
+    let Some(Artifact::Sweep(sweep)) = graph.get(&id(3)) else {
+        panic!("missing sweep")
+    };
+    assert_eq!(sweep.edge_ids, [12, 13, 16, 17, 20, 21].map(id));
+}

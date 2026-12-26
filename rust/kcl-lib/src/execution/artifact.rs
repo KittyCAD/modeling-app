@@ -329,6 +329,18 @@ fn merge_segment(old: &mut Segment, new: Artifact) -> Option<Artifact> {
     None
 }
 
+// Face and edge lookups only add links to an existing sweep. Copying the other
+// lists would re-merge every surface once per edge.
+fn sweep_links(sweep: &Sweep, surface_ids: Vec<ArtifactId>, edge_ids: Vec<ArtifactId>) -> Artifact {
+    Artifact::Sweep(Sweep {
+        surface_ids,
+        edge_ids,
+        pattern_ids: Vec::new(),
+        code_ref: sweep.code_ref.clone(),
+        ..*sweep
+    })
+}
+
 fn merge_sweep(old: &mut Sweep, new: Artifact) -> Option<Artifact> {
     let Artifact::Sweep(new) = new else { return Some(new) };
     merge_ids(&mut old.surface_ids, new.surface_ids);
@@ -752,10 +764,12 @@ fn merge_artifact_into_map(map: &mut IndexMap<ArtifactId, Artifact>, new_artifac
     }
 }
 
-/// Merge the new IDs into the base vector, avoiding duplicates.  This is O(nm)
-/// runtime.  Rationale is that most of the ID collections in the artifact graph
-/// are pretty small, but we may want to change this in the future.
+/// Only IDs present before the merge are excluded. Preserve order and duplicates within `new`.
 fn merge_ids(base: &mut Vec<ArtifactId>, new: Vec<ArtifactId>) {
+    // Cloned artifacts often carry an unchanged list from before earlier updates were merged.
+    if base.starts_with(&new) {
+        return;
+    }
     let original_len = base.len();
     for id in new {
         // Don't bother inspecting new items that we just pushed.
@@ -2335,9 +2349,7 @@ fn artifacts_to_update(
                 new_seg.surface_id = Some(face_id);
                 return_arr.push(Artifact::Segment(new_seg));
                 if let Some(Artifact::Sweep(sweep)) = path.sweep_id.and_then(|id| artifacts.get(&id)) {
-                    let mut new_sweep = sweep.clone();
-                    new_sweep.surface_ids = vec![face_id];
-                    return_arr.push(Artifact::Sweep(new_sweep));
+                    return_arr.push(sweep_links(sweep, vec![face_id], Vec::new()));
                 }
             }
             if let Some(path) = last_path {
@@ -2396,9 +2408,7 @@ fn artifacts_to_update(
                     let Some(Artifact::Sweep(sweep)) = artifacts.get(&path_sweep_id) else {
                         continue;
                     };
-                    let mut new_sweep = sweep.clone();
-                    new_sweep.surface_ids = vec![face_id];
-                    return_arr.push(Artifact::Sweep(new_sweep));
+                    return_arr.push(sweep_links(sweep, vec![face_id], Vec::new()));
                 }
             }
             return Ok(return_arr);
@@ -2457,73 +2467,41 @@ fn artifacts_to_update(
                     continue;
                 };
 
-                if let Some(opposite_info) = &edge.opposite_info {
-                    return_arr.push(Artifact::SweepEdge(SweepEdge {
-                        id: opposite_info.edge_id.into(),
-                        sub_type: SweepEdgeSubType::Opposite,
-                        seg_id: edge_id,
-                        cmd_id: artifact_command.cmd_id,
-                        index,
-                        sweep_id: sweep.id,
-                        common_surface_ids: opposite_info.faces.iter().map(|face| ArtifactId::new(*face)).collect(),
-                    }));
-                    let mut new_segment = segment.clone();
-                    new_segment.edge_ids = vec![opposite_info.edge_id.into()];
-                    return_arr.push(Artifact::Segment(new_segment));
-                    let mut new_sweep = sweep.clone();
-                    new_sweep.edge_ids = vec![opposite_info.edge_id.into()];
-                    return_arr.push(Artifact::Sweep(new_sweep));
-                    let mut new_wall = wall.clone();
-                    new_wall.edge_cut_edge_ids = vec![opposite_info.edge_id.into()];
-                    return_arr.push(Artifact::Wall(new_wall));
-                }
-                if let Some(adjacent_info) = &edge.adjacent_info {
-                    return_arr.push(Artifact::SweepEdge(SweepEdge {
-                        id: adjacent_info.edge_id.into(),
-                        sub_type: SweepEdgeSubType::Adjacent,
-                        seg_id: edge_id,
-                        cmd_id: artifact_command.cmd_id,
-                        index,
-                        sweep_id: sweep.id,
-                        common_surface_ids: adjacent_info.faces.iter().map(|face| ArtifactId::new(*face)).collect(),
-                    }));
-                    let mut new_segment = segment.clone();
-                    new_segment.edge_ids = vec![adjacent_info.edge_id.into()];
-                    return_arr.push(Artifact::Segment(new_segment));
-                    let mut new_sweep = sweep.clone();
-                    new_sweep.edge_ids = vec![adjacent_info.edge_id.into()];
-                    return_arr.push(Artifact::Sweep(new_sweep));
-                    let mut new_wall = wall.clone();
-                    new_wall.edge_cut_edge_ids = vec![adjacent_info.edge_id.into()];
-                    return_arr.push(Artifact::Wall(new_wall));
-                }
                 // Internal edges are already represented as the next adjacent edge of
                 // the preceding segment. Only add the open component's start edge.
-                if let Some(previous_adjacent_info) = &edge.previous_adjacent_info
-                    && !adjacent_edge_ids.contains(&previous_adjacent_info.edge_id)
-                {
+                let previous = edge
+                    .previous_adjacent_info
+                    .as_ref()
+                    .filter(|info| !adjacent_edge_ids.contains(&info.edge_id));
+                for (info, sub_type) in [
+                    (edge.opposite_info.as_ref(), SweepEdgeSubType::Opposite),
+                    (edge.adjacent_info.as_ref(), SweepEdgeSubType::Adjacent),
+                    (previous, SweepEdgeSubType::PreviousAdjacent),
+                ] {
+                    let Some(info) = info else { continue };
+                    let id = ArtifactId::new(info.edge_id);
                     return_arr.push(Artifact::SweepEdge(SweepEdge {
-                        id: previous_adjacent_info.edge_id.into(),
-                        sub_type: SweepEdgeSubType::PreviousAdjacent,
+                        id,
+                        sub_type,
                         seg_id: edge_id,
                         cmd_id: artifact_command.cmd_id,
                         index,
                         sweep_id: sweep.id,
-                        common_surface_ids: previous_adjacent_info
-                            .faces
-                            .iter()
-                            .map(|face| ArtifactId::new(*face))
-                            .collect(),
+                        common_surface_ids: info.faces.iter().copied().map(ArtifactId::new).collect(),
                     }));
-                    let mut new_segment = segment.clone();
-                    new_segment.edge_ids = vec![previous_adjacent_info.edge_id.into()];
-                    return_arr.push(Artifact::Segment(new_segment));
-                    let mut new_sweep = sweep.clone();
-                    new_sweep.edge_ids = vec![previous_adjacent_info.edge_id.into()];
-                    return_arr.push(Artifact::Sweep(new_sweep));
-                    let mut new_wall = wall.clone();
-                    new_wall.edge_cut_edge_ids = vec![previous_adjacent_info.edge_id.into()];
-                    return_arr.push(Artifact::Wall(new_wall));
+                    return_arr.push(Artifact::Segment(Segment {
+                        edge_ids: vec![id],
+                        common_surface_ids: Vec::new(),
+                        code_ref: segment.code_ref.clone(),
+                        ..*segment
+                    }));
+                    return_arr.push(sweep_links(sweep, Vec::new(), vec![id]));
+                    return_arr.push(Artifact::Wall(Wall {
+                        edge_cut_edge_ids: vec![id],
+                        path_ids: Vec::new(),
+                        face_code_ref: wall.face_code_ref.clone(),
+                        ..*wall
+                    }));
                 }
             }
             return Ok(return_arr);
