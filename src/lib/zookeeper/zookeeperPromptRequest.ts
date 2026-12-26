@@ -684,7 +684,13 @@ async function buildSelectionReferencePrompt({
 
   const references = await resolveReferences({
     graphSelections: selections.graphSelections.filter(
-      (selection) => !isFaceApiTopologySelection(selection)
+      (selection) =>
+        !isFaceApiTopologySelection(selection) ||
+        (selection.entityRef?.type === 'edge' &&
+          !selection.artifact &&
+          selection.engineTopologyFallback?.parentId &&
+          selection.engineTopologyFallback.primitiveIndex != null &&
+          entityReferenceSelectionPrompt(selection, artifactGraph) === null)
     ),
     enginePrimitives,
     artifactGraph,

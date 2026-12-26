@@ -380,6 +380,60 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     ])
   })
 
+  it.each([0, 7])(
+    'sends edge index %i once when neither side face is in the graph',
+    async (primitiveIndex) => {
+      const declaration = 'body = subtract(outer, tools = inner)'
+      const code = `@settings(kclVersion = 3.0)\n${declaration}\n`
+      const ast = assertParse(code, world.instance)
+      const range = sourceRangeForSnippet(code, declaration)
+      const body: Artifact = {
+        type: 'compositeSolid',
+        id: 'body-id',
+        consumed: false,
+        subType: 'subtract',
+        solidIds: [],
+        toolIds: [],
+        codeRef: {
+          range,
+          nodePath: defaultNodePath(),
+          pathToNode: getNodePathFromSourceRange(ast, range),
+        },
+      }
+      const selections = setupModelingSelection({
+        code,
+        artifactGraph: new Map([[body.id, body]]),
+        selection: {
+          selectionType: 'completeSelection',
+          selection: {
+            otherSelections: [],
+            graphSelections: [
+              {
+                entityRef: {
+                  type: 'edge',
+                  side_faces: ['missing-left', 'missing-right'],
+                },
+                engineTopologyFallback: { parentId: body.id, primitiveIndex },
+              },
+            ],
+          },
+        },
+      })
+
+      const sentPayloads = await sendZookeeperMessage({ code, selections })
+      const userPayload = sentPayloads.find(
+        (payload) => payload.type === 'user'
+      )
+
+      expect(userPayload?.content).toBe('change the selected values')
+      expect(userPayload?.source_ranges).toHaveLength(1)
+      const prompt = userPayload?.source_ranges?.[0].prompt
+      expect(prompt?.match(/edgeId\([^)]+\)/g)).toEqual([
+        `edgeId(body, index = ${primitiveIndex})`,
+      ])
+    }
+  )
+
   it('includes primitive face selections as generated KCL references', async () => {
     const code = `@settings(defaultLengthUnit = mm, kclVersion = 2.0)
 
