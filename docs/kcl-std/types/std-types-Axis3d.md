@@ -15,7 +15,7 @@ The 3D X axis is defined similar to the following:
 xAxis = {
   origin = [0, 0, 0],
   direction = [1, 0, 0],
-}
+}: Axis3d
 ```
 
 The number components of the origin and direction must be usable as lengths.
