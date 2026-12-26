@@ -75,6 +75,23 @@ describe('Visible solids', () => {
       )
     ).toEqual([['d'], ['a']])
   })
+  it('identifies the failed STL body and never accepts a partial assembly', async () => {
+    const source = scene()
+    const original = source.send
+    const send: SolidSource['send'] = async (cmd) => {
+      if (cmd.type === 'export3d' && cmd.entity_ids?.[0] === 'a') {
+        return { success: false }
+      }
+      return original(cmd)
+    }
+    await expect(
+      readVisibleSolids(
+        { ...source, send },
+        new AbortController().signal,
+        vi.fn()
+      )
+    ).rejects.toThrow('could not export cap as STL')
+  })
   it('never finishes a previous project after a switch', async () => {
     const source = scene()
     const value = readVisibleSolids(

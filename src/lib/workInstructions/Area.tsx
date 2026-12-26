@@ -5,6 +5,12 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { Animation } from '@src/lib/workInstructions/Animation'
 import { clearanceChecks } from '@src/lib/workInstructions/clearance'
 import { guide } from '@src/lib/workInstructions/guide'
+import {
+  boltedFixture,
+  boltedPlan,
+  isBolted,
+} from '@src/lib/workInstructions/operations/bolted'
+import { repairGroups } from '@src/lib/workInstructions/operations/motion'
 import { Preview } from '@src/lib/workInstructions/Preview'
 import {
   approaches,
@@ -18,6 +24,7 @@ import {
   readPlan,
   review,
   type Step,
+  savePlan,
 } from '@src/lib/workInstructions/sequence'
 import { valveFixture, valvePlan } from '@src/lib/workInstructions/valve'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
@@ -32,6 +39,9 @@ import {
 } from 'react'
 import '@src/lib/workInstructions/work.css'
 
+const Operation = lazy(
+  () => import('@src/lib/workInstructions/operations/Operation')
+)
 const Walkthrough = lazy(
   () => import('@src/lib/workInstructions/walkthrough/Walkthrough')
 )
@@ -47,10 +57,16 @@ export default function Area({ source, opening, drafts }: Owner) {
   const [local] = useState<Drafts>(() => new Map())
   const cache = drafts ?? local
   const [example, setExample] = useState(false)
+  const [bolted, setBolted] = useState(!opening)
+  function showBolted() {
+    setBolted(true)
+    setExample(true)
+  }
   const showExample = !opening || example
   const sample = useMemo(
-    () => (showExample ? valveFixture() : undefined),
-    [showExample]
+    () =>
+      showExample ? (bolted ? boltedFixture() : valveFixture()) : undefined,
+    [showExample, bolted]
   )
   const { model, progress, error, retry } = useSolidModel(source)
   const active = sample ?? model
@@ -75,8 +91,17 @@ export default function Area({ source, opening, drafts }: Owner) {
               Try again
             </button>
           )}
-          <button type="button" onClick={() => setExample(true)}>
+          <button
+            type="button"
+            onClick={() => {
+              setBolted(false)
+              setExample(true)
+            }}
+          >
             View ball valve example
+          </button>
+          <button type="button" onClick={showBolted}>
+            Bolted valve
           </button>
         </div>
       </div>
@@ -84,12 +109,27 @@ export default function Area({ source, opening, drafts }: Owner) {
   }
   return (
     <Planner
-      key={sample ? 'valve-example' : source?.document}
-      toggleExample={opening ? () => setExample(!example) : undefined}
+      key={sample ? sample.file : source?.document}
+      alternate={
+        showExample && bolted
+          ? () => {
+              setBolted(false)
+              setExample(true)
+            }
+          : showBolted
+      }
+      toggleExample={
+        opening
+          ? () => {
+              setBolted(false)
+              setExample(!example)
+            }
+          : undefined
+      }
       model={active}
       example={!!sample}
       cache={sample ? local : cache}
-      documentKey={sample ? 'ball-valve' : (source?.document ?? 'active')}
+      documentKey={sample?.file ?? source?.document ?? 'active'}
     />
   )
 }
@@ -100,7 +140,9 @@ function Planner({
   documentKey,
   example,
   toggleExample,
+  alternate,
 }: {
+  alternate: () => void
   toggleExample?: () => void
   model: SolidModel
   cache: Drafts
@@ -108,9 +150,12 @@ function Planner({
   example: boolean
 }) {
   const [check] = useState(clearanceChecks)
-  const [initial] = useState(() => draft(model, cache.get(documentKey), check))
+  const [initial] = useState(() => draft(model, cache.get(documentKey)))
   const [plan, setPlan] = useState(() =>
-    cache.has(documentKey) ? initial.plan : valvePlan(initial.plan)
+    cache.has(documentKey) ? initial.plan : boltedPlan(valvePlan(initial.plan))
+  )
+  const [operation, showOperation] = useState<number | undefined>(() =>
+    isBolted(plan) ? plan.steps.length - 1 : undefined
   )
   const [walkthrough, openWalkthrough] = useState(false)
   const [animating, setAnimating] = useState(example)
@@ -139,8 +184,8 @@ function Planner({
   const step = steps[index]
   const part = model.parts.find((p) => p.key === step.part)
   const warnings = useMemo(
-    () => review(plan, model, check),
-    [plan, model, check]
+    () => (operation === undefined ? review(plan, model, check) : []),
+    [plan, model, check, operation]
   )
   const complete = done.length === steps.length
   const time = steps.reduce((total, s) => total + s.seconds, 0)
@@ -162,7 +207,7 @@ function Planner({
       setPrinting(undefined)
     }
 
-    setPlan(next)
+    setPlan(repairGroups(next))
     setDone([])
     setConfirm(false)
     setStatus(undefined)
@@ -223,7 +268,7 @@ function Planner({
         setStatus(result.message)
         return
       }
-      const next = draft(model, result, check)
+      const next = draft(model, result)
       revise(next.plan)
       setNotice(
         next.changed.length
@@ -303,6 +348,28 @@ function Planner({
   if (!part) {
     return null
   }
+  if (operation !== undefined) {
+    return (
+      <Suspense fallback={<div className="wi-empty">Preparing operation…</div>}>
+        <Operation
+          model={model}
+          plan={plan}
+          initial={operation}
+          change={revise}
+          notice={notice}
+          source={example && isBolted(plan)}
+          alternate={example ? alternate : undefined}
+          back={example ? toggleExample : undefined}
+          close={(i) => {
+            setIndex(i)
+            setAnimating(false)
+            setPartsList(false)
+            showOperation(undefined)
+          }}
+        />
+      </Suspense>
+    )
+  }
   if (walkthrough) {
     return (
       <Suspense
@@ -335,7 +402,7 @@ function Planner({
   }
   return (
     <>
-      <AreaMenu>
+      <AreaMenu persistent>
         <div className="wi-menu">
           {!operator && (
             <button
@@ -357,6 +424,15 @@ function Planner({
               onClick={() => openWalkthrough(true)}
             >
               Walkthrough
+            </button>
+          )}
+          {!operator && (
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => showOperation(index)}
+            >
+              Operation
             </button>
           )}
           {!animating && (
@@ -422,6 +498,11 @@ function Planner({
               </>
             )}
           </div>
+          {!operator && (
+            <button type="button" disabled={generating} onClick={alternate}>
+              {example && isBolted(plan) ? 'Blueprint valve' : 'Bolted valve'}
+            </button>
+          )}
           {toggleExample && !operator && (
             <button
               type="button"
@@ -787,14 +868,7 @@ function Planner({
                     <button
                       type="button"
                       disabled={generating}
-                      onClick={() =>
-                        download(
-                          `${name}.work.json`,
-                          new Blob([JSON.stringify(plan, null, 2)], {
-                            type: 'application/json',
-                          })
-                        )
-                      }
+                      onClick={() => savePlan(plan)}
                     >
                       Save plan
                     </button>

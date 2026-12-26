@@ -8,6 +8,12 @@ import {
   type Clearance,
   clearanceChecks,
 } from '@src/lib/workInstructions/clearance'
+import {
+  type MotionGroup,
+  parseGroup,
+  repairGroups,
+  validGroups,
+} from '@src/lib/workInstructions/operations/motion'
 export const approaches = ['+Z', '-Z', '+X', '-X', '+Y', '-Y'] as const
 export type Approach = (typeof approaches)[number]
 export type Step = {
@@ -20,6 +26,7 @@ export type Step = {
   seconds: number
   from: Approach
   travel?: number
+  motion?: MotionGroup
 }
 export type Plan = {
   format: 'zoo-work-instructions/1'
@@ -180,7 +187,50 @@ export function draft(
     parts,
     steps,
   }
-  return { plan, changed, removed }
+  return { plan: repairGroups(plan), changed, removed }
+}
+
+export function reviewPlacement(
+  part: SolidMesh | undefined,
+  step: Step,
+  installed: SolidMesh[],
+  check: Clearance
+) {
+  const notes: string[] = []
+  if (!part) {
+    notes.push('Missing part.')
+  } else if (step.kind === 'place') {
+    const hits = obstacles(part, installed, step.from, check)
+    const overlaps = hits
+      .filter((h) => h.result === 'overlap')
+      .map((h) => h.other.label)
+    const possible = hits
+      .filter((h) => h.result === 'unknown')
+      .map((h) => h.other.label)
+    if (overlaps.length) {
+      notes.push(
+        'The straight approach crosses ' +
+          overlaps.join(', ') +
+          '. Check mating geometry, order or direction.'
+      )
+    }
+    if (possible.length) {
+      notes.push(
+        'Bounding boxes overlap ' +
+          possible.join(', ') +
+          '. Detailed check unavailable. Verify clearance.'
+      )
+    }
+  } else if (!installed.includes(part)) {
+    notes.push('Inspection precedes placement.')
+  }
+  if (!step.instruction.trim() || !step.title.trim()) {
+    notes.push('Add the missing instruction or title.')
+  }
+  if (!step.check.trim()) {
+    notes.push('Define an acceptance check.')
+  }
+  return notes
 }
 
 export function review(
@@ -192,42 +242,10 @@ export function review(
   const warnings: string[][] = []
   for (const step of plan.steps) {
     const part = model.parts.find((p) => p.key === step.part)
-    const notes: string[] = []
-    if (!part) {
-      notes.push('Missing part.')
-    } else if (step.kind === 'place') {
-      const hits = obstacles(part, installed, step.from, check)
-      const overlaps = hits
-        .filter((h) => h.result === 'overlap')
-        .map((h) => h.other.label)
-      const possible = hits
-        .filter((h) => h.result === 'unknown')
-        .map((h) => h.other.label)
-      if (overlaps.length) {
-        notes.push(
-          'The straight approach crosses ' +
-            overlaps.join(', ') +
-            '. Check mating geometry, order or direction.'
-        )
-      }
-      if (possible.length) {
-        notes.push(
-          'Bounding boxes overlap ' +
-            possible.join(', ') +
-            '. Detailed check unavailable. Verify clearance.'
-        )
-      }
+    warnings.push(reviewPlacement(part, step, installed, check))
+    if (part && step.kind === 'place') {
       installed.push(part)
-    } else if (!installed.includes(part)) {
-      notes.push('Inspection precedes placement.')
     }
-    if (!step.instruction.trim() || !step.title.trim()) {
-      notes.push('Add the missing instruction or title.')
-    }
-    if (!step.check.trim()) {
-      notes.push('Define an acceptance check.')
-    }
-    warnings.push(notes)
   }
   return warnings
 }
@@ -259,6 +277,10 @@ export function readPlan(text: string, model: SolidModel): Plan | Error {
         return invalid
       }
       const s = entry as Partial<Step>
+      const motion = parseGroup(s.motion)
+      if (s.motion !== undefined && !motion) {
+        return invalid
+      }
       if (
         !s.kind ||
         !s.from ||
@@ -299,10 +321,11 @@ export function readPlan(text: string, model: SolidModel): Plan | Error {
         check,
         seconds,
         from,
+        ...(motion ? { motion } : {}),
         ...(s.travel === undefined ? {} : { travel: s.travel }),
       })
     }
-    if (seen.size !== model.parts.length) {
+    if (seen.size !== model.parts.length || !validGroups(data)) {
       return invalid
     }
     return {
@@ -337,6 +360,12 @@ export function fileBase(name: string) {
       .replace(/[^\p{L}\p{N}_ -]+/gu, '_')
       .trim()
       .slice(0, 90) || 'Assembly'
+  )
+}
+export function savePlan(plan: Plan) {
+  download(
+    `${fileBase(plan.title)}-${fileBase(plan.revision)}.work.json`,
+    new Blob([JSON.stringify(plan, null, 2)], { type: 'application/json' })
   )
 }
 export function download(filename: string, blob: Blob) {

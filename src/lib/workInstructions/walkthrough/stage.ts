@@ -1,4 +1,5 @@
 import type { SolidModel } from '@src/lib/kcl/scene/solidMeshes'
+import { assemblyScene } from '@src/lib/workInstructions/assemblyScene'
 import {
   type Cue,
   cameraAt,
@@ -6,36 +7,23 @@ import {
   type Story,
 } from '@src/lib/workInstructions/walkthrough/story'
 import {
-  BufferGeometry,
+  type BufferGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
-  DirectionalLight,
   DoubleSide,
-  EdgesGeometry,
-  Float32BufferAttribute,
   FrontSide,
   Group,
-  HemisphereLight,
-  LineBasicMaterial,
-  LineSegments,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
+  type MeshStandardMaterial,
   OrthographicCamera,
-  PCFSoftShadowMap,
   PlaneGeometry,
-  PMREMGenerator,
   Raycaster,
-  Scene,
   ShadowMaterial,
   Vector2,
   Vector3,
-  WebGLRenderer,
 } from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-
 export const look = { yaw: 0, pitch: 0, zoom: 1, h: 0, v: 0 }
 export type Viewpoint = typeof look
 const tone: Record<string, number> = {
@@ -62,73 +50,16 @@ const vector = (v: number[]) => new Vector3().fromArray(v)
 const degrees = Math.PI / 180
 
 export function makeStage(canvas: HTMLCanvasElement, model: SolidModel) {
-  const renderer = new WebGLRenderer({
-    canvas,
-    antialias: true,
-    preserveDrawingBuffer: true,
-    alpha: false,
-  })
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = PCFSoftShadowMap
-  const scene = new Scene()
-  const environment = new RoomEnvironment()
-  const generator = new PMREMGenerator(renderer)
-  const lightmap = generator.fromScene(environment, 0.032)
-  scene.environment = lightmap.texture
-  scene.environmentIntensity = 0.82
-  environment.dispose()
-  generator.dispose()
-  const key = new DirectionalLight(0xfff8f0, 1.25)
-  const fill = new DirectionalLight(0xe4f1ff, 0.58)
-  fill.position.set(-3, -1, 5)
-  scene.add(key, key.target, fill, new HemisphereLight(0xf2f8ff, 0xa2b3c5, 0.5))
+  const {
+    renderer,
+    scene,
+    bodies,
+    key,
+    dispose: disposeScene,
+  } = assemblyScene(canvas, model)
   const camera = new OrthographicCamera()
   camera.up.set(0, 0, 1)
   const ray = new Raycaster()
-  const bodies = model.parts.map((part) => {
-    const geometry = new BufferGeometry()
-    geometry.setAttribute(
-      'position',
-      new Float32BufferAttribute(part.positions, 3)
-    )
-    const smooth =
-      part.positions.length < 800000
-        ? toCreasedNormals(geometry, Math.PI / 5)
-        : geometry
-    if (smooth !== geometry) {
-      geometry.dispose()
-    }
-    if (!smooth.hasAttribute('normal')) {
-      smooth.computeVertexNormals()
-    }
-    const material = new MeshStandardMaterial({
-      side: DoubleSide,
-      roughness: 0.35,
-      metalness: 0.38,
-      polygonOffset: true,
-      polygonOffsetUnits: 1,
-      polygonOffsetFactor: 1,
-    })
-    const mesh = new Mesh(smooth, material)
-    mesh.receiveShadow = true
-    mesh.name = part.key
-    const wire =
-      part.positions.length < 800000
-        ? new EdgesGeometry(smooth, 27)
-        : new BufferGeometry()
-    const edges = new LineSegments(
-      wire,
-      new LineBasicMaterial({
-        color: 0x142c43,
-        transparent: true,
-        opacity: 0.48,
-        depthWrite: false,
-      })
-    )
-    mesh.add(edges)
-    scene.add(mesh)
-    return { mesh, material, edges, part }
-  })
   const shadow = new Mesh(
     new PlaneGeometry(1, 1),
     new ShadowMaterial({ opacity: 0.105, color: 0x17314b, depthWrite: false })
@@ -390,22 +321,14 @@ export function makeStage(canvas: HTMLCanvasElement, model: SolidModel) {
     )?.object.name
   }
   function dispose() {
-    for (const { mesh, material, edges } of bodies) {
-      mesh.geometry.dispose()
-      material.dispose()
-      edges.geometry.dispose()
-      edges.material.dispose()
-    }
+    disposeScene()
     arrowCone.dispose()
     arrowCylinder.dispose()
     for (const a of arrows) {
       a.m.dispose()
     }
-    key.shadow.dispose()
     shadow.geometry.dispose()
     shadow.material.dispose()
-    lightmap.dispose()
-    renderer.dispose()
   }
   return { render, size, pick, dispose }
 }

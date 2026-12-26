@@ -2,6 +2,16 @@
 
 The preview adds a Plankton plugin under **Settings → Plugins → Work instructions**. Use **Instructions** in the app header or the Work instructions command. Home offers a labeled example. Opening the workspace on a KCL project uses the visible solids from the active file in Modeling.
 
+## Replay one operation
+
+**Instructions** on Home opens the 23-part bolted ball valve at the last of 14 operations. Four nuts approach four through-bolts together. Use **Play motion** if the system requests reduced motion. Pause or drag the timeline to inspect the fit. Drag in the canvas to change the view, use **Orbit** to switch between a rotating and fixed camera, or double-click to reset.
+
+* Choose a step on the left. **Edit motion** changes its text, tool, acceptance check, approach and travel. The motion controls also let you change both colors and select earlier **Mating parts**.
+* For your own model, select a placement in the plan and choose **Operation**. Use **Move together** to group consecutive placements. A group ends before an inspection or another motion. Select **This part only** to split a group.
+* The group uses the first placement's instruction, axis and travel for the replay. An explicit edit to its direction or distance applies to all grouped placements. **Edit plan** keeps each part separate for reordering, clearance checks and the operator guide. Reordering or removing parts can dissolve a group. **Save plan** retains the group and its colors.
+* **Export GIF** records a 7.2-second, 90-frame loop at 848 × 476. **Export MP4** renders 180 frames at 1696 × 952 with a supported AVC encoder. Both export the 3D view with the current camera and Studio theme at normal speed. App panels remain outside the exported view.
+* **Save KCL** downloads the editable example. Open it as a project in Studio to show the operation alongside the actual Modeling view, Feature Tree and Zookeeper. **Blueprint valve** switches to the 12-part example for drawings and the longer walkthrough.
+
 ## Prepare a guide
 
 1. Execute a KCL assembly with separately named solids. Use the parts button to inspect their dimensions in millimeters.
@@ -18,13 +28,13 @@ Use **Edit motion** to adjust an individual direction or travel in millimeters. 
 
 **Save PNG** captures the current frame. **Export GIF** creates a looping animation in the browser. The normal-speed Draw mode outputs 1922 × 1042 and uses a two-second hold at the end. Dense assemblies can obscure or crowd callouts. Change the view and spacing, adjust individual travels or hide some solids in the model.
 
-From Home, **Instructions** opens a labeled ball-valve example with a simplified interface between the components. In a project, **Ball valve example** opens it separately. **Save KCL** downloads an editable design to open in Studio. **Back to design** returns to the current file.
+Both examples use simplified geometry for training. In a project, **Ball valve example** opens the 12-part valve and **Bolted valve** opens the 23-part valve. **Save KCL** downloads an editable design to open in Studio. **Back to design** returns to the current file.
 
 ## Present a walkthrough
 
 Choose **Walkthrough** in a project to review the assembly alongside Modeling, the Feature Tree and Zookeeper. Resize the Studio panes as needed. Use **Full screen** to expand the review or **Dock in workspace** to bring it back with the selection intact. The example from Home starts in full screen. Select components together, isolate them or see them through the housing in **X-ray**. Drag the separation slider to inspect the exploded assembly. Orbit and zoom to check the part interfaces.
 
-Open **Steps**, select a placement, then choose **Motion** to edit its direction and path length. Replay the insertion to review the change. **Play sequence** shows the overview, separation and individual placements in plan order. The supplied valve has a 58-second sequence, including a quarter-turn of the handle, nut, stem and ball. This illustrates motion. It does not simulate flow or certify the mechanism.
+Open **Steps**, select a placement, then choose **Motion** to edit its direction and path length. Replay the insertion to review the change. **Play sequence** shows the overview, separation and individual placements in plan order. The 12-part valve has a 58-second sequence, including a quarter-turn of the handle, nut, stem and ball. This illustrates motion. It does not simulate flow or certify the mechanism.
 
 **Export MP4** uses browser WebCodecs with AVC support. **Export GIF** also works without a video encoder. Both render the full sequence from the current plan at normal speed with automatic camera framing and the Studio theme active at export time. The exported animation contains the assembly and captions. Use a screen recording to include the surrounding Studio interface. Temporary selection, manual views and playback speed affect only the interactive review. Export is limited to three minutes per sequence. Use **Save plan** in the editor to retain placement edits.
 

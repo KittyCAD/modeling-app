@@ -14,17 +14,17 @@ import {
 
 // The Home example and the downloadable, editable KCL use the same dimensions.
 // Projects always render the meshes returned by their own Modeling session.
-type Pair = [number, number]
+export type Pair = [number, number]
 type Circle = [number, number, number]
 type Profile = Circle | Pair[]
-type ShapeSpec = {
-  axis: 'X' | 'Z'
+export type ShapeSpec = {
+  axis: 'X' | 'Y' | 'Z'
   start: number
   length: number
   outline: Profile
   holes: Circle[]
 }
-const ring = (
+export const ring = (
   start: number,
   length: number,
   radius: number,
@@ -37,7 +37,7 @@ const ring = (
   outline: [0, 0, radius],
   holes: bore ? [[0, 0, bore]] : [],
 })
-const radial = (r: number, n: number, offset = 0) =>
+export const radial = (r: number, n: number, offset = 0) =>
   Array.from(
     { length: n },
     (_, i): Pair => [
@@ -117,6 +117,8 @@ const profile = (spec: ShapeSpec) => {
   g.translate(0, 0, spec.start)
   if (spec.axis === 'X') {
     g.rotateZ(Math.PI / 2).rotateY(Math.PI / 2)
+  } else if (spec.axis === 'Y') {
+    g.rotateX(Math.PI / 2)
   }
   return g
 }
@@ -272,13 +274,25 @@ const components: Component[] = [
   },
 ]
 export function valveFixture(): SolidModel {
-  const parts: SolidMesh[] = components.map(({ label }) => {
+  return valveModel(
+    shapes,
+    components.map(({ label }) => label),
+    'Ball valve.kcl'
+  )
+}
+
+export function valveModel(
+  specs: Record<string, ShapeSpec[]>,
+  order: string[],
+  file: string
+): SolidModel {
+  const parts: SolidMesh[] = order.map((label) => {
     const geometries =
       label === 'ball'
         ? [rotor()]
         : label === 'housing'
           ? [housing()]
-          : shapes[label].map(profile)
+          : specs[label].map(profile)
     const bounds = new Box3()
     const data: number[] = []
     for (const g of geometries) {
@@ -300,7 +314,7 @@ export function valveFixture(): SolidModel {
       max: bounds.max.toArray(),
     }
   })
-  return { file: 'Ball valve.kcl', parts }
+  return { file, parts }
 }
 const acceptance: Record<string, string> = {
   housing: 'The stem opening faces up and the through bore is unobstructed.',
@@ -354,7 +368,7 @@ export function valvePlan(plan: Plan): Plan {
 const mm = (value: number) => `${Number(value.toFixed(5))}mm`
 const pair = (x: number, y: number) => `[var ${mm(x)}, var ${mm(y)}]`
 function kclExtrusion(name: string, s: ShapeSpec) {
-  const on = s.axis === 'X' ? 'YZ' : 'XY'
+  const on = s.axis === 'X' ? 'YZ' : s.axis === 'Y' ? 'XZ' : 'XY'
   const plane = s.start ? `offsetPlane(${on}, offset = ${mm(s.start)})` : on
   const circle = ([x, y, r]: Circle) =>
     `circle(center = ${pair(x, y)}, start = ${pair(x + r, y)})`
@@ -390,17 +404,31 @@ function kclExtrusion(name: string, s: ShapeSpec) {
     ')\n'
   )
 }
-export function valveKcl() {
+export function valveKcl(specs: Record<string, ShapeSpec[]> = shapes) {
   const lines = [
     '// Exploded-view training assembly. Simplified interfaces for illustration only.\n@settings(kclVersion = 3.0, defaultLengthUnit = mm)\n',
   ]
-  for (const [label, sections] of Object.entries(shapes)) {
+  for (const [label, sections] of Object.entries(specs)) {
     if (label === 'housing') {
       lines.push(
         `${kclExtrusion('barrel', sections[0]) + kclExtrusion('stemOpening', ring(21, 20, 5.2, 0, 'Z'))}housing = subtract(barrel, tools = [stemOpening])\n`
       )
     } else if (sections.length === 1) {
       lines.push(kclExtrusion(label, sections[0]))
+    } else if (
+      sections.some(
+        (s) =>
+          s.holes.length === 0 ||
+          typeof s.outline[0] !== 'number' ||
+          s.axis !== sections[0].axis
+      )
+    ) {
+      const solids = sections.map((s, i) => {
+        const id = `${label}Section${i + 1}`
+        lines.push(kclExtrusion(id, s))
+        return id
+      })
+      lines.push(`${label} = union([${solids.join(', ')}])\n`)
     } else {
       const bore = sections[0].holes[0][2]
       const outer: Pair[] = sections.flatMap((s) => {

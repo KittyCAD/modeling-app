@@ -1,0 +1,411 @@
+.wo-root {
+  background: var(--paper);
+  & strong {
+    font-weight: 600;
+  }
+  & .wi-header {
+    justify-content: flex-end;
+  }
+  & .wi-id {
+    margin-right: auto;
+    max-width: none;
+  }
+  & .wi-id strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .wi-id small {
+    flex: none;
+  }
+  & .wo-layout {
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: clamp(182px, 18%, 240px) minmax(0, 1fr) clamp(
+        224px,
+        21%,
+        292px
+      );
+    grid-template-rows: minmax(0, 1fr);
+    overflow: auto;
+  }
+  & :is(.wo-list, .wo-details) {
+    min-width: 0;
+    overflow: auto;
+  }
+  & .wo-list {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--line);
+  }
+  & .wo-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 45px;
+    padding: 7px 13px;
+    gap: 5px;
+    border-bottom: 1px solid var(--line);
+  }
+  & .wo-list nav {
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    overflow: auto;
+  }
+  & .wo-list button {
+    background: none;
+    white-space: normal;
+    text-align: left;
+    justify-content: flex-start;
+    padding: 9px 7px;
+    align-items: baseline;
+    gap: 9px;
+    flex: none;
+    border: 1px solid transparent;
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+    & span:first-child {
+      flex: none;
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    & small {
+      margin-left: auto;
+    }
+    &:hover:enabled {
+      background: var(--fill);
+    }
+    &[aria-current="step"] {
+      color: var(--blue);
+      background: var(--tint);
+      border-color: color-mix(in srgb, var(--blue) 28%, transparent);
+      & :is(span, small) {
+        color: inherit;
+      }
+    }
+  }
+  & .wo-center {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  & .wo-current {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 11px;
+    min-height: 45px;
+    border-bottom: 1px solid var(--line);
+    & button {
+      padding-inline: 6px;
+    }
+    & small {
+      flex: none;
+    }
+    & strong {
+      margin-right: auto;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+  }
+  & .wo-player {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    container: motion / inline-size;
+  }
+  & .wo-view {
+    position: relative;
+    overflow: hidden;
+    min-height: 120px;
+    flex: 1;
+  }
+  & .wo-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+    touch-action: none;
+    &:active {
+      cursor: grabbing;
+    }
+  }
+  & :is(.wo-chip, .wo-legend, .wo-tools) {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    background: color-mix(in srgb, var(--paper) 91%, transparent);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 7px 10px;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  & .wo-chip {
+    top: 15px;
+    left: 15px;
+  }
+  & .wo-tools {
+    top: 15px;
+    right: 15px;
+    pointer-events: auto;
+    padding: 2px;
+    gap: 0;
+    & button {
+      padding: 3px 6px;
+      width: 30px;
+      background: transparent;
+      border: 0;
+      font-size: 16px;
+      &:hover {
+        background: var(--fill);
+      }
+    }
+  }
+  & :is(.wo-chip span, .wo-legend i, .wo-spec i) {
+    display: inline-block;
+    height: 11px;
+    width: 11px;
+    border-radius: 3px;
+    flex: none;
+  }
+  & .wo-chip span {
+    border-radius: 50%;
+    width: 8px;
+    height: 8px;
+  }
+  & .wo-legend {
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    gap: 20px;
+    & span {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+  }
+  & .wo-timeline {
+    border-top: 1px solid var(--line);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    & select {
+      padding: 5px 6px;
+    }
+    & input {
+      min-width: 42px;
+      flex: 1;
+      accent-color: #3873ef;
+      cursor: pointer;
+    }
+    & .wo-counter {
+      white-space: nowrap;
+      color: var(--muted);
+    }
+    & .wo-pause {
+      width: 10px;
+      height: 12px;
+      border-inline: 3px solid currentColor;
+      margin: 2px 3px;
+    }
+  }
+  & .wo-details {
+    border-left: 1px solid var(--line);
+    display: block;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    & .wo-row {
+      position: sticky;
+      top: 0;
+      background: var(--paper);
+      z-index: 1;
+    }
+    & .wo-row button {
+      font-size: 12px;
+    }
+  }
+  & .wo-copy {
+    display: grid;
+    gap: 8px;
+    padding: 17px 15px;
+  }
+  & .wo-copy p,
+  & .wo-spec p {
+    white-space: pre-line;
+    line-height: 1.55;
+  }
+  & .wo-spec {
+    border-top: 1px solid var(--line);
+    padding: 15px;
+    display: grid;
+    gap: 10px;
+    & h3 {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    & summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      & span {
+        margin-left: auto;
+        font-weight: 600;
+      }
+      &::after {
+        content: "›";
+        color: var(--muted);
+        font-size: 16px;
+      }
+    }
+    & details[open] summary::after {
+      transform: rotate(90deg);
+    }
+    & details p {
+      color: var(--muted);
+      font-size: 12px;
+      margin-block: 4px;
+    }
+  }
+  & .wo-stroke {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  & .wo-fields {
+    padding: 14px;
+    display: grid;
+    gap: 13px;
+    grid-template-columns: minmax(0, 1fr);
+    & label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+    & label.wo-color {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+    }
+    & input[type="color"] {
+      padding: 1px 3px;
+      width: 38px;
+      height: 27px;
+      cursor: pointer;
+    }
+    & textarea {
+      resize: vertical;
+    }
+    & summary {
+      cursor: pointer;
+      color: var(--blue);
+    }
+    & .wo-targets label {
+      flex-direction: row;
+      align-items: center;
+      padding-block: 3px;
+    }
+  }
+  & .wo-pair {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 8px;
+  }
+  & .wo-warning,
+  & .wo-error {
+    padding: 10px 14px;
+    background: var(--tint);
+    font-size: 12px;
+  }
+  & .wo-error {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+  }
+}
+@container wi (width < 920px) {
+  .wo-root .wo-layout {
+    grid-template-columns: 168px minmax(0, 1fr);
+    grid-template-rows: minmax(295px, 1fr) auto;
+  }
+  .wo-root .wo-details {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    max-height: min(285px, 34cqh);
+    min-height: 130px;
+    display: grid;
+    align-content: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    & .wo-row,
+    & .wo-fields {
+      grid-column: 1 / -1;
+    }
+    & .wo-spec {
+      border-top: 0;
+    }
+  }
+}
+@container wi (width < 610px) {
+  .wo-root .wo-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(300px, 1fr) auto;
+  }
+  .wo-root .wo-list {
+    display: block;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    & .wo-row {
+      display: none;
+    }
+    & nav {
+      flex-direction: row;
+    }
+    & button {
+      white-space: nowrap;
+    }
+  }
+  .wo-root .wi-id {
+    flex-basis: 100%;
+  }
+  .wo-root .wo-details {
+    display: block;
+  }
+}
+@container motion (width < 500px) {
+  .wo-root .wo-timeline {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    & input {
+      order: -1;
+      flex-basis: 100%;
+    }
+  }
+}
+@container motion (width < 310px) {
+  .wo-root .wo-counter,
+  .wo-root .wo-chip {
+    display: none;
+  }
+}

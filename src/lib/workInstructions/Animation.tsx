@@ -11,6 +11,10 @@ import {
   views,
 } from '@src/lib/workInstructions/motion'
 import {
+  boltedKcl,
+  isBolted,
+} from '@src/lib/workInstructions/operations/bolted'
+import {
   type Approach,
   approaches,
   download,
@@ -442,8 +446,10 @@ export function Animation({
               type="button"
               onClick={() =>
                 download(
-                  'ball-valve.kcl',
-                  new Blob([valveKcl()], { type: 'text/plain' })
+                  isBolted(plan) ? 'bolted-ball-valve.kcl' : 'ball-valve.kcl',
+                  new Blob([isBolted(plan) ? boltedKcl() : valveKcl()], {
+                    type: 'text/plain',
+                  })
                 )
               }
             >

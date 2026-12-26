@@ -1,33 +1,33 @@
-import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
-import { settingsPersistence } from '@src/lib/settings/navigation'
-import { projectSettingsService } from '@src/lib/settings/registry/contract'
-import { prepareProjectSettings } from '@src/lib/settings/project'
-import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { signal } from '@preact/signals-core'
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { createSettings } from '@src/lib/settings/initialSettings'
+import { settingsPersistence } from '@src/lib/settings/navigation'
+import { prepareProjectSettings } from '@src/lib/settings/project'
+import { projectSettingsService } from '@src/lib/settings/registry/contract'
+import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import {
   getOnlySettingsFromContext,
   type SettingsActorType,
   settingsMachine,
 } from '@src/machines/settingsMachine'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
-import { commandsExtension } from '@src/registry/extensions/commands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import { fileOperationsExtension } from '@src/registry/extensions/fileOperations'
 import { observations as projectLibrariesObservations } from '@src/registry/contracts/projectLibraries'
 import {
-  observations as settingsObservations,
   type SettingsRegistryService,
+  observations as settingsObservations,
   settingsService,
 } from '@src/registry/contracts/settings'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
+import { commandsExtension } from '@src/registry/extensions/commands'
+import { fileOperationsExtension } from '@src/registry/extensions/fileOperations'
 import { useSelector } from '@xstate/react'
 import {
-  factory as defineFactory,
-  provide,
   contribute,
+  factory as defineFactory,
   type Factory,
+  provide,
 } from 'plankton'
 import { createActor } from 'xstate'
 export const createSettingsExtension = ({
@@ -63,10 +63,8 @@ export const createSettingsExtension = ({
       const getWasmPromise = () =>
         wasmInputs.wasmPromiseFacet.value ??
         Promise.reject(new Error('Missing WASM promise registry value.'))
-      const ensureActor = () => {
-        if (settingsActor) {
-          return settingsActor
-        }
+      let initializing = false
+      const createSettingsActor = () => {
         const extensionSettings = settingsInputs.settingsFacet.value
         const defaultProjectLibraries =
           projectLibrariesInputs.projectLibrarySettingDefaultsFacet.value
@@ -82,22 +80,40 @@ export const createSettingsExtension = ({
             fileOperations: files.operations,
             wasmInstancePromise: getWasmPromise(),
           },
-        }).start()
+        })
+        // Startup registers commands that can synchronously read the workspace
+        // settings. They must see this actor or a second theme watcher survives.
+        settingsActor = actor
         settingsSignal.value = getOnlySettingsFromContext(
           actor.getSnapshot().context
         )
         settingsSubscription = actor.subscribe((snapshot) => {
           settingsSignal.value = getOnlySettingsFromContext(snapshot.context)
         })
-        settingsActor = actor
-        return settingsActor
+        actor.start()
+        return actor
+      }
+      const ensureActor = () => {
+        if (settingsActor) {
+          return settingsActor
+        }
+        initializing = true
+        try {
+          return createSettingsActor()
+        } finally {
+          initializing = false
+        }
       }
       const serviceImpl: SettingsRegistryService = {
         get actor() {
           return ensureActor()
         },
         get current() {
-          ensureActor()
+          // Workspace definitions can observe current while supplying startup
+          // inputs. The same signal receives the loaded settings below.
+          if (!initializing) {
+            ensureActor()
+          }
           return settingsSignal
         },
         get: () => {
