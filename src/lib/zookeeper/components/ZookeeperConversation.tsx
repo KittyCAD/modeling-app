@@ -1266,6 +1266,12 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const isEndOfStream =
     hasMessages &&
     !hasBeenInterruptedOnLast(props.conversation?.exchanges ?? [])
+  const activeRequest =
+    props.isProcessing &&
+    !isEndOfStream &&
+    lastExchange?.request?.type === 'user'
+      ? lastExchange.request
+      : undefined
   const lastResponse = lastExchange?.responses.at(-1)
   const failed = lastResponse && 'error' in lastResponse
   const lastResponseCount = lastExchange?.responses.length ?? 0
@@ -1332,7 +1338,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     let previousHeight = scroll.clientHeight
     previousSpace.current =
       (viewport?.clientHeight ?? previousHeight) - previousHeight
-    return observeResize(viewport ? [scroll, viewport] : [scroll], () => {
+    const card = activeRequest && scroll.querySelector('[data-last-exchange]')
+    const elements = viewport ? [scroll, viewport] : [scroll]
+    return observeResize(card ? [...elements, card] : elements, () => {
       const height = scroll.clientHeight
       const width = scroll.clientWidth
       const space = (viewport?.clientHeight ?? height) - height
@@ -1344,6 +1352,8 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
         ) {
           stop()
           scroll.scrollTop = scroll.scrollHeight
+        } else if (card && shouldFollowActivityRef.current) {
+          follow(scroll)
         }
         animateShortThread(scroll, previousSpace.current - space)
       }
@@ -1351,7 +1361,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       previousHeight = height
       previousSpace.current = space
     })
-  }, [hasMessages, stop, props.draftKey])
+  }, [hasMessages, stop, props.draftKey, activeRequest, follow])
 
   useLayoutEffect(() => {
     const previous = previousScrollState.current
@@ -1484,7 +1494,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           key={key}
           data-zookeeper-exchange
           data-last-exchange={isLastResponse || undefined}
-          className={styles.exchange}
+          className={`${styles.exchange} ${isLastResponse && activeRequest ? 'min-h-[calc(80cqh+2rem)]' : ''}`}
         >
           <ExchangeCard
             {...exchange}
@@ -1592,7 +1602,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             className={
               promptOnly
                 ? 'hidden'
-                : `relative flex min-h-9 flex-1 flex-col overflow-hidden ${hasMessages ? 'justify-end' : 'justify-center'}`
+                : `relative flex min-h-9 flex-1 flex-col overflow-hidden ${activeRequest ? '[container-type:size]' : ''} ${hasMessages ? 'justify-end' : 'justify-center'}`
             }
           >
             <div
