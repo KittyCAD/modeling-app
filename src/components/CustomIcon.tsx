@@ -1622,6 +1622,11 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  pause: (
+    <svg viewBox="0 0 20 20" role="img" aria-label="pause">
+      <path d="M6 5h3v10H6zM11 5h3v10h-3z" fill="currentColor" />
+    </svg>
+  ),
   play: (
     <svg
       viewBox="0 0 20 20"
