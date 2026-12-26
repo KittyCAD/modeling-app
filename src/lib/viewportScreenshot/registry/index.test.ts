@@ -1,3 +1,14 @@
+import { signal } from '@preact/signals-core'
+import {
+  editorsService,
+  type EditorsService,
+  type EditorAreaState,
+} from '@src/lib/editors/registry/contract'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import {
+  modelingTestContext,
+  modelingBehaviorTestContext,
+} from '@src/lib/kcl/modeling/testContext'
 import { provide, Registry, slot } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -52,4 +63,47 @@ it('uses the current viewport even when the palette retained the command', async
       frame
     )
   }
+})
+
+it('captures the active Modeling scene when a retained command runs', async ({
+  onTestFinished,
+}) => {
+  await using registry = new Registry()
+  const model = modelingTestContext()
+  onTestFinished(model.dispose)
+  const { view } = modelingBehaviorTestContext(model.context)
+  const contexts = signal(new Map([[view, model.context]]))
+  const editors: Pick<EditorsService, 'areaGroupsForProject' | 'areaState'> = {
+    areaGroupsForProject: () => [view],
+    areaState: () =>
+      signal<EditorAreaState>({
+        available: [],
+        selected: {
+          scope: 'file',
+          id: 'kcl.modeling',
+          label: 'Modeling',
+          matches: () => true,
+          bind: () => () => null,
+        },
+        binding: { type: 'unbound' },
+      }),
+  }
+  vi.spyOn(model.resource, 'captureScreenshot').mockReturnValue('current frame')
+  await registry.configure([
+    viewportScreenshot,
+    provide(fileOperationsService, testFileOperations),
+    provide(viewportScreenshotService, { capture: () => 'old frame' }),
+    provide(editorsService, editors as EditorsService),
+    provide(modelingViewContextsService, contexts),
+  ])
+  const command = registry
+    .get(commandsFacet)
+    .find((item) => item.id === 'zds.engineScene.captureScreenshot')
+  const snapshot = async () => {
+    await command?.onSubmit()
+    return vi.mocked(saveViewportScreenshot).mock.lastCall?.[1].capture()
+  }
+  expect(await snapshot()).toBe('current frame')
+  contexts.value = new Map()
+  expect(await snapshot()).toBe('')
 })
