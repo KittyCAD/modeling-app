@@ -88,6 +88,35 @@ test('leaving command search for Cancel does not select a command', () => {
   expect(mocks.send).not.toHaveBeenCalled()
 })
 
+test.each([false, true])(
+  'Tab leaves multiple matches unselected (shiftKey: %s)',
+  (shiftKey) => {
+    const options = [
+      command('reset', 'Reset view'),
+      command('layout', 'Reset layout'),
+    ]
+    render(<CommandComboBox options={options} />)
+    searchForReset()
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    const input = screen.getByTestId('cmd-bar-search')
+    expect(fireEvent.keyDown(input, { key: 'Tab', shiftKey })).toBe(true)
+    expect(mocks.send).not.toHaveBeenCalled()
+  }
+)
+
+test('Tab accepts a single enabled match', () => {
+  const view = command('reset', 'Reset view')
+  const layout = command('layout', 'Reset layout')
+  layout.disabled = true
+  render(<CommandComboBox options={[view, layout]} />)
+  searchForReset()
+  fireEvent.keyDown(screen.getByTestId('cmd-bar-search'), { key: 'Tab' })
+  expect(mocks.send).toHaveBeenCalledWith({
+    type: 'Select command',
+    data: { command: view },
+  })
+})
+
 test('keyboard selection follows filtered order and skips disabled commands', async () => {
   const options = Array.from({ length: 100 }, (_, index) =>
     command(`command-${index}`, `Command ${String(index).padStart(3, '0')}`)
