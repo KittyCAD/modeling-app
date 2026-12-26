@@ -7,6 +7,7 @@ import {
 } from '@src/lib/activeTextFile'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { kclCommands } from '@src/lib/kclCommands'
+import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -94,4 +95,32 @@ it.each([
   expect(vi.mocked(updateModelingState).mock.calls[0]?.[0].body).toMatchObject([
     { type: 'ImportStatement', path: { filename: 'parts/cube.step' } },
   ])
+})
+
+it('validates KCL paths relative to the current file before importing', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const root = fsZds.join(fsZds.sep, 'project')
+  const command = kclCommands({
+    getProject: () => ({ path: root }),
+    isCurrentEditor: () => true,
+    kclManager: {
+      path: fsZds.join(root, 'models', 'assembly.kcl'),
+      ast: { body: [] },
+      fileSettings: {},
+    },
+  } as unknown as Parameters<typeof kclCommands>[0]).find(
+    ({ name }) => name === 'Import'
+  )
+  const arg = command?.args?.path
+  if (arg?.inputType !== 'options' || !arg.validation)
+    throw new Error('Missing import validation')
+  const validate = arg.validation
+  const check = (path: string) =>
+    validate({ data: { path }, context: {} as CommandBarContext })
+
+  await expect(check('models/pin.kcl')).resolves.toBe(true)
+  await expect(check('models/parts/main.kcl')).resolves.toBe(true)
+  await expect(check('models/parts/bolt.step')).resolves.toBe(true)
+  await expect(check('models/parts/pin.kcl')).resolves.toMatch(/main\.kcl/)
+  await expect(check('other/main.kcl')).resolves.toMatch(/current folder/)
 })
