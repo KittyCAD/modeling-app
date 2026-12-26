@@ -543,6 +543,14 @@ extrude001 = extrude(region001, length = 10mm)`
     const review = await cmdBar.getState()
     if (review.stage !== 'review') throw new Error('Expected Export review')
 
+    // The floating Close button must leave the right edge of Clear Up clickable.
+    const clearUp = cmdBar.cmdBarElement.getByRole('button', {
+      name: 'Clear Up',
+      exact: true,
+    })
+    const width = await clearUp.evaluate((button) => button.clientWidth)
+    await clearUp.click({ position: { x: width - 2, y: 3 }, trial: true })
+
     await cmdBar.clickOptionalArgument('scale')
     await expect
       .poll(() => cmdBar.getState())

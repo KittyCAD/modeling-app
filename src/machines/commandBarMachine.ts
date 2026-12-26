@@ -867,7 +867,7 @@ export const commandBarMachine = setup({
         },
 
         'Remove argument': {
-          target: 'Review',
+          target: 'Checking Arguments',
           actions: ['Remove argument'],
         },
 
