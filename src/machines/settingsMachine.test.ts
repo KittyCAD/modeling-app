@@ -336,6 +336,33 @@ describe('backface color persistence', () => {
 })
 
 describe('settingsMachine', () => {
+  const nameWithEmoji = `${'x'.repeat(27)}😀`
+  it.each([
+    ['x'.repeat(28), 'x'.repeat(28)],
+    [nameWithEmoji, nameWithEmoji],
+    [`${nameWithEmoji}y`, `${nameWithEmoji}...`],
+  ])(
+    'shows up to 28 code points in the settings toast for %s',
+    async (value, expected) => {
+      const { actor, stop } = createColorSettingsHarness()
+      try {
+        await waitFor(actor, (snapshot) => snapshot.matches('idle'))
+        mockToast.success.mockClear()
+        actor.send({
+          type: 'set.projects.defaultProjectName',
+          data: { level: 'user', value },
+          doNotPersist: true,
+        })
+        expect(mockToast.success).toHaveBeenLastCalledWith(
+          `Set Default Project Name to "${expected}" as a user default.`,
+          expect.anything()
+        )
+      } finally {
+        stop()
+      }
+    }
+  )
+
   it.each([
     ['retrocad', true],
     ['phosphor', true],

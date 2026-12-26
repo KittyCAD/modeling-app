@@ -350,7 +350,8 @@ export const settingsMachine = setup({
         )
         return
       }
-      const truncatedNewValue = event.data.value?.toString().slice(0, 28)
+      const value = event.data.value?.toString()
+      const truncatedNewValue = value?.match(/^.{0,28}/su)?.[0]
       const settingLabel = formatSettingsLabel(eventParts[1])
         .split(' ')
         .map(capitaliseFC)
@@ -359,7 +360,7 @@ export const settingsMachine = setup({
         `Set ${settingLabel}` +
         (truncatedNewValue
           ? ` to "${truncatedNewValue}${
-              truncatedNewValue.length === 28 ? '...' : ''
+              truncatedNewValue !== value ? '...' : ''
             }"${
               event.data.level === 'project'
                 ? ' for this project'
