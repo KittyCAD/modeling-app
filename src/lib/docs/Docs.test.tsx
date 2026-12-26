@@ -129,6 +129,8 @@ it('keeps searches independent and opens linked articles in the same pane', () =
   fireEvent.change(field, { target: { value: 'extrude surface' } })
   fireEvent.click(panel.getByRole('button', { name: 'Extrude Surface' }))
   expect(panel.getByRole('heading', { name: 'Extrude Surface' })).toBeVisible()
+  const intro = panel.getByText(/Use the same Extrude tool/)
+  expect(intro.querySelector('br')).toBeNull()
   fireEvent.click(panel.getAllByRole('link', { name: 'Extrude Solid' })[0])
   expect(panel.getByRole('heading', { name: 'Extrude Solid' })).toBeVisible()
   expect(

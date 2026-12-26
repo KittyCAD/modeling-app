@@ -27,7 +27,7 @@ function Article({
 }) {
   const root = useRef<HTMLElement>(null)
   const markup = useMemo(
-    () => ({ __html: renderSafeMarkdown(page.body) }),
+    () => ({ __html: renderSafeMarkdown(page.body, { breaks: false }) }),
     [page]
   )
   useLayoutEffect(() => {
