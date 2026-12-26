@@ -82,7 +82,7 @@ library::draw() { width = 4mm }
 
 Program(
   Annotation(AnnotationName, AnnotationList(AnnotationProperty(PropertyName, Equals, String))),
-  ExpressionStatement(CallExpression(VariableName, ArgumentList,
+  ExpressionStatement(CallExpression(VariableName(PathSegment, "::", PathLeaf), ArgumentList,
     Body(VariableDeclaration(VariableDefinition, Equals, Number)))))
 
 # Call in an if condition followed by a block call in the arm

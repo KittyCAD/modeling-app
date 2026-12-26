@@ -72,14 +72,14 @@ type Color { | Red | Green }
   // checks the choice rather than what the default class list happens to expose.
   const variantHighlighter = tagHighlighter([
     { tag: tags.constant(tags.variableName), class: 'enum-variant' },
+    { tag: tags.namespace, class: 'namespace' },
+    { tag: tags.punctuation, class: 'punctuation' },
+    { tag: tags.function(tags.variableName), class: 'function' },
     { tag: tags.variableName, class: 'plain-variable' },
     { tag: tags.typeName, class: 'type-name' },
   ])
 
   it('highlights an enum variant as a value, not as a type', () => {
-    // A variant is a value: `Color::Red` appears where values appear. Tagging it
-    // as a modified `variableName` also keeps it visible, because the editor
-    // theme styles `variableName` and has no rule for `typeName` at all.
     for (const variant of ['Red', 'Green']) {
       expect(
         highlightClassesForToken(
@@ -98,6 +98,38 @@ type Color { | Red | Green }
     expect(
       highlightClassesForToken(doc, 'shade', 0, variantHighlighter)
     ).not.toBe('enum-variant')
+  })
+
+  function tokenStyle(doc: string, token: string, occurrence = 0) {
+    return highlightClassesForToken(doc, token, occurrence, variantHighlighter)
+  }
+
+  it('distinguishes a qualified variant from its namespace and a bare name', () => {
+    const doc = `${enumDeclaration}shade = Color::Red\nother = Red`
+
+    expect(tokenStyle(doc, 'Color', 1)).toBe('namespace')
+    expect(tokenStyle(doc, '::')).toBe('punctuation')
+    expect(tokenStyle(doc, 'Red', 1)).toBe(tokenStyle(doc, 'Red'))
+    expect(tokenStyle(doc, 'Red', 2)).toBe('plain-variable')
+  })
+
+  it('highlights declared types and the final name in a qualified type', () => {
+    const doc = 'type Tint = ::palette::Color'
+
+    expect(tokenStyle(enumDeclaration, 'Color')).toBe('type-name')
+    expect(tokenStyle(doc, 'Tint')).toBe('type-name')
+    expect(tokenStyle(doc, 'palette')).toBe('namespace')
+    expect(tokenStyle(doc, 'Color')).toBe('type-name')
+  })
+
+  it('highlights only the callee as a function in a nested path', () => {
+    const doc = 'library::shapes::draw(Color::Red)'
+
+    expect(tokenStyle(doc, 'library')).toBe('namespace')
+    expect(tokenStyle(doc, 'shapes')).toBe('namespace')
+    expect(tokenStyle(doc, 'draw')).toBe('function')
+    expect(tokenStyle(doc, 'Red')).toBe('enum-variant')
+    expect(tokenStyle('draw()', 'draw')).toBe('function')
   })
 
   it('highlights the type keyword like the other declaration keywords', () => {
