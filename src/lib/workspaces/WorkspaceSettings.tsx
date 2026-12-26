@@ -132,7 +132,8 @@ function WorkspaceManager({
       return
     }
     updateValue(definitions.filter((item) => item.id !== id))
-    begin()
+    if (editingId === id) begin()
+    else setConfirm(undefined)
   }
   function save(shared = false) {
     const name = label.trim()
