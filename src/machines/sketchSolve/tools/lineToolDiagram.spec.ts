@@ -216,9 +216,9 @@ describe('lineTool - XState', () => {
       actor.stop()
     })
 
-    it.each([false, true])(
-      'uses the first endpoint if a second click arrives during point creation (escape = %s)',
-      async (escape) => {
+    it.each(['quick endpoint', 'Escape', 'quick endpoint then Escape'])(
+      'handles %s while creating the first point',
+      async (input) => {
         const point = createPointApiObject({ id: 1, x: 10, y: 20 })
         const line = createLineApiObject({ id: 2, start: 1, end: 1 })
         const confirm = vi.fn(async () => ({
@@ -245,15 +245,18 @@ describe('lineTool - XState', () => {
             mouseEvent: { which: 1, detail: 1 },
             intersectionPoint: { twoD: { x, y: 40 } },
           } as Parameters<typeof sceneInfra.onClickCallback>[0])
-        void click(30)
-        void click(60)
-        if (escape) actor.send({ type: 'escape' })
-        await waitFor(
-          actor,
-          (s) => s.matches('ShowDraftLine') || s.matches(confirmingDimensions)
-        )
-        expect(confirm).toHaveBeenCalledTimes(escape ? 0 : 1)
-        if (!escape) {
+        if (input !== 'Escape') {
+          void click(30)
+          void click(60)
+        }
+        if (input !== 'quick endpoint') actor.send({ type: 'escape' })
+        const state = await waitFor(actor, (s) => !s.matches('Adding point'))
+        if (input !== 'quick endpoint') {
+          expect(state.value).toBe('ready for user click')
+          expect(state.context.draftPointId).toBeUndefined()
+          expect(confirm).not.toHaveBeenCalled()
+        } else {
+          expect(confirm).toHaveBeenCalledTimes(1)
           expect(confirm).toHaveBeenCalledWith(
             expect.objectContaining({
               input: expect.objectContaining({ pointData: [30, 40], id: 1 }),
