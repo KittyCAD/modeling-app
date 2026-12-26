@@ -1,5 +1,6 @@
 import { createCloudLibraryCommand } from '@src/lib/cloudProjects/commands'
 import { createRemoteProjectLibrary } from '@src/lib/cloudProjects/runtime/api'
+import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import toast from 'react-hot-toast'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -80,4 +81,32 @@ it('creates personal libraries without an organization and rejects blank names',
   expect(createLibrary).not.toHaveBeenCalled()
   await command.onSubmit({ name: 'Personal designs' })
   expect(createLibrary).toHaveBeenCalledWith('Personal designs', 'personal')
+})
+
+it('counts Unicode code points when validating and creating a cloud library', async () => {
+  const createLibrary = vi.fn(async () => {})
+  const command = createCloudLibraryCommand({
+    enabled: () => true,
+    organization: () => undefined,
+    createLibrary,
+  })
+  const name = command.args?.name
+  if (name?.inputType !== 'string' || !name.validation) {
+    throw new Error('Expected library name validation')
+  }
+  const context = {} as CommandBarContext
+  const atLimit = { name: `${'a'.repeat(254)}📐` }
+  const overLimit = { name: `a${atLimit.name}` }
+
+  expect(await name.validation({ data: atLimit, context })).toBe(true)
+  await command.onSubmit(atLimit)
+  expect(createLibrary).toHaveBeenCalledWith(atLimit.name, 'personal')
+
+  expect(await name.validation({ data: overLimit, context })).toBe(
+    'Enter a library name between 1 and 255 characters.'
+  )
+  await expect(command.onSubmit(overLimit)).rejects.toThrow(
+    'valid library name'
+  )
+  expect(createLibrary).toHaveBeenCalledOnce()
 })
