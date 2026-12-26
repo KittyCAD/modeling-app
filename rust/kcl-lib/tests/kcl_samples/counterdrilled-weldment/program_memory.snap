@@ -3919,10 +3919,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12067,
-                "end": 12076,
+                "commentStart": 12070,
+                "end": 12079,
                 "moduleId": 0,
-                "start": 12067,
+                "start": 12070,
                 "type": "TagDeclarator",
                 "value": "innerWall"
               },
@@ -3933,10 +3933,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12150,
-                "end": 12157,
+                "commentStart": 12153,
+                "end": 12160,
                 "moduleId": 0,
-                "start": 12150,
+                "start": 12153,
                 "type": "TagDeclarator",
                 "value": "topEdge"
               },
@@ -3947,10 +3947,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12231,
-                "end": 12241,
+                "commentStart": 12234,
+                "end": 12244,
                 "moduleId": 0,
-                "start": 12231,
+                "start": 12234,
                 "type": "TagDeclarator",
                 "value": "slopedEdge"
               },
@@ -3961,10 +3961,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12316,
-                "end": 12325,
+                "commentStart": 12319,
+                "end": 12328,
                 "moduleId": 0,
-                "start": 12316,
+                "start": 12319,
                 "type": "TagDeclarator",
                 "value": "outerRise"
               },
@@ -3975,10 +3975,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12400,
-                "end": 12408,
+                "commentStart": 12403,
+                "end": 12411,
                 "moduleId": 0,
-                "start": 12400,
+                "start": 12403,
                 "type": "TagDeclarator",
                 "value": "baseEdge"
               },
@@ -4000,10 +4000,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   0.5
                 ],
                 "tag": {
-                  "commentStart": 12067,
-                  "end": 12076,
+                  "commentStart": 12070,
+                  "end": 12079,
                   "moduleId": 0,
-                  "start": 12067,
+                  "start": 12070,
                   "type": "TagDeclarator",
                   "value": "innerWall"
                 },
@@ -4024,10 +4024,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   2.1
                 ],
                 "tag": {
-                  "commentStart": 12150,
-                  "end": 12157,
+                  "commentStart": 12153,
+                  "end": 12160,
                   "moduleId": 0,
-                  "start": 12150,
+                  "start": 12153,
                   "type": "TagDeclarator",
                   "value": "topEdge"
                 },
@@ -4048,10 +4048,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   2.1
                 ],
                 "tag": {
-                  "commentStart": 12231,
-                  "end": 12241,
+                  "commentStart": 12234,
+                  "end": 12244,
                   "moduleId": 0,
-                  "start": 12231,
+                  "start": 12234,
                   "type": "TagDeclarator",
                   "value": "slopedEdge"
                 },
@@ -4072,10 +4072,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   0.65
                 ],
                 "tag": {
-                  "commentStart": 12316,
-                  "end": 12325,
+                  "commentStart": 12319,
+                  "end": 12328,
                   "moduleId": 0,
-                  "start": 12316,
+                  "start": 12319,
                   "type": "TagDeclarator",
                   "value": "outerRise"
                 },
@@ -4096,10 +4096,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   0.5
                 ],
                 "tag": {
-                  "commentStart": 12400,
-                  "end": 12408,
+                  "commentStart": 12403,
+                  "end": 12411,
                   "moduleId": 0,
-                  "start": 12400,
+                  "start": 12403,
                   "type": "TagDeclarator",
                   "value": "baseEdge"
                 },
@@ -4205,10 +4205,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12067,
-                "end": 12076,
+                "commentStart": 12070,
+                "end": 12079,
                 "moduleId": 0,
-                "start": 12067,
+                "start": 12070,
                 "type": "TagDeclarator",
                 "value": "innerWall"
               },
@@ -4219,10 +4219,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12150,
-                "end": 12157,
+                "commentStart": 12153,
+                "end": 12160,
                 "moduleId": 0,
-                "start": 12150,
+                "start": 12153,
                 "type": "TagDeclarator",
                 "value": "topEdge"
               },
@@ -4233,10 +4233,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12231,
-                "end": 12241,
+                "commentStart": 12234,
+                "end": 12244,
                 "moduleId": 0,
-                "start": 12231,
+                "start": 12234,
                 "type": "TagDeclarator",
                 "value": "slopedEdge"
               },
@@ -4247,10 +4247,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12316,
-                "end": 12325,
+                "commentStart": 12319,
+                "end": 12328,
                 "moduleId": 0,
-                "start": 12316,
+                "start": 12319,
                 "type": "TagDeclarator",
                 "value": "outerRise"
               },
@@ -4261,10 +4261,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12400,
-                "end": 12408,
+                "commentStart": 12403,
+                "end": 12411,
                 "moduleId": 0,
-                "start": 12400,
+                "start": 12403,
                 "type": "TagDeclarator",
                 "value": "baseEdge"
               },
@@ -4286,10 +4286,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   0.5
                 ],
                 "tag": {
-                  "commentStart": 12067,
-                  "end": 12076,
+                  "commentStart": 12070,
+                  "end": 12079,
                   "moduleId": 0,
-                  "start": 12067,
+                  "start": 12070,
                   "type": "TagDeclarator",
                   "value": "innerWall"
                 },
@@ -4310,10 +4310,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   2.1
                 ],
                 "tag": {
-                  "commentStart": 12150,
-                  "end": 12157,
+                  "commentStart": 12153,
+                  "end": 12160,
                   "moduleId": 0,
-                  "start": 12150,
+                  "start": 12153,
                   "type": "TagDeclarator",
                   "value": "topEdge"
                 },
@@ -4334,10 +4334,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   2.1
                 ],
                 "tag": {
-                  "commentStart": 12231,
-                  "end": 12241,
+                  "commentStart": 12234,
+                  "end": 12244,
                   "moduleId": 0,
-                  "start": 12231,
+                  "start": 12234,
                   "type": "TagDeclarator",
                   "value": "slopedEdge"
                 },
@@ -4358,10 +4358,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   0.65
                 ],
                 "tag": {
-                  "commentStart": 12316,
-                  "end": 12325,
+                  "commentStart": 12319,
+                  "end": 12328,
                   "moduleId": 0,
-                  "start": 12316,
+                  "start": 12319,
                   "type": "TagDeclarator",
                   "value": "outerRise"
                 },
@@ -4382,10 +4382,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                   0.5
                 ],
                 "tag": {
-                  "commentStart": 12400,
-                  "end": 12408,
+                  "commentStart": 12403,
+                  "end": 12411,
                   "moduleId": 0,
-                  "start": 12400,
+                  "start": 12403,
                   "type": "TagDeclarator",
                   "value": "baseEdge"
                 },
@@ -5869,10 +5869,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                     0.5
                   ],
                   "tag": {
-                    "commentStart": 12067,
-                    "end": 12076,
+                    "commentStart": 12070,
+                    "end": 12079,
                     "moduleId": 0,
-                    "start": 12067,
+                    "start": 12070,
                     "type": "TagDeclarator",
                     "value": "innerWall"
                   },
@@ -5893,10 +5893,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                     2.1
                   ],
                   "tag": {
-                    "commentStart": 12150,
-                    "end": 12157,
+                    "commentStart": 12153,
+                    "end": 12160,
                     "moduleId": 0,
-                    "start": 12150,
+                    "start": 12153,
                     "type": "TagDeclarator",
                     "value": "topEdge"
                   },
@@ -5917,10 +5917,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                     2.1
                   ],
                   "tag": {
-                    "commentStart": 12231,
-                    "end": 12241,
+                    "commentStart": 12234,
+                    "end": 12244,
                     "moduleId": 0,
-                    "start": 12231,
+                    "start": 12234,
                     "type": "TagDeclarator",
                     "value": "slopedEdge"
                   },
@@ -5941,10 +5941,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                     0.65
                   ],
                   "tag": {
-                    "commentStart": 12316,
-                    "end": 12325,
+                    "commentStart": 12319,
+                    "end": 12328,
                     "moduleId": 0,
-                    "start": 12316,
+                    "start": 12319,
                     "type": "TagDeclarator",
                     "value": "outerRise"
                   },
@@ -5965,10 +5965,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
                     0.5
                   ],
                   "tag": {
-                    "commentStart": 12400,
-                    "end": 12408,
+                    "commentStart": 12403,
+                    "end": 12411,
                     "moduleId": 0,
-                    "start": 12400,
+                    "start": 12403,
                     "type": "TagDeclarator",
                     "value": "baseEdge"
                   },
@@ -6663,10 +6663,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
             0.5
           ],
           "tag": {
-            "commentStart": 12067,
-            "end": 12076,
+            "commentStart": 12070,
+            "end": 12079,
             "moduleId": 0,
-            "start": 12067,
+            "start": 12070,
             "type": "TagDeclarator",
             "value": "innerWall"
           },
@@ -6687,10 +6687,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
             2.1
           ],
           "tag": {
-            "commentStart": 12150,
-            "end": 12157,
+            "commentStart": 12153,
+            "end": 12160,
             "moduleId": 0,
-            "start": 12150,
+            "start": 12153,
             "type": "TagDeclarator",
             "value": "topEdge"
           },
@@ -6711,10 +6711,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
             2.1
           ],
           "tag": {
-            "commentStart": 12231,
-            "end": 12241,
+            "commentStart": 12234,
+            "end": 12244,
             "moduleId": 0,
-            "start": 12231,
+            "start": 12234,
             "type": "TagDeclarator",
             "value": "slopedEdge"
           },
@@ -6735,10 +6735,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
             0.65
           ],
           "tag": {
-            "commentStart": 12316,
-            "end": 12325,
+            "commentStart": 12319,
+            "end": 12328,
             "moduleId": 0,
-            "start": 12316,
+            "start": 12319,
             "type": "TagDeclarator",
             "value": "outerRise"
           },
@@ -6759,10 +6759,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
             0.5
           ],
           "tag": {
-            "commentStart": 12400,
-            "end": 12408,
+            "commentStart": 12403,
+            "end": 12411,
             "moduleId": 0,
-            "start": 12400,
+            "start": 12403,
             "type": "TagDeclarator",
             "value": "baseEdge"
           },
@@ -7149,10 +7149,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12067,
-            "end": 12076,
+            "commentStart": 12070,
+            "end": 12079,
             "moduleId": 0,
-            "start": 12067,
+            "start": 12070,
             "type": "TagDeclarator",
             "value": "innerWall"
           },
@@ -7163,10 +7163,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12150,
-            "end": 12157,
+            "commentStart": 12153,
+            "end": 12160,
             "moduleId": 0,
-            "start": 12150,
+            "start": 12153,
             "type": "TagDeclarator",
             "value": "topEdge"
           },
@@ -7177,10 +7177,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12231,
-            "end": 12241,
+            "commentStart": 12234,
+            "end": 12244,
             "moduleId": 0,
-            "start": 12231,
+            "start": 12234,
             "type": "TagDeclarator",
             "value": "slopedEdge"
           },
@@ -7191,10 +7191,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12316,
-            "end": 12325,
+            "commentStart": 12319,
+            "end": 12328,
             "moduleId": 0,
-            "start": 12316,
+            "start": 12319,
             "type": "TagDeclarator",
             "value": "outerRise"
           },
@@ -7205,10 +7205,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 12400,
-            "end": 12408,
+            "commentStart": 12403,
+            "end": 12411,
             "moduleId": 0,
-            "start": 12400,
+            "start": 12403,
             "type": "TagDeclarator",
             "value": "baseEdge"
           },
@@ -7230,10 +7230,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               0.5
             ],
             "tag": {
-              "commentStart": 12067,
-              "end": 12076,
+              "commentStart": 12070,
+              "end": 12079,
               "moduleId": 0,
-              "start": 12067,
+              "start": 12070,
               "type": "TagDeclarator",
               "value": "innerWall"
             },
@@ -7254,10 +7254,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               2.1
             ],
             "tag": {
-              "commentStart": 12150,
-              "end": 12157,
+              "commentStart": 12153,
+              "end": 12160,
               "moduleId": 0,
-              "start": 12150,
+              "start": 12153,
               "type": "TagDeclarator",
               "value": "topEdge"
             },
@@ -7278,10 +7278,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               2.1
             ],
             "tag": {
-              "commentStart": 12231,
-              "end": 12241,
+              "commentStart": 12234,
+              "end": 12244,
               "moduleId": 0,
-              "start": 12231,
+              "start": 12234,
               "type": "TagDeclarator",
               "value": "slopedEdge"
             },
@@ -7302,10 +7302,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               0.65
             ],
             "tag": {
-              "commentStart": 12316,
-              "end": 12325,
+              "commentStart": 12319,
+              "end": 12328,
               "moduleId": 0,
-              "start": 12316,
+              "start": 12319,
               "type": "TagDeclarator",
               "value": "outerRise"
             },
@@ -7326,10 +7326,10 @@ description: Variables in memory after executing counterdrilled-weldment.kcl
               0.5
             ],
             "tag": {
-              "commentStart": 12400,
-              "end": 12408,
+              "commentStart": 12403,
+              "end": 12411,
               "moduleId": 0,
-              "start": 12400,
+              "start": 12403,
               "type": "TagDeclarator",
               "value": "baseEdge"
             },

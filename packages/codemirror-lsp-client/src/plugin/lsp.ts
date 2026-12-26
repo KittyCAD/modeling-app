@@ -243,7 +243,7 @@ export class LanguageServerPlugin implements PluginValue {
       this.client.textDocumentDidChange({
         textDocument: {
           uri: this.getDocUri(),
-          version: this.documentVersion++,
+          version: ++this.documentVersion,
         },
         contentChanges: [{ text: this.view.state.doc.toString() }],
       })

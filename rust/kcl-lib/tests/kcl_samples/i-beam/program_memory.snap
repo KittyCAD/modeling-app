@@ -85,7 +85,7 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            -1.3314999999999997,
+            -1.3315000000000001,
             2.0
           ],
           "tag": {
@@ -97,7 +97,7 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line15"
           },
           "to": [
-            1.3315000000000003,
+            1.3315,
             2.0
           ],
           "type": "ToPoint",
@@ -109,7 +109,7 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            1.3315000000000003,
+            1.3315,
             2.0
           ],
           "tag": {
@@ -121,7 +121,7 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line16"
           },
           "to": [
-            1.3315000000000003,
+            1.3315,
             1.7070000000000003
           ],
           "type": "ToPoint",
@@ -133,7 +133,7 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            1.3315000000000003,
+            1.3315,
             1.7070000000000003
           ],
           "tag": {
@@ -145,7 +145,7 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line17"
           },
           "to": [
-            0.5534453127696918,
+            0.5534863281644513,
             1.7070000000000005
           ],
           "type": "ToPoint",
@@ -169,8 +169,8 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line18"
           },
           "to": [
-            0.09650000000000002,
-            -1.250000000032501
+            0.0965,
+            -1.2500000000318952
           ],
           "type": "ToPoint",
           "units": "in"
@@ -181,7 +181,7 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            0.5534453127660875,
+            0.5534863281687888,
             -1.7070000000000005
           ],
           "tag": {
@@ -193,8 +193,8 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line19"
           },
           "to": [
-            1.3315000000000012,
-            -1.707
+            1.3315000000000003,
+            -1.7070000000000005
           ],
           "type": "ToPoint",
           "units": "in"
@@ -205,8 +205,8 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            1.3315000000000012,
-            -1.707
+            1.3315000000000003,
+            -1.7070000000000005
           ],
           "tag": {
             "commentStart": 3572,
@@ -217,7 +217,7 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line20"
           },
           "to": [
-            1.3315000000000012,
+            1.3315000000000003,
             -2.0000000000000004
           ],
           "type": "ToPoint",
@@ -229,7 +229,7 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            1.3315000000000012,
+            1.3315000000000003,
             -2.0000000000000004
           ],
           "tag": {
@@ -241,7 +241,7 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line21"
           },
           "to": [
-            -1.3315000000000008,
+            -1.3314999999999992,
             -2.0000000000000004
           ],
           "type": "ToPoint",
@@ -253,7 +253,7 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            -1.3315000000000008,
+            -1.3314999999999992,
             -2.0000000000000004
           ],
           "tag": {
@@ -265,8 +265,8 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line22"
           },
           "to": [
-            -1.3315000000000008,
-            -1.7069999999999994
+            -1.3314999999999992,
+            -1.7070000000000007
           ],
           "type": "ToPoint",
           "units": "in"
@@ -277,8 +277,8 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            -1.3315000000000008,
-            -1.7069999999999994
+            -1.3314999999999992,
+            -1.7070000000000007
           ],
           "tag": {
             "commentStart": 3938,
@@ -289,8 +289,8 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line23"
           },
           "to": [
-            -0.5534453127658016,
-            -1.707
+            -0.5534863281651935,
+            -1.7070000000000007
           ],
           "type": "ToPoint",
           "units": "in"
@@ -301,7 +301,7 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            -1.3314999999999997,
+            -1.3315000000000001,
             2.0
           ],
           "tag": {
@@ -313,31 +313,7 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line24"
           },
           "to": [
-            -1.3314999999999997,
-            1.707
-          ],
-          "type": "ToPoint",
-          "units": "in"
-        },
-        {
-          "__geoMeta": {
-            "id": "[uuid]",
-            "sourceRange": []
-          },
-          "from": [
-            -1.3314999999999997,
-            1.707
-          ],
-          "tag": {
-            "commentStart": 4189,
-            "end": 4195,
-            "moduleId": 0,
-            "start": 4189,
-            "type": "TagDeclarator",
-            "value": "line25"
-          },
-          "to": [
-            -0.5534453127648586,
+            -1.3315000000000001,
             1.7070000000000003
           ],
           "type": "ToPoint",
@@ -349,8 +325,32 @@ description: Variables in memory after executing i-beam.kcl
             "sourceRange": []
           },
           "from": [
-            -0.0965,
-            1.2500000000156624
+            -1.3315000000000001,
+            1.7070000000000003
+          ],
+          "tag": {
+            "commentStart": 4189,
+            "end": 4195,
+            "moduleId": 0,
+            "start": 4189,
+            "type": "TagDeclarator",
+            "value": "line25"
+          },
+          "to": [
+            -0.5534863281663378,
+            1.7070000000000003
+          ],
+          "type": "ToPoint",
+          "units": "in"
+        },
+        {
+          "__geoMeta": {
+            "id": "[uuid]",
+            "sourceRange": []
+          },
+          "from": [
+            -0.09649999999999999,
+            1.2500000000152778
           ],
           "tag": {
             "commentStart": 4314,
@@ -361,8 +361,8 @@ description: Variables in memory after executing i-beam.kcl
             "value": "line26"
           },
           "to": [
-            -0.0965,
-            -1.2500000000168399
+            -0.09649999999999997,
+            -1.2500000000166185
           ],
           "type": "ToPoint",
           "units": "in"
@@ -374,14 +374,14 @@ description: Variables in memory after executing i-beam.kcl
           },
           "ccw": true,
           "center": [
-            0.5535,
+            0.5535000000000001,
             1.2500000000000013
           ],
           "from": [
-            0.5534453127696918,
-            1.7069999999999999
+            0.5534863281644513,
+            1.707
           ],
-          "radius": 0.45700000327209167,
+          "radius": 0.4570000002045054,
           "tag": {
             "commentStart": 4397,
             "end": 4401,
@@ -391,7 +391,7 @@ description: Variables in memory after executing i-beam.kcl
             "value": "arc1"
           },
           "to": [
-            0.09649999672790832,
+            0.09649999979549473,
             1.2500000000000013
           ],
           "type": "Arc",
@@ -405,11 +405,11 @@ description: Variables in memory after executing i-beam.kcl
           "ccw": true,
           "center": [
             0.5535,
-            -1.250000000000001
+            -1.2500000000000013
           ],
           "from": [
-            0.0965,
-            -1.250000000032501
+            0.09650000000000002,
+            -1.2500000000318952
           ],
           "radius": 0.45699999999999996,
           "tag": {
@@ -421,8 +421,8 @@ description: Variables in memory after executing i-beam.kcl
             "value": "arc2"
           },
           "to": [
-            0.5534453127664791,
-            -1.7069999967279075
+            0.5534863281687948,
+            -1.7069999997954948
           ],
           "type": "Arc",
           "units": "in"
@@ -435,11 +435,11 @@ description: Variables in memory after executing i-beam.kcl
           "ccw": true,
           "center": [
             -0.5535,
-            1.250000000000001
+            1.2500000000000009
           ],
           "from": [
             -0.09650000000000002,
-            1.2500000000156624
+            1.2500000000152778
           ],
           "radius": 0.45699999999999996,
           "tag": {
@@ -451,8 +451,8 @@ description: Variables in memory after executing i-beam.kcl
             "value": "arc3"
           },
           "to": [
-            -0.5534453127652502,
-            1.7069999967279073
+            -0.5534863281663439,
+            1.7069999997954943
           ],
           "type": "Arc",
           "units": "in"
@@ -464,14 +464,14 @@ description: Variables in memory after executing i-beam.kcl
           },
           "ccw": true,
           "center": [
-            -0.5534999999999999,
-            -1.2500000000000007
+            -0.5535,
+            -1.2500000000000016
           ],
           "from": [
-            -0.5534453127658016,
-            -1.7069999999999996
+            -0.5534863281651935,
+            -1.7070000000000003
           ],
-          "radius": 0.4570000032720926,
+          "radius": 0.4570000002045054,
           "tag": {
             "commentStart": 4976,
             "end": 4980,
@@ -481,8 +481,8 @@ description: Variables in memory after executing i-beam.kcl
             "value": "arc4"
           },
           "to": [
-            -0.09649999672790727,
-            -1.2500000000168399
+            -0.09649999979549462,
+            -1.2500000000166185
           ],
           "type": "Arc",
           "units": "in"
@@ -521,11 +521,11 @@ description: Variables in memory after executing i-beam.kcl
       },
       "start": {
         "from": [
-          -1.3314999999999997,
+          -1.3315000000000001,
           2.0
         ],
         "to": [
-          -1.3314999999999997,
+          -1.3315000000000001,
           2.0
         ],
         "units": "in",
@@ -622,7 +622,7 @@ description: Variables in memory after executing i-beam.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 0.5534453127696918,
+                        "n": 0.5534863281644513,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -632,7 +632,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": 1.7069999999999999,
+                        "n": 1.707,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -644,7 +644,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.0965,
+                        "n": 0.09650000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -786,7 +786,7 @@ description: Variables in memory after executing i-beam.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 0.0965,
+                        "n": 0.09650000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -796,7 +796,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.250000000032501,
+                        "n": -1.2500000000318952,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -808,7 +808,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.5534453127660875,
+                        "n": 0.5534863281687888,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -818,7 +818,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.707,
+                        "n": -1.7070000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -960,7 +960,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": 1.2500000000156624,
+                        "n": 1.2500000000152778,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -972,7 +972,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.5534453127648586,
+                        "n": -0.5534863281663378,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1004,7 +1004,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": 1.250000000000001,
+                        "n": 1.2500000000000009,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1114,7 +1114,7 @@ description: Variables in memory after executing i-beam.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -0.5534453127658016,
+                        "n": -0.5534863281651935,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1124,7 +1124,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.7069999999999996,
+                        "n": -1.7070000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1136,7 +1136,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.0965,
+                        "n": -0.09649999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1146,7 +1146,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.2500000000168399,
+                        "n": -1.2500000000166185,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1168,7 +1168,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.2500000000000007,
+                        "n": -1.2500000000000016,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1278,7 +1278,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.3314999999999997,
+                        "n": -1.3315000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1300,7 +1300,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.3315000000000003,
+                        "n": 1.3315,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1407,7 +1407,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.0965,
+                        "n": 0.09650000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1417,7 +1417,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.7069999999999996,
+                        "n": -1.7070000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1429,7 +1429,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.0965,
+                        "n": 0.09650000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1536,7 +1536,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.0965,
+                        "n": 0.09650000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1558,7 +1558,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.3314999999999997,
+                        "n": -1.3315000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1568,7 +1568,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": 1.707,
+                        "n": 1.7070000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1665,7 +1665,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.3314999999999997,
+                        "n": -1.3315000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1675,7 +1675,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": 1.707,
+                        "n": 1.7070000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1687,7 +1687,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.3314999999999997,
+                        "n": -1.3315000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1794,7 +1794,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.00000000000000000025080437182396244,
+                        "n": 0.000000000000000000015777758002039212,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1816,7 +1816,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.0000000000000000002700519333230823,
+                        "n": -0.000000000000000000016038463751093238,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1933,7 +1933,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": 0.000000000000000000034313752527051884,
+                        "n": 0.000000000000000000008716606482641724,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1955,7 +1955,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -0.00000000000000000003430139062489292,
+                        "n": -0.000000000000000000008717103366518662,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2052,7 +2052,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.3314999999999997,
+                        "n": -1.3315000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2074,7 +2074,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.3315000000000003,
+                        "n": 1.3315,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2180,7 +2180,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.3315000000000003,
+                        "n": 1.3315,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2202,7 +2202,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.3315000000000003,
+                        "n": 1.3315,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2308,7 +2308,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.3315000000000003,
+                        "n": 1.3315,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2330,7 +2330,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.5534453127696918,
+                        "n": 0.5534863281644513,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2458,7 +2458,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.09650000000000002,
+                        "n": 0.0965,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2468,7 +2468,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.250000000032501,
+                        "n": -1.2500000000318952,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2564,7 +2564,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.5534453127660875,
+                        "n": 0.5534863281687888,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2586,7 +2586,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.3315000000000012,
+                        "n": 1.3315000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2596,7 +2596,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.707,
+                        "n": -1.7070000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2692,7 +2692,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.3315000000000003,
+                        "n": 1.3315,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2714,7 +2714,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.3315000000000003,
+                        "n": 1.3315,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2821,7 +2821,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.3315000000000012,
+                        "n": 1.3315000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2831,7 +2831,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.707,
+                        "n": -1.7070000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2843,7 +2843,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.3315000000000012,
+                        "n": 1.3315000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2949,7 +2949,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.3315000000000012,
+                        "n": 1.3315000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2971,7 +2971,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.3315000000000008,
+                        "n": -1.3314999999999992,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3077,7 +3077,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.3315000000000008,
+                        "n": -1.3314999999999992,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3099,7 +3099,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.3315000000000008,
+                        "n": -1.3314999999999992,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3109,7 +3109,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.7069999999999994,
+                        "n": -1.7070000000000007,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3205,7 +3205,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.3315000000000008,
+                        "n": -1.3314999999999992,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3215,7 +3215,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.7069999999999994,
+                        "n": -1.7070000000000007,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3227,7 +3227,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.5534453127658016,
+                        "n": -0.5534863281651935,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3237,7 +3237,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.707,
+                        "n": -1.7070000000000007,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3333,7 +3333,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.3314999999999997,
+                        "n": -1.3315000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3355,7 +3355,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.3314999999999997,
+                        "n": -1.3315000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3365,7 +3365,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": 1.707,
+                        "n": 1.7070000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3461,7 +3461,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.3314999999999997,
+                        "n": -1.3315000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3471,7 +3471,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": 1.707,
+                        "n": 1.7070000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3483,7 +3483,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.5534453127648586,
+                        "n": -0.5534863281663378,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3589,7 +3589,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.0965,
+                        "n": -0.09649999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3599,7 +3599,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": 1.2500000000156624,
+                        "n": 1.2500000000152778,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3611,7 +3611,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.0965,
+                        "n": -0.09649999999999997,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3621,7 +3621,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.2500000000168399,
+                        "n": -1.2500000000166185,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3717,7 +3717,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.3315000000000003,
+                        "n": 1.3315,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3739,7 +3739,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.0965,
+                        "n": -0.09649999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3846,7 +3846,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.0965,
+                        "n": -0.09649999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3868,7 +3868,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.0965,
+                        "n": -0.09649999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3878,7 +3878,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.707,
+                        "n": -1.7070000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3975,7 +3975,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.0965,
+                        "n": -0.09649999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3985,7 +3985,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.707,
+                        "n": -1.7070000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3997,7 +3997,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.3315000000000012,
+                        "n": 1.3315000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4007,7 +4007,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.707,
+                        "n": -1.7070000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4104,7 +4104,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.3315000000000012,
+                        "n": 1.3315000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4114,7 +4114,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.707,
+                        "n": -1.7070000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4126,7 +4126,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.3315000000000012,
+                        "n": 1.3315000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4233,7 +4233,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.3315000000000012,
+                        "n": 1.3315000000000003,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4255,7 +4255,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.3315000000000008,
+                        "n": -1.3314999999999992,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4362,7 +4362,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.3315000000000008,
+                        "n": -1.3314999999999992,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4384,7 +4384,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.3315000000000008,
+                        "n": -1.3314999999999992,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4394,7 +4394,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.7069999999999994,
+                        "n": -1.7070000000000007,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4491,7 +4491,7 @@ description: Variables in memory after executing i-beam.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.3315000000000008,
+                        "n": -1.3314999999999992,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4501,7 +4501,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.7069999999999994,
+                        "n": -1.7070000000000007,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4513,7 +4513,7 @@ description: Variables in memory after executing i-beam.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.0965,
+                        "n": 0.09650000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4523,7 +4523,7 @@ description: Variables in memory after executing i-beam.kcl
                         }
                       },
                       {
-                        "n": -1.7069999999999996,
+                        "n": -1.7070000000000005,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4623,7 +4623,7 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.3314999999999997,
+                    -1.3315000000000001,
                     2.0
                   ],
                   "tag": {
@@ -4635,7 +4635,7 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line15"
                   },
                   "to": [
-                    1.3315000000000003,
+                    1.3315,
                     2.0
                   ],
                   "type": "ToPoint",
@@ -4647,7 +4647,7 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.3315000000000003,
+                    1.3315,
                     2.0
                   ],
                   "tag": {
@@ -4659,7 +4659,7 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line16"
                   },
                   "to": [
-                    1.3315000000000003,
+                    1.3315,
                     1.7070000000000003
                   ],
                   "type": "ToPoint",
@@ -4671,7 +4671,7 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.3315000000000003,
+                    1.3315,
                     1.7070000000000003
                   ],
                   "tag": {
@@ -4683,7 +4683,7 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line17"
                   },
                   "to": [
-                    0.5534453127696918,
+                    0.5534863281644513,
                     1.7070000000000005
                   ],
                   "type": "ToPoint",
@@ -4695,7 +4695,7 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.5534453127696918,
+                    0.5534863281644513,
                     1.7070000000000005
                   ],
                   "tag": null,
@@ -4724,8 +4724,8 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line18"
                   },
                   "to": [
-                    0.09650000000000002,
-                    -1.250000000032501
+                    0.0965,
+                    -1.2500000000318952
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -4736,12 +4736,12 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.09650000000000002,
-                    -1.250000000032501
+                    0.0965,
+                    -1.2500000000318952
                   ],
                   "tag": null,
                   "to": [
-                    0.5534453127660875,
+                    0.5534863281687888,
                     -1.7070000000000005
                   ],
                   "type": "ToPoint",
@@ -4753,7 +4753,7 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.5534453127660875,
+                    0.5534863281687888,
                     -1.7070000000000005
                   ],
                   "tag": {
@@ -4765,8 +4765,8 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line19"
                   },
                   "to": [
-                    1.3315000000000012,
-                    -1.707
+                    1.3315000000000003,
+                    -1.7070000000000005
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -4777,8 +4777,8 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.3315000000000012,
-                    -1.707
+                    1.3315000000000003,
+                    -1.7070000000000005
                   ],
                   "tag": {
                     "commentStart": 3572,
@@ -4789,7 +4789,7 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line20"
                   },
                   "to": [
-                    1.3315000000000012,
+                    1.3315000000000003,
                     -2.0000000000000004
                   ],
                   "type": "ToPoint",
@@ -4801,7 +4801,7 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.3315000000000012,
+                    1.3315000000000003,
                     -2.0000000000000004
                   ],
                   "tag": {
@@ -4813,7 +4813,7 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line21"
                   },
                   "to": [
-                    -1.3315000000000008,
+                    -1.3314999999999992,
                     -2.0000000000000004
                   ],
                   "type": "ToPoint",
@@ -4825,7 +4825,7 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.3315000000000008,
+                    -1.3314999999999992,
                     -2.0000000000000004
                   ],
                   "tag": {
@@ -4837,8 +4837,8 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line22"
                   },
                   "to": [
-                    -1.3315000000000008,
-                    -1.7069999999999994
+                    -1.3314999999999992,
+                    -1.7070000000000007
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -4849,8 +4849,8 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.3315000000000008,
-                    -1.7069999999999994
+                    -1.3314999999999992,
+                    -1.7070000000000007
                   ],
                   "tag": {
                     "commentStart": 3938,
@@ -4861,8 +4861,8 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line23"
                   },
                   "to": [
-                    -0.5534453127658016,
-                    -1.707
+                    -0.5534863281651935,
+                    -1.7070000000000007
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -4873,12 +4873,12 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.5534453127658016,
-                    -1.707
+                    -0.5534863281651935,
+                    -1.7070000000000007
                   ],
                   "tag": null,
                   "to": [
-                    -1.3314999999999997,
+                    -1.3315000000000001,
                     2.0
                   ],
                   "type": "ToPoint",
@@ -4890,7 +4890,7 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.3314999999999997,
+                    -1.3315000000000001,
                     2.0
                   ],
                   "tag": {
@@ -4902,8 +4902,8 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line24"
                   },
                   "to": [
-                    -1.3314999999999997,
-                    1.707
+                    -1.3315000000000001,
+                    1.7070000000000003
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -4914,8 +4914,8 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.3314999999999997,
-                    1.707
+                    -1.3315000000000001,
+                    1.7070000000000003
                   ],
                   "tag": {
                     "commentStart": 4189,
@@ -4926,7 +4926,7 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line25"
                   },
                   "to": [
-                    -0.5534453127648586,
+                    -0.5534863281663378,
                     1.7070000000000003
                   ],
                   "type": "ToPoint",
@@ -4938,13 +4938,13 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.5534453127648586,
+                    -0.5534863281663378,
                     1.7070000000000003
                   ],
                   "tag": null,
                   "to": [
-                    -0.0965,
-                    1.2500000000156624
+                    -0.09649999999999999,
+                    1.2500000000152778
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -4955,8 +4955,8 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.0965,
-                    1.2500000000156624
+                    -0.09649999999999999,
+                    1.2500000000152778
                   ],
                   "tag": {
                     "commentStart": 4314,
@@ -4967,8 +4967,8 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "line26"
                   },
                   "to": [
-                    -0.0965,
-                    -1.2500000000168399
+                    -0.09649999999999997,
+                    -1.2500000000166185
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -4979,13 +4979,13 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.0965,
-                    -1.2500000000168399
+                    -0.09649999999999997,
+                    -1.2500000000166185
                   ],
                   "tag": null,
                   "to": [
-                    0.5534453127696918,
-                    1.7069999999999999
+                    0.5534863281644513,
+                    1.707
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -4997,14 +4997,14 @@ description: Variables in memory after executing i-beam.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.5535,
+                    0.5535000000000001,
                     1.2500000000000013
                   ],
                   "from": [
-                    0.5534453127696918,
-                    1.7069999999999999
+                    0.5534863281644513,
+                    1.707
                   ],
-                  "radius": 0.45700000327209167,
+                  "radius": 0.4570000002045054,
                   "tag": {
                     "commentStart": 4397,
                     "end": 4401,
@@ -5014,7 +5014,7 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "arc1"
                   },
                   "to": [
-                    0.09649999672790832,
+                    0.09649999979549473,
                     1.2500000000000013
                   ],
                   "type": "Arc",
@@ -5026,13 +5026,13 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.09649999672790832,
+                    0.09649999979549473,
                     1.2500000000000013
                   ],
                   "tag": null,
                   "to": [
-                    0.0965,
-                    -1.250000000032501
+                    0.09650000000000002,
+                    -1.2500000000318952
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5045,11 +5045,11 @@ description: Variables in memory after executing i-beam.kcl
                   "ccw": true,
                   "center": [
                     0.5535,
-                    -1.250000000000001
+                    -1.2500000000000013
                   ],
                   "from": [
-                    0.0965,
-                    -1.250000000032501
+                    0.09650000000000002,
+                    -1.2500000000318952
                   ],
                   "radius": 0.45699999999999996,
                   "tag": {
@@ -5061,8 +5061,8 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "arc2"
                   },
                   "to": [
-                    0.5534453127664791,
-                    -1.7069999967279075
+                    0.5534863281687948,
+                    -1.7069999997954948
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -5073,13 +5073,13 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.5534453127664791,
-                    -1.7069999967279075
+                    0.5534863281687948,
+                    -1.7069999997954948
                   ],
                   "tag": null,
                   "to": [
                     -0.09650000000000002,
-                    1.2500000000156624
+                    1.2500000000152778
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5092,11 +5092,11 @@ description: Variables in memory after executing i-beam.kcl
                   "ccw": true,
                   "center": [
                     -0.5535,
-                    1.250000000000001
+                    1.2500000000000009
                   ],
                   "from": [
                     -0.09650000000000002,
-                    1.2500000000156624
+                    1.2500000000152778
                   ],
                   "radius": 0.45699999999999996,
                   "tag": {
@@ -5108,8 +5108,8 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "arc3"
                   },
                   "to": [
-                    -0.5534453127652502,
-                    1.7069999967279073
+                    -0.5534863281663439,
+                    1.7069999997954943
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -5120,13 +5120,13 @@ description: Variables in memory after executing i-beam.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.5534453127652502,
-                    1.7069999967279073
+                    -0.5534863281663439,
+                    1.7069999997954943
                   ],
                   "tag": null,
                   "to": [
-                    -0.5534453127658016,
-                    -1.7069999999999996
+                    -0.5534863281651935,
+                    -1.7070000000000003
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -5138,14 +5138,14 @@ description: Variables in memory after executing i-beam.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.5534999999999999,
-                    -1.2500000000000007
+                    -0.5535,
+                    -1.2500000000000016
                   ],
                   "from": [
-                    -0.5534453127658016,
-                    -1.7069999999999996
+                    -0.5534863281651935,
+                    -1.7070000000000003
                   ],
-                  "radius": 0.4570000032720926,
+                  "radius": 0.4570000002045054,
                   "tag": {
                     "commentStart": 4976,
                     "end": 4980,
@@ -5155,8 +5155,8 @@ description: Variables in memory after executing i-beam.kcl
                     "value": "arc4"
                   },
                   "to": [
-                    -0.09649999672790727,
-                    -1.2500000000168399
+                    -0.09649999979549462,
+                    -1.2500000000166185
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -5195,11 +5195,11 @@ description: Variables in memory after executing i-beam.kcl
               },
               "start": {
                 "from": [
-                  -1.3314999999999997,
+                  -1.3315000000000001,
                   2.0
                 ],
                 "to": [
-                  -1.3314999999999997,
+                  -1.3315000000000001,
                   2.0
                 ],
                 "units": "in",
@@ -5554,7 +5554,7 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              -1.3314999999999997,
+              -1.3315000000000001,
               2.0
             ],
             "tag": {
@@ -5566,7 +5566,7 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line15"
             },
             "to": [
-              1.3315000000000003,
+              1.3315,
               2.0
             ],
             "type": "ToPoint",
@@ -5578,7 +5578,7 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              1.3315000000000003,
+              1.3315,
               2.0
             ],
             "tag": {
@@ -5590,7 +5590,7 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line16"
             },
             "to": [
-              1.3315000000000003,
+              1.3315,
               1.7070000000000003
             ],
             "type": "ToPoint",
@@ -5602,7 +5602,7 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              1.3315000000000003,
+              1.3315,
               1.7070000000000003
             ],
             "tag": {
@@ -5614,7 +5614,7 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line17"
             },
             "to": [
-              0.5534453127696918,
+              0.5534863281644513,
               1.7070000000000005
             ],
             "type": "ToPoint",
@@ -5638,8 +5638,8 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line18"
             },
             "to": [
-              0.09650000000000002,
-              -1.250000000032501
+              0.0965,
+              -1.2500000000318952
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5650,7 +5650,7 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              0.5534453127660875,
+              0.5534863281687888,
               -1.7070000000000005
             ],
             "tag": {
@@ -5662,8 +5662,8 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line19"
             },
             "to": [
-              1.3315000000000012,
-              -1.707
+              1.3315000000000003,
+              -1.7070000000000005
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5674,8 +5674,8 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              1.3315000000000012,
-              -1.707
+              1.3315000000000003,
+              -1.7070000000000005
             ],
             "tag": {
               "commentStart": 3572,
@@ -5686,7 +5686,7 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line20"
             },
             "to": [
-              1.3315000000000012,
+              1.3315000000000003,
               -2.0000000000000004
             ],
             "type": "ToPoint",
@@ -5698,7 +5698,7 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              1.3315000000000012,
+              1.3315000000000003,
               -2.0000000000000004
             ],
             "tag": {
@@ -5710,7 +5710,7 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line21"
             },
             "to": [
-              -1.3315000000000008,
+              -1.3314999999999992,
               -2.0000000000000004
             ],
             "type": "ToPoint",
@@ -5722,7 +5722,7 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              -1.3315000000000008,
+              -1.3314999999999992,
               -2.0000000000000004
             ],
             "tag": {
@@ -5734,8 +5734,8 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line22"
             },
             "to": [
-              -1.3315000000000008,
-              -1.7069999999999994
+              -1.3314999999999992,
+              -1.7070000000000007
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5746,8 +5746,8 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              -1.3315000000000008,
-              -1.7069999999999994
+              -1.3314999999999992,
+              -1.7070000000000007
             ],
             "tag": {
               "commentStart": 3938,
@@ -5758,8 +5758,8 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line23"
             },
             "to": [
-              -0.5534453127658016,
-              -1.707
+              -0.5534863281651935,
+              -1.7070000000000007
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5770,7 +5770,7 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              -1.3314999999999997,
+              -1.3315000000000001,
               2.0
             ],
             "tag": {
@@ -5782,31 +5782,7 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line24"
             },
             "to": [
-              -1.3314999999999997,
-              1.707
-            ],
-            "type": "ToPoint",
-            "units": "in"
-          },
-          {
-            "__geoMeta": {
-              "id": "[uuid]",
-              "sourceRange": []
-            },
-            "from": [
-              -1.3314999999999997,
-              1.707
-            ],
-            "tag": {
-              "commentStart": 4189,
-              "end": 4195,
-              "moduleId": 0,
-              "start": 4189,
-              "type": "TagDeclarator",
-              "value": "line25"
-            },
-            "to": [
-              -0.5534453127648586,
+              -1.3315000000000001,
               1.7070000000000003
             ],
             "type": "ToPoint",
@@ -5818,8 +5794,32 @@ description: Variables in memory after executing i-beam.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0965,
-              1.2500000000156624
+              -1.3315000000000001,
+              1.7070000000000003
+            ],
+            "tag": {
+              "commentStart": 4189,
+              "end": 4195,
+              "moduleId": 0,
+              "start": 4189,
+              "type": "TagDeclarator",
+              "value": "line25"
+            },
+            "to": [
+              -0.5534863281663378,
+              1.7070000000000003
+            ],
+            "type": "ToPoint",
+            "units": "in"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -0.09649999999999999,
+              1.2500000000152778
             ],
             "tag": {
               "commentStart": 4314,
@@ -5830,8 +5830,8 @@ description: Variables in memory after executing i-beam.kcl
               "value": "line26"
             },
             "to": [
-              -0.0965,
-              -1.2500000000168399
+              -0.09649999999999997,
+              -1.2500000000166185
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5843,14 +5843,14 @@ description: Variables in memory after executing i-beam.kcl
             },
             "ccw": true,
             "center": [
-              0.5535,
+              0.5535000000000001,
               1.2500000000000013
             ],
             "from": [
-              0.5534453127696918,
-              1.7069999999999999
+              0.5534863281644513,
+              1.707
             ],
-            "radius": 0.45700000327209167,
+            "radius": 0.4570000002045054,
             "tag": {
               "commentStart": 4397,
               "end": 4401,
@@ -5860,7 +5860,7 @@ description: Variables in memory after executing i-beam.kcl
               "value": "arc1"
             },
             "to": [
-              0.09649999672790832,
+              0.09649999979549473,
               1.2500000000000013
             ],
             "type": "Arc",
@@ -5874,11 +5874,11 @@ description: Variables in memory after executing i-beam.kcl
             "ccw": true,
             "center": [
               0.5535,
-              -1.250000000000001
+              -1.2500000000000013
             ],
             "from": [
-              0.0965,
-              -1.250000000032501
+              0.09650000000000002,
+              -1.2500000000318952
             ],
             "radius": 0.45699999999999996,
             "tag": {
@@ -5890,8 +5890,8 @@ description: Variables in memory after executing i-beam.kcl
               "value": "arc2"
             },
             "to": [
-              0.5534453127664791,
-              -1.7069999967279075
+              0.5534863281687948,
+              -1.7069999997954948
             ],
             "type": "Arc",
             "units": "in"
@@ -5904,11 +5904,11 @@ description: Variables in memory after executing i-beam.kcl
             "ccw": true,
             "center": [
               -0.5535,
-              1.250000000000001
+              1.2500000000000009
             ],
             "from": [
               -0.09650000000000002,
-              1.2500000000156624
+              1.2500000000152778
             ],
             "radius": 0.45699999999999996,
             "tag": {
@@ -5920,8 +5920,8 @@ description: Variables in memory after executing i-beam.kcl
               "value": "arc3"
             },
             "to": [
-              -0.5534453127652502,
-              1.7069999967279073
+              -0.5534863281663439,
+              1.7069999997954943
             ],
             "type": "Arc",
             "units": "in"
@@ -5933,14 +5933,14 @@ description: Variables in memory after executing i-beam.kcl
             },
             "ccw": true,
             "center": [
-              -0.5534999999999999,
-              -1.2500000000000007
+              -0.5535,
+              -1.2500000000000016
             ],
             "from": [
-              -0.5534453127658016,
-              -1.7069999999999996
+              -0.5534863281651935,
+              -1.7070000000000003
             ],
-            "radius": 0.4570000032720926,
+            "radius": 0.4570000002045054,
             "tag": {
               "commentStart": 4976,
               "end": 4980,
@@ -5950,8 +5950,8 @@ description: Variables in memory after executing i-beam.kcl
               "value": "arc4"
             },
             "to": [
-              -0.09649999672790727,
-              -1.2500000000168399
+              -0.09649999979549462,
+              -1.2500000000166185
             ],
             "type": "Arc",
             "units": "in"
@@ -5990,11 +5990,11 @@ description: Variables in memory after executing i-beam.kcl
         },
         "start": {
           "from": [
-            -1.3314999999999997,
+            -1.3315000000000001,
             2.0
           ],
           "to": [
-            -1.3314999999999997,
+            -1.3315000000000001,
             2.0
           ],
           "units": "in",

@@ -23,17 +23,14 @@ test.describe('Testing selections', { tag: '@web' }, () => {
   }) => {
     const cases = [
       {
-        pos: [0.31, 0.5],
         edgeIndex: 0,
         expectedCode: 'line(end = [74.36, 130.4], tag = $seg01)',
       },
       {
-        pos: [0.448, 0.557],
         edgeIndex: 2,
         expectedCode: 'angledLine(angle = segAng(seg01), length = yo)',
       },
       {
-        pos: [0.753, 0.5],
         edgeIndex: 4,
         expectedCode: 'tangentialArc(endAbsolute = [167.95, -28.85])',
       },
@@ -61,18 +58,20 @@ part001 = startSketchOn(XZ)
     await scene.settled()
 
     // end setup, now test hover and selects
-    for (const { pos, edgeIndex, expectedCode } of cases) {
+    for (const { edgeIndex, expectedCode } of cases) {
       const [click, hover] = await scene.makeSelectionHelpers({
         kind: 'edge',
         index: edgeIndex,
-        stream: { x: pos[0], y: pos[1], format: 'ratio', steps: 5 },
       })
       // hover over segment, check it's content
       await hover()
       await expect(page.getByTestId('hover-highlight').first()).toBeVisible()
-      await expect(page.getByTestId('hover-highlight').first()).toHaveText(
-        expectedCode
-      )
+      // Syntax decorations can split one hover range across several spans.
+      await expect
+        .poll(async () =>
+          (await page.getByTestId('hover-highlight').allTextContents()).join('')
+        )
+        .toBe(expectedCode)
       // hover over segment, click it and check the cursor has move to the right place
       await click()
       await expect(page.locator('.cm-activeLine')).toContainText(expectedCode)
@@ -92,7 +91,6 @@ part001 = startSketchOn(XZ)
     })
 
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', bracket))
     await resetView(scene)
     await editor.scrollToText(bracket.trimStart().split('\n')[0])
@@ -116,11 +114,7 @@ part001 = startSketchOn(XZ)
 
     await test.step('Right click on bracket navigates to its source', async () => {
       await expect(laterCode).not.toBeInViewport()
-      const [clickBracket] = (await page.evaluate(
-        () => window.engineCommandManager.geometryOnly
-      ))
-        ? await scene.findEntity('bodyFace', 0)
-        : scene.makeMouseHelpers(0.45, 0.45, { format: 'ratio' })
+      const [clickBracket] = await scene.findEntity('bodyFace', 0)
       await clickBracket()
       await expect(page.getByText('1 face')).toBeVisible()
       await clickBracket({ shouldRightClick: true })
@@ -147,60 +141,67 @@ extrude001 = extrude(profile001, length = 5, tagEnd = $endCap001)
 sketch002 = startSketchOn(extrude001, face = endCap001)
 shell001 = shell(extrude001, faces = endCap001, thickness = 0.2)`
 
-  for (const streamRenderer of [false, true]) {
-    test(`Engine primitive selection works on shell inner face${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      editor,
-      page,
-      homePage,
-      scene,
-      toolbar,
-      cmdBar,
-    }) => {
-      await page.setBodyDimensions({ width: 1200, height: 800 })
-      await homePage.goToModelingScene()
-      await scene.settled()
-      await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', innerShellCode)
-      )
-      await resetView(scene)
+  test('Engine primitive selection works on shell inner face', async ({
+    editor,
+    page,
+    homePage,
+    scene,
+    toolbar,
+    cmdBar,
+  }) => {
+    await page.setBodyDimensions({ width: 1200, height: 800 })
+    await homePage.goToModelingScene()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', innerShellCode)
+    )
+    await resetView(scene)
 
-      // Two dumb hardcoded screen ratio values
+    // Two dumb hardcoded screen ratio values
 
-      const [clearSelection] = scene.makeMouseHelpers(0.8, 0.8, {
-        format: 'ratio',
-      })
-
-      await test.step(`Click a primitive face and expect the selection to be set to it`, async () => {
-        let innerFaceId: string | undefined
-        if (!streamRenderer) {
-          const faces = await scene.getProjectedEntities()
-          innerFaceId = await page.evaluate((faces) => {
-            const { artifactGraph } = window.app.singletons.kclManager
-            return faces.find(
-              (face) =>
-                face.visible &&
-                face.kind === 'bodyFace' &&
-                !artifactGraph.has(face.id)
-            )?.id
-          }, faces)
-          if (!innerFaceId) throw new Error('No visible primitive shell face')
-        }
-        const [clickOnFace] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          id: innerFaceId,
-          stream: { x: 0.6, y: 0.6, format: 'ratio' },
-        })
-        await clickOnFace()
-        await expect(toolbar.selectionStatus).toContainText('1 face')
-      })
-
-      await test.step(`Clicking in the corner resets the selection`, async () => {
-        await clearSelection()
-        await expect(toolbar.selectionStatus).not.toContainText('1 face')
-      })
+    const [clearSelection] = scene.makeMouseHelpers(0.8, 0.8, {
+      format: 'ratio',
     })
-  }
 
+    await test.step(`Click a primitive face and expect the selection to be set to it`, async () => {
+      let innerFaceId: string | undefined
+      await expect
+        .poll(
+          async () => {
+            innerFaceId = await scene.streamWrapper.evaluate(
+              async (element) => {
+                const faces =
+                  await element.playwrightScene!.sceneInfra!.localRenderer!.getProjectedEntities(
+                    {
+                      kind: 'bodyFace',
+                      visible: true,
+                    }
+                  )
+                const { artifactGraph } =
+                  element.playwrightScene!.runtime.state.value
+                return faces.find((face) => !artifactGraph.has(face.id))?.id
+              }
+            )
+            return innerFaceId
+          },
+          { timeout: 30_000 }
+        )
+        .toBeTruthy()
+      if (!innerFaceId) {
+        throw new Error('No visible primitive shell face')
+      }
+      const [clickOnFace] = await scene.makeSelectionHelpers({
+        kind: 'face',
+        id: innerFaceId,
+      })
+      await clickOnFace()
+      await expect(toolbar.selectionStatus).toContainText('1 face')
+    })
+
+    await test.step(`Clicking in the corner resets the selection`, async () => {
+      await clearSelection()
+      await expect(toolbar.selectionStatus).not.toContainText('1 face')
+    })
+  })
   test(`Can start a sketch on a shell inner face`, async ({
     page,
     homePage,
@@ -229,45 +230,46 @@ shell001 = shell(extrude001, faces = capEnd001, thickness = .1)`
 
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await resetView(scene)
 
     await expect
-      .poll(() => page.evaluate(() => window.app.singletons.kclManager.read()))
+      .poll(() =>
+        scene.streamWrapper.evaluate((element) =>
+          element.playwrightModeling!.executor.editor.contents.peek()
+        )
+      )
       .toBe(code)
 
-    let innerFaceId: string | undefined
-    if (await page.evaluate(() => window.engineCommandManager.geometryOnly)) {
-      await scene.moveCameraTo(
-        { x: 7, y: -5, z: 8 },
-        { x: 1.76, y: 2.635, z: 0.5 }
-      )
-      const response = await page.evaluate(async () => {
-        const shell = window.app.singletons.kclManager.variables.shell001
-        if (shell?.type !== 'Solid')
-          throw new Error('Expected shell001 to be a solid')
-        return window.engineCommandManager.sendSceneCommand({
-          type: 'modeling_cmd_req',
-          cmd_id: crypto.randomUUID(),
-          cmd: {
-            type: 'solid3d_get_face_uuid',
-            object_id: shell.value.id,
-            face_index: 7,
-          },
-        })
-      })
-      const result =
-        isModelingResponse(response) && response.resp.data.modeling_response
-      if (!result || result.type !== 'solid3d_get_face_uuid') {
-        throw new Error('Could not resolve faceId(shell001, index = 7)')
+    await scene.moveCameraTo(
+      { x: 7, y: -5, z: 8 },
+      { x: 1.76, y: 2.635, z: 0.5 }
+    )
+    const response = await scene.streamWrapper.evaluate(async (element) => {
+      const shell =
+        element.playwrightScene!.runtime.state.value.variables.shell001
+      if (shell?.type !== 'Solid') {
+        throw new Error('Expected shell001 to be a solid')
       }
-      innerFaceId = result.data.face_id
+      return element.playwrightScene!.machineInput!.manager.sendSceneCommand({
+        type: 'modeling_cmd_req',
+        cmd_id: crypto.randomUUID(),
+        cmd: {
+          type: 'solid3d_get_face_uuid',
+          object_id: shell.value.id,
+          face_index: 7,
+        },
+      })
+    })
+    const result =
+      isModelingResponse(response) && response.resp.data.modeling_response
+    if (!result || result.type !== 'solid3d_get_face_uuid') {
+      throw new Error('Could not resolve faceId(shell001, index = 7)')
     }
+    const innerFaceId = result.data.face_id
     const [clickOnInnerFace] = await scene.makeSelectionHelpers({
       kind: 'face',
       id: innerFaceId,
-      stream: { x: 0.6, y: 0.4, format: 'ratio' },
     })
 
     await clickOnInnerFace()
@@ -317,7 +319,6 @@ sketch001 = sketch(on = face001) {
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.goToModelingScene()
-    await scene.settled()
     await scene.waitForExecutionDoneAfter(() =>
       editor.replaceCode('', innerShellCode)
     )
@@ -329,11 +330,9 @@ sketch001 = sketch(on = face001) {
       { x: 0, y: -2.5, z: 2.5 }
     )
 
-    // Original stream selection resolves to shell topology edge 15.
     const [clickOnEdge] = await scene.makeSelectionHelpers({
       kind: 'edge',
       index: 10,
-      stream: { x: 0.5, y: 0.6, format: 'ratio' },
     })
 
     await test.step(`Click a primitive edge and expect the selection to be set to it`, async () => {
@@ -346,11 +345,9 @@ sketch001 = sketch(on = face001) {
         { x: 11.58, y: -20.49, z: 5.72 },
         { x: 0, y: -2.6, z: 2.5 }
       )
-      // Original stream fillet selection resolves to shell topology edge 19.
       const [clickEdgeForFillet] = await scene.makeSelectionHelpers({
         kind: 'edge',
         index: 12,
-        stream: { x: 0.4457, y: 0.5014, format: 'ratio' },
       })
       await clickEdgeForFillet()
 

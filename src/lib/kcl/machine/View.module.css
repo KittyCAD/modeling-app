@@ -1,0 +1,23 @@
+.toolbarHost {
+  @apply px-1 pt-2;
+}
+
+.toolbarHost:global(.toolbar-container) > [role="toolbar"] {
+  @apply border-t bg-2 px-1 py-0.5 shadow-md;
+  border-radius: var(--area-radius, 12px);
+}
+
+.toolbarHost > [role="toolbar"] > ul {
+  justify-content: center;
+}
+
+/* Keep the user's tool selection and expansion state when a column shrinks. */
+@container workspaceArea (inline-size < 18rem) {
+  .toolbarHost > [role="toolbar"] > ul {
+    gap: 0.125rem;
+  }
+
+  .toolbarHost [data-expansion-label] {
+    display: none;
+  }
+}

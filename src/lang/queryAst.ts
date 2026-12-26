@@ -19,12 +19,12 @@ import {
   createMemberExpression,
   createPipeSubstitution,
 } from '@src/lang/create'
-import { splitPathAtLastIndex } from '@src/lang/modifyAst'
-import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
+import {
+  getNodePathFromSourceRange,
+  splitPathAtLastIndex,
+} from '@src/lang/queryAstNodePathUtils'
 import type { CodeRef } from '@src/lang/std/artifactGraph'
 import {
-  type ResolvedGraphSelection,
-  codeRefFromRange,
   getArtifactFromRange,
   getArtifactOfTypes,
   getCodeRefsByArtifactId,
@@ -35,14 +35,12 @@ import {
   getSweepEdgeCodeRef,
   getSweepFromSuspectedSweepSurface,
 } from '@src/lang/std/artifactGraph'
-import { getArgForEnd, sketchLineHelperMapKw } from '@src/lang/std/sketch'
-import { getSketchSegmentFromSourceRange } from '@src/lang/std/sketchConstraints'
+import { isTaggableSketchSegment } from '@src/lang/std/sketchSegmentFunctions'
 import {
-  getConstraintLevelFromSourceRange,
-  getConstraintType,
-} from '@src/lang/std/sketchcombos'
-import type { ToolTip } from '@src/lang/toolTips'
-import { findKwArg, isSketchBlock, topLevelRange } from '@src/lang/util'
+  findKwArg,
+  isCursorInSketchCommandRange,
+  isSketchBlock,
+} from '@src/lang/util'
 import type {
   ArrayExpression,
   Artifact,
@@ -66,15 +64,10 @@ import type {
   VariableDeclarator,
   VariableMap,
 } from '@src/lang/wasm'
-import { kclSettings, recast, sketchFromKclValue } from '@src/lang/wasm'
+import { kclSettings } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { err } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
-import {
-  isParallel as areVectorsParallel,
-  deg2Rad,
-  subVec,
-} from '@src/lib/utils2d'
 
 import type { Plane } from '@rust/kcl-lib/bindings/Artifact'
 import type { NumericType } from '@rust/kcl-lib/bindings/NumericType'
@@ -109,7 +102,7 @@ type StopAt = SyntaxType | SyntaxType[] | ((node: KCLNode) => boolean)
 export function getNodeFromPath<T>(
   node: Program,
   path: PathToNode,
-  wasmInstance: ModuleType,
+  _wasmInstance: ModuleType,
   stopAt?: StopAt,
   returnEarly = false,
   suppressNoise = false,
@@ -143,7 +136,6 @@ export function getNodeFromPath<T>(
         }
       }
       const stackTraceError = new Error()
-      const sourceCode = recast(node, wasmInstance)
       const levels = stackTraceError.stack?.split('\n')
       const aFewFunctionNames: string[] = []
       let tree = ''
@@ -161,8 +153,7 @@ export function getNodeFromPath<T>(
           .join(' > ')}`
       )
       if (!suppressNoise) {
-        console.error(tree)
-        console.error(sourceCode)
+        console.error(tree, { pathItem, depth: successfulPaths.length })
         console.error(error.stack)
       }
       return error
@@ -217,45 +208,6 @@ export function getNodeFromPath<T>(
     shallowPath: pathsExplored,
     deepPath: successfulPaths,
     matchDepth,
-  }
-}
-
-/**
- * Functions the same as getNodeFromPath, but returns a curried function that can be called with the stopAt and returnEarly arguments.
- */
-export function getNodeFromPathCurry(
-  node: Program,
-  path: PathToNode,
-  wasmInstance: ModuleType
-  // The generic type T is used to assert the return type is T instead of `any`
-  // or `unknown`. This is unsafe!
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-): <T>(
-  stopAt?: StopAt,
-  returnEarly?: boolean
-) =>
-  | {
-      node: T
-      path: PathToNode
-    }
-  | Error {
-  // The generic type T is used to assert the return type is T instead of `any`
-  // or `unknown`. This is unsafe!
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-  return <T>(stopAt?: StopAt, returnEarly = false) => {
-    const _node1 = getNodeFromPath<T>(
-      node,
-      path,
-      wasmInstance,
-      stopAt,
-      returnEarly
-    )
-    if (err(_node1)) return _node1
-    const { node: _node, shallowPath } = _node1
-    return {
-      node: _node,
-      path: shallowPath,
-    }
   }
 }
 
@@ -539,7 +491,7 @@ type ReplacerFn = (
     }
   | Error
 
-export function isNodeSafeToReplacePath(
+function isNodeSafeToReplacePath(
   ast: Program,
   path: PathToNode,
   wasmInstance: ModuleType
@@ -675,140 +627,6 @@ function isTypeInArrayExp(
   return node.elements.some((el) => isTypeInValue(el, syntaxType))
 }
 
-export function isLinesParallelAndConstrained(
-  ast: Program,
-  artifactGraph: ArtifactGraph,
-  memVars: VariableMap,
-  primaryLine: Selection,
-  secondaryLine: Selection,
-  wasmInstance: ModuleType
-):
-  | {
-      isParallelAndConstrained: boolean
-      selection: ResolvedGraphSelection | null
-    }
-  | Error {
-  try {
-    const primaryRange = primaryLine?.codeRef?.range
-    const secondaryRange = secondaryLine?.codeRef?.range
-    if (primaryRange == null || secondaryRange == null) {
-      return { isParallelAndConstrained: false, selection: null }
-    }
-    const EPSILON = deg2Rad(0.005)
-    const primaryPath = getNodePathFromSourceRange(ast, primaryRange)
-    const secondaryPath = getNodePathFromSourceRange(ast, secondaryRange)
-    const _secondaryNode = getNodeFromPath<CallExpressionKw>(
-      ast,
-      secondaryPath,
-      wasmInstance,
-      ['CallExpressionKw']
-    )
-    if (err(_secondaryNode)) return _secondaryNode
-    const secondaryNode = _secondaryNode.node
-    const _varDec = getNodeFromPath(
-      ast,
-      primaryPath,
-      wasmInstance,
-      'VariableDeclaration'
-    )
-    if (err(_varDec)) return _varDec
-    const varDec = _varDec.node
-    const varName = (varDec as VariableDeclaration)?.declaration.id?.name
-    const sg = sketchFromKclValue(memVars[varName], varName)
-    if (err(sg)) return sg
-    const _primarySegment = getSketchSegmentFromSourceRange(sg, primaryRange)
-    if (err(_primarySegment)) return _primarySegment
-    const primarySegment = _primarySegment.segment
-
-    const _varDec2 = getNodeFromPath(
-      ast,
-      secondaryPath,
-      wasmInstance,
-      'VariableDeclaration'
-    )
-    if (err(_varDec2)) return _varDec2
-    const varDec2 = _varDec2.node
-    const varName2 = (varDec2 as VariableDeclaration)?.declaration.id?.name
-    const sg2 = sketchFromKclValue(memVars[varName2], varName2)
-    if (err(sg2)) return sg2
-
-    const _segment = getSketchSegmentFromSourceRange(sg2, secondaryRange)
-    if (err(_segment)) return _segment
-    const { segment: secondarySegment, index: secondaryIndex } = _segment
-    const isParallel = areVectorsParallel(
-      subVec(primarySegment.to, primarySegment.from),
-      subVec(secondarySegment.to, secondarySegment.from),
-      EPSILON
-    )
-
-    // is secondary line fully constrain, or has constrain type of 'angle'
-    const secondaryFirstArg = getArgForEnd(secondaryNode)
-    if (err(secondaryFirstArg)) return secondaryFirstArg
-
-    const isAbsolute = false // ADAM: TODO
-    const constraintType = getConstraintType(
-      secondaryFirstArg.val,
-      secondaryNode.callee.name.name as ToolTip,
-      isAbsolute
-    )
-
-    const constraintLevelMeta = getConstraintLevelFromSourceRange(
-      secondaryRange,
-      ast,
-      wasmInstance
-    )
-    if (err(constraintLevelMeta)) {
-      console.error(constraintLevelMeta)
-      return {
-        isParallelAndConstrained: false,
-        selection: null,
-      }
-    }
-    const constraintLevel = constraintLevelMeta.level
-
-    const isConstrained =
-      constraintType === 'angle' || constraintLevel === 'full'
-
-    // get the previous segment
-    const prevSegment = sg.paths[secondaryIndex - 1]
-    const prevSourceRange = prevSegment.__geoMeta.sourceRange
-
-    const isParallelAndConstrained =
-      isParallel && isConstrained && !!prevSourceRange
-
-    const artifact = artifactGraph.get(prevSegment.__geoMeta.id)
-    return {
-      isParallelAndConstrained,
-      selection: {
-        codeRef: codeRefFromRange(prevSourceRange, ast),
-        ...(artifact != null && { artifact }),
-      },
-    }
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (e) {
-    return {
-      isParallelAndConstrained: false,
-      selection: null,
-    }
-  }
-}
-
-export function artifactIsPlaneWithPaths(
-  selectionRanges: Selections,
-  artifactGraph: ArtifactGraph
-) {
-  if (selectionRanges.graphSelections.length === 0) return false
-  const first = selectionRanges.graphSelections[0]
-  const resolved = resolveToCodeRef(first, artifactGraph)
-  if (!resolved?.artifact) return false
-  const artifact = resolved.artifact
-  return (
-    artifact.type === 'plane' &&
-    'pathIds' in artifact &&
-    artifact.pathIds.length > 0
-  )
-}
-
 export function isSingleCursorInPipe(
   selectionRanges: Selections,
   ast: Program
@@ -823,81 +641,6 @@ export function isSingleCursorInPipe(
   if (!nodeTypes.includes('VariableDeclaration')) return false
   if (nodeTypes.includes('PipeExpression')) return true
   return false
-}
-
-export function findUsesOfTagInPipe(
-  ast: Program,
-  pathToNode: PathToNode,
-  wasmInstance: ModuleType
-): SourceRange[] {
-  const stdlibFunctionsThatTakeTagInputs = [
-    'segAng',
-    'segEndX',
-    'segEndY',
-    'segLen',
-  ]
-  const nodeMeta = getNodeFromPath<CallExpressionKw>(
-    ast,
-    pathToNode,
-    wasmInstance,
-    ['CallExpressionKw']
-  )
-  if (err(nodeMeta)) {
-    console.error(nodeMeta)
-    return []
-  }
-  const node = nodeMeta.node
-  if (node.type !== 'CallExpressionKw') return []
-  // TODO: Handle all tags declared in a function, e.g.
-  // a function may declare extrude(length = 1, tag = $myShape, tagStart = $myShapeBase)
-  const args: Expr[] = node.arguments?.map((labeledArg) => labeledArg.arg) ?? []
-  const tagParam = args.find((arg) => arg?.type === 'TagDeclarator')
-  if (tagParam === undefined) {
-    return []
-  }
-  const tag = String(tagParam.value)
-
-  const varDec = getNodeFromPath<Node<VariableDeclaration>>(
-    ast,
-    pathToNode,
-    wasmInstance,
-    'VariableDeclaration'
-  )
-  if (err(varDec)) {
-    console.error(varDec)
-    return []
-  }
-  const dependentRanges: SourceRange[] = []
-
-  traverse(varDec.node, {
-    enter: (node) => {
-      if (
-        node.type !== 'CallExpressionKw' ||
-        !stdlibFunctionsThatTakeTagInputs.includes(node.callee.name.name)
-      )
-        return
-      // Get all the args
-      const args: Expr[] =
-        node.arguments?.map((labeledArg) => labeledArg.arg) ?? []
-      if (node.unlabeled !== null) {
-        args.push(node.unlabeled)
-      }
-      for (const tagArg of args) {
-        if (!('type' in tagArg)) {
-          continue
-        }
-        // TODO: COnsider removing this 'name' and see if anything breaks.
-        if (!(tagArg.type === 'TagDeclarator' || tagArg.type === 'Name')) return
-        const tagArgValue =
-          tagArg.type === 'TagDeclarator'
-            ? String(tagArg.value)
-            : tagArg.name.name
-        if (tagArgValue === tag)
-          dependentRanges.push(topLevelRange(node.start, node.end))
-      }
-    },
-  })
-  return dependentRanges
 }
 
 export function hasSketchPipeBeenExtruded(
@@ -1101,30 +844,6 @@ export function isCallExprWithName(
   return false
 }
 
-export function doesSketchPipeNeedSplitting(
-  ast: Node<Program>,
-  pathToPipe: PathToNode,
-  wasmInstance: ModuleType
-): boolean | Error {
-  const varDec = getNodeFromPath<VariableDeclarator>(
-    ast,
-    pathToPipe,
-    wasmInstance,
-    'VariableDeclarator'
-  )
-  if (err(varDec)) return varDec
-  if (varDec.node.type !== 'VariableDeclarator') return new Error('Not a var')
-  const pipeExpression = varDec.node.init
-  if (pipeExpression.type !== 'PipeExpression') return false
-  const [firstPipe, secondPipe] = pipeExpression.body
-  if (!firstPipe || !secondPipe) return false
-  if (
-    isCallExprWithName(firstPipe, 'startSketchOn') &&
-    isCallExprWithName(secondPipe, 'startProfile')
-  )
-    return true
-  return false
-}
 /**
  * Given KCL, returns the settings annotation object if it exists.
  */
@@ -1152,63 +871,6 @@ function pathToNodeKeys(pathToNode: PathToNode): (string | number)[] {
 
 export function stringifyPathToNode(pathToNode: PathToNode): string {
   return JSON.stringify(pathToNodeKeys(pathToNode))
-}
-
-/**
- * Updates PathToNodes to account for changes in body indices when variables are added/removed above
- * This is specifically for handling the common case where a user adds/removes variables above a node,
- * which changes the body index in the PathToNode
- * @param oldAst The AST before user edits
- * @param newAst The AST after user edits
- * @param pathToUpdate Array of PathToNodes that need to be updated
- * @returns updated PathToNode, or Error if any path couldn't be updated
- */
-export function updatePathToNodesAfterEdit(
-  oldAst: Node<Program>,
-  newAst: Node<Program>,
-  pathToUpdate: PathToNode,
-  wasmInstance: ModuleType
-): PathToNode | Error {
-  // First, let's find all topLevel the variable declarations in both ASTs
-  // and map their name to their body index
-  const oldVarDecls = new Map<string, number>()
-  const newVarDecls = new Map<string, number>()
-
-  const maxBodyLength = Math.max(oldAst.body.length, newAst.body.length)
-  for (let bodyIndex = 0; bodyIndex < maxBodyLength; bodyIndex++) {
-    const oldNode = oldAst.body[bodyIndex]
-    const newNode = newAst.body[bodyIndex]
-    if (oldNode?.type === 'VariableDeclaration') {
-      oldVarDecls.set(oldNode.declaration.id.name, bodyIndex)
-    }
-    if (newNode?.type === 'VariableDeclaration') {
-      newVarDecls.set(newNode.declaration.id.name, bodyIndex)
-    }
-  }
-
-  // For the path, get the variable name this path points to
-  const oldNodeResult = getNodeFromPath<VariableDeclaration>(
-    oldAst,
-    pathToUpdate,
-    wasmInstance,
-    'VariableDeclaration'
-  )
-  if (err(oldNodeResult)) return oldNodeResult
-  const oldNode = oldNodeResult.node
-  const varName = oldNode.declaration.id.name
-
-  // Find the old and new indices for this variable
-  const oldIndex = oldVarDecls.get(varName)
-  const newIndex = newVarDecls.get(varName)
-
-  if (oldIndex === undefined || newIndex === undefined) {
-    return new Error(`Could not find variable ${varName} in one of the ASTs`)
-  }
-
-  // Create a new path with the updated body index
-  const newPath = structuredClone(pathToUpdate)
-  newPath[1][0] = newIndex // Update the body index
-  return newPath
 }
 
 export const valueOrVariable = (variable: KclCommandValue) => {
@@ -2349,6 +2011,68 @@ export function getSelectedSketchTarget(
   return null
 }
 
+// The path of the sketch the cursor is in, or false. Cursors inside function
+// bodies don't count.
+export function getCursorSketchPathId(
+  selectionRanges: Selections,
+  ast: Node<Program>,
+  artifactGraph: ArtifactGraph,
+  wasmInstance: ModuleType
+): string | false {
+  const cursorSelection = selectionRanges.graphSelections[0]
+  if (
+    cursorSelection &&
+    isCursorInFunctionDefinition(ast, cursorSelection, wasmInstance)
+  ) {
+    return false
+  }
+  return isCursorInSketchCommandRange(artifactGraph, selectionRanges)
+}
+
+// True for a path from a KCL 1.0 sketch, which has no sketch block to edit.
+export function isLegacySketchPath(
+  artifactGraph: ArtifactGraph,
+  pathId: string
+): boolean {
+  const path = artifactGraph.get(pathId)
+  return (
+    path?.type === 'path' && path.subType === 'sketch' && !path.sketchBlockId
+  )
+}
+
+// The toolbar treats a cursor in a KCL 1.0 sketch as an edit request only while
+// the code editor has focus. Otherwise its sketch button starts a new sketch.
+export function isLegacySketchEditRequest(
+  editorHasFocus: boolean | undefined,
+  sketchPathId: string | false,
+  artifactGraph: ArtifactGraph
+): boolean {
+  if (!editorHasFocus || !sketchPathId) {
+    return false
+  }
+  return isLegacySketchPath(artifactGraph, sketchPathId)
+}
+
+// True when the selection is inside a KCL 1.0 sketch. Plane and face
+// selections are sketch targets, so they don't count.
+export function isLegacySketchSelected(
+  selectionRanges: Selections,
+  ast: Node<Program>,
+  artifactGraph: ArtifactGraph,
+  wasmInstance: ModuleType
+): boolean {
+  if (getSelectedSketchTarget(selectionRanges)) {
+    return false
+  }
+  const pathId = getCursorSketchPathId(
+    selectionRanges,
+    ast,
+    artifactGraph,
+    wasmInstance
+  )
+  return pathId !== false && isLegacySketchPath(artifactGraph, pathId)
+}
+
 export function isEnginePrimitiveSelection(
   selection: Selection | Selections['otherSelections'][number]
 ): selection is EnginePrimitiveSelection {
@@ -2521,20 +2245,6 @@ export function findPipesWithImportAlias(
   }
 
   return pipes
-}
-
-export const getPathNormalisedForTruncatedAst = (
-  entryNodePath: PathToNode,
-  sketchNodePaths: PathToNode[]
-): PathToNode => {
-  const nodePathWithCorrectedIndexForTruncatedAst =
-    structuredClone(entryNodePath)
-  const minIndex = Math.min(
-    ...sketchNodePaths.map((path) => Number(path[1][0]))
-  )
-  nodePathWithCorrectedIndexForTruncatedAst[1][0] =
-    Number(nodePathWithCorrectedIndexForTruncatedAst[1][0]) - minIndex
-  return nodePathWithCorrectedIndexForTruncatedAst
 }
 
 /** returns all children of a given artifact, and sorts them DESC by start sourceRange
@@ -2825,7 +2535,7 @@ export function getEdgeCutMeta(
 }
 
 export function isSketchSegmentCallName(name: string): boolean {
-  return name in sketchLineHelperMapKw || name === 'close'
+  return isTaggableSketchSegment(name) || name === 'close'
 }
 
 export function getSketchSegmentName(

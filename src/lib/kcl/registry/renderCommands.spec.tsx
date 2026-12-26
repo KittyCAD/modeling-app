@@ -1,6 +1,5 @@
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
-import '@src/lib/projectSession/next/testFeature'
 import { cleanup, render } from '@testing-library/react'
 import { contribute, factory, provide, Registry, service } from 'plankton'
 import {
@@ -13,15 +12,15 @@ import {
   onTestFinished,
   vi,
 } from 'vitest'
-import { EditorView } from '@src/lib/editors/EditorView'
+import { EditorArea } from '@src/lib/editors/EditorArea'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   type Editor,
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
@@ -76,8 +75,8 @@ async function setup(mode: 'Code' | 'Modeling') {
       matches: '*' as const,
       onSave: saved,
     })),
-    contribute(editorViewsFacet, () =>
-      defineEditorView({
+    contribute(workspaceAreasFacet, () =>
+      defineEditorArea({
         id: 'test.modeling',
         label: 'Modeling',
         matches: '*' as const,
@@ -93,14 +92,14 @@ async function setup(mode: 'Code' | 'Modeling') {
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.openEditor('/main.kcl', 'original'))
   const view = requireSuccess(
-    editors.createView(
+    editors.createAreaGroup(
       editor,
       mode === 'Code' ? 'editors.code' : 'test.modeling'
     )
   )
   const renderModel = vi.fn(async () => {})
   onTestFinished(registry.required(renderTarget).attach(editor, renderModel))
-  render(<EditorView instance={view} editors={editors} />)
+  render(<EditorArea instance={view} editors={editors} />)
   const target =
     mode === 'Code'
       ? codeSurface(editors, editor).contentDOM

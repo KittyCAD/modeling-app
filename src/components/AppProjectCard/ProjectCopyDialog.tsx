@@ -35,11 +35,11 @@ export function ProjectCopyDialog({
 
   const cancelButton = (
     <ActionButton
+      variant="secondary"
+      size="md"
       key="cancel"
       Element="button"
       type="button"
-      tabIndex={0}
-      className="py-2"
       onClick={onDismiss}
     >
       Cancel
@@ -47,17 +47,12 @@ export function ProjectCopyDialog({
   )
   const confirmButton = (
     <ActionButton
+      variant="primary"
+      size="md"
       key="confirm"
       Element="button"
       type="button"
-      tabIndex={0}
-      iconStart={{
-        icon: 'split',
-        size: 'sm',
-        className: 'px-2',
-        bgClassName: '!bg-transparent dark:!bg-transparent',
-      }}
-      className="bg-primary py-2 !pr-3 text-white hover:bg-primary/90 dark:bg-primary dark:text-white dark:hover:bg-primary/90"
+      iconStart={{ icon: 'split' }}
       onClick={() => onConfirm(keepProjectPath)}
       data-testid="separate-project-copies-confirmation"
     >

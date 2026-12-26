@@ -86,7 +86,6 @@ export const modelingEditRole = (
       {
         label: 'Format Code',
         id: 'Edit.Format code',
-        accelerator: 'Alt+Shift+F',
         click: sendMenuAction(mainWindow, 'Edit.Format code'),
       },
       { type: 'separator' },
