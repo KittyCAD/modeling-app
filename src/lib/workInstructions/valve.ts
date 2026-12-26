@@ -302,6 +302,28 @@ export function valveFixture(): SolidModel {
   })
   return { file: 'Ball valve.kcl', parts }
 }
+const acceptance: Record<string, string> = {
+  housing: 'The stem opening faces up and the through bore is unobstructed.',
+  outletSeat:
+    'The seat is concentric with the outlet and fully inside the housing.',
+  outletGasket:
+    'The gasket sits flat and clears the opening around its full circumference.',
+  outletFlange:
+    'The outlet flange meets the gasket squarely. The passage is centered.',
+  ball: 'The bore is aligned with the outlet passage and the stem port faces the ball.',
+  inletSeat:
+    'The seat is centered at the inlet and does not project into the flow path.',
+  inletGasket:
+    'The gasket lies between the inlet face and flange without crossing the bore.',
+  inletFlange:
+    'The bolt holes line up with the matching bolt pattern on the outlet.',
+  stem: 'The stem is aligned with the housing port and the ball centerline.',
+  packingGland:
+    'The gland surrounds the stem and its shoulder faces the housing.',
+  handle: 'The lever is parallel to the flow axis in the open position.',
+  lockNut:
+    'The handle is between the nut and the gland. Review the quarter turn in Walkthrough.',
+}
 export function valvePlan(plan: Plan): Plan {
   const steps = components.flatMap(({ label, from, text, travel }) => {
     const item = plan.steps.find((s) => s.part === `solid:${label}`)
@@ -315,7 +337,7 @@ export function valvePlan(plan: Plan): Plan {
               (label === 'housing' ? 'Set ' : 'Position ') +
               label.replace(/([A-Z])/g, ' $1').toLowerCase(),
             instruction: text,
-            check: 'Confirm the part and its orientation against the model.',
+            check: acceptance[label],
           },
         ]
       : []

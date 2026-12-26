@@ -20,6 +20,14 @@ Use **Edit motion** to adjust an individual direction or travel in millimeters. 
 
 From Home, **Instructions** opens a labeled ball-valve example with a simplified interface between the components. In a project, **Ball valve example** opens it separately. **Save KCL** downloads an editable design to open in Studio. **Back to design** returns to the current file.
 
+## Present a walkthrough
+
+Choose **Walkthrough** for a full-screen review of the active assembly. Select components together, isolate them or see them through the housing in **X-ray**. Drag the separation slider to inspect the exploded assembly. Orbit and zoom to check the part interfaces.
+
+Open **Steps**, select a placement, then choose **Motion** to edit its direction and path length. Replay the insertion to review the change. **Play sequence** shows the overview, separation and individual placements in plan order. The supplied valve has a 58-second sequence, including a quarter-turn of the handle, nut, stem and ball. This illustrates motion. It does not simulate flow or certify the mechanism.
+
+**Export MP4** uses browser WebCodecs with AVC support. **Export GIF** also works without a video encoder. Both render the full sequence from the current plan at normal speed with automatic camera framing. Temporary selection, manual views and playback speed affect only the interactive review. Export is limited to three minutes per sequence. Use **Save plan** in the editor to retain placement edits.
+
 ## Review boundaries
 
 The initial sequence sorts by elevation and footprint. It checks a straight approach along one of the six world axes, using a swept bounding box and projected triangle intersections. If a model exceeds the detailed check budget, the planner marks possible interference from bounding boxes. These are tessellated parts. Review fits, tooling, clearances, instructions and inspection criteria before releasing a plan. Fastener torque, tolerances, materials and safe procedures need the applicable engineering specifications.

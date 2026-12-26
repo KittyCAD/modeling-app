@@ -99,11 +99,79 @@ function intersects(moving: Triangle, fixed: Triangle) {
   })
 }
 
+type Window = Pick<Triangle, 'left' | 'right' | 'bottom' | 'top' | 'high'>
+type Branch = Window &
+  ({ triangles: Triangle[] } | { first: Branch; second: Branch })
+function misses(p: Triangle, q: Window) {
+  return (
+    p.low + tolerance >= q.high ||
+    p.left >= q.right ||
+    p.right <= q.left ||
+    p.top <= q.bottom ||
+    p.bottom >= q.top
+  )
+}
+// Index the projected faces. Large mating surfaces with small through-holes
+// otherwise consume the entire budget before the insert reaches the hole.
+function tree(triangles: Triangle[]): Branch {
+  const limits: Window = {
+    left: Infinity,
+    right: -Infinity,
+    bottom: Infinity,
+    top: -Infinity,
+    high: -Infinity,
+  }
+  for (const t of triangles) {
+    limits.left = Math.min(limits.left, t.left)
+    limits.right = Math.max(limits.right, t.right)
+    limits.bottom = Math.min(limits.bottom, t.bottom)
+    limits.top = Math.max(limits.top, t.top)
+    limits.high = Math.max(limits.high, t.high)
+  }
+  if (triangles.length <= 10) {
+    return { ...limits, triangles }
+  }
+  const axis = limits.right - limits.left > limits.top - limits.bottom
+  triangles.sort((p, q) =>
+    axis
+      ? p.left + p.right - q.left - q.right
+      : p.top + p.bottom - q.top - q.bottom
+  )
+  const half = Math.floor(triangles.length / 2)
+  return {
+    ...limits,
+    first: tree(triangles.slice(0, half)),
+    second: tree(triangles.slice(half)),
+  }
+}
+
 // One cache per loaded assembly. Keep the UI responsive on large meshes by
 // reporting the box test explicitly if the triangle budget is exhausted.
 export function clearanceChecks() {
   const results = new Map<SolidMesh, Map<SolidMesh, Map<number, Result>>>()
   let remaining = 8_000_000
+  function test(p: Triangle, node: Branch): Result {
+    if (--remaining < 0) {
+      return 'unknown'
+    }
+    if (misses(p, node)) {
+      return 'clear'
+    }
+    if ('triangles' in node) {
+      remaining -= node.triangles.length
+      if (remaining < 0) {
+        return 'unknown'
+      }
+      for (const q of node.triangles) {
+        if (!misses(p, q) && intersects(p, q)) {
+          return 'overlap'
+        }
+      }
+      return 'clear'
+    }
+    const first = test(p, node.first)
+    return first === 'clear' ? test(p, node.second) : first
+  }
   function evaluate(
     moving: SolidMesh,
     fixed: SolidMesh,
@@ -112,7 +180,10 @@ export function clearanceChecks() {
   ): Result {
     if (
       remaining <= 0 ||
-      moving.positions.length + fixed.positions.length > 180_000
+      moving.positions.length % 9 !== 0 ||
+      fixed.positions.length % 9 !== 0 ||
+      moving.positions.length + fixed.positions.length >
+        Math.min(540_000, remaining)
     ) {
       return 'unknown'
     }
@@ -121,24 +192,12 @@ export function clearanceChecks() {
     if (!from.length || !to.length) {
       return 'unknown'
     }
+    remaining -= moving.positions.length + fixed.positions.length
+    const root = tree(to)
     for (const p of from) {
-      remaining -= to.length
-      if (remaining < 0) {
-        return 'unknown'
-      }
-      for (const q of to) {
-        if (
-          p.low + tolerance >= q.high ||
-          p.left >= q.right ||
-          p.right <= q.left ||
-          p.top <= q.bottom ||
-          p.bottom >= q.top
-        ) {
-          continue
-        }
-        if (intersects(p, q)) {
-          return 'overlap'
-        }
+      const hit = test(p, root)
+      if (hit !== 'clear') {
+        return hit
       }
     }
     return 'clear'

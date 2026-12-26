@@ -1,3 +1,4 @@
+import { shadedFrame } from '@src/lib/workInstructions/palette'
 // Indexed GIF89a writer. The drawing uses one continuous ink ramp so the
 // line weights stay consistent while the geometry moves. No frame uploads.
 export const paper = [25, 55, 199] as const
@@ -5,47 +6,25 @@ const ink = [240, 250, 255]
 const word = (n: number) => [n & 255, n >>> 8]
 const bytes = (s: string) => Array.from(s, (ch) => ch.charCodeAt(0))
 const block = (values: number[]) => Uint8Array.from(values)
-function palette(blueprint: boolean) {
+function inkRamp() {
   const colors: number[] = []
-  if (blueprint) {
-    for (let i = 0; i < 256; i++) {
-      for (let j = 0; j < 3; j++) {
-        colors.push(Math.round(paper[j] + ((ink[j] - paper[j]) * i) / 255))
-      }
-    }
-  } else {
-    // Reserve forty entries for neutral metals, lighting and shadows.
-    for (let i = 0; i < 216; i++) {
-      colors.push(
-        Math.floor(i / 36) * 51,
-        (Math.floor(i / 6) % 6) * 51,
-        (i % 6) * 51
-      )
-    }
-    for (let i = 0; i < 40; i++) {
-      const c = Math.round((i * 255) / 39)
-      colors.push(c, c, c)
+  for (let i = 0; i < 256; i++) {
+    for (let j = 0; j < 3; j++) {
+      colors.push(Math.round(paper[j] + ((ink[j] - paper[j]) * i) / 255))
     }
   }
   return block(colors)
 }
-function indexPixels(data: Uint8ClampedArray, blueprint: boolean) {
+function inkLevels(data: Uint8ClampedArray) {
   const out = new Uint8Array(data.length / 4)
-  for (let i = 0, j = 0; i < data.length; i += 4, j++) {
-    const r = data[i],
-      g = data[i + 1],
-      b = data[i + 2]
-    if (blueprint) {
-      out[j] = Math.max(
-        0,
-        Math.min(255, Math.round(((r - paper[0]) * 255) / (ink[0] - paper[0])))
+  for (let i = 0; i < data.length; i += 4) {
+    out[i / 4] = Math.max(
+      0,
+      Math.min(
+        255,
+        Math.round(((data[i] - paper[0]) * 255) / (ink[0] - paper[0]))
       )
-    } else if (Math.max(r, g, b) - Math.min(r, g, b) < 14) {
-      out[j] = 216 + Math.round((((r + g + b) / 3) * 39) / 255)
-    } else {
-      out[j] =
-        Math.round(r / 51) * 36 + Math.round(g / 51) * 6 + Math.round(b / 51)
-    }
+    )
   }
   return out
 }
@@ -110,7 +89,7 @@ export function gifWriter(width: number, height: number, blueprint: boolean) {
   const size = [...word(width), ...word(height)]
   const chunks: BlobPart[] = [
     block([...bytes('GIF89a'), ...size, 0xf7, 0, 0]),
-    palette(blueprint),
+    inkRamp(),
     block([33, 255, 11, ...bytes('NETSCAPE2.0'), 3, 1, 0, 0, 0]),
   ]
   return {
@@ -122,6 +101,7 @@ export function gifWriter(width: number, height: number, blueprint: boolean) {
       ) {
         return false
       }
+      const shaded = blueprint ? undefined : shadedFrame(frame.data)
       chunks.push(
         block([
           33,
@@ -137,9 +117,10 @@ export function gifWriter(width: number, height: number, blueprint: boolean) {
           0,
           0,
           ...size,
-          0,
+          shaded ? 0x87 : 0,
         ]),
-        compress(indexPixels(frame.data, blueprint))
+        shaded?.palette ?? new Uint8Array(),
+        compress(shaded?.indices ?? inkLevels(frame.data))
       )
       return true
     },

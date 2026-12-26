@@ -1,5 +1,6 @@
 import { gifWriter } from '@src/lib/workInstructions/gif'
 import { motionItems, phase } from '@src/lib/workInstructions/motion'
+import { shadedFrame } from '@src/lib/workInstructions/palette'
 import { draft, inspection, readPlan } from '@src/lib/workInstructions/sequence'
 import {
   valveFixture,
@@ -9,6 +10,21 @@ import {
 import { describe, expect, it } from 'vitest'
 
 describe('exploded instructions', () => {
+  it('retains distinct metal shades instead of quantizing to six red levels', () => {
+    const rgba = Uint8ClampedArray.from(
+      Array.from({ length: 52 }, (_, j) => [
+        20 + 4 * j,
+        38 + 4 * j,
+        46 + 4 * j,
+        255,
+      ]).flat()
+    )
+    const { palette, indices } = shadedFrame(rgba)
+    expect(new Set(indices).size).toBe(52)
+    for (const [i, index] of indices.entries()) {
+      expect(palette[index * 3]).toBe(rgba[i * 4])
+    }
+  })
   it('retains real parts and their travel when reopening a plan, with one callout per placement', () => {
     const model = valveFixture()
     const plan = valvePlan(draft(model).plan)

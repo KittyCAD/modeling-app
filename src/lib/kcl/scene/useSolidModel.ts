@@ -7,13 +7,14 @@ import { useEffect, useState } from 'react'
 
 type Result = {
   source: SolidSource
+  attempt: number
   progress?: string
   error?: string
   model?: SolidModel
 }
 
 export function useSolidModel(source?: SolidSource) {
-  const [_attempt, setAttempt] = useState(0)
+  const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<Result>()
   useEffect(() => {
     if (!source) {
@@ -21,9 +22,9 @@ export function useSolidModel(source?: SolidSource) {
     }
     const controller = new AbortController()
     const { signal } = controller
-    function show(next: Result) {
+    function show(next: Omit<Result, 'attempt'>) {
       if (!signal.aborted) {
-        setState(next)
+        setState({ ...next, attempt })
       }
     }
     show({ source, progress: 'Reading visible solids…' })
@@ -45,8 +46,11 @@ export function useSolidModel(source?: SolidSource) {
         })
     )
     return () => controller.abort()
-  }, [source])
-  const current = source && state?.source === source ? state : undefined
+  }, [source, attempt])
+  const current =
+    source && state?.source === source && state.attempt === attempt
+      ? state
+      : undefined
   return {
     model: current?.model,
     error: current?.error,

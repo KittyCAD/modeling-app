@@ -21,8 +21,20 @@ import {
 } from '@src/lib/workInstructions/sequence'
 import { valveFixture, valvePlan } from '@src/lib/workInstructions/valve'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import '@src/lib/workInstructions/work.css'
+
+const Walkthrough = lazy(
+  () => import('@src/lib/workInstructions/walkthrough/Walkthrough')
+)
 
 type Owner = {
   source?: SolidSource
@@ -100,6 +112,7 @@ function Planner({
   const [plan, setPlan] = useState(() =>
     cache.has(documentKey) ? initial.plan : valvePlan(initial.plan)
   )
+  const [walkthrough, openWalkthrough] = useState(false)
   const [animating, setAnimating] = useState(example)
   const [index, setIndex] = useState(0)
   const [operator, setOperator] = useState(false)
@@ -307,6 +320,15 @@ function Planner({
               {animating ? 'Edit plan' : 'Animation'}
             </button>
           )}
+          {!operator && (
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => openWalkthrough(true)}
+            >
+              Walkthrough
+            </button>
+          )}
           {!animating && (
             <button
               type="button"
@@ -402,7 +424,35 @@ function Planner({
             </button>
           </div>
         )}
-        {animating ? (
+        {walkthrough ? (
+          <Suspense
+            fallback={<div className="wi-empty">Preparing walkthrough…</div>}
+          >
+            <Walkthrough
+              model={model}
+              plan={plan}
+              notes={warnings}
+              change={(i, patch) =>
+                revise({
+                  ...plan,
+                  steps: steps.map((op, n) =>
+                    n === i ? { ...op, ...patch } : op
+                  ),
+                })
+              }
+              exit={(i, run) => {
+                setIndex(i)
+                setConfirm(false)
+                setOperator(run)
+                setPartsList(false)
+                if (run) {
+                  setAnimating(false)
+                }
+                openWalkthrough(false)
+              }}
+            />
+          </Suspense>
+        ) : animating ? (
           <Animation
             model={model}
             plan={plan}
