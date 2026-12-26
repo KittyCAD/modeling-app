@@ -1,12 +1,20 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { UnsupportedEngineVideoCodecError } from '@src/lib/engineConnection/videoCodecSupport'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import type { KclSceneResource, OpenKclScene } from '@src/lib/kcl/scene/open'
+import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
+import {
+  type KclSceneResource,
+  type OpenKclScene,
+  openKclScene,
+} from '@src/lib/kcl/scene/open'
+import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createSceneConnectionHandoff } from '@src/lib/kcl/scene/connectionHandoff'
 import { isErr } from '@src/lib/trap'
-import { createTestKclScene } from '@src/lib/kcl/testFixtures'
+import {
+  createTestKclScene,
+  createTestSettings,
+} from '@src/lib/kcl/testFixtures'
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -29,8 +37,32 @@ function viewport() {
 }
 
 it('shows how to switch to local rendering when H.264 is unavailable', async () => {
+  vi.stubGlobal(
+    'RTCPeerConnection',
+    class {
+      addTransceiver = vi.fn()
+      close = vi.fn()
+      createOffer = vi.fn().mockResolvedValue({
+        sdp: 'm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000',
+      })
+    }
+  )
+  const settings = createTestSettings()
+  const current = () => settings.current.value
+  const preferences = createScenePresentationPreferences(current)
   const session = createKclSession(
-    async () => new UnsupportedEngineVideoCodecError(['video/vp8']),
+    (size, signal, onDisconnect) =>
+      openKclScene({
+        wasm: new Promise(() => {}),
+        settings,
+        preferences,
+        nativeSettings: createTestKclExecutionSettings(current),
+        token: 'token',
+        presentation: 'streamed',
+        size,
+        signal,
+        onDisconnect,
+      }),
     vi.fn()
   )
   const mounted = render(<KclConnectionStatus session={session} />)
@@ -44,9 +76,14 @@ it('shows how to switch to local rendering when H.264 is unavailable', async () 
       /User settings.*Modeling.*Use Local Renderer/
     )
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(session.state.peek()).toMatchObject({
+      type: 'error',
+      error: { retryable: false },
+    })
   } finally {
     mounted.unmount()
     session.dispose()
+    preferences.dispose()
   }
 })
 
