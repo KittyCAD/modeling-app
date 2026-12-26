@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type PointerEvent,
 } from 'react'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
@@ -20,6 +21,10 @@ import { supportsScope } from '@src/lib/workspaces/matching'
 import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
+  WorkspaceTabMenu,
+  type TabMenuPosition,
+} from '@src/lib/workspaces/WorkspaceTabMenu'
+import {
   isHomePreview,
   isIndependentProjectTab,
   type WorkspaceTab,
@@ -27,6 +32,11 @@ import {
 import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { projectLabels } from '@src/lib/projectDisplayName'
 import { useApp } from '@src/lib/boot'
+
+// The workspace picker's options live in a portal outside the tab.
+function isTabEvent({ currentTarget, target }: MouseEvent<HTMLElement>) {
+  return target instanceof Node && currentTarget.contains(target)
+}
 
 function tabLabel(tab: WorkspaceTab) {
   if (isHomePreview(tab)) return 'Home'
@@ -46,6 +56,7 @@ export function WorkspaceTabs() {
   const store = app.registry.optional(workspaceTabsService)
   const drag = useGesture<TabDrop>(store?.items.value)
   const [preview, show] = useState<TabDrop['offsets']>()
+  const [menu, setMenu] = useState<TabMenuPosition>()
   const stripRef = useRef<HTMLDivElement>(null)
   const activeTab = useRef<HTMLDivElement>(null)
   const active = store?.activeId.value
@@ -55,6 +66,10 @@ export function WorkspaceTabs() {
   if (!store?.visible.value) return null
 
   const items = store.items.value
+  // Finishing a tab switch can republish the same destination while the menu is open.
+  const menuIndex = menu
+    ? items.findIndex(({ id, href }) => id === menu.id && href === menu.href)
+    : -1
   const labels = projectLabels(
     items.map((tab) => ({
       label: tabLabel(tab),
@@ -80,20 +95,15 @@ export function WorkspaceTabs() {
           const titleIsWorkspace =
             workspace && (tab.scope === 'global' || isHomePreview(tab))
           const projectTab = tab.scope !== 'global' && !isHomePreview(tab)
-          const showProjectMenu = (left: number, top: number) => {
-            const request = { tabId: tab.id, left, top }
-            store.setProjectMenu(request)
-            if (!selected) {
-              void store.selectTab(tab).catch((error) => {
-                if (store.projectMenu.peek()?.tabId === tab.id)
-                  store.setProjectMenu()
-                reportRejection(error)
-              })
-            }
+          const closeTab = () =>
+            void store.closeTab(tab.id).catch(reportRejection)
+          const showMenu = (element: HTMLElement) => {
+            const { left, bottom } = element.getBoundingClientRect()
+            setMenu({ id: tab.id, href: tab.href, left, top: bottom + 4 })
           }
           const startReorder = (event: PointerEvent<HTMLElement>) => {
             const strip = stripRef.current
-            if (!strip || items.length < 2) return
+            if (event.button !== 0 || !strip || items.length < 2) return
             if (strip.children.length !== items.length) return
             const tabs = items.map(({ id }, index) => ({
               id,
@@ -115,15 +125,22 @@ export function WorkspaceTabs() {
             <div
               key={tab.id}
               ref={selected ? activeTab : undefined}
-              onContextMenu={
-                projectTab
-                  ? (event) => {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      showProjectMenu(event.clientX, event.clientY)
-                    }
-                  : undefined
-              }
+              onContextMenu={(event) => {
+                if (!isTabEvent(event)) return
+                event.preventDefault()
+                event.stopPropagation()
+                showMenu(event.currentTarget)
+              }}
+              onMouseDownCapture={(event) => {
+                if (event.button === 1 && isTabEvent(event))
+                  event.preventDefault()
+              }}
+              onAuxClick={(event) => {
+                if (event.button !== 1 || !isTabEvent(event)) return
+                event.preventDefault()
+                event.stopPropagation()
+                closeTab()
+              }}
               style={{
                 transform: 'translateX(' + (preview?.get(tab.id) ?? 0) + 'px)',
                 transition:
@@ -149,24 +166,18 @@ export function WorkspaceTabs() {
                   void store.selectTab(tab).catch(reportRejection)
                 }}
                 aria-label={label}
-                aria-keyshortcuts={
-                  projectTab
-                    ? 'Shift+F10 Alt+Shift+ArrowLeft Alt+Shift+ArrowRight'
-                    : 'Alt+Shift+ArrowLeft Alt+Shift+ArrowRight'
-                }
-                aria-haspopup={projectTab ? 'dialog' : undefined}
+                aria-keyshortcuts="Shift+F10 Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
+                aria-haspopup="dialog"
                 draggable={false}
                 onPointerDown={startReorder}
                 onKeyDown={(event) => {
                   if (
-                    projectTab &&
-                    (event.key === 'ContextMenu' ||
-                      (event.shiftKey && event.key === 'F10'))
+                    event.key === 'ContextMenu' ||
+                    (event.shiftKey && event.key === 'F10')
                   ) {
                     event.preventDefault()
                     event.stopPropagation()
-                    const rect = event.currentTarget.getBoundingClientRect()
-                    showProjectMenu(rect.left, rect.bottom)
+                    showMenu(event.currentTarget)
                     return
                   }
                   if (
@@ -233,9 +244,7 @@ export function WorkspaceTabs() {
                 type="button"
                 aria-label={`Close ${label} tab`}
                 className="m-0 grid h-5 w-5 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
-                onClick={() =>
-                  void store.closeTab(tab.id).catch(reportRejection)
-                }
+                onClick={closeTab}
               >
                 <CustomIcon name="close" aria-hidden className="h-4 w-4" />
               </button>
@@ -252,6 +261,14 @@ export function WorkspaceTabs() {
       >
         <CustomIcon name="plus" aria-hidden className="h-5 w-5" />
       </button>
+      {menu && menuIndex >= 0 && (
+        <WorkspaceTabMenu
+          tab={items[menuIndex]}
+          position={menu}
+          title={labels[menuIndex]}
+          close={() => setMenu(undefined)}
+        />
+      )}
     </nav>
   )
 }

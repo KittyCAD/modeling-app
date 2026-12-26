@@ -864,6 +864,15 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
         .getByRole('navigation', { name: 'Workspace tabs' })
         .getByRole('link', { name: projectTitle })
         .press('Shift+F10')
+      const menu = page.getByTestId('project-tab-menu')
+      await expect(
+        menu.getByRole('button', { name: 'Clone', exact: true })
+      ).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(
+        menu.getByRole('button', { name: 'Close', exact: true })
+      ).toBeFocused()
+      await page.keyboard.press('Tab')
       await expect(renameProject).toBeVisible()
       await expect(renameProject).toBeFocused()
       await page.keyboard.press('Enter')

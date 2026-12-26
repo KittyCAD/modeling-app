@@ -7,7 +7,7 @@ import {
 } from '@src/lib/workspaces/tabs'
 
 type Tabs = ReturnType<typeof createWorkspaceTabs>
-type Destination = WorkspaceTab | 'new' | 'empty'
+type Destination = WorkspaceTab | 'new'
 
 function canAnimateTabs() {
   return (
@@ -32,17 +32,14 @@ export async function transitionTab(
   const to =
     destination === 'new'
       ? items.length
-      : destination === 'empty'
-        ? -1
-        : items.findIndex((tab) => tab.id === destination.id)
-  if (from === to || (typeof destination !== 'string' && to < 0))
-    return navigate()
+      : items.findIndex((tab) => tab.id === destination.id)
+  if (from === to || to < 0) return navigate()
 
   // New Tabs publish their identity as the route becomes active.
   const arrived = (id: string | undefined) =>
     destination === 'new'
       ? !!id && !items.some((tab) => tab.id === id)
-      : id === (destination === 'empty' ? undefined : destination.id)
+      : id === destination.id
 
   return navigateWithTransition(
     to > from ? 'tab-next' : 'tab-previous',

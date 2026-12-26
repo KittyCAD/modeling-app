@@ -73,6 +73,21 @@ it('shares the scene lifetime across Home and two openings until the last claim 
   projects.suspend()
 })
 
+it('keeps Home and other workspaces in tab order until the user moves them', () => {
+  const tabs = createWorkspaceTabs()
+  tabs.visitHome('/home', 'home')
+  tabs.visitHome('/home?workspace=api', 'home:api', 'api', 'Interface')
+  tabs.visitHome('/home', 'home:second')
+  const order = () => tabs.items.peek().map((tab) => tab.id)
+  expect(order()).toEqual(['home', 'home:api', 'home:second'])
+  tabs.reorder('home', 2)
+  expect(order()).toEqual(['home:api', 'home:second', 'home'])
+  tabs.visitHome('/home?workspace=account', 'home', 'account', 'Account')
+  tabs.visitHome('/home', 'home')
+  expect(order()).toEqual(['home:api', 'home:second', 'home'])
+  tabs.dispose()
+})
+
 it('rebinds the chosen Home in place and protects its project when Back revisits the library', () => {
   const tabs = createWorkspaceTabs()
   const projects = createProjectSessionService({
@@ -307,6 +322,7 @@ it('ignores a stale tab and uses the current navigation provider for global acti
     () => undefined
   )
   await actions.selectTab(original)
+  await actions.cloneTab(original)
   provider.value = undefined
   expect(actions.canNavigate.value).toBe(false)
   await actions.openGlobal('interface')

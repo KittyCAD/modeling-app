@@ -16,7 +16,7 @@ test.use({
 
 test(
   'The active tab title switches workspaces on click and reorders tabs on drag',
-  { tag: ['@web', '@zookeeper'] },
+  { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ page }) => {
     const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
     const picker = tabs.getByRole('combobox', { name: 'Workspace' })
@@ -39,6 +39,49 @@ test(
     await links.last().click()
     await expect(picker).toHaveAttribute('placeholder', 'Home')
     await expect(links.first()).toHaveAccessibleName('Interface')
+    await links.last().press('Alt+Shift+ArrowLeft')
+    await expect(links.first()).toHaveAccessibleName('Home')
+    await expect(links.first()).toHaveAttribute('aria-current', 'page')
+    await expect(links.last()).toHaveAccessibleName('Interface')
+  }
+)
+
+test(
+  'Zoo appends a new Home and closing the final tab opens Home',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ page, context }) => {
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    const links = tabs.getByRole('link')
+    const picker = tabs.getByRole('combobox', { name: 'Workspace' })
+    await picker.click()
+    await page.getByRole('option', { name: 'Interface', exact: true }).click()
+    await expect(links).toHaveAccessibleName('Interface')
+    await page.getByTestId('app-logo').click()
+    await expect(links).toHaveCount(2)
+    await expect(links.first()).toHaveAccessibleName('Interface')
+    await expect(links.last()).toHaveAccessibleName('Home')
+    await expect(links.last()).toHaveAttribute('aria-current', 'page')
+
+    const menu = page.getByRole('dialog', { name: 'Home', exact: true })
+    await picker.click({ button: 'right' })
+    await menu.getByRole('button', { name: 'Clone', exact: true }).click()
+    await expect(links).toHaveCount(3)
+    await expect(links.last()).toHaveAttribute('aria-current', 'page')
+    await links.nth(1).click({ button: 'right' })
+    await menu.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(links).toHaveCount(2)
+    await expect(links.last()).toHaveAttribute('aria-current', 'page')
+
+    const pages = context.pages().length
+    await links.last().click({ button: 'middle' })
+    await expect(links).toHaveCount(1)
+    await expect(links).toHaveAccessibleName('Interface')
+    await picker.click({ button: 'middle' })
+    await expect(links).toHaveAccessibleName('Home')
+    await expect(links).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('main', { name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Open Home' })).toHaveCount(0)
+    expect(context.pages()).toHaveLength(pages)
   }
 )
 
@@ -255,13 +298,17 @@ test(
     await tabs
       .getByRole('link', { name: lamp, exact: true })
       .click({ button: 'right' })
-    await expect(actions.getByText(lamp, { exact: true })).toBeVisible()
+    const background = page.getByRole('dialog', { name: lamp })
     await expect(
-      actions.getByRole('button', { name: 'Project settings' })
+      background.getByRole('button', { name: 'Clone' })
+    ).toBeVisible()
+    await expect(
+      background.getByRole('button', { name: 'Close' })
     ).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(actions).toHaveCount(0)
-    await expect(filename).toHaveText('main.kcl')
+    await expect(background).toHaveCount(0)
+    await expect(filename).toHaveText('plate.kcl')
+    await tabs.getByRole('link', { name: paper, exact: true }).click()
     await tabs
       .getByRole('link', { name: paper, exact: true })
       .press('Shift+F10')

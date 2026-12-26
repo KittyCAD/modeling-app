@@ -1,6 +1,7 @@
-import { Dialog, Popover } from '@headlessui/react'
+import { Popover } from '@headlessui/react'
 import {
   HeaderMenuItems,
+  headerMenuItemClassName,
   headerMenuPanelClassName,
   type HeaderMenuItem,
 } from '@src/lib/appHeader/HeaderMenu'
@@ -9,8 +10,36 @@ import {
   type ProjectMenuGroup,
 } from '@src/lib/projectSession/next/ProjectMenu/grouping'
 import type { ReactNode } from 'react'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { ProjectMenuItem } from '@src/lib/projectSession/next/projectMenu'
 
 export type ProjectMenuViewItem = HeaderMenuItem & { group: ProjectMenuGroup }
+
+export function projectMenuItems(
+  items: readonly ProjectMenuItem[],
+  session: OpenProjectSession
+): ProjectMenuViewItem[] {
+  return items
+    .filter((item) => !item.isVisible || item.isVisible(session))
+    .map(({ id, group, Component }) => ({
+      id,
+      group,
+      kind: 'custom',
+      render: (close) => (
+        <Component
+          session={session}
+          className={headerMenuItemClassName}
+          close={close}
+        />
+      ),
+    }))
+}
+
+export function projectActionGroups(items: readonly ProjectMenuViewItem[]) {
+  return groupProjectMenuItems(items).map((group) =>
+    group.map(({ group: _group, ...item }) => item)
+  )
+}
 
 /** Render the project session’s grouped actions and trigger. */
 export function ProjectMenuView({
@@ -27,59 +56,10 @@ export function ProjectMenuView({
         data-testid="project-sidebar-menu"
         className={`${headerMenuPanelClassName} left-0 max-h-[75vh] overflow-y-auto`}
       >
-        {({ close }) => <ProjectActions items={items} close={close} />}
+        {({ close }) => (
+          <HeaderMenuItems groups={projectActionGroups(items)} close={close} />
+        )}
       </Popover.Panel>
     </Popover>
-  )
-}
-
-function ProjectActions({
-  items,
-  close,
-}: {
-  items: readonly ProjectMenuViewItem[]
-  close: () => void
-}) {
-  const groups = groupProjectMenuItems(items).map((group) =>
-    group.map(({ group: _group, ...item }) => item)
-  )
-  return <HeaderMenuItems groups={groups} close={close} />
-}
-
-export function ProjectTabMenu({
-  items,
-  position,
-  title,
-  close,
-}: {
-  items: readonly ProjectMenuViewItem[]
-  position: { left: number; top: number }
-  title: string
-  close: () => void
-}) {
-  return (
-    <Dialog open onClose={close} className="relative z-50">
-      <Dialog.Panel
-        data-testid="project-tab-menu"
-        onKeyDownCapture={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            close()
-          }
-        }}
-        className="studio-menu fixed w-60 max-w-[95vw] overflow-y-auto p-1 [-webkit-app-region:no-drag]"
-        style={{
-          left: Math.max(4, Math.min(position.left, innerWidth - 244)),
-          top: position.top,
-          maxHeight: 'calc(100vh - ' + (position.top + 8) + 'px)',
-        }}
-      >
-        <Dialog.Title className="truncate px-2 py-1 text-xs font-medium text-2">
-          {title}
-        </Dialog.Title>
-        <ProjectActions items={items} close={close} />
-      </Dialog.Panel>
-    </Dialog>
   )
 }

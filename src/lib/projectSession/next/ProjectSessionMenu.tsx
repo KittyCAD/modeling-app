@@ -4,14 +4,12 @@ import type { Editor } from '@src/lib/editors/registry/contract'
 import { ActiveFileBreadcrumb } from '@src/lib/projectSession/next/ActiveFileBreadcrumb'
 import {
   ProjectMenuView,
-  ProjectTabMenu,
-  type ProjectMenuViewItem,
+  projectMenuItems,
 } from '@src/lib/projectSession/next/ProjectMenu/ProjectMenuView'
 import { Popover } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import {
-  headerMenuItemClassName,
   projectMenuCaretClassName,
   projectMenuLabelClassName,
   projectMenuTriggerClassName,
@@ -38,37 +36,9 @@ export function ProjectSessionMenu({
       tab.opening === session &&
       store.selection.value?.workspace.projectCommands !== 'hidden'
   )
-  const visible = items.filter(
-    (item) => !item.isVisible || item.isVisible(session)
-  )
-  const request = store?.projectMenu.value
-  const actions: ProjectMenuViewItem[] = visible.map(
-    ({ id, group, Component }) => ({
-      id,
-      group,
-      kind: 'custom',
-      render: (close) => (
-        <Component
-          session={session}
-          className={headerMenuItemClassName}
-          close={close}
-        />
-      ),
-    })
-  )
   const project = session.project.value
   return (
     <div className="flex min-w-0 items-stretch gap-2">
-      {store && request && active?.id === request.tabId && (
-        <ProjectTabMenu
-          items={actions}
-          title={project.metadata.title}
-          position={request}
-          close={() => {
-            store.setProjectMenu()
-          }}
-        />
-      )}
       <h1
         data-testid="project-sidebar-toggle"
         aria-label={active ? project.metadata.title : undefined}
@@ -82,7 +52,7 @@ export function ProjectSessionMenu({
         {!active && (
           <div className={projectMenuLabelClassName}>
             <ProjectMenuView
-              items={actions}
+              items={projectMenuItems(items, session)}
               trigger={
                 <Popover.Button className={projectMenuTriggerClassName}>
                   <span

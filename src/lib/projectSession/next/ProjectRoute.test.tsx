@@ -3650,6 +3650,62 @@ describe('project screen', () => {
     expect(screen.getByRole('region', { name: 'Welcome' })).toBeVisible()
     router.dispose()
   })
+  it('opens a fresh Home from the logo and clones and closes background tabs without replacing the selected tab', async ({
+    onTestFinished,
+  }) => {
+    await installGlobalWorkspaces()
+    const router = testNavigation([{ scope: globalScope, element: <Home /> }], {
+      initialEntries: ['/home?workspace=api'],
+    })
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    const user = userEvent.setup()
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    const links = () => strip.getAllByRole('link')
+    const tabs = services.required(workspaceTabsService)
+    const original = tabs.activeId.peek()
+    const logo = screen.getByTestId('app-logo')
+    await user.click(logo)
+    await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+    expect(links()[0]).toHaveAccessibleName('Interface')
+    expect(links()[1]).toHaveAccessibleName('Home')
+    const search = librarySearch(services)
+    search.setQuery('bearing')
+    await user.click(logo)
+    expect(search.query).toBe('')
+    expect(links()).toHaveLength(3)
+    const selected = tabs.activeId.peek()
+    fireEvent.contextMenu(links()[1])
+    expect(tabs.activeId.peek()).toBe(selected)
+    await user.click(await screen.findByRole('button', { name: 'Clone' }))
+    await waitFor(() => expect(links()).toHaveLength(4))
+    expect(links()[3]).toHaveAttribute('aria-current', 'page')
+    expect(search.query).toBe('bearing')
+    search.setQuery('gear')
+    await user.click(links()[1])
+    expect(search.query).toBe('bearing')
+    const source = tabs.activeId.peek()
+    fireEvent.keyDown(links()[3], { key: 'F10', shiftKey: true })
+    await user.click(await screen.findByRole('button', { name: 'Close' }))
+    expect(links()).toHaveLength(3)
+    expect(tabs.activeId.peek()).toBe(source)
+    const middle = new MouseEvent('auxclick', {
+      bubbles: true,
+      cancelable: true,
+      button: 1,
+    })
+    fireEvent(links()[2], middle)
+    expect(middle.defaultPrevented).toBe(true)
+    await waitFor(() => expect(links()).toHaveLength(2))
+    expect(tabs.activeId.peek()).toBe(source)
+    await user.click(links()[0])
+    expect(tabs.activeId.peek()).toBe(original)
+    expect(router.entry.search).toBe('?workspace=api')
+  })
   it('slides when opening, switching and closing the active tab in strip order', async ({
     onTestFinished,
   }) => {
@@ -3723,7 +3779,7 @@ describe('project screen', () => {
       await user.click(
         strip().getAllByRole('button', { name: 'Close Home tab' })[index]
       )
-      await waitFor(() => expect(homes()).toHaveLength(count - 1))
+      await waitFor(() => expect(homes()).toHaveLength(Math.max(1, count - 1)))
     }
 
     await add()
@@ -3764,15 +3820,17 @@ describe('project screen', () => {
     const beforeInactiveClose = directions.length
     await close(0)
     expect(directions).toHaveLength(beforeInactiveClose)
+    const last = homes()[0]
     await close(0)
-    expect(await screen.findByRole('link', { name: 'Open Home' })).toBeVisible()
-    expect(directions.at(-1)).toBe('tab-previous')
+    await waitFor(() => expect(last).not.toBeInTheDocument())
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('link', { name: 'Open Home' })).toBeNull()
     await add()
     expect(directions.at(-1)).toBe('tab-next')
     expect(skipTransition).not.toHaveBeenCalled()
   })
 
-  it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
+  it('switches between Home tabs and opens a fresh Home on close last and close all', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await services.replace(tabRegistration, [])
     await installGlobalWorkspaces()
@@ -3827,9 +3885,9 @@ describe('project screen', () => {
     expect(homes()).toHaveLength(1)
     expect(homes()[0]).toHaveAttribute('aria-current', 'page')
     await shortcut('mod+w')
-    expect(homes()).toHaveLength(0)
-    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
-    await click('New Home tab')
+    expect(homes()).toHaveLength(1)
+    expect(home.query).toBe('')
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
     expect(
       await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
     ).toBeVisible()
@@ -3838,8 +3896,10 @@ describe('project screen', () => {
       strip.queryByRole('button', { name: 'Close all tabs' })
     ).not.toBeInTheDocument()
     await shortcut('mod+shift+w')
-    expect(homes()).toHaveLength(0)
-    expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
+    expect(homes()).toHaveLength(1)
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('textbox', { name: 'Ask Zookeeper' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Open Home' })).toBeNull()
     router.dispose()
   })
   const modelingArea = factory({
@@ -4608,6 +4668,30 @@ describe('project screen', () => {
     act(() => {
       original.dispatch({ changes: { from: 0, insert: 'unsaved ' } })
     })
+    const user = userEvent.setup()
+    const source = screen.getByRole('link', { name: 'Bracket' })
+    fireEvent.contextMenu(source)
+    const menu = await screen.findByRole('dialog', { name: 'Bracket' })
+    await user.click(within(menu).getByRole('button', { name: 'Clone' }))
+    const copy = await screen.findByRole('link', { name: 'Bracket / notes.md' })
+    expect(copy).toHaveAttribute('aria-current', 'page')
+    expect(store.items.peek()).toHaveLength(3)
+    const clone = store.activeId.peek() ?? ''
+    expect(clone).not.toBe(current?.id)
+    expect(store.items.peek().find((tab) => tab.id === clone)).toMatchObject({
+      href: current?.href,
+      preferred: 'modeling',
+    })
+    expect(store.presentation(clone, original.id)?.editor).toBe(original)
+    fireEvent.contextMenu(copy)
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Close',
+      })
+    )
+    await waitFor(() => expect(store.activeId.peek()).toBe(current?.id))
+    expect(original.contents.peek()).toBe('unsaved notes')
+    expect(store.items.peek()).toHaveLength(2)
     await act(async () => {
       await router.navigate('/home')
     })
