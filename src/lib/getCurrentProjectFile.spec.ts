@@ -132,14 +132,18 @@ describe('getCurrentProjectFile', () => {
     }
   })
 
-  test('with directory, main.kcl not existing, other.kcl does', async () => {
+  test('opens mixed-case KCL files but prefers lowercase extensions in a directory', async () => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
     const name = `kittycad-modeling-projects-${uuidv4()}`
     const tmpProjectDir = path.join(os.tmpdir(), name)
     await fs.mkdir(tmpProjectDir, { recursive: true })
-    await fs.writeFile(path.join(tmpProjectDir, 'other.kcl'), '')
-
     try {
+      await fs.mkdir(path.join(tmpProjectDir, 'folder.kcl'))
+      const mixed = path.join(tmpProjectDir, 'model.KcL')
+      await fs.writeFile(mixed, '')
+      expect(await getCurrentProjectFile(tmpProjectDir, instance)).toBe(mixed)
+
+      await fs.writeFile(path.join(tmpProjectDir, 'other.kcl'), '')
       const state = await getCurrentProjectFile(tmpProjectDir, instance)
 
       expect(state).toBe(path.join(tmpProjectDir, 'other.kcl'))
