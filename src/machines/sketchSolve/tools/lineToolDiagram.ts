@@ -48,6 +48,7 @@ import {
   sendStoredResultToParent,
   storePendingSketchOutcome,
 } from '@src/machines/sketchSolve/tools/lineToolImpl'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 // This might seem a bit redundant, but this xstate visualizer stops working
 // when TOOL_ID and constants are imported directly
@@ -121,14 +122,8 @@ export const machine = setup({
           // that's because we'll then 'animate' the line by moving the endpoint with the user's mouse
           const segmentCtor: SegmentCtor = {
             type: 'Line',
-            start: {
-              x: { type: 'Var', value: x, units },
-              y: { type: 'Var', value: y, units },
-            },
-            end: {
-              x: { type: 'Var', value: x, units },
-              y: { type: 'Var', value: y, units },
-            },
+            start: placedPoint([x, y], units, snapTarget),
+            end: placedPoint([x, y], units, snapTarget),
           }
 
           const settings = jsAppSettings(rustContext.settingsActor)
@@ -244,10 +239,7 @@ export const machine = setup({
           // Note: x and y come from intersectionPoint.unscaledTwoD which is in world coordinates, and always mm
           const segmentCtor: SegmentCtor = {
             type: 'Point',
-            position: {
-              x: { type: 'Var', value: x, units },
-              y: { type: 'Var', value: y, units },
-            },
+            position: placedPoint([x, y], units, snapTarget),
           }
           const coincidentSegments = getCoincidentSegmentsForSnapTarget(
             id,

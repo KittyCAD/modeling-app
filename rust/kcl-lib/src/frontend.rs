@@ -276,8 +276,72 @@ struct SolidAstReference {
     output_index: Option<usize>,
 }
 
+#[derive(serde::Deserialize)]
+struct SketchCoordinatePrecision {
+    freehand: u8,
+    #[serde(rename = "gridSnap")]
+    grid_snap: u8,
+    drag: u8,
+    trim: u8,
+    dimension: u8,
+    solver: u8,
+}
+
+static COORDINATE_PRECISION: std::sync::LazyLock<SketchCoordinatePrecision> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("frontend/coordinatePrecision.json"))
+        .expect("invalid sketch coordinate precision")
+});
+
+#[derive(Debug, Clone, Copy, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SegmentOperation {
+    #[default]
+    Edit,
+    Drag,
+    GridDrag,
+}
+
+enum SegmentEdit {
+    Point(PointCtor),
+    Line(LineEdit),
+    Arc(ArcCtor),
+    Circle(CircleCtor),
+    ControlPointSpline(ControlPointSplineCtor),
+}
+
+#[derive(Default)]
+struct LineEdit {
+    start: Option<Point2d<Expr>>,
+    end: Option<Point2d<Expr>>,
+    construction: Option<bool>,
+}
+
+impl From<LineCtor> for LineEdit {
+    fn from(ctor: LineCtor) -> Self {
+        Self {
+            start: Some(ctor.start),
+            end: Some(ctor.end),
+            construction: ctor.construction,
+        }
+    }
+}
+
+impl LineEdit {
+    fn set_endpoint(&mut self, line: &kcl_api::Line, point: ObjectId, position: Point2d<Expr>) -> Result<(), KclError> {
+        if line.start == point {
+            self.start = Some(position);
+        } else if line.end == point {
+            self.end = Some(position);
+        } else {
+            return Err(KclError::refactor(format!("Point {point:?} is not a line endpoint")));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FrontendState {
+    coordinate_precision: Option<u8>,
     program: Program,
     scene_graph: SceneGraph,
     /// Lightweight map from engine solid IDs to their latest KCL references.
@@ -301,6 +365,31 @@ pub struct FrontendState {
     sketch_checkpoint_id_gen: IncIdGenerator<u64>,
 }
 
+struct CoordinateWrite<'a> {
+    state: &'a mut FrontendState,
+    previous: Option<u8>,
+}
+
+impl std::ops::Deref for CoordinateWrite<'_> {
+    type Target = FrontendState;
+
+    fn deref(&self) -> &Self::Target {
+        self.state
+    }
+}
+
+impl std::ops::DerefMut for CoordinateWrite<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.state
+    }
+}
+
+impl Drop for CoordinateWrite<'_> {
+    fn drop(&mut self) {
+        self.state.coordinate_precision = self.previous;
+    }
+}
+
 impl Default for FrontendState {
     fn default() -> Self {
         Self::new()
@@ -310,6 +399,7 @@ impl Default for FrontendState {
 impl FrontendState {
     pub fn new() -> Self {
         Self {
+            coordinate_precision: None,
             program: Program::empty(),
             scene_graph: SceneGraph {
                 project: ProjectId(0),
@@ -328,6 +418,20 @@ impl FrontendState {
             sketch_checkpoints: VecDeque::new(),
             sketch_checkpoint_id_gen: IncIdGenerator::new(1),
         }
+    }
+
+    /// Nested edits and solver writeback inherit the precision of the originating operation.
+    fn with_coordinate_precision(&mut self, decimals: Option<u8>) -> impl std::ops::DerefMut<Target = Self> + '_ {
+        let previous = self.coordinate_precision;
+        self.coordinate_precision = previous.or(decimals);
+        CoordinateWrite { state: self, previous }
+    }
+
+    fn coordinate_point(&self, point: &Point2d<Expr>) -> anyhow::Result<ast::Expr> {
+        to_ast_point2d(
+            point,
+            self.coordinate_precision.unwrap_or(COORDINATE_PRECISION.freehand),
+        )
     }
 
     /// Get a reference to the scene graph
@@ -386,6 +490,19 @@ impl FrontendState {
         segments: Vec<ExistingSegmentCtor>,
         options: EditSegmentsOptions,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
+        self.edit_segments_for_operation(ctx, version, sketch, segments, options, SegmentOperation::Edit)
+            .await
+    }
+
+    pub async fn edit_segments_for_operation(
+        &mut self,
+        ctx: &ExecutorContext,
+        version: Version,
+        sketch: ObjectId,
+        segments: Vec<ExistingSegmentCtor>,
+        options: EditSegmentsOptions,
+        operation: SegmentOperation,
+    ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         let previous_anchor_ids = options.anchor_segment_ids.map(|anchor_ids| {
             self.next_drag_anchor_segment_ids
                 .replace(anchor_ids.into_iter().collect())
@@ -395,7 +512,15 @@ impl FrontendState {
         let previous_commit_mode = self
             .next_edit_commits_solver_solutions
             .replace(options.commit_solved_initial_guesses);
-        let result = SketchApi::edit_segments(self, ctx, version, sketch, segments).await;
+        let precision = match operation {
+            SegmentOperation::Edit => None,
+            SegmentOperation::Drag => Some(COORDINATE_PRECISION.drag),
+            SegmentOperation::GridDrag => Some(COORDINATE_PRECISION.grid_snap),
+        };
+        let result = self
+            .with_coordinate_precision(precision)
+            .edit_segments(ctx, version, sketch, segments)
+            .await;
         if let Some(previous_anchor_ids) = previous_anchor_ids {
             self.next_drag_anchor_segment_ids = previous_anchor_ids;
         }
@@ -532,18 +657,19 @@ impl FrontendState {
         self.mutate_ast(&mut new_ast, constraint_id, command)
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
-        self.execute_after_edit(
-            ctx,
-            sketch,
-            sketch_block_ref,
-            &mut new_ast,
-            ExecuteAfterEditOptions {
-                segment_ids_edited: Default::default(),
-                edit_kind: EditDeleteKind::Edit,
-                commit_solved_initial_guesses: options.commit_solved_initial_guesses,
-            },
-        )
-        .await
+        self.with_coordinate_precision(Some(COORDINATE_PRECISION.dimension))
+            .execute_after_edit(
+                ctx,
+                sketch,
+                sketch_block_ref,
+                &mut new_ast,
+                ExecuteAfterEditOptions {
+                    segment_ids_edited: Default::default(),
+                    edit_kind: EditDeleteKind::Edit,
+                    commit_solved_initial_guesses: options.commit_solved_initial_guesses,
+                },
+            )
+            .await
     }
 
     pub async fn restore_sketch_checkpoint(
@@ -1000,21 +1126,9 @@ impl SketchApi for FrontendState {
         let constraint_label_edits = self.next_constraint_label_edits.take().unwrap_or_default();
         let commit_solved_initial_guesses = self.next_edit_commits_solver_solutions.take().unwrap_or(true);
 
-        // Preprocess segments into a final_edits vector to handle if segments contains:
-        // - edit start point of line1 (as SegmentCtor::Point)
-        // - edit end point of line1 (as SegmentCtor::Point)
-        //
-        // This would result in only the end point to be updated because edit_point() clones line1's ctor from
-        // scene_graph, but this is still the old ctor because self.scene_graph is only updated after the loop finishes.
-        //
-        // To fix this, and other cases when the same point is edited from multiple elements in the segments Vec
-        // we apply all edits in order to final_edits in a way that owned point edits result in line edits,
-        // so the above example would result in a single line1 edit:
-        // - the first start point edit creates a new line edit entry in final_edits
-        // - the second end point edit finds this line edit and mutates the end position only.
-        //
-        // The result is that segments are flattened into a single IndexMap of edits by their owners, later edits overriding earlier ones.
-        let mut final_edits: IndexMap<ObjectId, SegmentCtor> = IndexMap::new();
+        // Merge point edits by owner before changing the AST so a second endpoint
+        // edit cannot overwrite the first with the old scene graph value.
+        let mut final_edits: IndexMap<ObjectId, SegmentEdit> = IndexMap::new();
 
         for segment in segments {
             let segment_id = segment.id;
@@ -1029,46 +1143,26 @@ impl SketchApi for FrontendState {
                         && let ObjectKind::Segment { segment: owner_segment } = &owner_object.kind
                     {
                         match owner_segment {
-                            Segment::Line(line) if line.start == segment_id || line.end == segment_id => {
-                                if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::Line(line_ctor) = existing else {
-                                        return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected line ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
-                                        ))));
-                                    };
-                                    // Line owner is already in final_edits -> apply this point edit
-                                    if line.start == segment_id {
-                                        line_ctor.start = ctor.position;
-                                    } else {
-                                        line_ctor.end = ctor.position;
-                                    }
-                                } else if let SegmentCtor::Line(line_ctor) = &line.ctor {
-                                    // Line owner is not in final_edits yet -> create it
-                                    let mut line_ctor = line_ctor.clone();
-                                    if line.start == segment_id {
-                                        line_ctor.start = ctor.position;
-                                    } else {
-                                        line_ctor.end = ctor.position;
-                                    }
-                                    final_edits.insert(owner_id, SegmentCtor::Line(line_ctor));
-                                } else {
-                                    // This should never run..
+                            Segment::Line(line) => {
+                                let edit = final_edits
+                                    .entry(owner_id)
+                                    .or_insert_with(|| SegmentEdit::Line(LineEdit::default()));
+                                let SegmentEdit::Line(edit) = edit else {
                                     return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                        "Internal: Line does not have line ctor, but found {}",
-                                        line.ctor.human_friendly_kind_with_article()
+                                        "Expected line edit for owner {owner_id:?}"
                                     ))));
-                                }
+                                };
+                                edit.set_endpoint(line, segment_id, ctor.position)
+                                    .map_err(KclErrorWithOutputs::no_outputs)?;
                                 continue;
                             }
                             Segment::Arc(arc)
                                 if arc.start == segment_id || arc.end == segment_id || arc.center == segment_id =>
                             {
                                 if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::Arc(arc_ctor) = existing else {
+                                    let SegmentEdit::Arc(arc_ctor) = existing else {
                                         return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected arc ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
+                                            "Expected arc edit for owner {owner_id:?}"
                                         ))));
                                     };
                                     if arc.start == segment_id {
@@ -1087,7 +1181,7 @@ impl SketchApi for FrontendState {
                                     } else {
                                         arc_ctor.center = ctor.position;
                                     }
-                                    final_edits.insert(owner_id, SegmentCtor::Arc(arc_ctor));
+                                    final_edits.insert(owner_id, SegmentEdit::Arc(arc_ctor));
                                 } else {
                                     return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
                                         "Internal: Arc does not have arc ctor, but found {}",
@@ -1098,10 +1192,9 @@ impl SketchApi for FrontendState {
                             }
                             Segment::Circle(circle) if circle.start == segment_id || circle.center == segment_id => {
                                 if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::Circle(circle_ctor) = existing else {
+                                    let SegmentEdit::Circle(circle_ctor) = existing else {
                                         return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected circle ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
+                                            "Expected circle edit for owner {owner_id:?}"
                                         ))));
                                     };
                                     if circle.start == segment_id {
@@ -1116,7 +1209,7 @@ impl SketchApi for FrontendState {
                                     } else {
                                         circle_ctor.center = ctor.position;
                                     }
-                                    final_edits.insert(owner_id, SegmentCtor::Circle(circle_ctor));
+                                    final_edits.insert(owner_id, SegmentEdit::Circle(circle_ctor));
                                 } else {
                                     return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
                                         "Internal: Circle does not have circle ctor, but found {}",
@@ -1134,17 +1227,16 @@ impl SketchApi for FrontendState {
                                     ))));
                                 };
                                 if let Some(existing) = final_edits.get_mut(&owner_id) {
-                                    let SegmentCtor::ControlPointSpline(spline_ctor) = existing else {
+                                    let SegmentEdit::ControlPointSpline(spline_ctor) = existing else {
                                         return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                                            "Internal: Expected controlPointSpline ctor for owner, but found {}",
-                                            existing.human_friendly_kind_with_article()
+                                            "Expected controlPointSpline edit for owner {owner_id:?}"
                                         ))));
                                     };
                                     spline_ctor.points[control_index] = ctor.position;
                                 } else if let SegmentCtor::ControlPointSpline(spline_ctor) = &spline.ctor {
                                     let mut spline_ctor = spline_ctor.clone();
                                     spline_ctor.points[control_index] = ctor.position;
-                                    final_edits.insert(owner_id, SegmentCtor::ControlPointSpline(spline_ctor));
+                                    final_edits.insert(owner_id, SegmentEdit::ControlPointSpline(spline_ctor));
                                 } else {
                                     return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
                                         "Internal: Control point spline does not have controlPointSpline ctor, but found {}",
@@ -1158,38 +1250,38 @@ impl SketchApi for FrontendState {
                     }
 
                     // No owner, it's an individual point
-                    final_edits.insert(segment_id, SegmentCtor::Point(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::Point(ctor));
                 }
                 SegmentCtor::Line(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::Line(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::Line(ctor.into()));
                 }
                 SegmentCtor::Arc(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::Arc(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::Arc(ctor));
                 }
                 SegmentCtor::Circle(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::Circle(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::Circle(ctor));
                 }
                 SegmentCtor::ControlPointSpline(ctor) => {
-                    final_edits.insert(segment_id, SegmentCtor::ControlPointSpline(ctor));
+                    final_edits.insert(segment_id, SegmentEdit::ControlPointSpline(ctor));
                 }
             }
         }
 
         for (segment_id, ctor) in final_edits {
             match ctor {
-                SegmentCtor::Point(ctor) => self
+                SegmentEdit::Point(ctor) => self
                     .edit_point(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::Line(ctor) => self
+                SegmentEdit::Line(ctor) => self
                     .edit_line(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::Arc(ctor) => self
+                SegmentEdit::Arc(ctor) => self
                     .edit_arc(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::Circle(ctor) => self
+                SegmentEdit::Circle(ctor) => self
                     .edit_circle(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
-                SegmentCtor::ControlPointSpline(ctor) => self
+                SegmentEdit::ControlPointSpline(ctor) => self
                     .edit_control_point_spline(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
             }
@@ -1417,6 +1509,15 @@ impl SketchApi for FrontendState {
         let original_scene_graph = self.scene_graph.clone();
 
         let mut new_ast = self.program.ast.clone();
+        let decimals = match &constraint {
+            Constraint::Distance(_)
+            | Constraint::HorizontalDistance(_)
+            | Constraint::VerticalDistance(_)
+            | Constraint::Radius(_)
+            | Constraint::Diameter(_)
+            | Constraint::Angle(_) => COORDINATE_PRECISION.dimension,
+            _ => COORDINATE_PRECISION.solver,
+        };
         let sketch_block_ref = match constraint {
             Constraint::Coincident(coincident) => self
                 .add_coincident(sketch, coincident, &mut new_ast)
@@ -1489,6 +1590,7 @@ impl SketchApi for FrontendState {
         };
 
         let result = self
+            .with_coordinate_precision(Some(decimals))
             .execute_after_add_constraint(ctx, sketch, sketch_block_ref, &mut new_ast)
             .await;
 
@@ -1658,18 +1760,19 @@ impl SketchApi for FrontendState {
         )
         .map_err(KclErrorWithOutputs::no_outputs)?;
 
-        self.execute_after_edit(
-            ctx,
-            sketch,
-            sketch_block_ref,
-            &mut new_ast,
-            ExecuteAfterEditOptions {
-                segment_ids_edited: Default::default(),
-                edit_kind: EditDeleteKind::Edit,
-                commit_solved_initial_guesses: true,
-            },
-        )
-        .await
+        self.with_coordinate_precision(Some(COORDINATE_PRECISION.dimension))
+            .execute_after_edit(
+                ctx,
+                sketch,
+                sketch_block_ref,
+                &mut new_ast,
+                ExecuteAfterEditOptions {
+                    segment_ids_edited: Default::default(),
+                    edit_kind: EditDeleteKind::Edit,
+                    commit_solved_initial_guesses: true,
+                },
+            )
+            .await
     }
 
     async fn edit_distance_constraint_label_position(
@@ -1736,7 +1839,7 @@ impl SketchApi for FrontendState {
                     .edit_point(&mut new_ast, sketch, segment.id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Line(ctor) => self
-                    .edit_line(&mut new_ast, sketch, segment.id, ctor)
+                    .edit_line(&mut new_ast, sketch, segment.id, ctor.into())
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Arc(ctor) => self
                     .edit_arc(&mut new_ast, sketch, segment.id, ctor)
@@ -1900,7 +2003,12 @@ impl SketchApi for FrontendState {
                     .edit_point(&mut new_ast, sketch, segment.id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Line(ctor) => self
-                    .edit_line(&mut new_ast, sketch, segment.id, ctor)
+                    .edit_line(
+                        &mut new_ast,
+                        sketch,
+                        segment.id,
+                        self.tail_cut_line_edit(segment.id, ctor),
+                    )
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Arc(ctor) => self
                     .edit_arc(&mut new_ast, sketch, segment.id, ctor)
@@ -2104,7 +2212,8 @@ impl FrontendState {
         ctor: PointCtor,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         // Create updated KCL source from args.
-        let at_ast = to_ast_point2d(&ctor.position)
+        let at_ast = self
+            .coordinate_point(&ctor.position)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let point_ast = ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
             callee: ast::Node::no_src(ast_sketch2_name(POINT_FN)),
@@ -2222,9 +2331,11 @@ impl FrontendState {
         ctor: LineCtor,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         // Create updated KCL source from args.
-        let start_ast = to_ast_point2d(&ctor.start)
+        let start_ast = self
+            .coordinate_point(&ctor.start)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
-        let end_ast = to_ast_point2d(&ctor.end)
+        let end_ast = self
+            .coordinate_point(&ctor.end)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let mut arguments = vec![
             ast::LabeledArg {
@@ -2351,11 +2462,14 @@ impl FrontendState {
         ctor: ArcCtor,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         // Create updated KCL source from args.
-        let start_ast = to_ast_point2d(&ctor.start)
+        let start_ast = self
+            .coordinate_point(&ctor.start)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
-        let end_ast = to_ast_point2d(&ctor.end)
+        let end_ast = self
+            .coordinate_point(&ctor.end)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
-        let center_ast = to_ast_point2d(&ctor.center)
+        let center_ast = self
+            .coordinate_point(&ctor.center)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let mut arguments = vec![
             ast::LabeledArg {
@@ -2495,9 +2609,11 @@ impl FrontendState {
         ctor: CircleCtor,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         // Create updated KCL source from args.
-        let start_ast = to_ast_point2d(&ctor.start)
+        let start_ast = self
+            .coordinate_point(&ctor.start)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
-        let center_ast = to_ast_point2d(&ctor.center)
+        let center_ast = self
+            .coordinate_point(&ctor.center)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let mut arguments = vec![
             ast::LabeledArg {
@@ -2630,8 +2746,11 @@ impl FrontendState {
         let new_program = ensure_control_point_spline_experimental_features(&self.program)
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
-        let points_ast = to_ast_point2d_array(&ctor.points)
-            .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
+        let points_ast = to_ast_point2d_array(
+            &ctor.points,
+            self.coordinate_precision.unwrap_or(COORDINATE_PRECISION.freehand),
+        )
+        .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let mut arguments = vec![ast::LabeledArg {
             label: Some(ast::Identifier::new(CONTROL_POINT_SPLINE_POINTS_PARAM)),
             arg: points_ast,
@@ -2761,7 +2880,9 @@ impl FrontendState {
         ctor: PointCtor,
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
-        let new_at_ast = to_ast_point2d(&ctor.position).map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_at_ast = self
+            .coordinate_point(&ctor.position)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
         let sketch_id = sketch;
@@ -2808,24 +2929,9 @@ impl FrontendState {
 
             // Handle Line owner
             if let Segment::Line(line) = segment {
-                let SegmentCtor::Line(line_ctor) = &line.ctor else {
-                    return Err(KclError::refactor(format!(
-                        "Internal: Owner of point does not have line ctor, but found {}",
-                        line.ctor.human_friendly_kind_with_article()
-                    )));
-                };
-                let mut line_ctor = line_ctor.clone();
-                // Which end of the line is this point?
-                if line.start == point_id {
-                    line_ctor.start = ctor.position;
-                } else if line.end == point_id {
-                    line_ctor.end = ctor.position;
-                } else {
-                    return Err(KclError::refactor(format!(
-                        "Internal: Point is not part of owner's line segment: point={point_id:?}, line={owner_id:?}"
-                    )));
-                }
-                return self.edit_line(new_ast, sketch_id, owner_id, line_ctor);
+                let mut edit = LineEdit::default();
+                edit.set_endpoint(line, point_id, ctor.position)?;
+                return self.edit_line(new_ast, sketch_id, owner_id, edit);
             }
 
             // Handle Arc owner
@@ -2899,17 +3005,28 @@ impl FrontendState {
         Ok(())
     }
 
+    // Tail cuts carry the original coordinates for endpoints outside the cut.
+    fn tail_cut_line_edit(&self, id: ObjectId, ctor: LineCtor) -> LineEdit {
+        let mut edit = LineEdit::from(ctor);
+        if let Some(object) = self.scene_graph.objects.get(id.0)
+            && let ObjectKind::Segment {
+                segment: Segment::Line(line),
+            } = &object.kind
+            && let SegmentCtor::Line(original) = &line.ctor
+        {
+            edit.start = edit.start.filter(|start| start != &original.start);
+            edit.end = edit.end.filter(|end| end != &original.end);
+        }
+        edit
+    }
+
     fn edit_line(
         &mut self,
         new_ast: &mut ast::Node<ast::Program>,
         sketch: ObjectId,
         line: ObjectId,
-        ctor: LineCtor,
+        edit: LineEdit,
     ) -> Result<(), KclError> {
-        // Create updated KCL source from args.
-        let new_start_ast = to_ast_point2d(&ctor.start).map_err(|err| KclError::refactor(err.to_string()))?;
-        let new_end_ast = to_ast_point2d(&ctor.end).map_err(|err| KclError::refactor(err.to_string()))?;
-
         // Look up existing sketch.
         let sketch_id = sketch;
         let sketch_object = self
@@ -2932,11 +3049,19 @@ impl FrontendState {
             .objects
             .get(line_id.0)
             .ok_or_else(|| KclError::refactor(format!("Line not found in scene graph: line={line:?}")))?;
-        let ObjectKind::Segment { .. } = &line_object.kind else {
-            let kind = line_object.kind.human_friendly_kind_with_article();
-            return Err(KclError::refactor(format!(
-                "This constraint only works on Segments, but you selected {kind}"
-            )));
+        let ObjectKind::Segment {
+            segment: Segment::Line(_),
+        } = &line_object.kind
+        else {
+            return Err(KclError::refactor(format!("Expected a line segment: {line_id:?}")));
+        };
+
+        let endpoint_ast = |position: Option<Point2d<Expr>>| {
+            position
+                .as_ref()
+                .map(|point| self.coordinate_point(point))
+                .transpose()
+                .map_err(|err| KclError::refactor(err.to_string()))
         };
 
         // Modify the line AST.
@@ -2944,9 +3069,9 @@ impl FrontendState {
             new_ast,
             line_id,
             AstMutateCommand::EditLine {
-                start: new_start_ast,
-                end: new_end_ast,
-                construction: ctor.construction,
+                start: endpoint_ast(edit.start)?,
+                end: endpoint_ast(edit.end)?,
+                construction: edit.construction,
             },
         )?;
         Ok(())
@@ -2960,9 +3085,15 @@ impl FrontendState {
         ctor: ArcCtor,
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
-        let new_start_ast = to_ast_point2d(&ctor.start).map_err(|err| KclError::refactor(err.to_string()))?;
-        let new_end_ast = to_ast_point2d(&ctor.end).map_err(|err| KclError::refactor(err.to_string()))?;
-        let new_center_ast = to_ast_point2d(&ctor.center).map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_start_ast = self
+            .coordinate_point(&ctor.start)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_end_ast = self
+            .coordinate_point(&ctor.end)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_center_ast = self
+            .coordinate_point(&ctor.center)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
         let sketch_id = sketch;
@@ -3013,8 +3144,12 @@ impl FrontendState {
         ctor: CircleCtor,
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
-        let new_start_ast = to_ast_point2d(&ctor.start).map_err(|err| KclError::refactor(err.to_string()))?;
-        let new_center_ast = to_ast_point2d(&ctor.center).map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_start_ast = self
+            .coordinate_point(&ctor.start)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
+        let new_center_ast = self
+            .coordinate_point(&ctor.center)
+            .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
         let sketch_id = sketch;
@@ -3064,8 +3199,6 @@ impl FrontendState {
         spline: ObjectId,
         ctor: ControlPointSplineCtor,
     ) -> Result<(), KclError> {
-        let points_ast = to_ast_point2d_array(&ctor.points).map_err(|err| KclError::refactor(err.to_string()))?;
-
         let sketch_object = self
             .scene_graph
             .objects
@@ -3084,17 +3217,37 @@ impl FrontendState {
             self.scene_graph.objects.get(spline.0).ok_or_else(|| {
                 KclError::refactor(format!("Control point spline not found in scene graph: {spline:?}"))
             })?;
-        let ObjectKind::Segment { .. } = &spline_object.kind else {
+        let ObjectKind::Segment {
+            segment: Segment::ControlPointSpline(existing),
+        } = &spline_object.kind
+        else {
             return Err(KclError::refactor(format!(
-                "Object is not a segment: {spline_object:?}"
+                "Expected a control point spline: {spline:?}"
             )));
         };
+        let SegmentCtor::ControlPointSpline(previous) = &existing.ctor else {
+            return Err(KclError::refactor(format!(
+                "Missing control point spline constructor: {spline:?}"
+            )));
+        };
+        let points_ast = to_ast_point2d_array(
+            &ctor.points,
+            self.coordinate_precision.unwrap_or(COORDINATE_PRECISION.freehand),
+        )
+        .map_err(|err| KclError::refactor(err.to_string()))?;
+        let unchanged = previous
+            .points
+            .iter()
+            .zip(&ctor.points)
+            .map(|(old, new)| old == new)
+            .collect();
 
         self.mutate_ast(
             new_ast,
             spline,
             AstMutateCommand::EditControlPointSpline {
                 points: points_ast,
+                unchanged,
                 construction: ctor.construction,
             },
         )?;
@@ -4780,7 +4933,10 @@ impl FrontendState {
             mutate_ast_node_by_source_ref(
                 &mut settled_ast,
                 &source_ref,
-                AstMutateCommand::EditVarInitialValue { value: new_value },
+                AstMutateCommand::EditVarInitialValue {
+                    value: new_value,
+                    decimals: self.coordinate_precision.unwrap_or(COORDINATE_PRECISION.solver),
+                },
             )
             .map_err(|_| commit_failure())?;
         }
@@ -5865,8 +6021,8 @@ enum AstMutateCommand {
         at: ast::Expr,
     },
     EditLine {
-        start: ast::Expr,
-        end: ast::Expr,
+        start: Option<ast::Expr>,
+        end: Option<ast::Expr>,
         construction: Option<bool>,
     },
     EditArc {
@@ -5883,6 +6039,7 @@ enum AstMutateCommand {
     },
     EditControlPointSpline {
         points: ast::Expr,
+        unchanged: Vec<bool>,
         construction: Option<bool>,
     },
     EditConstraintValue {
@@ -5904,6 +6061,7 @@ enum AstMutateCommand {
     },
     EditVarInitialValue {
         value: Number,
+        decimals: u8,
     },
     DeleteNode,
 }
@@ -6221,11 +6379,13 @@ fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstM
                 }
                 // Update the arguments.
                 for labeled_arg in &mut call.arguments {
-                    if labeled_arg.label.as_ref().map(|id| id.name.as_str()) == Some(LINE_START_PARAM) {
-                        labeled_arg.arg = start.clone();
-                    }
-                    if labeled_arg.label.as_ref().map(|id| id.name.as_str()) == Some(LINE_END_PARAM) {
-                        labeled_arg.arg = end.clone();
+                    let replacement = match labeled_arg.label.as_ref().map(|id| id.name.as_str()) {
+                        Some(LINE_START_PARAM) => start.as_ref(),
+                        Some(LINE_END_PARAM) => end.as_ref(),
+                        _ => None,
+                    };
+                    if let Some(value) = replacement {
+                        labeled_arg.arg = value.clone();
                     }
                 }
                 // Handle construction kwarg
@@ -6417,7 +6577,11 @@ fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstM
                 return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
             }
         }
-        AstMutateCommand::EditControlPointSpline { points, construction } => {
+        AstMutateCommand::EditControlPointSpline {
+            points,
+            unchanged,
+            construction,
+        } => {
             if let NodeMut::CallExpressionKw(call) = node {
                 if call.callee.name.name != CONTROL_POINT_SPLINE_FN {
                     return TraversalReturn::new_continue(());
@@ -6425,7 +6589,18 @@ fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstM
                 for labeled_arg in &mut call.arguments {
                     if labeled_arg.label.as_ref().map(|id| id.name.as_str()) == Some(CONTROL_POINT_SPLINE_POINTS_PARAM)
                     {
-                        labeled_arg.arg = points.clone();
+                        // Editing or appending a control point must preserve the other points as written.
+                        let mut replacement = points.clone();
+                        if let (ast::Expr::ArrayExpression(old), ast::Expr::ArrayExpression(new)) =
+                            (&labeled_arg.arg, &mut replacement)
+                        {
+                            for ((before, after), keep) in old.elements.iter().zip(&mut new.elements).zip(unchanged) {
+                                if *keep {
+                                    *after = before.clone();
+                                }
+                            }
+                        }
+                        labeled_arg.arg = replacement;
                     }
                 }
                 // Handle construction kwarg
@@ -6569,12 +6744,12 @@ fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstM
                 return TraversalReturn::new_break(Ok(AstMutateCommandReturn::None));
             }
         }
-        AstMutateCommand::EditVarInitialValue { value } => {
+        AstMutateCommand::EditVarInitialValue { value, decimals } => {
             // We target the SketchVar itself (matched by NodePath) rather than
             // the inner NumericLiteral so we can also write back into vars that
             // were declared without an initial value (e.g. bare `var`).
             if let NodeMut::SketchVar(sketch_var) = node {
-                let Ok(literal) = to_source_number(*value) else {
+                let Ok(literal) = to_source_number_with_precision(*value, Some(usize::from(*decimals))) else {
                     return TraversalReturn::new_break(Err(KclError::refactor(format!(
                         "Could not convert number to AST literal: {:?}",
                         *value
@@ -6947,10 +7122,10 @@ fn preserve_var_solution_literal_style(
     }
 }
 
-pub(crate) fn to_ast_point2d(point: &Point2d<Expr>) -> anyhow::Result<ast::Expr> {
+fn to_ast_point2d(point: &Point2d<Expr>, decimals: u8) -> anyhow::Result<ast::Expr> {
     Ok(ast::Expr::ArrayExpression(BoxNode::new(ast::Node {
         inner: ast::ArrayExpression {
-            elements: vec![to_source_expr(&point.x)?, to_source_expr(&point.y)?],
+            elements: vec![to_source_expr(&point.x, decimals)?, to_source_expr(&point.y, decimals)?],
             non_code_meta: Default::default(),
             digest: None,
         },
@@ -6964,10 +7139,13 @@ pub(crate) fn to_ast_point2d(point: &Point2d<Expr>) -> anyhow::Result<ast::Expr>
     })))
 }
 
-pub(crate) fn to_ast_point2d_array(points: &[Point2d<Expr>]) -> anyhow::Result<ast::Expr> {
+fn to_ast_point2d_array(points: &[Point2d<Expr>], decimals: u8) -> anyhow::Result<ast::Expr> {
     Ok(ast::Expr::ArrayExpression(BoxNode::new(ast::Node::no_src(
         ast::ArrayExpression {
-            elements: points.iter().map(to_ast_point2d).collect::<anyhow::Result<Vec<_>>>()?,
+            elements: points
+                .iter()
+                .map(|point| to_ast_point2d(point, decimals))
+                .collect::<anyhow::Result<Vec<_>>>()?,
             digest: None,
             non_code_meta: Default::default(),
         },
@@ -6991,10 +7169,10 @@ fn to_ast_point2d_number(point: &Point2d<Number>) -> anyhow::Result<ast::Expr> {
     ))))
 }
 
-fn to_source_expr(expr: &Expr) -> anyhow::Result<ast::Expr> {
+fn to_source_expr(expr: &Expr, decimals: u8) -> anyhow::Result<ast::Expr> {
     match expr {
         Expr::Number(number) => Ok(ast::Expr::Literal(BoxNode::new(ast::Node {
-            inner: ast::Literal::from(to_source_number(*number)?),
+            inner: ast::Literal::from(to_source_number_with_precision(*number, Some(usize::from(decimals)))?),
             start: Default::default(),
             end: Default::default(),
             module_id: Default::default(),
@@ -7003,10 +7181,17 @@ fn to_source_expr(expr: &Expr) -> anyhow::Result<ast::Expr> {
             pre_comments: Default::default(),
             comment_start: Default::default(),
         }))),
+        Expr::PlacedVar { value, units, decimals } => to_source_expr(
+            &Expr::Var(Number {
+                value: *value,
+                units: *units,
+            }),
+            *decimals,
+        ),
         Expr::Var(number) => Ok(ast::Expr::SketchVar(BoxNode::new(ast::Node {
             inner: ast::SketchVar {
                 initial: Some(BoxNode::new(ast::Node {
-                    inner: to_source_number(*number)?,
+                    inner: to_source_number_with_precision(*number, Some(usize::from(decimals)))?,
                     start: Default::default(),
                     end: Default::default(),
                     module_id: Default::default(),
@@ -7030,10 +7215,14 @@ fn to_source_expr(expr: &Expr) -> anyhow::Result<ast::Expr> {
 }
 
 fn to_source_number(number: Number) -> anyhow::Result<ast::NumericLiteral> {
+    to_source_number_with_precision(number, None)
+}
+
+fn to_source_number_with_precision(number: Number, decimals: Option<usize>) -> anyhow::Result<ast::NumericLiteral> {
     Ok(ast::NumericLiteral {
         value: number.value,
         suffix: number.units,
-        raw: format_number_literal(number.value, number.units, None)?,
+        raw: format_number_literal(number.value, number.units, decimals)?,
         digest: None,
     })
 }
@@ -9052,6 +9241,54 @@ sketch(on = XY) {
 
         ctx.close().await;
         mock_ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn dragging_one_line_endpoint_preserves_the_other_endpoint_in_source() {
+        let ctx = ExecutorContext::new_mock(None).await;
+        for (start, end, moved_index, expected) in [
+            (
+                "[0.125mm, 1.234mm]",
+                "[var 2mm, var 3mm]",
+                1,
+                "start = [0.125mm, 1.234mm]",
+            ),
+            (
+                "[var 2mm, var 3mm]",
+                "[0.125mm, 1.234mm]",
+                0,
+                "end = [0.125mm, 1.234mm]",
+            ),
+        ] {
+            let source =
+                format!("@settings(kclVersion = 3.0)\nsketch(on = XY) {{\n  line(start = {start}, end = {end})\n}}\n");
+            let mut frontend = FrontendState::new();
+            seed_frontend_with_mock(&mut frontend, &ctx, &Program::parse_no_errs(&source).unwrap()).await;
+            let sketch = find_first_sketch_object(&frontend.scene_graph).unwrap();
+            let id = expect_sketch(sketch).segments[moved_index];
+            let moved = ExistingSegmentCtor {
+                id,
+                ctor: SegmentCtor::Point(PointCtor {
+                    position: Point2d {
+                        x: Expr::Var(Number {
+                            value: 4.567,
+                            units: NumericSuffix::Mm,
+                        }),
+                        y: Expr::Var(Number {
+                            value: 7.891,
+                            units: NumericSuffix::Mm,
+                        }),
+                    },
+                }),
+            };
+            let (saved, _) = frontend
+                .edit_segments(&ctx, Version(0), sketch.id, vec![moved])
+                .await
+                .unwrap();
+            assert!(saved.text.contains(expected), "{}", saved.text);
+            assert!(saved.text.contains("[var 4.57mm, var 7.89mm]"), "{}", saved.text);
+        }
+        ctx.close().await;
     }
 
     #[tokio::test(flavor = "multi_thread")]

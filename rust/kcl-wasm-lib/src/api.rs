@@ -16,6 +16,7 @@ use kcl_lib::front::FileId;
 use kcl_lib::front::LifecycleApi;
 use kcl_lib::front::ProjectId;
 use kcl_lib::front::SceneGraphDelta;
+use kcl_lib::front::SegmentOperation;
 use kcl_lib::front::SketchApi;
 use kcl_lib::front::SourceDelta;
 use kcl_lib::front::Version;
@@ -445,6 +446,7 @@ impl Context {
         drag_anchors_json: &str,
         commit_solver_results: bool,
         constraint_label_edits_json: &str,
+        operation: Option<JsValue>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -456,6 +458,11 @@ impl Context {
             serde_json::from_str(version_json).map_err(|e| format!("Could not deserialize Version: {e}"))?;
         let sketch: kcl_api::ObjectId =
             serde_json::from_str(sketch_json).map_err(|e| format!("Could not deserialize sketch ObjectId: {e}"))?;
+        let operation = operation
+            .map(|value| value.into_serde::<SegmentOperation>())
+            .transpose()
+            .map_err(|e| format!("Could not deserialize sketch operation: {e}"))?
+            .unwrap_or_default();
         let segments: Vec<ExistingSegmentCtor> =
             serde_json::from_str(segments_json).map_err(|e| format!("Could not deserialize Segments: {e}"))?;
         let anchor_segment_ids: Option<Vec<kcl_api::ObjectId>> = serde_json::from_str(anchor_segment_ids_json)
@@ -472,7 +479,7 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
-            .edit_segments_with_options(
+            .edit_segments_for_operation(
                 &ctx,
                 version,
                 sketch,
@@ -483,6 +490,7 @@ impl Context {
                     constraint_label_edits,
                     commit_solved_initial_guesses: commit_solver_results,
                 },
+                operation,
             )
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;

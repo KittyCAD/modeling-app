@@ -203,6 +203,7 @@ export const machine = setup({
           }
           return {
             centerPoint: context.centerPoint,
+            centerSnapTarget: context.centerSnapTarget,
             startPoint: event.data,
             circleId: context.preview.circleId,
             startSnapTarget: event.snapTarget,
