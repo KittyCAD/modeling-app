@@ -1774,8 +1774,7 @@ impl LanguageServer for Backend {
             },
             0,
         );
-        let source_range = SourceRange::new(0, current_code.len(), module_id);
-        let range = source_range.to_lsp_range(current_code);
+        let range = full_document_range(current_code);
         Ok(Some(vec![TextEdit {
             new_text: recast,
             range,
@@ -1789,8 +1788,7 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
-        let source_range = SourceRange::new(0, current_code.len(), ModuleId::default());
-        let range = source_range.to_lsp_range(&current_code);
+        let range = full_document_range(&current_code);
         Ok(Some(WorkspaceEdit {
             changes: Some(HashMap::from([(
                 params.text_document_position.text_document.uri,
@@ -1945,6 +1943,13 @@ impl LanguageServer for Backend {
 
         Ok(vec![presentation])
     }
+}
+
+fn full_document_range(code: &str) -> tower_lsp::lsp_types::Range {
+    let mut lines = code.split('\n');
+    let column = lines.next_back().unwrap_or_default().encode_utf16().count();
+    let end = Position::new(lines.count() as u32, column as u32);
+    tower_lsp::lsp_types::Range::new(Position::default(), end)
 }
 
 // Older sketches have their own syntax. Offering the KCL 4 function's
@@ -2461,6 +2466,22 @@ mod tests {
         assert!(with_cached_var(&b, "x", |_| ()).await.is_some());
         ctx_a.close().await;
         ctx_b.close().await;
+    }
+
+    #[test]
+    fn full_document_range_ends_at_the_last_utf16_position() {
+        for (code, line, column) in [
+            ("", 0, 0),
+            ("// π", 0, 4),
+            ("a = 1\n// π🚆", 1, 6),
+            ("a = 1\r\n// 🚆", 1, 5),
+            ("// π\n", 1, 0),
+            ("// π\r\n\r\n", 2, 0),
+        ] {
+            let range = full_document_range(code);
+            assert_eq!(range.start, Position::default());
+            assert_eq!(range.end, Position::new(line, column), "{code:?}");
+        }
     }
 
     #[test]
