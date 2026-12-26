@@ -1648,6 +1648,15 @@ impl LanguageServer for Backend {
 
                 // Find the last ( before the comma.
                 let last_paren = current_code[..pos].rfind('(')?;
+                if current_code.as_bytes().get(pos) == Some(&b',')
+                    && let Some(expr) = ast.as_ref().and_then(|ast| ast.ast.get_expr_for_position(pos))
+                    && let Some(Hover::Signature { range, .. }) =
+                        expr.get_hover_value_for_position(pos, current_code, &HoverOpts::default_for_signature_help())
+                    && params.text_document_position_params.position < range.end
+                    && last_paren < position_to_char_index(range.start, current_code)
+                {
+                    return None;
+                }
                 // Get the string in front of the (.
                 let last_word = current_code[..last_paren].split_whitespace().last()?;
                 // Get the function name.

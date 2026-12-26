@@ -1576,6 +1576,35 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_kcl_lsp_signature_help_on_argument_commas() {
+    use tower_lsp::lsp_types as lsp;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    let change = did_change_params(
+        "s = startProfile(b, at = [0, 0])\nvalue = pow(2, exp = pow(3, exp = 2))",
+        1,
+    );
+    let uri = change.text_document.uri.clone();
+    server.did_change(change).await;
+
+    for (line, column, expected) in [(0, 18, None), (0, 27, Some(1)), (1, 26, None)] {
+        let help = server
+            .signature_help(lsp::SignatureHelpParams {
+                text_document_position_params: lsp::TextDocumentPositionParams {
+                    text_document: lsp::TextDocumentIdentifier { uri: uri.clone() },
+                    position: lsp::Position::new(line, column),
+                },
+                context: None,
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(help.active_parameter, expected, "line {line}, column {column}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_semantic_tokens() {
     let server = kcl_lsp_server(false).await.unwrap();
 
