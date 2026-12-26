@@ -145,6 +145,21 @@ describe('home project actions', () => {
     await registry.configure([
       homeProjectsExtension,
       createFileOperationsExtension(memory),
+      contribute(homeProjectEntriesFacet, () => [
+        {
+          ...project,
+          id: 'copy',
+          title: 'Bracket-copy',
+          remoteProjectId: 'copy',
+        },
+        {
+          ...project,
+          id: 'other',
+          title: 'Plate',
+          remoteProjectId: 'other',
+          libraryIds: [destination.id],
+        },
+      ]),
       contribute(projectLibraryTypesFacet, () => ({
         type: library.type,
         title: library.title,
@@ -170,12 +185,30 @@ describe('home project actions', () => {
         expect.objectContaining({
           library: expect.objectContaining(library),
           sourceLibrary: expect.objectContaining(library),
+          requestedProjectTitle: 'Bracket-copy-1',
           project,
           source: {
             ...source,
             files: [{ relativePath: 'main.kcl', data }],
           },
         })
+      )
+      await actions.duplicateToLibrary(project, library.id, {
+        title: 'Prototype',
+      })
+      expect(copy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ requestedProjectTitle: 'Prototype' })
+      )
+      await actions.duplicateToLibrary(project, destination.id)
+      expect(copy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ requestedProjectTitle: undefined })
+      )
+      await actions.duplicateToLibrary(
+        { ...project, title: 'Plate', readWriteAccess: false },
+        destination.id
+      )
+      expect(copy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ requestedProjectTitle: 'Plate-copy' })
       )
     } finally {
       await registry.dispose()
