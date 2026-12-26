@@ -432,6 +432,7 @@ export class LocalRenderer {
     })
     this.gltfLoader.register(() => materialPlugin)
     this.gltfLoader.register(sharedMaterialsPlugin)
+    this.gltfLoader.register(visibleSolidsPlugin)
 
     host.commands.executionBatchPreview = this.captureExecutionPreview
     host.commands.endExecutionPreview = this.endExecutionPreview
@@ -2504,6 +2505,7 @@ export class LocalRenderer {
         tessellation: { mode: 'visual' },
         // UUIDs link the exported geometry to the artifact graph.
         extras: ['geometry_uuids', 'sketches', 'regions'],
+        studio_viewport: true,
       })
       if (!isCurrent()) return
 
@@ -2766,6 +2768,27 @@ function modelMaterialPlugin(
       params.side = DoubleSide
       params.backfaceColor = backfaceColor
       params.style = style
+      return null
+    },
+  }
+}
+
+// Studio exports include hidden solids. Exclude their root nodes before Three
+// creates the display scene so batches, picking and camera bounds agree.
+function visibleSolidsPlugin(parser: GLTFParser): GLTFLoaderPlugin {
+  return {
+    name: 'zoo_visible_solids',
+    beforeRoot: () => {
+      const json = parser.json
+      const hidden = new Set<string>(json.extras?.KITTYCAD?.hiddenBodyIds)
+      const solids = json.extensions?.KITTYCAD_boundary_representation?.solids
+      const scene = json.scenes?.[json.scene ?? 0]
+      if (!hidden.size || !solids || !scene?.nodes) return null
+      scene.nodes = scene.nodes.filter((index: number) => {
+        const solid =
+          json.nodes[index]?.extensions?.KITTYCAD_boundary_representation?.solid
+        return !hidden.has(solids[solid]?.extras?.KITTYCAD?.uuid)
+      })
       return null
     },
   }

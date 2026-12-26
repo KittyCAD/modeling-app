@@ -7,6 +7,8 @@ import {
   buildDrawnFaces,
   type DrawnFaces,
 } from '@src/clientSideScene/localRenderer/faceBatches'
+import { getModelingData } from '@src/lib/engineConnection/utils'
+import { getLocalSceneMeasurementState } from '@src/lib/kcl/scene/localSceneMeasurements'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
@@ -903,6 +905,7 @@ describe('local GLB loading', () => {
           presentation: 'compact',
           tessellation: { mode: 'visual' },
           extras: ['geometry_uuids', 'sketches', 'regions'],
+          studio_viewport: true,
         },
         { settings: { modeling: { base_unit: 'mm' } } }
       )
@@ -921,6 +924,32 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
     }
   )
+
+  it('omits hidden solids and split edges from the drawn and picked scene', async () => {
+    const f = fixture()
+    try {
+      f.manager.rustContext.export.mockResolvedValue([triangleGlb(true)])
+      f.manager.execState.engineSceneGeneration = 1
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(f.state.currentModel?.children).toHaveLength(1)
+      const local = getLocalSceneMeasurementState(f.manager).value!
+      const result = await local.sendModelingCommand({
+        type: 'edge_get_length',
+        edge_id: 'visible',
+      })
+      expect(getModelingData(result, 'edge_get_length', 'failed')).toEqual({
+        type: 'data',
+        data: { length: 23 },
+      })
+      expect(f.gpu.edgeRenderer.buildEdges).toHaveBeenCalledWith(
+        expect.anything(),
+        [{ index: 2, uuid: 'visible' }]
+      )
+    } finally {
+      f.renderer.dispose()
+    }
+  })
 
   it('frames the first geometry after opening an empty document, then preserves the camera on edits', async () => {
     const f = fixture()
@@ -2359,7 +2388,7 @@ function offsetPlane(): Extract<Artifact, { type: 'plane' }> {
   }
 }
 
-function triangleGlb(): ModelingAppFile {
+function triangleGlb(withHiddenBody = false): ModelingAppFile {
   const vertices = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
   const json = JSON.stringify({
     asset: { version: '2.0' },
@@ -2370,8 +2399,61 @@ function triangleGlb(): ModelingAppFile {
       KITTYCAD_boundary_representation: { curves3D: [] },
     },
     scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0 }],
+    scenes: [{ nodes: withHiddenBody ? [0, 1] : [0] }],
+    nodes: [
+      { mesh: 0 },
+      ...(withHiddenBody
+        ? [
+            {
+              mesh: 0,
+              translation: [100, 0, 0],
+              extensions: { KITTYCAD_boundary_representation: { solid: 0 } },
+            },
+          ]
+        : []),
+    ],
+    ...(withHiddenBody
+      ? {
+          extras: {
+            KITTYCAD: {
+              hiddenBodyIds: ['hidden'],
+              selectionTopology: [
+                {
+                  bodyId: 'hidden',
+                  faces: [],
+                  edges: [['seam', 0, 1, [0, 0]]],
+                },
+                {
+                  bodyId: 'shown',
+                  faces: [],
+                  edges: [['visible', 0, 1, [0]]],
+                  edgeLengthsMm: [23],
+                },
+              ],
+            },
+          },
+          extensions: {
+            KITTYCAD_boundary_representation: {
+              curves3D: [],
+              solids: [
+                {
+                  mesh: 1,
+                  extras: { KITTYCAD: { uuid: 'hidden' } },
+                  shells: [[0, 1]],
+                },
+              ],
+              shells: [{ faces: [[0, 1]] }],
+              faces: [{ loops: [[0, 1]] }],
+              loops: [{ edges: [[1, 1]] }],
+              edges: [
+                { extras: { KITTYCAD: { uuid: 'seam' } } },
+                {},
+                { extras: { KITTYCAD: { uuid: 'visible' } } },
+              ],
+            },
+          },
+        }
+      : {}),
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
     materials: [
       { pbrMetallicRoughness: { metallicFactor: 0.3, roughnessFactor: 0.4 } },

@@ -113,6 +113,7 @@
             lockFile = ./rust/Cargo.lock;
             outputHashes = {
               "gltf-1.3.0" = "sha256-k22yFNa4Co3g1lKtbIcFATPrBnbQKcVw1kotaUxYjY4=";
+              "kittycad-modeling-cmds-0.2.274" = "sha256-ICamtk4WPYCd1659L6CtUKUUB3qi9UmNbPdzNcJOcG0=";
             };
           };
           cargoBuildFlags = [
