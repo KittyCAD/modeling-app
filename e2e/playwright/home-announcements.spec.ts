@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { navigateToAppRoute, reloadApp } from '@e2e/playwright/lib/appTestUtils'
 import { expect, test as appTest } from '@e2e/playwright/zoo-test'
 import type { Announcement } from '@kittycad/lib'
 import type { Locator } from '@playwright/test'
@@ -7,14 +9,13 @@ const movie = 'https://zoo.dev/test/announcement.mp4'
 const cover = 'https://zoo.dev/test/announcement.png'
 
 const popup = {
-  id: '238a42fa-928d-4131-83f8-c09d1c54ade7',
   title: 'Introducing Multi-chat',
   body: 'Run two chats in parallel.',
   tag: 'zds_popup',
   active: true,
   created_at: '2026-12-17T12:00:00Z',
   updated_at: '2026-12-17T12:00:00Z',
-} satisfies Announcement
+} satisfies Omit<Announcement, 'id'>
 const banner: Announcement = {
   ...popup,
   id: '18022b7f-bdc4-49d5-889e-150443a73a83',
@@ -34,10 +35,13 @@ const test = appTest.extend<{
       route.fulfill({ path: 'public/logo192.png' })
     )
     await provide(async (video) => {
-      await page.route(feed, (route) =>
-        route.fulfill({ json: { items: [{ ...popup, video }, banner] } })
-      )
-      await page.reload()
+      // A dismissal survives reloads but must not hide another test's popup.
+      const items: Announcement[] = [
+        { ...popup, id: randomUUID(), video },
+        banner,
+      ]
+      await page.route(feed, (route) => route.fulfill({ json: { items } }))
+      await navigateToAppRoute(page, '/home?workspace=home.library')
       const dialog = page.getByRole('dialog', { name: popup.title })
       await expect(dialog).toBeVisible()
       return dialog
@@ -98,7 +102,6 @@ test.describe(
 
     test('dismissing a text popup keeps Home usable after reload', async ({
       page,
-      homePage,
       showAnnouncement,
     }) => {
       const dialog = await showAnnouncement()
@@ -107,13 +110,15 @@ test.describe(
       await dialog.getByRole('button', { name: 'Dismiss' }).click()
       await expect(dialog).toBeHidden()
 
-      await page.reload()
+      await reloadApp(page)
       await expect(page.getByTestId('announcement-banner')).toContainText(
         banner.title
       )
       await expect(dialog).toBeHidden()
-      await homePage.projectsLoaded()
-      await page.getByTestId('project-directory-settings-link').click()
+      await page
+        .getByRole('region', { name: 'Local Libraries' })
+        .getByRole('link', { name: 'Manage in Settings' })
+        .click()
       await expect(page.getByTestId('project-directory-button')).toBeVisible()
     })
   }
