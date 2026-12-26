@@ -1,5 +1,8 @@
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
 
+// Native engine XYZ millimeters, independent of GLB axes and file units.
+type MeasurementBounds = [[number, number, number], [number, number, number]]
+
 export type KITTYCAD_GLTF = GLTF & {
   userData: {
     // Absent when the engine exports a model without B-rep data.
@@ -9,6 +12,20 @@ export type KITTYCAD_GLTF = GLTF & {
     // Sketches and their regions. Only engines that export them send these.
     KITTYCAD?: {
       sketches?: KITTYCAD_GLTF_SKETCH_SEGMENT[]
+      hiddenBodyIds?: string[]
+      selectionTopology?: {
+        bodyId: string
+        faces: string[]
+        faceBoundsMm?: (MeasurementBounds | null)[]
+        edgeBoundsMm?: (MeasurementBounds | null)[]
+        edgeLengthsMm?: (number | null)[]
+        edges: [
+          uuid: string,
+          start: number | null,
+          end: number | null,
+          faces: number[],
+        ][]
+      }[]
       regions?: KITTYCAD_GLTF_SKETCH_REGION[]
     }
   }
@@ -53,6 +70,7 @@ type KITTYCAD_GLTF_SOLID = {
   extras: {
     KITTYCAD: {
       material: number
+      uuid?: string
     }
   }
 }

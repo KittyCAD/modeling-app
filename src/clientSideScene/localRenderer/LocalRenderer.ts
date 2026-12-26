@@ -1,3 +1,7 @@
+import {
+  getLocalSceneMeasurementState,
+  publishLocalSceneMeasurements,
+} from '@src/lib/kcl/scene/localSceneMeasurements'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
   applyFaceDepthBias,
@@ -297,6 +301,7 @@ export interface LocalRendererProps {
 }
 
 export class LocalRenderer {
+  private disposeLocalMeasurements?: () => void
   private readonly container: HTMLDivElement
   private readonly host: LocalRendererHost
   private readonly settings: RendererSettings
@@ -1662,6 +1667,55 @@ export class LocalRenderer {
     return bounds.isEmpty() ? undefined : gltfToEngineBounds(bounds)
   }
 
+  private publishMeasurements(
+    generation: number | null,
+    gltf: KITTYCAD_GLTF | undefined
+  ) {
+    const version = this.executionVersion
+    const dispose = publishLocalSceneMeasurements(
+      this.host.executionEvents,
+      generation,
+      gltf,
+      (cmd) =>
+        this.host.commands.sendSceneCommand({
+          type: 'modeling_cmd_req',
+          cmd_id: uuidv4(),
+          cmd,
+        }),
+      () =>
+        !this.disposed &&
+        version === this.executionVersion &&
+        this.host.currentSceneGeneration() === generation,
+      undefined,
+      true,
+      (batch) => this.host.commands.sendSceneCommand(batch)
+    )
+    const visibility = this.host.commands.acknowledgedObjectVisibility
+    let last = visibility?.peek()
+    const unsubscribe = visibility?.subscribe((hidden) => {
+      if (hidden === last) return
+      last = hidden
+      const planes = new Set(Object.values(this.host.defaultPlanes() ?? {}))
+      const bodyVisibility = new Map(
+        [...hidden].filter(
+          ([id]) =>
+            !planes.has(id) &&
+            id !== GRID_OBJECT_ID &&
+            id !== GRID_TEXT_OBJECT_ID
+        )
+      )
+      if (bodyVisibility.size) {
+        getLocalSceneMeasurementState(this.host.executionEvents)
+          .peek()
+          ?.setObjectsHidden?.(bodyVisibility)
+      }
+    })
+    this.disposeLocalMeasurements = () => {
+      unsubscribe?.()
+      dispose()
+    }
+  }
+
   private capturePreviewFrame(): HTMLCanvasElement | undefined {
     if (
       !this.executionPreviewModel ||
@@ -2020,6 +2074,8 @@ export class LocalRenderer {
   }
 
   private clearModel() {
+    this.disposeLocalMeasurements?.()
+    this.disposeLocalMeasurements = undefined
     this.clearExecutionPreview()
     const { gpu } = this
     this.modelBounds.makeEmpty()
@@ -2430,6 +2486,7 @@ export class LocalRenderer {
       this.clearModel()
       this.pickingSuspendedForPreview = false
       this.rebuildSelectionTargets()
+      this.publishMeasurements(sceneGeneration, undefined)
       this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (isCurrent()) {
@@ -2527,6 +2584,7 @@ export class LocalRenderer {
       this.invalidateBaseRender()
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
+      this.publishMeasurements(sceneGeneration, gltf)
       this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return

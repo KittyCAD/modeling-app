@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import {
   isExecutionInterruption,
   staleExecutionError,
@@ -223,6 +224,11 @@ export class ConnectionManager extends EventTarget {
   get geometryOnly(): boolean {
     return this.connection?.geometryOnly ?? false
   }
+
+  readonly exactMeasurementAvailable = signal(false)
+  readonly acknowledgedObjectVisibility = signal<ReadonlyMap<string, boolean>>(
+    new Map()
+  )
 
   /** True when a scene command sent now reaches the engine. */
   get isReady(): boolean {
@@ -671,6 +677,7 @@ export class ConnectionManager extends EventTarget {
       return Promise.reject(
         new Error('The engine connection closed while starting')
       )
+    this.exactMeasurementAvailable.value = this.isReady
     this.setViewportRendering(this.settings.viewportRendering)
   }
 
@@ -1801,6 +1808,7 @@ export class ConnectionManager extends EventTarget {
     this.removeAllEventListeners()
     this.connection?.disconnectAll()
     this.connection = undefined
+    this.exactMeasurementAvailable.value = false
     this.resetReconnectState()
 
     // It is possible all connections never even started, but we still want
@@ -2204,6 +2212,7 @@ export class ConnectionManager extends EventTarget {
       return
     }
 
+    const commandConnection = this.connection
     const requests: ModelingCmdReq[] = [...hiddenByObjectId].map(
       ([objectId, hidden]) => ({
         cmd_id: uuidv4(),
@@ -2228,6 +2237,8 @@ export class ConnectionManager extends EventTarget {
       acknowledgement.success
         ? acknowledgement.resp.data.responses
         : undefined
+    const acknowledged = new Map<string, boolean>()
+    let firstFailure: unknown
     for (const request of requests) {
       const result = results?.[request.cmd_id]
       if (
@@ -2235,15 +2246,23 @@ export class ConnectionManager extends EventTarget {
         !('response' in result) ||
         result.response.type !== 'object_visible'
       ) {
-        return Promise.reject(
-          new Error(
-            getResponseErrorMessage(
-              result && 'errors' in result ? [result] : response,
-              'Object visibility command was not acknowledged'
-            )
+        firstFailure ??= result && 'errors' in result ? [result] : response
+      } else if (request.cmd.type === 'object_visible') {
+        acknowledged.set(request.cmd.object_id, request.cmd.hidden === true)
+      }
+    }
+    if (acknowledged.size && this.connection === commandConnection) {
+      this.acknowledgedObjectVisibility.value = acknowledged
+    }
+    if (acknowledged.size !== requests.length) {
+      return Promise.reject(
+        new Error(
+          getResponseErrorMessage(
+            firstFailure,
+            'Object visibility command was not acknowledged'
           )
         )
-      }
+      )
     }
   }
 }

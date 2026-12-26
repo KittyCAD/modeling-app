@@ -1283,6 +1283,7 @@ describe('ConnectionManager', () => {
       ])
       await Promise.resolve()
       expect(settled).toBe(false)
+      expect(manager.acknowledgedObjectVisibility.value.size).toBe(0)
       expect(Object.keys(manager.pendingCommands)).toEqual([request.batch_id])
 
       const responses: Record<string, BatchResponse> = {}
@@ -1311,6 +1312,11 @@ describe('ConnectionManager', () => {
       manager.createMessageHandler()(message(response))
       await result
       expect(settled).toBe(true)
+      expect(manager.acknowledgedObjectVisibility.value).toEqual(
+        outcome === 'acknowledged'
+          ? visibility
+          : new Map([['first-plane', true]])
+      )
       expect(manager.pendingCommands).toEqual({})
     }
   )
