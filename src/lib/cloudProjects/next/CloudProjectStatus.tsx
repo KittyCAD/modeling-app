@@ -9,7 +9,7 @@ export function CloudProjectStatus({
   offline,
   className,
 }: {
-  status: CloudSaveState['state'] | undefined
+  status: CloudSaveState['state'] | 'dirty' | undefined
   onRetry: () => void
   offline: boolean
   className: string
