@@ -29,11 +29,21 @@ const getVisibleCanvasCrop = (canvas: HTMLCanvasElement) => {
   )
   const sourceWidth = Math.min(
     canvas.width - sourceX,
-    Math.max(1, Math.round(visibleRect.width * scaleX))
+    Math.max(
+      1,
+      Math.round(
+        (visibleRect.left + visibleRect.width - canvasRect.left) * scaleX
+      ) - sourceX
+    )
   )
   const sourceHeight = Math.min(
     canvas.height - sourceY,
-    Math.max(1, Math.round(visibleRect.height * scaleY))
+    Math.max(
+      1,
+      Math.round(
+        (visibleRect.top + visibleRect.height - canvasRect.top) * scaleY
+      ) - sourceY
+    )
   )
 
   if (sourceWidth <= 0 || sourceHeight <= 0) {
