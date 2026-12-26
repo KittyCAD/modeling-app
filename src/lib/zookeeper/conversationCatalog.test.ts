@@ -21,6 +21,21 @@ function page(
   })
 }
 
+it.each([
+  [`${'x'.repeat(138)}😀Z`, `${'x'.repeat(138)}😀Z`],
+  [`${'x'.repeat(139)}😀Z`, `${'x'.repeat(139)}😀`],
+  [`${'x'.repeat(140)}😀Z`, 'x'.repeat(140)],
+  ['  \n ', ''],
+])(
+  'limits history summaries to 140 code points (case %#)',
+  async (prompt, expected) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(page(prompt, null)))
+    const catalog = createConversationCatalog()
+    await catalog.load('token')
+    expect(catalog.entries.value.get(prompt)?.summary).toBe(expected)
+  }
+)
+
 it('loads one page at a time and keeps the conversations already loaded', async () => {
   const fetch = vi
     .fn<typeof globalThis.fetch>()

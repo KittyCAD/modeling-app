@@ -36,6 +36,10 @@ export function summarizePrompt(prompt: string): string | undefined {
     .find(Boolean)
 }
 
+export function conversationPromptLabel(prompt: string): string | undefined {
+  return summarizePrompt(prompt)?.match(/^.{1,140}/su)?.[0]
+}
+
 export function getConversationPromptSummary(
   conversation: Conversation
 ): string | undefined {

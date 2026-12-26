@@ -17,6 +17,7 @@ afterEach(() => {
 it('shows the latest question after loading without fetching older pages', async () => {
   vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
   const id = 'cae87994-be79-4f48-84fe-8435e191ca95'
+  const label = `${'x'.repeat(139)}😀`
   const replays = createConversationReplays()
   const rows = () =>
     listProjectConversations(
@@ -41,7 +42,7 @@ it('shows the latest question after loading without fetching older pages', async
         conversation_id: id,
         next_cursor: 'older',
         messages: [
-          encodeReplayMessage({ type: 'user', content: 'Build a bracket' }),
+          encodeReplayMessage({ type: 'user', content: `${label}Z` }),
           encodeReplayMessage({
             end_of_stream: { whole_response: 'Use steel?' },
           }),
@@ -56,7 +57,7 @@ it('shows the latest question after loading without fetching older pages', async
       {
         status: 'question',
         question: 'Use steel?',
-        label: 'Build a bracket',
+        label,
         summaryLoading: false,
       },
     ])
