@@ -19,8 +19,10 @@ import {
   changeDefaultUnits,
   getAllOperations,
   isPathToNode,
+  parse,
   pathToNodeFromRustNodePath,
   recast,
+  resultIsOk,
 } from '@src/lang/wasm'
 import { relevantFileExtensions } from '@src/lang/wasmUtils'
 import {
@@ -153,6 +155,13 @@ export function createKclImportCommand(
           return getPathFilenameInVariableCase(path)
         },
         validation: async ({ data }) => {
+          const parsed = parse(
+            `import "file.kcl" as ${data.localName}`,
+            commandProps.wasmInstance
+          )
+          if (err(parsed) || !resultIsOk(parsed)) {
+            return 'Enter a valid KCL name, such as front_sensor.'
+          }
           const variableExists =
             commandProps.kclManager.variables['__mod_' + data.localName]
           if (variableExists) {
