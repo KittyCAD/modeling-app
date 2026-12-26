@@ -20,7 +20,7 @@ import {
   listProjectFiles,
   visibleEntries,
 } from '@src/lib/projectSession/next/fileTree'
-import { use, useMemo, useRef } from 'react'
+import { use, useEffect, useMemo, useRef } from 'react'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
 import {
   ProjectExplorerTree,
@@ -407,6 +407,10 @@ export function createProjectPaneFiles(
   }
 }
 
+// Workspace changes replace the Files pane. Carry a pending selection only
+// across that commit and only within the same project opening.
+const pendingTreeFocus = new WeakMap<AbortSignal, string>()
+
 export function ProjectFilesPane({
   session,
   editors,
@@ -446,6 +450,25 @@ export function ProjectFilesPane({
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
   const activeSrc = active?.editor.src.value
+  const treeRoot = useRef<HTMLDivElement>(null)
+  const openedFromTree = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const lifetime = session.signal
+    if (activeSrc && pendingTreeFocus.get(lifetime) === activeSrc) {
+      pendingTreeFocus.delete(lifetime)
+      if (document.activeElement === document.body)
+        treeRoot.current
+          ?.querySelector<HTMLElement>('[role="tree"]')
+          ?.focus({ preventScroll: true })
+    }
+    return () => {
+      const path = openedFromTree.current
+      if (!path) return
+      openedFromTree.current = undefined
+      pendingTreeFocus.set(lifetime, path)
+      queueMicrotask(() => pendingTreeFocus.delete(lifetime))
+    }
+  }, [session.signal, activeSrc])
   const actions = useMemo(
     () =>
       createProjectPaneFiles(
@@ -568,7 +591,9 @@ export function ProjectFilesPane({
     load().catch(reportRejection)
   }
   const openEntry = (entry: FileEntry, intent: FileOpenIntent = 'open') => {
-    if (entry.children === null) open(entry.path, intent)
+    if (entry.children !== null) return
+    openedFromTree.current = intent === 'open' ? entry.path : undefined
+    open(entry.path, intent)
   }
   return (
     <FilesPane
@@ -578,7 +603,13 @@ export function ProjectFilesPane({
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
       }
       renderTree={(requests) => (
-        <div className="flex h-full w-full flex-col">
+        <div
+          ref={treeRoot}
+          className="flex h-full w-full flex-col"
+          onBlurCapture={() => {
+            openedFromTree.current = undefined
+          }}
+        >
           <ProjectExplorerTree
             {...requests}
             wasmInstance={wasmInstance}

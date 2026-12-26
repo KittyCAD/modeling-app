@@ -1211,6 +1211,40 @@ describe('project screen', () => {
     expect(editor.contents.peek()).toBe('unsaved draft')
   })
 
+  it('keeps focus in Project Files when a selection changes workspace', async () => {
+    await services.replace(menuEntries, [modelingArea])
+    const root = '/projects/Bracket/'
+    const names = ['main.kcl', 'notes.txt']
+    const session = openProject(
+      'Bracket',
+      names.map((name) => ({
+        name,
+        path: root + name,
+        children: null,
+      }))
+    )
+    const editors = services.required(editorsService)
+    for (const name of names) {
+      const editor = requireSuccess(editors.openEditor(root + name, ''))
+      requireSuccess(editors.createAreaGroup(editor))
+    }
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=notes.txt'
+    )
+    const user = userEvent.setup()
+    const tabs = services.required(workspaceTabsService)
+    for (const name of names) {
+      await user.click(await screen.findByRole('treeitem', { name }))
+      const workspace = name === 'main.kcl' ? 'modeling' : 'code'
+      await waitFor(() =>
+        expect(tabs.selection.peek()?.workspace.id).toBe(workspace)
+      )
+      expect(screen.getByRole('tree', { name: 'Files Explorer' })).toHaveFocus()
+    }
+  })
+
   it('reveals collapsed Code when the selected text file is activated again', async () => {
     const path = '/projects/Bracket/notes.txt'
     const session = openProject('Bracket', [
