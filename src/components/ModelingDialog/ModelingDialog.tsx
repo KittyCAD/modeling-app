@@ -8,6 +8,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { RefObject } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelectionList'
+import { resolveToCodeRef } from '@src/lang/queryAst'
 import type { KclManager } from '@src/lang/KclManager'
 import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
 import type { CommandInputValidationState } from '@src/lib/commandTypes'
@@ -129,7 +130,21 @@ export default function ModelingDialog({
   }, [])
 
   const checking = state.matches('Checking Arguments for Dialog')
+  const activeArg = visible.find(
+    ({ name }) => name === selection.activeName
+  )?.arg
+  const selectionError =
+    activeArg?.inputType === 'selection' && activeArg.selectionError
+      ? selection.selectionRanges.graphSelections
+          .map((s) =>
+            activeArg.selectionError?.(
+              (resolveToCodeRef(s, kclManager.artifactGraph) ?? s).artifact
+            )
+          )
+          .find(Boolean)
+      : undefined
   const invalid = visible.some(({ name, arg, required }) => {
+    if (name === selection.activeName && selectionError) return true
     switch (arg.inputType) {
       case 'kcl':
       case 'vector2d':
@@ -222,7 +237,7 @@ export default function ModelingDialog({
       commandHelp={<CommandHelp command={command} />}
       canSubmit={!initializing && !submitting && !checking && !invalid}
       checking={checking || submitting}
-      error={state.context.reviewValidationError}
+      error={selectionError ?? context.reviewValidationError}
       onCancel={() => commands.send({ type: 'Close' })}
       onSubmit={(event) => {
         void submit(event)

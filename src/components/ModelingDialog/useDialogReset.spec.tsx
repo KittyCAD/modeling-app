@@ -2,10 +2,23 @@ import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useSelector } from '@xstate/react'
 import { useRef } from 'react'
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import * as dialogArguments from '@src/components/ModelingDialog/arguments'
 import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
+import type { Artifact } from '@src/lang/wasm'
+import type { Selections } from '@src/machines/modelingSharedTypes'
+import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { isArray } from '@src/lib/utils'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
@@ -28,7 +41,11 @@ afterAll(() => {
   })
 })
 
-function Harness() {
+function Harness({
+  selectionRanges = { graphSelections: [], otherSelections: [] },
+}: {
+  selectionRanges?: Selections
+}) {
   const actor = world.commandBarActor
   const state = useSelector(actor, (snapshot) => snapshot)
   const resetting = useDialogReset(actor)
@@ -54,8 +71,8 @@ function Harness() {
             get: () => settings,
             useSettings: () => settings,
           }}
-          wasmPromise={Promise.resolve(world.instance)}
-          selectionRanges={{ graphSelections: [], otherSelections: [] }}
+          wasmPromise={world.kclManager.wasmInstancePromise}
+          selectionRanges={selectionRanges}
           modelingSend={() => {}}
         />
       )}
@@ -162,5 +179,76 @@ it('keeps a failed draft, resets for another edit, and discards its pending subm
       nodeToEdit: 'second',
       detail: undefined,
     })
+  )
+})
+
+it('blocks Hole on a fillet until a flat face is selected', async () => {
+  const onSubmit = vi.fn()
+  const config = modelingMachineCommandConfig.Hole
+  assert(config && !isArray(config) && config.args?.face)
+  const command = {
+    // Validation follows the configured face argument even under a different command name.
+    name: 'Test hole',
+    groupId: 'modeling',
+    scopes: GLOBAL_COMMAND_SCOPES,
+    useModelingDialog: true,
+    needsReview: true,
+    onSubmit,
+    args: config.args,
+  } satisfies Command
+
+  const fillet: Artifact = {
+    type: 'edgeCut',
+    id: 'fillet',
+    subType: 'fillet',
+    edgeIds: [],
+    codeRef: { range: [1, 2, 0], pathToNode: [], nodePath: { steps: [] } },
+  }
+  const chamfer: Artifact = { ...fillet, id: 'chamfer', subType: 'chamfer' }
+  const face = (cut: Extract<Artifact, { type: 'edgeCut' }>): Selections => ({
+    graphSelections: [
+      { entityRef: { type: 'face', face_id: cut.id }, codeRef: cut.codeRef },
+    ],
+    otherSelections: [],
+  })
+  const actor = world.commandBarActor
+  const graph = world.kclManager.artifactGraph
+  graph.set(fillet.id, fillet)
+  graph.set(chamfer.id, chamfer)
+  onTestFinished(() => {
+    graph.delete(fillet.id)
+    graph.delete(chamfer.id)
+  })
+  actor.send({ type: 'Add commands', data: { commands: [command] } })
+  actor.send({
+    type: 'Find and select command',
+    data: { name: command.name, groupId: command.groupId },
+  })
+
+  const { rerender } = render(<Harness selectionRanges={face(fillet)} />)
+  await screen.findByRole('button', { name: 'Select Face' })
+  const submit = screen.getByRole('button', { name: 'Submit' })
+  expect(submit).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('Select a flat face.')
+
+  rerender(<Harness selectionRanges={face(chamfer)} />)
+  await waitFor(() => expect(submit).toBeEnabled())
+  rerender(<Harness selectionRanges={face(fillet)} />)
+  expect(submit).toBeDisabled()
+  const resolve = vi.spyOn(dialogArguments, 'resolveArguments')
+  const form = submit.closest('form')
+  assert(form)
+  // The KCL editor requests form submission directly on Enter.
+  fireEvent.submit(form)
+  expect(resolve).not.toHaveBeenCalled()
+
+  rerender(<Harness selectionRanges={face(chamfer)} />)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  await waitFor(() => expect(submit).toBeEnabled())
+  fireEvent.click(submit)
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ face: face(chamfer) })
+    )
   )
 })

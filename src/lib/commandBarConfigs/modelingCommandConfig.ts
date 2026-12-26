@@ -1001,6 +1001,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
       overrides: {
         face: {
           inputType: 'selection',
+          selectionError: (artifact) =>
+            artifact?.type === 'edgeCut' && artifact.subType === 'fillet'
+              ? 'Select a flat face.'
+              : undefined,
           selectionTypes: ['cap', 'wall', 'edgeCut'],
           multiple: false,
           hidden: isEditingNodeSelection,
