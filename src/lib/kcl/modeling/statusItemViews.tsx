@@ -4,7 +4,10 @@ import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ScreenshotStatusBarItemView } from '@src/lib/viewportScreenshot/ScreenshotStatusBarItemView'
 import { MeasurementStatusBarItemView } from '@src/registry/extensions/engineScene/MeasurementToolView'
-import { PhysicalAnalysisStatusBarItemView } from '@src/registry/extensions/engineScene/physicalAnalysis/PhysicalAnalysisToolView'
+import {
+  PhysicalAnalysisRunFailedContext,
+  PhysicalAnalysisStatusBarItemView,
+} from '@src/registry/extensions/engineScene/physicalAnalysis/PhysicalAnalysisToolView'
 import { SelectionFilterControlsView } from '@src/registry/extensions/engineScene/SelectionFilterControlsView'
 import { SelectionStatusBarItem } from '@src/components/SelectionStatusBarItem'
 import { UnitsMenuView } from '@src/components/UnitsMenuView'
@@ -36,8 +39,17 @@ export function PhysicalAnalysisItem({
   context: ModelingViewContext
 }) {
   useSignals()
+  const execution = context.viewExecution.state.value
+  const interaction = context.interactions.active.value
+  const runFailed =
+    !!execution.error &&
+    !execution.running &&
+    !context.interactions.busy.value &&
+    (!interaction || interaction.id === 'kcl.modeling')
   return (
-    <PhysicalAnalysisStatusBarItemView host={viewSceneToolsHost(context)} />
+    <PhysicalAnalysisRunFailedContext.Provider value={runFailed}>
+      <PhysicalAnalysisStatusBarItemView host={viewSceneToolsHost(context)} />
+    </PhysicalAnalysisRunFailedContext.Provider>
   )
 }
 export function FilterItem({ context }: { context: ModelingViewContext }) {
