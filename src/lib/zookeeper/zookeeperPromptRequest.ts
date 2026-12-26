@@ -21,7 +21,11 @@ import {
 } from '@src/lib/selections'
 import type { FileMeta } from '@src/lib/types'
 import { isErr, reportRejection } from '@src/lib/trap'
-import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
+import type {
+  EngineTopologyFallback,
+  Selection,
+  Selections,
+} from '@src/machines/modelingSharedTypes'
 
 export type KittyCadLibFile = { name: string; data: Blob }
 
@@ -200,7 +204,10 @@ function entityReferenceSelectionPrompt(
 
   if (entityRef.type === 'edge') {
     const faceIds = [...entityRef.side_faces, ...(entityRef.end_faces ?? [])]
-    if (!faceIds.some((faceId) => artifactGraph.has(faceId))) return null
+    const mappedCount = faceIds.filter((faceId) =>
+      artifactGraph.has(faceId)
+    ).length
+    if (mappedCount === 0) return null
 
     const lines = [
       'The user selected an edge using the Face API. Its reference is composed of these face artifacts:',
@@ -217,7 +224,9 @@ function entityReferenceSelectionPrompt(
       lines.push(`  index: ${entityRef.index}`)
     }
     lines.push(
-      'This is the complete Face API reference returned for the selected edge. Fields not shown are not part of this reference. The associated source ranges explain how each face artifact maps to KCL.'
+      mappedCount === faceIds.length
+        ? 'This is the complete Face API reference returned for the selected edge. Fields not shown are not part of this reference. The associated source ranges explain how each face artifact maps to KCL.'
+        : 'Only some faces of this edge map to KCL. The associated source ranges describe those faces.'
     )
     return lines.join('\n')
   }
@@ -244,12 +253,37 @@ function entityReferenceSelectionPrompt(
   return null
 }
 
-function isFaceApiTopologySelection(selection: Selection): boolean {
-  return (
-    selection.entityRef?.type === 'face' ||
-    selection.entityRef?.type === 'edge' ||
-    selection.entityRef?.type === 'vertex'
+function canUsePrimitiveIndex(
+  { parentId, primitiveIndex }: EngineTopologyFallback,
+  artifactGraph: ArtifactGraph
+): boolean {
+  if (
+    !Number.isInteger(primitiveIndex) ||
+    primitiveIndex < 0 ||
+    primitiveIndex > 0xffff_ffff
   )
+    return false
+
+  const body = artifactGraph.get(parentId)
+  if (
+    (body?.type !== 'sweep' && body?.type !== 'compositeSolid') ||
+    body.consumed
+  )
+    return false
+
+  // A primitive index needs one unambiguous solid in the active file.
+  const { range } = body.codeRef
+  if (range[2] !== 0) return false
+  for (const other of artifactGraph.values()) {
+    if (
+      other !== body &&
+      (other.type === 'sweep' || other.type === 'compositeSolid') &&
+      !other.consumed &&
+      range.every((value, i) => value === other.codeRef.range[i])
+    )
+      return false
+  }
+  return true
 }
 
 function faceArtifactsFromEntityReference(
@@ -683,39 +717,19 @@ async function buildSelectionReferencePrompt({
   }
 
   const references = await resolveReferences({
-    graphSelections: selections.graphSelections.filter((selection) => {
-      if (!isFaceApiTopologySelection(selection)) return true
+    graphSelections: selections.graphSelections.flatMap((selection) => {
+      const type = selection.entityRef?.type
+      if (type === 'vertex') return []
+      if (type !== 'edge' && type !== 'face') return [selection]
+      // An artifact on a topology pick can represent the whole pattern copy.
+      if (selection.artifact) return []
+
+      // Keep the Face API reference even when its index fallback is unsafe.
       const fallback = selection.engineTopologyFallback
-      if (
-        !fallback ||
-        !Number.isInteger(fallback.primitiveIndex) ||
-        fallback.primitiveIndex < 0 ||
-        fallback.primitiveIndex > 0xffff_ffff ||
-        selection.artifact ||
-        selection.entityRef?.type === 'vertex' ||
-        entityReferenceSelectionPrompt(selection, artifactGraph)
-      )
-        return false
-
-      const body = artifactGraph.get(fallback.parentId)
-      if (
-        (body?.type !== 'sweep' && body?.type !== 'compositeSolid') ||
-        body.consumed
-      )
-        return false
-
-      // A primitive index needs one unambiguous solid in the active file.
-      const { range } = body.codeRef
-      return (
-        range[2] === 0 &&
-        ![...artifactGraph.values()].some(
-          (other) =>
-            other !== body &&
-            (other.type === 'sweep' || other.type === 'compositeSolid') &&
-            !other.consumed &&
-            range.every((value, i) => value === other.codeRef.range[i])
-        )
-      )
+      if (fallback && !canUsePrimitiveIndex(fallback, artifactGraph)) {
+        return [{ ...selection, engineTopologyFallback: undefined }]
+      }
+      return [selection]
     }),
     enginePrimitives,
     artifactGraph,

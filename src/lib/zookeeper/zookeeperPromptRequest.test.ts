@@ -438,7 +438,7 @@ body = extrude(region001, length = 10, tagEnd = $endCap)
     if (isErr(request)) return
 
     expect(mockedGetSelectionReferences).toHaveBeenCalledWith(
-      expect.objectContaining({ graphSelections: [] })
+      expect.objectContaining({ graphSelections: [graphSelection] })
     )
     expect(request.body.source_ranges).toEqual(
       expect.arrayContaining([

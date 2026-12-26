@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest'
 import { decode as msgpackDecode } from '@msgpack/msgpack'
 
 vi.mock('@src/routes/utils', () => ({
@@ -21,6 +21,7 @@ import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import { assertParse, defaultNodePath } from '@src/lang/wasm'
 import type { FileEntry, Project } from '@src/lib/project'
+import { enginelessExecutor } from '@src/lib/testHelpers'
 import type { FileMeta } from '@src/lib/types'
 import {
   type Conversation,
@@ -380,6 +381,105 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     ])
   })
 
+  it('uses existing face tags and falls back only for the incomplete edge', async () => {
+    const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+}
+disk = region(segments = [profile.rim])
+body = extrude(disk, length = 10mm, tagEnd = $top)
+`
+    const { artifactGraph } = await enginelessExecutor(
+      assertParse(code, world.instance),
+      world.rustContext
+    )
+    const artifacts = [...artifactGraph.values()]
+    const body = artifacts.find((artifact) => artifact.type === 'sweep')
+    const rim = artifacts.find((artifact) => artifact.type === 'segment')
+    assert(body?.pathId && rim)
+
+    // Mock execution produces the sketch and sweep, but the engine supplies the faces.
+    const region = artifactGraph.get(body.pathId)
+    assert(region?.type === 'path')
+    artifactGraph.set('rim', {
+      ...rim,
+      id: 'rim',
+      originalSegId: rim.id,
+      pathId: region.id,
+      codeRef: region.codeRef,
+    })
+    const face = {
+      sweepId: body.id,
+      pathIds: [],
+      edgeCutEdgeIds: [],
+      faceCodeRef: body.codeRef,
+      cmdId: 'extrude',
+    }
+    artifactGraph.set('wall', {
+      ...face,
+      type: 'wall',
+      id: 'wall',
+      segId: 'rim',
+    })
+    artifactGraph.set('cap', {
+      ...face,
+      type: 'cap',
+      id: 'cap',
+      subType: 'end',
+    })
+    const sideFaces = ['wall', 'cap']
+    const selections = setupModelingSelection({
+      code,
+      artifactGraph,
+      selection: {
+        selectionType: 'completeSelection',
+        selection: {
+          otherSelections: [],
+          graphSelections: [
+            {
+              entityRef: { type: 'face', face_id: 'cap' },
+              codeRef: body.codeRef,
+              engineTopologyFallback: {
+                parentId: 'unknown',
+                primitiveIndex: 4,
+              },
+            },
+            {
+              entityRef: { type: 'edge', side_faces: sideFaces, index: 1 },
+              codeRef: body.codeRef,
+              engineTopologyFallback: { parentId: body.id, primitiveIndex: 5 },
+            },
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: sideFaces,
+                end_faces: ['missing'],
+              },
+              codeRef: body.codeRef,
+              engineTopologyFallback: { parentId: body.id, primitiveIndex: 6 },
+            },
+          ],
+        },
+      },
+    })
+
+    const sentPayloads = await sendZookeeperMessage({ code, selections })
+    const payload = sentPayloads.find((message) => message.type === 'user')
+    const prompt = payload?.source_ranges
+      ?.map(({ prompt }) => prompt)
+      .join('\n')
+    expect(payload?.content).toBe('change the selected values')
+    expect(prompt).toContain('Face: `top`')
+    expect(prompt).toMatch(
+      /Edge: `\{\s*sideFaces = \[\s*disk\.tags\.rim,\s*top\s*\],\s*index = 1\s*\}`/
+    )
+    expect(prompt).toContain('Face selection group sideFaces[0]')
+    expect(prompt).toContain('Only some faces of this edge map to KCL')
+    expect(prompt?.match(/(?:edge|face)Id\([^)]+\)/g)).toEqual([
+      'edgeId(body, index = 6)',
+    ])
+  })
+
   it.each([
     ['edge', 0, 'local'],
     ['edge', 7, 'local'],
@@ -388,6 +488,8 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     ['edge', 0, 'other module'],
     ['face', 7, 'shared import'],
     ['edge', -1, 'invalid index'],
+    ['face', 1.5, 'invalid index'],
+    ['edge', 2 ** 32, 'invalid index'],
   ] as const)(
     'only sends an unambiguous %s index when face artifacts are missing (%i, %s)',
     async (type, primitiveIndex, source) => {
