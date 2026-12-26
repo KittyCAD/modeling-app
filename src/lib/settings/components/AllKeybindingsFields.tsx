@@ -802,7 +802,9 @@ function KeystrokesField({
       event.preventDefault()
       event.stopPropagation()
       event.stopImmediatePropagation()
-      onChange([...value, chord])
+      if (!event.repeat) {
+        onChange([...value, chord])
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown, { capture: true })
