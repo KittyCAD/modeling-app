@@ -1058,7 +1058,7 @@ export function buildToolbarConfig(
           status: 'available',
           title: 'Dimension',
           description:
-            'Constrain distance between points, length of lines, or radius of arcs.',
+            'Constrain distance between points, length of lines, or radius of arcs. Double-click the placed label and type a value like 12mm. Press Enter to apply or Esc to cancel.',
           extraInfo: constraintsExtraInfo,
           links: [],
           isActive: (state) =>

@@ -412,7 +412,7 @@ export function createToolbarCommands(
       id: TOOLBAR_COMMAND_IDS.sketchSolve.dimension,
       displayName: 'Dimension',
       description:
-        'Constrain distance between points, length of lines, or radius of arcs.',
+        'Constrain distance between points, length of lines, or radius of arcs. Double-click the placed label and type a value like 12mm. Press Enter to apply or Esc to cancel.',
       icon: 'dimension',
       event: 'Dimension',
     }),
