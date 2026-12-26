@@ -2364,8 +2364,18 @@ impl Node<CallExpressionKw> {
             args.get_kw_arg(SKETCH_BLOCK_PARAM_ON, &RuntimeType::sketch_or_surface(), exec_state)?;
 
         let Some(arg_on) = SketchOrSurface::from_kcl_val(&arg_on_value) else {
-            let message = "The `on` argument to a sketch block must be convertible to a sketch or surface.".to_owned();
-            debug_assert!(false, "{message}");
+            let range = args
+                .labeled
+                .get(SKETCH_BLOCK_PARAM_ON)
+                .map_or(range, |arg| arg.source_range);
+            let expected = "The `on` argument to `sketch` must be a plane, face, or sketch.";
+            let message = match arg_on_value
+                .as_str()
+                .and_then(|name| crate::parsing::deprecation(name, crate::parsing::DeprecationKind::String))
+            {
+                Some(plane) => format!("{expected} Use `{plane}` without quotes."),
+                None => expected.to_owned(),
+            };
             return Err(KclError::new_semantic(KclErrorDetails::new(message, vec![range])).into());
         };
         let mut sketch_surface = arg_on.into_sketch_surface();
@@ -6891,6 +6901,32 @@ mixedArr = [0, "a"]: [mm]
                     error.source_ranges(),
                     vec![SourceRange::new(start, end, ModuleId::default())],
                     "KCL {version}: {value} as {ty}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn sketch_rejects_quoted_planes_at_the_on_argument() {
+        for version in ["3.0", r#""4.0-preview""#] {
+            for (on, plane) in [
+                (r#""XY""#, "XY"),
+                (r#""xy""#, "XY"),
+                (r#""-XZ""#, "-XZ"),
+                ("planeName", "XY"),
+            ] {
+                let code =
+                    format!("@settings(kclVersion = {version})\nplaneName = \"XY\"\nprofile = sketch(on = {on}) {{}}");
+                let error = parse_execute(&code).await.unwrap_err();
+                assert!(matches!(error, KclError::Semantic { .. }), "{error:?}");
+                assert!(
+                    error.message().contains(&format!("`{plane}` without quotes")),
+                    "{error:?}"
+                );
+                let start = code.rfind(on).unwrap();
+                assert_eq!(
+                    error.source_ranges()[0],
+                    SourceRange::new(start, start + on.len(), ModuleId::default())
                 );
             }
         }
