@@ -14,6 +14,11 @@ import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
 import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
 import { encodeLegacyProjectFiles } from '@src/lib/zookeeper/registry/legacy/currentFiles'
 import { S } from '@src/machines/utils'
+import {
+  ControllableSetupWebSocket,
+  encodeReplayMessage,
+} from '@src/lib/zookeeper/testUtils'
+import { createActor } from 'xstate'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 import {
@@ -123,6 +128,8 @@ import {
   type LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import {
+  ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE,
+  zookeeperManagerMachine,
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -1735,6 +1742,86 @@ describe('Zookeeper session controller', () => {
     })
     expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
   })
+
+  it.for([
+    { ok: true, closeCode: 1006, attempts: 5 },
+    { ok: false, closeCode: 1006, attempts: 1 },
+    { ok: false, closeCode: 1006, attempts: 2 },
+    {
+      ok: true,
+      closeCode: ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE,
+      attempts: 1,
+    },
+    { ok: true, closeCode: 1009, attempts: 1 },
+  ])(
+    'bounds automatic resumes at $attempts (last ok=$ok, close=$closeCode)',
+    async ({ ok, closeCode, attempts }, { onTestFinished }) => {
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const actor = createActor(zookeeperManagerMachine, {
+        input: { apiToken: 'test' },
+      }).start()
+      onTestFinished(() => {
+        actor.stop()
+        vi.unstubAllGlobals()
+        ControllableSetupWebSocket.instances.length = 0
+      })
+      managerMocks.create.mockReturnValueOnce(actor)
+      const { controller } = createHarness()
+      const user = { type: 'user', content: 'finish the bracket' }
+      const toolResult = (callId: string, succeeded: boolean) => ({
+        activity: {
+          kind: 'tool',
+          name: 'inspect',
+          call_id: callId,
+          status: 'completed',
+          ok: succeeded,
+        },
+      })
+      const connect = async (replay = false) => {
+        const socket = await vi.waitUntil(() =>
+          ControllableSetupWebSocket.instances.shift()
+        )
+        socket.open()
+        await vi.waitUntil(() =>
+          socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        if (replay) {
+          const messages = [user, toolResult('old', true)].map(
+            encodeReplayMessage
+          )
+          socket.receive({ replay: { messages } })
+        }
+        socket.receive({ conversation_id: { conversation_id: 'bracket' } })
+        return socket
+      }
+      let socket = await connect()
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+      )
+      socket.receive(user)
+      socket.receive(toolResult('old', true))
+      const command = JSON.stringify({ type: 'system', command: 'continue' })
+      for (let i = 0; i < attempts; i++) {
+        socket.closeWithCode(1006)
+        controller.reconnect()
+        socket = await connect(true)
+        await vi.waitFor(() => expect(socket.sentPayloads).toContain(command))
+        socket.receive(toolResult(`live-${i}`, i < attempts - 1 || ok))
+        socket.receive({ reasoning: { type: 'text', content: 'Working' } })
+      }
+      socket.closeWithCode(closeCode)
+      controller.reconnect()
+      socket = await connect(true)
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.WaitForContinueCheck)
+      )
+      expect(projectFilesMocks.collect).toHaveBeenCalledTimes(attempts)
+      expect(socket.sentPayloads).not.toContain(command)
+      controller.resumeInterruptedTurn()
+      await vi.waitFor(() => expect(socket.sentPayloads).toContain(command))
+      socket.close()
+    }
+  )
 
   it.each([false, true])(
     'keeps billing recovery manual after an active turn (prior network drop: %s)',
