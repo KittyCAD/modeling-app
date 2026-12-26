@@ -608,6 +608,32 @@ test(
 )
 
 test(
+  'a binary file requested in a new tab leaves the current code visible',
+  { tag: '@web' },
+  async ({ context, page }, testInfo) => {
+    const { project } = await mockCloudStorage(context)
+    project.files['part.stl'] = Buffer.from([0, 1, 2])
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/project/${project.id}`)
+    await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+    const code = paneRegion(page, 'code').getByRole('textbox')
+    await expect(code).toContainText('kclVersion')
+    const file = page.getByRole('treeitem', { name: 'part.stl', exact: true })
+    await file.click({ button: 'right' })
+    await page.getByText('Open in new Tab', { exact: true }).click()
+    await expect(page.getByText(/"part\.stl" in a new tab/)).toBeVisible()
+    await expect(code).toContainText('kclVersion')
+
+    await file.click()
+    await expect(
+      page.getByText('This file is binary or is not UTF-8 text.', {
+        exact: true,
+      })
+    ).toBeVisible()
+  }
+)
+
+test(
   'picks up missed edits and deletions on return without checking while idle',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
