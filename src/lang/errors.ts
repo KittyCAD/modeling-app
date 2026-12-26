@@ -277,7 +277,6 @@ export function kclErrorsByFilename(
           fileNameToError.set(localPath, [error])
         } else {
           value.push(error)
-          fileNameToError.set(localPath, [error])
         }
       }
     }
