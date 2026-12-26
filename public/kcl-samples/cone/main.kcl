@@ -2,7 +2,7 @@
 // A cone is defined by it's diameter and height.
 // Categories: Science & Education; Parametric
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Define parameters
 coneDiameter = 10
@@ -27,5 +27,5 @@ sketch = sketch(on = XZ) {
 
 // revolve the sketch to create the cone
 coneRegion = region(segments = [sketch.line1, sketch.line2])
-cone = revolve(coneRegion, axis = Y, angle = 360.0)
+cone = revolve(coneRegion, axis = Y, angle = 360.0deg)
 hide(sketch)

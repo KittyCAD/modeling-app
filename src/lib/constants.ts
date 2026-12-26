@@ -1,4 +1,4 @@
-import type { Feature, WebSocketResponse } from '@kittycad/lib'
+import type { Feature } from '@kittycad/lib'
 
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
@@ -25,7 +25,7 @@ export const PROJECT_FOLDER = 'zoo-design-studio-projects'
  * @link - https://zoo.dev/docs/kcl
  * */
 export const FILE_EXT = '.kcl'
-export const MAX_TEXT_FILE_BYTES = 1024 * 1024
+export const MAX_EDITOR_TEXT_FILE_BYTES = 10 * 1024 * 1024
 export const EXPERIMENTAL_POINT_AND_CLICK_FLAG: Feature =
   'sketch_experimental_features'
 export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
@@ -34,12 +34,11 @@ export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
 export const PROJECT_ENTRYPOINT = `main${FILE_EXT}` as const
 /** Save editor buffers after this much uninterrupted inactivity. */
 export const EDITOR_SAVE_DEBOUNCE_MS = 1_500
-/** Thumbnail file name */
-export const PROJECT_IMAGE_NAME = `thumbnail.png`
+/** Store files the app can regenerate here, relative to the local project root. */
+export const PROJECT_ARTIFACTS_DIRECTORY = '.zoo'
+export const PROJECT_IMAGE_NAME = 'thumbnail.png'
 /** The default name given to new kcl files in a project */
 export const DEFAULT_FILE_NAME = 'Untitled'
-/** The default name for a tutorial project */
-export const ONBOARDING_PROJECT_NAME = 'tutorial-project'
 /**
  * The default starting constant name for various modeling operations.
  * These are used to generate unique names for new objects.
@@ -183,26 +182,6 @@ export const ZOO_DOMAIN_STAGING = 'dev.zoo.dev'
 export const ZOO_DOMAIN_PRODUCTION = 'zoo.dev'
 export const ZOO_DOMAIN_REGULATED = 'zoogov.dev'
 
-/** Custom error message to match when rejectAllModelCommands is called
- * allows us to match if the execution of executeAst was interrupted
- * This needs to be of type WebsocketResponse, so that we can parse it back out
- * nicely on the rust side.
- * */
-export const EXECUTE_AST_INTERRUPT_ERROR_STRING =
-  'Force interrupt, executionIsStale, new AST requested'
-const EXECUTE_AST_INTERRUPT_ERROR: WebSocketResponse = {
-  success: false,
-  errors: [
-    {
-      message: EXECUTE_AST_INTERRUPT_ERROR_STRING,
-      error_code: 'bad_request',
-    },
-  ],
-}
-export const EXECUTE_AST_INTERRUPT_ERROR_MESSAGE = JSON.stringify(
-  EXECUTE_AST_INTERRUPT_ERROR
-)
-
 export const EXPORT_MODEL_LABEL = 'Export 3D model'
 export const EXPORT_MODEL_ICON = 'exportModel'
 export const EXPORT_PROJECT_ARCHIVE_LABEL = 'Export KCL project'
@@ -232,9 +211,6 @@ export const MAKE_TOAST_MESSAGES = {
   ERROR_STARTING_PRINT: 'Error while starting print.',
   SUCCESS: 'Started print successfully.',
 }
-
-/** Toast id for the onboarding */
-export const ONBOARDING_TOAST_ID = 'onboarding-toast'
 
 /** Toast id for the wasm init err toast on web */
 export const WASM_INIT_FAILED_TOAST_ID = 'wasm-init-failed-toast'
@@ -328,12 +304,6 @@ export const VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM = 'vercel-playwright-token'
 /** Should we mark all the ML features as "beta"? */
 export const IS_ML_EXPERIMENTAL = true
 export const ML_EXPERIMENTAL_MESSAGE = 'This feature is experimental.'
-/**
- * HTML data-* attribute for tagging elements for highlighting
- * while in the onboarding flow.
- */
-export const ONBOARDING_DATA_ATTRIBUTE = 'onboarding-id'
-
 /** A query parameter that invokes a command */
 export const CMD_NAME_QUERY_PARAM = 'cmd'
 /** A query parameter that invokes a command */
@@ -351,7 +321,7 @@ export const CODE_QUERY_PARAM = 'code'
 /** A query parameter to skip the sign-on view if unnecessary. */
 export const IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM =
   'immediate-sign-in-if-necessary'
-/** React Router state flag that starts desktop sign-in after accepting the session-expired dialog. */
+/** Navigation state flag that starts desktop sign-in after accepting the session-expired dialog. */
 export const SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY = 'sessionExpiredSignIn'
 /**
  * A query parameter to allow the app to be accessed on mobile devices.
@@ -369,6 +339,7 @@ export const OAUTH2_DEVICE_CLIENT_ID = '2af127fb-e14e-400a-9c57-a9ed08d1a5b7'
 export type EnvironmentConfiguration = {
   domain: string // same name as the file development for development.json
   token: string // authentication token from signing in. Can be empty string
+  apiSubdomain?: string // optional override for API subdomain
   kittycadWebSocketUrl?: string // optional override for Engine WebSocket URL
   zookeeperWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
   /** Legacy key accepted for existing environment files. */
@@ -381,6 +352,7 @@ export type EnvironmentConfiguration = {
  */
 export type EnvironmentConfigurationRuntime = {
   domain: string // same name as the file development for development.json
+  apiSubdomain?: string // optional override for API subdomain
   kittycadWebSocketUrl?: string // optional override for Engine WebSocket URL
   zookeeperWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
   /** Legacy key accepted for existing environment files. */

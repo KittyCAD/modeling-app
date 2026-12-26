@@ -1,0 +1,15 @@
+name: Build 3DM preview reader
+description: Compile the preview reader from pinned public sources, or restore matching assets.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6.1.0
+      id: reader-cache
+      with:
+        path: |
+          public/preview-rhino/reader.mjs
+          public/preview-rhino/reader.wasm
+        key: ${{ runner.os }}-${{ runner.arch }}-preview-3dm-${{ hashFiles('tools/preview-3dm/build.sh', 'tools/preview-3dm/CMakeLists.txt', 'tools/preview-3dm/reader.cpp') }}
+    - if: steps.reader-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash tools/preview-3dm/build.sh

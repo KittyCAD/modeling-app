@@ -1,14 +1,85 @@
 import fsZds from '@src/lib/fs-zds'
+import {
+  FILE_EXT,
+  PROJECT_ENTRYPOINT,
+  PROJECT_SETTINGS_FILE_NAME,
+  SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import type { FileEntry } from '@src/lib/project'
 import type { ProjectFileMutation } from '@src/lib/projectSession/next/contract'
-import type { ProjectDirectory } from '@src/lib/projectSession/next/types'
+import type {
+  Project,
+  ProjectDirectory,
+} from '@src/lib/projectSession/next/types'
 
 const paths = {
   relative: (from: string, to: string) => fsZds.relative(from, to),
   get sep() {
     return fsZds.sep
   },
+}
+
+export function visibleEntries(entries: FileEntry[]): FileEntry[] {
+  return entries
+    .filter(
+      ({ name, children }) =>
+        !name.startsWith('.') &&
+        (children !== null ||
+          (name !== PROJECT_SETTINGS_FILE_NAME && name !== SETTINGS_FILE_NAME))
+    )
+    .map((entry) =>
+      entry.children
+        ? { ...entry, children: visibleEntries(entry.children) }
+        : entry
+    )
+}
+
+export function hasFile(project: Project, path: string) {
+  return containsFile(project.contents.children, path)
+}
+
+function containsFile(entries: readonly FileEntry[], path: string): boolean {
+  return entries.some((entry) =>
+    entry.children === null
+      ? entry.path === path
+      : containsFile(entry.children, path)
+  )
+}
+
+export function listProjectFiles(entries: readonly FileEntry[]): FileEntry[] {
+  const files: FileEntry[] = []
+  const visit = (children: readonly FileEntry[]) => {
+    for (const entry of children) {
+      if (entry.children === null) files.push(entry)
+      else visit(entry.children)
+    }
+  }
+  visit(entries)
+  return files
+}
+
+export function resolveProjectEntrypoint(
+  { contents, metadata }: Project,
+  requestedFile?: string | null
+) {
+  const files = listProjectFiles(contents.children)
+  // A deep link may only select a file discovered in this opening.
+  const requested = requestedFile
+    ? fsZds.join(contents.path, requestedFile)
+    : undefined
+  const configured = metadata.defaultFile
+    ? fsZds.join(contents.path, metadata.defaultFile)
+    : undefined
+  const main = fsZds.join(contents.path, PROJECT_ENTRYPOINT)
+  return (
+    files.find((file) => file.path === requested) ??
+    files.find((file) => file.path === configured) ??
+    files.find((file) => file.path === main) ??
+    files
+      .filter((file) => fsZds.extname(file.path).toLowerCase() === FILE_EXT)
+      .sort((a, b) => a.path.localeCompare(b.path))[0]
+  )
 }
 
 /** Apply confirmed file membership changes while retaining unaffected entries and directory metadata. */
@@ -23,7 +94,7 @@ export function applyProjectFileMutation(
       ? fsZds.resolve(left) === fsZds.resolve(right)
       : fsZds.relative(left, right) === ''
   const destination =
-    mutation.type === 'created' ? mutation.path : mutation.destination
+    mutation.type === 'renamed' ? mutation.destination : mutation.path
   const relative = getContainedRelativePath(paths, root.path, destination)
   if (!relative) return new Error('Expected a file path within the project')
   const path = fsZds.join(root.path, relative)
@@ -62,14 +133,26 @@ export function applyProjectFileMutation(
       ? directory
       : { ...directory, children }
   }
+  if (mutation.type === 'deleted') return remove(root, path)
   const tree =
     mutation.type === 'renamed' ? remove(root, mutation.source) : root
-  const file: FileEntry = {
-    ...(previous?.children === null ? previous : {}),
-    name: fsZds.basename(path),
-    path,
-    children: null,
+  function rebase(entry: FileEntry, path: string): FileEntry {
+    return {
+      ...entry,
+      name: fsZds.basename(path),
+      path,
+      children:
+        entry.children?.map((child) =>
+          rebase(
+            child,
+            fsZds.join(path, fsZds.relative(entry.path, child.path))
+          )
+        ) ?? null,
+    }
   }
+  const movedEntry: FileEntry = previous
+    ? rebase(previous, path)
+    : { name: fsZds.basename(path), path, children: null }
   function insert(
     directory: ProjectDirectory,
     depth: number
@@ -80,8 +163,8 @@ export function applyProjectFileMutation(
         samePath(entry.path, destination)
       )
       const children = [...directory.children]
-      if (index === -1) children.push(file)
-      else children[index] = file
+      if (index === -1) children.push(movedEntry)
+      else children[index] = movedEntry
       return { ...directory, children }
     }
     const index = directory.children.findIndex((entry) =>

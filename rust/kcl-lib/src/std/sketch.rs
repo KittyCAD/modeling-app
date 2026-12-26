@@ -1222,6 +1222,17 @@ pub async fn start_profile(exec_state: &mut ExecState, args: Args) -> Result<Kcl
     let start: [TyF64; 2] = args.get_kw_arg("at", &RuntimeType::point2d(), exec_state)?;
     let tag = args.get_kw_arg_opt("tag", &RuntimeType::tag_decl(), exec_state)?;
 
+    if let SketchSurface::Plane(plane) = &sketch_surface
+        && plane.is_uninitialized()
+        && let Some(meta) = plane.meta.first()
+        && let Some(module) = exec_state.get_module(meta.source_range.module_id())
+        && matches!(&module.path, crate::modules::ModulePath::Std { value } if value == "prelude")
+    {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Wrap the plane in `startSketchOn` before calling `startProfile`, e.g. `startSketchOn(XY)`.".to_owned(),
+            vec![args.source_range],
+        )));
+    }
     let sketch = inner_start_profile(sketch_surface, start, tag, exec_state, &args.ctx, args.source_range).await?;
     Ok(KclValue::Sketch {
         value: Box::new(sketch),
@@ -1560,6 +1571,13 @@ pub async fn absolute_arc(
     tag: Option<TagNode>,
 ) -> Result<Sketch, KclError> {
     // The start point is taken from the path you are extending.
+    if point_to_len_unit(interior_absolute.clone(), from.units) == from.ignore_units() {
+        return Err(KclError::new_type(KclErrorDetails::new(
+            "`interiorAbsolute` must differ from the arc's start point".to_string(),
+            vec![args.source_range],
+        )));
+    }
+
     exec_state
         .batch_modeling_cmd(
             ModelingCmdMeta::from_args_id(exec_state, args, id),
@@ -3376,6 +3394,7 @@ mod tests {
     use crate::errors::KclError;
     use crate::errors::KclErrorDetails;
     use crate::execution::TagIdentifier;
+    use crate::execution::parse_execute;
     use crate::std::sketch::PlaneData;
     use crate::std::sketch::REGION_DOCS_URL;
     use crate::std::sketch::REGION_FROM_POINT_ENGINE_HELP;
@@ -3383,8 +3402,58 @@ mod tests {
     use crate::std::sketch::with_region_help;
     use crate::std::utils::calculate_circle_center;
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn arc_rejects_an_interior_point_at_its_start() {
+        let profile = r#"@settings(kclVersion = 3.0, defaultLengthUnit = in)
+startSketchOn(XY)
+  |> startProfile(at = [20, 0])"#;
+        let arc = |interior: &str| format!("arc(interiorAbsolute = {interior}, endAbsolute = [0, 20])");
+
+        for interior in ["[20, 0]", "[508mm, 0mm]"] {
+            let call = arc(interior);
+            let code = format!("{profile} |> {call}");
+            let Err(err) = parse_execute(&code).await else {
+                panic!("Expected {call} to fail");
+            };
+            assert!(matches!(err, KclError::Type { .. }));
+            assert_eq!(
+                err.message(),
+                "`interiorAbsolute` must differ from the arc's start point"
+            );
+            let range = err.source_ranges()[0];
+            assert_eq!(&code[range.start()..range.end()], call);
+        }
+
+        for interior in ["[20, 0.0000001]", "[20mm, 0mm]"] {
+            parse_execute(&format!("{profile} |> {}", arc(interior))).await.unwrap();
+        }
+    }
+
     fn engine_error_details(message: &str) -> KclErrorDetails {
         KclErrorDetails::new(message.to_owned(), Vec::new())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn start_profile_requires_a_sketch_on_a_standard_plane() {
+        use crate::execution::parse_execute;
+
+        let code = "startProfile(XY, at = [0, 0])";
+        let err = parse_execute(code).await.unwrap_err();
+        assert!(matches!(err, KclError::Semantic { .. }));
+        assert!(err.message().contains("startSketchOn(XY)"), "{err:?}");
+        assert_eq!(err.source_ranges()[0], crate::SourceRange::from([0, code.len(), 0]));
+
+        parse_execute("startProfile(startSketchOn(XY), at = [0, 0])")
+            .await
+            .unwrap();
+
+        // In mock execution, planeOf also returns an uninitialized plane.
+        parse_execute(
+            r#"block = startSketchOn(XY) |> polygon(radius = 3, numSides = 3, center = [0, 0]) |> extrude(length = 2)
+startProfile(planeOf(block, face = END), at = [0, 0])"#,
+        )
+        .await
+        .unwrap();
     }
 
     #[test]

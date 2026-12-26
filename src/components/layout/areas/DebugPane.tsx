@@ -1,9 +1,6 @@
-import { CamDebugSettings } from '@src/clientSideScene/ClientSideSceneComp'
-import { AstExplorer } from '@src/components/AstExplorer'
-import { DebugArtifactGraph } from '@src/components/DebugArtifactGraph'
-import { DebugSelections } from '@src/components/DebugSelections'
-import { EngineCommands } from '@src/components/EngineCommands'
-import { LocalPickingDebug } from '@src/components/LocalPickingDebug'
+import { useModelingContext } from '@src/hooks/useModelingContext'
+import { useApp, useSingletons } from '@src/lib/boot'
+import { DebugContents } from '@src/lib/kcl/debug/DebugContents'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 
@@ -26,22 +23,16 @@ export function DebugPane(props: AreaTypeComponentProps) {
   )
 }
 
-export const DebugPaneContent = () => {
+export function DebugPaneContent() {
+  const { commands } = useApp()
+  const { kclManager } = useSingletons()
+  const { state, send } = useModelingContext()
   return (
-    <div className="relative">
-      <section
-        data-testid="debug-panel"
-        className="absolute inset-0 p-2 box-border overflow-auto"
-      >
-        <div className="flex flex-col">
-          <EngineCommands />
-          <CamDebugSettings />
-          <LocalPickingDebug />
-          <AstExplorer />
-          <DebugArtifactGraph />
-          <DebugSelections />
-        </div>
-      </section>
-    </div>
+    <DebugContents
+      model={kclManager}
+      commands={commands}
+      state={state}
+      send={send}
+    />
   )
 }

@@ -1,4 +1,4 @@
-import type { FileEntry } from '@src/lib/project'
+import type { FileEntry, Project } from '@src/lib/project'
 
 export const FOLDER_PLACEHOLDER_NAME = '.zoo-placeholder-folder'
 export const FILE_PLACEHOLDER_NAME = '.zoo-placeholder-file.kcl'
@@ -41,4 +41,10 @@ export const addPlaceHoldersForNewFileAndFolder = (
     children: null,
   }
   children.push(placeHolderFileEntry)
+}
+
+export function withCreationPlaceholders(project: Project): Project {
+  const children = structuredClone(project.children)
+  addPlaceHoldersForNewFileAndFolder(children, project.path)
+  return { ...project, children }
 }

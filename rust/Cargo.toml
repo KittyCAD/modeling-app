@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "cli-compatibility",
+  "display-tessellation",
   "kcl-api",
   "kcl-bumper",
   "kcl-derive-docs",
@@ -38,6 +39,7 @@ kittycad-modeling-cmds = { version = "0.2.267", features = [
   "websocket",
 ] }
 lazy_static = "1.5.0"
+libm = "0.2.16"
 logos = "0.16.1"
 miette = "7.6.0"
 proptest = "1"
@@ -58,6 +60,7 @@ slog = "2.8.2"
 slog-async = "2.8.0"
 slog-json = "2.6.1"
 slog-term = "2.9.2"
+thiserror = "2.0.18"
 tokio = { version = "1" }
 tower-lsp = { version = "0.20.0", default-features = false }
 tracing-subscriber = { version = "0.3.23", features = [

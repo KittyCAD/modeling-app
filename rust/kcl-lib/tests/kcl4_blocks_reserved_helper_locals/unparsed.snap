@@ -1,0 +1,14 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_reserved_helper_locals.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+s = sketch(on = XY) {
+  fn helper(on) {
+    id = on + 1
+    return id
+  }
+  result = helper(on = 6)
+}
+assert(s.result, isEqualTo = 7)

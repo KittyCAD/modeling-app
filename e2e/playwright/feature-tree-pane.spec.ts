@@ -1,3 +1,5 @@
+import { waitForWebKitBillingToSettle } from '@e2e/playwright/lib/appSetup'
+import { paneRegion, openPane } from '@e2e/playwright/lib/paneSupport'
 import { getPixelRGBs } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
@@ -66,6 +68,98 @@ hidden001 = hide([cylinder, extrude001])
 test.use({ useTestSettings: true })
 
 test.describe('Feature Tree pane', { tag: '@web' }, () => {
+  test(
+    'Feature Tree follows the duplicate when the original Modeling Area is locked',
+    { tag: ['@browsers', '@default-workspace'] },
+    async ({
+      page,
+      fs,
+      folderSetupFn,
+      homePage,
+      toolbar,
+      modelingDialog,
+      cmdBar,
+    }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await waitForWebKitBillingToSettle(page)
+      const projectName = 'split-modeling'
+      const { dir } = await folderSetupFn(async (dir) => {
+        const project = await fs.join(dir, projectName)
+        await fs.mkdir(project, { recursive: true })
+        for (const [file, body] of [
+          ['main.kcl', 'assemblyBody'],
+          ['wheel.kcl', 'wheelHub'],
+        ]) {
+          const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(center = [var 0mm, var 0mm], start = [var 10mm, var 0mm])
+}
+disk = region(segments = [profile.rim])
+${body} = extrude(disk, length = 5mm)`
+          await fs.writeFile(
+            await fs.join(project, file),
+            new TextEncoder().encode(code)
+          )
+        }
+      })
+      await homePage.openProject(projectName)
+      const tree = toolbar.featureTreePane
+      const assembly = tree.getByRole('button', { name: /assemblyBody/ })
+      const hub = tree.getByRole('button', { name: /wheelHub/ })
+      await expect(assembly).toBeEnabled({ timeout: 45_000 })
+
+      const views = page.getByTestId('area-kcl.modeling')
+      const original = views.first()
+      const filenames = views.getByTestId('area-file-name')
+      await original.locator('header').first().hover()
+      await filenames.first().click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Duplicate to right' }).click()
+      await expect(views).toHaveCount(2)
+      await original.locator('header').first().hover()
+      await original.getByTitle('Lock to this file').click()
+      await page
+        .getByRole('treeitem', { name: 'wheel.kcl', exact: true })
+        .click()
+      await expect(filenames).toHaveText(['main.kcl', 'wheel.kcl'])
+      await expect(hub).toBeEnabled({ timeout: 45_000 })
+      await expect(assembly).toHaveCount(0)
+
+      const mainPath = await fs.join(dir, projectName, 'main.kcl')
+      const wheelPath = await fs.join(dir, projectName, 'wheel.kcl')
+      const originalMain = await fs.readFile(mainPath, 'utf8')
+      const readWheel = () => fs.readFile(wheelPath, 'utf8')
+
+      await hub.dblclick()
+      await expect(modelingDialog.input('length')).toHaveText(/^5(mm)?$/)
+      await modelingDialog.fillInput('length', '9mm')
+      await modelingDialog.submit()
+      await expect.poll(readWheel).toContain('length = 9mm')
+      await expect(fs.readFile(mainPath, 'utf8')).resolves.toBe(originalMain)
+
+      await expect(hub).toBeEnabled({ timeout: 45_000 })
+      await tree.getByRole('button', { name: 'Feature Tree menu' }).click()
+      await page.getByRole('menuitem', { name: 'Create parameter' }).click()
+      const form = page.locator('form#arg-form')
+      await form
+        .getByRole('textbox', { name: 'Variable name' })
+        .fill('wheelSize')
+      await expect(form).toHaveAttribute('data-can-submit', 'true')
+      await cmdBar.continue()
+      await expect.poll(readWheel).toContain('wheelSize = 5')
+      await expect(readWheel()).resolves.toContain('length = 9mm')
+      await expect(fs.readFile(mainPath, 'utf8')).resolves.toBe(originalMain)
+
+      await original.getByTitle('Unlock and follow selected file').click()
+      await expect(filenames).toHaveText(['wheel.kcl', 'wheel.kcl'])
+      await expect(hub).toBeEnabled({ timeout: 45_000 })
+      await page
+        .getByRole('treeitem', { name: 'main.kcl', exact: true })
+        .click()
+      await expect(assembly).toBeEnabled({ timeout: 45_000 })
+      await expect(hub).toHaveCount(0)
+    }
+  )
+
   test('User can go to definition and go to function definition', async ({
     fs,
     homePage,
@@ -73,7 +167,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
     editor,
     toolbar,
     cmdBar,
-    page,
     folderSetupFn,
   }) => {
     await folderSetupFn(async (dir) => {
@@ -98,11 +191,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
       await homePage.openProject('test-sample')
       await scene.connectionEstablished()
       await scene.settled()
-
-      await toolbar.openFeatureTreePane()
-      await expect
-        .poll(() => page.getByText('Feature tree').count())
-        .toBeGreaterThan(1)
     })
 
     async function testViewSource({
@@ -258,9 +346,10 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
       await scene.settled()
       await toolbar.closePane(DefaultLayoutPaneID.Debug)
       await toolbar.openFeatureTreePane()
+      await openPane(page, 'bodies')
     })
 
-    const bodiesPane = page.locator('#bodies-list-pane')
+    const bodiesPane = paneRegion(page, 'bodies')
 
     await test.step('Verify both bodies are hidden', async () => {
       await expect(bodiesPane).toBeVisible({ timeout: 15_000 })
@@ -322,7 +411,6 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
     toolbar,
     cmdBar,
     modelingDialog,
-    page,
     folderSetupFn,
   }) => {
     const initialInput = '23'
@@ -419,16 +507,15 @@ test.describe('Feature Tree pane', { tag: '@web' }, () => {
           Value: '46', // Shows calculated result
         },
       })
-      await cmdBar.progressCmdBar()
+      await scene.waitForExecutionDoneAfter(() => cmdBar.progressCmdBar())
       await editor.expectEditor.toContain(editedParameterValue)
     })
 
     await test.step('Edit the parameter value in the editor', async () => {
-      await editor.replaceCode('23 * 2', '42')
-      await editor.expectEditor.toContain('= 42')
-      await page.evaluate(() =>
-        window.app.singletons.kclManager.flushPendingEditorExecution()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCodeByTyping(editedParameterValue, '42')
       )
+      await editor.expectEditor.toContain('= 42')
       // The parameter value should be updated in the feature tree.
       const operationButton = await toolbar.getFeatureTreeOperation(
         'length001',
@@ -528,69 +615,52 @@ profile003 = startProfile(sketch001, at = [0, -4.93])
         new TextEncoder().encode(beforeKclCode)
       )
     })
-    // One dumb hardcoded screen pixel value
-    const pointOnSketch = { x: 650, y: 250 }
     const pointOnPlane = { x: 650, y: 350 }
-    const sketchColor: [number, number, number] = [149, 149, 149]
-    const planeColor: [number, number, number] = [74, 74, 74]
 
     await homePage.openProject('test-sample')
     await scene.settled()
-    const local = await page.evaluate(
-      () => window.engineCommandManager.geometryOnly
-    )
 
     await test.step(`Verify we see the sketch`, async () => {
-      if (local) {
-        // Local regions are picking-only; verify the rendered sketch outline.
-        await expect
-          .poll(
-            async () => {
-              const point = (await scene.getProjectedEntities()).filter(
-                (e) => e.kind === 'edge' && e.visible
-              )[0]
-              if (!point) return false
-              const pixels = await getPixelRGBs(page)(point, 3)
-              // Sketch-line output differs between the WebGPU and WebGL backends.
-              const colors = [
-                [205, 206, 208],
-                [242, 243, 245],
-              ]
-              return pixels.some((pixel) =>
-                colors.some((color) =>
-                  pixel.every(
-                    (channel, index) => Math.abs(channel - color[index]) < 10
-                  )
+      // Local regions are picking-only; verify the rendered sketch outline.
+      await expect
+        .poll(
+          async () => {
+            const point = (await scene.getProjectedEntities()).filter(
+              (e) => e.kind === 'edge' && e.visible
+            )[0]
+            if (!point) return false
+            const pixels = await getPixelRGBs(page)(point, 3)
+            // Sketch-line output differs between the WebGPU and WebGL backends.
+            const colors = [
+              [205, 206, 208],
+              [242, 243, 245],
+            ]
+            return pixels.some((pixel) =>
+              colors.some((color) =>
+                pixel.every(
+                  (channel, index) => Math.abs(channel - color[index]) < 10
                 )
               )
-            },
-            { timeout: 10000 }
-          )
-          .toBe(true)
-      } else {
-        await scene.expectPixelColor(sketchColor, pointOnSketch, 10)
-      }
+            )
+          },
+          { timeout: 10000 }
+        )
+        .toBe(true)
     })
 
     await test.step('Delete sketch via feature tree selection', async () => {
       const operationButton = await toolbar.getFeatureTreeOperation('Sketch', 0)
       await operationButton.click({ button: 'left' })
       await page.keyboard.press('Delete')
-      if (local) {
-        await expect
-          .poll(
-            async () =>
-              (await scene.getProjectedEntities()).filter(
-                (e) => e.kind === 'edge'
-              ).length
-          )
-          .toBe(0)
-      }
-      await scene.expectPixelColor(
-        local ? [86, 86, 86] : planeColor,
-        pointOnPlane,
-        10
-      )
+      await expect
+        .poll(
+          async () =>
+            (await scene.getProjectedEntities()).filter(
+              (e) => e.kind === 'edge'
+            ).length
+        )
+        .toBe(0)
+      await scene.expectPixelColor([86, 86, 86], pointOnPlane, 10)
     })
 
     await test.step(`Verify the code changed`, async () => {

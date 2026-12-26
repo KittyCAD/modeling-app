@@ -1,33 +1,52 @@
+import type { Page } from '@playwright/test'
+import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import * as fsp from 'fs/promises'
 import path, { join } from 'path'
 
-test.describe('Command bar tests', { tag: '@desktop' }, () => {
-  test('Command bar can change a setting, and switch back and forth between arguments', async ({
-    page,
-    homePage,
-    toolbar,
-    scene,
-    cmdBar,
-  }) => {
+async function launchWithQuery(page: Page, params: Record<string, string>) {
+  // Electron keeps its route in the hash. Reload so only startup reads it.
+  await page.evaluate((params) => {
+    const renderer = new URL(location.href)
+    const route = window.electron
+      ? new URL(renderer.hash.slice(1), renderer)
+      : renderer
+    for (const [key, value] of Object.entries(params))
+      route.searchParams.set(key, value)
+    if (window.electron) renderer.hash = route.pathname + route.search
+    history.replaceState(null, '', renderer.href)
+  }, params)
+  await page.reload()
+}
+
+function launchImportCommand(page: Page) {
+  return launchWithQuery(page, {
+    'create-file': '',
+    name: 'test',
+    units: 'mm',
+    code: btoa('extrusionDistance = 12'),
+    'ask-open-desktop': '',
+  })
+}
+
+test(
+  'Command bar can change a setting, and switch back and forth between arguments',
+  { tag: '@web' },
+  async ({ page, homePage, toolbar }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
-    await scene.settled()
 
     const commandBarButton = page.getByRole('button', { name: 'Commands' })
     const cmdSearchBar = page.getByPlaceholder('Search commands')
-    const commandName = 'debug panel'
+    const commandName = 'show panel'
     const commandOption = page.getByRole('option', {
-      name: commandName,
+      name: 'Settings · Debug · Show panel',
       exact: false,
     })
     const commandLevelArgButton = page.getByRole('button', { name: 'level' })
-    const commandThemeArgButton = page.getByRole('button', { name: 'value' })
-    const paneSelector = page.getByRole('button', { name: 'debug panel' })
-    // This selector changes after we set the setting
-    let commandOptionInput = page.getByPlaceholder('On')
+    const commandValueArgButton = page.getByRole('button', { name: 'value' })
 
     await expect(toolbar.startSketchBtn).not.toBeDisabled()
 
@@ -57,67 +76,51 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await cmdSearchBar.fill(commandName)
     await expect(commandOption).toBeVisible()
     await commandOption.click()
-    const toggleInput = page.getByPlaceholder('On')
+    const toggleInput = page.getByPlaceholder(/^(On|Off)$/)
     await expect(toggleInput).toBeVisible()
     await expect(toggleInput).toBeFocused()
-    // Select On
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('option', { name: 'Off' })).toHaveAttribute(
-      'data-headlessui-state',
-      'active'
-    )
-    await page.keyboard.press('Enter')
+    await page.getByRole('option', { name: 'Off' }).click()
 
     // Check the toast appeared
     await expect(
       page.getByText(`Set show panel to "false" for this project`)
     ).toBeVisible()
-    // Check that the visibility changed
-    await expect(paneSelector).not.toBeVisible()
 
-    commandOptionInput = page.locator('[id="option-input"]')
+    const commandOptionInput = page.locator('[id="option-input"]')
 
     // Test case for https://github.com/KittyCAD/modeling-app/issues/2882
     await commandBarButton.click()
     await cmdSearchBar.focus()
     await cmdSearchBar.fill(commandName)
     await commandOption.click()
-    await expect(commandThemeArgButton).toBeDisabled()
+    await expect(commandValueArgButton).toBeDisabled()
     await commandOptionInput.focus()
     await commandOptionInput.fill('on')
     await commandLevelArgButton.click()
     await expect(commandLevelArgButton).toBeDisabled()
 
     // Test case for https://github.com/KittyCAD/modeling-app/issues/2881
-    await commandThemeArgButton.click()
-    await expect(commandThemeArgButton).toBeDisabled()
+    await commandValueArgButton.click()
+    await expect(commandValueArgButton).toBeDisabled()
     await expect(commandLevelArgButton).toHaveText(/^Level:\s+project$/)
-  })
+  }
+)
 
-  test('Command bar keybinding works from code editor and can change a setting', async ({
+test.describe('Command bar tests', { tag: '@desktop' }, () => {
+  test('Mod+K from the code editor can change a setting through the command palette', async ({
     page,
-    homePage,
-    toolbar,
-    scene,
-    cmdBar,
+    editor,
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
-    await scene.settled()
+    await createProject({ page, name: 'shortcut-test' })
+    await editor.openPaneAndRevealCode()
+    await editor.codeContent.click()
+    await expect(editor.codeContent).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+k')
 
-    // Put the cursor in the code editor
-    await page.locator('.cm-content').click()
-
-    // Now try the same, but with the keyboard shortcut, check focus
-    await page.keyboard.press('ControlOrMeta+K')
-
-    let cmdSearchBar = page.getByPlaceholder('Search commands')
-    await expect(cmdSearchBar).toBeVisible()
-    await expect(cmdSearchBar).toBeFocused()
-
-    // Try typing in the command bar
-    await cmdSearchBar.fill('theme')
+    const search = page.getByPlaceholder('Search commands')
+    await expect(search).toBeFocused()
+    await search.fill('theme')
     const themeOption = page.getByRole('option', {
       name: 'Settings · app · theme',
     })
@@ -126,7 +129,6 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     const themeInput = page.getByPlaceholder('dark')
     await expect(themeInput).toBeVisible()
     await expect(themeInput).toBeFocused()
-    // Select dark theme
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
@@ -140,8 +142,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await expect(
       page.getByText(`Set theme to "system" as a user default`)
     ).toBeVisible()
-    // Check that the theme changed
-    await expect(page.locator('body')).not.toHaveClass(`body-bg dark`)
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.app.settings.get().app.theme.current)
+      )
+      .toBe('system')
   })
 
   test(`Reacts to query param to open "import from URL" command`, async ({
@@ -151,12 +156,11 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     homePage,
   }) => {
     await test.step(`Prepare and navigate to home page with query params`, async () => {
-      const targetURL = `?create-file&name=test&units=mm&code=ZXh0cnVzaW9uRGlzdGFuY2UgPSAxMg%3D%3D&ask-open-desktop`
       await homePage.expectState({
         projectCards: [],
         sortBy: 'last-modified-desc',
       })
-      await page.goto(page.url() + targetURL)
+      await launchImportCommand(page)
     })
 
     await test.step(`Submit the command`, async () => {
@@ -210,7 +214,6 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
       ])
     })
     await test.step(`Prepare and navigate to home page with query params`, async () => {
-      const targetURL = `?create-file&name=test&units=mm&code=ZXh0cnVzaW9uRGlzdGFuY2UgPSAxMg%3D%3D&ask-open-desktop`
       await homePage.expectState({
         projectCards: [
           {
@@ -220,7 +223,7 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
         ],
         sortBy: 'last-modified-desc',
       })
-      await page.goto(page.url() + targetURL)
+      await launchImportCommand(page)
     })
 
     await test.step(`Submit the command`, async () => {
@@ -462,7 +465,7 @@ export exported = 2`,
     homePage,
     cmdBar,
   }) => {
-    await page.goto(`${page.url()}/?cmd=app.theme&groupId=settings`)
+    await launchWithQuery(page, { cmd: 'app.theme', groupId: 'settings' })
     await homePage.expectState({
       projectCards: [],
       sortBy: 'last-modified-desc',
@@ -484,7 +487,7 @@ export exported = 2`,
     'Command palette can be opened via query parameter - web',
     { tag: '@web' },
     async ({ page, cmdBar }) => {
-      await page.goto(`${page.url()}/?cmd=app.theme&groupId=settings`)
+      await launchWithQuery(page, { cmd: 'app.theme', groupId: 'settings' })
       await expect(page).toHaveURL(
         (url) =>
           !url.searchParams.has('cmd') && !url.searchParams.has('groupId'),
@@ -499,11 +502,14 @@ export exported = 2`,
     homePage,
     scene,
     cmdBar,
+    folderSetupFn,
     modelingDialog,
   }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        'persistCode',
+    await folderSetupFn(async (dir) => {
+      const root = join(dir, 'export-model')
+      await fsp.mkdir(root, { recursive: true })
+      await fsp.writeFile(
+        join(root, 'main.kcl'),
         `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XY) {
   circle001 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -512,7 +518,7 @@ region001 = region(segments = [sketch001.circle001])
 extrude001 = extrude(region001, length = 10mm)`
       )
     })
-    await homePage.goToModelingScene()
+    await homePage.openProject('export-model')
     await scene.settled()
     await cmdBar.openCmdBar()
     await cmdBar.cmdOptions

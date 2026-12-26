@@ -14,6 +14,7 @@ import { useHotkeys } from 'react-hotkeys-hook'
 
 import type { ActionIconProps } from '@src/components/ActionIcon'
 import { ActionIcon } from '@src/components/ActionIcon'
+import { DisabledControlTooltip } from '@src/components/DisabledControlTooltip'
 import usePlatform from '@src/hooks/usePlatform'
 import { hotkeyDisplay, type HotkeySequence } from '@src/lib/hotkeys'
 
@@ -34,13 +35,14 @@ const DefaultContextMenuItems = [
 export const ContextMenu = memo(function ContextMenu({
   items = DefaultContextMenuItems,
   menuTargetElement,
-  className,
+  className = 'bg-chalkboard-10 dark:bg-chalkboard-90 border border-solid border-chalkboard-10 dark:border-chalkboard-90 rounded',
   guard,
   event = 'contextmenu',
   callback,
   ...props
 }: ContextMenuProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
+  const initialFocus = useRef<HTMLElement | null>(null)
   const [open, setOpen] = useState(false)
   const [windowSize, setWindowSize] = useState({
     width: globalThis?.window?.innerWidth,
@@ -50,6 +52,7 @@ export const ContextMenu = memo(function ContextMenu({
   const [dialogPosition, setDialogPosition] = useState({ top: 0, left: 0 })
   useHotkeys('esc', () => setOpen(false), {
     enabled: open,
+    preventDefault: true,
   })
   const handleContextMenu = useCallback(
     (e: globalThis.MouseEvent) => {
@@ -116,7 +119,12 @@ export const ContextMenu = memo(function ContextMenu({
   }, [menuTargetElement?.current, callback])
 
   return (
-    <Dialog open={open} onClose={onCloseDialog} onMouseUp={onDialogMouseUp}>
+    <Dialog
+      open={open}
+      onClose={onCloseDialog}
+      onMouseUp={onDialogMouseUp}
+      initialFocus={initialFocus}
+    >
       <div
         className="fixed inset-0 z-50 w-screen h-screen"
         onContextMenu={(e) => {
@@ -127,9 +135,7 @@ export const ContextMenu = memo(function ContextMenu({
         <Dialog.Backdrop className="fixed z-10 inset-0" />
         <Dialog.Panel
           ref={dialogRef}
-          className={`w-52 max-w-full max-h-screen overflow-y-auto fixed bg-chalkboard-10 dark:bg-chalkboard-90
-          border border-solid border-chalkboard-10 dark:border-chalkboard-90 rounded
-          shadow-lg backdrop:fixed backdrop:inset-0 backdrop:bg-primary ${className}`}
+          className={`w-52 max-w-full max-h-screen overflow-x-hidden overflow-y-auto fixed shadow-lg backdrop:fixed backdrop:inset-0 backdrop:bg-primary ${className}`}
           style={{
             ...dialogPosition,
             ...props.style,
@@ -137,6 +143,12 @@ export const ContextMenu = memo(function ContextMenu({
         >
           <ul
             {...props}
+            ref={(menu) => {
+              initialFocus.current =
+                menu?.querySelector<HTMLElement>('button:not(:disabled)') ??
+                menu
+            }}
+            tabIndex={-1}
             className="relative flex flex-col gap-0.5 items-stretch content-stretch"
             onClick={() => setOpen(false)}
           >
@@ -163,25 +175,34 @@ interface ContextMenuItemProps {
   hotkey?: HotkeySequence
   'data-testid'?: string
   disabled?: boolean
+  disabledReason?: string
 }
 
 export function ContextMenuItem(props: ContextMenuItemProps) {
   const { children, icon, onClick, hotkey, disabled } = props
   const platform = usePlatform()
+  const disabledReason = disabled ? props.disabledReason : undefined
 
   return (
-    <button
-      disabled={disabled}
-      data-testid={props['data-testid']}
-      className="flex items-center gap-2 py-1 px-2 cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80 border-none text-left"
-      onClick={disabled ? undefined : onClick}
+    <DisabledControlTooltip
+      label={typeof children === 'string' ? children : undefined}
+      reason={disabledReason}
+      contentClassName="max-w-44 whitespace-normal"
+      stopClickPropagation
     >
-      {icon && <ActionIcon icon={icon} bgClassName="!bg-transparent" />}
-      <div className="flex-1">{children}</div>
-      {hotkey && (
-        <kbd className="hotkey">{hotkeyDisplay(hotkey, platform)}</kbd>
-      )}
-    </button>
+      <button
+        disabled={disabled}
+        data-testid={props['data-testid']}
+        className="context-menu-item flex w-full items-center gap-2 py-1 px-2 cursor-pointer hover:bg-2 border-none text-left"
+        onClick={disabled ? undefined : onClick}
+      >
+        {icon && <ActionIcon icon={icon} bgClassName="!bg-transparent" />}
+        <div className="flex-1">{children}</div>
+        {hotkey && (
+          <kbd className="hotkey">{hotkeyDisplay(hotkey, platform)}</kbd>
+        )}
+      </button>
+    </DisabledControlTooltip>
   )
 }
 

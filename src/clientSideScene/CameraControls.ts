@@ -17,6 +17,7 @@ import type { Box3, Camera, Object3D } from 'three'
 import { Matrix4 } from 'three'
 import {
   Euler,
+  Frustum,
   MathUtils,
   OrthographicCamera,
   PerspectiveCamera,
@@ -152,6 +153,9 @@ export class CameraControls {
   }
   localCameraMode = false
   private pendingSketchCamera: { faceId?: string } | undefined
+  zoomInteractionRevision = 0
+  private lastLocalFitDistance: number | undefined
+  private cancelFitTween: (() => void) | undefined
   camera: PerspectiveCamera | OrthographicCamera
   target: Vector3
   domElement: HTMLCanvasElement
@@ -359,6 +363,7 @@ export class CameraControls {
   }
 
   cancelPendingUpdates() {
+    this.cancelZoomToFit()
     this.moveFrame.reset()
     this.zoomFrame.reset()
     this.hoverFrame.reset()
@@ -1048,6 +1053,10 @@ export class CameraControls {
     }
 
     if (this.pendingZoom) {
+      if (this.effectiveCameraMode === 'local' && this.pendingZoom !== 1) {
+        this.zoomInteractionRevision += 1
+        this.cancelZoomToFit()
+      }
       if (this.camera instanceof PerspectiveCamera) {
         // move camera towards or away from the target
         const distance = this.camera.position.distanceTo(this.target)
@@ -1086,6 +1095,13 @@ export class CameraControls {
     }
 
     if (this.pendingPan) {
+      if (
+        this.effectiveCameraMode === 'local' &&
+        this.pendingPan.lengthSq() > 0
+      ) {
+        this.zoomInteractionRevision += 1
+        this.cancelZoomToFit()
+      }
       if (this.camera instanceof PerspectiveCamera) {
         // move camera left/right and up/down
         const forward = this.camera.position
@@ -1262,6 +1278,8 @@ export class CameraControls {
 
   /** Applies a view to the client camera as Camera::setView does in the engine. */
   private async setLocalCameraView(view: CameraViewState) {
+    this.zoomInteractionRevision += 1
+    this.cancelZoomToFit()
     this.lastPerspectiveFov = view.fov_y
     if (this.camera instanceof PerspectiveCamera) {
       this.camera.fov = view.fov_y
@@ -1305,23 +1323,116 @@ export class CameraControls {
     })
   }
 
+  isBoxInView(bounds: Box3): boolean {
+    const camera = this.camera
+    camera.updateMatrixWorld()
+    const viewProjection = new Matrix4().multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse
+    )
+    return new Frustum()
+      .setFromProjectionMatrix(viewProjection, camera.coordinateSystem)
+      .intersectsBox(bounds)
+  }
+
   /**
    * Frames the model without turning the camera, as the engine's zoom_to_fit
    * does. `padding` grows the model's bounds by that fraction of their size.
    */
-  async zoomToFit({ padding }: { padding: number }): Promise<void> {
+  async zoomToFit({
+    padding,
+    duration = 0,
+    minScaleChange = 0,
+    onFitFrame,
+  }: {
+    padding: number
+    duration?: number
+    minScaleChange?: number
+    onFitFrame?: (notify: () => void) => void
+  }): Promise<void> {
     if (this.effectiveCameraMode === 'local') {
+      const notify = () => {
+        if (onFitFrame) onFitFrame(() => this.onCameraChange())
+        else this.onCameraChange()
+      }
+      this.cancelZoomToFit()
       const bounds = this.getLocalScene()?.getFitBounds()
       if (bounds) {
+        const camera = this.camera
+        const destination = camera.clone()
+        const target = this.target.clone()
         frameLocalCamera(
-          this.camera,
-          this.target,
+          destination,
+          target,
           bounds,
           padding,
           this.lastPerspectiveFov,
           this.normalizedViewportAspect()
         )
-        this.onCameraChange()
+        const endDistance = destination.position.distanceTo(target)
+        if (
+          minScaleChange > 0 &&
+          this.lastLocalFitDistance !== undefined &&
+          Math.abs(endDistance - this.lastLocalFitDistance) <
+            this.lastLocalFitDistance * minScaleChange &&
+          boundsFitInCamera(bounds, camera)
+        ) {
+          return
+        }
+        if (
+          duration <= 0 ||
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) {
+          camera.position.copy(destination.position)
+          camera.up.copy(destination.up)
+          camera.zoom = destination.zoom
+          camera.updateProjectionMatrix()
+          this.target.copy(target)
+          this.lastLocalFitDistance = endDistance
+          notify()
+        } else {
+          const startTarget = this.target.clone()
+          const startDistance = camera.position.distanceTo(this.target)
+          const startZoom = camera.zoom
+          await new Promise<void>((resolve) => {
+            let frame: number | undefined
+            let finished = false
+            const finish = () => {
+              finished = true
+              if (frame !== undefined) cancelAnimationFrame(frame)
+              this.cancelFitTween = undefined
+              resolve()
+            }
+            const startedAt = performance.now()
+            this.cancelFitTween = finish
+            const update = (time: number) => {
+              if (finished) return
+              if (this.camera !== camera) {
+                finish()
+                return
+              }
+              const progress = Math.min(1, (time - startedAt) / duration)
+              const t =
+                progress < 0.5
+                  ? 2 * progress * progress
+                  : 1 - (-2 * progress + 2) ** 2 / 2
+              this.target.lerpVectors(startTarget, target, t)
+              camera.position
+                .set(0, 0, MathUtils.lerp(startDistance, endDistance, t))
+                .applyQuaternion(camera.quaternion)
+                .add(this.target)
+              camera.zoom = MathUtils.lerp(startZoom, destination.zoom, t)
+              camera.updateProjectionMatrix()
+              if (progress === 1) {
+                this.lastLocalFitDistance = endDistance
+                finish()
+              }
+              notify()
+              if (!finished) frame = requestAnimationFrame(update)
+            }
+            frame = requestAnimationFrame(update)
+          })
+        }
       }
       return
     }
@@ -1330,6 +1441,10 @@ export class CameraControls {
       engineCommandManager: this.engineCommandManager,
       padding,
     })
+  }
+
+  cancelZoomToFit() {
+    this.cancelFitTween?.()
   }
 
   /**
@@ -2580,4 +2695,29 @@ function frameLocalCamera(
     camera.zoom = getLocalOrthoZoom(camera, eyeOffset, perspectiveFov)
   }
   camera.updateProjectionMatrix()
+}
+
+function boundsFitInCamera(
+  bounds: Box3,
+  camera: PerspectiveCamera | OrthographicCamera
+): boolean {
+  camera.updateMatrixWorld()
+  const corner = new Vector3()
+  for (const x of [bounds.min.x, bounds.max.x]) {
+    for (const y of [bounds.min.y, bounds.max.y]) {
+      for (const z of [bounds.min.z, bounds.max.z]) {
+        corner.set(x, y, z).project(camera)
+        if (
+          !(
+            Math.abs(corner.x) <= 1 &&
+            Math.abs(corner.y) <= 1 &&
+            Math.abs(corner.z) <= 1
+          )
+        ) {
+          return false
+        }
+      }
+    }
+  }
+  return true
 }

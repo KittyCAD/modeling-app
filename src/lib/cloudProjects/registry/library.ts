@@ -1,3 +1,5 @@
+import { requestedLibrary } from '@src/lib/projectLibraries/navigation'
+import { importedProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import type {
   ProjectLibraryResponse,
   RenameProjectLibraryRequest,
@@ -8,7 +10,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { createElement, useId } from 'react'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
-import { ShareProjectButton } from '@src/lib/cloudProjects/ShareProjectButton'
+import shareProject from '@src/lib/cloudProjects/registry/shareProject'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
@@ -53,13 +55,14 @@ import {
 } from '@src/lib/cloudProjects/runtime/api'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { isOffline } from '@src/lib/networkStatus'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   getDefaultCloudProjectLibrarySetting,
@@ -68,13 +71,10 @@ import {
   type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
+import { selectedShell } from '@src/lib/navigation/selection'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
-import {
-  appHeaderItemsFacet,
-  type AppHeaderItemProps,
-} from '@src/registry/contracts/appHeader'
-import { observations as authObservations } from '@src/registry/contracts/auth'
+import { observations as authObservations } from '@src/lib/auth/registry/contract'
 import {
   commandsFacet,
   observations as commandsObservations,
@@ -91,7 +91,7 @@ import {
   projectLibraryTypesFacet,
   type ProjectLibraryHomeMenuProps,
 } from '@src/registry/contracts/projectLibraries'
-import { observations as routerObservations } from '@src/registry/contracts/router'
+import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { runtimeService } from '@src/registry/contracts/runtime'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { observeService } from '@src/registry/inputs'
@@ -101,6 +101,12 @@ import {
   type InputOf,
   type Factory,
 } from 'plankton'
+
+// Safari's Date.parse returns NaN for some timestamp formats.
+function parseTime(value: unknown) {
+  const time = typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isNaN(time) ? undefined : time
+}
 
 /** Cloud library entries come from the server; configured legacy disk paths are never opened. */
 export default defineFactory({
@@ -132,7 +138,10 @@ export default defineFactory({
     const auth = authInputs.authService.current
     const router = routerInputs.routerService.current
     const runtime = runtimeInput.current
-    const pathname = computed(() => router.value?.location.value.pathname)
+    const shell = computed(() => selectedShell(router.value))
+    const librarySelection = computed(() =>
+      requestedLibrary(router.value?.selection.value)
+    )
     const organization = computed(() => auth.value?.organization.current.value)
     const remoteLibraries = signal<ProjectLibraryResponse[]>([])
     const personalCloudLibrary = {
@@ -154,8 +163,7 @@ export default defineFactory({
         unassigned?.access?.organization_id ?? organization.value?.id
       if (
         unassigned ||
-        (organizationId &&
-          pathname.value === `${PATHS.LIBRARY}/${UNASSIGNED_ORG_LIBRARY_ID}`)
+        (organizationId && librarySelection.value === UNASSIGNED_ORG_LIBRARY_ID)
       ) {
         available.push({
           id: UNASSIGNED_ORG_LIBRARY_ID,
@@ -170,10 +178,11 @@ export default defineFactory({
     const refreshCatalog = signal(0)
     const libraryIds = computed(() => libraries.value.map(({ id }) => id))
     const projectListingRoute = computed(() => {
-      const path = pathname.value
-      if (path?.startsWith(`${PATHS.FILE}/`)) return PATHS.FILE
-      if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
-        return path
+      const current = shell.value
+      // Recent Chats also needs the full list on a direct project opening.
+      if (current?.project) return 'project'
+      if (current?.kind === 'home')
+        return librarySelection.value ?? current.base
     })
     let disposed = false
     const moveDestinations = computed(() =>
@@ -283,18 +292,13 @@ export default defineFactory({
           ],
           readWriteAccess: project.access?.can_edit ?? true,
           deleteRemoteOnDelete: true,
-          modified:
-            typeof project.updated_at === 'string'
-              ? Date.parse(project.updated_at)
-              : undefined,
+          modified: parseTime(project.updated_at),
         })
       )
     })
     const getMoveAction = (projectId: string) =>
       entries.value.find(({ remoteProjectId }) => remoteProjectId === projectId)
         ?.changeLibrary
-    const ShareHeaderItem = (props: AppHeaderItemProps) =>
-      createElement(ShareProjectButton, { ...props, getMoveAction })
     const projectInfo = async (id: string) => {
       const path = await cloud().openProject(id)
       const project = await getProjectInfo(operations(), path, await wasm(), {
@@ -303,6 +307,7 @@ export default defineFactory({
       })
       return {
         ...project,
+        address: { type: 'cloud' as const, projectId: id },
         cloudProjectId: id,
         libraryPath: cloud().root,
         libraryType: CLOUD_PROJECT_LIBRARY_TYPE,
@@ -383,10 +388,7 @@ export default defineFactory({
               )
             if (isErr(code)) return Promise.reject(code)
             const archive = initialProject
-              ? initialProject.files.map((file) => ({
-                  relativePath: file.requestedFileName,
-                  data: file.requestedData,
-                }))
+              ? importedProjectArchive(initialProject)
               : [
                   {
                     relativePath:
@@ -407,6 +409,7 @@ export default defineFactory({
             if (!project.remoteProjectId) return undefined
             const info = await projectInfo(project.remoteProjectId)
             return {
+              address: info.address,
               localProjectPath: info.path,
               defaultFile: info.default_file,
             }
@@ -466,12 +469,16 @@ export default defineFactory({
               }))
             const created = await cloud().createProject(
               requestedProjectTitle ?? getHomeProjectDisplayName(project),
-              archive,
+              archive.filter(
+                ({ relativePath }) =>
+                  !relativePath.startsWith(`${PROJECT_ARTIFACTS_DIRECTORY}/`)
+              ),
               { libraryId: getApiProjectLibraryId(library) }
             )
             const info = await projectInfo(created.id)
             invalidateProjectLibraryRealizations()
             return {
+              address: info.address,
               localProjectPath: info.path,
               defaultFile: info.default_file,
             }
@@ -555,8 +562,8 @@ export default defineFactory({
           refreshCatalog.value += 1
           const currentRouter = router.peek()
           if (
-            currentRouter?.location.peek().pathname ===
-            `${PATHS.LIBRARY}/${encodeURIComponent(apiProjectLibraryId(id))}`
+            currentRouter &&
+            librarySelection.peek() === apiProjectLibraryId(id)
           )
             void currentRouter.navigate(PATHS.HOME)
         },
@@ -721,11 +728,7 @@ export default defineFactory({
             }),
           { key: 'cloud-projects.change-project-library' }
         ),
-        contribute(appHeaderItemsFacet, () => ({
-          id: 'project.share',
-          order: 110,
-          Component: ShareHeaderItem,
-        })),
+        shareProject(getMoveAction),
         contribute(
           homeProjectSettledLibraryIdsFacet,
           () => {

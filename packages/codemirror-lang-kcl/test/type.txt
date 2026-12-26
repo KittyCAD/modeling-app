@@ -22,6 +22,27 @@ type Front = view::Orientation
 
 Program(TypeDeclaration(type, TypeName))
 
+# union type in a parameter
+
+fn surface(x: Solid | Plane) {}
+
+==>
+
+Program(FunctionDeclaration(fn, VariableDefinition,
+  ParamList(Parameter(VariableDefinition, UnionType(TypeName, TypeName))),
+  Body))
+
+# union types inside and outside an array
+
+type Items = [Sketch | Solid; 1+] | ImportedGeometry | Plane
+
+==>
+
+Program(TypeDeclaration(type,
+  UnionType(
+    UnionType(ArrayType(UnionType(TypeName, TypeName), Number), TypeName),
+    TypeName)))
+
 # enum single line
 
 type Color { | Red | Green | Blue }

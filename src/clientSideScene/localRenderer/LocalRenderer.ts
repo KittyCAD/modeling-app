@@ -13,6 +13,11 @@ import type {
   EntityType,
   OkModelingCmdResponse,
 } from '@kittycad/lib'
+import {
+  isPreviewFile,
+  MAX_PREVIEW_BYTES,
+  type TessellationResponse,
+} from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import {
   LOCAL_WEBGPU_BATCH_FACES,
@@ -28,6 +33,7 @@ import {
   projectEntityPoint,
 } from '@src/clientSideScene/localRenderer/projectEntityPoint'
 import {
+  EDGE_COLOR,
   EdgeRenderer,
   getBodyEdges,
   getSketchLineColor,
@@ -46,17 +52,27 @@ import {
   type SceneExecutionDoneDetail,
 } from '@src/lib/kcl/scene/execution'
 import { artifactToEntityRef } from '@src/lang/queryAst'
+import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
-import { type ResolvedTheme, getThemeBackgroundColor } from '@src/lib/theme'
+import {
+  type ResolvedTheme,
+  Themes,
+  getThemeBackgroundColor,
+} from '@src/lib/theme'
+import {
+  GRID_OBJECT_ID,
+  GRID_TEXT_OBJECT_ID,
+} from '@src/lib/engineConnection/connectionManager'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
-import { isArray, isNonNullable, uuidv4 } from '@src/lib/utils'
+import { isArray, isNonNullable, isRecord, uuidv4 } from '@src/lib/utils'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
 import {
   Box3,
+  BufferAttribute,
   BufferGeometry,
   type Camera,
   Color,
@@ -65,6 +81,7 @@ import {
   Material,
   MathUtils,
   Mesh,
+  MeshStandardMaterial,
   NeutralToneMapping,
   type Object3D,
   OrthographicCamera,
@@ -112,7 +129,17 @@ import type {
   KITTYCAD_GLTF_BREP,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 
+import {
+  PHOSPHOR_EDGE_COLOR,
+  RETRO_CAD_EDGE_COLOR,
+  modelStyleOutput,
+  phosphorOutput,
+} from '@src/clientSideScene/localRenderer/viewportStyles'
+import type { ViewportRendering } from '@src/lib/settings/viewportRendering'
+
 const ENGINE_MILLIMETERS_TO_GLTF_METERS = 1 / 1000
+// About how many Retro CAD grid cells span the model's largest dimension.
+const RETRO_CAD_GRID_CELLS = 32
 
 const MODEL_LOAD_ERROR_TOAST_ID = 'local-renderer-model-load-error'
 
@@ -133,6 +160,19 @@ function addToGroup<K>(groups: Map<K, Mesh[]>, key: K, mesh: Mesh) {
   } else {
     groups.set(key, [mesh])
   }
+}
+
+// Snap both edges to device pixels. Rounding the width alone can leave the
+// browser stretching the canvas by a pixel when a pane starts between pixels.
+function viewportSize(canvas: HTMLCanvasElement, pixelRatio: number) {
+  const { left, right, top, bottom } = canvas.getBoundingClientRect()
+  function span(start: number, end: number) {
+    const pixels = Math.round(end * pixelRatio) - Math.round(start * pixelRatio)
+    const css = pixels / pixelRatio
+    // Three.js floors css * pixelRatio, which can round down to e.g. 633.999…
+    return css * pixelRatio < pixels ? css + css * Number.EPSILON : css
+  }
+  return { width: span(left, right), height: span(top, bottom) }
 }
 
 // A frame size in device pixels.
@@ -222,6 +262,7 @@ type GpuResources = {
 type RendererSettings = {
   theme: ResolvedTheme
   enableSSAO: boolean
+  viewportRendering: ViewportRendering
   shouldHighlightEdges: boolean
   fixedSizeGrid: boolean
   pickingEnabled: boolean
@@ -235,13 +276,18 @@ export interface LocalRendererFailure {
 }
 
 /** Camera intent when a model arrives; the first load also consumes the host's framing claim. */
+type CameraResetRequest = 'requested' | 'automatic'
 type CameraFraming =
-  | { phase: 'initial-load'; reset: 'host-policy' | 'requested' }
-  | { phase: 'subsequent-loads'; reset: 'preserve' | 'requested' }
+  | { phase: 'initial-load'; reset: 'host-policy' | CameraResetRequest }
+  | {
+      phase: 'preview' | 'subsequent-loads'
+      reset: 'preserve' | CameraResetRequest
+    }
 
 export interface LocalRendererProps {
   theme: ResolvedTheme
   enableSSAO: boolean
+  viewportRendering: ViewportRendering
   shouldHighlightEdges: boolean
   fixedSizeGrid: boolean
   backfaceColor: string
@@ -261,6 +307,36 @@ export class LocalRenderer {
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
   private currentModel: Object3D | null = null
+  private previewCrossfade: {
+    canvas: HTMLCanvasElement
+    animation: Animation
+  } | null = null
+  private fileOpenZoomRevision: number
+  private pickingSuspendedForPreview = false
+  private nativeFinalModelVersion: number | null = null
+  private nativePreviewWorker: Worker | null = null
+  private nativePreviewBusy = false
+  private nativeFinalExportFailed = false
+  private nativePreviewUnavailable = false
+  private previewSizeLimitReached = false
+  private unsupportedPreviewConnectionId: string | undefined
+
+  private get previewExportUnsupported() {
+    return (
+      this.unsupportedPreviewConnectionId !== undefined &&
+      this.unsupportedPreviewConnectionId === this.host.commands.connection?.id
+    )
+  }
+  private nativePreviewFailures = 0
+  private nativePreviewTimeout: ReturnType<typeof setTimeout> | undefined
+  private nativePreviewNotice: HTMLDivElement | null = null
+  private nativePreviewRevision = 0
+  private executionPreviewModel: Object3D | null = null
+  private pendingExecutionPreview: EngineCommand | null = null
+  private executionPreviewTimer: ReturnType<typeof setTimeout> | undefined
+  private executionPreviewInFlight = false
+  private executionPreviewEnded = false
+  private nextExecutionPreviewAt = 0
   /**
    * With LOCAL_WEBGPU_BATCH_FACES, what draws the model, which itself isn't
    * drawn: its faces in batches, its edges and its sketch lines.
@@ -273,13 +349,25 @@ export class LocalRenderer {
   // In renderGroup, which is updated in every render: three.js skips unchanged
   // meshes, so they would miss a new color.
   private readonly backfaceColor = uniform(new Color()).setGroup(renderGroup)
+  // Shared by all model materials, so a new model size doesn't rebuild their
+  // shaders. In renderGroup for the same reason as backfaceColor.
+  private readonly retroCadGridSpacing = uniform(0.01).setGroup(renderGroup)
+  private phosphorPipeline: {
+    camera: PerspectiveCamera | OrthographicCamera
+    pipeline: RenderPipeline
+    scenePass: PassNode
+  } | null = null
   /** Bumped when an execution starts. Async work started before it is stale. */
   private executionVersion = 0
+  private activeFilePath: string | undefined
+  private previousSceneGeneration: number | null
+  private failedPreviewVersion: number | null = null
   /** The execution whose model has settled; see settle(). */
   private settledVersion = -1
   private initializationFailed = false
   /** The engine scene generation of the model on screen, once it has loaded. */
   private loadedSceneGeneration: number | null = null
+  private modelLoad: Promise<void> | undefined
   private cameraFraming: CameraFraming = {
     phase: 'initial-load',
     reset: 'host-policy',
@@ -315,10 +403,15 @@ export class LocalRenderer {
     props: LocalRendererProps
   ) {
     this.container = container
+    this.activeFilePath = host.filePath?.()
+    this.previousSceneGeneration = host.currentSceneGeneration()
     this.host = host
+    this.fileOpenZoomRevision =
+      host.sceneInfra.camControls.zoomInteractionRevision
     this.settings = {
       theme: props.theme,
       enableSSAO: props.enableSSAO,
+      viewportRendering: props.viewportRendering,
       shouldHighlightEdges: props.shouldHighlightEdges,
       fixedSizeGrid: props.fixedSizeGrid,
       pickingEnabled: false,
@@ -327,17 +420,71 @@ export class LocalRenderer {
     this.onModelLoadSettled = props.onModelLoadSettled
     this.onRendererFailed = props.onRendererFailed
     this.backfaceColor.value.set(props.backfaceColor)
-    const backfacePlugin = backfaceColorPlugin(this.backfaceColor)
-    this.gltfLoader.register(() => backfacePlugin)
+    const materialPlugin = modelMaterialPlugin(this.backfaceColor, {
+      current: () => this.settings.viewportRendering,
+      output: (style, lit) =>
+        modelStyleOutput(style, this.retroCadGridSpacing, lit),
+    })
+    this.gltfLoader.register(() => materialPlugin)
     this.gltfLoader.register(sharedMaterialsPlugin)
 
+    host.commands.executionBatchPreview = this.captureExecutionPreview
+    host.commands.endExecutionPreview = this.endExecutionPreview
+    this.disposers.push(() => {
+      if (
+        host.commands.executionBatchPreview === this.captureExecutionPreview
+      ) {
+        host.commands.executionBatchPreview = undefined
+      }
+      if (host.commands.endExecutionPreview === this.endExecutionPreview) {
+        host.commands.endExecutionPreview = undefined
+      }
+    })
+
+    this.disposers.push(() => this.stopNativePreviewWorker())
+    this.disposers.push(() => host.sceneInfra.camControls.cancelZoomToFit())
     this.container.style.opacity = '0'
     host.executionEvents.addEventListener(
       SceneExecutionEvents.ExecutionDone,
       this.onExecutionDone
     )
+    host.executionEvents.addEventListener(
+      SceneExecutionEvents.FileChanged,
+      this.onFileChanged
+    )
+    host.executionEvents.addEventListener(
+      SceneExecutionEvents.FileRenamed,
+      this.onFileRenamed
+    )
+    const revision = host.executionRevision
+    if (revision) {
+      let observed = revision.peek()
+      this.disposers.push(
+        revision.subscribe((current) => {
+          if (current === observed) return
+          observed = current
+          this.invalidateExecution()
+        })
+      )
+    }
     const dprDetector = new DprDetector(this.updateLocalCamera)
     this.disposers.push(
+      () =>
+        host.executionEvents.removeEventListener(
+          SceneExecutionEvents.FileRenamed,
+          this.onFileRenamed
+        ),
+      () =>
+        host.executionEvents.removeEventListener(
+          SceneExecutionEvents.FileChanged,
+          this.onFileChanged
+        ),
+      host.onDiagnosticsChanged?.(() => {
+        if (!host.executing.peek() && host.hasErrors()) {
+          this.failedPreviewVersion = this.executionVersion
+          this.settleFailedPreview()
+        }
+      }) ?? (() => {}),
       () =>
         host.executionEvents.removeEventListener(
           SceneExecutionEvents.ExecutionDone,
@@ -345,10 +492,9 @@ export class LocalRenderer {
         ),
       host.executing.subscribe((isExecuting) => {
         if (isExecuting) {
-          // A new execution invalidates exports, GLB parses, picks and engine
-          // queries still in flight.
-          this.executionVersion += 1
-          this.clearHover()
+          host.sceneInfra.camControls.cancelZoomToFit()
+          this.previousSceneGeneration = host.currentSceneGeneration()
+          if (!revision) this.invalidateExecution()
         }
       }),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
@@ -391,6 +537,14 @@ export class LocalRenderer {
 
   private getSelectedTargets() {
     return this.selectedEntityIds
+      .flatMap((id) => {
+        const artifact = this.host.artifacts().get(id)
+        return artifact?.type === 'sweep' &&
+          !this.bodyFacesById.has(id) &&
+          !this.targetsByEntityId.has(id)
+          ? artifact.surfaceIds
+          : id
+      })
       .flatMap(
         (id) =>
           this.bodyFacesById.get(id) ??
@@ -631,6 +785,7 @@ export class LocalRenderer {
       const controls = this.host.sceneInfra.camControls
       if (
         !this.settings.pickingEnabled ||
+        this.pickingSuspendedForPreview ||
         this.host.executing.peek() ||
         // The old model stays on screen until the new one has loaded,
         // but don't allow hover/picking if the new model is already downloading.
@@ -659,6 +814,7 @@ export class LocalRenderer {
       if (
         this.disposed ||
         !this.settings.pickingEnabled ||
+        this.pickingSuspendedForPreview ||
         this.host.executing.peek() ||
         executionVersion !== this.executionVersion ||
         result?.stale ||
@@ -772,7 +928,67 @@ export class LocalRenderer {
   }
 
   private get backgroundColor() {
-    return getThemeBackgroundColor(this.settings.theme)
+    return this.settings.viewportRendering === 'default'
+      ? getThemeBackgroundColor(this.settings.theme)
+      : 'rgb(0, 0, 0)'
+  }
+
+  /** Retro CAD and Phosphor always draw on black, so they use the dark theme's foregrounds. */
+  private get viewportTheme(): ResolvedTheme {
+    return this.settings.viewportRendering === 'default'
+      ? this.settings.theme
+      : Themes.Dark
+  }
+
+  private applyTheme() {
+    const theme = this.viewportTheme
+    this.gpu?.selectionHighlightRenderer.setBackgroundColor(
+      this.backgroundColor
+    )
+    this.gpu?.planeRenderer.setTheme(theme)
+    this.gpu?.sketchLineRenderer.setColor(getSketchLineColor(theme))
+    this.gpu?.mbdRenderer.setTheme(theme)
+  }
+
+  /**
+   * Model materials compile the style into their shaders, so they need new
+   * ones. Every model material that is drawn is in the scene.
+   */
+  private rebuildModelShaders() {
+    this.gpu?.scene.traverse((object) => {
+      const { material } = object as Mesh
+      if (material instanceof ModelMaterial) {
+        material.needsUpdate = true
+      }
+    })
+  }
+
+  // Edges always show in the stylized modes, which draw them in their own color.
+  private applyEdgeStyle() {
+    const { viewportRendering, shouldHighlightEdges } = this.settings
+    const edgeRenderer = this.gpu?.edgeRenderer
+    if (!edgeRenderer) return
+    edgeRenderer.setVisible(
+      shouldHighlightEdges || viewportRendering !== 'default'
+    )
+    edgeRenderer.setColor(
+      viewportRendering === 'retrocad'
+        ? RETRO_CAD_EDGE_COLOR
+        : viewportRendering === 'phosphor'
+          ? PHOSPHOR_EDGE_COLOR
+          : EDGE_COLOR
+    )
+  }
+
+  setViewportRendering(viewportRendering: ViewportRendering) {
+    if (this.settings.viewportRendering === viewportRendering) return
+    this.settings.viewportRendering = viewportRendering
+    this.rebuildModelShaders()
+    this.applyTheme()
+    this.applyEdgeStyle()
+    this.disposeAmbientOcclusionPipeline()
+    this.disposePhosphorPipeline()
+    this.invalidateBaseRender()
   }
 
   /**
@@ -782,20 +998,16 @@ export class LocalRenderer {
    */
   isLoadedSceneCurrent() {
     return (
+      this.activeFilePath === this.host.filePath?.() &&
       this.loadedSceneGeneration ===
-      (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
+        (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
     )
   }
 
   setTheme(theme: ResolvedTheme) {
     if (this.settings.theme === theme) return
     this.settings.theme = theme
-    this.gpu?.selectionHighlightRenderer.setBackgroundColor(
-      this.backgroundColor
-    )
-    this.gpu?.planeRenderer.setTheme(theme)
-    this.gpu?.sketchLineRenderer.setColor(getSketchLineColor(theme))
-    this.gpu?.mbdRenderer.setTheme(theme)
+    this.applyTheme()
     this.invalidateBaseRender()
   }
 
@@ -818,8 +1030,7 @@ export class LocalRenderer {
     }
 
     this.settings.shouldHighlightEdges = shouldHighlightEdges
-    this.gpu?.edgeRenderer.setVisible(shouldHighlightEdges)
-    this.gpu?.integerIdPicker.setEdgesVisible(shouldHighlightEdges)
+    this.applyEdgeStyle()
     this.invalidateBaseRender()
   }
 
@@ -829,6 +1040,7 @@ export class LocalRenderer {
   }
 
   dispose() {
+    this.cancelDeferredPreview()
     if (this.disposed) {
       return
     }
@@ -846,6 +1058,7 @@ export class LocalRenderer {
       this.animationFrameId = -1
     }
     this.disposeAmbientOcclusionPipeline()
+    this.disposePhosphorPipeline()
     const { gpu } = this
     this.gpu = null
     if (gpu) {
@@ -1000,6 +1213,12 @@ export class LocalRenderer {
     }
   }
 
+  private disposePhosphorPipeline() {
+    this.phosphorPipeline?.pipeline.dispose()
+    this.phosphorPipeline?.scenePass.dispose()
+    this.phosphorPipeline = null
+  }
+
   private disposeAmbientOcclusionPipeline() {
     this.ambientOcclusionPipeline?.pipeline.dispose()
     this.ambientOcclusionPipeline?.scenePass.dispose()
@@ -1023,6 +1242,7 @@ export class LocalRenderer {
     // Local geometry is expressed in meters. Keep the sampling radius
     // proportional to the part instead of GTAO's room-scale default.
     this.ambientOcclusionRadius = Math.max(modelScale * 0.5, 0.00001)
+    this.retroCadGridSpacing.value = niceStep(modelScale / RETRO_CAD_GRID_CELLS)
     if (this.ambientOcclusionPipeline) {
       this.configureAmbientOcclusion(
         this.ambientOcclusionPipeline.aoPass,
@@ -1047,12 +1267,15 @@ export class LocalRenderer {
     if (!this.depthDirty) return
     this.depthDirty = false
     if (!gpu || !(camera instanceof OrthographicCamera)) return
-    const depthBounds = this.modelBounds.clone()
+    const depthBounds = this.executionPreviewModel
+      ? new Box3().setFromObject(this.executionPreviewModel)
+      : this.modelBounds.clone()
     // Reference planes change size with zoom. Include their actual drawn
     // bounds (and labels), while keeping model bounds cached across frames.
     depthBounds.union(gpu.planeRenderer.getDrawnBounds())
     // Annotations can sit well outside the model.
-    depthBounds.union(gpu.mbdRenderer.getBounds())
+    if (!this.executionPreviewModel)
+      depthBounds.union(gpu.mbdRenderer.getBounds())
     fitOrthographicDepthRange(camera, depthBounds)
     gpu.integerIdPicker.invalidate()
   }
@@ -1064,12 +1287,12 @@ export class LocalRenderer {
       return
     }
     const { renderer, scene, selectionHighlightRenderer } = gpu
-    const width = size?.width ?? this.container.clientWidth
-    const height = size?.height ?? this.container.clientHeight
+    const pixelRatio = size ? 1 : window.devicePixelRatio
+    const { width, height } =
+      size ?? viewportSize(renderer.domElement, pixelRatio)
     if (width === 0 || height === 0) {
       return
     }
-    const pixelRatio = size ? 1 : window.devicePixelRatio
     if (
       renderer.domElement.width !== Math.floor(width * pixelRatio) ||
       renderer.domElement.height !== Math.floor(height * pixelRatio) ||
@@ -1100,7 +1323,22 @@ export class LocalRenderer {
       // private renderer._nodes which felt wrong to call.
       // Simplest solution: draw thumbnails without SSAO. If this becomes a problem
       // revisit the above options.
-      if (!this.settings.enableSSAO || size) {
+      const { viewportRendering } = this.settings
+      if (viewportRendering === 'phosphor' && !size) {
+        if (this.phosphorPipeline?.camera !== camera) {
+          this.disposePhosphorPipeline()
+          const scenePass = pass(scene, camera)
+          const pipeline = new RenderPipeline(renderer)
+          pipeline.outputColorTransform = false
+          pipeline.outputNode = phosphorOutput(scenePass.getTextureNode())
+          this.phosphorPipeline = { camera, pipeline, scenePass }
+        }
+        this.phosphorPipeline.pipeline.render()
+      } else if (
+        !this.settings.enableSSAO ||
+        size ||
+        viewportRendering !== 'default'
+      ) {
         renderer.render(scene, camera)
       } else {
         if (this.ambientOcclusionPipeline?.camera !== camera) {
@@ -1175,7 +1413,7 @@ export class LocalRenderer {
       this.baseRenderDirty = false
     }
 
-    selectionHighlightRenderer.render(camera)
+    selectionHighlightRenderer.render(camera, !this.executionPreviewModel)
   }
 
   subscribeFrames(listener: () => void) {
@@ -1378,21 +1616,30 @@ export class LocalRenderer {
   }
 
   /**
-   * What zoom to fit frames, as in the engine: the loaded model and the
-   * visible planes. In the engine's world: Z up, in mm.
+   * Frame the model, visible planes and visible annotations in the
+   * navigation camera's coordinates (Z up, in mm).
    */
   getFitBounds(): Box3 | undefined {
     const bounds = this.gpu?.planeRenderer.getVisibleBounds() ?? new Box3()
-    if (this.currentModel) {
+    if (this.executionPreviewModel) {
+      bounds.union(
+        gltfToEngineBounds(new Box3().setFromObject(this.executionPreviewModel))
+      )
+    }
+    if (this.currentModel && !this.executionPreviewModel) {
       bounds.union(
         gltfToEngineBounds(new Box3().setFromObject(this.currentModel))
       )
     }
     // Edges and sketch lines are only in the drawn model.
-    if (this.drawnModel) {
+    if (this.drawnModel && !this.executionPreviewModel) {
       bounds.union(
         gltfToEngineBounds(new Box3().setFromObject(this.drawnModel))
       )
+    }
+    if (this.gpu && !this.executionPreviewModel) {
+      const annotations = this.gpu.mbdRenderer.getVisibleBounds()
+      if (!annotations.isEmpty()) bounds.union(gltfToEngineBounds(annotations))
     }
     return bounds.isEmpty() ? undefined : bounds
   }
@@ -1415,7 +1662,365 @@ export class LocalRenderer {
     return bounds.isEmpty() ? undefined : gltfToEngineBounds(bounds)
   }
 
+  private capturePreviewFrame(): HTMLCanvasElement | undefined {
+    if (
+      !this.executionPreviewModel ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return
+    const source = this.gpu?.renderer.domElement
+    if (!source) return
+    const canvas = document.createElement('canvas')
+    canvas.width = source.width
+    canvas.height = source.height
+    const context = canvas.getContext('2d')
+    if (!context) return
+    try {
+      this.render()
+      context.drawImage(source, 0, 0)
+      return canvas
+    } catch (error) {
+      console.warn('[Local renderer preview] Crossfade capture skipped', error)
+      return
+    }
+  }
+
+  private clearPreviewCrossfade() {
+    const fade = this.previewCrossfade
+    this.previewCrossfade = null
+    if (fade) {
+      fade.animation.onfinish = null
+      fade.animation.cancel()
+      fade.canvas.remove()
+      fade.canvas.width = 0
+      fade.canvas.height = 0
+    }
+  }
+
+  private startPreviewCrossfade(canvas?: HTMLCanvasElement) {
+    if (!canvas) return
+    canvas.style.cssText =
+      'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1'
+    canvas.setAttribute('aria-hidden', 'true')
+    this.container.append(canvas)
+    const animation = canvas.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 150,
+      easing: 'ease-in-out',
+      fill: 'forwards',
+    })
+    const fade = { canvas, animation }
+    this.previewCrossfade = fade
+    animation.onfinish = () => {
+      if (this.previewCrossfade === fade) this.clearPreviewCrossfade()
+    }
+  }
+
+  private clearExecutionPreview() {
+    this.clearPreviewCrossfade()
+    this.nativePreviewNotice?.remove()
+    this.nativePreviewNotice = null
+    delete this.container.dataset.executionPreview
+    if (this.executionPreviewModel) {
+      this.gpu?.scene.remove(this.executionPreviewModel)
+      disposeObject3D(this.executionPreviewModel)
+      this.executionPreviewModel = null
+    }
+    if (this.currentModel) this.currentModel.visible = true
+    if (this.drawnModel) this.drawnModel.visible = true
+    this.gpu?.mbdRenderer.setVisible(true)
+    this.invalidateBaseRender()
+  }
+
+  private cancelDeferredPreview() {
+    clearTimeout(this.executionPreviewTimer)
+    this.executionPreviewTimer = undefined
+    this.pendingExecutionPreview = null
+  }
+
+  private readonly endExecutionPreview = () => {
+    this.executionPreviewEnded = true
+    this.cancelDeferredPreview()
+  }
+
+  private deferExecutionPreview() {
+    if (this.executionPreviewTimer !== undefined) return
+    const version = this.executionVersion
+    this.executionPreviewTimer = setTimeout(
+      () => {
+        this.executionPreviewTimer = undefined
+        const pending = this.pendingExecutionPreview
+        if (
+          this.disposed ||
+          version !== this.executionVersion ||
+          !this.host.executing.peek()
+        ) {
+          this.pendingExecutionPreview = null
+          return
+        }
+        if (pending) void this.captureExecutionPreview(pending)
+      },
+      Math.max(50, this.nextExecutionPreviewAt - performance.now())
+    )
+  }
+
+  private readonly captureExecutionPreview = async (command: EngineCommand) => {
+    const commands =
+      command.type === 'modeling_cmd_batch_req'
+        ? command.requests.map((request) => request.cmd)
+        : command.type === 'modeling_cmd_req'
+          ? [command.cmd]
+          : []
+    if (
+      this.executionPreviewEnded ||
+      this.host.commands.executionIsStale ||
+      this.previewExportUnsupported ||
+      this.previewSizeLimitReached
+    )
+      return
+    if (
+      !commands.some((cmd) => {
+        if (
+          cmd.type === 'object_visible' &&
+          (cmd.object_id === GRID_OBJECT_ID ||
+            cmd.object_id === GRID_TEXT_OBJECT_ID)
+        )
+          return false
+        return /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join|multi_join)|entity_(delete_children|linear_pattern|circular_pattern|mirror|clone))/.test(
+          cmd.type
+        )
+      })
+    )
+      return
+    if (
+      !this.gpu ||
+      this.disposed ||
+      !this.host.executing.peek() ||
+      this.executionPreviewInFlight ||
+      this.nativePreviewBusy ||
+      this.nativePreviewUnavailable ||
+      performance.now() < this.nextExecutionPreviewAt
+    ) {
+      if (
+        !this.disposed &&
+        this.host.executing.peek() &&
+        !this.nativePreviewUnavailable
+      ) {
+        this.pendingExecutionPreview = command
+        this.deferExecutionPreview()
+      }
+      return
+    }
+
+    this.cancelDeferredPreview()
+    await this.requestNativePreview()
+  }
+
+  private canAcceptPreview(version: number) {
+    return (
+      !this.disposed &&
+      version === this.executionVersion &&
+      this.nativeFinalModelVersion !== version &&
+      !this.host.commands.executionIsStale &&
+      (this.host.executing.peek() ||
+        this.failedPreviewVersion === version ||
+        (this.modelLoad !== undefined && !this.isLoadedSceneCurrent()))
+    )
+  }
+
+  private async requestNativePreview() {
+    const version = this.executionVersion
+    const connectionId = this.host.commands.connection?.id
+    const startedAt = performance.now()
+    this.executionPreviewInFlight = true
+    try {
+      const id = uuidv4()
+      const [response] = await this.host.commands.sendCommand(
+        id,
+        {
+          command: {
+            type: 'preview_export',
+            compression: 'zstd',
+            max_bytes: MAX_PREVIEW_BYTES,
+            request_id: id,
+          },
+          range: [0, 0, 0],
+          idToRangeMap: {},
+        },
+        true
+      )
+      if (
+        !this.canAcceptPreview(version) ||
+        connectionId !== this.host.commands.connection?.id ||
+        !('resp' in response) ||
+        response.resp.type !== 'export'
+      )
+        return
+      const file = response.resp.data.files.find(isPreviewFile)
+      if (!file) {
+        this.nativePreviewUnavailable = true
+        console.warn(
+          '[Native B-rep preview] Engine did not return a preview 3DM.'
+        )
+        return
+      }
+      const snapshot = new Uint8Array(file.contents)
+      this.submitNativePreview(snapshot, version, connectionId)
+    } catch (error) {
+      if (this.disposed || connectionId !== this.host.commands.connection?.id)
+        return
+      const hasError = (matches: (error: Record<string, unknown>) => boolean) =>
+        isArray(error) &&
+        error.some(
+          (response) =>
+            isRecord(response) &&
+            isArray(response.errors) &&
+            response.errors.some((e) => isRecord(e) && matches(e))
+        )
+      if (
+        connectionId !== undefined &&
+        hasError((e) => e.error_code === 'invalid_json')
+      ) {
+        this.unsupportedPreviewConnectionId = connectionId
+        this.cancelDeferredPreview()
+      } else if (this.canAcceptPreview(version)) {
+        if (hasError((e) => e.error_code === 'preview_too_large')) {
+          this.previewSizeLimitReached = true
+          this.cancelDeferredPreview()
+        } else if (
+          hasError((e) => e.message === 'No visible solids to export')
+        ) {
+          this.nativePreviewFailures = 0
+          // Keep a blank preview when replacing geometry so the old GLB
+          // stays hidden until the final export arrives.
+          if (this.executionPreviewModel) {
+            this.showExecutionPreview(
+              new Float32Array(),
+              new Float32Array(),
+              version
+            )
+          }
+        } else {
+          this.failNativePreview(error, version)
+        }
+      }
+    } finally {
+      if (version === this.executionVersion) {
+        this.executionPreviewInFlight = false
+        this.nextExecutionPreviewAt =
+          performance.now() +
+          Math.max(50, Math.min(500, performance.now() - startedAt))
+      }
+    }
+  }
+
+  private submitNativePreview(
+    snapshot: Uint8Array<ArrayBuffer>,
+    version: number,
+    connectionId: string | undefined
+  ) {
+    try {
+      this.nativePreviewWorker ??= new Worker(
+        new URL('./nativeBrep/worker.ts', import.meta.url),
+        { type: 'module' }
+      )
+    } catch (error) {
+      this.failNativePreview(error, version)
+      return
+    }
+    const revision = ++this.nativePreviewRevision
+    const worker = this.nativePreviewWorker
+    const ownsPreview = () => {
+      if (worker !== this.nativePreviewWorker) return false
+      if (connectionId === this.host.commands.connection?.id) return true
+      this.stopNativePreviewWorker()
+      return false
+    }
+    this.nativePreviewBusy = true
+    worker.onmessage = (event: MessageEvent<TessellationResponse>) => {
+      if (!ownsPreview()) return
+      const result = event.data
+      if (result.id !== this.nativePreviewRevision) return
+      this.nativePreviewBusy = false
+      clearTimeout(this.nativePreviewTimeout)
+      if (!this.canAcceptPreview(version)) return
+      if ('error' in result) {
+        this.failNativePreview(result.error, version)
+        return
+      }
+      this.nativePreviewFailures = 0
+      this.showExecutionPreview(result.positions, result.normals, version)
+    }
+    worker.onerror = (event) => {
+      if (!ownsPreview()) return
+      this.failNativePreview(event.message, version)
+    }
+    clearTimeout(this.nativePreviewTimeout)
+    this.nativePreviewTimeout = setTimeout(() => {
+      if (ownsPreview())
+        this.failNativePreview('Tessellation timed out', version)
+    }, 30_000)
+    try {
+      worker.postMessage({ id: revision, snapshot, refinement: 0 }, [
+        snapshot.buffer,
+      ])
+    } catch (error) {
+      this.failNativePreview(error, version)
+    }
+  }
+
+  private showExecutionPreview(
+    positions: Float32Array,
+    normals: Float32Array,
+    version: number
+  ) {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new BufferAttribute(positions, 3))
+    geometry.setAttribute('normal', new BufferAttribute(normals, 3))
+    const model = new Mesh(
+      geometry,
+      new MeshStandardMaterial({ color: '#9da7b0', side: DoubleSide })
+    )
+    this.clearExecutionPreview()
+    this.executionPreviewModel = model
+    this.container.dataset.executionPreview = 'true'
+    if (this.currentModel) this.currentModel.visible = false
+    if (this.drawnModel) this.drawnModel.visible = false
+    this.gpu?.mbdRenderer.setVisible(false)
+    this.gpu?.scene.add(model)
+    this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
+    this.frameCamera(true).catch(reportRejection)
+    this.invalidateBaseRender()
+    if (this.failedPreviewVersion === version) {
+      this.settleFailedPreview()
+    } else if (!this.host.executing.peek()) {
+      this.showPreviewDuringFinalLoad()
+    }
+  }
+
+  private stopNativePreviewWorker() {
+    clearTimeout(this.nativePreviewTimeout)
+    this.nativePreviewTimeout = undefined
+    const worker = this.nativePreviewWorker
+    this.nativePreviewWorker = null
+    this.nativePreviewBusy = false
+    if (worker) {
+      worker.onmessage = null
+      worker.onerror = null
+      worker.terminate()
+    }
+  }
+
+  private failNativePreview(error: unknown, version: number) {
+    this.stopNativePreviewWorker()
+    if (version !== this.executionVersion || this.disposed) return
+    this.nativePreviewFailures += 1
+    this.nativePreviewUnavailable = this.nativePreviewFailures >= 3
+    console.warn('[Native B-rep preview] Snapshot skipped', error)
+    if (this.failedPreviewVersion === version) this.settleFailedPreview()
+  }
+
   private clearModel() {
+    this.clearExecutionPreview()
     const { gpu } = this
     this.modelBounds.makeEmpty()
     this.loadedSceneGeneration = null
@@ -1562,12 +2167,12 @@ export class LocalRenderer {
       return
     }
 
-    const { theme, shouldHighlightEdges } = this.settings
+    const { shouldHighlightEdges } = this.settings
+    const theme = this.viewportTheme
     // Keep reference planes separate from the GLB and its fit-to-model bounds.
     const planeRenderer = new PlaneRenderer(theme)
     planeRenderer.addTo(scene)
     const integerIdPicker = new IntegerIdPicker(renderer)
-    integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     // Outside the GLB's scene, so annotations don't affect picking or model bounds.
     const mbdRenderer = new MbdRenderer(theme)
     mbdRenderer.addTo(scene)
@@ -1590,6 +2195,8 @@ export class LocalRenderer {
       ),
       mbdRenderer,
     }
+
+    this.applyEdgeStyle()
 
     // updateLocalCamera() below matches this to the shared camera.
     this.camera = new PerspectiveCamera()
@@ -1650,57 +2257,180 @@ export class LocalRenderer {
       host.currentSceneGeneration() !== null &&
       !host.hasErrors()
     ) {
-      void this.refreshModel().catch(reportRejection)
+      this.modelLoad = this.refreshModel().catch(reportRejection)
     } else if (!host.executing.peek()) {
-      this.settle()
+      if (host.hasErrors()) {
+        this.failedPreviewVersion = this.executionVersion
+        this.settleFailedPreview()
+      } else this.settle()
     }
+  }
+
+  private invalidateExecution() {
+    // A new execution invalidates exports, GLB parses, picks and engine
+    // queries still in flight.
+    this.cancelDeferredPreview()
+    this.failedPreviewVersion = null
+    this.nativeFinalExportFailed = false
+    this.pickingSuspendedForPreview = false
+    this.executionVersion += 1
+    if (this.nativePreviewBusy) this.stopNativePreviewWorker()
+    this.nativePreviewUnavailable = false
+    this.previewSizeLimitReached = false
+    this.nativePreviewFailures = 0
+    this.executionPreviewInFlight = false
+    this.executionPreviewEnded = false
+    this.clearExecutionPreview()
+    this.nextExecutionPreviewAt = performance.now() + 50
+    this.modelLoad = undefined
+    this.clearHover()
+  }
+
+  private readonly onFileChanged = () => {
+    if (this.activeFilePath === this.host.filePath?.()) return
+    this.activeFilePath = this.host.filePath?.()
+    this.previousSceneGeneration = this.host.currentSceneGeneration()
+    this.host.sceneInfra.camControls.cancelZoomToFit()
+    this.cameraFraming = { phase: 'initial-load', reset: 'host-policy' }
+    this.fileOpenZoomRevision =
+      this.host.sceneInfra.camControls.zoomInteractionRevision
+    this.executionVersion += 1
+    this.failedPreviewVersion = null
+    this.modelLoad = undefined
+    this.executionPreviewInFlight = false
+    this.cancelDeferredPreview()
+    this.stopNativePreviewWorker()
+    this.gpu?.planeRenderer.updateOffsetPlanes(new Map())
+    this.clearModel()
+  }
+
+  private readonly onFileRenamed = () => {
+    this.activeFilePath = this.host.filePath?.()
+  }
+
+  private settleFailedPreview() {
+    if (this.failedPreviewVersion !== this.executionVersion || this.disposed)
+      return
+    this.pickingSuspendedForPreview = true
+    this.gpu?.integerIdPicker.clearModel()
+    this.gpu?.selectionHighlightRenderer.clearModel()
+    this.clearHover()
+    this.showNativePreviewNotice(
+      this.executionPreviewModel
+        ? 'Preview only · model update failed'
+        : 'Model couldn’t be updated'
+    )
+    this.nativePreviewNotice?.setAttribute('role', 'status')
+    this.invalidateBaseRender()
+    this.settle()
   }
 
   private readonly onExecutionDone = (event: Event) => {
     if (this.disposed || this.host.executing.peek()) return
 
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
+    this.cancelDeferredPreview()
+
+    // A parse failure can retain the generation of the previous build.
+    const generation = this.host.currentSceneGeneration()
+    const sceneChanged =
+      generation !== null && generation !== this.previousSceneGeneration
+    this.previousSceneGeneration = generation
     if (!detail.successful) {
-      if (!this.isLoadedSceneCurrent()) {
-        // The failed run replaced the scene, so its old geometry is stale.
-        this.clearModel()
+      if (sceneChanged) {
         this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
+        this.syncPlaneScale()
       }
-      this.rebuildSelectionTargets()
-      this.syncPlaneScale()
-      this.settle()
+      if (detail.isInterrupted) {
+        this.failedPreviewVersion = null
+        this.clearExecutionPreview()
+        if (!this.isLoadedSceneCurrent()) this.clearModel()
+        this.settle()
+        return
+      }
+      this.failedPreviewVersion = this.executionVersion
+      this.settleFailedPreview()
+      if (sceneChanged) this.captureFailedPreview()
       return
     }
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
     if (this.isLoadedSceneCurrent()) {
+      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
+      if (this.executionPreviewModel) this.clearExecutionPreview()
+      this.rebuildSelectionTargets()
       this.settle()
       return
     }
 
+    // The engine serializes exports. Let any in-flight preview finish, and
+    // enqueue the final GLB without requesting another 3DM.
     // Before initialization finishes, initialize() loads the completed scene.
     if (this.gpu) {
-      void this.refreshModel().catch(reportRejection)
+      this.modelLoad = this.refreshModel().catch(reportRejection)
     }
   }
 
+  private showPreviewDuringFinalLoad() {
+    this.loadedSceneGeneration = null
+    this.pickingSuspendedForPreview = true
+    this.showNativePreviewNotice(
+      this.nativeFinalExportFailed
+        ? 'Preview only · final model unavailable'
+        : 'Preview · updating model…'
+    )
+  }
+
+  private showNativePreviewNotice(text: string) {
+    const notice = document.createElement('div')
+    notice.textContent = text
+    notice.style.bottom = 'calc(0.75rem + var(--modeling-footer-height, 0px))'
+    notice.className =
+      'pointer-events-none absolute left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
+    this.nativePreviewNotice?.remove()
+    this.nativePreviewNotice = notice
+    this.container.append(notice)
+  }
+
+  private captureFailedPreview() {
+    if (
+      this.gpu &&
+      !this.executionPreviewModel &&
+      !this.executionPreviewInFlight &&
+      !this.nativePreviewBusy &&
+      !this.previewExportUnsupported &&
+      !this.previewSizeLimitReached
+    ) {
+      void this.requestNativePreview().catch(reportRejection)
+    }
+  }
+
+  /** The model load started by the latest completed execution, if any. */
+  get modelLoadSettled() {
+    return this.modelLoad
+  }
+
   private async refreshModel() {
-    // Loads only start between executions, so two loads never overlap without
-    // an execution starting in between.
     const version = this.executionVersion
 
     // Read the signal instead of execState, because the signal updates
     // together with the artifact graph this load reads.
     const sceneGeneration = this.host.sceneGeneration.peek()
 
-    const isCurrent = () => !this.disposed && version === this.executionVersion
+    const isCurrent = () =>
+      !this.disposed &&
+      version === this.executionVersion &&
+      this.failedPreviewVersion !== version
     // Reference planes do not depend on a successful GLB export.
     this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
     this.syncPlaneScale()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
+      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       this.clearModel()
+      this.pickingSuspendedForPreview = false
       this.rebuildSelectionTargets()
+      this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (isCurrent()) {
         this.settle(framed)
@@ -1708,6 +2438,7 @@ export class LocalRenderer {
       return
     }
     this.rebuildSelectionTargets()
+    if (this.executionPreviewModel) this.showPreviewDuringFinalLoad()
     try {
       const files = await this.host.exportModel({
         type: 'gltf',
@@ -1743,6 +2474,8 @@ export class LocalRenderer {
         return
       }
 
+      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
+      const previewFrame = this.capturePreviewFrame()
       this.clearModel()
 
       const facePlanes = assignFaceUuids(gltf)
@@ -1790,8 +2523,11 @@ export class LocalRenderer {
       }
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
+      this.startPreviewCrossfade(previewFrame)
       this.invalidateBaseRender()
+      this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
+      this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return
       const model = gltf.scene
@@ -1822,7 +2558,15 @@ export class LocalRenderer {
   }
 
   private handleModelLoadError(error: unknown) {
-    this.clearModel()
+    this.nativeFinalExportFailed = true
+    if (this.executionPreviewModel) {
+      this.showPreviewDuringFinalLoad()
+      this.gpu?.integerIdPicker.clearModel()
+      this.gpu?.selectionHighlightRenderer.clearModel()
+      this.invalidateBaseRender()
+    } else {
+      this.clearModel()
+    }
     this.rebuildSelectionTargets()
     console.error('[LocalRenderer] GLB model load failed', error)
     reportRejection(error)
@@ -1840,7 +2584,7 @@ export class LocalRenderer {
   ) {
     let framed = true
     try {
-      await this.resetCameraIfPending()
+      await this.frameCamera(false)
     } catch (error) {
       reportRejection(error)
       framed = false
@@ -1855,27 +2599,93 @@ export class LocalRenderer {
    * The reset after an execution, once its model is on screen. A failed
    * execution loads no model, so its reset waits for the next one.
    */
-  resetCameraAfterModelLoad() {
+  resetCameraAfterModelLoad({ respectManualInteraction = false } = {}) {
     if (this.isLoadedSceneCurrent()) {
-      this.resetCamera().catch(reportRejection)
-    } else {
-      this.cameraFraming = { ...this.cameraFraming, reset: 'requested' }
+      if (!respectManualInteraction || !this.hasManualCameraAdjustment) {
+        this.resetCamera().catch(reportRejection)
+      }
+    } else if (
+      !respectManualInteraction ||
+      this.cameraFraming.reset !== 'requested'
+    ) {
+      this.cameraFraming = {
+        ...this.cameraFraming,
+        reset: respectManualInteraction ? 'automatic' : 'requested',
+      }
     }
   }
 
-  /** Apply queued resets and consult the host only on this renderer's first successful scene load. */
-  private resetCameraIfPending() {
-    const framing = this.cameraFraming
-    const frameInitialModel =
-      framing.phase === 'initial-load' &&
-      (this.host.claimInitialCameraFrame?.() ?? true)
-    this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
-    if (framing.reset === 'requested' || frameInitialModel) {
-      return this.resetCamera()
+  private get hasManualCameraAdjustment() {
+    return (
+      this.host.sceneInfra.camControls.zoomInteractionRevision !==
+      this.fileOpenZoomRevision
+    )
+  }
+
+  private async frameCamera(preview: boolean) {
+    const { phase, reset } = this.cameraFraming
+    const controls = this.host.sceneInfra.camControls
+    if (!preview && phase === 'initial-load' && !this.currentModel) {
+      if (reset === 'requested') {
+        this.cameraFraming = { phase, reset: 'host-policy' }
+        await this.resetCamera()
+      }
+      return
     }
+    const manual = this.hasManualCameraAdjustment
+    if (preview && phase === 'initial-load' && manual) return
+
+    const initial =
+      phase === 'initial-load' &&
+      (this.host.claimInitialCameraFrame?.() ?? true)
+    const firstModelOffScreen =
+      !preview &&
+      initial &&
+      manual &&
+      !this.modelBounds.isEmpty() &&
+      !controls.isBoxInView(gltfToEngineBounds(this.modelBounds))
+    const autoFit = (initial || phase === 'preview') && !manual
+    const hasResetRequest = reset === 'requested' || reset === 'automatic'
+
+    this.cameraFraming = {
+      phase: preview && autoFit ? 'preview' : 'subsequent-loads',
+      reset: preview && hasResetRequest ? reset : 'preserve',
+    }
+    if (
+      !preview &&
+      (reset === 'requested' || (!manual && (reset === 'automatic' || initial)))
+    ) {
+      const framingCamera = initial ? this.host.framingCamera : undefined
+      if (framingCamera) framingCamera.value = true
+      try {
+        await this.resetCamera()
+      } finally {
+        if (framingCamera) framingCamera.value = false
+      }
+      return
+    }
+    if (!preview) controls.cancelZoomToFit()
+    if (!autoFit && !firstModelOffScreen) return
+    const framingCamera = this.host.framingCamera
+    return controls.zoomToFit({
+      padding: 0.1,
+      duration: phase === 'preview' ? 100 : 0,
+      minScaleChange: phase === 'preview' ? 0.5 : 0,
+      onFitFrame: framingCamera
+        ? (notify) => {
+            framingCamera.value = true
+            try {
+              notify()
+            } finally {
+              framingCamera.value = false
+            }
+          }
+        : undefined,
+    })
   }
 
   private resetCamera() {
+    this.host.sceneInfra.camControls.cancelZoomToFit()
     return resetCameraPosition({
       sceneInfra: this.host.sceneInfra,
       settingsActor: this.host.settingsActor,
@@ -1885,14 +2695,19 @@ export class LocalRenderer {
 
 // The glTF materials are single-sided, but the engine draws the backs of faces
 // in the backface color, which shows on open surfaces.
-// This makes GLTFLoader build double-sided materials.
-function backfaceColorPlugin(backfaceColor: Node<'color'>): GLTFLoaderPlugin {
+// This makes GLTFLoader build double-sided materials. It also gives them the
+// rendering style.
+function modelMaterialPlugin(
+  backfaceColor: Node<'color'>,
+  style: ModelStyle
+): GLTFLoaderPlugin {
   return {
-    name: 'zoo_backface_color',
+    name: 'zoo_model_material',
     getMaterialType: () => ModelMaterial,
     extendMaterialParams: (_materialIndex, params) => {
       params.side = DoubleSide
       params.backfaceColor = backfaceColor
+      params.style = style
       return null
     },
   }
@@ -1916,8 +2731,17 @@ function sharedMaterialsPlugin(parser: GLTFParser): GLTFLoaderPlugin {
   }
 }
 
+/** The rendering style of model materials, shared by all of them. */
+type ModelStyle = {
+  /** The current style, read when a material's shader is built. */
+  current: () => ViewportRendering
+  /** Turns a material's lit color into the given style's color. */
+  output: (style: ViewportRendering, lit: Node<'vec4'>) => Node<'vec4'>
+}
+
 type ModelMaterialParameters = MeshStandardNodeMaterialParameters & {
   backfaceColor?: Node<'color'> | null
+  style?: ModelStyle | null
 }
 
 class ModelMaterial extends MeshStandardNodeMaterial {
@@ -1925,15 +2749,20 @@ class ModelMaterial extends MeshStandardNodeMaterial {
   // updates all its meshes in every frame, even if they haven't changed. That is
   // slow on models with thousands of faces. Its check loops over the material's
   // properties with for...in, which skips # fields but not TypeScript "private"
-  // ones, so the backface color node is using # instead of private.
+  // ones, so the backface color node uses # instead of private. For the same
+  // reason the style is applied in setupOutput() rather than set as outputNode:
+  // three.js checks the material's properties while the shader is built.
   #backfaceColor: Node<'color'> | null
+  #style: ModelStyle | null
 
   constructor({
     backfaceColor = null,
+    style = null,
     ...parameters
   }: ModelMaterialParameters = {}) {
     super(parameters)
     this.#backfaceColor = backfaceColor
+    this.#style = style
   }
 
   // Part of the shader cache key, so it has to differ from the base class.
@@ -1941,10 +2770,26 @@ class ModelMaterial extends MeshStandardNodeMaterial {
     return 'ModelMaterial'
   }
 
+  // Each style is compiled into its own shader, so the default style's shader
+  // has none of the others' work. three.js reads this key again only after
+  // needsUpdate, which rebuildModelShaders() sets when the style changes.
+  customProgramCacheKey() {
+    return `${super.customProgramCacheKey()}:${this.#style?.current() ?? ''}`
+  }
+
   copy(source: this) {
     super.copy(source)
     this.#backfaceColor = source.#backfaceColor
+    this.#style = source.#style
     return this
+  }
+
+  setupOutput(builder: NodeBuilder, outputNode: Node<'vec4'>) {
+    const style = this.#style
+    return super.setupOutput(
+      builder,
+      style ? style.output(style.current(), outputNode) : outputNode
+    )
   }
 
   setupDiffuseColor(builder: NodeBuilder) {
@@ -1955,6 +2800,15 @@ class ModelMaterial extends MeshStandardNodeMaterial {
       )
     }
   }
+}
+
+/** Rounds up to 1, 2 or 5 times a power of ten, like ruler markings. */
+function niceStep(value: number) {
+  const magnitude = 10 ** Math.floor(Math.log10(value))
+  const fraction = value / magnitude
+  return (
+    (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * magnitude
+  )
 }
 
 function disposeObject3D(root: Object3D) {

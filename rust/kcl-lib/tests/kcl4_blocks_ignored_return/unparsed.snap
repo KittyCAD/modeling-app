@@ -1,0 +1,17 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_ignored_return.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn ignore(body: Block) {
+  return 1
+}
+ignore() {
+  x = if false {
+    return 8
+    1
+  } else {
+    0
+  }
+}

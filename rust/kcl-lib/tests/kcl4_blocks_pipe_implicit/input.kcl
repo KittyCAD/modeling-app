@@ -1,0 +1,6 @@
+@settings(kclVersion = "4.0-preview")
+
+fn save(code: Block) { return code }
+saved = 7 |> save() { n = abs() }
+// Use sketch to evaluate the saved block while a pipe argument is available to its caller.
+8 |> sketch(on = XY, block = saved)

@@ -18,12 +18,10 @@ import type {
   Program,
 } from '@src/lang/wasm'
 import { emptyExecState, kclLint } from '@src/lang/wasm'
-import { EXECUTE_AST_INTERRUPT_ERROR_STRING } from '@src/lib/constants'
+import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
-import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE } from '@src/lib/engineConnection/utils'
 import type { EditorView } from 'codemirror'
 export type { ToolTip } from '@src/lang/toolTips'
 export { isToolTip, toolTips } from '@src/lang/toolTips'
@@ -63,44 +61,10 @@ export async function executeAst({
 
 export const executeAstMock = executeAstMockImpl
 
-function getFirstExecutionErrorMessage(e: unknown): string | undefined {
-  if (!isArray(e)) return undefined
-  const firstErrorResult = e[0]
-  if (
-    !firstErrorResult ||
-    typeof firstErrorResult !== 'object' ||
-    !('errors' in firstErrorResult) ||
-    !isArray(firstErrorResult.errors)
-  ) {
-    return undefined
-  }
-  const firstError = firstErrorResult.errors[0]
-  if (
-    !firstError ||
-    typeof firstError !== 'object' ||
-    !('message' in firstError) ||
-    typeof firstError.message !== 'string'
-  ) {
-    return undefined
-  }
-  return firstError.message
-}
-
 function handleExecuteError(e: unknown): ExecutionResult {
-  let isInterrupted = false
+  const isInterrupted = isExecutionInterruption(e)
 
   if (e instanceof KCLError) {
-    // Detect if it is a force interrupt error which is not a KCL processing error.
-    if (
-      e.msg.includes(EXECUTE_AST_INTERRUPT_ERROR_STRING) ||
-      e.msg.includes('Failed to wait for promise from send modeling command') ||
-      e.msg.includes(
-        'no connection to send on, connection manager called tearDown()'
-      ) ||
-      e.msg.includes(REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE)
-    ) {
-      isInterrupted = true
-    }
     const execState = emptyExecState()
     // We're passing back those so the user can still fix issues in p&c
     execState.variables = e.variables
@@ -114,21 +78,9 @@ function handleExecuteError(e: unknown): ExecutionResult {
       isInterrupted,
     }
   } else {
-    const executionErrorMessage = getFirstExecutionErrorMessage(e)
-    if (executionErrorMessage) {
-      isInterrupted =
-        executionErrorMessage.includes(
-          'no connection to send on, connection manager called tearDown()'
-        ) ||
-        executionErrorMessage.includes(
-          'Failed to wait for promise from send modeling command'
-        ) ||
-        executionErrorMessage.includes(REJECTED_TOO_EARLY_WEBSOCKET_MESSAGE)
-    }
-
-    console.log(e)
+    if (!isInterrupted) console.log(e)
     return {
-      logs: [String(e)],
+      logs: isInterrupted ? [] : [String(e)],
       errors: [],
       execState: emptyExecState(),
       isInterrupted,

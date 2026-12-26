@@ -38,22 +38,28 @@ interface ProjectConversationInputs {
   preparingPrompts: ReadonlyMap<string, PreparingQuickPrompt>
 }
 
+function savedConversationIds({
+  controller,
+  savedIds,
+}: ProjectConversationInputs) {
+  const liveIds = controller?.conversationIds.value
+  return liveIds?.length ? liveIds : (savedIds ?? [])
+}
+
 function conversationRows(
-  {
-    path,
-    controller,
-    savedIds,
-    catalog,
-    replays,
-    preparingPrompts,
-  }: ProjectConversationInputs,
-  catalogSettled = false,
+  inputs: ProjectConversationInputs,
+  discoveryLimit = 0,
   pendingReplays?: ReadonlyMap<string, number>
 ) {
-  const liveIds = controller?.conversationIds.value
-  const ids = (liveIds?.length ? liveIds : (savedIds ?? [])).toReversed()
+  const { path, controller, catalog, replays, preparingPrompts } = inputs
+  const ids = savedConversationIds(inputs).toReversed()
   const currentId = controller?.currentConversationId.value
   if (currentId && !ids.includes(currentId)) ids.unshift(currentId)
+  // Keep the discovery candidates stable when a replay reveals an empty chat.
+  const discoveryIds = ids
+    .slice(0, discoveryLimit + 1)
+    .filter((id) => id !== currentId)
+    .slice(0, discoveryLimit)
 
   const details = controller?.conversationDetails.value
   const quickPrompt = controller?.quickPromptPreview.value
@@ -88,8 +94,9 @@ function conversationRows(
       ) {
         status = 'working'
       }
+      const canDiscover = discoveryIds.includes(id)
       const needsDiscovery =
-        catalogSettled && !remote && !live?.status && !replay && !isCurrent
+        canDiscover && !remote && !live?.status && !replay && !isCurrent
       if (
         !needsDiscovery &&
         !shouldListConversation({
@@ -123,7 +130,7 @@ function conversationRows(
             needsReplay &&
             !isCurrent &&
             !quickPromptPending &&
-            (remote || catalogSettled)
+            (remote || canDiscover)
               ? remoteAt
               : undefined,
         },
@@ -136,7 +143,7 @@ export function listProjectConversations(
   inputs: ProjectConversationInputs,
   pendingReplays: ReadonlyMap<string, number>
 ) {
-  return conversationRows(inputs, false, pendingReplays).map(
+  return conversationRows(inputs, 0, pendingReplays).map(
     ({ summary }) => summary
   )
 }
@@ -145,11 +152,11 @@ export function addConversationReplayCandidates(
   candidates: Map<string, number>,
   inputs: ProjectConversationInputs,
   limit: number,
-  catalogSettled: boolean
+  discoverMissing: boolean
 ) {
   for (const { summary, replayAt } of conversationRows(
     inputs,
-    catalogSettled
+    discoverMissing ? limit : 0
   ).slice(0, limit)) {
     if (replayAt !== undefined) candidates.set(summary.id, replayAt)
   }
@@ -157,7 +164,6 @@ export function addConversationReplayCandidates(
 
 export function createProjectConversationOverviews() {
   const entries = signal<ReadonlyMap<string, readonly string[]>>(new Map())
-  const visibleProjects = signal<ReadonlyMap<string, number>>(new Map())
   const requests = new Map<string, { revision: string }>()
   let fileOperations: FileOperationsRegistryService | undefined
   let scope: string | undefined
@@ -167,31 +173,16 @@ export function createProjectConversationOverviews() {
     entries.value = new Map()
   }
 
-  function watchProject(path: string) {
-    const visible = new Map(visibleProjects.peek())
-    visible.set(path, (visible.get(path) ?? 0) + 1)
-    visibleProjects.value = visible
-    return () => {
-      const visible = new Map(visibleProjects.peek())
-      const count = visible.get(path) ?? 0
-      if (count > 1) visible.set(path, count - 1)
-      else visible.delete(path)
-      visibleProjects.value = visible
-    }
-  }
-
   function refresh({
     projects,
     files,
     environment,
     account,
-    includeAllProjects,
   }: {
     projects: readonly HomeProjectEntry[]
     files: FileOperationsRegistryService | undefined
     environment: string
     account: string | undefined
-    includeAllProjects: boolean
   }) {
     const nextScope = JSON.stringify([account, environment])
     if (scope !== nextScope || fileOperations !== files) {
@@ -200,13 +191,11 @@ export function createProjectConversationOverviews() {
       fileOperations = files
     }
     if (!account || !files) return
-    const visible = visibleProjects.value
     const paths = new Set<string>()
     for (const project of projects) {
       const path = conversationProjectPath(project)
       if (!path || paths.has(path)) continue
       paths.add(path)
-      if (!includeAllProjects && !visible.has(path)) continue
       // Thumbnail updates can replace catalog entries without changing project settings.
       const revision = JSON.stringify([
         project.id,
@@ -242,5 +231,5 @@ export function createProjectConversationOverviews() {
     if (remaining.size !== loaded.size) entries.value = remaining
   }
 
-  return { entries, visibleProjects, refresh, clear, watchProject }
+  return { entries, refresh, clear }
 }

@@ -796,10 +796,10 @@ description: Variables in memory after executing bench-for-kids.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3576,
-            "end": 3583,
+            "commentStart": 3579,
+            "end": 3586,
             "moduleId": 0,
-            "start": 3576,
+            "start": 3579,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -810,10 +810,10 @@ description: Variables in memory after executing bench-for-kids.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3783,
-            "end": 3793,
+            "commentStart": 3786,
+            "end": 3796,
             "moduleId": 0,
-            "start": 3783,
+            "start": 3786,
             "type": "TagDeclarator",
             "value": "earCapEnd"
           },
@@ -847,10 +847,10 @@ description: Variables in memory after executing bench-for-kids.kcl
             ],
             "radius": 4.32,
             "tag": {
-              "commentStart": 3576,
-              "end": 3583,
+              "commentStart": 3579,
+              "end": 3586,
               "moduleId": 0,
-              "start": 3576,
+              "start": 3579,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -1178,10 +1178,10 @@ description: Variables in memory after executing bench-for-kids.kcl
                   ],
                   "radius": 4.32,
                   "tag": {
-                    "commentStart": 3576,
-                    "end": 3583,
+                    "commentStart": 3579,
+                    "end": 3586,
                     "moduleId": 0,
-                    "start": 3576,
+                    "start": 3579,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -1291,10 +1291,10 @@ description: Variables in memory after executing bench-for-kids.kcl
           ],
           "radius": 4.32,
           "tag": {
-            "commentStart": 3576,
-            "end": 3583,
+            "commentStart": 3579,
+            "end": 3586,
             "moduleId": 0,
-            "start": 3576,
+            "start": 3579,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -1373,10 +1373,10 @@ description: Variables in memory after executing bench-for-kids.kcl
     "type": "Number",
     "value": 13.0,
     "ty": {
-      "type": "Default",
+      "type": "Known",
       "value": {
-        "len": "cm",
-        "angle": "degrees"
+        "type": "Angle",
+        "value": "degrees"
       }
     }
   },
@@ -1397,10 +1397,10 @@ description: Variables in memory after executing bench-for-kids.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3576,
-                "end": 3583,
+                "commentStart": 3579,
+                "end": 3586,
                 "moduleId": 0,
-                "start": 3576,
+                "start": 3579,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -1411,10 +1411,10 @@ description: Variables in memory after executing bench-for-kids.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3783,
-                "end": 3793,
+                "commentStart": 3786,
+                "end": 3796,
                 "moduleId": 0,
-                "start": 3783,
+                "start": 3786,
                 "type": "TagDeclarator",
                 "value": "earCapEnd"
               },
@@ -1448,10 +1448,10 @@ description: Variables in memory after executing bench-for-kids.kcl
                 ],
                 "radius": 4.32,
                 "tag": {
-                  "commentStart": 3576,
-                  "end": 3583,
+                  "commentStart": 3579,
+                  "end": 3586,
                   "moduleId": 0,
-                  "start": 3576,
+                  "start": 3579,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
@@ -1545,10 +1545,10 @@ description: Variables in memory after executing bench-for-kids.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3576,
-                "end": 3583,
+                "commentStart": 3579,
+                "end": 3586,
                 "moduleId": 0,
-                "start": 3576,
+                "start": 3579,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -1559,10 +1559,10 @@ description: Variables in memory after executing bench-for-kids.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 3783,
-                "end": 3793,
+                "commentStart": 3786,
+                "end": 3796,
                 "moduleId": 0,
-                "start": 3783,
+                "start": 3786,
                 "type": "TagDeclarator",
                 "value": "earCapEnd"
               },
@@ -1596,10 +1596,10 @@ description: Variables in memory after executing bench-for-kids.kcl
                 ],
                 "radius": 4.32,
                 "tag": {
-                  "commentStart": 3576,
-                  "end": 3583,
+                  "commentStart": 3579,
+                  "end": 3586,
                   "moduleId": 0,
-                  "start": 3576,
+                  "start": 3579,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
@@ -3525,10 +3525,10 @@ description: Variables in memory after executing bench-for-kids.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4645,
-            "end": 4652,
+            "commentStart": 4654,
+            "end": 4661,
             "moduleId": 0,
-            "start": 4645,
+            "start": 4654,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -3539,10 +3539,10 @@ description: Variables in memory after executing bench-for-kids.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4861,
-            "end": 4874,
+            "commentStart": 4870,
+            "end": 4883,
             "moduleId": 0,
-            "start": 4861,
+            "start": 4870,
             "type": "TagDeclarator",
             "value": "tailCapStart"
           },
@@ -3576,10 +3576,10 @@ description: Variables in memory after executing bench-for-kids.kcl
             ],
             "radius": 3.89,
             "tag": {
-              "commentStart": 4645,
-              "end": 4652,
+              "commentStart": 4654,
+              "end": 4661,
               "moduleId": 0,
-              "start": 4645,
+              "start": 4654,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -3885,10 +3885,10 @@ description: Variables in memory after executing bench-for-kids.kcl
                   ],
                   "radius": 3.89,
                   "tag": {
-                    "commentStart": 4645,
-                    "end": 4652,
+                    "commentStart": 4654,
+                    "end": 4661,
                     "moduleId": 0,
-                    "start": 4645,
+                    "start": 4654,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -3998,10 +3998,10 @@ description: Variables in memory after executing bench-for-kids.kcl
           ],
           "radius": 3.89,
           "tag": {
-            "commentStart": 4645,
-            "end": 4652,
+            "commentStart": 4654,
+            "end": 4661,
             "moduleId": 0,
-            "start": 4645,
+            "start": 4654,
             "type": "TagDeclarator",
             "value": "circle1"
           },

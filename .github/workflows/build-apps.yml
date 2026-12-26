@@ -2,6 +2,7 @@ name: build-apps
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
       - main
@@ -20,6 +21,7 @@ concurrency:
 
 jobs:
   build-wasm:
+    if: ${{ github.event.pull_request.draft != true }}
     uses: ./.github/workflows/build-wasm.yml
 
   prepare-files:
@@ -31,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -42,6 +44,11 @@ jobs:
         with:
           name: prepared-wasm
           path: rust/kcl-wasm-lib/pkg
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-display-tessellation
+          path: rust/display-tessellation/pkg
 
       - name: Set staging version, product name, release notes, and icons
         if: ${{ env.IS_STAGING == 'true' }}
@@ -93,6 +100,7 @@ jobs:
             package.json
             electron-builder.yml
             rust/kcl-wasm-lib/pkg/kcl_wasm_lib*
+            rust/display-tessellation/pkg/display_tessellation*
             release-notes.md
             assets/icon.ico
             assets/icon.png
@@ -135,6 +143,11 @@ jobs:
           name: prepared-ts-rs-bindings
           path: prepared-ts-rs-bindings
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-preview-reader
+          path: public/preview-rhino
+
       - name: Copy prepared files
         run: |
           ls -R prepared-files
@@ -143,6 +156,8 @@ jobs:
           cp prepared-files/rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm public
           mkdir rust/kcl-wasm-lib/pkg
           cp prepared-files/rust/kcl-wasm-lib/pkg/kcl_wasm_lib* rust/kcl-wasm-lib/pkg
+          mkdir rust/display-tessellation/pkg
+          cp prepared-files/rust/display-tessellation/pkg/display_tessellation* rust/display-tessellation/pkg
           cp prepared-files/release-notes.md release-notes.md
           cp prepared-files/assets/icon.ico assets/icon.ico
           cp prepared-files/assets/icon.png assets/icon.png
@@ -156,7 +171,7 @@ jobs:
           cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
 
       - name: Sync node version and setup cache
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm # Set this to npm, npm or pnpm.

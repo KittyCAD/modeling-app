@@ -1371,20 +1371,32 @@ impl Parameter {
     }
 }
 
-impl Block {
+impl Node<Block> {
     fn recast_trailing(&self, buf: &mut String, options: &FormatOptions, indentation_level: usize) {
         // This formatter supplies the newline before the closing brace. Applying
         // the file's final-newline option to the body would add a blank line.
         let mut new_options = options.clone();
         new_options.insert_final_newline = false;
 
-        writeln!(buf, " {{").no_fail();
+        if self.pre_comments.is_empty() {
+            buf.push(' ');
+        } else {
+            buf.push('\n');
+            for comment in &self.pre_comments {
+                options.write_indentation(buf, indentation_level);
+                writeln!(buf, "{comment}").no_fail();
+            }
+            options.write_indentation(buf, indentation_level);
+        }
+        buf.push_str("{\n");
         self.recast(buf, &new_options, indentation_level + 1);
         buf.push('\n');
         options.write_indentation(buf, indentation_level);
         buf.push('}');
     }
+}
 
+impl Block {
     pub fn recast(&self, buf: &mut String, options: &FormatOptions, indentation_level: usize) {
         recast_body(
             &self.items,

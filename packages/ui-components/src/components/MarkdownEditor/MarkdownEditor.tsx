@@ -1,4 +1,4 @@
-import { Extension } from '@tiptap/core'
+import { type Command, Extension } from '@tiptap/core'
 import { Link } from '@tiptap/extension-link'
 import { Markdown, MarkdownManager } from '@tiptap/markdown'
 import { EditorContent, useEditor } from '@tiptap/react'
@@ -87,6 +87,45 @@ const MarkdownEditorShortcutSuppressor = Extension.create({
     }
   },
 })
+
+const splitSelectedSoftLines: Command = ({ tr, commands }) => {
+  const { from, to, empty } = tr.selection
+  if (empty) return true
+
+  const breaks: number[] = []
+  tr.doc.nodesBetween(from, to, (paragraph, pos, parent) => {
+    if (parent !== tr.doc || paragraph.type.name !== 'paragraph') return false
+
+    let before: number | undefined
+    let after: number | undefined
+    paragraph.forEach((child, offset) => {
+      if (child.type.name !== 'hardBreak') return
+      const position = pos + 1 + offset
+      if (position < from) before = position
+      else if (position < to) breaks.push(position)
+      else after ??= position
+    })
+    if (before !== undefined) breaks.push(before)
+    if (after !== undefined) breaks.push(after)
+    return false
+  })
+
+  if (breaks.length === 0) return true
+
+  // Replace line breaks at and within the selection so the list command
+  // receives paragraph boundaries without changing surrounding soft lines.
+  const firstStep = tr.steps.length
+  breaks.sort((a, b) => b - a)
+  for (const position of breaks) {
+    tr.delete(position, position + 1).split(position)
+  }
+
+  const mapping = tr.mapping.slice(firstStep)
+  return commands.setTextSelection({
+    from: mapping.map(from, 1),
+    to: mapping.map(to, -1),
+  })
+}
 
 export function MarkdownEditor({
   id,
@@ -265,7 +304,12 @@ export function MarkdownEditor({
       return false
     }
 
-    return editor.chain().focus().toggleBulletList().run()
+    return editor
+      .chain()
+      .focus()
+      .command(splitSelectedSoftLines)
+      .toggleBulletList()
+      .run()
   }, [editor, enabledFeatures])
 
   const toggleOrderedList = useCallback(() => {
@@ -273,7 +317,12 @@ export function MarkdownEditor({
       return false
     }
 
-    return editor.chain().focus().toggleOrderedList().run()
+    return editor
+      .chain()
+      .focus()
+      .command(splitSelectedSoftLines)
+      .toggleOrderedList()
+      .run()
   }, [editor, enabledFeatures])
 
   const undo = useCallback(() => {
@@ -479,7 +528,6 @@ function createMarkdownEditorBaseExtensions({
       bulletList: enabledFeatures.has('bulletList') ? undefined : false,
       code: false,
       codeBlock: false,
-      heading: false,
       horizontalRule: false,
       italic: enabledFeatures.has('italic') ? undefined : false,
       link: false,
@@ -504,7 +552,7 @@ function createMarkdownEditorBaseExtensions({
               class: null,
             },
             isAllowedUri: (url) => normalizeLinkHref(url) !== null,
-            linkOnPaste: true,
+            linkOnPaste: false,
             openOnClick: false,
           }),
         ]

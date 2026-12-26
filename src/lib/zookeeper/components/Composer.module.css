@@ -1,0 +1,151 @@
+:root:active-view-transition-type(new-chat) {
+  view-transition-name: none;
+}
+
+:root:active-view-transition-type(new-chat)
+  [data-zookeeper-home="chat"]
+  [data-zookeeper-thread] {
+  view-transition-name: zookeeper-thread;
+}
+
+:root::view-transition-group(zookeeper-thread) {
+  animation: none;
+  overflow: clip;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion])::view-transition-old(zookeeper-thread) {
+    animation: threadExit 150ms ease-in-out both;
+  }
+}
+
+@keyframes threadExit {
+  to {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+
+.area {
+  container: composer zookeeper / size;
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+}
+
+.conversation {
+  --column-width: min(36rem, 100cqi - 1.5rem);
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  reading-flow: flex-visual;
+  max-height: 100%;
+  margin-block: auto;
+  overflow-y: auto;
+  padding-block: clamp(4px, 2cqb, 12px);
+}
+
+.welcomeScroll,
+.greeting {
+  order: -2;
+  position: relative;
+  min-height: 2rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.welcomeScroll {
+  display: contents;
+}
+
+.greeting {
+  padding-bottom: clamp(8px, 3.5cqb, 20px);
+}
+
+.greeting > *,
+.welcomeScroll > .welcome,
+.input {
+  width: var(--column-width);
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+.input {
+  order: -1;
+  flex: none;
+}
+
+@container composer (width < 17rem) {
+  .conversation {
+    --column-width: calc(100cqi - 0.875rem);
+  }
+}
+
+@container composer (height < 21rem) or (width < 17rem) {
+  .greeting {
+    padding-bottom: 0.5rem;
+  }
+}
+
+/* When space runs out the announcement scrolls with the greeting above the prompt. */
+@container composer (height < 14rem) or (
+  (height < 21rem) and (width < 21rem)
+) or ((height < 25rem) and (width < 17rem)) {
+  .welcomeScroll {
+    display: block;
+    padding-bottom: 0.25rem;
+  }
+
+  .greeting {
+    position: static;
+    padding: 0;
+    overflow: visible;
+  }
+}
+
+.welcome[data-busy] {
+  visibility: hidden;
+}
+
+:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .spinner {
+  background-color: var(--chat-action-bg);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--chat-action-bg);
+}
+
+.intro + .conversation {
+  transform: translateY(100cqb);
+}
+
+.intro {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  place-items: center;
+  pointer-events: none;
+}
+
+.logo {
+  display: block;
+  width: min(126px, 100%);
+  aspect-ratio: 438 / 145;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(:root:not([data-reduce-motion])) .welcome {
+    transition: opacity 180ms ease-in-out;
+  }
+  :global(:root:not([data-reduce-motion])) .welcome[data-busy] {
+    opacity: 0;
+    translate: 0 -24px;
+    transition:
+      opacity 150ms ease-in-out,
+      translate 150ms ease-in-out,
+      visibility 0s linear 150ms;
+  }
+}
