@@ -1,7 +1,10 @@
+import { signal } from '@preact/signals-core'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import {
   readSolid,
   readVisibleSolids,
   type SolidSource,
+  trackSolidSource,
 } from '@src/lib/kcl/scene/solidMeshes'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -112,5 +115,73 @@ describe('Visible solids', () => {
     expect(
       source.send.mock.calls.some(([cmd]) => cmd.type === 'export3d')
     ).toBe(false)
+  })
+})
+
+describe('Solid view selection', () => {
+  it('preserves the source when focus returns to the same pane', () => {
+    const first = modelingTestContext()
+    const focus = signal([first.context])
+    try {
+      const source = trackSolidSource(
+        new AbortController().signal,
+        () => focus.value[0]
+      )
+      const before = source.value
+      expect(before?.current()).toBe(true)
+      focus.value = [first.context]
+      expect(source.value).toBe(before)
+      expect(before?.current()).toBe(true)
+    } finally {
+      first.dispose()
+    }
+  })
+
+  it('invalidates an old read across a pane switch or project close', () => {
+    const first = modelingTestContext()
+    const second = modelingTestContext()
+    const lifetime = new AbortController()
+    const focus = signal(first.context)
+    try {
+      const source = trackSolidSource(lifetime.signal, () => focus.value)
+      const before = source.value
+      expect(before?.current()).toBe(true)
+      focus.value = second.context
+      expect(before?.current()).toBe(false)
+      const next = source.value
+      expect(next?.current()).toBe(true)
+      lifetime.abort()
+      expect(next?.current()).toBe(false)
+    } finally {
+      first.dispose()
+      second.dispose()
+    }
+  })
+
+  it('rejects stale or preview geometry and rereads a new execution in the same view', () => {
+    const first = modelingTestContext()
+    try {
+      const source = trackSolidSource(
+        new AbortController().signal,
+        () => first.context
+      )
+      const before = source.value
+      expect(before?.current()).toBe(true)
+      first.resource.selection.setModel({
+        sceneId: Symbol(),
+        executionId: Symbol(),
+      })
+      expect(before?.current()).toBe(false)
+      expect(source.value).not.toBe(before)
+      expect(source.value?.current()).toBe(true)
+      first.preview.value = true
+      expect(source.value).toBeUndefined()
+      first.preview.value = false
+      expect(source.value?.current()).toBe(true)
+      first.areaState.value = { ...first.areaState.value, stale: true }
+      expect(source.value).toBeUndefined()
+    } finally {
+      first.dispose()
+    }
   })
 })
