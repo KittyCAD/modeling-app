@@ -989,6 +989,60 @@ describe('refactorZ0006Unified', () => {
   })
 
   describe('unit (no engine)', () => {
+    it('keeps comments with their edges when migrating mixed fillet tags', () => {
+      const extrude =
+        'extrude(baseRegion, length = 5mm, tagStart = $bottom, tagEnd = $top)'
+      const code = KCL_SKETCH_BLOCK_REGION_GET_OPPOSITE_EDGE.replace(
+        'extrude(baseRegion, length = 5mm)',
+        extrude
+      ).replace(
+        '[getOppositeEdge(baseRegion.tags.edge1)]',
+        `[
+          // End rim
+          getOppositeEdge(baseRegion.tags.edge1),
+          // Start rim
+          getCommonEdge(faces = [baseRegion.tags.edge1, bottom]),
+          // Both rims
+        ]`
+      )
+      const ast = assertParse(code, wasmInstance)
+      const graph = createTaggedWallAndCapGraph(ast, code, {
+        segmentId: 'segment',
+        wallId: 'wall',
+        capId: 'end-cap',
+        pathId: 'path',
+        sweepId: 'sweep',
+        segmentSnippet:
+          'line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])',
+        extrudeSnippet: extrude,
+      })
+      const metadata: EdgeRefactorMeta = {
+        edgeId: 'end-rim',
+        stdlibFn: 'getOppositeEdge',
+        sourceRange: sourceRangeForCall(ast, 'getOppositeEdge'),
+        faceIds: facePair('wall', 'end-cap'),
+      }
+      const result = refactorZ0006Unified(
+        ast,
+        [metadata],
+        [],
+        graph,
+        wasmInstance
+      )
+      if (err(result)) {
+        throw result
+      }
+      expect(norm(result)).toContain(
+        norm(`edges = [
+          // End rim
+          { sideFaces = [baseRegion.tags.edge1, body.faces.top] },
+          // Start rim
+          { sideFaces = [baseRegion.tags.edge1, bottom] },
+          // Both rims
+        ]`)
+      )
+    })
+
     describe.each([
       ['fillet', 'fillet(solid001, radius = 0.1, tags = [EDGE])'],
       ['chamfer', 'chamfer(solid001, length = 0.1, tags = [EDGE])'],

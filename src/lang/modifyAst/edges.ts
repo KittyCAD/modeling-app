@@ -1559,7 +1559,7 @@ function findFilletChamferCallsToFixUnified(
     let hasUnconvertedTagsElement = false
 
     if (elements?.length) {
-      for (const el of elements) {
+      for (const [index, el] of elements.entries()) {
         if (tagsBaseExpr === null) {
           const base = getTagsBaseFromTagElement(el)
           if (base !== null) tagsBaseExpr = base
@@ -1571,7 +1571,7 @@ function findFilletChamferCallsToFixUnified(
           if (isDeprecatedEdgeStdlib(innerCallee)) {
             const edgeRefExpr = createEdgeRefFromGetCommonEdgeCall(inner)
             if (edgeRefExpr) {
-              orderedEdgeRefExprs.push(edgeRefExpr)
+              orderedEdgeRefExprs[index] = edgeRefExpr // Leave metadata-backed slots empty.
               continue
             }
 
@@ -2524,7 +2524,7 @@ export function refactorZ0006Unified(
   } of toFixFC) {
     let nextAst = structuredClone(modifiedAst)
     const path = getNodePathFromSourceRange(nextAst, range)
-    const edgeRefExprs: Expr[] = structuredClone(orderedEdgeRefExprs)
+    const edgeRefExprs: Expr[] = []
     let failedToCreateEdgeRef = false
     for (const payload of orderedPayloads) {
       const result = createEdgeRefObjectExpression(
@@ -2553,6 +2553,9 @@ export function refactorZ0006Unified(
     )
     if (err(nodeResult)) continue
     const callNode = nodeResult.node
+    orderedEdgeRefExprs.forEach((expr, index) => {
+      edgeRefExprs.splice(index, 0, expr)
+    })
     if (edgeRefExprs.length === 0) continue
     const args = callNode.arguments ?? []
     const newArgs = args.filter(
@@ -2561,7 +2564,9 @@ export function refactorZ0006Unified(
         getLabelName(a) !== 'edges' &&
         getLabelName(a) !== 'edgeRefs'
     )
-    newArgs.push(createLabeledArg('edges', createArrayExpression(edgeRefExprs)))
+    const tags = findKwArg('tags', callNode)
+    const base = tags && 'elements' in tags ? tags : createArrayExpression([])
+    newArgs.push(createLabeledArg('edges', { ...base, elements: edgeRefExprs }))
     callNode.arguments = newArgs
     modifiedAst = nextAst
     appliedFilletChamferFix = true
