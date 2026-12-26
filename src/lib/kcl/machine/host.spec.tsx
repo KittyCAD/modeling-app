@@ -21,6 +21,7 @@ import {
 } from '@src/lib/kcl/registry/renderCommands'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { Suspense } from 'react'
+import toast from 'react-hot-toast'
 
 import type { WebSocketResponse } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
@@ -1189,6 +1190,39 @@ it('offers hidden base planes while creating an offset and restores them on canc
     view.commandEnv.commands.send({ type: 'Close' })
     await vi.waitFor(() => expect(planes.peek()).toEqual(before))
   } finally {
+    await view.dispose()
+  }
+})
+
+it('reports the pending modeling dialog once when the scene resets', async () => {
+  const view = await openMachineTestView('local')
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  const notify = vi.spyOn(toast, 'error').mockReturnValue('toast')
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    host.owner.peek()!.commandSource.activate()
+    const { commands } = view.commandEnv
+    commands.send({
+      type: 'Find and select command',
+      data: { name: 'Extrude', groupId: 'modeling' },
+    })
+    await vi.waitFor(() =>
+      expect(commands.actor.getSnapshot().matches('Gathering arguments')).toBe(
+        true
+      )
+    )
+
+    host.closeDialog()
+    host.closeDialog()
+
+    expect(commands.actor.getSnapshot().matches('Closed')).toBe(true)
+    expect(notify).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('Extrude canceled')
+    )
+  } finally {
+    notify.mockRestore()
+    await host.dispose()
     await view.dispose()
   }
 })
