@@ -28,7 +28,7 @@ export default factory({
       return {
         signal: opening.signal,
         caseSensitive: projectMount(opening.project.peek()).caseSensitive,
-        root: () => opening.project.peek().contents,
+        root: () => opening.project.value.contents,
         readBytes: (path) => opening.files.readBytes(path),
       }
     })
