@@ -1,6 +1,7 @@
 import {
   addPlaceHoldersForNewFileAndFolder,
   copyPasteSourceAndTarget,
+  flattenProject,
   getUniqueCopyPath,
   isPathWithinFileExplorerEntry,
   isRowFake,
@@ -636,6 +637,33 @@ describe('Explorer utils.ts', () => {
 
         expect(result).toEqual(false)
       })
+      it.each(['spare-gear', 'bracket'])(
+        'allows drops into %s except from that folder or its direct children',
+        (name) => {
+          const path = `/zoo/gear/${name}`
+          const [folder, child, file] = flattenProject(
+            [
+              {
+                name,
+                path,
+                children: [
+                  { name: 'pin.kcl', path: `${path}/pin.kcl`, children: null },
+                ],
+              },
+              {
+                name: 'drive.kcl',
+                path: '/zoo/gear/drive.kcl',
+                children: null,
+              },
+            ],
+            'gear'
+          )
+
+          expect(shouldDroppedEntryBeMoved(file, folder)).toBe(true)
+          expect(shouldDroppedEntryBeMoved(child, folder)).toBe(false)
+          expect(shouldDroppedEntryBeMoved(folder, folder)).toBe(false)
+        }
+      )
       it('should not move a directory into any of its own descendents', () => {
         const result = shouldDroppedEntryBeMoved(
           {
