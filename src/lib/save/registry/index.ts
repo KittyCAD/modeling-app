@@ -172,7 +172,17 @@ const extension = factory({
             if (projectCommandsHidden.peek())
               return new Error('Project is read-only')
             const editor = currentEditor()
-            if (!editor) return new Error('Focus an editor to rename it')
+            const visible =
+              editorsInputs.editorsService.current.value?.areaGroups
+                .peek()
+                .some(
+                  (view) =>
+                    view.editor === editor &&
+                    (view.element.peek()?.isConnected ||
+                      view.codeView.peek()?.dom.isConnected)
+                )
+            if (!editor || !visible || document.activeElement === document.body)
+              return new Error('Focus an editor to rename it')
             return naming.service.rename(editor)
           },
         }),

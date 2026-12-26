@@ -10,6 +10,7 @@ import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+import type { FileEntry } from '@src/lib/project'
 import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type {
   OpenProjectSession,
@@ -18,6 +19,13 @@ import type {
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { isErr, trap } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+
+function hasEntry(entries: readonly FileEntry[], path: string): boolean {
+  return entries.some(
+    (entry) =>
+      entry.path === path || (entry.children && hasEntry(entry.children, path))
+  )
+}
 
 /** A naming transaction retains the original opening until it completes or is cancelled. */
 interface PathRequest {
@@ -368,6 +376,15 @@ export function createEditorNaming(
           )
       ) {
         fail('That path is already open in another buffer')
+        return
+      }
+      if (
+        current.source &&
+        hasEntry(current.session.project.peek().contents.children, destination)
+      ) {
+        fail(
+          `“${fsZds.basename(destination)}” already exists here. Choose a different name.`
+        )
         return
       }
       entry.state.value = { ...state, pending: true }
