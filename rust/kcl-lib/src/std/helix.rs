@@ -286,7 +286,7 @@ mod tests {
                 format!("{{direction = [0, 0, 1], origin = [{bad}, 0mm, 0mm]}}"),
             ] {
                 let code = format!(
-                    r#"@settings(kclVersion = 2.0)
+                    r#"@settings(kclVersion = 3.0)
 profile = startSketchOn(XY) |> circle(center = [0mm, 0mm], radius = 5mm)
 cylinder = extrude(profile, length = 10mm)
 spring = helix(cylinder = cylinder, revolutions = 2, angleStart = 0deg,
@@ -307,7 +307,7 @@ spring = helix(cylinder = cylinder, revolutions = 2, angleStart = 0deg,
 
     #[tokio::test(flavor = "multi_thread")]
     async fn helix_allows_cylinder_without_axis() {
-        let code = r#"@settings(kclVersion = 2.0)
+        let code = r#"@settings(kclVersion = 3.0)
 profile = startSketchOn(XY) |> circle(center = [0mm, 0mm], radius = 5mm)
 cylinder = extrude(profile, length = 10mm)
 spring = helix(cylinder = cylinder, revolutions = 2, angleStart = 0deg, length = 10mm)

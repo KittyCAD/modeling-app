@@ -69,7 +69,7 @@ async fn assert_trim_does_not_create_degenerate_geometry(base_kcl_code: &str, tr
 
 #[tokio::test]
 async fn test_trim_arc_crossed_once_does_not_create_extra_arc() {
-    let base_kcl_code = r#"@settings(kclVersion = 2.0)
+    let base_kcl_code = r#"@settings(kclVersion = 3.0)
 
 sketch001 = sketch(on = YZ) {
   arc1 = arc(start = [var 1.03mm, var -0.6mm], end = [var 1.34mm, var -3.19mm], center = [var -4.83mm, var -2.61mm])

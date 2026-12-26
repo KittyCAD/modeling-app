@@ -2070,7 +2070,7 @@ mod tests {
     use crate::execution::parse_execute;
 
     const GDT_DISTANCE_KCL_TEMPLATE: &str = r#"
-@settings(defaultLengthUnit = __UNIT__, kclVersion = 2)
+@settings(defaultLengthUnit = __UNIT__, kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -2105,7 +2105,7 @@ gdt::distance(
 "#;
 
     const GDT_FLATNESS_KCL_TEMPLATE: &str = r#"
-@settings(defaultLengthUnit = __UNIT__, kclVersion = 2)
+@settings(defaultLengthUnit = __UNIT__, kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -2258,7 +2258,7 @@ gdt::flatness(
     }
 
     const GDT_FLATNESS_LEADER_KCL_TEMPLATE: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 blockProfile = sketch(on = XY) {
   edge1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -2544,7 +2544,7 @@ gdt::flatness(
     }
 
     const GDT_FACE_API_EDGE_KCL_TEMPLATE: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -2811,7 +2811,7 @@ gdt::datum(face = top, name = "A", framePosition = [10mm, 0mm], framePlane = XZ)
     }
 
     const GDT_ANGULARITY_FACE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 basicAngle = 30deg
 thickness = 3.5mm
@@ -2861,7 +2861,7 @@ gdt::angularity(faces = [stampedPart.sketch.tags.controlledSurface], tolerance =
 "#;
 
     const GDT_ANGULARITY_EDGE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 basicAngle = 30deg
 thickness = 3.5mm
@@ -2932,7 +2932,7 @@ gdt::angularity(edges = [stampedRegion.tags.controlledSurface], tolerance = 0.1m
     }
 
     const GDT_PROFILE_LINE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 blockProfile = sketch(on = XY) {
   edge1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -2955,7 +2955,7 @@ gdt::profileLine(edges = [profileEdge], tolerance = 0.05mm, framePosition = [12m
 "#;
 
     const GDT_PROFILE_GENERIC_LINE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 blockProfile = sketch(on = XY) {
   edge1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -2978,7 +2978,7 @@ gdt::profile(edges = [profileEdge], tolerance = 0.05mm, framePosition = [12mm, 8
 "#;
 
     const GDT_PROFILE_SURFACE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 cylinderSketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -2989,7 +2989,7 @@ gdt::profileSurface(faces = [top], tolerance = 0.05mm, framePosition = [12mm, 8m
 "#;
 
     const GDT_PROFILE_GENERIC_SURFACE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 cylinderSketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -3000,7 +3000,7 @@ gdt::profile(faces = [top], tolerance = 0.05mm, framePosition = [12mm, 8mm], fra
 "#;
 
     const GDT_PROFILE_BOTH_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 blockProfile = sketch(on = XY) {
   edge1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -3023,7 +3023,7 @@ gdt::profile(edges = [profileEdge], faces = [top], tolerance = 0.05mm)
 "#;
 
     const GDT_PROFILE_MISSING_ENTITIES_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 gdt::profile(tolerance = 0.05mm)
 "#;
@@ -3091,7 +3091,7 @@ gdt::profile(tolerance = 0.05mm)
     // symbol without datums. The doc examples additionally render against the
     // engine in kcl_test_examples.
     const GDT_CIRCULARITY_EDGE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 cylinderSketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -3104,7 +3104,7 @@ gdt::circularity(edges = [cylinderRegion.tags.perimeter], tolerance = 0.05mm)
 "#;
 
     const GDT_CIRCULARITY_WALL_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 cylinderSketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -3115,7 +3115,7 @@ gdt::circularity(faces = [cylinder.sketch.tags.perimeter], tolerance = 0.02mm, f
 "#;
 
     const GDT_CIRCULARITY_COMMON_EDGE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 cylinderSketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -3161,7 +3161,7 @@ gdt::circularity(edges = [topEdge], tolerance = 0.05mm, framePosition = [12mm, 8
     // without datums. The doc examples additionally render against the engine in
     // kcl_test_examples.
     const GDT_CYLINDRICITY_WALL_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 cylinderSketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -3172,7 +3172,7 @@ gdt::cylindricity(faces = [cylinder.sketch.tags.perimeter], tolerance = 0.02mm, 
 "#;
 
     const GDT_CYLINDRICITY_EDGE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 cylinderSketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -3185,7 +3185,7 @@ gdt::cylindricity(edges = [cylinderRegion.tags.perimeter], tolerance = 0.05mm, f
 "#;
 
     const GDT_CYLINDRICITY_COMMON_EDGE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 cylinderSketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -3230,7 +3230,7 @@ gdt::cylindricity(edges = [topEdge], tolerance = 0.05mm, framePosition = [-12mm,
     // parsing, name resolution, and that the control frame uses the
     // Concentricity symbol with a diameter tolerance zone and datum reference.
     const GDT_CONCENTRICITY_REFERENCE_FEATURE_B_FACE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 datumASketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -3250,7 +3250,7 @@ gdt::concentricity(faces = [referenceFeatureB.sketch.tags.perimeter], tolerance 
 "#;
 
     const GDT_CONCENTRICITY_REFERENCE_FEATURE_B_EDGE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 datumASketch = sketch(on = XY) {
   perimeter = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -3306,7 +3306,7 @@ gdt::concentricity(edges = [endEdgeB], tolerance = 0.2mm, datums = ["A"], frameP
     // current datum API allows. Each test annotates one groove floor target
     // so KCL emits one symmetry feature control frame.
     const GDT_SYMMETRY_LATCH_BLOCK_GROOVE_FACE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 latchProfile = sketch(on = XZ) {
   bottom = line(start = [var -20mm, var -10mm], end = [var 20mm, var -10mm])
@@ -3343,7 +3343,7 @@ gdt::symmetry(faces = [latchBlock.sketch.tags.grooveFloor], tolerance = 0.2mm, d
 "#;
 
     const GDT_SYMMETRY_LATCH_BLOCK_GROOVE_EDGE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 latchProfile = sketch(on = XZ) {
   bottom = line(start = [var -20mm, var -10mm], end = [var 20mm, var -10mm])
@@ -3430,7 +3430,7 @@ gdt::symmetry(edges = [grooveFloorFrontEdge], tolerance = 0.2mm, datums = ["A"],
     // parsing, name resolution, and that the control frame uses the Runout
     // symbol with a datum reference and no diameter symbol.
     const GDT_RUNOUT_STEPPED_SHAFT_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 annotationPlane = offsetPlane(XZ, offset = 24mm)
 
@@ -3485,7 +3485,7 @@ gdt::runout(
 "#;
 
     const GDT_RUNOUT_FACE_KCL: &str = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 datumSketch = sketch(on = XY) {
   perimeter = circle(start = [var 6mm, var 0mm], center = [var 0mm, var 0mm])

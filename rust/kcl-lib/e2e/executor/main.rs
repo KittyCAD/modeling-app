@@ -137,7 +137,7 @@ extrusion = startSketchOn(XY)
 
 #[tokio::test(flavor = "multi_thread")]
 async fn kcl_test_delete_face_on_chamfer_edgecut() {
-    let code = r#"@settings(kclVersion = 2.0)
+    let code = r#"@settings(kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   line1 = line(start = [var 0.52mm, var 0.57mm], end = [var 3.88mm, var 0.77mm])
@@ -593,7 +593,7 @@ async fn kcl_test_error_no_csg_overlap() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn kcl_test_ensure_nothing_left_in_batch_single_file() {
-    let code = r#"@settings(defaultLengthUnit = in)
+    let code = r#"@settings(kclVersion = 3.0, defaultLengthUnit = in)
 // Set units in inches (in)
 
 
@@ -602,13 +602,12 @@ innerDiameter = 0.364
 outerDiameter = 35 / 64
 length = 1 + 1 / 2
 
-// create a sketch on the XY plane
-sketch000 = startSketchOn(XY)
-    |> startProfile(at = [0, 0])
-    |> line(end = [0, innerDiameter / 2])
+sketch000 = sketch(on = XY) {
+  line(start = [0, 0], end = [0, innerDiameter / 2])
+}
 "#;
 
-    let ctx = kcl_lib::ExecutorContext::new_geometry_only_with_version(kittycad_modeling_cmds::KclVersion::V2)
+    let ctx = kcl_lib::ExecutorContext::new_geometry_only_with_version(kittycad_modeling_cmds::KclVersion::V3)
         .await
         .unwrap();
     let mut exec_state = kcl_lib::ExecState::new(&ctx);

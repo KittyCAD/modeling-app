@@ -9546,7 +9546,7 @@ sketch(on = XY) {
     #[test]
     fn test_no_solver_feedback_preserves_original_source() {
         let initial_source = "\
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 cylinder = startSketchOn(XY)
     |> circle(center= [0, 0], radius= 22)
     |> extrude(length = 14)
@@ -9875,7 +9875,7 @@ sketch(on = XY) {
     #[test]
     fn test_commit_var_solution_writes_back_into_bare_var() {
         let initial_source = "\
-@settings(experimentalFeatures = allow, kclVersion = 2.0)
+@settings(experimentalFeatures = allow, kclVersion = 3.0)
 sketch(on = XY) {
   line1 = line(start = [var, var 0mm], end = [var 10mm, var 0])
 }
@@ -11757,7 +11757,7 @@ sketch(on = XY) {
     #[tokio::test(flavor = "multi_thread")]
     async fn test_edit_segments_can_commit_constraint_label_position_in_same_execution() {
         let initial_source = "\
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 sketch001 = sketch(on = XZ) {
   line1 = line(start = [var 0mm, var 12.55mm], end = [var -6.03mm, var 8.51mm])
@@ -14577,7 +14577,7 @@ face = faceOf(cube, face = side)
     #[tokio::test(flavor = "multi_thread")]
     async fn test_new_sketch_on_primitive_index_face() {
         let initial_source = "\
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
@@ -14699,7 +14699,7 @@ extrude001 = extrude(region001, length = 5)
     #[tokio::test(flavor = "multi_thread")]
     async fn test_new_sketch_on_multi_region_extrude_cap_indexes_selected_solid() {
         let initial_source = "\
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var -1.51mm, var 1.31mm], center = [var -1.98mm, var 1.03mm])
@@ -14750,7 +14750,7 @@ extrude001 = extrude([region001, region002], length = 5)
     #[tokio::test(flavor = "multi_thread")]
     async fn test_new_sketch_on_multi_region_extrude_wall_indexes_selected_solid() {
         let initial_source = "\
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   rect1Line1 = line(start = [0, 0], end = [1, 0])

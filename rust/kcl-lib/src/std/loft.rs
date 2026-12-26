@@ -367,7 +367,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn loft_uses_its_body_id_for_topology_queries() {
         let result = parse_execute(
-            r#"@settings(kclVersion = 2.0)
+            r#"@settings(kclVersion = 3.0)
 
 firstSketch = sketch(on = XY) {
   circle1 = circle(start = [var 10, var 0], center = [var 0, var 0])

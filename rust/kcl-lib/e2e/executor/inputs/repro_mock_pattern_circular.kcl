@@ -1,4 +1,4 @@
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   line1 = line(start = [var -3.63mm, var 2.64mm], end = [var -2.28mm, var 2.64mm])

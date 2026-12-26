@@ -544,7 +544,7 @@ __BLEND_CALL__
     #[tokio::test(flavor = "multi_thread")]
     async fn mock_body_type_queries_use_locally_known_type() {
         let code = r#"
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 solidSketch = sketch(on = XY) {
   profile = circle(
