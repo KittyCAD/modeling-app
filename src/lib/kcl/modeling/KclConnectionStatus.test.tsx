@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { UnsupportedEngineVideoCodecError } from '@src/lib/engineConnection/videoCodecSupport'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import type { KclSceneResource, OpenKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
@@ -26,6 +27,28 @@ function viewport() {
   })
   return container
 }
+
+it('shows how to switch to local rendering when H.264 is unavailable', async () => {
+  const session = createKclSession(
+    async () => new UnsupportedEngineVideoCodecError(['video/vp8']),
+    vi.fn()
+  )
+  const mounted = render(<KclConnectionStatus session={session} />)
+  try {
+    await act(async () => {
+      session.attach(viewport())
+    })
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('H.264')
+    expect(alert).toHaveTextContent(
+      /User settings.*Modeling.*Use Local Renderer/
+    )
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  } finally {
+    mounted.unmount()
+    session.dispose()
+  }
+})
 
 it.each(['streamed', 'local'] as const)(
   'retries a failed %s scene through its owner and removes connection UI when ready',
