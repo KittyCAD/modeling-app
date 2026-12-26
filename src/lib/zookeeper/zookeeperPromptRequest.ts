@@ -97,7 +97,10 @@ function convertAppRangeToApiRange(
   }
 }
 
-function isValidRangeForCode(range: SourceRange, code: string): boolean {
+function isValidRangeForCode(
+  range: SourceRange,
+  code: string | Uint8Array
+): boolean {
   const [start, end] = range
   return (
     Number.isInteger(start) &&
@@ -113,11 +116,13 @@ function sourceRangePromptFromRange({
   prompt,
   kclFilesMap,
   required,
+  usesByteOffsets,
 }: {
   range: SourceRange
   prompt: string
   kclFilesMap: KclFileMetaMap
   required: boolean
+  usesByteOffsets: boolean
 }): SourceRangePrompt | Error | null {
   const execStateFileNamesIndex = range[2]
   const file = kclFilesMap[execStateFileNamesIndex]
@@ -130,7 +135,10 @@ function sourceRangePromptFromRange({
       : null
   }
 
-  if (!isValidRangeForCode(range, file.fileContents)) {
+  const bytes = usesByteOffsets
+    ? new TextEncoder().encode(file.fileContents)
+    : undefined
+  if (!isValidRangeForCode(range, bytes ?? file.fileContents)) {
     return required
       ? new Error(
           `Could not send Zookeeper selection: invalid source range ${range[0]}-${range[1]} for ${file.relPath}.`
@@ -138,9 +146,16 @@ function sourceRangePromptFromRange({
       : null
   }
 
+  const toIndex = (offset: number) =>
+    bytes
+      ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(
+          bytes.subarray(0, offset)
+        ).length
+      : offset
+  const appRange: SourceRange = [toIndex(range[0]), toIndex(range[1]), range[2]]
   return {
     prompt,
-    range: convertAppRangeToApiRange(range, file.fileContents),
+    range: convertAppRangeToApiRange(appRange, file.fileContents),
     file: file.relPath,
   }
 }
@@ -618,6 +633,7 @@ export function buildZookeeperSourceRangePromptsForSelection({
       prompt: promptDraft.prompt,
       kclFilesMap,
       required: promptDraft.required ?? true,
+      usesByteOffsets: Boolean(selection.artifact),
     })
     if (prompt instanceof Error) {
       reportRejection(prompt.message)

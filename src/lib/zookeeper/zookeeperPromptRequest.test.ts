@@ -203,6 +203,37 @@ describe('constructZookeeperUserPromptRequest', () => {
     ])
   })
 
+  it('converts only artifact byte offsets after an accented comment', async () => {
+    const request = await makeRequest({
+      code: '// café\nprofile = sketch(on = XY) {}',
+      selections: {
+        otherSelections: [],
+        graphSelections: [
+          {
+            artifact: { type: 'path' } as Artifact,
+            codeRef: { range: [19, 37, 0], pathToNode: [] },
+          },
+          { codeRef: { range: [18, 36, 0], pathToNode: [] } },
+          {
+            entityRef: { type: 'solid2d', solid2d_id: 'profile' },
+            codeRef: { range: [18, 36, 0], pathToNode: [] },
+          },
+        ],
+      },
+    })
+    if (isErr(request)) throw request
+
+    const sketch = {
+      start: { line: 2, column: 10 },
+      end: { line: 2, column: 28 },
+    }
+    expect(request.body.source_ranges?.map(({ range }) => range)).toEqual([
+      sketch,
+      sketch,
+      sketch,
+    ])
+  })
+
   it.each(zookeeperArtifactTypes)(
     'serializes selected %s artifact prompts without changing visible prompt',
     async (artifactType) => {
