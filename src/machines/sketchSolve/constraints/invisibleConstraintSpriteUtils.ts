@@ -16,6 +16,7 @@ import {
   getCoincidentCluster,
   getCoincidentSegmentIds,
   getLinePoints,
+  indexCoincidences,
   isArcLikeSegment,
   isArcSegment,
   isConstraint,
@@ -192,19 +193,70 @@ export function findInvisibleConstraintsForSegment(
     .map((constraint) => constraint.id)
 }
 
+// Share one lookup per refresh. Hidden badges without popups need no index.
+export function createInvisibleConstraintLookup(objects: ApiObject[]) {
+  let index: Map<number, number[]> | undefined
+  return (segmentId: number) => {
+    index ??= indexInvisibleConstraints(objects)
+    return index.get(segmentId) ?? []
+  }
+}
+
+function indexInvisibleConstraints(objects: ApiObject[]) {
+  // Even hidden spline coincidences connect points for other constraints.
+  const coincidences = indexCoincidences(objects)
+  const bySegment = new Map<number, number[]>()
+  objects.forEach((obj) => {
+    if (!isInvisibleConstraintObject(obj, objects)) {
+      return
+    }
+
+    // Highlighted owners are not necessarily popup targets.
+    for (const id of findSegmentsForInvisibleConstraint(obj, objects)) {
+      const segment = objects[id]
+      const matches = isPointSegment(segment)
+        ? isConstrainingPointCluster(obj, [id])
+        : isConstrainingSegment(obj, segment, objects)
+      if (!matches) {
+        continue
+      }
+
+      let ids = bySegment.get(id)
+      if (!ids) {
+        ids = []
+        if (isPointSegment(segment)) {
+          for (const pointId of getCoincidentCluster(
+            id,
+            objects,
+            coincidences
+          )) {
+            bySegment.set(pointId, ids)
+          }
+        } else {
+          bySegment.set(id, ids)
+        }
+      }
+      // Several references can resolve to the same component. Keep scene order.
+      if (ids.at(-1) !== obj.id) {
+        ids.push(obj.id)
+      }
+    }
+  })
+  return bySegment
+}
+
 export function findInvisibleConstraintClusterIds(
   constraint: InvisibleConstraintObject,
-  objects: ApiObject[]
+  objects: ApiObject[],
+  constraintsForSegment = createInvisibleConstraintLookup(objects)
 ): number[] {
   const constraintIds = new Set<number>([constraint.id])
 
   findSegmentsForInvisibleConstraint(constraint, objects).forEach(
     (segmentId) => {
-      findInvisibleConstraintsForSegment(objects[segmentId], objects).forEach(
-        (constraintId) => {
-          constraintIds.add(constraintId)
-        }
-      )
+      constraintsForSegment(segmentId).forEach((constraintId) => {
+        constraintIds.add(constraintId)
+      })
     }
   )
 

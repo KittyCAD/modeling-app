@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { SKETCH_HIGHLIGHT_SECONDARY_COLOR } from '@src/lib/constants'
 import {
   type InvisibleConstraintObject,
+  createInvisibleConstraintLookup,
   findInvisibleConstraintClusterIds,
   findInvisibleConstraintsForSegment,
   findSegmentsForInvisibleConstraint,
@@ -649,6 +650,37 @@ describe('invisibleConstraintSpriteUtils', () => {
     expect(segmentIds).toHaveLength(3)
   })
 
+  it('shares popup membership through hidden coincidences and refreshes after edits', () => {
+    const objects = createObjectsArray([
+      createPointApiObject({ id: 1, owner: 10 }),
+      createPointApiObject({ id: 2, owner: 10 }),
+      createPointApiObject({ id: 3, owner: 11 }),
+      createPointApiObject({ id: 4, owner: 11 }),
+      createControlPointSplineApiObject({ id: 10, controls: [1, 2] }),
+      createLineApiObject({ id: 11, start: 3, end: 4 }),
+      createConstraintApiObject(20, { type: 'Coincident', segments: [1, 2] }),
+      createConstraintApiObject(21, { type: 'Coincident', segments: [2, 3] }),
+      createConstraintApiObject(22, {
+        type: 'Symmetric',
+        input: [1, 4],
+        axis: 11,
+      }),
+    ])
+    const lookup = createInvisibleConstraintLookup(objects)
+    expect(lookup(1)).toEqual([21, 22])
+    expect(lookup(3)).toEqual([21, 22])
+    expect(lookup(10)).toEqual([])
+    expect(lookup(11)).toEqual([22])
+
+    objects[21] = createConstraintApiObject(21, {
+      type: 'Coincident',
+      segments: [3, 'ORIGIN'],
+    })
+    const refreshed = createInvisibleConstraintLookup(objects)
+    expect(refreshed(2)).toEqual([22])
+    expect(refreshed(3)).toEqual([21])
+  })
+
   it('hides coincident badges for internal same-spline control polygon constraints', () => {
     const spline = createControlPointSplineApiObject({
       id: 10,
@@ -671,12 +703,7 @@ describe('invisibleConstraintSpriteUtils', () => {
       coincident,
     ])
 
-    expect(
-      isInvisibleConstraintObject(
-        coincident as InvisibleConstraintObject,
-        objects
-      )
-    ).toBe(false)
+    expect(isInvisibleConstraintObject(coincident, objects)).toBe(false)
     expect(findInvisibleConstraintsForSegment(pointB, objects)).toEqual([])
   })
 
@@ -706,12 +733,7 @@ describe('invisibleConstraintSpriteUtils', () => {
       coincident,
     ])
 
-    expect(
-      isInvisibleConstraintObject(
-        coincident as InvisibleConstraintObject,
-        objects
-      )
-    ).toBe(true)
+    expect(isInvisibleConstraintObject(coincident, objects)).toBe(true)
     expect(findInvisibleConstraintsForSegment(pointB, objects)).toEqual([20])
   })
 })

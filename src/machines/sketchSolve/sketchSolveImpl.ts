@@ -56,6 +56,7 @@ import {
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import {
   type ConstraintHoverPopup,
+  createInvisibleConstraintLookup,
   findSegmentsForInvisibleConstraint,
   getInvisibleConstraintSegmentHoverColor,
   isInvisibleConstraintObject,
@@ -631,6 +632,10 @@ export function updateSceneGraphFromDelta({
     )
   }
 
+  const constraintDisplayState = getInvisibleConstraintDisplayState(
+    context,
+    objects
+  )
   currentSketchObjects.forEach((obj) => {
     // sketch is not a drawable object
     if (obj.kind.type === 'Sketch') {
@@ -668,7 +673,7 @@ export function updateSceneGraphFromDelta({
           context.sceneInfra,
           allSelectedIds,
           hoveredObjectId,
-          getInvisibleConstraintDisplayState(context)
+          constraintDisplayState
         )
       }
       return
@@ -971,6 +976,10 @@ export function refreshSelectionStyling({ context }: SolveActionArgs) {
     )
   }
 
+  const constraintDisplayState = getInvisibleConstraintDisplayState(
+    context,
+    objects
+  )
   currentSketchObjects.forEach((obj) => {
     if (obj.kind.type === 'Sketch') {
       return
@@ -990,7 +999,7 @@ export function refreshSelectionStyling({ context }: SolveActionArgs) {
           context.sceneInfra,
           allSelectedIds,
           hoveredObjectId,
-          getInvisibleConstraintDisplayState(context)
+          constraintDisplayState
         )
       }
     } else {
@@ -1233,6 +1242,10 @@ export function refreshSketchSolveScale(context: SketchSolveContext): void {
   const constraintGroups = sketchSolveGroup.children.filter(
     (child) => child.userData.type === CONSTRAINT_TYPE && child instanceof Group
   )
+  const constraintDisplayState = getInvisibleConstraintDisplayState(
+    context,
+    objects
+  )
   constraintGroups.forEach((group) => {
     const objId = group.userData.object_id
     const obj = objects[objId]
@@ -1245,18 +1258,20 @@ export function refreshSketchSolveScale(context: SketchSolveContext): void {
         context.sceneInfra,
         allSelectedIds,
         hoveredObjectId,
-        getInvisibleConstraintDisplayState(context)
+        constraintDisplayState
       )
     }
   })
 }
 
 function getInvisibleConstraintDisplayState(
-  context: SketchSolveContext
+  context: SketchSolveContext,
+  objects: ApiObject[]
 ): InvisibleConstraintDisplayState {
   return {
     showNonVisualConstraints: context.showNonVisualConstraints,
     constraintHoverPopups: context.constraintHoverPopups,
+    constraintsForSegment: createInvisibleConstraintLookup(objects),
   }
 }
 

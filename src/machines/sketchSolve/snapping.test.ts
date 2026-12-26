@@ -9,11 +9,13 @@ import {
   Y_AXIS_TARGET,
 } from '@src/machines/sketchSolve/snapping'
 import {
+  createControlPointSplineApiObject,
   createMockSceneInfra,
   createPointApiObject,
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
-import { describe, expect, it } from 'vitest'
+import * as constraintUtils from '@src/machines/sketchSolve/constraints/constraintUtils'
+import { describe, expect, it, vi } from 'vitest'
 
 function createObjectsArray(objects: ApiObject[]) {
   return createSceneGraphDelta(objects).new_graph.objects
@@ -28,6 +30,30 @@ const gridSnapOptions = {
 }
 
 describe('getSnappingCandidates', () => {
+  it('keeps coincident control points in tie order without sampling the spline', () => {
+    const objects = createObjectsArray([
+      createPointApiObject({ id: 1, x: 20, y: 20, owner: 4 }),
+      createPointApiObject({ id: 2, x: 20, y: 20, owner: 4 }),
+      createPointApiObject({ id: 3, x: 40, y: 20, owner: 4 }),
+      createControlPointSplineApiObject({ id: 4, controls: [1, 2, 3] }),
+    ])
+    const sample = vi.spyOn(constraintUtils, 'sampleControlPointSplinePoints')
+    try {
+      const snaps = getSnappingCandidates(
+        [20, 20],
+        objects,
+        createMockSceneInfra()
+      )
+      expect(snaps.map((snap) => snap.target)).toEqual([
+        { type: 'point', id: 2 },
+        { type: 'point', id: 1 },
+      ])
+      expect(sample).not.toHaveBeenCalled()
+    } finally {
+      sample.mockRestore()
+    }
+  })
+
   it('prioritizes the origin over axis snaps even when an axis is closer', () => {
     const result = getSnappingCandidates(
       [0.4, 0.1],
