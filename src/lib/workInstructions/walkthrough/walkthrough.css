@@ -1,4 +1,8 @@
 .wi-review {
+  color-scheme: light;
+  :where(.dark) & {
+    color-scheme: dark;
+  }
   --fg: oklch(var(--_foreground-default));
   --minor: oklch(var(--_foreground-2));
   --line: oklch(var(--_border-4) / 0.72);
@@ -6,7 +10,14 @@
   --paper: oklch(var(--_surface-default));
   --blue: var(--link-text);
   --tint: color-mix(in srgb, var(--blue) 12%, var(--paper));
+  container: review / inline-size;
   width: 100vw;
+  &.wr-docked {
+    height: 100%;
+    width: 100%;
+    min-height: 0;
+    flex: 1;
+  }
   max-width: none;
   height: 100dvh;
   max-height: none;
@@ -213,11 +224,11 @@
     scrollbar-width: thin;
   }
   & .wr-left {
-    width: clamp(224px, 19%, 325px);
+    width: clamp(204px, 18%, 295px);
     border-right: 1px solid var(--line);
   }
   & .wr-right {
-    width: clamp(252px, 20%, 358px);
+    width: clamp(219px, 19%, 315px);
     border-left: 1px solid var(--line);
   }
   & .wr-tabs {
@@ -333,6 +344,7 @@
     border-top: 1px solid var(--line);
   }
   & .wr-foot button {
+    padding-inline: 6px;
     font-size: 12px;
   }
   & .wr-left .wr-test {
@@ -417,10 +429,9 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    background: #f7f9fc;
-    color: #152535;
+    background: var(--paper);
+    color: var(--fg);
     container: stage / size;
-    color-scheme: light;
   }
   & canvas {
     display: block;
@@ -448,8 +459,8 @@
   & :is(.wr-tools > div, .wr-navigation:not(:empty), .wr-show) {
     pointer-events: auto;
     border-radius: 7px;
-    border: 1px solid #cfd8e3;
-    background: #ffffffec;
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--paper) 94%, transparent);
     padding: 3px;
     gap: 2px;
     box-shadow: 0 1px 3px #152c5012;
@@ -463,17 +474,17 @@
     padding: 5px 9px;
   }
   & .wr-stage .wr-show {
-    background: #fff;
-    border-color: #cfd8e3;
+    background: var(--card);
+    border-color: var(--line);
     padding: 8px;
   }
   & .wr-stage button:hover:enabled {
-    background: #eff3f9;
+    background: var(--card);
     border-color: transparent;
   }
   & .wr-stage button[aria-pressed="true"] {
-    background: #e6efff;
-    color: #114ebd;
+    background: var(--tint);
+    color: var(--blue);
   }
   & .wr-title {
     position: absolute;
@@ -484,8 +495,8 @@
     gap: 3px;
     padding: 13px 18px;
     max-width: min(520px, 61%);
-    border-left: 3px solid #285fdf;
-    background: #fffffff2;
+    border-left: 3px solid var(--blue);
+    background: color-mix(in srgb, var(--card) 94%, transparent);
     box-shadow: 0 1px 5px #1d344414;
     border-radius: 0 5px 5px 0;
     overflow-wrap: anywhere;
@@ -494,7 +505,7 @@
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.07em;
-    color: #315fae;
+    color: var(--blue);
     text-transform: uppercase;
   }
   & .wr-title strong {
@@ -511,7 +522,7 @@
   }
   & .wr-title span {
     font-size: 13px;
-    color: #435369;
+    color: var(--minor);
   }
   & .wr-track {
     position: relative;
@@ -555,7 +566,7 @@
     padding: 8px;
   }
 }
-@media (width < 1010px) {
+@container review (width < 1140px) {
   .wi-review .wr-left {
     width: 195px;
   }
@@ -570,7 +581,7 @@
     padding-inline: 4px;
   }
 }
-@media (width < 810px) {
+@container review (width < 776px) {
   .wi-review .wr-content {
     display: grid;
     grid-template-columns: 1fr 1fr;

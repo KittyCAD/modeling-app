@@ -70,7 +70,7 @@ describe('walkthrough', () => {
     ).toBe(0)
   })
   it('keeps the moving part and the separated assembly in the camera at each cut', () => {
-    for (const aspect of [1.3, 1.9]) {
+    for (const aspect of [0.37, 0.71, 0.93, 1.3, 1.9, 2.1]) {
       for (let tick = 0; tick <= 58 * 4; tick++) {
         const { cue, orbit } = at(s, tick / 4)
         const view = cameraAt(s, cue, aspect, orbit)

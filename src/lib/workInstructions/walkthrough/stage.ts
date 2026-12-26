@@ -68,7 +68,6 @@ export function makeStage(canvas: HTMLCanvasElement, model: SolidModel) {
     preserveDrawingBuffer: true,
     alpha: false,
   })
-  renderer.setClearColor(0xf7f9fc)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFSoftShadowMap
   const scene = new Scene()
@@ -194,7 +193,16 @@ export function makeStage(canvas: HTMLCanvasElement, model: SolidModel) {
       renderer.setSize(w, h, false)
     }
   }
-  function render(s: Story, cue: Cue, state: Viewpoint, orbit = 0) {
+  function render(
+    s: Story,
+    cue: Cue,
+    state: Viewpoint,
+    orbit = 0,
+    dark = false
+  ) {
+    renderer.setClearColor(dark ? 0x1c1c1c : 0xf9f9f9)
+    shadow.material.color.setHex(dark ? 0x000000 : 0x17314b)
+    shadow.material.opacity = dark ? 0.38 : 0.105
     const setting = cameraAt(s, cue, w / h, orbit)
     const height = setting.scale / state.zoom
     const yaw = (setting.yaw + state.yaw) * degrees
@@ -294,7 +302,13 @@ export function makeStage(canvas: HTMLCanvasElement, model: SolidModel) {
           ? 0.51
           : 0.36
       edges.material.color.setHex(
-        moving ? 0x005354 : selected ? 0x6d1308 : 0x102436
+        translucent && dark
+          ? 0xc2d7ea
+          : moving
+            ? 0x005354
+            : selected
+              ? 0x6d1308
+              : 0x102436
       )
       edges.renderOrder = 2
     }
@@ -309,7 +323,7 @@ export function makeStage(canvas: HTMLCanvasElement, model: SolidModel) {
         end.clone().add(item.move),
         item.move.clone().negate(),
         height * 0.0034,
-        0x124fed,
+        dark ? 0x739fff : 0x124fed,
         0.95
       )
       const origin = end.clone().addScaledVector(item.move, 1 - cue.progress)
@@ -331,16 +345,22 @@ export function makeStage(canvas: HTMLCanvasElement, model: SolidModel) {
         new Vector3(-97, 0, 0),
         new Vector3(26, 0, 0),
         2,
-        open ? 0x008bca : 0xbf6426
+        open ? (dark ? 0x52ceff : 0x008bca) : dark ? 0xffad59 : 0xbf6426
       )
       if (open) {
-        arrow(1, new Vector3(71, 0, 0), new Vector3(26, 0, 0), 2, 0x008bca)
+        arrow(
+          1,
+          new Vector3(71, 0, 0),
+          new Vector3(26, 0, 0),
+          2,
+          dark ? 0x52ceff : 0x008bca
+        )
         arrow(
           2,
           new Vector3(-69, 0, 0),
           new Vector3(138, 0, 0),
           0.87,
-          0x008bca,
+          dark ? 0x52ceff : 0x008bca,
           0.85,
           false
         )

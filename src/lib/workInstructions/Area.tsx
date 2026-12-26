@@ -303,6 +303,36 @@ function Planner({
   if (!part) {
     return null
   }
+  if (walkthrough) {
+    return (
+      <Suspense
+        fallback={<div className="wi-empty">Preparing walkthrough…</div>}
+      >
+        <Walkthrough
+          startDocked={!!toggleExample}
+          model={model}
+          plan={plan}
+          notes={warnings}
+          change={(i, patch) =>
+            revise({
+              ...plan,
+              steps: steps.map((op, n) => (n === i ? { ...op, ...patch } : op)),
+            })
+          }
+          exit={(i, run) => {
+            setIndex(i)
+            setConfirm(false)
+            setOperator(run)
+            setPartsList(false)
+            if (run) {
+              setAnimating(false)
+            }
+            openWalkthrough(false)
+          }}
+        />
+      </Suspense>
+    )
+  }
   return (
     <>
       <AreaMenu>
@@ -424,35 +454,7 @@ function Planner({
             </button>
           </div>
         )}
-        {walkthrough ? (
-          <Suspense
-            fallback={<div className="wi-empty">Preparing walkthrough…</div>}
-          >
-            <Walkthrough
-              model={model}
-              plan={plan}
-              notes={warnings}
-              change={(i, patch) =>
-                revise({
-                  ...plan,
-                  steps: steps.map((op, n) =>
-                    n === i ? { ...op, ...patch } : op
-                  ),
-                })
-              }
-              exit={(i, run) => {
-                setIndex(i)
-                setConfirm(false)
-                setOperator(run)
-                setPartsList(false)
-                if (run) {
-                  setAnimating(false)
-                }
-                openWalkthrough(false)
-              }}
-            />
-          </Suspense>
-        ) : animating ? (
+        {animating ? (
           <Animation
             model={model}
             plan={plan}

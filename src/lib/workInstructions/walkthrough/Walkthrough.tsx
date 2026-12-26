@@ -25,6 +25,7 @@ import {
   stepCue,
   story,
 } from '@src/lib/workInstructions/walkthrough/story'
+import { useStudioDark } from '@src/lib/workInstructions/walkthrough/theme'
 import {
   type PointerEvent,
   useEffect,
@@ -56,15 +57,20 @@ export default function Walkthrough({
   change,
   exit,
   notes,
+  startDocked,
 }: {
+  startDocked: boolean
   model: SolidModel
   plan: Plan
   change: (index: number, patch: Partial<Step>) => void
   exit: (step: number, operator: boolean) => void
   notes: string[][]
 }) {
+  const [fullscreen, setFullscreen] = useState(!startDocked)
+  const panel = useRef<HTMLDivElement>(null)
+  const dark = useStudioDark()
   const modal = useRef<HTMLDialogElement>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
+  const [element, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const stage = useRef<ReturnType<typeof makeStage> | undefined>(undefined)
   const s = useMemo(() => story(model, plan), [model, plan])
   const [cue, set] = useState(initial)
@@ -220,15 +226,15 @@ export default function Walkthrough({
     query('')
   }
   useEffect(() => {
+    if (!fullscreen) {
+      return
+    }
     const node = modal.current
     node?.showModal()
-    return () => {
-      abort.current?.abort()
-      node?.close()
-    }
-  }, [])
+    return () => node?.close()
+  }, [fullscreen])
+  useEffect(() => () => abort.current?.abort(), [])
   useLayoutEffect(() => {
-    const element = canvas.current
     if (!element) {
       return
     }
@@ -251,7 +257,7 @@ export default function Walkthrough({
       viewer.dispose()
       stage.current = undefined
     }
-  }, [model])
+  }, [model, element])
   const orbit = timeline ? screen.orbit : 0
   useLayoutEffect(() => {
     if (!stage.current || !viewport.width || !viewport.height) {
@@ -266,8 +272,8 @@ export default function Walkthrough({
       Math.round(viewport.width * scale),
       Math.round(viewport.height * scale)
     )
-    stage.current.render(s, active, camera, orbit)
-  }, [s, camera, active, orbit, viewport])
+    stage.current.render(s, active, camera, orbit, dark)
+  }, [s, camera, active, orbit, viewport, dark])
   useEffect(() => {
     const playing = playback?.kind
     if (!playing) {
@@ -305,7 +311,7 @@ export default function Walkthrough({
     if (!timeline && !inStep) {
       return
     }
-    modal.current
+    panel.current
       ?.querySelector(`[data-stage-number="${step}"]`)
       ?.scrollIntoView({ block: 'nearest' })
   }, [step, timeline, inStep])
@@ -345,7 +351,7 @@ export default function Walkthrough({
     save(0)
     report('')
     try {
-      const file = await exportWalkthrough(s, plan, type, op.signal, save)
+      const file = await exportWalkthrough(s, plan, type, op.signal, save, dark)
       if (!op.signal.aborted && file) {
         if (file instanceof Error) {
           report(file.message)
@@ -358,7 +364,7 @@ export default function Walkthrough({
         report('Export stopped. Use fewer parts or try another format.')
       }
     } finally {
-      if (abort.current === op && modal.current) {
+      if (abort.current === op && panel.current) {
         save(undefined)
       }
     }
@@ -366,6 +372,730 @@ export default function Walkthrough({
   const match = (label: string) =>
     !search.trim() ||
     title(label).toLowerCase().includes(search.trim().toLowerCase())
+  const body = (
+    <div className="wr-screen" ref={panel}>
+      <header>
+        <div className="wr-identity">
+          {icon('clipboardCheckmark')}
+          <strong>{fullscreen ? 'Work instructions' : 'Walkthrough'}</strong>
+          <span>/</span>
+          <b>{plan.title}</b>
+          <small>Rev {plan.revision}</small>
+        </div>
+        <div className="wr-actions">
+          {busy ? (
+            <button type="button" onClick={() => abort.current?.abort()}>
+              Cancel export · {saving}%
+            </button>
+          ) : (
+            <>
+              <button type="button" onClick={() => void exportFile('gif')}>
+                Export GIF
+              </button>
+              <button type="button" onClick={() => void exportFile('mp4')}>
+                Export MP4
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="wr-blue"
+            disabled={busy}
+            onClick={() => close(true)}
+          >
+            {icon('play')}Operator view
+          </button>
+          <button
+            type="button"
+            className="wr-close"
+            disabled={busy}
+            aria-label={fullscreen ? 'Dock in workspace' : 'Full screen'}
+            title={fullscreen ? 'Dock in workspace' : 'Full screen'}
+            onClick={() => setFullscreen(!fullscreen)}
+          >
+            {icon(fullscreen ? 'layout' : 'viewFrame')}
+          </button>
+          <button
+            type="button"
+            className="wr-close"
+            onClick={() => close()}
+            aria-label="Close walkthrough"
+          >
+            {icon('close')}
+          </button>
+        </div>
+      </header>
+      {fault && (
+        <div className="wr-fault" role="alert">
+          {fault}
+          <button type="button" onClick={() => report('')}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      <div
+        className="wr-content"
+        inert={busy}
+        data-wide={expanded}
+        data-details={right}
+      >
+        {!expanded && (
+          <aside className="wr-left">
+            <div className="wr-tabs">
+              <button
+                type="button"
+                aria-pressed={!inStep && !inCycle}
+                onClick={() => modelView()}
+              >
+                Components
+              </button>
+              <button
+                type="button"
+                aria-pressed={inStep || inCycle}
+                onClick={() => jump(step)}
+              >
+                Steps
+              </button>
+            </div>
+            <div className="wr-find">
+              <input
+                type="search"
+                placeholder={
+                  inStep || inCycle ? 'Find a step' : 'Find a component'
+                }
+                aria-label="Search assembly"
+                value={search}
+                onChange={(e) => query(e.target.value)}
+              />
+            </div>
+            <div className="wr-items">
+              <div className="wr-label">
+                <span>{plan.title}</span>
+                <small>
+                  {inStep || inCycle ? s.steps.length : s.parts.length}
+                </small>
+              </div>
+              {inStep || inCycle
+                ? s.steps.map(
+                    ({ step: action }, i) =>
+                      match(action.title) && (
+                        <button
+                          key={`${action.kind}:${action.part}:${String(i)}`}
+                          type="button"
+                          data-stage-number={i}
+                          aria-pressed={step === i && inStep}
+                          onClick={() => jump(i, true)}
+                        >
+                          <span>{String(i + 1).padStart(2, '0')}</span>
+                          <b>{action.title || 'Untitled'}</b>
+                          {notes[i]?.length > 0 && (
+                            <i title={notes[i].join(' ')}>!</i>
+                          )}
+                        </button>
+                      )
+                  )
+                : s.parts.map(
+                    ({ part, number }) =>
+                      match(part.label) && (
+                        <div
+                          className="wr-choice"
+                          key={part.key}
+                          data-picked={selected.includes(part.key)}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`Include ${title(part.label)}`}
+                            checked={selected.includes(part.key)}
+                            onChange={() => select(part.key, true)}
+                          />
+                          <button
+                            type="button"
+                            aria-pressed={selected.includes(part.key)}
+                            onClick={(e) =>
+                              select(
+                                part.key,
+                                e.shiftKey || e.metaKey || e.ctrlKey
+                              )
+                            }
+                          >
+                            <span
+                              className="wr-swatch"
+                              style={{
+                                background: `#${hue(
+                                  part.label,
+                                  number - 1,
+                                  s.valve
+                                )
+                                  .toString(16)
+                                  .padStart(6, '0')}`,
+                              }}
+                            />
+                            <b>{title(part.label)}</b>
+                          </button>
+                        </div>
+                      )
+                  )}
+              {s.valve && (inStep || inCycle) && (
+                <button
+                  type="button"
+                  className="wr-test"
+                  aria-pressed={inCycle}
+                  onClick={cycle}
+                >
+                  {icon('rotate')}Quarter turn
+                </button>
+              )}
+            </div>
+            {!inStep && !inCycle && (
+              <div className="wr-foot">
+                <small>{selected.length} selected</small>
+                <button
+                  type="button"
+                  disabled={!selected.length}
+                  onClick={() => modelView()}
+                >
+                  Clear selection
+                </button>
+              </div>
+            )}
+            {s.valve && !inStep && !inCycle && (
+              <button type="button" className="wr-test" onClick={cycle}>
+                {icon('rotate')}Quarter turn
+              </button>
+            )}
+          </aside>
+        )}
+        <div className="wr-stage">
+          <canvas
+            ref={setCanvas}
+            aria-label="Walkthrough model"
+            onPointerDown={(e) => {
+              if (e.button > 2) {
+                return
+              }
+              pause()
+              pointer.current = {
+                x: e.clientX,
+                y: e.clientY,
+                view: { ...camera, yaw: camera.yaw + orbit },
+                panning: e.shiftKey || e.button !== 0,
+                dragged: false,
+              }
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerMove={drag}
+            onPointerUp={(e) => {
+              const start = pointer.current
+              pointer.current = undefined
+              if (!start || start.dragged || e.button !== 0 || inCycle) {
+                return
+              }
+              const key = stage.current?.pick(e.clientX, e.clientY)
+              if (key) {
+                select(key, e.metaKey || e.ctrlKey || e.shiftKey)
+              } else if (!inStep) {
+                modelView()
+              }
+            }}
+            onPointerCancel={() => {
+              pointer.current = undefined
+            }}
+            onDoubleClick={() => adjust(look)}
+            onWheel={(e) => {
+              pause()
+              adjust((v) => ({
+                ...v,
+                zoom: cap(v.zoom * Math.exp(-e.deltaY * 0.0016), 0.22, 8),
+              }))
+            }}
+          />
+          <div className="wr-tools">
+            <div>
+              <button
+                type="button"
+                title="Hide side panels"
+                aria-label="Expand view"
+                aria-pressed={expanded}
+                onClick={() => expand(!expanded)}
+              >
+                {icon('split')}
+              </button>
+              <button
+                type="button"
+                aria-label="Fit assembly"
+                title="Reset camera"
+                onClick={() => {
+                  changeCue({ focus: false }, true)
+                }}
+              >
+                {icon('viewFrame')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={focus}
+                disabled={!selected.length || inCycle}
+                onClick={() => changeCue({ focus: !focus }, true)}
+              >
+                Focus
+              </button>
+              {!inCycle && (
+                <button
+                  type="button"
+                  disabled={!inStep && !selected.length}
+                  aria-pressed={ghost}
+                  onClick={() =>
+                    changeCue({
+                      ghost: !ghost,
+                      isolate: false,
+                      section: false,
+                    })
+                  }
+                >
+                  X-ray
+                </button>
+              )}
+              {!inCycle && (
+                <button
+                  type="button"
+                  disabled={!selected.length}
+                  aria-pressed={isolate}
+                  onClick={() =>
+                    changeCue(
+                      { isolate: !isolate, ghost: false, focus: !isolate },
+                      true
+                    )
+                  }
+                >
+                  Isolate
+                </button>
+              )}
+              {s.valve && (
+                <button
+                  type="button"
+                  aria-pressed={section}
+                  onClick={() =>
+                    changeCue({
+                      section: !section,
+                      ghost: false,
+                      isolate: false,
+                    })
+                  }
+                >
+                  Internals
+                </button>
+              )}
+            </div>
+            {!expanded && (
+              <button
+                type="button"
+                className="wr-show"
+                aria-label="Show details"
+                aria-pressed={right}
+                onClick={() => details(!right)}
+              >
+                {icon('clipboard')}
+              </button>
+            )}
+          </div>
+          <div className="wr-title">
+            <small>
+              {inCycle
+                ? 'Motion check'
+                : inStep
+                  ? `Step ${String(step + 1).padStart(2, '0')} / ${String(s.steps.length).padStart(2, '0')}`
+                  : explode > 0
+                    ? 'Exploded view'
+                    : selected.length
+                      ? `${selected.length} selected`
+                      : 'Assembly'}
+            </small>
+            <strong>
+              {inCycle
+                ? `${active.angle <= 1 ? 'Open' : active.angle >= 89 ? 'Closed' : 'Turning'} · ${Math.round(active.angle)}°`
+                : viewTitle}
+            </strong>
+            {inStep && <span>{entry.step.instruction}</span>}
+            {inCycle && (
+              <span>
+                Handle and bore rotate together. Arrows indicate the open
+                passage.
+              </span>
+            )}
+          </div>
+          <div className="wr-navigation">
+            {inStep && (
+              <>
+                <button
+                  type="button"
+                  disabled={step === 0}
+                  aria-label="Previous operation"
+                  onClick={() => jump(step - 1, true)}
+                >
+                  {icon('arrowLeft')}
+                </button>
+                <button
+                  type="button"
+                  disabled={!moving}
+                  onClick={() => startPlay('step')}
+                >
+                  {playing === 'step' ? 'Pause motion' : 'Replay motion'}
+                </button>
+                <button
+                  type="button"
+                  disabled={step === s.steps.length - 1 && !s.valve}
+                  aria-label="Next operation"
+                  onClick={() =>
+                    step === s.steps.length - 1 ? cycle() : jump(step + 1, true)
+                  }
+                >
+                  {icon('arrowRight')}
+                </button>
+              </>
+            )}
+            {inCycle && (
+              <button type="button" onClick={() => startPlay('turn')}>
+                {playing === 'turn' ? 'Pause turn' : 'Cycle valve'}
+              </button>
+            )}
+          </div>
+        </div>
+        {!expanded && right && (
+          <aside className="wr-right">
+            {inCycle ? (
+              <div className="wr-inspector">
+                <h3>Motion check</h3>
+                <p>
+                  Watch the handle, stem and ball rotate about the stem axis.
+                </p>
+                <label>
+                  Handle angle · {Math.round(active.angle)}°
+                  <input
+                    type="range"
+                    min={0}
+                    max={90}
+                    step={0.1}
+                    aria-label="Handle angle"
+                    value={active.angle}
+                    onChange={(e) =>
+                      changeCue({ angle: e.target.valueAsNumber })
+                    }
+                  />
+                </label>
+                <div className="wr-pair">
+                  <button type="button" onClick={() => changeCue({ angle: 0 })}>
+                    Open
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => changeCue({ angle: 90 })}
+                  >
+                    Close valve
+                  </button>
+                </div>
+                <h4>Visual check</h4>
+                <p>
+                  The bore is parallel to the flanges’ shared axis when open. At
+                  90° it is perpendicular.
+                </p>
+                <small>
+                  Illustrates rotation only. Validate the fit, sealing and
+                  operating limits separately.
+                </small>
+              </div>
+            ) : inStep ? (
+              <>
+                <div className="wr-tabs">
+                  <button
+                    type="button"
+                    aria-pressed={!editing}
+                    onClick={() => {
+                      edit(false)
+                      changeCue({ path: false })
+                    }}
+                  >
+                    Instruction
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={editing}
+                    disabled={!moving}
+                    onClick={() => {
+                      edit(true)
+                      changeCue({ path: true, progress: 0.28 }, true)
+                    }}
+                  >
+                    Motion
+                  </button>
+                </div>
+                <div className="wr-inspector">
+                  <small>
+                    Step {step + 1} · {title(entry.item.part.label)}
+                  </small>
+                  {editing && moving ? (
+                    <>
+                      <h3>Insertion path</h3>
+                      <label>
+                        Approach from
+                        <select
+                          value={entry.step.from}
+                          onChange={(e) => {
+                            pause()
+                            change(step, { from: e.target.value as Approach })
+                          }}
+                        >
+                          {approaches.map((v) => (
+                            <option key={v}>{v}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Travel (mm)
+                        <input
+                          type="number"
+                          min="0"
+                          max="1000000"
+                          step="any"
+                          aria-label="Path length"
+                          value={entry.step.travel ?? ''}
+                          placeholder={fmt(entry.item.travel)}
+                          onChange={(e) => {
+                            pause()
+                            const n = e.target.valueAsNumber
+                            change(step, {
+                              travel: Number.isFinite(n)
+                                ? cap(n, 0, 1000000)
+                                : undefined,
+                            })
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pause()
+                          change(step, { travel: undefined })
+                        }}
+                      >
+                        Auto distance
+                      </button>
+                      <label>
+                        Placement · {Math.round(100 * active.progress)}%
+                        <input
+                          aria-label="Position on path"
+                          type="range"
+                          min={0}
+                          max={1000}
+                          value={Math.round(active.progress * 1000)}
+                          onChange={(e) =>
+                            changeCue({
+                              progress: e.target.valueAsNumber / 1000,
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="wr-inline">
+                        <input
+                          type="checkbox"
+                          checked={active.path}
+                          onChange={(e) =>
+                            changeCue({ path: e.target.checked })
+                          }
+                        />
+                        Show path and axes
+                      </label>
+                      <div className="wr-axes">
+                        <span>X</span>
+                        <span>Y</span>
+                        <span>Z</span>
+                      </div>
+                      <small>
+                        The blue line points to the installed position.
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <h3>{entry.step.title}</h3>
+                      <label>
+                        Instruction
+                        <textarea
+                          rows={4}
+                          maxLength={2000}
+                          value={entry.step.instruction}
+                          onChange={(e) => {
+                            pause()
+                            change(step, { instruction: e.target.value })
+                          }}
+                        />
+                      </label>
+                      <label>
+                        Acceptance check
+                        <textarea
+                          rows={4}
+                          maxLength={2000}
+                          value={entry.step.check}
+                          onChange={(e) => {
+                            pause()
+                            change(step, { check: e.target.value })
+                          }}
+                        />
+                      </label>
+                      {entry.step.tool && <p>{entry.step.tool}</p>}
+                      <small>{dimension(entry.item.part)}</small>
+                    </>
+                  )}
+                  {notes[step]?.map((note) => (
+                    <p className="wr-alert" key={note}>
+                      {note}
+                    </p>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="wr-inspector">
+                <h3>{selected.length ? 'Selection' : 'Assembly'}</h3>
+                {parts.length === 0 ? (
+                  <>
+                    <p>
+                      {s.parts.length} components · {s.steps.length} steps
+                    </p>
+                    <p>
+                      Select parts in the model or the list. Shift-click to add
+                      to a selection.
+                    </p>
+                  </>
+                ) : (
+                  parts.map(({ part }) => (
+                    <div className="wr-summary" key={part.key}>
+                      <b>{title(part.label)}</b>
+                      <small>{dimension(part)}</small>
+                    </div>
+                  ))
+                )}
+                {parts.length === 1 && (
+                  <button
+                    type="button"
+                    className="wr-blue"
+                    onClick={() => {
+                      const n = s.steps.findIndex(
+                        (e) => e.item === parts[0] && e.step.kind === 'place'
+                      )
+                      if (n >= 0) {
+                        jump(n, true)
+                      }
+                    }}
+                  >
+                    Preview insertion
+                  </button>
+                )}
+                <label>
+                  Separate parts · {Math.round(100 * explode)}%
+                  <input
+                    type="range"
+                    aria-label="Separate parts"
+                    min={0}
+                    max={1000}
+                    step={1}
+                    value={Math.round(1000 * explode)}
+                    onChange={(e) =>
+                      changeCue({
+                        explode: e.target.valueAsNumber / 1000,
+                        focus: false,
+                      })
+                    }
+                  />
+                </label>
+                <button
+                  type="button"
+                  aria-pressed={explode === 1}
+                  onClick={() =>
+                    changeCue(
+                      { explode: explode === 1 ? 0 : 1, focus: false },
+                      true
+                    )
+                  }
+                >
+                  {explode === 1 ? 'Assemble' : 'Explode all'}
+                </button>
+                <h4>View controls</h4>
+                <small>
+                  Drag to orbit, shift-drag to pan and scroll to zoom.
+                  Double-click to reset.
+                </small>
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
+      <footer>
+        <button
+          type="button"
+          className="wr-blue"
+          onClick={() => startPlay('all')}
+        >
+          {playing === 'all'
+            ? 'Pause sequence'
+            : timeline && time > 0 && time < s.duration
+              ? 'Resume sequence'
+              : 'Play sequence'}
+        </button>
+        <div className="wr-track">
+          <input
+            aria-label="Sequence time"
+            type="range"
+            min={0}
+            max={s.duration}
+            step="any"
+            value={
+              timeline
+                ? time
+                : inStep
+                  ? start + active.progress * s.chapters[step + 2].duration
+                  : time
+            }
+            onChange={(e) => scrub(e.target.valueAsNumber)}
+          />
+          {s.chapters.slice(1).map((ch) => (
+            <i
+              key={ch.start}
+              style={{ left: `${(100 * ch.start) / s.duration}%` }}
+            />
+          ))}
+        </div>
+        <span>
+          {clock(
+            timeline
+              ? time
+              : inStep
+                ? start + active.progress * s.chapters[step + 2].duration
+                : time
+          )}{' '}
+          / {clock(s.duration)}
+        </span>
+        <select
+          value={speed}
+          aria-label="Sequence speed"
+          onChange={(e) => rate(Number(e.target.value))}
+        >
+          {[0.5, 1, 1.5, 2].map((n) => (
+            <option key={n} value={n}>
+              {n}×
+            </option>
+          ))}
+        </select>
+      </footer>
+    </div>
+  )
+  if (!fullscreen) {
+    return (
+      <section
+        className="wi-review wr-docked"
+        aria-label="Assembly walkthrough"
+      >
+        {body}
+      </section>
+    )
+  }
   return createPortal(
     <dialog
       ref={modal}
@@ -373,716 +1103,14 @@ export default function Walkthrough({
       aria-label="Assembly walkthrough"
       onCancel={(e) => {
         e.preventDefault()
-        close()
+        if (startDocked && !busy) {
+          setFullscreen(false)
+        } else {
+          close()
+        }
       }}
     >
-      <div className="wr-screen">
-        <header>
-          <div className="wr-identity">
-            {icon('clipboardCheckmark')}
-            <strong>Work instructions</strong>
-            <span>/</span>
-            <b>{plan.title}</b>
-            <small>Rev {plan.revision}</small>
-          </div>
-          <div className="wr-actions">
-            {busy ? (
-              <button type="button" onClick={() => abort.current?.abort()}>
-                Cancel export · {saving}%
-              </button>
-            ) : (
-              <>
-                <button type="button" onClick={() => void exportFile('gif')}>
-                  Export GIF
-                </button>
-                <button type="button" onClick={() => void exportFile('mp4')}>
-                  Export MP4
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="wr-blue"
-              disabled={busy}
-              onClick={() => close(true)}
-            >
-              {icon('play')}Operator view
-            </button>
-            <button
-              type="button"
-              className="wr-close"
-              onClick={() => close()}
-              aria-label="Close walkthrough"
-            >
-              {icon('close')}
-            </button>
-          </div>
-        </header>
-        {fault && (
-          <div className="wr-fault" role="alert">
-            {fault}
-            <button type="button" onClick={() => report('')}>
-              Dismiss
-            </button>
-          </div>
-        )}
-        <div
-          className="wr-content"
-          inert={busy}
-          data-wide={expanded}
-          data-details={right}
-        >
-          {!expanded && (
-            <aside className="wr-left">
-              <div className="wr-tabs">
-                <button
-                  type="button"
-                  aria-pressed={!inStep && !inCycle}
-                  onClick={() => modelView()}
-                >
-                  Components
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={inStep || inCycle}
-                  onClick={() => jump(step)}
-                >
-                  Steps
-                </button>
-              </div>
-              <div className="wr-find">
-                <input
-                  type="search"
-                  placeholder={
-                    inStep || inCycle ? 'Find a step' : 'Find a component'
-                  }
-                  aria-label="Search assembly"
-                  value={search}
-                  onChange={(e) => query(e.target.value)}
-                />
-              </div>
-              <div className="wr-items">
-                <div className="wr-label">
-                  <span>{plan.title}</span>
-                  <small>
-                    {inStep || inCycle ? s.steps.length : s.parts.length}
-                  </small>
-                </div>
-                {inStep || inCycle
-                  ? s.steps.map(
-                      ({ step: action }, i) =>
-                        match(action.title) && (
-                          <button
-                            key={`${action.kind}:${action.part}:${String(i)}`}
-                            type="button"
-                            data-stage-number={i}
-                            aria-pressed={step === i && inStep}
-                            onClick={() => jump(i, true)}
-                          >
-                            <span>{String(i + 1).padStart(2, '0')}</span>
-                            <b>{action.title || 'Untitled'}</b>
-                            {notes[i]?.length > 0 && (
-                              <i title={notes[i].join(' ')}>!</i>
-                            )}
-                          </button>
-                        )
-                    )
-                  : s.parts.map(
-                      ({ part, number }) =>
-                        match(part.label) && (
-                          <div
-                            className="wr-choice"
-                            key={part.key}
-                            data-picked={selected.includes(part.key)}
-                          >
-                            <input
-                              type="checkbox"
-                              aria-label={`Include ${title(part.label)}`}
-                              checked={selected.includes(part.key)}
-                              onChange={() => select(part.key, true)}
-                            />
-                            <button
-                              type="button"
-                              aria-pressed={selected.includes(part.key)}
-                              onClick={(e) =>
-                                select(
-                                  part.key,
-                                  e.shiftKey || e.metaKey || e.ctrlKey
-                                )
-                              }
-                            >
-                              <span
-                                className="wr-swatch"
-                                style={{
-                                  background: `#${hue(
-                                    part.label,
-                                    number - 1,
-                                    s.valve
-                                  )
-                                    .toString(16)
-                                    .padStart(6, '0')}`,
-                                }}
-                              />
-                              <b>{title(part.label)}</b>
-                            </button>
-                          </div>
-                        )
-                    )}
-                {s.valve && (inStep || inCycle) && (
-                  <button
-                    type="button"
-                    className="wr-test"
-                    aria-pressed={inCycle}
-                    onClick={cycle}
-                  >
-                    {icon('rotate')}Quarter turn
-                  </button>
-                )}
-              </div>
-              {!inStep && !inCycle && (
-                <div className="wr-foot">
-                  <small>{selected.length} selected</small>
-                  <button
-                    type="button"
-                    disabled={!selected.length}
-                    onClick={() => modelView()}
-                  >
-                    Clear selection
-                  </button>
-                </div>
-              )}
-              {s.valve && !inStep && !inCycle && (
-                <button type="button" className="wr-test" onClick={cycle}>
-                  {icon('rotate')}Quarter turn
-                </button>
-              )}
-            </aside>
-          )}
-          <div className="wr-stage">
-            <canvas
-              ref={canvas}
-              aria-label="Walkthrough model"
-              onPointerDown={(e) => {
-                if (e.button > 2) {
-                  return
-                }
-                pause()
-                pointer.current = {
-                  x: e.clientX,
-                  y: e.clientY,
-                  view: { ...camera, yaw: camera.yaw + orbit },
-                  panning: e.shiftKey || e.button !== 0,
-                  dragged: false,
-                }
-                e.currentTarget.setPointerCapture(e.pointerId)
-              }}
-              onContextMenu={(e) => e.preventDefault()}
-              onPointerMove={drag}
-              onPointerUp={(e) => {
-                const start = pointer.current
-                pointer.current = undefined
-                if (!start || start.dragged || e.button !== 0 || inCycle) {
-                  return
-                }
-                const key = stage.current?.pick(e.clientX, e.clientY)
-                if (key) {
-                  select(key, e.metaKey || e.ctrlKey || e.shiftKey)
-                } else if (!inStep) {
-                  modelView()
-                }
-              }}
-              onPointerCancel={() => {
-                pointer.current = undefined
-              }}
-              onDoubleClick={() => adjust(look)}
-              onWheel={(e) => {
-                pause()
-                adjust((v) => ({
-                  ...v,
-                  zoom: cap(v.zoom * Math.exp(-e.deltaY * 0.0016), 0.22, 8),
-                }))
-              }}
-            />
-            <div className="wr-tools">
-              <div>
-                <button
-                  type="button"
-                  title="Hide side panels"
-                  aria-label="Expand view"
-                  aria-pressed={expanded}
-                  onClick={() => expand(!expanded)}
-                >
-                  {icon('split')}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Fit assembly"
-                  title="Reset camera"
-                  onClick={() => {
-                    changeCue({ focus: false }, true)
-                  }}
-                >
-                  {icon('viewFrame')}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={focus}
-                  disabled={!selected.length || inCycle}
-                  onClick={() => changeCue({ focus: !focus }, true)}
-                >
-                  Focus
-                </button>
-                {!inCycle && (
-                  <button
-                    type="button"
-                    disabled={!inStep && !selected.length}
-                    aria-pressed={ghost}
-                    onClick={() =>
-                      changeCue({
-                        ghost: !ghost,
-                        isolate: false,
-                        section: false,
-                      })
-                    }
-                  >
-                    X-ray
-                  </button>
-                )}
-                {!inCycle && (
-                  <button
-                    type="button"
-                    disabled={!selected.length}
-                    aria-pressed={isolate}
-                    onClick={() =>
-                      changeCue(
-                        { isolate: !isolate, ghost: false, focus: !isolate },
-                        true
-                      )
-                    }
-                  >
-                    Isolate
-                  </button>
-                )}
-                {s.valve && (
-                  <button
-                    type="button"
-                    aria-pressed={section}
-                    onClick={() =>
-                      changeCue({
-                        section: !section,
-                        ghost: false,
-                        isolate: false,
-                      })
-                    }
-                  >
-                    Internals
-                  </button>
-                )}
-              </div>
-              {!expanded && (
-                <button
-                  type="button"
-                  className="wr-show"
-                  aria-label="Show details"
-                  aria-pressed={right}
-                  onClick={() => details(!right)}
-                >
-                  {icon('clipboard')}
-                </button>
-              )}
-            </div>
-            <div className="wr-title">
-              <small>
-                {inCycle
-                  ? 'Motion check'
-                  : inStep
-                    ? `Step ${String(step + 1).padStart(2, '0')} / ${String(s.steps.length).padStart(2, '0')}`
-                    : explode > 0
-                      ? 'Exploded view'
-                      : selected.length
-                        ? `${selected.length} selected`
-                        : 'Assembly'}
-              </small>
-              <strong>
-                {inCycle
-                  ? `${active.angle <= 1 ? 'Open' : active.angle >= 89 ? 'Closed' : 'Turning'} · ${Math.round(active.angle)}°`
-                  : viewTitle}
-              </strong>
-              {inStep && <span>{entry.step.instruction}</span>}
-              {inCycle && (
-                <span>
-                  Handle and bore rotate together. Arrows indicate the open
-                  passage.
-                </span>
-              )}
-            </div>
-            <div className="wr-navigation">
-              {inStep && (
-                <>
-                  <button
-                    type="button"
-                    disabled={step === 0}
-                    aria-label="Previous operation"
-                    onClick={() => jump(step - 1, true)}
-                  >
-                    {icon('arrowLeft')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!moving}
-                    onClick={() => startPlay('step')}
-                  >
-                    {playing === 'step' ? 'Pause motion' : 'Replay motion'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={step === s.steps.length - 1 && !s.valve}
-                    aria-label="Next operation"
-                    onClick={() =>
-                      step === s.steps.length - 1
-                        ? cycle()
-                        : jump(step + 1, true)
-                    }
-                  >
-                    {icon('arrowRight')}
-                  </button>
-                </>
-              )}
-              {inCycle && (
-                <button type="button" onClick={() => startPlay('turn')}>
-                  {playing === 'turn' ? 'Pause turn' : 'Cycle valve'}
-                </button>
-              )}
-            </div>
-          </div>
-          {!expanded && right && (
-            <aside className="wr-right">
-              {inCycle ? (
-                <div className="wr-inspector">
-                  <h3>Motion check</h3>
-                  <p>
-                    Watch the handle, stem and ball rotate about the stem axis.
-                  </p>
-                  <label>
-                    Handle angle · {Math.round(active.angle)}°
-                    <input
-                      type="range"
-                      min={0}
-                      max={90}
-                      step={0.1}
-                      aria-label="Handle angle"
-                      value={active.angle}
-                      onChange={(e) =>
-                        changeCue({ angle: e.target.valueAsNumber })
-                      }
-                    />
-                  </label>
-                  <div className="wr-pair">
-                    <button
-                      type="button"
-                      onClick={() => changeCue({ angle: 0 })}
-                    >
-                      Open
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => changeCue({ angle: 90 })}
-                    >
-                      Close valve
-                    </button>
-                  </div>
-                  <h4>Visual check</h4>
-                  <p>
-                    The bore is parallel to the flanges’ shared axis when open.
-                    At 90° it is perpendicular.
-                  </p>
-                  <small>
-                    Illustrates rotation only. Validate the fit, sealing and
-                    operating limits separately.
-                  </small>
-                </div>
-              ) : inStep ? (
-                <>
-                  <div className="wr-tabs">
-                    <button
-                      type="button"
-                      aria-pressed={!editing}
-                      onClick={() => {
-                        edit(false)
-                        changeCue({ path: false })
-                      }}
-                    >
-                      Instruction
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={editing}
-                      disabled={!moving}
-                      onClick={() => {
-                        edit(true)
-                        changeCue({ path: true, progress: 0.28 }, true)
-                      }}
-                    >
-                      Motion
-                    </button>
-                  </div>
-                  <div className="wr-inspector">
-                    <small>
-                      Step {step + 1} · {title(entry.item.part.label)}
-                    </small>
-                    {editing && moving ? (
-                      <>
-                        <h3>Insertion path</h3>
-                        <label>
-                          Approach from
-                          <select
-                            value={entry.step.from}
-                            onChange={(e) => {
-                              pause()
-                              change(step, { from: e.target.value as Approach })
-                            }}
-                          >
-                            {approaches.map((v) => (
-                              <option key={v}>{v}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          Travel (mm)
-                          <input
-                            type="number"
-                            min="0"
-                            max="1000000"
-                            step="any"
-                            aria-label="Path length"
-                            value={entry.step.travel ?? ''}
-                            placeholder={fmt(entry.item.travel)}
-                            onChange={(e) => {
-                              pause()
-                              const n = e.target.valueAsNumber
-                              change(step, {
-                                travel: Number.isFinite(n)
-                                  ? cap(n, 0, 1000000)
-                                  : undefined,
-                              })
-                            }}
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            pause()
-                            change(step, { travel: undefined })
-                          }}
-                        >
-                          Auto distance
-                        </button>
-                        <label>
-                          Placement · {Math.round(100 * active.progress)}%
-                          <input
-                            aria-label="Position on path"
-                            type="range"
-                            min={0}
-                            max={1000}
-                            value={Math.round(active.progress * 1000)}
-                            onChange={(e) =>
-                              changeCue({
-                                progress: e.target.valueAsNumber / 1000,
-                              })
-                            }
-                          />
-                        </label>
-                        <label className="wr-inline">
-                          <input
-                            type="checkbox"
-                            checked={active.path}
-                            onChange={(e) =>
-                              changeCue({ path: e.target.checked })
-                            }
-                          />
-                          Show path and axes
-                        </label>
-                        <div className="wr-axes">
-                          <span>X</span>
-                          <span>Y</span>
-                          <span>Z</span>
-                        </div>
-                        <small>
-                          The blue line points to the installed position.
-                        </small>
-                      </>
-                    ) : (
-                      <>
-                        <h3>{entry.step.title}</h3>
-                        <label>
-                          Instruction
-                          <textarea
-                            rows={4}
-                            maxLength={2000}
-                            value={entry.step.instruction}
-                            onChange={(e) => {
-                              pause()
-                              change(step, { instruction: e.target.value })
-                            }}
-                          />
-                        </label>
-                        <label>
-                          Acceptance check
-                          <textarea
-                            rows={4}
-                            maxLength={2000}
-                            value={entry.step.check}
-                            onChange={(e) => {
-                              pause()
-                              change(step, { check: e.target.value })
-                            }}
-                          />
-                        </label>
-                        {entry.step.tool && <p>{entry.step.tool}</p>}
-                        <small>{dimension(entry.item.part)}</small>
-                      </>
-                    )}
-                    {notes[step]?.map((note) => (
-                      <p className="wr-alert" key={note}>
-                        {note}
-                      </p>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <div className="wr-inspector">
-                  <h3>{selected.length ? 'Selection' : 'Assembly'}</h3>
-                  {parts.length === 0 ? (
-                    <>
-                      <p>
-                        {s.parts.length} components · {s.steps.length} steps
-                      </p>
-                      <p>
-                        Select parts in the model or the list. Shift-click to
-                        add to a selection.
-                      </p>
-                    </>
-                  ) : (
-                    parts.map(({ part }) => (
-                      <div className="wr-summary" key={part.key}>
-                        <b>{title(part.label)}</b>
-                        <small>{dimension(part)}</small>
-                      </div>
-                    ))
-                  )}
-                  {parts.length === 1 && (
-                    <button
-                      type="button"
-                      className="wr-blue"
-                      onClick={() => {
-                        const n = s.steps.findIndex(
-                          (e) => e.item === parts[0] && e.step.kind === 'place'
-                        )
-                        if (n >= 0) {
-                          jump(n, true)
-                        }
-                      }}
-                    >
-                      Preview insertion
-                    </button>
-                  )}
-                  <label>
-                    Separate parts · {Math.round(100 * explode)}%
-                    <input
-                      type="range"
-                      aria-label="Separate parts"
-                      min={0}
-                      max={1000}
-                      step={1}
-                      value={Math.round(1000 * explode)}
-                      onChange={(e) =>
-                        changeCue({
-                          explode: e.target.valueAsNumber / 1000,
-                          focus: false,
-                        })
-                      }
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    aria-pressed={explode === 1}
-                    onClick={() =>
-                      changeCue(
-                        { explode: explode === 1 ? 0 : 1, focus: false },
-                        true
-                      )
-                    }
-                  >
-                    {explode === 1 ? 'Assemble' : 'Explode all'}
-                  </button>
-                  <h4>View controls</h4>
-                  <small>
-                    Drag to orbit, shift-drag to pan and scroll to zoom.
-                    Double-click to reset.
-                  </small>
-                </div>
-              )}
-            </aside>
-          )}
-        </div>
-        <footer>
-          <button
-            type="button"
-            className="wr-blue"
-            onClick={() => startPlay('all')}
-          >
-            {playing === 'all'
-              ? 'Pause sequence'
-              : timeline && time > 0 && time < s.duration
-                ? 'Resume sequence'
-                : 'Play sequence'}
-          </button>
-          <div className="wr-track">
-            <input
-              aria-label="Sequence time"
-              type="range"
-              min={0}
-              max={s.duration}
-              step="any"
-              value={
-                timeline
-                  ? time
-                  : inStep
-                    ? start + active.progress * s.chapters[step + 2].duration
-                    : time
-              }
-              onChange={(e) => scrub(e.target.valueAsNumber)}
-            />
-            {s.chapters.slice(1).map((ch) => (
-              <i
-                key={ch.start}
-                style={{ left: `${(100 * ch.start) / s.duration}%` }}
-              />
-            ))}
-          </div>
-          <span>
-            {clock(
-              timeline
-                ? time
-                : inStep
-                  ? start + active.progress * s.chapters[step + 2].duration
-                  : time
-            )}{' '}
-            / {clock(s.duration)}
-          </span>
-          <select
-            value={speed}
-            aria-label="Sequence speed"
-            onChange={(e) => rate(Number(e.target.value))}
-          >
-            {[0.5, 1, 1.5, 2].map((n) => (
-              <option key={n} value={n}>
-                {n}×
-              </option>
-            ))}
-          </select>
-        </footer>
-      </div>
+      {body}
     </dialog>,
     document.body
   )

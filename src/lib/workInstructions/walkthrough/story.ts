@@ -70,6 +70,7 @@ function matchesValve(parts: Item[]) {
   }
   return (
     parts.length === 12 &&
+    new Set(parts.map(({ part }) => part.label)).size === 12 &&
     parts.every(({ part: p }) => {
       const values = [...p.min, ...p.max]
       return (
@@ -334,6 +335,12 @@ export function cameraAt(
       camera.scale = Math.max(detail.scale * 1.35, s.size * 0.17)
     }
   }
-  camera.scale *= Math.max(1, 1.62 / Math.max(aspect, 0.5))
+  // In a docked view the width, rather than the height, often constrains
+  // the shot. Keep the entire line of separated components in frame.
+  const widthFactor =
+    s.valve && cue.mode === 'Model' && !cue.focus
+      ? 1.34 + 0.28 * cue.explode
+      : 1.62
+  camera.scale *= Math.max(1, widthFactor / Math.max(aspect, 0.1))
   return camera
 }

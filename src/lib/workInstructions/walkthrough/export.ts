@@ -25,7 +25,8 @@ function annotate(
   ctx: CanvasRenderingContext2D,
   s: Story,
   plan: Plan,
-  t: number
+  t: number,
+  dark: boolean
 ) {
   const { chapter, cue } = at(s, t)
   const step = chapter.kind === 'step' ? s.steps[cue.step].step : undefined
@@ -46,28 +47,28 @@ function annotate(
     : chapter.kind === 'cycle'
       ? 'Motion check'
       : 'Work instructions'
-  ctx.fillStyle = '#ffffff'
+  ctx.fillStyle = dark ? '#222222' : '#ffffff'
   ctx.fillRect(0, 762, 1600, 138)
-  ctx.fillStyle = '#dce3ee'
+  ctx.fillStyle = dark ? '#383b43' : '#dce3ee'
   ctx.fillRect(0, 762, 1600, 2)
-  ctx.fillStyle = '#205bce'
+  ctx.fillStyle = dark ? '#94b3ff' : '#205bce'
   ctx.font = '600 17px Inter, sans-serif'
   ctx.fillText(stage.toUpperCase(), 44, 802)
-  ctx.fillStyle = '#162339'
+  ctx.fillStyle = dark ? '#f7f8fa' : '#162339'
   ctx.font = '600 32px Inter, sans-serif'
   label(ctx, title, 44, 844, 1120)
   ctx.font = '400 21px Inter, sans-serif'
-  ctx.fillStyle = '#4f607a'
+  ctx.fillStyle = dark ? '#bdc3ce' : '#4f607a'
   label(ctx, caption, 44, 876, 1160)
   ctx.textAlign = 'right'
   ctx.font = '600 23px Inter, sans-serif'
-  ctx.fillStyle = '#192940'
+  ctx.fillStyle = dark ? '#f5f7fa' : '#192940'
   label(ctx, plan.title, 1556, 826, 338)
   ctx.font = '400 18px Inter, sans-serif'
-  ctx.fillStyle = '#4f607a'
+  ctx.fillStyle = dark ? '#bdc3ce' : '#4f607a'
   label(ctx, `Rev ${plan.revision}  ·  Zoo Design Studio`, 1556, 860, 338)
   ctx.textAlign = 'left'
-  ctx.fillStyle = '#285feb'
+  ctx.fillStyle = dark ? '#5989ff' : '#285feb'
   ctx.fillRect(0, 760, (1600 * t) / s.duration, 5)
 }
 
@@ -78,7 +79,8 @@ export async function exportWalkthrough(
   plan: Plan,
   type: 'mp4' | 'gif',
   signal: AbortSignal,
-  progress: (n: number) => void
+  progress: (n: number) => void,
+  dark: boolean
 ) {
   const video = type === 'mp4'
   if (s.duration > 180) {
@@ -118,9 +120,9 @@ export async function exportWalkthrough(
       }
       const t = i / fps
       const { cue, orbit } = at(s, t)
-      stage.render(s, cue, look, orbit)
+      stage.render(s, cue, look, orbit, dark)
       output.drawImage(canvas, 0, 0, 1600, 762)
-      annotate(output, s, plan, t)
+      annotate(output, s, plan, t, dark)
       if (mp4 && !(await mp4.add(target, i))) {
         return new Error('AVC encoder stopped. Try Export GIF.')
       }

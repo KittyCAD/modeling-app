@@ -57,13 +57,26 @@ function workspaces(): WorkspaceCandidate[] {
         globalId: id,
         label: title,
         defaultScope: 'project',
-        defaultVersion: 1,
+        defaultVersion: 2,
         layout: {
           kind: 'split',
           id: `${id}-layout`,
           direction: 'horizontal',
           sizes: [24, 76],
-          children: [area('modeling-scene', 'file', 'kcl.modeling'), tool],
+          children: [
+            {
+              kind: 'split',
+              id: 'instructions-design',
+              direction: 'vertical',
+              sizes: [58, 32, 10],
+              children: [
+                area('modeling-scene', 'file', 'kcl.modeling'),
+                area('feature-tree', 'file', 'kcl.feature-tree'),
+                area('files', 'project', 'files', true),
+              ],
+            },
+            tool,
+          ],
         },
       },
     },

@@ -22,11 +22,11 @@ From Home, **Instructions** opens a labeled ball-valve example with a simplified
 
 ## Present a walkthrough
 
-Choose **Walkthrough** for a full-screen review of the active assembly. Select components together, isolate them or see them through the housing in **X-ray**. Drag the separation slider to inspect the exploded assembly. Orbit and zoom to check the part interfaces.
+Choose **Walkthrough** in a project to review the assembly alongside Modeling, the Feature Tree and Zookeeper. Resize the Studio panes as needed. Use **Full screen** to expand the review or **Dock in workspace** to bring it back with the selection intact. The example from Home starts in full screen. Select components together, isolate them or see them through the housing in **X-ray**. Drag the separation slider to inspect the exploded assembly. Orbit and zoom to check the part interfaces.
 
 Open **Steps**, select a placement, then choose **Motion** to edit its direction and path length. Replay the insertion to review the change. **Play sequence** shows the overview, separation and individual placements in plan order. The supplied valve has a 58-second sequence, including a quarter-turn of the handle, nut, stem and ball. This illustrates motion. It does not simulate flow or certify the mechanism.
 
-**Export MP4** uses browser WebCodecs with AVC support. **Export GIF** also works without a video encoder. Both render the full sequence from the current plan at normal speed with automatic camera framing. Temporary selection, manual views and playback speed affect only the interactive review. Export is limited to three minutes per sequence. Use **Save plan** in the editor to retain placement edits.
+**Export MP4** uses browser WebCodecs with AVC support. **Export GIF** also works without a video encoder. Both render the full sequence from the current plan at normal speed with automatic camera framing and the Studio theme active at export time. The exported animation contains the assembly and captions. Use a screen recording to include the surrounding Studio interface. Temporary selection, manual views and playback speed affect only the interactive review. Export is limited to three minutes per sequence. Use **Save plan** in the editor to retain placement edits.
 
 ## Review boundaries
 

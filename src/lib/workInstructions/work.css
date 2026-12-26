@@ -1,5 +1,9 @@
 .wi-root,
 .wi-menu {
+  color-scheme: light;
+  :where(.dark) & {
+    color-scheme: dark;
+  }
   --ink: oklch(var(--_foreground-default));
   --muted: oklch(var(--_foreground-2));
   --line: oklch(var(--_border-4) / 0.82);
@@ -318,8 +322,8 @@
     isolation: isolate;
     flex: 1;
     min-height: 200px;
-    background: radial-gradient(ellipse at 55% 52%, #364556, #212a36 95%);
-    color: #f1f6ff;
+    background: var(--paper);
+    color: var(--ink);
     & canvas {
       display: block;
       width: 100%;
@@ -338,16 +342,16 @@
     & button,
     & .wi-viewport-legend span {
       font-size: 12px;
-      color: #e9eff9;
-      background: #141d28ea;
-      border: 1px solid #ffffff24;
+      color: var(--ink);
+      background: var(--fill);
+      border: 1px solid var(--line);
       padding: 6px 9px;
       border-radius: 5px;
     }
     & button[aria-pressed="true"] {
-      color: #bcd7ff;
-      background: #224776;
-      border-color: #78b1ff70;
+      color: var(--blue);
+      background: var(--tint);
+      border-color: var(--blue);
     }
   }
   & .wi-viewport-tools {
