@@ -259,6 +259,19 @@ y = foo()
         None
     );
 
+    #[test]
+    fn z0001_rename_preserves_shebang() {
+        for header in ["", "#!/usr/local/env zoo kcl\n"] {
+            let kcl = format!("{header}my_height = 2\narea = my_height * my_height");
+            let prog = crate::Program::parse_no_errs(&kcl).unwrap();
+            let lints = prog.lint(lint_variables).unwrap();
+            let applied = lints[0].apply_suggestion(&kcl).unwrap();
+            let body = applied.strip_prefix(header).unwrap();
+            assert_eq!(body.trim(), "myHeight = 2\narea = myHeight * myHeight");
+            crate::Program::parse_no_errs(&applied).unwrap();
+        }
+    }
+
     /// Regression test for https://github.com/KittyCAD/modeling-app/issues/10114
     /// Renaming a function (snake_case to camelCase) must rename the definition AND all call sites.
     #[tokio::test]
