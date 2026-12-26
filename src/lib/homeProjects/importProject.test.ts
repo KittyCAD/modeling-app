@@ -118,10 +118,19 @@ test('strips the enclosing folder from a project ZIP', async () => {
   })
 })
 
-test('imports to a library using its create project operation', async () => {
+async function projectWithFolders(directories: string[]) {
+  const zip = new JSZip()
+  zip.file('Bracket/main.kcl', 'x = 1\n')
+  zip.file('Bracket/.zoo-directories.json', JSON.stringify(directories))
+  const archive = await zip.generateAsync({ type: 'arraybuffer' })
+  const file = new File([archive], 'Bracket.zip')
+  return { kind: 'zip' as const, name: file.name, file }
+}
+
+function importTarget(type: 'directory' | 'cloud') {
   const library = {
-    id: 'local',
-    type: 'directory',
+    id: type,
+    type,
     title: 'Local Projects',
     path: '/local',
   }
@@ -137,6 +146,55 @@ test('imports to a library using its create project operation', async () => {
     cloudAccount: () => undefined,
     getTargets: () => [{ library, createProject: { run: createProject } }],
   })
+  return { command, library, createProject, progress }
+}
+
+test('restores empty folders from a Studio ZIP only in cloud projects', async () => {
+  const source = await projectWithFolders([
+    'Prints',
+    'Parts/Prints',
+    'Prints',
+    '.git/refs',
+  ])
+  const { command, library, createProject } = importTarget('cloud')
+  await command.onSubmit({ libraryId: library.id, source })
+  expect(createProject).toHaveBeenCalledWith(
+    expect.objectContaining({
+      initialProject: {
+        entrypointFilePath: 'main.kcl',
+        files: [
+          expect.objectContaining({ requestedFileName: 'main.kcl' }),
+          {
+            requestedFileName: '.zoo-directories.json',
+            requestedData: new TextEncoder().encode(
+              '["Parts/Prints","Prints"]'
+            ),
+          },
+        ],
+      },
+    })
+  )
+  await expect(readProjectImport(source)).resolves.toMatchObject({
+    files: [{ relativePath: 'main.kcl' }],
+  })
+})
+
+test.each(['main.kcl', 'main.kcl/Prints', 'project.toml/Prints'])(
+  'rejects an empty folder that conflicts with a project file at %s',
+  async (path) => {
+    const source = await projectWithFolders([path])
+    const { command, library, createProject, progress } = importTarget('cloud')
+    await command.onSubmit({ libraryId: library.id, source })
+    expect(progress.error).toHaveBeenCalledWith(
+      'Project files contain a file and folder with the same path.'
+    )
+    expect(createProject).not.toHaveBeenCalled()
+  }
+)
+
+test('imports to a library using its create project operation', async () => {
+  const { command, library, createProject, progress } =
+    importTarget('directory')
 
   await command.onSubmit({
     libraryId: library.id,

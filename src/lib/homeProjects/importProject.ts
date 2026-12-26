@@ -6,7 +6,11 @@ import {
   readProjectZip,
   unwrapProjectZip,
 } from '@src/lib/cloudProjects/runtime/archiveContents'
-import { CLOUD_DIRECTORIES_FILE } from '@src/lib/cloudProjects/runtime/directories'
+import {
+  CLOUD_DIRECTORIES_FILE,
+  decodeCloudDirectories,
+  encodeCloudDirectories,
+} from '@src/lib/cloudProjects/runtime/directories'
 import { isExcludedProjectPath } from '@src/lib/cloudProjects/runtime/paths'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
@@ -158,7 +162,15 @@ async function readImportZip(file: File) {
   return unwrapProjectZip(files).files
 }
 
-export async function readProjectImport(source: ProjectImportSource) {
+export function readProjectImport(source: ProjectImportSource) {
+  return readImport(source, false)
+}
+
+export function readCloudProjectImport(source: ProjectImportSource) {
+  return readImport(source, true)
+}
+
+async function readImport(source: ProjectImportSource, cloud: boolean) {
   const contents =
     source.kind === 'zip'
       ? await readImportZip(source.file)
@@ -169,9 +181,27 @@ export async function readProjectImport(source: ProjectImportSource) {
       relativePath !== CLOUD_DIRECTORIES_FILE &&
       !relativePath.startsWith(`${CLOUD_DIRECTORIES_FILE}/`)
   )
+  // Only cloud ZIP restores can recreate empty folders. Rebuild the manifest
+  // from validated paths instead of copying the reserved file into a library.
+  const manifest =
+    cloud &&
+    source.kind === 'zip' &&
+    contents.find(({ relativePath }) => relativePath === CLOUD_DIRECTORIES_FILE)
+  const directories = manifest
+    ? decodeCloudDirectories(manifest.data).filter(
+        (path) => !isExcludedProjectPath(path)
+      )
+    : []
+  if (files.length + directories.length > PROJECT_ARCHIVE_LIMITS.maxEntries)
+    return new Error('Project archive exceeds the file count limit.')
+
   const paths = new Set(files.map(({ relativePath }) => relativePath))
   paths.add(PROJECT_SETTINGS_FILE_NAME)
-  for (const { relativePath } of files) {
+  if (directories.some((path) => paths.has(path)))
+    return new Error(
+      'Project files contain a file and folder with the same path.'
+    )
+  for (const relativePath of [...paths, ...directories]) {
     if (!isSafeProjectArchivePath(relativePath)) {
       return new Error('Project files contain an invalid path.')
     }
@@ -187,6 +217,12 @@ export async function readProjectImport(source: ProjectImportSource) {
       }
     }
   }
+  if (directories.length)
+    files.push({
+      relativePath: CLOUD_DIRECTORIES_FILE,
+      data: encodeCloudDirectories(directories),
+    })
+
   const toml = files.find(
     ({ relativePath }) => relativePath === PROJECT_SETTINGS_FILE_NAME
   )
