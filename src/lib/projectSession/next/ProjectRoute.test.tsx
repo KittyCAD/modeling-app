@@ -1277,6 +1277,12 @@ describe('project screen', () => {
       expect(preview.getByRole('combobox', { name: 'Area type' })).toHaveValue(
         'Markdown'
       )
+      await user.click(
+        preview.getByRole('button', { name: 'Collapse Markdown' })
+      )
+      const expand = screen.getByRole('button', { name: 'Expand Markdown' })
+      expect(expand).toHaveAttribute('title', 'Markdown')
+      await user.click(expand)
       await act(() => services.required(routerService).navigate(-1))
       expect(await screen.findByRole('link', { name: 'Checks' })).toBeVisible()
     }
