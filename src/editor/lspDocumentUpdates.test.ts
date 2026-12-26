@@ -138,6 +138,26 @@ describe('LSP document update ownership', () => {
     ])
   })
 
+  it('keeps the newline when a formatting edit ends past the line length', async () => {
+    const { view, plugin, client, replace } = createEditor()
+    replace('a=1\nb=2')
+    vi.spyOn(client, 'getServerCapabilities').mockReturnValue({
+      documentFormattingProvider: true,
+    })
+    vi.spyOn(client, 'textDocumentFormatting').mockResolvedValue([
+      {
+        range: {
+          start: { line: 0, character: 0 },
+          end: { line: 0, character: 4 },
+        },
+        newText: 'a = 1',
+      },
+    ])
+
+    await plugin.requestFormatting()
+    expect(view.state.doc.toString()).toBe('a = 1\nb=2')
+  })
+
   it('does not send a queued change after its editor is destroyed', async () => {
     const { replace, changed, view } = createEditor()
     await Promise.resolve()
