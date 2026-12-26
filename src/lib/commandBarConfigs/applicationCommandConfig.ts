@@ -2,6 +2,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { selectCommand } from '@src/lib/commandUtils'
+import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import env, {
   getBrowserApiOverrideDomain,
@@ -33,6 +34,7 @@ import {
 import { isUserLoadableLayoutKey, userLoadableLayouts } from '@src/lib/layout'
 import { getStringAfterLastSeparator, joinOSPaths } from '@src/lib/paths'
 import { getProjectDirectoryOptions } from '@src/lib/projectDisplayName'
+import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { getUniqueProjectNameFromNames } from '@src/lib/projectName'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, returnSelfOrGetHostNameFromURL } from '@src/lib/utils'
@@ -44,6 +46,7 @@ import {
   GLOBAL_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import toast from 'react-hot-toast'
 
@@ -296,10 +299,18 @@ export function createApplicationCommands({
           assetUrlPrefix: isDesktop() ? '.' : '',
         })
           .then(async ({ requestedProjectName, sample, initialProject }) => {
+            let title = sample.title
+            if (target.library.type === CLOUD_PROJECT_LIBRARY_TYPE) {
+              const names = app.registry
+                .get(homeProjectEntriesFacet)
+                .filter((item) => item.libraryIds?.includes(target.library.id))
+                .map(getHomeProjectDisplayName)
+              title = getUniqueProjectNameFromNames(title, names)
+            }
             const project = await target.createProject.run({
               library: target.library,
               requestedProjectName,
-              requestedProjectTitle: sample.title,
+              requestedProjectTitle: title,
               initialProject,
             })
             if (!project?.default_file) {
