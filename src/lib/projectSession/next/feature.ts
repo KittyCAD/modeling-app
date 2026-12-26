@@ -46,11 +46,12 @@ const replacements = defineFactory({
 /** Cancellation stops the route's wait, while the registry still completes its cleanup. */
 export async function waitForProjectShellSettled(
   registry: Registry,
-  signal: AbortSignal
+  signal?: AbortSignal
 ) {
-  signal.throwIfAborted()
+  signal?.throwIfAborted()
   const updates = registry.optional(projectShellUpdates)
   if (!updates) return
+  if (!signal) return updates.settled()
   let onAbort = () => {}
   const aborted = new Promise<never>((_resolve, reject) => {
     onAbort = () => reject(signal.reason)

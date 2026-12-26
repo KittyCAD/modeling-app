@@ -1,3 +1,4 @@
+import { effect, untracked } from '@preact/signals-core'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
@@ -37,7 +38,11 @@ export function createReadOnlyGeometry({
   nativeSettings: SceneExecutionSettings
   attachRender: (editor: Editor, render: () => Promise<void>) => () => void
 }) {
-  return (editor: Editor, onDispose: (dispose: () => void) => void) => {
+  return (
+    editor: Editor,
+    onDispose: (dispose: () => void) => void,
+    mode: 'read-only' | 'live' = 'read-only'
+  ) => {
     const lease = getExecutors().acquireExecutor(editor)
     if (isErr(lease)) return lease
     onDispose(lease.release)
@@ -73,10 +78,11 @@ export function createReadOnlyGeometry({
       undefined,
       { width: 256, height: 256 }
     )
+    const geometry = bind(session, mode)
     viewExecution = createKclViewExecution(
       executor,
       capability,
-      bind(session, 'read-only'),
+      geometry,
       () => revision.value,
       () => nativeSettings.configuration.peek()
     )
@@ -90,7 +96,36 @@ export function createReadOnlyGeometry({
         () => revision.value
       )
     )
-    onDispose(attachRender(editor, () => executor.run(capability)))
-    return { execution: viewExecution.state, session }
+    if (mode === 'live') {
+      // A borrowed scene can close or move to another model before our source
+      // changes. Reacquire geometry once without publishing a new file render.
+      const view = viewExecution
+      let recovering = false
+      onDispose(
+        effect(() => {
+          const state = view.state.value
+          if (state.stale || state.running || state.error || !state.result)
+            return
+          if (geometry.runtimeFor(state.result)) {
+            recovering = false
+            return
+          }
+          const connection = session.state.value.type
+          if (recovering || connection === 'idle' || connection === 'error')
+            return
+          recovering = true
+          untracked(() => view.refresh())
+        })
+      )
+    }
+    const render = () => executor.run(capability)
+    onDispose(attachRender(editor, render))
+    return {
+      execution: viewExecution.state,
+      session,
+      executor,
+      runtimeFor: geometry.runtimeFor,
+      render,
+    }
   }
 }

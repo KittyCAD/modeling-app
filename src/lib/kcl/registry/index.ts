@@ -27,6 +27,7 @@ import { namedViewsArea } from '@src/lib/kcl/namedViews/registry'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import { createDebugArea } from '@src/lib/kcl/debug/editorView'
 import {
+  editorGeometryService,
   modelingViewContextsService,
   type ModelingViewContext,
 } from '@src/lib/kcl/registry/contract'
@@ -193,18 +194,17 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       readTheme,
     })
-    const drawingsView = defineDrawingsArea(
-      createReadOnlyGeometry({
-        bind: bindGeometry,
-        capability: execution.capability,
-        getExecutors: () => executorsInput.executorsService.required(),
-        getSettings: () => settingsInput.settingsService.required(),
-        getWasm,
-        getToken: () => auth.authService.current.value?.token.peek(),
-        nativeSettings,
-        attachRender: render.attach,
-      })
-    )
+    const acquireGeometry = createReadOnlyGeometry({
+      bind: bindGeometry,
+      capability: execution.capability,
+      getExecutors: () => executorsInput.executorsService.required(),
+      getSettings: () => settingsInput.settingsService.required(),
+      getWasm,
+      getToken: () => auth.authService.current.value?.token.peek(),
+      nativeSettings,
+      attachRender: render.attach,
+    })
+    const drawingsView = defineDrawingsArea(acquireGeometry)
     function openModeling(instance: EditorAreaGroup) {
       const editors = editorsInput.editorsService.required()
       const result = editors.selectArea(instance.id, 'kcl.modeling')
@@ -541,6 +541,7 @@ export const kclEditorsExtension = factory({
       dispose: handoffs.dispose,
       items: [
         provide(modelingViewContextsService, contexts),
+        provide(editorGeometryService, { acquire: acquireGeometry }),
         contribute(diagnosticSources, () => ({
           kind: 'execution' as const,
           read: (group) =>
