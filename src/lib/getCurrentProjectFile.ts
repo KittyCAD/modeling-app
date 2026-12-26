@@ -57,14 +57,32 @@ export default async function getCurrentProjectFile(
   // If the path is a directory, let's assume it is a project directory.
   if (stats.mode & fsZdsConstants.S_IFDIR) {
     // Walk the directory and look for a kcl file.
-    const files = await fs.readdir(sourcePath)
-    const kclFiles = files.filter((file) => path.extname(file) === '.kcl')
+    const entries = await fs.readdir(sourcePath, { withFileTypes: true })
+    const candidates = entries.filter(
+      (entry) => path.extname(entry.name).toLowerCase() === '.kcl'
+    )
+    const targets = await Promise.all(
+      candidates.map(async (entry) =>
+        entry.isSymbolicLink()
+          ? await fs
+              .stat(path.join(sourcePath, entry.name))
+              .catch(() => undefined)
+          : entry
+      )
+    )
+    const files = candidates
+      .filter((_, i) => targets[i]?.isFile())
+      .map((entry) => entry.name)
+    const lowercase = files.filter((file) => path.extname(file) === '.kcl')
+    const kclFiles = lowercase.length ? lowercase : files
 
     if (kclFiles.length === 0) {
       let projectFile = path.join(sourcePath, PROJECT_ENTRYPOINT)
       // Check if we have a main.kcl file in the project.
       try {
-        await fs.access(projectFile)
+        if (!(await fs.lstat(projectFile)).isFile()) {
+          return new Error(`Expected a file at ${projectFile}`)
+        }
       } catch {
         // Create the default file in the project.
         const newFileContents = changeKclVersion(
