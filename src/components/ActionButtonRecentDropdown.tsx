@@ -84,7 +84,6 @@ export function ActionButtonRecentDropdown({
                       }
                     }}
                     className="group/button flex items-center justify-between gap-4 px-3 py-1 font-sans text-xs border-0 m-0 w-full rounded-none text-left disabled:!bg-transparent dark:disabled:text-chalkboard-60"
-                    tabIndex={-1}
                     disabled={item.disabled}
                     data-testid={`dropdown-${item.id}`}
                     data-onboarding-id={`${item.id}-dropdown-item`}
