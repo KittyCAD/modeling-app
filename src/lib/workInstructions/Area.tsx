@@ -166,11 +166,15 @@ function Planner({
   const [status, setStatus] = useState<string>()
   const [notice, setNotice] = useState(() =>
     initial.changed.length + initial.removed.length
-      ? 'Design changed. Review ' +
-        initial.changed.length +
-        ' new or changed parts and ' +
-        initial.removed.length +
-        ' removed parts.'
+      ? [
+          'Design changed.',
+          initial.changed.length &&
+            `Review ${initial.changed.slice(0, 4).join(', ')}${initial.changed.length > 4 ? ` and ${initial.changed.length - 4} more` : ''}.`,
+          initial.removed.length &&
+            `${initial.removed.length} ${initial.removed.length === 1 ? 'part' : 'parts'} removed.`,
+        ]
+          .filter(Boolean)
+          .join(' ')
       : ''
   )
   const [printing, setPrinting] = useState<number>()

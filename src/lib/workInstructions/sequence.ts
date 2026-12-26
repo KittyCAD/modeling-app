@@ -109,11 +109,7 @@ function place(part: SolidMesh, prior: SolidMesh[], check: Clearance): Step {
         name +
         (anchor ? ` with ${readable(anchor.label)}` : ' with the assembly') +
         '. Move it into the highlighted position.'
-      : 'Identify ' +
-        name +
-        ' (' +
-        dimension(part) +
-        '). Orient it as shown and support it on a stable fixture.',
+      : `Identify ${name}. Orient it as shown and support it on a stable fixture.`,
     tool: '',
     seconds: 0,
     from,
@@ -200,6 +196,22 @@ export function reviewPlacement(
   if (!part) {
     notes.push('Missing part.')
   } else if (step.kind === 'place') {
+    // Older drafts copied dimensions into editable prose. Leave author text
+    // intact, but flag a conflicting size in the editor, operation and guide.
+    const size = step.instruction.match(
+      /\((\d+(?:\.\d+)? × \d+(?:\.\d+)? × \d+(?:\.\d+)? mm)\)/
+    )?.[1]
+    if (
+      size &&
+      step.instruction.startsWith(
+        `Identify ${readable(part.label)} (${size})`
+      ) &&
+      size !== dimension(part)
+    ) {
+      notes.push(
+        `Review the instruction for ${part.label}. It lists ${size}, but the model measures ${dimension(part)}.`
+      )
+    }
     const hits = obstacles(part, installed, step.from, check)
     const overlaps = hits
       .filter((h) => h.result === 'overlap')

@@ -17,7 +17,7 @@ The preview adds a Plankton plugin under **Settings → Plugins → Work instruc
 1. Execute a KCL assembly with separately named solids. Use the parts button to inspect their dimensions in millimeters.
 2. Step through the draft. Orbit the view, choose **Explode** or **Motion**, or click a part in the 3D view to edit its placement. **Ghost** includes upcoming parts.
 3. Set a title and revision. Reorder the steps and edit the approach direction, operation, tooling, time and acceptance check. Add inspection steps as needed.
-4. **Save plan** downloads editable JSON. **Open plan** checks the part identities and flags geometry changes. The in-memory draft belongs to the current project session. Save a copy before closing the project or switching devices.
+4. **Save plan** downloads editable JSON. **Open plan** checks part identities and flags geometry changes. The current model supplies the displayed dimensions. Review written instructions and tooling after a change. Studio preserves manual text and flags conflicting sizes in older generated setup instructions. The in-memory draft belongs to the current project session. Save a copy before closing the project or switching devices.
 5. **Operator view** tracks checks during this run. Editing the plan clears the checks. **Export guide** creates an illustrated HTML document for offline review and browser printing. Once other parts are in place, each page shows the selected part in blue through the assembly and separately at a larger scale. Each view fits independently. Use the dimensions in the heading for measurements. Neither action records a sign-off in cloud storage.
 
 ## Animate the assembly

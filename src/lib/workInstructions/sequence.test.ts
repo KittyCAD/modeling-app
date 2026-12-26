@@ -100,6 +100,35 @@ describe('assembly planner', () => {
     expect(next.removed).toEqual([removed?.key])
     expect(next.plan.steps).toHaveLength(model.parts.length)
   })
+  it('reads size from the current part instead of copying a measurement into the saved instruction', () => {
+    const model = guideFixture()
+    const { plan } = draft(model)
+    expect(plan.steps[0].instruction).toContain('Identify Base plate.')
+    expect(plan.steps[0].instruction).not.toContain('130 × 84 × 9 mm')
+  })
+  it('flags old setup dimensions without rewriting author notes', () => {
+    const model = guideFixture()
+    const { plan } = draft(model)
+    const original =
+      'Identify Base plate (130 × 84 × 9 mm). Keep the holes clear.'
+    plan.steps[0].instruction = original
+    expect(review(plan, model)[0]).toEqual([])
+    const base = model.parts[0]
+    base.max[2] = 8
+    for (let i = 2; i < base.positions.length; i += 3) {
+      if (base.positions[i] === 9) {
+        base.positions[i] = 8
+      }
+    }
+    const updated = draft(model, plan)
+    expect(updated.changed).toEqual(['Base plate'])
+    expect(updated.plan.steps[0].instruction).toEqual(original)
+    expect(review(updated.plan, model)[0]).toEqual([
+      'Review the instruction for Base plate. It lists 130 × 84 × 9 mm, but the model measures 130 × 84 × 8 mm.',
+    ])
+    updated.plan.steps[0].instruction = 'Support on fixture (60 × 70 × 8 mm).'
+    expect(review(updated.plan, model)[0]).toEqual([])
+  })
   it('accepts round trips with inspection steps and rejects corrupt or mismatched plans', () => {
     const model = guideFixture()
     const { plan } = draft(model)
