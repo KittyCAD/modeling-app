@@ -62,13 +62,24 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
   const count = active.items.value.length
   const sketch = active.items.value.some((item) => item.kind === 'sketch')
   const ast = scene?.runtime.ast.value
+  const allCompositeSolids =
+    count > 0 &&
+    active.items.value.every(
+      (item) =>
+        item.kind === 'model' &&
+        item.value.reference.type === 'solid3d' &&
+        host.artifactGraph.get(item.value.reference.solid3d_id)?.type ===
+          'compositeSolid'
+    )
   const label = sketch
     ? `${count} sketch ${count === 1 ? 'entity' : 'entities'} selected`
-    : ast
-      ? getSelectionTypeDisplayText(ast, host.selections, host.artifactGraph)
-      : count
-        ? `${count} selected`
-        : null
+    : allCompositeSolids
+      ? `${count} ${count === 1 ? 'body' : 'bodies'}`
+      : ast
+        ? getSelectionTypeDisplayText(ast, host.selections, host.artifactGraph)
+        : count
+          ? `${count} selected`
+          : null
   return (
     <div className="flex" data-scene-selection aria-label="Scene selection">
       <SelectionStatusBarItem
