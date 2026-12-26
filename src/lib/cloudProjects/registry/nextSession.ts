@@ -103,8 +103,14 @@ const extension = factory({
         if (onClick)
           return createElement(EditableCopyButton, { onClick, className })
       }
+      const editor = header?.activeEditor
+      const status = cloud.saves.value.get(id)?.state
+      const dirty =
+        project.metadata.readWriteAccess &&
+        editor?.src.value &&
+        observed.saving.current.value?.state(editor).value.dirty
       return createElement(CloudProjectStatus, {
-        status: cloud.saves.value.get(id)?.state,
+        status: dirty && (!status || status === 'saved') ? 'dirty' : status,
         onRetry: () => {
           void cloud.retry(id).catch(reportRejection)
         },

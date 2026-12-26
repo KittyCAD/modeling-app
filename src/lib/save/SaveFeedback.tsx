@@ -3,7 +3,7 @@ export function SaveFeedback({
   onRetry,
   className,
 }: {
-  status: 'saving' | 'failed' | 'saved' | undefined
+  status: 'dirty' | 'saving' | 'failed' | 'saved' | undefined
   onRetry: () => void
   className: string
 }) {
@@ -14,10 +14,10 @@ export function SaveFeedback({
       className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-current"
     />
   )
-  if (status === 'saving')
+  if (status === 'dirty' || status === 'saving')
     return (
       <span role="status" className={className}>
-        {unsaved} Saving…
+        {unsaved} {status === 'saving' && 'Saving…'}
       </span>
     )
   if (status !== 'failed') return null

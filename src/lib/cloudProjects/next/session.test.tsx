@@ -1,3 +1,5 @@
+import { signal } from '@preact/signals-core'
+import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
@@ -696,6 +698,40 @@ async function openCloudShell() {
     code,
   }
 }
+it('marks the active cloud editor in the toolbar before autosave starts', async () => {
+  const { session, editor } = await setup(true)
+  const Status = registry
+    .get(appHeaderEndItemsFacet)
+    .find(({ id }) => id === 'cloud-projects.status')?.Component
+  if (!Status) throw new Error('Cloud status contribution is missing')
+  const hasValidModel = signal(false)
+  const header = (activeEditor?: typeof editor) => (
+    <ProjectHeaderSessionContext.Provider
+      value={{ session, activeEditor, hasValidModel }}
+    >
+      <Status className="" />
+    </ProjectHeaderSessionContext.Provider>
+  )
+  const { rerender } = render(header(editor))
+  const dot = () => screen.queryByRole('img', { name: 'Unsaved changes' })
+  expect(dot()).toBeNull()
+  act(() => {
+    editor.dispatch({ changes: { from: 0, insert: 'x' } })
+  })
+  expect(dot()).toBeVisible()
+  expect(screen.queryByText('Saving…')).toBeNull()
+  expect(api.updateRemoteProject).not.toHaveBeenCalled()
+
+  rerender(header())
+  expect(dot()).toBeNull()
+  rerender(header(editor))
+  expect(dot()).toBeVisible()
+  act(() => {
+    editor.dispatch({ changes: { from: 0, to: 1 } })
+  })
+  expect(dot()).toBeNull()
+})
+
 it('autosaves cloud edits, adopts a conflicting remote write, and reopens the accepted contents', async () => {
   const { editor, saving } = await openCloudShell()
   vi.mocked(api.updateRemoteProject).mockImplementationOnce(
