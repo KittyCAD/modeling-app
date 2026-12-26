@@ -118,6 +118,15 @@ async function request(source: SolidSource, signal: AbortSignal, cmd: Request) {
       return { type: 'export3d' as const, data: response.resp.data }
     }
   }
+  if (cmd.type === 'export3d') {
+    const id = cmd.entity_ids?.[0]
+    const part = (id && source.names.get(id)) || 'a solid'
+    return Promise.reject(
+      new Error(
+        `The modeling engine could not export ${part} as STL. Check its geometry in Modeling or hide it and retry.`
+      )
+    )
+  }
   return Promise.reject(
     new Error(
       'The modeling engine could not read the solid. Check the connection and retry.'
