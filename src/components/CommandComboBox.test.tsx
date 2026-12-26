@@ -107,3 +107,18 @@ test('keyboard selection follows filtered order and skips disabled commands', as
     data: { command: resetView },
   })
 })
+
+test.each(['reset', 'nomatches'])(
+  'keeps the query on Enter with no enabled result for %s',
+  (query) => {
+    const reset = command('reset-view', 'Reset view')
+    reset.disabled = true
+    render(<CommandComboBox options={[reset, command('open', 'Open')]} />)
+    const input = screen.getByTestId('cmd-bar-search')
+    fireEvent.change(input, { target: { value: query } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(input).toHaveValue(query)
+    expect(mocks.send).not.toHaveBeenCalled()
+  }
+)
