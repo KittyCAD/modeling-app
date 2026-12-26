@@ -1,2 +1,4 @@
+@settings(kclVersion = 3.0)
+
 import "../../e2e/executor/inputs/cube.obj"
 model = cube

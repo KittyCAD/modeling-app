@@ -8,9 +8,9 @@ KCL Semantic error
   │ or more Solids or ImportedGeometry or Plane but it's actually of type
   │ Sketch. You can convert a sketch (2D) into a Solid (3D) by calling a
   │ function like `extrude` or `revolve`
-   ╭─[3:6]
- 2 │   |> circle(center = [-95.51, -74.7], radius = 262.23)
- 3 │   |> appearance(metalness = 0.9)
+   ╭─[5:6]
+ 4 │   |> circle(center = [-95.51, -74.7], radius = 262.23)
+ 5 │   |> appearance(metalness = 0.9)
    ·      ─────────────┬─────────────
    ·                   ╰── tests/better_type_names/input.kcl
    ╰────
@@ -20,9 +20,9 @@ KCL Semantic error
         │ be one or more Solids or ImportedGeometry or Plane but it's actually
         │ of type Sketch. You can convert a sketch (2D) into a Solid (3D) by
         │ calling a function like `extrude` or `revolve`
-         ╭─[3:6]
-       2 │   |> circle(center = [-95.51, -74.7], radius = 262.23)
-       3 │   |> appearance(metalness = 0.9)
+         ╭─[5:6]
+       4 │   |> circle(center = [-95.51, -74.7], radius = 262.23)
+       5 │   |> appearance(metalness = 0.9)
          ·      ─────────────┬─────────────
          ·                   ╰── tests/better_type_names/input.kcl
          ╰────
