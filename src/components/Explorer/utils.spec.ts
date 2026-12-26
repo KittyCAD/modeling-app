@@ -1,12 +1,14 @@
 import {
   addPlaceHoldersForNewFileAndFolder,
   copyPasteSourceAndTarget,
+  flattenProject,
   getUniqueCopyPath,
   isPathWithinFileExplorerEntry,
   isRowFake,
   shouldDroppedEntryBeMoved,
 } from '@src/components/Explorer/utils'
 import type { FileExplorerEntry } from '@src/components/Explorer/utils'
+import { sortFilesAndDirectories } from '@src/lib/desktopFS'
 import { StorageName, moduleFsViaModuleImport } from '@src/lib/fs-zds'
 import type { FileEntry } from '@src/lib/project'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -46,6 +48,33 @@ describe('Explorer utils.ts', () => {
         )
       ).toBe(false)
     })
+  })
+
+  it('numbers real siblings from one at each level of the project', () => {
+    const children: FileEntry[] = [
+      {
+        name: 'parts',
+        path: '/parts',
+        children: [
+          { name: 'left', path: '/parts/left', children: [] },
+          { name: 'right', path: '/parts/right', children: [] },
+        ],
+      },
+      { name: 'main.kcl', path: '/main.kcl', children: null },
+    ]
+    addPlaceHoldersForNewFileAndFolder(children, '/')
+
+    const rows = flattenProject(sortFilesAndDirectories(children), '/')
+    expect(
+      rows
+        .filter((row) => !isRowFake(row))
+        .map((row) => [row.name, row.positionInSet, row.setSize])
+    ).toEqual([
+      ['parts', 1, 2],
+      ['left', 1, 2],
+      ['right', 2, 2],
+      ['main.kcl', 2, 2],
+    ])
   })
 
   describe('isRowFake', () => {

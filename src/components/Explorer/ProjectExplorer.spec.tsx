@@ -585,7 +585,7 @@ describe('ProjectExplorer', () => {
       expect(rows[1]).not.toHaveAttribute('aria-expanded')
     })
   })
-  it('should render main.kcl on initialization within 3 nested folders', () => {
+  it('should only collapse the focused folder when it is the first child', async () => {
     const mainFile = createFile('main.kcl', 'parts/very/cool/')
     project.children = [
       createFolder('parts', [
@@ -617,6 +617,19 @@ describe('ProjectExplorer', () => {
     expect(items[1].innerText).toBe('very')
     expect(items[2].innerText).toBe('cool')
     expect(items[3].innerText).toBe('main.kcl')
+
+    fireEvent.click(screen.getByText('main.kcl'))
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+
+    await waitFor(() => {
+      expect(screen.getByRole('treeitem', { name: 'cool' })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      )
+    })
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(await screen.findByText('main.kcl')).toBeInTheDocument()
   })
   it('should render a folder then render the file when the folder is clicked', () => {
     const mainFile = createFile('main.kcl')
