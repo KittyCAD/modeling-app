@@ -1,11 +1,15 @@
 import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import {
-  closeOnboardingModalIfPresent,
+  homeComposerPrompt,
   waitForAuthentication,
 } from '@e2e/playwright/lib/appSetup'
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
-import { goToHomePageFromModeling } from '@e2e/playwright/lib/projectSupport'
+import {
+  createProjectButton,
+  goToHomePageFromModeling,
+  openLibraryOverview,
+} from '@e2e/playwright/lib/projectSupport'
 import { getDefaultDirectoryProjectLibrarySetting } from '@src/lib/projectLibraries'
 
 interface ProjectCardState {
@@ -21,7 +25,6 @@ interface HomePageState {
 export class HomePageFixture {
   public page: Page
 
-  projectSection!: Locator
   projectCard!: Locator
   projectCardTitle!: Locator
   projectCardFile!: Locator
@@ -31,23 +34,20 @@ export class HomePageFixture {
   projectTextName!: Locator
   sortByDateBtn!: Locator
   sortByNameBtn!: Locator
+  sortBySelect!: Locator
   appHeader!: Locator
-  tutorialBtn!: Locator
-
   constructor(
     page: Page,
     private readonly scene = new SceneFixture(page)
   ) {
     this.page = page
 
-    this.projectSection = this.page.getByTestId('home-section')
-
     this.projectCard = this.page.getByTestId('project-link')
     this.projectCardTitle = this.page.getByTestId('project-title')
     this.projectCardFile = this.page.getByTestId('project-file-count')
     this.projectCardFolder = this.page.getByTestId('project-folder-count')
 
-    this.projectButtonNew = this.page.getByTestId('home-new-file')
+    this.projectButtonNew = createProjectButton(this.page)
     this.projectTextName = this.page.getByTestId('cmd-bar-arg-value')
     this.projectButtonContinue = this.page.getByRole('button', {
       name: 'Continue',
@@ -55,13 +55,58 @@ export class HomePageFixture {
 
     this.sortByDateBtn = this.page.getByTestId('home-sort-by-modified')
     this.sortByNameBtn = this.page.getByTestId('home-sort-by-name')
+    this.sortBySelect = this.page.getByLabel('Sort by', { exact: true })
     this.appHeader = this.page.getByTestId('app-header')
-    this.tutorialBtn = this.page.getByTestId('home-tutorial-button')
+  }
+
+  /** Direction toggle for ListSortControls; label is the next action. */
+  get sortDirectionButton() {
+    return this.page.getByRole('button', {
+      name: /Sort (ascending|descending)/,
+    })
+  }
+
+  expectSortBy = async (sortBy: HomePageState['sortBy']) => {
+    await expect.poll(this._serialiseSortBy).toEqual(sortBy)
+  }
+
+  /** Set field and direction via ListSortControls when present. */
+  setSortBy = async (sortBy: HomePageState['sortBy']) => {
+    const field = sortBy.startsWith('name') ? 'name' : 'recent'
+    if ((await this.sortBySelect.inputValue()) !== field) {
+      await this.sortBySelect.selectOption(field)
+    }
+    await expect.poll(this._serialiseSortBy).not.toEqual(null)
+    const current = await this._serialiseSortBy()
+    if (current === sortBy) return
+    // Name and recent invert which arrow means ":desc"; just toggle once.
+    if (current && current.endsWith('-desc') !== sortBy.endsWith('-desc')) {
+      await this.sortDirectionButton.click()
+    }
+    await this.expectSortBy(sortBy)
   }
 
   private _serialiseSortBy = async (): Promise<
     HomePageState['sortBy'] | null
   > => {
+    // Workspace Libraries use ListSortControls (select + direction button).
+    const listSortSelect = this.page.getByLabel('Sort by', { exact: true })
+    if (await listSortSelect.isVisible()) {
+      const field = await listSortSelect.inputValue()
+      // Button label is the next action, so "Sort descending" means currently ascending.
+      const ascending = await this.page
+        .getByRole('button', { name: 'Sort descending' })
+        .isVisible()
+      if (field === 'recent') {
+        return ascending ? 'last-modified-asc' : 'last-modified-desc'
+      }
+      if (field === 'name') {
+        // name:desc maps to ascending=true in ListSortControls / HomeHeader.
+        return ascending ? 'name-desc' : 'name-asc'
+      }
+      return null
+    }
+
     const [dateBtnDesc, dateBtnAsc, nameBtnDesc, nameBtnAsc] =
       await Promise.all([
         this.sortByDateBtn.getByLabel('arrow down').isVisible(),
@@ -107,7 +152,7 @@ export class HomePageFixture {
   }
 
   expectIsCurrentPage = async () => {
-    await expect(this.page).toHaveURL(/.*home/)
+    await expect(this.page).toHaveURL(/[?&]library=[^&#]+/)
     await expect(
       this.page.getByTestId('home-header').getByRole('heading', { level: 1 })
     ).toBeVisible()
@@ -151,8 +196,13 @@ export class HomePageFixture {
     const projects = grid
       .getByTestId('project-link')
       .or(grid.getByTestId('projects-none'))
-    // Initial listing is I/O readiness; use the configured action budget.
-    await libraryLink.or(projects).first().waitFor({ state: 'visible' })
+    const listing = libraryLink.or(projects).first()
+    const composer = homeComposerPrompt(this.page)
+    await listing.or(composer).first().waitFor({ state: 'visible' })
+    if (await composer.isVisible()) {
+      await openLibraryOverview(this.page)
+      await listing.waitFor({ state: 'visible' })
+    }
     // Activate the link in one browser turn in case the grid has already opened.
     await libraryLink.evaluateAll(([link]) => {
       if (link instanceof HTMLAnchorElement) link.click()
@@ -170,9 +220,9 @@ export class HomePageFixture {
     await this.projectButtonNew.click()
     await this.projectTextName.fill(projectTitle)
     await this.projectButtonContinue.click()
-
-    // The stream visibility assertion also waits for project navigation.
-    await closeOnboardingModalIfPresent(this.page)
+    await expect(this.page.getByTestId('stream')).toBeVisible({
+      timeout: 10_000,
+    })
   }
 
   openProject = async (projectTitle: string) => {

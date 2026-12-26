@@ -1,4 +1,5 @@
 import {
+  projectClientCommandsService,
   zookeeperQuickPromptService,
   projectConnectionsService,
 } from '@src/lib/zookeeper/registry/contract'
@@ -31,6 +32,9 @@ import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
 export function projectConversationInputs(registry: Registry) {
   return {
     connections: computed(() => registry.optional(projectConnectionsService)),
+    projectClientCommands: computed(() =>
+      registry.optional(projectClientCommandsService)
+    ),
     prompts: computed(() => registry.optional(zookeeperQuickPromptService)),
     auth: computed(() => registry.optional(authService)),
     editableCopy: (path: string) =>

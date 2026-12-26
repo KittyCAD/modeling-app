@@ -17,20 +17,28 @@ import {
   editorsService,
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
 import {
   editorSaveService,
   editorAutosavePoliciesFacet,
 } from '@src/lib/save/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { createElement } from 'react'
+import { createElement, useContext } from 'react'
+import {
+  ProjectHeaderSessionContext,
+  projectHeaderControls,
+} from '@src/lib/projectSession/next/headerContext'
 import {
   appHeaderEndItemsFacet,
   type AppHeaderItemProps,
 } from '@src/lib/appHeader/registry/contract'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
-import { routerService } from '@src/registry/contracts/router'
-import { PATHS } from '@src/lib/paths'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { selectedShell } from '@src/lib/navigation/selection'
 import { isOffline } from '@src/lib/networkStatus'
 import { reportRejection } from '@src/lib/trap'
 
@@ -46,6 +54,7 @@ const extension = factory({
       editors: observeService(editorsService),
       saving: observeService(editorSaveService),
       router: observeService(routerService),
+      tabs: observeService(workspaceTabsService),
     }),
   },
   create: ({ observed }) => {
@@ -55,27 +64,37 @@ const extension = factory({
     }
     const cloudProject = computed(() => {
       const project = observed.projects.current.value?.currentProject.value
-      const pathname = observed.router.current.value?.location.value.pathname
+      const shell = selectedShell(observed.router.current.value)
       const id = project?.storage?.projectId
       return (
         project?.storage?.type === 'cloud' &&
         id !== undefined &&
-        pathname === `${PATHS.PROJECT}/${encodeURIComponent(id)}`
+        shell?.cloudId === encodeURIComponent(id) &&
+        !shell.dialog
       )
     })
     // TODO: relax this restriction for cloud documents when a CRDT extension
     // provides offline editing and reconciliation on reconnect.
-    const readOnly = computed(() => cloudProject.value && offline.value)
+    const readOnly = (opening: OpenProjectSession | undefined) => {
+      if (!offline.value) return false
+      // A retained tab keeps its backing when another project owns the route.
+      if (
+        opening &&
+        opening !== observed.projects.current.value?.currentSession.value
+      )
+        return opening.project.value.storage?.type === 'cloud'
+      return cloudProject.value
+    }
     function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
       useSignals()
-      if (!cloudProject.value) return null
-      const id =
-        observed.projects.current.value?.currentProject.value?.storage
-          ?.projectId
+      const header = useContext(ProjectHeaderSessionContext)
+      const project = header
+        ? header.session.project.value
+        : observed.projects.current.value?.currentProject.value
+      const id = project?.storage?.projectId
       const cloud = observed.cloud.current.value
-      if (!id || !cloud) return null
-      const project = observed.projects.current.value?.currentProject.value
-      if (project && !project.metadata.readWriteAccess) {
+      if (!project || !id || !cloud) return null
+      if (!project.metadata.readWriteAccess) {
         const onClick = getEditableCopyAction(
           findHomeProjectByPath(observed.entries.value, project.contents.path),
           observed.commands.current.value,
@@ -113,6 +132,14 @@ const extension = factory({
               projects,
               editors,
               saving,
+              activeTab: computed(() => {
+                const tabs = observed.tabs.current.value
+                if (!tabs) return
+                const id = tabs.activeId.value
+                const tab = tabs.items.value.find((item) => item.id === id)
+                if (tab && tab.scope !== 'global' && tab.opening === session)
+                  return tab.id
+              }),
             })
           )
         })
@@ -125,6 +152,8 @@ const extension = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
+          requires: projectHeaderControls,
+          workspacePlacement: 'start' as const,
           order: 20,
           Component: CloudStatusHeaderItem,
         })),

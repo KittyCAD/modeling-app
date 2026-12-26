@@ -1,3 +1,9 @@
+import { signal } from '@preact/signals-core'
+import { createEditorDocument } from '@src/lib/editors/document'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { createProjectHistory } from '@src/lib/projectSession/next/history'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { posix } from '@chainner/node-path'
 import type { KclManager } from '@src/lang/KclManager'
@@ -6,7 +12,7 @@ import {
   ZookeeperFileRequestProcessor,
   type ZookeeperNewFileRequest,
 } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
-import type { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
+import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
@@ -28,7 +34,12 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
+function setupProcessor(
+  storage: 'local' | 'cloud',
+  withModel = true,
+  operations?: ReturnType<typeof openingEdits>,
+  documentHistory?: ZookeeperEditPatchHistory
+) {
   const project = {
     name: 'demo',
     path: '/workspace/demo',
@@ -44,7 +55,10 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
   const editor = {
     code: 'initial',
     path: '/workspace/demo/main.kcl',
-    applyProjectCode: vi.fn(),
+    applyProjectCode: vi.fn((code: string) => {
+      editor.code = code
+    }),
+    hasUnsavedLocalChanges: vi.fn(() => false),
     clearModelSelection: vi.fn(),
     refreshAfterEdit: vi.fn(() => 'scheduled'),
     holds: 0,
@@ -73,6 +87,7 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
     openFile: vi.fn(async (_path: string) => {}),
   }
   const onApplied = vi.fn()
+  const reveal = vi.fn()
   const processor = new ZookeeperFileRequestProcessor({
     getProject: () => state.project,
     isEditorCurrent: () => state.editorCurrent,
@@ -81,10 +96,11 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
     kclManager: withModel ? (editor as unknown as KclManager) : undefined,
     history: withModel
       ? (history as unknown as ZookeeperEditPatchHistory)
-      : undefined,
-    projectOperations: { applyEdits },
+      : documentHistory,
+    projectOperations: operations ?? { applyEdits },
     session: withModel ? session : { refreshProject: session.refreshProject },
     onEditApplied: onApplied,
+    prepareModelReveal: () => reveal,
   })
   processors.push(processor)
   const requestFor = (
@@ -94,6 +110,7 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
       deleted?: string[]
       activePath?: string
       patch?: boolean
+      modified?: boolean
     } = {}
   ) => {
     const files = options.files ?? { 'main.kcl': `edit-${id}` }
@@ -116,11 +133,15 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
               zookeeper_edit_patch: {
                 run_id: `run-${id}`,
                 changed_files: [
-                  ...Object.keys(files).map((path) => ({
-                    path,
-                    status: 'created' as const,
-                    contents: files[path],
-                  })),
+                  ...Object.keys(files).map((path) =>
+                    options.modified
+                      ? { path, status: 'modified' as const, diff: '' }
+                      : {
+                          path,
+                          status: 'created' as const,
+                          contents: files[path],
+                        }
+                  ),
                   ...(options.deleted ?? []).map((path) => ({
                     path,
                     status: 'deleted' as const,
@@ -147,7 +168,12 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
         lastMessageType: 'tool_output',
         projectNameCurrentlyOpened: 'demo',
         conversation: {
-          exchanges: [{ responses: [{ tool_output: { result: toolOutput } }] }],
+          exchanges: [
+            {
+              request: { type: 'user', correlation_id: 'prompt' },
+              responses: [{ tool_output: { result: toolOutput } }],
+            },
+          ],
         },
       },
     } as unknown as ReturnType<ZookeeperManagerActor['getSnapshot']>
@@ -164,17 +190,65 @@ function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
     history,
     session,
     onApplied,
+    reveal,
     enqueue,
+    requestFor,
     receive,
     idle,
   }
 }
 
-describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
-  const setup = () => setupProcessor(storage)
+it('leaves a cloud project alone when an edit arrives after a newer save', async () => {
+  const s = setupProcessor('cloud')
+  s.editor.code = 'width = 42'
+  s.receive(1)
+  s.enqueue(2, { files: {}, deleted: ['side.kcl'] })
+  await s.idle()
+  expect(s.editor.code).toBe('width = 42')
+  expect(s.applyEdits).not.toHaveBeenCalled()
+  expect(s.session.refreshProject).not.toHaveBeenCalled()
+  expect(s.history.reserve).not.toHaveBeenCalled()
+  expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
+  expect(s.onApplied).not.toHaveBeenCalled()
+})
+
+it('reveals only committed writes to the current cloud project without applying them locally', () => {
+  const s = setupProcessor('cloud')
+  const result = {
+    type: 'project_write_file',
+    project_id: 'cloud:remote',
+    ok: true,
+    output: {
+      id: 'remote',
+      path: 'main.kcl',
+      contents: 'width = 1',
+      encoding: 'utf-8',
+    },
+  }
+  s.receive(1, { ...result, ok: false })
+  s.receive(2, { ...result, project_id: 'cloud:other' })
+  s.receive(3, {
+    ...result,
+    output: { ...result.output, path: '../other.kcl' },
+  })
+  expect(s.reveal).not.toHaveBeenCalled()
+  const snapshot = s.receive(4, result)
+  s.processor.handleActorSnapshot(snapshot)
+  expect(s.reveal).toHaveBeenCalledExactlyOnceWith([
+    { path: '/workspace/demo/main.kcl', contents: 'width = 1' },
+  ])
+  expect(s.applyEdits).not.toHaveBeenCalled()
+})
+
+describe('local project edits', () => {
+  const setup = () => setupProcessor('local')
 
   it('applies streamed content once even when actor snapshots repeat', async () => {
     const s = setup()
+    let codeAtHistoryCommit: string | undefined
+    s.history.complete.mockImplementationOnce(async () => {
+      codeAtHistoryCommit = s.editor.code
+    })
     const snapshot = s.receive(1)
     s.processor.handleActorSnapshot(snapshot)
     await s.idle()
@@ -183,17 +257,98 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     expect(s.applyEdits.mock.calls[0][1]).toEqual([
       { path: '/workspace/demo/main.kcl', contents: 'edit-1' },
     ])
-    expect(s.editor.applyProjectCode).toHaveBeenCalledWith('edit-1', 'grouped')
+    expect(codeAtHistoryCommit).toBe('edit-1')
+    expect(s.editor.code).toBe('edit-1')
     expect(s.onApplied).toHaveBeenCalledOnce()
   })
 
+  it('publishes the model only after the edit and project refresh succeed', async () => {
+    const s = setup()
+    const refreshed = gate()
+    const reveal = vi.fn()
+    s.session.refreshProject.mockImplementationOnce(() => refreshed.promise)
+    s.processor.enqueue({ ...s.requestFor(1), reveal }, s.onApplied)
+    await vi.waitFor(() =>
+      expect(s.session.refreshProject).toHaveBeenCalledOnce()
+    )
+    expect(reveal).not.toHaveBeenCalled()
+    refreshed.resolve(undefined)
+    await s.idle()
+    expect(reveal).toHaveBeenCalledExactlyOnceWith([
+      { path: '/workspace/demo/main.kcl', contents: 'edit-1' },
+    ])
+
+    s.applyEdits.mockRejectedValueOnce(new Error('Write failed'))
+    const failed = vi.fn()
+    s.processor.enqueue({ ...s.requestFor(2), reveal: failed }, s.onApplied)
+    await s.idle()
+    expect(failed).not.toHaveBeenCalled()
+  })
+
+  it('leaves the selection and files alone for text_to_cad', async () => {
+    const s = setup()
+    s.receive(1, {
+      type: 'text_to_cad',
+      status_code: 200,
+      outputs: { 'main.kcl': 'width = 1' },
+    })
+    await s.idle()
+    expect(s.applyEdits).not.toHaveBeenCalled()
+    expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
+    expect(s.onApplied).not.toHaveBeenCalled()
+  })
+
+  it.each([{ status_code: 500 }, { error: 'Edit failed' }])(
+    'ignores the patch in a failed local edit (%o)',
+    async (failure) => {
+      const s = setup()
+      s.receive(1, { ...s.requestFor(1).toolOutput, ...failure })
+      await s.idle()
+      expect(s.applyEdits).not.toHaveBeenCalled()
+      expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
+      expect(s.onApplied).not.toHaveBeenCalled()
+    }
+  )
+
+  it('does not reapply a local edit when chat history loads', async () => {
+    const s = setup()
+    const snapshot = s.receive(1)
+    await s.idle()
+    s.processor.handleActorSnapshot({
+      ...snapshot,
+      context: {
+        ...snapshot.context,
+        lastMessageId: undefined,
+        lastMessageType: undefined,
+      },
+    })
+    await s.idle()
+    expect(s.applyEdits).toHaveBeenCalledOnce()
+    expect(s.onApplied).toHaveBeenCalledOnce()
+  })
+
+  it('cancels an uncommitted local edit if the project becomes cloud-backed', async () => {
+    const s = setup()
+    const writing = gate()
+    s.history.begin.mockImplementationOnce(() => writing.promise)
+    s.receive(1)
+    await vi.waitFor(() => expect(s.history.begin).toHaveBeenCalledOnce())
+    s.state.project = { ...s.state.project, cloudProjectId: 'remote' }
+    writing.resolve(undefined)
+    await s.idle()
+    expect(s.applyEdits).not.toHaveBeenCalled()
+    expect(s.history.cancel).toHaveBeenCalledOnce()
+    expect(s.onApplied).not.toHaveBeenCalled()
+  })
+
   it.each([
+    'cloud_project_saved',
     'project_write_file',
     'project_mkdir',
     'project_rm',
     'project_cp',
     'project_mv',
-  ])('leaves %s results to the cloud refresh handler', async (type) => {
+  ])('ignores %s results for local files', async (type) => {
     const s = setup()
     s.receive(1, {
       type,
@@ -205,7 +360,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     await s.idle()
     expect(s.applyEdits).not.toHaveBeenCalled()
     expect(s.history.reserve).not.toHaveBeenCalled()
-    expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
+    expect(s.editor.code).toBe('initial')
     expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
     expect(s.onApplied).not.toHaveBeenCalled()
   })
@@ -254,7 +409,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     expect(s.onApplied).toHaveBeenCalledOnce()
   })
 
-  it('acknowledges the edit without touching an editor detached during project refresh', async () => {
+  it('publishes the edit before refresh and skips rendering if the editor detaches', async () => {
     const s = setup()
     const refreshed = gate()
     s.session.refreshProject.mockImplementationOnce(async () => {
@@ -265,13 +420,14 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     await vi.waitFor(() =>
       expect(s.session.refreshProject).toHaveBeenCalledOnce()
     )
+    expect(s.editor.applyProjectCode).toHaveBeenCalledWith('edit-1', 'grouped')
     s.state.background = true
     s.state.editorCurrent = false
     refreshed.resolve(undefined)
     await s.idle()
     expect(s.applyEdits).toHaveBeenCalledOnce()
     expect(s.onApplied).toHaveBeenCalledOnce()
-    expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
+    expect(s.editor.applyProjectCode).toHaveBeenCalledOnce()
     expect(s.editor.refreshAfterEdit).not.toHaveBeenCalled()
     expect(s.editor.holds).toBe(0)
   })
@@ -372,6 +528,62 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     expect(s.onApplied).not.toHaveBeenCalled()
   })
 
+  it.each(['refresh failed', 'reset', 'dispose'] as const)(
+    'renders a persisted edit even when project refresh is interrupted (%s)',
+    async (reason) => {
+      const s = setup()
+      const refreshing = gate()
+      s.session.refreshProject.mockImplementationOnce(async () => {
+        await refreshing.promise
+        if (reason === 'refresh failed') {
+          throw new Error('Could not read project tree')
+        }
+        return undefined
+      })
+      s.enqueue(1)
+      await vi.waitFor(() =>
+        expect(s.session.refreshProject).toHaveBeenCalled()
+      )
+      expect(s.editor.code).toBe('edit-1')
+      if (reason !== 'refresh failed') {
+        void s.processor[reason]()
+      }
+      refreshing.resolve(undefined)
+      await s.idle()
+      expect(s.editor.refreshAfterEdit).toHaveBeenCalled()
+      expect(s.onApplied).not.toHaveBeenCalled()
+    }
+  )
+
+  it('renders the new entrypoint once its updated imports are available', async () => {
+    const s = setup()
+    const refreshed = gate()
+    s.session.refreshProject.mockImplementationOnce(() => refreshed.promise)
+    s.enqueue(1, {
+      files: {
+        'main.kcl': 'import part from "part.kcl"',
+        'part.kcl': 'size = 2',
+      },
+    })
+    await vi.waitFor(() => expect(s.session.refreshProject).toHaveBeenCalled())
+    expect(s.editor.refreshAfterEdit).not.toHaveBeenCalled()
+    refreshed.resolve(undefined)
+    await s.idle()
+    expect(s.editor.refreshAfterEdit).toHaveBeenCalledOnce()
+  })
+
+  it('does not render the previous project after switching during refresh', async () => {
+    const s = setup()
+    s.session.refreshProject.mockImplementationOnce(async () => {
+      s.state.project = { ...s.state.project, path: '/workspace/replacement' }
+      return undefined
+    })
+    s.enqueue(1)
+    await s.idle()
+    expect(s.editor.refreshAfterEdit).not.toHaveBeenCalled()
+    expect(s.onApplied).not.toHaveBeenCalled()
+  })
+
   it.each(['reset', 'dispose'] as const)(
     'drains an already-started write and its history on %s without updating a stale UI',
     async (action) => {
@@ -388,7 +600,8 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
       await disposal
       expect(s.history.complete).toHaveBeenCalledOnce()
       expect(s.session.refreshProject).not.toHaveBeenCalled()
-      expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
+      expect(s.editor.code).toBe('initial')
+      expect(s.editor.refreshAfterEdit).not.toHaveBeenCalled()
       expect(s.onApplied).not.toHaveBeenCalled()
     }
   )
@@ -434,7 +647,8 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
       expect(s.session.refreshProject).not.toHaveBeenCalled()
       expect(s.onApplied).not.toHaveBeenCalled()
       expect(s.session.openFile).not.toHaveBeenCalled()
-      expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
+      expect(s.editor.code).toBe('initial')
+      expect(s.editor.refreshAfterEdit).not.toHaveBeenCalled()
       expect(s.applyEdits.mock.calls[0][0]).toBe('/workspace/demo')
     }
   )
@@ -516,8 +730,51 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     s.editor.path = '/workspace/demo/other.kcl'
     writing.resolve(undefined)
     await s.idle()
-    expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
+    expect(s.editor.code).toBe('initial')
     expect(s.session.openFile).not.toHaveBeenCalled()
+  })
+
+  it('never renders a deleted file selected during a write', async () => {
+    const s = setup()
+    s.applyEdits.mockImplementationOnce(async () => {
+      s.editor.path = '/workspace/demo/part.kcl'
+    })
+    s.enqueue(1, { files: {}, deleted: ['part.kcl'] })
+    await s.idle()
+    expect(s.session.openFile).toHaveBeenCalledWith(
+      '/workspace/demo/main.kcl',
+      {
+        projectPath: '/workspace/demo',
+      }
+    )
+    expect(s.editor.refreshAfterEdit).not.toHaveBeenCalled()
+  })
+
+  it('renders the edited file selected during a write, even when the prompt was sent from another file', async () => {
+    const s = setup()
+    const writing = gate()
+    s.applyEdits.mockImplementationOnce(() => writing.promise)
+    s.enqueue(1, { files: { 'main.kcl': 'main = 1', 'part.kcl': 'part = 2' } })
+    await vi.waitFor(() => expect(s.applyEdits).toHaveBeenCalledOnce())
+    s.editor.path = '/workspace/demo/part.kcl'
+    writing.resolve(undefined)
+    await s.idle()
+    expect(s.editor.code).toBe('part = 2')
+    expect(s.editor.refreshAfterEdit).toHaveBeenCalled()
+    expect(s.session.openFile).not.toHaveBeenCalled()
+  })
+
+  it('preserves changes typed in the current file while a write was pending', async () => {
+    const s = setup()
+    const writing = gate()
+    s.applyEdits.mockImplementationOnce(() => writing.promise)
+    s.enqueue(1)
+    await vi.waitFor(() => expect(s.applyEdits).toHaveBeenCalledOnce())
+    s.editor.code = 'newer = 3'
+    writing.resolve(undefined)
+    await s.idle()
+    expect(s.editor.code).toBe('newer = 3')
+    expect(s.editor.refreshAfterEdit).not.toHaveBeenCalled()
   })
 
   it('requires an explicit patch and permits the next authorized edit', async () => {
@@ -538,4 +795,160 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
       s.editor.refreshAfterEdit
     )
   })
+})
+
+function localDocument() {
+  const lifetime = new AbortController()
+  const opening = {
+    signal: lifetime.signal,
+    project: signal({ contents: { path: '/workspace/demo' } }),
+  } as unknown as OpenProjectSession
+  const history = createProjectHistory(lifetime.signal)
+  const { document, dispose } = createEditorDocument('initial', () => true, {
+    isolate: () => history.shouldIsolate(document),
+    record: (discarded) => history.record(document, discarded),
+    replayed: (direction) => history.replayed(direction, document),
+  })
+  const src = signal('/workspace/demo/main.kcl')
+  const editor: Editor = {
+    ...document,
+    get state() {
+      return document.state
+    },
+    id: Symbol(),
+    src,
+    readOnly: signal(false),
+    classification: signal({ languageId: 'kcl' }),
+  }
+  const adopt = vi.fn()
+  const write = vi.fn(async () => {})
+  const operations = openingEdits(
+    opening,
+    { applyEdits: write },
+    {
+      editors: signal([editor]),
+      openingFor: () => opening,
+      closeEditor: vi.fn(),
+    },
+    {
+      state: () => signal({ dirty: false, saving: false }),
+      adopt,
+      withSourceLock: (_, run) => run(),
+    }
+  )
+  const delivery = new ZookeeperEditPatchHistory(
+    {
+      findEditor: (path: string) =>
+        editor.src.peek() === path ? editor : undefined,
+    },
+    { readFile: vi.fn() }
+  )
+  const request = setupProcessor('local', false, operations, delivery)
+  return { request, editor, history, adopt, dispose, delivery, src }
+}
+
+it('groups streamed edits into one project Undo step without a Modeling view', async () => {
+  const { request, editor, history, adopt, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1, { modified: true })
+    await request.idle()
+    expect(editor.contents.peek()).toBe('edit-1')
+    expect(history.canUndo.peek()).toBe(false)
+    const next = request.requestFor(2, { modified: true })
+    request.processor.enqueue({ ...next, exchangeId: 1 }, () => {})
+    await request.idle()
+    delivery.finishPending()
+    expect(editor.contents.peek()).toBe('edit-2')
+    expect(adopt).toHaveBeenCalledWith(editor, 'edit-2')
+    expect(history.canUndo.peek()).toBe(true)
+    editor.dispatch({
+      changes: { from: 6, insert: '!' },
+      userEvent: 'input.type',
+    })
+    expect(await history.run('undo')).toBe(true)
+    expect(editor.contents.peek()).toBe('edit-2')
+    expect(await history.run('undo')).toBe(true)
+    expect(editor.contents.peek()).toBe('initial')
+    expect(history.canUndo.peek()).toBe(false)
+    expect(await history.run('redo')).toBe(true)
+    expect(editor.contents.peek()).toBe('edit-2')
+  } finally {
+    dispose()
+  }
+})
+
+it('does not record a partial Undo for a multi-file edit or a file creation', async () => {
+  const { request, history, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1)
+    await request.idle()
+    delivery.finishPending()
+    expect(history.canUndo.peek()).toBe(false)
+    request.enqueue(2, {
+      modified: true,
+      files: { 'main.kcl': 'new', 'part.kcl': 'part' },
+    })
+    await request.idle()
+    delivery.finishPending()
+    expect(history.canUndo.peek()).toBe(false)
+  } finally {
+    dispose()
+  }
+})
+
+it('ignores an edit whose document was renamed before the reply finished', async () => {
+  const { request, src, history, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1, { modified: true })
+    await request.idle()
+    src.value = '/workspace/demo/renamed.kcl'
+    delivery.finishPending()
+    expect(history.canUndo.peek()).toBe(false)
+  } finally {
+    dispose()
+  }
+})
+
+it('keeps newer typing separate when the Zookeeper reply ends late', async () => {
+  const { request, editor, history, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1, { modified: true })
+    await request.idle()
+    editor.dispatch({
+      changes: { from: 6, insert: '!' },
+      userEvent: 'input.type',
+    })
+    delivery.finishPending()
+    expect(editor.contents.peek()).toBe('edit-1!')
+    expect(await history.run('undo')).toBe(true)
+    expect(editor.contents.peek()).toBe('edit-1')
+    expect(history.canUndo.peek()).toBe(false)
+  } finally {
+    dispose()
+  }
+})
+
+it('does not group intervening typing into a streamed edit', async () => {
+  const { request, editor, history, dispose, delivery } = localDocument()
+  try {
+    request.enqueue(1, { modified: true })
+    await request.idle()
+    editor.dispatch({
+      changes: { from: 6, insert: '!' },
+      userEvent: 'input.type',
+    })
+    const next = request.requestFor(2, {
+      modified: true,
+      files: { 'main.kcl': 'edit-2!' },
+    })
+    request.processor.enqueue({ ...next, exchangeId: 1 }, () => {})
+    await request.idle()
+    delivery.finishPending()
+    expect(editor.contents.peek()).toBe('edit-2!')
+    expect(await history.run('undo')).toBe(true)
+    expect(editor.contents.peek()).toBe('edit-2')
+    expect(history.canUndo.peek()).toBe(false)
+  } finally {
+    dispose()
+  }
 })

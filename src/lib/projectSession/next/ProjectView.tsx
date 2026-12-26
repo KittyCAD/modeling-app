@@ -1,52 +1,33 @@
-import {
-  PaneLayout,
-  type ProjectPaneContext,
-} from '@src/lib/projectSession/next/PaneLayout'
-import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
-import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
+import { useSignal } from '@preact/signals-react'
+import { useSignals } from '@preact/signals-react/runtime'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { isPlaywright } from '@src/lib/isPlaywright'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
+import { playwrightFileReads } from '@src/lib/projectSession/next/pendingFileOpen'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { useProjectRemoval } from '@src/lib/projectSession/next/useProjectRemoval'
-import { computed } from '@preact/signals-core'
-import { createProjectWorkspace } from '@src/lib/workspaces/projectWorkspace'
-import { useSignal } from '@preact/signals-react'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
-import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
-import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
-import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
-import { filterStatusBarItemsForScopes } from '@src/lib/statusBar/registry/contract'
-import { useSignals } from '@preact/signals-react/runtime'
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
-import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
-import {
-  defaultGlobalStatusBarItems,
-  defaultLocalStatusBarItems,
-} from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/lib/statusBar/StatusBar'
-import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
-import {
-  autoUpdateDownloadProgressSignal,
-  autoUpdateReadySignal,
-} from '@src/lib/autoUpdate'
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import { ProjectLayout } from '@src/lib/projectSession/next/ProjectLayout'
-import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-
 import { reportRejection } from '@src/lib/trap'
+import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorkspace'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
+import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 
-import { useEffect, useLayoutEffect, useMemo, useState, Suspense } from 'react'
+import { useEffect, useState } from 'react'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
   session,
   inputs,
+  selected,
+  active,
 }: {
+  selected: ProjectWorkspaceSelection
+  active?: EditorAreaGroup
   session: OpenProjectSession
-  inputs: Omit<ProjectShellInputs, 'session'>
+  inputs: Omit<WorkspaceShellInputs, 'session'>
 }) {
   useSignals()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
-  const commands = inputs.commands.value
   useEffect(() => {
     void window.electron
       ?.createEditorPageMenu?.()
@@ -54,57 +35,16 @@ export function ProjectView({
       .catch(reportRejection)
   }, [])
   const editors = inputs.editors.value
-  const selection = useEditorSelection(editors, session)
-  const controller = useMemo(
-    () => createProjectWorkspace(inputs, session),
-    [inputs, session]
-  )
-  useLayoutEffect(() => controller.connect(), [controller])
-  const selected = controller.selection.value
-  const active = selected.tabs ? selected.view : selection.active.value
   const activeChatView = useSignal<EditorAreaGroup>()
   useEffect(() => {
     activeChatView.value = active
   }, [active, activeChatView])
-  const model = active && inputs.modelingContexts.value?.value.get(active)
-  const hasValidModel = useMemo(
-    () =>
-      computed(() => {
-        const runtime = model?.session.resource.value?.runtime
-        return (
-          !!runtime?.ast.value?.body.length &&
-          !runtime.failed.value &&
-          !runtime.executing.value
-        )
-      }),
-    [model]
-  )
-  const modelingStatus = modelingStatusBarItems(model)
   const settings = inputs.settings.value
-  const actionLibrary = useProjectLayoutActions(
-    commands,
-    settings,
-    model?.modelExportTarget?.value
-  )
-  useProjectNativeMenu(inputs, session, active, actionLibrary)
+  useProjectNativeMenu(inputs, session, active)
   useProjectRemoval(session, inputs.router.value)
-  const Files = useMemo(
-    () =>
-      function Files({ active }: ProjectPaneContext) {
-        useSignals()
-        const area = inputs.areas.value.find((item) => item.id === 'files')
-        if (area?.scope !== 'project') return null
-        return (
-          <Suspense fallback={null}>
-            <area.Component opening={session} active={active} />
-          </Suspense>
-        )
-      },
-    [inputs, session]
-  )
   return (
     <div
-      className="flex h-screen flex-col bg-default text-default"
+      className="flex min-h-0 flex-1 flex-col"
       ref={
         isPlaywright()
           ? (element) => {
@@ -128,12 +68,8 @@ export function ProjectView({
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >
-      <ProjectHeaderSessionContext.Provider
-        value={{ session, activeEditor: active?.editor, hasValidModel }}
-      >
-        <AppHeader items={inputs.header} appearance="project-shell" />
-      </ProjectHeaderSessionContext.Provider>
       <ProjectConversationProvider
+        tabId={selected.tabId}
         opening={session}
         inputs={inputs.conversation}
         active={activeChatView}
@@ -142,81 +78,21 @@ export function ProjectView({
           aria-label="Editor views"
           className="isolate flex min-h-0 flex-1 flex-col"
         >
-          {inputs.workspaceShell.value ? (
-            <ProjectLayout
-              key={selected.tabId}
-              selected={selected}
-              active={active}
-              editors={editors}
-              settings={settings}
-              opening={session}
-              visibility={inputs.visibility.value}
-              areas={inputs.areas.value}
-              companions={inputs.companions.value}
-              definitions={inputs.definitions.value}
-            />
-          ) : (
-            <PaneLayout
-              files={Files}
-              active={active}
-              editors={editors}
-              settings={settings}
-              paneToolbars={inputs.paneToolbars.value}
-              panes={inputs.panes.value}
-              projectLifetime={session.signal}
-              actionLibrary={actionLibrary}
-            />
-          )}
+          <ProjectLayout
+            key={selected.tabId}
+            selected={selected}
+            active={active}
+            editors={editors}
+            settings={settings}
+            opening={session}
+            visibility={inputs.visibility.value}
+            areas={inputs.areas.value}
+            reports={inputs.reports}
+            companions={inputs.companions.value}
+            definitions={inputs.definitions.value}
+          />
         </main>
       </ProjectConversationProvider>
-      <ProjectStatusBar
-        session={session}
-        inputs={inputs}
-        modelingStatus={modelingStatus}
-      />
     </div>
-  )
-}
-
-function ProjectStatusBar({
-  session,
-  inputs,
-  modelingStatus,
-}: {
-  session: OpenProjectSession
-  inputs: Omit<ProjectShellInputs, 'session'>
-  modelingStatus: ReturnType<typeof modelingStatusBarItems>
-}) {
-  useSignals()
-  const { metadata } = session.project.value
-  return (
-    <StatusBar
-      globalItems={[
-        ...defaultGlobalStatusBarItems({
-          autoUpdateDownloadProgress: autoUpdateDownloadProgressSignal.value,
-          autoUpdateReady: autoUpdateReadySignal.value,
-          onRestartToUpdate: () => {
-            window.electron?.appRestart()
-          },
-        }),
-        ...filterStatusBarItemsForScopes(inputs.globalStatusItems.value, [
-          'project',
-        ]),
-        ...modelingStatus.start,
-      ]}
-      localItems={[
-        ...(!metadata.readWriteAccess
-          ? [
-              {
-                id: 'read-only',
-                element: 'text',
-                label: 'View-only',
-              } satisfies StatusBarItemType,
-            ]
-          : []),
-        ...modelingStatus.end,
-        ...defaultLocalStatusBarItems,
-      ]}
-    />
   )
 }

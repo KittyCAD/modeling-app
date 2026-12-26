@@ -18,7 +18,10 @@ import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSetting
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
 import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
 import type { KeymapTree, KeymapScope } from '@src/registry/contracts/keymap'
-import { createToolbarCommands } from '@src/registry/extensions/commands/toolbarCommands'
+import {
+  createToolbarCommands,
+  TOOLBAR_COMMAND_IDS,
+} from '@src/registry/extensions/commands/toolbarCommands'
 import { createAppCommands } from '@src/registry/extensions/commands/appCommands'
 import {
   computed,
@@ -29,6 +32,8 @@ import {
 } from '@preact/signals-core'
 import { createActor, waitFor, type SnapshotFrom } from 'xstate'
 import { KclManager, KclManagerEvents } from '@src/lang/KclManager'
+import { getSketchVariableNameFromNodePath } from '@src/lang/queryAst'
+import { ROOT_MODULE_ID } from '@src/lang/wasm'
 import type { ProjectSystemDeps } from '@src/lib/projectSession/project'
 import { createTextFileIO } from '@src/lib/projectSession/textFileIO'
 import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
@@ -42,6 +47,7 @@ import {
   type ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { createMachineCommand } from '@src/lib/createMachineCommand'
+import { commandKey } from '@src/lib/commandUtils'
 import type {
   ModelExportTarget,
   ModelExportAction,
@@ -52,6 +58,7 @@ import { createMachineCommands } from '@src/lib/registerMachineCommands'
 import type { ContextualCommandsService } from '@src/lib/commands/contextual'
 import {
   buildToolbarConfig,
+  type ToolbarItemCallbackProps,
   modelingMachineStateToToolbarModeName,
   toolbarModeNameToKeymapScope,
   isSketchToolbarTransitioning,
@@ -235,6 +242,7 @@ export async function openMachineModelingOwner(
       return new Error('The document changed while its machine was opening')
     const actor = createActor(modelingMachine, {
       input: {
+        isSceneCurrent: () => context.scene.peek() === scene,
         kclManager: model,
         canExportSolidWorks: deps.canExportSolidWorks,
         engineCommandManager: manager,
@@ -255,6 +263,15 @@ export async function openMachineModelingOwner(
       },
     })
     const modelingSnapshot = signal(actor.getSnapshot())
+    const sketchActive = computed(
+      () =>
+        modelingMachineStateToToolbarModeName(modelingSnapshot.value) !==
+          'modeling' || isSketchToolbarTransitioning(modelingSnapshot.value)
+    )
+    // Plane picking needs the same input and commands as the sketch itself.
+    const preview = computed(
+      () => !!context.preview?.value && !sketchActive.value
+    )
     const sketchSnapshot = signal<
       SnapshotFrom<typeof sketchSolveMachine> | undefined
     >(undefined)
@@ -272,6 +289,7 @@ export async function openMachineModelingOwner(
       sketchSnapshot,
       commandState,
       readOnly: context.editor.readOnly,
+      preview,
       wasm,
       isInputBlocked: () => closed,
     })
@@ -283,6 +301,8 @@ export async function openMachineModelingOwner(
     const subscription = actor.subscribe({
       next: (next) => {
         modelingSnapshot.value = next
+        if (!closed && (next.matches('idle') || next.matches('Sketch no face')))
+          scene.machineInput?.rejoin?.()?.catch(reportRejection)
         const ref = next.children.sketchSolveMachine
         if (ref !== sketchActor) {
           // Sketch entry positions the camera even when the first geometry only loads on undo.
@@ -325,7 +345,12 @@ export async function openMachineModelingOwner(
     })
     rollback.push(stopGrid)
     const done = (event: Event) =>
-      lease.completed((event as CustomEvent).detail)
+      lease.completed(
+        (event as CustomEvent).detail,
+        model.hasEditsSinceLastExecutionSignal.peek()
+          ? undefined
+          : model.errors[0]
+      )
     model.addEventListener(KclManagerEvents.ExecutionDone, done)
     actor.start()
     // The scene executed before this actor could observe the empty graph.
@@ -422,7 +447,7 @@ export async function openMachineModelingOwner(
       context.settings.actor,
       isCurrentEditor
     )
-    const commandDefinitions = computed(() => {
+    const toolbarCommands = computed(() => {
       void model.kclProgramVersionSignal.value
       const actorCommands = [
         ...commonCommands,
@@ -476,6 +501,10 @@ export async function openMachineModelingOwner(
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
         : actorCommands
     })
+    // Interactive previews also serve commands from companion Areas.
+    const commandDefinitions = computed(() =>
+      preview.value && !context.previewTools?.value ? [] : toolbarCommands.value
+    )
     const commandScope = computed(
       () =>
         toolbarModeNameToKeymapScope[
@@ -534,7 +563,7 @@ export async function openMachineModelingOwner(
       exit: async () => {
         if (closed) return
         // Finish entry before asking the existing machine to leave. Its sketch
-        // exit flow owns native draft cleanup; this does not retire the owner.
+        // exit flow owns native draft cleanup before a local viewport rejoins.
         await waitFor(
           actor,
           (snapshot) =>
@@ -556,9 +585,7 @@ export async function openMachineModelingOwner(
     }
     const stopInteraction = effect(() => {
       const current = modelingSnapshot.value
-      const sketch =
-        modelingMachineStateToToolbarModeName(current) !== 'modeling' ||
-        isSketchToolbarTransitioning(current)
+      const sketch = sketchActive.value
       context.interactions.observe(
         sketch ? sketchInteraction : modelingInteraction,
         isSketchToolbarTransitioning(current) ||
@@ -568,6 +595,193 @@ export async function openMachineModelingOwner(
     })
     rollback.push(stopInteraction)
     const lifetime = new AbortController()
+    function sketchDisabledReason() {
+      const reason = modelingDisabledReason()
+      if (reason) return reason
+      if (context.editor.readOnly.value) return 'This file is read-only.'
+      if (
+        !modelingSnapshot.value.matches('idle') ||
+        scene.selection.internalPicking.value ||
+        scene.selection.dialogOpen.value
+      )
+        return 'Finish or cancel the active tool first.'
+      if (
+        scene.runtime.failed.value ||
+        scene.runtime.executing.value ||
+        !scene.selection.model.value
+      )
+        return 'Wait for the model to finish loading.'
+    }
+    function openPreviewCommand(id: string) {
+      if (
+        !preview.peek() ||
+        sketchDisabledReason() ||
+        !commandsActor.getSnapshot().matches('Closed')
+      )
+        return
+      const command = toolbarCommands
+        .peek()
+        .find((item) => commandKey(item) === id)
+      if (command?.groupId !== 'modeling' || command.disabled) return
+      commands.send({ type: 'Open' })
+      commands.send({ type: 'Select command', data: { command } })
+    }
+    const toolbarConfig = buildToolbarConfig(commands, {
+      showExperimentalFeatures: deps.userFeatures.has(
+        EXPERIMENTAL_POINT_AND_CLICK_FLAG,
+        false
+      ),
+    })
+    const sketchItems = toolbarConfig.sketchSolve.items.flatMap((item) =>
+      item === 'break' ? [] : 'array' in item ? item.array : [item]
+    )
+    const sketchButtons = new Map(
+      Object.entries(TOOLBAR_COMMAND_IDS.sketchSolve).map(
+        ([key, command]) =>
+          [key, sketchItems.find((item) => item.command === command)] as const
+      )
+    )
+    function findSketch(name: string) {
+      const sketches = [...model.artifactGraph.values()]
+        .filter((item) => item.type === 'sketchBlock')
+        .filter(
+          (item) =>
+            item.codeRef.range[2] === ROOT_MODULE_ID &&
+            (!name ||
+              getSketchVariableNameFromNodePath(
+                item.codeRef.pathToNode,
+                model.ast,
+                wasm
+              ) === name)
+        )
+      const [sketch] = sketches
+      if (!sketch) return new Error('No matching sketch in the active file.')
+      if (sketches.length !== 1)
+        return new Error('Specify which sketch to edit by name.')
+      if (sketch.visualEditingDisabled)
+        return new Error('This sketch can only be edited in code.')
+      return sketch
+    }
+
+    async function enterSketch(name: string) {
+      const sketch = findSketch(name)
+      if (sketch instanceof Error) return sketch
+      actor.send({ type: 'Edit sketch solve', data: { artifactId: sketch.id } })
+      try {
+        await waitFor(
+          actor,
+          (state) => !state.matches('animating to existing sketch solve'),
+          {
+            signal: lifetime.signal,
+          }
+        )
+      } catch {
+        return new Error('The Modeling view closed during sketch entry.')
+      }
+      const state = actor.getSnapshot()
+      if (
+        closed ||
+        context.editor.readOnly.peek() ||
+        !state.matches({ sketchSolveMode: 'active' }) ||
+        state.context.sketchSolveId !== sketch.sketchId
+      )
+        return new Error('Could not enter the requested sketch.')
+    }
+
+    // Use the view's filtered toolbar, including dropdown items. Its callbacks
+    // handle constraint selections, dimensioning and construction differently.
+    async function sketchToolbar(
+      tool: string,
+      name = '',
+      isCurrent: () => boolean = () => true
+    ): Promise<Error | undefined> {
+      const reason = modelingDisabledReason()
+      if (reason) return new Error(reason)
+      if (!isCurrent() || context.editor.readOnly.peek())
+        return new Error('This sketch is no longer editable.')
+      const current = actor.getSnapshot()
+      if (current.matches('Sketch no face') && tool === 'cancel') {
+        actor.send({ type: 'Cancel' })
+        return
+      }
+      const editing = current.matches({ sketchSolveMode: 'active' })
+      if (!editing) {
+        const disabled = sketchDisabledReason()
+        if (disabled) return new Error(disabled)
+        if (tool === 'start' && !name) {
+          actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
+          return
+        }
+      } else if (name) {
+        const target = findSketch(name)
+        if (target instanceof Error) return target
+        if (target.sketchId !== current.context.sketchSolveId)
+          return new Error('Finish the current sketch before editing another.')
+      }
+      if (tool === 'edit') return editing ? undefined : enterSketch(name)
+      if (tool === 'cancel' || tool === 'toolPicker') {
+        if (!editing) return new Error('Open a sketch first.')
+        actor.send(
+          tool === 'cancel' ? { type: 'Cancel' } : { type: 'pick hovered tool' }
+        )
+        return
+      }
+      const button = sketchButtons.get(tool)
+      if (
+        !button ||
+        (button.status !== 'available' && button.status !== 'experimental')
+      )
+        return new Error('That tool is unavailable in this sketch toolbar.')
+      if (!editing) {
+        if (tool === 'exit' || tool === 'construction')
+          return new Error('Open a sketch first.')
+        const error = await enterSketch(name)
+        if (error) return error
+      }
+      const state = actor.getSnapshot()
+      const sketch = sketchSnapshot.peek()
+      if (
+        !isCurrent() ||
+        modelingDisabledReason() ||
+        context.editor.readOnly.peek() ||
+        !state.matches({ sketchSolveMode: 'active' }) ||
+        !sketch ||
+        sketch.matches('switching tool') ||
+        sketch.matches('unequipping tool') ||
+        sketch.matches('exiting') ||
+        sketch.matches('exiting with cleanup') ||
+        scene.selection.dialogOpen.peek()
+      )
+        return new Error('The sketch is no longer available.')
+      if (button.isActive?.(state)) return
+      if (tool === 'construction' && !sketch.context.selectedIds.length)
+        return new Error('Select sketch segments before toggling construction.')
+      const props: ToolbarItemCallbackProps = {
+        modelingState: state,
+        modelingSend: (event) => actor.send(event),
+        sketchPathId: false,
+        editorHasFocus: false,
+        isActive: false,
+        keepSelection: false,
+      }
+      if (button.disabled?.(state, wasm, props))
+        return new Error(
+          'This toolbar action is disabled for the current selection.'
+        )
+      button.onClick(props)
+      // The previous tool can still be disposing of its preview geometry.
+      // Don't acknowledge the switch until the next tool owns the canvas.
+      if (sketchSnapshot.peek()?.matches('switching tool')) {
+        try {
+          await waitFor(actor, (next) => !!button.isActive?.(next), {
+            signal: lifetime.signal,
+            timeout: 5000,
+          })
+        } catch {
+          return new Error('Could not activate the requested sketch tool.')
+        }
+      }
+    }
     let closing: Promise<void> | undefined
     const dispose = async () => {
       if (closed) return
@@ -629,6 +843,9 @@ export async function openMachineModelingOwner(
     published = true
     return {
       signal: lifetime.signal,
+      preview,
+      sketchDisabledReason,
+      sketchToolbar,
       scene,
       model,
       pickingArgument: picking.argument,
@@ -646,13 +863,10 @@ export async function openMachineModelingOwner(
         () => !commands.actor.getSnapshot().matches('Closed')
       ),
       commandDefinitions,
+      toolbarCommands,
+      openPreviewCommand,
       modelExportActions,
-      toolbarConfig: buildToolbarConfig(commands, {
-        showExperimentalFeatures: deps.userFeatures.has(
-          EXPERIMENTAL_POINT_AND_CLICK_FLAG,
-          false
-        ),
-      }),
+      toolbarConfig,
       dispose: () => (closing ??= dispose()),
     }
   } catch (cause) {
@@ -710,23 +924,31 @@ export function createMachineModelingHost(
     await ownerCleanupQueue
   }
   let observedReadOnly = getContext().editor.readOnly.peek()
+  let observedPreview = getContext().preview?.peek()
   const stop = effect(() => {
     const context = getContext()
     const scene = context.scene.value
     const target = scene?.selection.model.value
     const readOnly = context.editor.readOnly.value
+    const preview = context.preview?.value
     if (choosingPlaneIn !== scene || readOnly) choosingPlaneIn = undefined
     if (shutdownStarted || !scene) {
       const leaving = owner.peek()
-      if (leaving && !shutdownStarted && context.isSceneParked?.())
+      if (
+        leaving &&
+        !shutdownStarted &&
+        !context.preview?.peek() &&
+        context.isSceneParked?.()
+      )
         parkedSelection = captureModelingSelection(leaving)
       void close().catch(reportRejection)
       return
     }
     // Permission changes still retire an active sketch/dialog. Reopen an idle
     // owner so read-only views retain Export/Make without accepting edit commands.
-    if (readOnly !== observedReadOnly) {
+    if (readOnly !== observedReadOnly || preview !== observedPreview) {
       observedReadOnly = readOnly
+      observedPreview = preview
       void close().catch(reportRejection)
     }
     // A failed machine operation invalidates geometry picks, but its manager and
@@ -767,7 +989,8 @@ export function createMachineModelingHost(
         parkedSelection = undefined
         owner.value = createdOwner
         error.value = undefined
-        if (selection) restoreModelingSelection(createdOwner, selection)
+        if (selection && !context.preview?.peek())
+          restoreModelingSelection(createdOwner, selection)
         if (choosingPlaneIn === scene) {
           choosingPlaneIn = undefined
           createdOwner.actor.send({

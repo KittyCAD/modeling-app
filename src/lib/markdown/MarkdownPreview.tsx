@@ -2,11 +2,18 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { Executor } from '@src/lib/executors/registry/contract'
 import { attachSafeLinkHandler } from '@src/lib/markdown'
 import { markdownExecutorCapability } from '@src/lib/markdown/executor'
+import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import { useEffect, useRef, useMemo } from 'react'
 import styles from './MarkdownPreview.module.css'
 
 /** Displays the executor's rendered output; parsing and editor ownership stay outside the view. */
-export function MarkdownPreview({ executor }: { executor: Executor }) {
+export function MarkdownPreview({
+  executor,
+  followProjectLink,
+}: {
+  executor: Executor
+  followProjectLink?: (src: string | undefined, href: string) => boolean
+}) {
   useSignals()
   const root = useRef<HTMLElement>(null)
   const output = executor.output.value
@@ -15,8 +22,12 @@ export function MarkdownPreview({ executor }: { executor: Executor }) {
   const markup = useMemo(() => ({ __html: html ?? '' }), [html])
   const running = output.running && html === undefined && error === undefined
   useEffect(() => {
-    if (root.current) return attachSafeLinkHandler(root.current)
-  }, [])
+    if (root.current)
+      return attachSafeLinkHandler(
+        root.current,
+        (href) => followProjectLink?.(executor.editor.src.peek(), href) ?? false
+      )
+  }, [executor, followProjectLink])
 
   return (
     <article
@@ -28,7 +39,9 @@ export function MarkdownPreview({ executor }: { executor: Executor }) {
       {running ? (
         <p role="status">Rendering Markdown...</p>
       ) : error ? (
-        <p role="alert">{error.message}</p>
+        <p role="alert" className={`${areaNotice.blockingError} m-2.5`}>
+          {error.message}
+        </p>
       ) : (
         <div
           className={`parsed-markdown ${styles.document}`}

@@ -16,7 +16,13 @@ import {
   walkProjectFiles,
 } from '@src/lib/projectSession/projectFiles'
 import { decodeTextFile } from '@src/lib/textFiles'
-import { isRecord } from '@src/lib/utils'
+import {
+  createClientCommands,
+  ClientCommandError,
+  type ClientCommandDefinition,
+  type ClientCommandTransport,
+  type ClientRequest,
+} from '@src/lib/zookeeper/clientCommands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
@@ -30,8 +36,6 @@ const MAX_DEPTH = 16
 const READ_STAT_OPTIONS = { followSymlinks: false } as const
 const READ_FILE_OPTIONS = { maxBytes: MAX_FILE_BYTES }
 
-class ProjectReferenceCommandError extends Error {}
-
 // Matches the SHA-256 version format used by text-to-cad cloud file reads.
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest(
@@ -41,30 +45,6 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, '0')
   ).join('')
-}
-
-type ClientCommandDefinition = {
-  id: string
-  title: string
-  description: string
-  input_schema: {
-    type: 'object'
-    properties: Record<
-      string,
-      {
-        type: 'string' | 'integer'
-        minimum?: number
-        pattern?: string
-      }
-    >
-    required: readonly string[]
-    additionalProperties: false
-  }
-}
-
-export interface ProjectReferenceCommandTransport {
-  advertise(ws: WebSocket): void
-  handleRequest(ws: WebSocket, message: unknown): boolean
 }
 
 const commands = [
@@ -136,25 +116,12 @@ type CommandArgumentsById = {
   }
 }
 
-type ClientCommandEnvelope = {
-  request_id: string
-  catalog_revision: number
-}
-
 type ClientCommandRequest = {
-  [Id in CommandId]: ClientCommandEnvelope & {
+  [Id in CommandId]: {
     command_id: Id
     arguments: CommandArgumentsById[Id]
   }
 }[CommandId]
-
-type ParsedClientCommand =
-  | { status: 'valid'; request: ClientCommandRequest }
-  | {
-      status: 'invalid'
-      request: ClientCommandEnvelope
-      error: ProjectReferenceCommandError
-    }
 
 function isSafeRelativePath(path: string): boolean {
   if (path.length > 1_000) return false
@@ -198,30 +165,9 @@ function hasOnlyProperties(
   return Object.keys(value).every((property) => properties.includes(property))
 }
 
-function parseRequest(message: unknown): ParsedClientCommand | undefined {
-  if (!isRecord(message) || !isRecord(message.client_command_request)) {
-    return undefined
-  }
-  const request = message.client_command_request
-  if (
-    typeof request.request_id !== 'string' ||
-    !request.request_id ||
-    request.request_id.length > 200 ||
-    typeof request.catalog_revision !== 'number' ||
-    typeof request.command_id !== 'string' ||
-    !isRecord(request.arguments)
-  ) {
-    return undefined
-  }
-  const envelope: ClientCommandEnvelope = {
-    request_id: request.request_id,
-    catalog_revision: request.catalog_revision,
-  }
-  const invalid = (message: string): ParsedClientCommand => ({
-    status: 'invalid',
-    request: envelope,
-    error: new ProjectReferenceCommandError(message),
-  })
+function parseRequest(
+  request: ClientRequest
+): ClientCommandRequest | ClientCommandError {
   const args = request.arguments
   const offset = positiveOffset(args.offset)
   switch (request.command_id) {
@@ -232,15 +178,11 @@ function parseRequest(message: unknown): ParsedClientCommand | undefined {
         offset === undefined ||
         !hasOnlyProperties(args, ['query', 'offset'])
       ) {
-        return invalid('query or offset is invalid.')
+        return new ClientCommandError('query or offset is invalid.')
       }
       return {
-        status: 'valid',
-        request: {
-          ...envelope,
-          command_id: 'projects.search',
-          arguments: { query: args.query, offset },
-        },
+        command_id: 'projects.search',
+        arguments: { query: args.query, offset },
       }
     case 'projects.list_files':
       if (
@@ -248,15 +190,11 @@ function parseRequest(message: unknown): ParsedClientCommand | undefined {
         offset === undefined ||
         !hasOnlyProperties(args, ['project_id', 'offset'])
       ) {
-        return invalid('Invalid project_id or offset.')
+        return new ClientCommandError('Invalid project_id or offset.')
       }
       return {
-        status: 'valid',
-        request: {
-          ...envelope,
-          command_id: 'projects.list_files',
-          arguments: { project_id: args.project_id, offset },
-        },
+        command_id: 'projects.list_files',
+        arguments: { project_id: args.project_id, offset },
       }
     case 'projects.read_file':
       if (
@@ -269,23 +207,19 @@ function parseRequest(message: unknown): ParsedClientCommand | undefined {
             !/^[0-9a-f]{64}$/.test(args.version))) ||
         !hasOnlyProperties(args, ['project_id', 'path', 'offset', 'version'])
       ) {
-        return invalid('Invalid project_id, path, or offset.')
+        return new ClientCommandError('Invalid project_id, path, or offset.')
       }
       return {
-        status: 'valid',
-        request: {
-          ...envelope,
-          command_id: 'projects.read_file',
-          arguments: {
-            project_id: args.project_id,
-            path: args.path,
-            offset,
-            ...(args.version === undefined ? {} : { version: args.version }),
-          },
+        command_id: 'projects.read_file',
+        arguments: {
+          project_id: args.project_id,
+          path: args.path,
+          offset,
+          ...(args.version === undefined ? {} : { version: args.version }),
         },
       }
     default:
-      return invalid('Unknown client command.')
+      return new ClientCommandError('Unknown client command.')
   }
 }
 
@@ -305,11 +239,9 @@ export function createProjectReferenceCommands(deps: {
   entries: ReadonlySignal<readonly HomeProjectEntry[]>
   fileOperations: FileOperationsRegistryService
   getApiToken: () => string
-}): ProjectReferenceCommandTransport {
+}): ClientCommandTransport {
   const projectIds = new Map<string, string>()
   const projectKeys = new Map<string, string>()
-  const revision = 1
-  let activeSocket: WebSocket | undefined
   const gitignoreFs = {
     ...fileOperationsGitignoreFs({
       async readFile(path) {
@@ -320,17 +252,6 @@ export function createProjectReferenceCommands(deps: {
       },
     }),
     ignoreReadError: (error: unknown) => error instanceof FileNotFound,
-  }
-
-  function sendCatalog(ws: WebSocket) {
-    ws.send(
-      JSON.stringify({
-        type: 'update_client_command_schema',
-        protocol_version: 1,
-        revision,
-        commands,
-      })
-    )
   }
 
   function resolveProject(projectId: string): HomeProjectEntry | undefined {
@@ -402,9 +323,7 @@ export function createProjectReferenceCommands(deps: {
     } catch (error) {
       if (error instanceof ProjectFileWalkLimitError) {
         return Promise.reject(
-          new ProjectReferenceCommandError(
-            'Project has too many files to reference.'
-          )
+          new ClientCommandError('Project has too many files to reference.')
         )
       }
       return Promise.reject(error)
@@ -417,7 +336,7 @@ export function createProjectReferenceCommands(deps: {
     const offset = args.offset
     if (!entry?.localProjectPath) {
       return Promise.reject(
-        new ProjectReferenceCommandError('Invalid project_id or offset.')
+        new ClientCommandError('Invalid project_id or offset.')
       )
     }
     const files = await localFiles(entry.localProjectPath)
@@ -448,14 +367,12 @@ export function createProjectReferenceCommands(deps: {
     const version = args.version
     if (!entry?.localProjectPath) {
       return Promise.reject(
-        new ProjectReferenceCommandError('Invalid project_id, path, or offset.')
+        new ClientCommandError('Invalid project_id, path, or offset.')
       )
     }
     if (offset > 0 && version === undefined) {
       return Promise.reject(
-        new ProjectReferenceCommandError(
-          'version is required for continued reads.'
-        )
+        new ClientCommandError('version is required for continued reads.')
       )
     }
     const root = entry.localProjectPath
@@ -477,9 +394,7 @@ export function createProjectReferenceCommands(deps: {
         )
       ) {
         return Promise.reject(
-          new ProjectReferenceCommandError(
-            'File is not in the library project.'
-          )
+          new ClientCommandError('File is not in the library project.')
         )
       }
       gitignoreStack = await appendGitignoreForDirectoryWithFs(
@@ -491,13 +406,13 @@ export function createProjectReferenceCommands(deps: {
     }
     if (isPathIgnoredByGitignore(gitignoreStack, path, false)) {
       return Promise.reject(
-        new ProjectReferenceCommandError('File is not in the library project.')
+        new ClientCommandError('File is not in the library project.')
       )
     }
     const stat = await deps.fileOperations.stat(absolute, READ_STAT_OPTIONS)
     if (stat.kind !== 'file' || stat.size > MAX_FILE_BYTES) {
       return Promise.reject(
-        new ProjectReferenceCommandError('File is not a supported text file.')
+        new ClientCommandError('File is not a supported text file.')
       )
     }
     const bytes = await deps.fileOperations.readFile(
@@ -507,7 +422,7 @@ export function createProjectReferenceCommands(deps: {
     const currentVersion = await sha256Hex(bytes)
     if (version !== undefined && version !== currentVersion) {
       return Promise.reject(
-        new ProjectReferenceCommandError(
+        new ClientCommandError(
           'File changed while reading. Start again from offset 0.'
         )
       )
@@ -515,7 +430,7 @@ export function createProjectReferenceCommands(deps: {
     const content = decodeTextFile(bytes)
     if (content instanceof Error) {
       return Promise.reject(
-        new ProjectReferenceCommandError('File is not a supported text file.')
+        new ClientCommandError('File is not a supported text file.')
       )
     }
     if (
@@ -523,7 +438,7 @@ export function createProjectReferenceCommands(deps: {
       isHighSurrogate(content.charCodeAt(offset - 1))
     ) {
       return Promise.reject(
-        new ProjectReferenceCommandError('offset splits a Unicode character.')
+        new ClientCommandError('offset splits a Unicode character.')
       )
     }
     let end = Math.min(content.length, offset + READ_CHARS)
@@ -545,112 +460,32 @@ export function createProjectReferenceCommands(deps: {
     }
   }
 
-  function execute(parsed: ParsedClientCommand): Promise<unknown> {
-    const request = parsed.request
-    if (request.catalog_revision !== revision) {
-      return Promise.reject(
-        new ProjectReferenceCommandError('The command catalog changed.')
-      )
-    }
-    if (parsed.status === 'invalid') {
-      return Promise.reject(parsed.error)
-    }
-    switch (parsed.request.command_id) {
+  function execute(request: ClientCommandRequest) {
+    switch (request.command_id) {
       case 'projects.search':
-        return Promise.resolve(search(parsed.request.arguments))
+        return search(request.arguments)
       case 'projects.list_files':
-        return listFiles(parsed.request.arguments)
+        return listFiles(request.arguments)
       case 'projects.read_file':
-        return readFile(parsed.request.arguments)
+        return readFile(request.arguments)
     }
   }
 
-  return {
-    advertise(ws) {
-      activeSocket = ws
-      sendCatalog(ws)
+  return createClientCommands(
+    commands,
+    async (input) => {
+      const request = parseRequest(input)
+      if (request instanceof ClientCommandError) return request
+      const id = projectIdForRequest(request)
+      const path = id && resolveProject(id)?.localProjectPath
+      const result = await execute(request)
+      if (id && path && resolveProject(id)?.localProjectPath !== path)
+        return new ClientCommandError(
+          'The library project changed. Search again.'
+        )
+      return result
     },
-    handleRequest(ws, message) {
-      const parsed = parseRequest(message)
-      if (!parsed) {
-        return false
-      }
-      if (activeSocket && activeSocket !== ws) {
-        return true
-      }
-      const request = parsed.request
-      const apiToken = deps.getApiToken()
-      const projectId =
-        parsed.status === 'valid'
-          ? projectIdForRequest(parsed.request)
-          : undefined
-      const projectPath =
-        projectId === undefined
-          ? undefined
-          : resolveProject(projectId)?.localProjectPath
-      const task = execute(parsed)
-      void task.then(
-        (result) => {
-          if (
-            ws.readyState !== WebSocket.OPEN ||
-            (activeSocket && activeSocket !== ws)
-          ) {
-            return
-          }
-          let error: string | undefined
-          if (apiToken !== deps.getApiToken()) {
-            error = 'The account changed. Search again.'
-          } else if (
-            projectId !== undefined &&
-            projectPath !== undefined &&
-            resolveProject(projectId)?.localProjectPath !== projectPath
-          ) {
-            error = 'The library project changed. Search again.'
-          }
-          if (error) {
-            ws.send(
-              JSON.stringify({
-                type: 'client_command_response',
-                request_id: request.request_id,
-                catalog_revision: request.catalog_revision,
-                status: 'rejected',
-                error,
-              })
-            )
-            return
-          }
-          ws.send(
-            JSON.stringify({
-              type: 'client_command_response',
-              request_id: request.request_id,
-              catalog_revision: request.catalog_revision,
-              status: 'succeeded',
-              result,
-            })
-          )
-        },
-        (error: unknown) => {
-          if (
-            ws.readyState !== WebSocket.OPEN ||
-            (activeSocket && activeSocket !== ws)
-          ) {
-            return
-          }
-          ws.send(
-            JSON.stringify({
-              type: 'client_command_response',
-              request_id: request.request_id,
-              catalog_revision: request.catalog_revision,
-              status: 'rejected',
-              error:
-                error instanceof ProjectReferenceCommandError
-                  ? error.message
-                  : 'Could not access the library project.',
-            })
-          )
-        }
-      )
-      return true
-    },
-  }
+    deps.getApiToken,
+    'Could not access the library project.'
+  )
 }

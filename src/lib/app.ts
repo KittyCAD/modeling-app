@@ -1,5 +1,6 @@
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
+import { projectRoute } from '@src/lib/navigation/paths'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
@@ -9,6 +10,7 @@ import { type BillingRegistryService, billingService } from '@src/lib/billing'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { setKclRuntimeFlagsOnWasm } from '@src/lib/kclRuntimeFlags'
@@ -340,7 +342,7 @@ export class App implements AppSubsystems {
     const generation = ++this.fileRouteLoadGeneration
     return () => {
       if (signal.aborted || generation !== this.fileRouteLoadGeneration) {
-        // React Router models cancelled loaders as rejected AbortErrors.
+        // Navigation models cancelled loads as rejected AbortErrors.
         // eslint-disable-next-line suggest-no-throw/suggest-no-throw
         throw new DOMException('Superseded file route load', 'AbortError')
       }
@@ -521,6 +523,10 @@ export class App implements AppSubsystems {
           }).map(provideCommand),
           provideCommand(
             createImportProjectCommand({
+              notifications: {
+                loading: (message) =>
+                  this.registry.required(notificationsService).loading(message),
+              },
               getTargets: this.getCreateProjectLibraryTargets,
               cloudAccount: () =>
                 this.auth.isLoggedIn.peek()
@@ -530,6 +536,10 @@ export class App implements AppSubsystems {
             })
           ),
           ...createProjectCommands({
+            navigateToProject: (address) =>
+              this.registry
+                .required(routerService)
+                .navigate(projectRoute(address)),
             projectOperations: this.projectOperations,
             projectSession: this.projectSession,
             projectLibraries: this.projectLibraries,
@@ -660,6 +670,8 @@ export class App implements AppSubsystems {
     return false
   }
 
+  readonly failedPluginLoads = signal<ReadonlySet<string>>(new Set())
+
   /**
    * Keep plugin runtime state aligned with the persisted settings model.
    *
@@ -765,6 +777,7 @@ export class App implements AppSubsystems {
     }
     return this.queueRegistry(async () => {
       const activePluginIds: string[] = []
+      const failedLoads = new Set<string>()
       for (const plugin of this.registry.get(plugins)) {
         const activationSetting = pluginActivationSettings.get(plugin.id)
         if (!activationSetting) {
@@ -790,10 +803,18 @@ export class App implements AppSubsystems {
           continue
         }
         if (desiredActive) {
-          await toggle.enable().catch(reportRejection)
+          try {
+            await toggle.enable()
+          } catch (error) {
+            failedLoads.add(plugin.id)
+            reportRejection(error)
+          }
           continue
         }
         await toggle.disable().catch(reportRejection)
+      }
+      if (failedLoads.size || this.failedPluginLoads.peek().size) {
+        this.failedPluginLoads.value = failedLoads
       }
       const syncActivePlugins =
         typeof window !== 'undefined'

@@ -1,3 +1,5 @@
+import { TestNavigation } from '@src/test-setup/navigation'
+import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import type {
   ProjectPublishSubmission,
   PublishedProject,
@@ -69,7 +71,6 @@ import type {
   HomeProjectDuplicateToLibraryTarget,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import { MemoryRouter } from 'react-router-dom'
 
 const defaultProject = {
   cloudProjectId: 'remote-123',
@@ -131,6 +132,7 @@ function publishProps({
         mockState.getCurrentProjectPublicationDetails,
       idFor: () => 'remote-123',
     },
+    onOpenAccount: vi.fn(),
     editor: {
       astSignal: signal<PublishButtonProps['editor']['astSignal']['value']>({
         type: 'Program',
@@ -155,9 +157,9 @@ function publishProps({
 }
 function renderPublishButton(props = publishProps()) {
   return render(
-    <MemoryRouter>
+    <TestNavigation>
       <PublishButton {...props} />
-    </MemoryRouter>
+    </TestNavigation>
   )
 }
 async function openPublishDialog(props: PublishButtonProps) {
@@ -196,7 +198,7 @@ describe('PublishButton', () => {
         'data-icon',
         icon
       )
-      expect(publishButton).not.toHaveClass('bg-warn-10/60')
+      expect(publishButton).not.toHaveClass(getProjectHeaderButtonClasses(true))
       expect(mockState.useProjectStatus).toHaveBeenCalledWith(
         expect.objectContaining({
           publishCurrentProject: mockState.publishCurrentProject,
@@ -243,9 +245,9 @@ describe('PublishButton', () => {
 
     const [{ Component }] = registry.get(appHeaderEndItemsFacet)
     const view = render(
-      <MemoryRouter>
+      <TestNavigation>
         <Component className="" />
-      </MemoryRouter>
+      </TestNavigation>
     )
     try {
       expect(
@@ -285,8 +287,7 @@ describe('PublishButton', () => {
     renderPublishButton()
     const publishButton = screen.getByTestId('publish-button')
     expect(publishButton).toHaveAccessibleName('Changes requested')
-    expect(publishButton).toHaveClass('bg-warn-10/60')
-    expect(publishButton).toHaveClass('border-warn-80')
+    expect(publishButton).toHaveClass(getProjectHeaderButtonClasses(true))
     expect(screen.getByTestId('publish-button-icon')).toHaveAttribute(
       'data-icon',
       'triangleExclamation'

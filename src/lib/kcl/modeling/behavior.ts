@@ -18,6 +18,8 @@ import { isErr, reportRejection } from '@src/lib/trap'
 
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
+  preview?: ReadonlySignal<boolean>
+  previewTools?: ReadonlySignal<boolean>
   editor: Editor
   view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>
@@ -48,6 +50,7 @@ export interface ModelingBehaviorPresentation {
   modelExportActions?: ModelExportTarget
   offerCommandsInPalette?: () => () => void
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
+  activateCommands?: () => void
   FeatureTree?: ComponentType<ModelingFeatureTreeProps>
   attachCommands: (viewport: HTMLElement) => () => void
 }

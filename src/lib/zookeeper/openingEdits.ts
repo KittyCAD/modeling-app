@@ -11,8 +11,7 @@ export function openingEdits(
   opening: OpenProjectSession,
   operations: Pick<ProjectOperationsService, 'applyEdits'>,
   editors: Pick<EditorsService, 'editors' | 'openingFor' | 'closeEditor'>,
-  saving: Pick<EditorSave, 'state' | 'adopt' | 'withSourceLock'>,
-  refresh: () => Promise<unknown>
+  saving: Pick<EditorSave, 'state' | 'adopt' | 'withSourceLock'>
 ): Pick<ProjectOperationsService, 'applyEdits'> {
   return {
     async applyEdits(root, edits, progress) {
@@ -48,6 +47,13 @@ export function openingEdits(
                 editors.closeEditor(editor.id)
                 continue
               }
+              if (editor.binary) {
+                editor.binary.value =
+                  typeof contents === 'string'
+                    ? new TextEncoder().encode(contents)
+                    : contents
+                continue
+              }
               const text =
                 typeof contents === 'string'
                   ? contents
@@ -67,7 +73,6 @@ export function openingEdits(
         }
       )
       if (result instanceof Error) return Promise.reject(result)
-      if (!opening.signal.aborted) await refresh()
     },
   }
 }

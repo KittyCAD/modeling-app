@@ -1,7 +1,6 @@
 import * as Schema from 'effect/Schema'
 import type { Layout, LayoutLeaf } from '@src/lib/workspaces/layout'
-import type { Point } from '@src/lib/dragging/gesture'
-import { Scope } from '@src/lib/workspaces/scope'
+import { AreaScope } from '@src/lib/workspaces/scope'
 
 const id = Schema.NonEmptyTrimmedString
 const placement = Schema.Union(
@@ -16,7 +15,7 @@ const placement = Schema.Union(
     companionId: id,
     areaType: id,
     placementId: id,
-    scope: Scope,
+    scope: AreaScope,
   })
 )
 export type StatusPlacement = typeof placement.Type
@@ -68,6 +67,9 @@ export function pruneStatus(bar: StatusLayout, root: Layout): StatusLayout {
   }
   visit(root)
   const keep = (p: StatusPlacement) => {
+    // Older layouts included the global Activity tray. Keep links to actual Activity Areas.
+    if (p.kind === 'launcher' && p.companionId === 'activity.unread')
+      return false
     if (p.kind !== 'area') return true
     const leaf = placements.get(p.placementId)
     return leaf?.areaId === p.areaType && leaf.scope === p.scope
@@ -85,13 +87,16 @@ export function populate(
   for (const p of [...bar.start, ...bar.end])
     if (p.kind === 'item') known.add(p.itemId)
   const fill = (side: Side, ids: readonly string[]) => {
-    const entries = [...bar[side]]
+    const entries: StatusPlacement[] = []
     for (const itemId of ids)
       if (!known.has(itemId)) {
         entries.push({ kind: 'item', itemId })
         known.add(itemId)
       }
-    return entries
+    // Keep launchers after the default left controls until items are explicitly placed.
+    if (side === 'start' && bar.start.every((p) => p.kind === 'launcher'))
+      return [...entries, ...bar.start]
+    return [...bar[side], ...entries]
   }
   return { ...bar, start: fill('start', start), end: fill('end', end) }
 }
@@ -117,40 +122,4 @@ export function placeStatus(
   const index = group.findIndex((item) => statusKey(item) === to.before)
   group.splice(index < 0 ? group.length : index, 0, p)
   return next
-}
-
-export function statusDestination(
-  point: Point,
-  bar: HTMLElement
-): Destination | undefined {
-  const bounds = bar.getBoundingClientRect()
-  if (
-    point.y < bounds.top ||
-    point.y > bounds.bottom ||
-    point.x < bounds.left ||
-    point.x > bounds.right
-  )
-    return
-  const side = point.x < bounds.left + bounds.width / 2 ? 'start' : 'end'
-  for (const el of bar.querySelectorAll<HTMLElement>('[data-status-key]')) {
-    const box = el.getBoundingClientRect()
-    if (point.x >= box.left && point.x <= box.right) {
-      const group = el.dataset.side === 'start' ? 'start' : 'end'
-      return {
-        side: group,
-        before:
-          point.x < box.left + box.width / 2
-            ? el.dataset.statusKey
-            : (el.nextElementSibling?.getAttribute('data-status-key') ??
-              undefined),
-      }
-    }
-  }
-  return {
-    side,
-    before:
-      side === 'end'
-        ? bar.querySelector<HTMLElement>('[data-side=end]')?.dataset.statusKey
-        : undefined,
-  }
 }

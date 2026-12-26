@@ -1,3 +1,4 @@
+import type { CameraControls } from '@src/clientSideScene/CameraControls'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import type * as FaceBatches from '@src/clientSideScene/localRenderer/faceBatches'
 import type * as FaceDepthBias from '@src/clientSideScene/localRenderer/faceDepthBias'
@@ -35,7 +36,11 @@ import {
   Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import {
+  CanvasTarget,
+  MeshStandardNodeMaterial,
+  WebGPURenderer,
+} from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lang/KclManager', () => ({
@@ -87,6 +92,7 @@ import type { Artifact } from '@src/lang/wasm'
 
 // Exercise the real export/GLTFLoader lifecycle without requesting a GPU device.
 type RendererInternals = {
+  capturePreviewFrame(): HTMLCanvasElement | undefined
   initialize(): Promise<void>
   scheduleRender(): void
   prepareDepth(): void
@@ -145,7 +151,6 @@ function fakeGpu() {
       pick: vi.fn<() => Promise<{ target: Mesh | null; stale: boolean }>>(),
       invalidate: vi.fn(),
       setTargets: vi.fn(),
-      setEdgesVisible: vi.fn(),
       clearModel: vi.fn(),
       dispose: vi.fn(),
     },
@@ -166,6 +171,7 @@ function fakeGpu() {
       updateView: vi.fn(),
       setTheme: vi.fn(),
       getBounds: vi.fn(() => new Box3()),
+      getVisibleBounds: vi.fn(() => new Box3()),
       getSelectionBounds: vi.fn(() => new Box3()),
       getPickTargets: vi.fn(() => []),
       setHovered: vi.fn(() => false),
@@ -231,6 +237,10 @@ function fixture(
         hoverPickingDisabled: false,
         target: new Vector3(),
         onCameraChange: vi.fn(),
+        zoomToFit: vi.fn<CameraControls['zoomToFit']>(async () => {}),
+        isBoxInView: vi.fn(() => true),
+        cancelZoomToFit: vi.fn(),
+        zoomInteractionRevision: 0,
       },
     },
   })
@@ -240,8 +250,9 @@ function fixture(
   manager.sceneInfra.camControls.camera.position.set(100, -100, 100)
   const onModelLoadSettled = vi.fn()
   const onRendererFailed = vi.fn()
+  const container = document.createElement('div')
   const renderer = new LocalRenderer(
-    document.createElement('div'),
+    container,
     {
       ...legacyLocalRendererHost(manager as unknown as KclManager),
       claimInitialCameraFrame,
@@ -273,6 +284,7 @@ function fixture(
     )
   }
   return {
+    container,
     renderer,
     state,
     gpu,
@@ -390,6 +402,43 @@ describe('local GLB loading', () => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
+
+  it.each([
+    {
+      dpr: 1,
+      rect: new DOMRect(384.375, 114.625, 626.25, 472.75),
+      expected: [627, 472],
+    },
+    { dpr: 1.1, rect: new DOMRect(0, 0, 576.3, 311), expected: [634, 342] },
+    { dpr: 2, rect: new DOMRect(0, 0, 553, 690), expected: [1106, 1380] },
+  ])(
+    'fits the canvas to the painted edges at DPR $dpr',
+    ({ dpr, rect, expected }) => {
+      vi.stubGlobal('devicePixelRatio', dpr)
+      const { renderer, state, gpu, container } = fixture()
+      vi.spyOn(container, 'clientWidth', 'get').mockReturnValue(
+        Math.round(rect.width)
+      )
+      vi.spyOn(container, 'clientHeight', 'get').mockReturnValue(
+        Math.round(rect.height)
+      )
+      state.camera = new PerspectiveCamera()
+      const canvas = gpu.renderer.domElement
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(rect)
+      const target = new CanvasTarget(canvas)
+      Object.assign(gpu.renderer, {
+        getPixelRatio: () => target.getPixelRatio(),
+        setDrawingBufferSize: target.setDrawingBufferSize.bind(target),
+      })
+      const dimensions = () => [canvas.width, canvas.height]
+      expect(renderer.readFrame(dimensions)).toEqual(expected)
+      expect(
+        renderer.readFrame(dimensions, { width: 300, height: 150 })
+      ).toEqual([300, 150])
+      expect(dimensions()).toEqual(expected)
+      renderer.dispose()
+    }
+  )
 
   it.each([true, false])(
     'limits projected face lookups after filtering visibility (%s)',
@@ -939,6 +988,9 @@ describe('local GLB loading', () => {
     await reattached.renderer.modelLoadSettled
     expect(reattached.renderer.isLoadedSceneCurrent()).toBe(true)
     expect(resetCameraPosition).toHaveBeenCalledOnce()
+    expect(
+      reattached.manager.sceneInfra.camControls.zoomToFit
+    ).not.toHaveBeenCalled()
     expect(camera.position.toArray()).toEqual([10, 20, 30])
     reattached.renderer.resetCameraAfterModelLoad()
     expect(resetCameraPosition).toHaveBeenCalledTimes(2)
@@ -977,6 +1029,130 @@ describe('local GLB loading', () => {
       f.done()
       await f.renderer.modelLoadSettled
       expect(resetCameraPosition).toHaveBeenCalledTimes(2)
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it.each(['animation finishes', 'new execution starts'])(
+    'removes the crossfade when the %s',
+    async (reason) => {
+      const f = fixture()
+      const frame = document.createElement('canvas')
+      const cancel = vi.fn()
+      const animation = { cancel, onfinish: null as (() => void) | null }
+      const animate = vi.fn(() => animation as unknown as Animation)
+      frame.animate = animate
+      vi.spyOn(f.state, 'capturePreviewFrame').mockReturnValue(frame)
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(frame.parentElement).not.toBeNull()
+      expect(animate).toHaveBeenCalledOnce()
+      if (reason === 'animation finishes') {
+        animation.onfinish?.()
+      } else {
+        f.manager.isExecutingSignal.value = true
+      }
+      expect(frame.parentElement).toBeNull()
+      expect(cancel).toHaveBeenCalledOnce()
+      f.renderer.dispose()
+    }
+  )
+
+  it.each([true, false])(
+    'fits the first model after manual zoom only when it is off-screen (in view: %s)',
+    async (inView) => {
+      const worker = stubPreviewWorker()
+      const f = fixture()
+      const { camControls } = f.manager.sceneInfra
+      f.manager.path = '/another-file.kcl'
+      f.manager.dispatchEvent(new Event('file-changed'))
+      f.manager.isExecutingSignal.value = true
+      camControls.zoomInteractionRevision += 1
+      camControls.isBoxInView.mockReturnValue(inView)
+
+      f.state.nextExecutionPreviewAt = 0
+      f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+        nativeExportResponse()
+      )
+      await f.state.captureExecutionPreview(previewCheckpoint)
+      worker.onmessage?.(previewWorkerResult(worker))
+      expect(f.state.executionPreviewModel).not.toBeNull()
+      expect(camControls.zoomToFit).not.toHaveBeenCalled()
+
+      f.done()
+      f.renderer.resetCameraAfterModelLoad({ respectManualInteraction: true })
+      await f.renderer.modelLoadSettled
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      expect(resetCameraPosition).not.toHaveBeenCalled()
+      expect(camControls.zoomToFit).toHaveBeenCalledTimes(inView ? 0 : 1)
+      camControls.zoomToFit.mockClear()
+
+      f.renderer.resetCameraAfterModelLoad()
+      expect(resetCameraPosition).toHaveBeenCalledOnce()
+      f.manager.isExecutingSignal.value = true
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(camControls.zoomToFit).not.toHaveBeenCalled()
+      f.renderer.dispose()
+    }
+  )
+
+  it.each([false, true])(
+    'resumes framing after a failed preview only if the user has not zoomed (manual zoom: %s)',
+    async (manualZoom) => {
+      const worker = stubPreviewWorker()
+      const f = fixture()
+      const { camControls } = f.manager.sceneInfra
+      f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+        nativeExportResponse()
+      )
+      const showPreview = async () => {
+        f.manager.isExecutingSignal.value = true
+        f.state.nextExecutionPreviewAt = 0
+        await f.state.captureExecutionPreview(previewCheckpoint)
+        worker.onmessage?.(previewWorkerResult(worker))
+        expect(f.state.executionPreviewModel).not.toBeNull()
+      }
+      try {
+        await showPreview()
+        expect(camControls.zoomToFit).toHaveBeenCalledOnce()
+        f.done(false)
+        expect(f.state.nativePreviewNotice?.textContent).toBe(
+          'Preview only · model update failed'
+        )
+        if (manualZoom) camControls.zoomInteractionRevision += 1
+        camControls.zoomToFit.mockClear()
+
+        await showPreview()
+        f.done()
+        await f.renderer.modelLoadSettled
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+        expect(camControls.zoomToFit).toHaveBeenCalledTimes(manualZoom ? 0 : 2)
+      } finally {
+        f.renderer.dispose()
+      }
+    }
+  )
+
+  it('frames visible callouts in camera coordinates and excludes them from execution previews', async () => {
+    const f = fixture()
+    try {
+      f.done()
+      await f.renderer.modelLoadSettled
+      f.renderer.setDefaultPlaneVisibility({ xy: false, xz: false, yz: false })
+      const model = f.renderer.getFitBounds()
+      if (!model) throw new Error('Missing model bounds')
+      const callout = new Box3(new Vector3(2, 3, 4), new Vector3(3, 5, 6))
+      f.gpu.mbdRenderer.getVisibleBounds.mockReturnValue(callout)
+      const expected = new Box3(
+        new Vector3(2000, -6000, 3000),
+        new Vector3(3000, -4000, 5000)
+      )
+      expect(model.containsBox(expected)).toBe(false)
+      expect(f.renderer.getFitBounds()).toEqual(model.clone().union(expected))
+      f.state.executionPreviewModel = new Group()
+      expect(f.renderer.getFitBounds()).toBeUndefined()
     } finally {
       f.renderer.dispose()
     }
@@ -1174,7 +1350,13 @@ describe('local GLB loading', () => {
 
   it('keeps the native preview until final GLB replaces it and rejects late worker results', async () => {
     const worker = stubPreviewWorker()
-    const f = fixture()
+    const framingCamera = signal(false)
+    const f = fixture(undefined, undefined, undefined, framingCamera)
+    const zoomToFit = f.manager.sceneInfra.camControls.zoomToFit
+    const notifyFit = vi.fn(() => expect(framingCamera.peek()).toBe(true))
+    zoomToFit.mockImplementationOnce(async ({ onFitFrame }) => {
+      onFitFrame?.(notifyFit)
+    })
     const finalExport = Promise.withResolvers<ModelingAppFile[] | undefined>()
     f.manager.rustContext.export.mockReturnValue(finalExport.promise)
     f.manager.engineCommandManager.sendCommand.mockResolvedValue(
@@ -1191,6 +1373,13 @@ describe('local GLB loading', () => {
     const onmessage = worker.onmessage
     if (!onmessage) throw new Error('Missing worker callback')
     onmessage(result)
+    expect(
+      f.manager.sceneInfra.camControls.zoomToFit
+    ).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ padding: 0.1, duration: 0, minScaleChange: 0 })
+    )
+    expect(notifyFit).toHaveBeenCalledOnce()
+    expect(framingCamera.peek()).toBe(false)
     expect(resetCameraPosition).not.toHaveBeenCalled()
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     expect(f.state.executionPreviewModel).not.toBeNull()
@@ -1199,14 +1388,34 @@ describe('local GLB loading', () => {
     )
     expect(f.onModelLoadSettled).not.toHaveBeenCalled()
     expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+    const finalFit = Promise.withResolvers<undefined>()
+    const finalFitStarted = Promise.withResolvers<undefined>()
+    f.manager.sceneInfra.camControls.zoomToFit.mockImplementationOnce(
+      ({ onFitFrame }) => {
+        onFitFrame?.(notifyFit)
+        finalFitStarted.resolve(undefined)
+        return finalFit.promise
+      }
+    )
     finalExport.resolve([triangleGlb()])
-    await f.renderer.modelLoadSettled
+    await finalFitStarted.promise
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(f.state.executionPreviewModel).toBeNull()
     expect(f.state.nativePreviewNotice).toBeNull()
-    expect(resetCameraPosition).toHaveBeenCalledExactlyOnceWith({
-      sceneInfra: f.manager.sceneInfra,
-      settingsActor: f.manager.systemDeps.settings,
-    })
+    expect(f.manager.sceneInfra.camControls.zoomToFit).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        padding: 0.1,
+        duration: 100,
+        minScaleChange: 0.5,
+      })
+    )
+    expect(notifyFit).toHaveBeenCalledTimes(2)
+    expect(framingCamera.peek()).toBe(false)
+    expect(f.onModelLoadSettled).not.toHaveBeenCalled()
+    expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+    finalFit.resolve(undefined)
+    await f.renderer.modelLoadSettled
     expect(f.onModelLoadSettled).toHaveBeenCalledWith(true)
     onmessage(result)
     expect(f.state.executionPreviewModel).toBeNull()
@@ -1784,7 +1993,7 @@ describe('local GLB loading', () => {
     f.done(false)
     expect(f.state.executionPreviewModel).toBe(preview)
     expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Model couldn’t be updated'
+      'Preview only · model update failed'
     )
     f.renderer.setPickingEnabled(true)
     expect(await f.pick(true)).toEqual({})
@@ -1992,7 +2201,7 @@ describe('local GLB loading', () => {
     onmessage(result)
     expect(f.state.executionPreviewModel).not.toBeNull()
     expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Model couldn’t be updated'
+      'Preview only · model update failed'
     )
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
     f.manager.path = '/other.kcl'

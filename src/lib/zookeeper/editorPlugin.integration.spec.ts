@@ -164,6 +164,119 @@ describe('Zookeeper project history integration', () => {
     })
   })
 
+  it.each(['Undo and Redo', 'typing during Undo'])(
+    'uses the latest buffer and restored import after %s',
+    async (action) => {
+      const header = '@settings(kclVersion = 3.0)\nimport "part.kcl"\n'
+      const before = header + 'height = 10\n'
+      const after = header + 'height = 20\n'
+      const harness = await createProjectHarness({
+        'main.kcl': before,
+        'part.kcl': 'width = 1\n',
+      })
+      const { kclManager } = harness
+      const project = harness.app.project
+      if (!project) throw new Error('Expected an open project')
+      await applyRecordedZookeeperAction(harness, {
+        currentBefore: before,
+        currentAfter: after,
+        patch: {
+          run_id: 'change-import',
+          changed_files: [
+            modifiedFile('main.kcl', before, after),
+            modifiedFile('part.kcl', 'width = 1\n', 'width = 2\n'),
+          ],
+        },
+      })
+
+      const engine = kclManager.engineCommandManager
+      engine.connection = {
+        disconnectAll: () => {},
+        connected: true,
+      } as typeof engine.connection
+      let part = 'width = 2\n'
+      let rendered: { main: string; part: string } | undefined
+      vi.spyOn(kclManager, 'executeCode').mockImplementation(
+        async (main = kclManager.code) => {
+          rendered = { main, part }
+        }
+      )
+      const sync = project.syncReplayedFilesToRust.bind(project)
+      vi.spyOn(project, 'syncReplayedFilesToRust').mockImplementation(
+        async (files) => {
+          // Let the local Undo or Redo render before the import reaches the runtime.
+          if (action === 'typing during Undo')
+            dispatchEditorEdit(kclManager, header + 'height = 30\n')
+          await kclManager.flushPendingEditorExecution()
+          await sync(files)
+          part = await fsZds.readFile(
+            fsZds.join(harness.projectPath, 'part.kcl'),
+            'utf8'
+          )
+        }
+      )
+
+      kclManager.undo()
+      await waitForHistoryIdle(kclManager)
+      await kclManager.flushPendingEditorExecution()
+      if (action === 'typing during Undo') {
+        expect(rendered).toEqual({
+          main: header + 'height = 30\n',
+          part: 'width = 1\n',
+        })
+        return
+      }
+      expect(rendered).toEqual({ main: before, part: 'width = 1\n' })
+
+      kclManager.redo()
+      await waitForHistoryIdle(kclManager)
+      await kclManager.flushPendingEditorExecution()
+      expect(rendered).toEqual({ main: after, part: 'width = 2\n' })
+    }
+  )
+
+  it.each(['another file opens', 'the user types'])(
+    'keeps the current buffer when %s during an Undo',
+    async (action) => {
+      const harness = await createProjectHarness({
+        'main.kcl': 'height = 10\n',
+        'other.kcl': 'width = 40\n',
+      })
+      const { kclManager } = harness
+      const project = harness.app.project
+      if (!project) throw new Error('Expected an open project')
+      await applyRecordedZookeeperAction(harness, {
+        currentBefore: 'height = 10\n',
+        currentAfter: 'height = 20\n',
+        patch: {
+          run_id: 'edit-height',
+          changed_files: [
+            modifiedFile('main.kcl', 'height = 10\n', 'height = 20\n'),
+          ],
+        },
+      })
+      const sync = project.syncReplayedFilesToRust.bind(project)
+      vi.spyOn(project, 'syncReplayedFilesToRust').mockImplementationOnce(
+        async (files) => {
+          await sync(files)
+          if (action === 'another file opens') {
+            await project.openEditor(
+              fsZds.join(harness.projectPath, 'other.kcl'),
+              kclManager
+            )
+          } else {
+            dispatchEditorEdit(kclManager, 'height = 30\n')
+          }
+        }
+      )
+      kclManager.undo()
+      await waitForHistoryIdle(kclManager)
+      expect(kclManager.code).toBe(
+        action === 'another file opens' ? 'width = 40\n' : 'height = 30\n'
+      )
+    }
+  )
+
   it('cycles alternating multi-file Zookeeper and manual edits repeatedly', async () => {
     const harness = await createProjectHarness({
       'main.kcl': 'height = 10\nwidth = 10\ndepth = 10\n',
@@ -395,6 +508,15 @@ describe('Zookeeper project history integration', () => {
       harness.kclManager,
       'boxLength = 200\nboxWidth = 300\nboxHeight = 40\n'
     )
+    const engine = harness.kclManager.engineCommandManager
+    engine.connection = {
+      disconnectAll: () => {},
+      connected: true,
+    } as typeof engine.connection
+    harness.kclManager.setEditorAutomaticallyRender(false)
+    const execute = vi
+      .spyOn(harness.kclManager, 'executeCode')
+      .mockResolvedValue(undefined)
     const capturedEditorState = harness.kclManager.captureEditorHistoryState()
     harness.kclManager.updateCodeEditor(currentAfter, {
       shouldAddToHistory: false,
@@ -404,6 +526,7 @@ describe('Zookeeper project history integration', () => {
       shouldWriteToDisk: false,
     })
     expect(harness.kclManager.undoDepth.value).toBe(0)
+    harness.kclManager.scheduleCurrentCodeExecution(false)
     harness.kclManager.restoreEditorHistoryState(capturedEditorState)
     harness.kclManager.addGlobalHistoryEventWithCodeChange(
       zookeeperEditPatchHistoryEvent({
@@ -419,6 +542,8 @@ describe('Zookeeper project history integration', () => {
       currentAfter,
       currentBefore
     )
+    await harness.kclManager.flushPendingEditorExecution()
+    expect(execute).toHaveBeenCalledExactlyOnceWith(currentAfter, {})
 
     harness.kclManager.undo()
     await waitForHistoryIdle(harness.kclManager)

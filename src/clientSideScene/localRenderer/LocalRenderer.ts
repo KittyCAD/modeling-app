@@ -162,6 +162,19 @@ function addToGroup<K>(groups: Map<K, Mesh[]>, key: K, mesh: Mesh) {
   }
 }
 
+// Snap both edges to device pixels. Rounding the width alone can leave the
+// browser stretching the canvas by a pixel when a pane starts between pixels.
+function viewportSize(canvas: HTMLCanvasElement, pixelRatio: number) {
+  const { left, right, top, bottom } = canvas.getBoundingClientRect()
+  function span(start: number, end: number) {
+    const pixels = Math.round(end * pixelRatio) - Math.round(start * pixelRatio)
+    const css = pixels / pixelRatio
+    // Three.js floors css * pixelRatio, which can round down to e.g. 633.999…
+    return css * pixelRatio < pixels ? css + css * Number.EPSILON : css
+  }
+  return { width: span(left, right), height: span(top, bottom) }
+}
+
 // A frame size in device pixels.
 export type FrameSize = { width: number; height: number }
 
@@ -263,9 +276,13 @@ export interface LocalRendererFailure {
 }
 
 /** Camera intent when a model arrives; the first load also consumes the host's framing claim. */
+type CameraResetRequest = 'requested' | 'automatic'
 type CameraFraming =
-  | { phase: 'initial-load'; reset: 'host-policy' | 'requested' }
-  | { phase: 'subsequent-loads'; reset: 'preserve' | 'requested' }
+  | { phase: 'initial-load'; reset: 'host-policy' | CameraResetRequest }
+  | {
+      phase: 'preview' | 'subsequent-loads'
+      reset: 'preserve' | CameraResetRequest
+    }
 
 export interface LocalRendererProps {
   theme: ResolvedTheme
@@ -290,6 +307,11 @@ export class LocalRenderer {
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
   private currentModel: Object3D | null = null
+  private previewCrossfade: {
+    canvas: HTMLCanvasElement
+    animation: Animation
+  } | null = null
+  private fileOpenZoomRevision: number
   private pickingSuspendedForPreview = false
   private nativeFinalModelVersion: number | null = null
   private nativePreviewWorker: Worker | null = null
@@ -384,6 +406,8 @@ export class LocalRenderer {
     this.activeFilePath = host.filePath?.()
     this.previousSceneGeneration = host.currentSceneGeneration()
     this.host = host
+    this.fileOpenZoomRevision =
+      host.sceneInfra.camControls.zoomInteractionRevision
     this.settings = {
       theme: props.theme,
       enableSSAO: props.enableSSAO,
@@ -418,6 +442,7 @@ export class LocalRenderer {
     })
 
     this.disposers.push(() => this.stopNativePreviewWorker())
+    this.disposers.push(() => host.sceneInfra.camControls.cancelZoomToFit())
     this.container.style.opacity = '0'
     host.executionEvents.addEventListener(
       SceneExecutionEvents.ExecutionDone,
@@ -467,6 +492,7 @@ export class LocalRenderer {
         ),
       host.executing.subscribe((isExecuting) => {
         if (isExecuting) {
+          host.sceneInfra.camControls.cancelZoomToFit()
           this.previousSceneGeneration = host.currentSceneGeneration()
           if (!revision) this.invalidateExecution()
         }
@@ -1005,7 +1031,6 @@ export class LocalRenderer {
 
     this.settings.shouldHighlightEdges = shouldHighlightEdges
     this.applyEdgeStyle()
-    this.gpu?.integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     this.invalidateBaseRender()
   }
 
@@ -1262,12 +1287,12 @@ export class LocalRenderer {
       return
     }
     const { renderer, scene, selectionHighlightRenderer } = gpu
-    const width = size?.width ?? this.container.clientWidth
-    const height = size?.height ?? this.container.clientHeight
+    const pixelRatio = size ? 1 : window.devicePixelRatio
+    const { width, height } =
+      size ?? viewportSize(renderer.domElement, pixelRatio)
     if (width === 0 || height === 0) {
       return
     }
-    const pixelRatio = size ? 1 : window.devicePixelRatio
     if (
       renderer.domElement.width !== Math.floor(width * pixelRatio) ||
       renderer.domElement.height !== Math.floor(height * pixelRatio) ||
@@ -1591,8 +1616,8 @@ export class LocalRenderer {
   }
 
   /**
-   * What zoom to fit frames, as in the engine: the loaded model and the
-   * visible planes. In the engine's world: Z up, in mm.
+   * Frame the model, visible planes and visible annotations in the
+   * navigation camera's coordinates (Z up, in mm).
    */
   getFitBounds(): Box3 | undefined {
     const bounds = this.gpu?.planeRenderer.getVisibleBounds() ?? new Box3()
@@ -1611,6 +1636,10 @@ export class LocalRenderer {
       bounds.union(
         gltfToEngineBounds(new Box3().setFromObject(this.drawnModel))
       )
+    }
+    if (this.gpu && !this.executionPreviewModel) {
+      const annotations = this.gpu.mbdRenderer.getVisibleBounds()
+      if (!annotations.isEmpty()) bounds.union(gltfToEngineBounds(annotations))
     }
     return bounds.isEmpty() ? undefined : bounds
   }
@@ -1633,7 +1662,61 @@ export class LocalRenderer {
     return bounds.isEmpty() ? undefined : gltfToEngineBounds(bounds)
   }
 
+  private capturePreviewFrame(): HTMLCanvasElement | undefined {
+    if (
+      !this.executionPreviewModel ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return
+    const source = this.gpu?.renderer.domElement
+    if (!source) return
+    const canvas = document.createElement('canvas')
+    canvas.width = source.width
+    canvas.height = source.height
+    const context = canvas.getContext('2d')
+    if (!context) return
+    try {
+      this.render()
+      context.drawImage(source, 0, 0)
+      return canvas
+    } catch (error) {
+      console.warn('[Local renderer preview] Crossfade capture skipped', error)
+      return
+    }
+  }
+
+  private clearPreviewCrossfade() {
+    const fade = this.previewCrossfade
+    this.previewCrossfade = null
+    if (fade) {
+      fade.animation.onfinish = null
+      fade.animation.cancel()
+      fade.canvas.remove()
+      fade.canvas.width = 0
+      fade.canvas.height = 0
+    }
+  }
+
+  private startPreviewCrossfade(canvas?: HTMLCanvasElement) {
+    if (!canvas) return
+    canvas.style.cssText =
+      'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1'
+    canvas.setAttribute('aria-hidden', 'true')
+    this.container.append(canvas)
+    const animation = canvas.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 150,
+      easing: 'ease-in-out',
+      fill: 'forwards',
+    })
+    const fade = { canvas, animation }
+    this.previewCrossfade = fade
+    animation.onfinish = () => {
+      if (this.previewCrossfade === fade) this.clearPreviewCrossfade()
+    }
+  }
+
   private clearExecutionPreview() {
+    this.clearPreviewCrossfade()
     this.nativePreviewNotice?.remove()
     this.nativePreviewNotice = null
     delete this.container.dataset.executionPreview
@@ -1905,6 +1988,7 @@ export class LocalRenderer {
     this.gpu?.mbdRenderer.setVisible(false)
     this.gpu?.scene.add(model)
     this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
+    this.frameCamera(true).catch(reportRejection)
     this.invalidateBaseRender()
     if (this.failedPreviewVersion === version) {
       this.settleFailedPreview()
@@ -2089,7 +2173,6 @@ export class LocalRenderer {
     const planeRenderer = new PlaneRenderer(theme)
     planeRenderer.addTo(scene)
     const integerIdPicker = new IntegerIdPicker(renderer)
-    integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     // Outside the GLB's scene, so annotations don't affect picking or model bounds.
     const mbdRenderer = new MbdRenderer(theme)
     mbdRenderer.addTo(scene)
@@ -2207,6 +2290,10 @@ export class LocalRenderer {
     if (this.activeFilePath === this.host.filePath?.()) return
     this.activeFilePath = this.host.filePath?.()
     this.previousSceneGeneration = this.host.currentSceneGeneration()
+    this.host.sceneInfra.camControls.cancelZoomToFit()
+    this.cameraFraming = { phase: 'initial-load', reset: 'host-policy' }
+    this.fileOpenZoomRevision =
+      this.host.sceneInfra.camControls.zoomInteractionRevision
     this.executionVersion += 1
     this.failedPreviewVersion = null
     this.modelLoad = undefined
@@ -2228,7 +2315,11 @@ export class LocalRenderer {
     this.gpu?.integerIdPicker.clearModel()
     this.gpu?.selectionHighlightRenderer.clearModel()
     this.clearHover()
-    this.showNativePreviewNotice('Model couldn’t be updated')
+    this.showNativePreviewNotice(
+      this.executionPreviewModel
+        ? 'Preview only · model update failed'
+        : 'Model couldn’t be updated'
+    )
     this.nativePreviewNotice?.setAttribute('role', 'status')
     this.invalidateBaseRender()
     this.settle()
@@ -2293,8 +2384,9 @@ export class LocalRenderer {
   private showNativePreviewNotice(text: string) {
     const notice = document.createElement('div')
     notice.textContent = text
+    notice.style.bottom = 'calc(0.75rem + var(--modeling-footer-height, 0px))'
     notice.className =
-      'pointer-events-none absolute bottom-3 left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
+      'pointer-events-none absolute left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
     this.nativePreviewNotice?.remove()
     this.nativePreviewNotice = notice
     this.container.append(notice)
@@ -2383,6 +2475,7 @@ export class LocalRenderer {
       }
 
       if (this.nativePreviewBusy) this.stopNativePreviewWorker()
+      const previewFrame = this.capturePreviewFrame()
       this.clearModel()
 
       const facePlanes = assignFaceUuids(gltf)
@@ -2430,6 +2523,7 @@ export class LocalRenderer {
       }
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
+      this.startPreviewCrossfade(previewFrame)
       this.invalidateBaseRender()
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
@@ -2490,7 +2584,7 @@ export class LocalRenderer {
   ) {
     let framed = true
     try {
-      await this.resetCameraIfPending()
+      await this.frameCamera(false)
     } catch (error) {
       reportRejection(error)
       framed = false
@@ -2505,42 +2599,93 @@ export class LocalRenderer {
    * The reset after an execution, once its model is on screen. A failed
    * execution loads no model, so its reset waits for the next one.
    */
-  resetCameraAfterModelLoad() {
+  resetCameraAfterModelLoad({ respectManualInteraction = false } = {}) {
     if (this.isLoadedSceneCurrent()) {
-      this.resetCamera().catch(reportRejection)
-    } else {
-      this.cameraFraming = { ...this.cameraFraming, reset: 'requested' }
+      if (!respectManualInteraction || !this.hasManualCameraAdjustment) {
+        this.resetCamera().catch(reportRejection)
+      }
+    } else if (
+      !respectManualInteraction ||
+      this.cameraFraming.reset !== 'requested'
+    ) {
+      this.cameraFraming = {
+        ...this.cameraFraming,
+        reset: respectManualInteraction ? 'automatic' : 'requested',
+      }
     }
   }
 
-  /** An empty execution settles the scene, but there is no model to frame yet. */
-  private async resetCameraIfPending() {
-    const framing = this.cameraFraming
-    if (framing.phase === 'initial-load' && !this.currentModel) {
-      if (framing.reset === 'requested') {
-        this.cameraFraming = { phase: 'initial-load', reset: 'host-policy' }
+  private get hasManualCameraAdjustment() {
+    return (
+      this.host.sceneInfra.camControls.zoomInteractionRevision !==
+      this.fileOpenZoomRevision
+    )
+  }
+
+  private async frameCamera(preview: boolean) {
+    const { phase, reset } = this.cameraFraming
+    const controls = this.host.sceneInfra.camControls
+    if (!preview && phase === 'initial-load' && !this.currentModel) {
+      if (reset === 'requested') {
+        this.cameraFraming = { phase, reset: 'host-policy' }
         await this.resetCamera()
       }
       return
     }
-    const frameInitialModel =
-      framing.phase === 'initial-load' &&
+    const manual = this.hasManualCameraAdjustment
+    if (preview && phase === 'initial-load' && manual) return
+
+    const initial =
+      phase === 'initial-load' &&
       (this.host.claimInitialCameraFrame?.() ?? true)
-    this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
-    if (!frameInitialModel) {
-      if (framing.reset === 'requested') await this.resetCamera()
+    const firstModelOffScreen =
+      !preview &&
+      initial &&
+      manual &&
+      !this.modelBounds.isEmpty() &&
+      !controls.isBoxInView(gltfToEngineBounds(this.modelBounds))
+    const autoFit = (initial || phase === 'preview') && !manual
+    const hasResetRequest = reset === 'requested' || reset === 'automatic'
+
+    this.cameraFraming = {
+      phase: preview && autoFit ? 'preview' : 'subsequent-loads',
+      reset: preview && hasResetRequest ? reset : 'preserve',
+    }
+    if (
+      !preview &&
+      (reset === 'requested' || (!manual && (reset === 'automatic' || initial)))
+    ) {
+      const framingCamera = initial ? this.host.framingCamera : undefined
+      if (framingCamera) framingCamera.value = true
+      try {
+        await this.resetCamera()
+      } finally {
+        if (framingCamera) framingCamera.value = false
+      }
       return
     }
+    if (!preview) controls.cancelZoomToFit()
+    if (!autoFit && !firstModelOffScreen) return
     const framingCamera = this.host.framingCamera
-    if (framingCamera) framingCamera.value = true
-    try {
-      await this.resetCamera()
-    } finally {
-      if (framingCamera) framingCamera.value = false
-    }
+    return controls.zoomToFit({
+      padding: 0.1,
+      duration: phase === 'preview' ? 100 : 0,
+      minScaleChange: phase === 'preview' ? 0.5 : 0,
+      onFitFrame: framingCamera
+        ? (notify) => {
+            framingCamera.value = true
+            try {
+              notify()
+            } finally {
+              framingCamera.value = false
+            }
+          }
+        : undefined,
+    })
   }
 
   private resetCamera() {
+    this.host.sceneInfra.camControls.cancelZoomToFit()
     return resetCameraPosition({
       sceneInfra: this.host.sceneInfra,
       settingsActor: this.host.settingsActor,

@@ -271,14 +271,16 @@ async function replayZookeeperEditPatch({
     replayFiles: readonly PreparedZookeeperPatchFileReplay[]
   ) => void | Promise<void>
 }) {
+  const editorPath = kclManager.path
+  const editorDocument = kclManager.editorState.doc
   const alreadyReplayedFilePaths = new Set<string>()
-  if (effectProps.activeFilePath === kclManager.path) {
-    alreadyReplayedFilePaths.add(kclManager.path)
+  if (effectProps.activeFilePath === editorPath) {
+    alreadyReplayedFilePaths.add(editorPath)
   }
   const replayOptions = {
     fileOperations,
     alreadyReplayedFilePaths,
-    fileContentOverrides: new Map([[kclManager.path, kclManager.code]]),
+    fileContentOverrides: new Map([[editorPath, kclManager.code]]),
   }
   let preparedReplayFiles: PreparedZookeeperPatchFileReplay[]
   if (effectProps.snapshotFiles?.length) {
@@ -298,7 +300,7 @@ async function replayZookeeperEditPatch({
     )
   }
   const currentFileReplay = preparedReplayFiles.find(
-    (replayFile) => replayFile.absolutePath === kclManager.path
+    (replayFile) => replayFile.absolutePath === editorPath
   )
   const activeFileReplay = preparedReplayFiles.find(
     (replayFile) => replayFile.absolutePath === effectProps.activeFilePath
@@ -314,6 +316,18 @@ async function replayZookeeperEditPatch({
       previousContent: activeFileReplay.previousContent,
       nextContent: activeFileReplay.nextContent,
     })
+  }
+
+  if (kclManager.path !== editorPath) return
+  const otherFilesChanged = preparedReplayFiles.some(
+    (file) =>
+      file !== currentFileReplay && file.previousContent !== file.nextContent
+  )
+  // Typing while the imports were being restored can already have rendered
+  // the newer buffer. Keep that buffer and refresh its dependencies.
+  if (kclManager.editorState.doc !== editorDocument) {
+    if (otherFilesChanged) kclManager.scheduleCurrentCodeExecution(false)
+    return
   }
 
   if (deletesCurrentFile) {
@@ -364,6 +378,9 @@ async function replayZookeeperEditPatch({
       shouldResetCamera: false,
       shouldWriteToDisk: true,
     })
+    // Local history may already have rendered the active file while its
+    // imports were still being restored. An unchanged buffer won't rerun it.
+    if (otherFilesChanged) kclManager.scheduleCurrentCodeExecution(false)
     return
   }
 

@@ -3,7 +3,7 @@ import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { mockClientErrorReports, setup } from '@e2e/playwright/lib/appSetup'
 
 test(
-  'keeps save progress and Retry beside the project title without shifting it',
+  'keeps save progress and Retry in the workspace toolbar without shifting history',
   { tag: ['@web', '@browsers'] },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
@@ -18,12 +18,31 @@ test(
       await editor.waitFor({ state: 'visible', timeout: 60_000 })
       const header = page.getByTestId('app-header')
       const breadcrumb = page.getByTestId('project-sidebar-toggle')
+      // The tab strip mounts after the editor and changes the project title position.
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Workspace tabs' })
+          .getByTestId('app-header-project-name')
+      ).toBeVisible()
+      const toolbar = page.getByRole('region', { name: 'Workspace status' })
+      await expect(
+        header.getByRole('combobox', { name: 'Workspace' })
+      ).toHaveValue('Design')
+      await expect(
+        toolbar.getByRole('button', { name: 'Publish' })
+      ).toBeVisible()
+      await editor.press('ControlOrMeta+End')
+      await page.evaluate(async () => {
+        await document.fonts.ready
+      })
       const before = await breadcrumb.boundingBox()
       expect(before).not.toBeNull()
       const historyButtons = page.getByTestId('app-header-undo-redo')
       const historyBefore = await historyButtons.boundingBox()
       expect(historyBefore).not.toBeNull()
-      await expect(header.getByRole('status')).toHaveCount(0)
+      await expect(
+        toolbar.getByRole('status').filter({ hasText: /Saving|Save failed/ })
+      ).toHaveCount(0)
       await context.route(`**/user/projects/${projectId}`, async (route) => {
         if (route.request().method() === 'PUT') {
           await release.promise
@@ -38,19 +57,19 @@ test(
         await route.fallback()
       })
 
-      await editor.press('ControlOrMeta+End')
       await editor.press('Enter')
       await editor.pressSequentially('// edited contents')
 
-      const status = header.getByRole('status')
+      const status = toolbar
+        .getByRole('status')
+        .filter({ hasText: /Saving|Save failed/ })
       await expect(status).toHaveText('Saving…')
       await expect(
         status.getByRole('img', { name: 'Unsaved changes' })
       ).toBeVisible()
-      await expect(page.locator('#statusbar')).not.toContainText('Saving…')
+      await expect(header).not.toContainText('Saving…')
       const saving = await status.boundingBox()
       expect(saving).not.toBeNull()
-      expect(saving!.x).toBeGreaterThanOrEqual(before!.x + before!.width)
       expect(saving!.x).toBeGreaterThanOrEqual(
         historyBefore!.x + historyBefore!.width
       )

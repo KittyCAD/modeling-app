@@ -1,13 +1,16 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import {
   installPausedClock,
   navigateToAppRoute,
   openProjectLibrary,
+  reloadApp,
   selectProjectLibraries,
 } from '@e2e/playwright/lib/appTestUtils'
+import { goToHomePageFromModeling } from '@e2e/playwright/lib/projectSupport'
 import { expect, test as browserTest } from '@e2e/playwright/base-test'
 import { test as appTest } from '@e2e/playwright/zoo-test'
+import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import {
   mockCloudStorage,
   uploadedProject,
@@ -51,8 +54,9 @@ async function prepare(
   remote.project.files = sourceFiles
   if (web) await setup(context, page, info)
   const navigate = (route: string) => navigateToAppRoute(page, route)
-  await navigate('/home')
+  await navigate('/home?workspace=home.library')
   await waitForAppLoad(page)
+  if (web) await applyTestSceneMode(page)
   await expect(page.getByTestId('home-header')).toBeVisible()
   const localSource = {
     type: 'directory' as const,
@@ -161,8 +165,7 @@ async function prepare(
       ? localSource.path
       : localDestination.path,
     renameDuplicateRoundTrip: async () => {
-      await navigate('/home')
-      await waitForAppLoad(page)
+      await goToHomePageFromModeling(page)
       await expect(page.getByTestId('home-header')).toBeVisible()
       await openProjectLibrary(page, destinationLibrary.title)
       let title = 'Original'
@@ -270,7 +273,7 @@ for (const [source, destination] of [
         expect(files[0]).not.toContain('previous-conversation')
         expect(files[0]).toContain('keep = "yes"')
         expect(files[1]).toBe('nested bytes')
-        await page.reload({ waitUntil: 'domcontentloaded' })
+        await reloadApp(page)
         await page.locator('.cm-content').first().waitFor({ state: 'visible' })
         await expect(page.locator('.cm-content').first()).toContainText(
           '// original'
@@ -491,7 +494,7 @@ for (const [source, destination] of [
       expect(copy.toml).toContain('keep = "yes"')
       expect(await storage.readSource('main.kcl')).toBe(originalCode)
       expect(await storage.readSource('project.toml')).toBe(originalToml)
-      await page.reload({ waitUntil: 'domcontentloaded' })
+      await reloadApp(page)
       await expect(page.locator('.cm-content').first()).toContainText(
         '// original'
       )

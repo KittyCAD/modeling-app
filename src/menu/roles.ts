@@ -54,7 +54,6 @@ type HelpRoleLabel =
   | 'Ask the Community Discourse'
   | 'KCL Code Samples'
   | 'KCL Docs'
-  | 'Replay Onboarding Tutorial'
   | 'Show Release Notes'
   | 'Check for Updates'
   | 'Manage Account'

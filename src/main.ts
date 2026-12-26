@@ -1,3 +1,4 @@
+import { desktopLaunchPath } from '@src/lib/navigation/desktop'
 import os from 'node:os'
 import path from 'path'
 // Some of the following was taken from bits and pieces of the vite-typescript
@@ -127,6 +128,7 @@ if (
 configureSystemCertificates()
 
 let mainWindow: BrowserWindow | null = null
+let firstWindow = true
 let isInstallingUpdate = false
 /** All Electron windows will share this WASM module */
 const initPromise = initialiseWasmNode()
@@ -281,7 +283,10 @@ const consumeStartupPathOrUrl = (): string | undefined => {
   return undefined
 }
 
-const createWindow = (pathToOpen?: string): BrowserWindow => {
+const createWindow = (
+  target?: string | { projectHref: string }
+): BrowserWindow => {
+  const pathToOpen = typeof target === 'string' ? target : undefined
   let newWindow: BrowserWindow | null = null
 
   if (!newWindow) {
@@ -319,6 +324,7 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
       x,
       y,
       webPreferences: {
+        additionalArguments: firstWindow ? ['--zoo-first-window'] : [],
         nodeIntegration: false, // do not give the application implicit system access
         contextIsolation: true, // expose system functions in preload
         sandbox: false, // expose nodejs in preload
@@ -331,6 +337,7 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
       titleBarStyle: 'hiddenInset',
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#1C1C1C' : '#FCFCFC',
     })
+    firstWindow = false
     // This is only needed on windows, but it doesn't do any harm on other platforms.
     // On windows the initial width, height supplied above cannot be larger than screen resolution which causes
     // some weird border to appear when the last window size was close to full screen.
@@ -366,57 +373,31 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
     rendererUnresponsiveReported = false
   })
 
-  const pathIsCustomProtocolLink =
-    pathToOpen?.startsWith(ZOO_STUDIO_PROTOCOL) ?? false
-
-  // and load the index.html of the app.
+  const hash =
+    typeof target === 'object'
+      ? target.projectHref
+      : desktopLaunchPath(pathToOpen)
+  const startIndex = path.join(
+    __dirname,
+    `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
+  )
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    const filteredPath = pathToOpen
-      ? decodeURI(pathToOpen.replace(ZOO_STUDIO_PROTOCOL + '://', ''))
-      : ''
-    const fullHashBasedUrl = `${MAIN_WINDOW_VITE_DEV_SERVER_URL}/#/${filteredPath}`
-    newWindow.loadURL(fullHashBasedUrl).catch(reportRejection)
+    newWindow
+      .loadURL(`${MAIN_WINDOW_VITE_DEV_SERVER_URL}/#${hash ?? '/'}`)
+      .catch(reportRejection)
+  } else if (hash) {
+    newWindow.loadFile(startIndex, { hash }).catch(reportRejection)
   } else {
-    if (pathIsCustomProtocolLink && pathToOpen) {
-      // We're trying to open a custom protocol link
-      // TODO: fix the replace %3 thing
-      const urlNoProtocol = pathToOpen
-        .replace(ZOO_STUDIO_PROTOCOL + '://', '')
-        .replaceAll('%3D', '')
-        .replaceAll('%3', '')
-      const filteredPath = decodeURI(urlNoProtocol)
-      const startIndex = path.join(
-        __dirname,
-        `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
-      )
-      newWindow
-        .loadFile(startIndex, {
-          hash: filteredPath,
+    resolveProjectPathForWindow(initPromise, pathToOpen)
+      .then(async (projectPath) => {
+        if (projectPath === null) return newWindow.loadFile(startIndex)
+        const directory = encodeURIComponent(path.dirname(projectPath))
+        const search = new URLSearchParams({ file: path.basename(projectPath) })
+        return newWindow.loadFile(startIndex, {
+          hash: `/local/${directory}?${search}`,
         })
-        .catch(reportRejection)
-    } else {
-      // otherwise we're trying to resolve a local file/project path
-      resolveProjectPathForWindow(initPromise, pathToOpen)
-        .then(async (projectPath) => {
-          const startIndex = path.join(
-            __dirname,
-            `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
-          )
-
-          if (projectPath === null) {
-            await newWindow.loadFile(startIndex)
-            return
-          }
-
-          const fullUrl = `/local/${encodeURIComponent(path.dirname(projectPath))}?${new URLSearchParams({ file: path.basename(projectPath) })}`
-          console.log('Full URL', fullUrl)
-
-          await newWindow.loadFile(startIndex, {
-            hash: fullUrl,
-          })
-        })
-        .catch(reportRejection)
-    }
+      })
+      .catch(reportRejection)
   }
 
   // Open the DevTools.
@@ -779,8 +760,14 @@ ipcMain.handle('shell.openExternal', (_event, data) => {
   return shell.openExternal(allowedURL)
 })
 
-ipcMain.handle('openInNewWindow', (event, data) => {
-  return createWindow(data)
+ipcMain.handle('openInNewWindow', (_event, href: unknown) => {
+  if (
+    typeof href !== 'string' ||
+    (href && !/^\/(local|project)\//.test(href))
+  ) {
+    return Promise.reject(new Error('Expected a project route'))
+  }
+  createWindow(href ? { projectHref: href } : undefined)
 })
 
 ipcMain.handle('argv.parser', (event, data) => {

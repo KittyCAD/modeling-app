@@ -36,6 +36,7 @@ export function createContextualCommands(
   let disposed = false
   return {
     active,
+    paletteFallback,
     // Palette entries and command scopes must target the same view when focus leaves the canvas.
     commandSource: computed(
       () =>
@@ -77,5 +78,5 @@ export function createContextualCommands(
 }
 export type ContextualCommandsService = Pick<
   ReturnType<typeof createContextualCommands>,
-  'register' | 'clear' | 'active' | 'commandSource'
+  'register' | 'clear' | 'active' | 'paletteFallback' | 'commandSource'
 >

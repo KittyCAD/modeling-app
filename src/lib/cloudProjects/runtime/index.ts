@@ -68,6 +68,45 @@ const downloadArchive = async (
   ...args: Parameters<typeof api.downloadRemoteProjectArchive>
 ) => parseProjectArchive(await api.downloadRemoteProjectArchive(...args))
 
+export async function hydrateCloudProject(
+  memory: ReturnType<typeof createMemoryFileSystem>,
+  projectRoot: string,
+  archive: readonly ProjectArchiveFile[]
+) {
+  // Validate the complete archive before inserting any bytes.
+  const entries = archive.map((file) => {
+    const path = memory.resolve(projectRoot, file.relativePath)
+    if (!getContainedRelativePath(memory, projectRoot, path)) {
+      // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+      throw new Error('Cloud archive contains a path outside its project.')
+    }
+    return { path, data: file.data }
+  })
+  const directoryMetadata = archive.find(
+    (file) => file.relativePath === CLOUD_DIRECTORIES_FILE
+  )
+  const directories = directoryMetadata
+    ? decodeCloudDirectories(directoryMetadata.data)
+    : []
+  // Validate file/directory collisions before replacing the live snapshot.
+  for (const directory of directories)
+    if (
+      archive.some(
+        (file) =>
+          directory === file.relativePath ||
+          directory.startsWith(`${file.relativePath}/`)
+      )
+    )
+      return Promise.reject(
+        new Error('Cloud directory metadata conflicts with a file.')
+      )
+  memory.replaceDirectory(projectRoot, entries)
+  for (const directory of directories)
+    await memory.mkdir(memory.join(projectRoot, directory), {
+      recursive: true,
+    })
+}
+
 /** A cloud filesystem backed by memory, with serialized revision-checked saves. */
 export function createCloudProjectRuntime(
   paths: IZooDesignStudioFS,
@@ -236,44 +275,8 @@ export function createCloudProjectRuntime(
     if (isErr(merged)) return Promise.reject(merged)
     return merged
   }
-  const hydrate = async (
-    id: string,
-    archive: readonly ProjectArchiveFile[]
-  ) => {
-    const projectRoot = pathFor(id)
-    // Validate the complete archive before inserting any bytes.
-    const entries = archive.map((file) => {
-      const path = paths.resolve(projectRoot, file.relativePath)
-      if (!getContainedRelativePath(paths, projectRoot, path)) {
-        // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-        throw new Error('Cloud archive contains a path outside its project.')
-      }
-      return { path, data: file.data }
-    })
-    const directoryMetadata = archive.find(
-      (file) => file.relativePath === CLOUD_DIRECTORIES_FILE
-    )
-    const directories = directoryMetadata
-      ? decodeCloudDirectories(directoryMetadata.data)
-      : []
-    // Validate file/directory collisions before replacing the live snapshot.
-    for (const directory of directories)
-      if (
-        archive.some(
-          (file) =>
-            directory === file.relativePath ||
-            directory.startsWith(`${file.relativePath}/`)
-        )
-      )
-        return Promise.reject(
-          new Error('Cloud directory metadata conflicts with a file.')
-        )
-    memory.replaceDirectory(projectRoot, entries)
-    for (const directory of directories)
-      await memory.mkdir(paths.join(projectRoot, directory), {
-        recursive: true,
-      })
-  }
+  const hydrate = (id: string, archive: readonly ProjectArchiveFile[]) =>
+    hydrateCloudProject(memory, pathFor(id), archive)
   const acknowledge = (
     id: string,
     remote: RemoteProject,
@@ -1181,6 +1184,18 @@ export function createCloudProjectRuntime(
     },
     isReadOnlyProject: (id: string) =>
       opened.get(id)?.remote.access?.can_edit === false,
+    peekSavedText: (path: string) => {
+      const id = idFor(path)
+      const project = opened.get(id)
+      if (
+        !project ||
+        project.owner !== config().accountId ||
+        project.needsReconciliation ||
+        saves.peek().get(id)?.state !== 'saved'
+      )
+        return
+      return memory.peekText(path)
+    },
     stageThumbnail: async (path: string, bytes: Uint8Array) => {
       if (isOffline()) return
       const id = idFor(path)
@@ -1220,7 +1235,8 @@ export function createCloudProjectRuntime(
     readProjectSettings,
     checkForUpdates: (
       id: string,
-      canApply: () => boolean
+      canApply: () => boolean,
+      visit?: AbortSignal
     ): Promise<CloudProjectUpdate> => {
       const pending = polling.get(id)
       if (pending) return pending
@@ -1234,8 +1250,16 @@ export function createCloudProjectRuntime(
       const changeCounter = projectChangeCounters.get(id)
       const controller = new AbortController()
       const timeout = setTimeout(() => controller.abort(), 60_000)
+      // A returning Tab needs its own check even if the previous visit is still loading.
+      const cancel = () => {
+        polling.delete(id)
+        controller.abort()
+      }
+      visit?.addEventListener('abort', cancel, { once: true })
       const current = () =>
-        config().accountId === requestConfig.accountId && opened.has(id)
+        !visit?.aborted &&
+        config().accountId === requestConfig.accountId &&
+        opened.has(id)
       const unchanged: CloudProjectUpdate = { changed: false, refreshed: false }
       const request = (async (): Promise<CloudProjectUpdate> => {
         const remote = await api.getRemoteProject(
@@ -1287,7 +1311,8 @@ export function createCloudProjectRuntime(
         return { changed, refreshed }
       })().finally(() => {
         clearTimeout(timeout)
-        polling.delete(id)
+        visit?.removeEventListener('abort', cancel)
+        if (polling.get(id) === request) polling.delete(id)
       })
       polling.set(id, request)
       return request

@@ -1,9 +1,9 @@
+import viewportScreenshot from '@src/lib/viewportScreenshot/registry'
 import { signal } from '@preact/signals-core'
 import type { ZDSProject } from '@src/lib/projectSession'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import {
   commandsFacet,
-  FILE_COMMAND_SCOPES,
   MODE_MODELING_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
 import {
@@ -133,6 +133,7 @@ describe('engineScene extension', () => {
     await registry.configure([
       [provide(projectSession, createProjectSession())],
       engineSceneExtension,
+      viewportScreenshot,
     ])
 
     expect(
@@ -144,16 +145,12 @@ describe('engineScene extension', () => {
       'selection-filter',
       'units',
       'experimental-features',
+      'capture-screenshot',
     ])
     expect(
       registry.get(statusBarLocalItemsFacet).map((item) => item.scopes)
-    ).toEqual([['file'], ['file'], ['file'], ['file'], ['file'], ['file']])
-    expect(registry.get(statusBarGlobalItemsFacet)).toMatchObject([
-      {
-        id: 'capture-screenshot',
-        scopes: ['file'],
-      },
-    ])
+    ).toEqual(Array(7).fill(['file']))
+    expect(registry.get(statusBarGlobalItemsFacet)).toEqual([])
   })
   it('updates the selection status item when its label changes', async () => {
     const registry = new Registry()
@@ -242,26 +239,6 @@ describe('engineScene extension', () => {
 
     physicalAnalysisService.close()
   })
-  it('contributes the capture screenshot command', async () => {
-    const registry = new Registry()
-    await registry.configure([engineSceneExtension])
-    const command = registry
-      .get(commandsFacet)
-      .find(
-        (candidate) =>
-          candidate.id === ENGINE_SCENE_COMMAND_IDS.captureScreenshot
-      )
-
-    expect(command).toMatchObject({
-      displayName: 'Capture screenshot',
-      description: 'Save the current modeling viewport as a PNG image.',
-      icon: 'camera',
-      needsReview: false,
-      scopes: FILE_COMMAND_SCOPES,
-      onSubmit: expect.any(Function),
-    })
-    expect(command?.hideFromSearch).not.toBe(true)
-  })
   it('hides the experimental features item when file settings deny it', async () => {
     const showExperimentalFeaturesStatusBarItem = signal(false)
     const registry = new Registry()
@@ -276,6 +253,7 @@ describe('engineScene extension', () => {
         ),
       ],
       engineSceneExtension,
+      viewportScreenshot,
     ])
 
     expect(
@@ -286,6 +264,7 @@ describe('engineScene extension', () => {
       'selection',
       'selection-filter',
       'units',
+      'capture-screenshot',
     ])
 
     showExperimentalFeaturesStatusBarItem.value = true
@@ -299,6 +278,7 @@ describe('engineScene extension', () => {
       'selection-filter',
       'units',
       'experimental-features',
+      'capture-screenshot',
     ])
   })
   it('contributes engine scene view extensions by zone', async () => {

@@ -8,22 +8,54 @@ import { useEffect, useState } from 'react'
 import { AppStateProvider } from '@src/AppState'
 import { Auth } from '@src/Auth'
 import { OpenInDesktopAppHandler } from '@src/components/OpenInDesktopAppHandler'
+import { installScrollbars } from '@src/lib/scrollbars'
 import { useApp } from '@src/lib/boot'
-import { routerService } from '@src/registry/contracts/router'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
-import { Outlet } from 'react-router-dom'
+import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
+import { useSelector } from '@xstate/react'
+import { useLayoutEffect } from 'react'
+import type { ReactNode } from 'react'
 
-function RootLayout() {
+function RootLayout({ children }: { children: ReactNode }) {
+  useEffect(installScrollbars, [])
   const app = useApp()
-  const router = app.registry.required(routerService)
+  const shininess = useSelector(
+    app.settings.actor,
+    (state) => state.context.app.shininess.current
+  )
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.dataset.shininess = shininess
+    return () => root.removeAttribute('data-shininess')
+  }, [shininess])
+
+  const chatColorScheme = useSelector(
+    app.settings.actor,
+    (state) => state.context.app.chatColorScheme.current
+  )
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.dataset.chatColorScheme = chatColorScheme
+    return () => root.removeAttribute('data-chat-color-scheme')
+  }, [chatColorScheme])
+
+  const reduceMotion = useSelector(app.settings.actor, (state) =>
+    state.matches('loadingUser') ? null : state.context.app.reduceMotion.current
+  )
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute('data-reduce-motion', reduceMotion !== false)
+    return () => root.removeAttribute('data-reduce-motion')
+  }, [reduceMotion])
+
   return (
     <>
-      <RouterServiceSync router={router} />
       <OpenInDesktopAppHandler>
         <RouteEffects />
         <Auth>
           <AppStateProvider>
-            <Outlet />
+            <ReduceMotionContext.Provider value={reduceMotion}>
+              {children}
+            </ReduceMotionContext.Provider>
           </AppStateProvider>
         </Auth>
         <SessionExpiredDialogHost />

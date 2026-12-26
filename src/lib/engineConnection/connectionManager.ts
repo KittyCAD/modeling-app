@@ -97,6 +97,17 @@ const RECONNECT_CAMERA_CAPTURE_TIMEOUT_MS = 300
 export const GRID_OBJECT_ID = 'cfa78409-653d-4c26-96f1-7c45fb784840'
 export const GRID_TEXT_OBJECT_ID = '10782f33-f588-4668-8bcd-040502d26590'
 
+function hasImportPayload(command: EngineCommand) {
+  return command.type === 'modeling_cmd_req'
+    ? command.cmd.type === 'import_files'
+    : command.type === 'modeling_cmd_batch_req' &&
+        command.requests.some(({ cmd }) => cmd.type === 'import_files')
+}
+
+function diagnosticCommand(command: EngineCommand) {
+  return hasImportPayload(command) ? 'import_files' : command
+}
+
 /**
  * Commands the engine can only run in its graphics scene. A geometry-only
  * session has no graphics, so it fails every one of them with "Graphics have
@@ -140,6 +151,7 @@ const GRAPHICS_ONLY_COMMANDS: ReadonlySet<ModelingCmdReq['cmd']['type']> =
 
 export type ConnectionSystemDeps = {
   settingsActor: SettingsActorType
+  onModelingVisibility?: (objectId: string, hidden: boolean) => void
 }
 
 export class ConnectionManager extends EventTarget {
@@ -1039,6 +1051,21 @@ export class ConnectionManager extends EventTarget {
     return snapshot.type === 'take_snapshot' ? snapshot.data.contents : null
   }
 
+  private localTransport?: ConnectionManager
+  // WASM runs on the transport. Each renderer installs its callbacks on a viewport.
+  private readonly previewTargets = new Set<ConnectionManager>([this])
+
+  /** Each local viewport handles its own selection and camera commands.
+   * Forward geometry requests to the manager that owns the socket and replies. */
+  useLocalTransport(transport: ConnectionManager) {
+    this.localTransport = transport
+    this.connection = transport.connection
+    this.started = transport.started
+    this.pendingCommands = transport.pendingCommands
+    transport.previewTargets.add(this)
+    return () => transport.previewTargets.delete(this)
+  }
+
   async sendSceneCommand(
     command: EngineCommand,
     forceWebsocket = false
@@ -1065,6 +1092,9 @@ export class ConnectionManager extends EventTarget {
       }
     }
 
+    if (this.localTransport)
+      return this.localTransport.sendSceneCommand(command, forceWebsocket)
+
     if (
       this.geometryOnly &&
       command.type === 'modeling_cmd_req' &&
@@ -1086,9 +1116,7 @@ export class ConnectionManager extends EventTarget {
       EngineDebugger.addLog({
         label: 'sendSceneCommand',
         message: 'connection is undefined, you are too early',
-        metadata: {
-          command,
-        },
+        metadata: { command: diagnosticCommand(command) },
       })
       return Promise.resolve(null)
     }
@@ -1100,9 +1128,10 @@ export class ConnectionManager extends EventTarget {
           command.cmd.type === 'mouse_move' ||
           command.cmd.type === 'camera_drag_move' ||
           command.cmd.type === ('default_camera_perspective_settings' as any))
-      )
+      ) &&
+      !hasImportPayload(command)
     ) {
-      // highlight_set_entity, mouse_move and camera_drag_move are sent over the unreliable channel and are too noisy
+      // Keep file contents and high-frequency pointer events out of the command log.
       this.addCommandLog({
         type: CommandLogType.SendScene,
         data: command,
@@ -1237,7 +1266,7 @@ export class ConnectionManager extends EventTarget {
       const duplicateCommandMessage =
         'You are attempting to send the same command twice. Rejecting this attempt.'
       console.error(duplicateCommandMessage)
-      console.error(message)
+      console.error({ ...message, command: diagnosticCommand(message.command) })
       console.error(new Error().stack)
       reject(duplicateCommandMessage)
       return promise
@@ -1264,10 +1293,11 @@ export class ConnectionManager extends EventTarget {
     }
 
     if (timeoutPendingCommand) {
+      const diagnostic = diagnosticCommand(message.command)
       commandTimeout = setTimeout(() => {
         if (!isSettled) {
           // TODO: Send this to a logging or error tracking service
-          const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(message.command)}`
+          const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(diagnostic)}`
           console.error(errorMessage)
           wrappedReject(errorMessage)
           if (this.pendingCommands[id]?.promise === promise) {
@@ -1286,6 +1316,19 @@ export class ConnectionManager extends EventTarget {
       delete message.command.cmd.compression
     }
     this.connection.send(message.command)
+    const observe = this.systemDeps.onModelingVisibility
+    if (observe && !isSceneCommand) {
+      const { command } = message
+      const requests =
+        command.type === 'modeling_cmd_batch_req'
+          ? command.requests
+          : command.type === 'modeling_cmd_req'
+            ? [command]
+            : []
+      for (const { cmd } of requests) {
+        if (cmd.type === 'object_visible') observe(cmd.object_id, cmd.hidden)
+      }
+    }
 
     return promise
   }
@@ -1937,7 +1980,15 @@ export class ConnectionManager extends EventTarget {
    * A way for outside systems to let us know if we're stale
    * and we should cancel all future commands before they're sent
    */
-  public executionIsStale = false
+  private stale = false
+
+  get executionIsStale(): boolean {
+    return this.stale || this.localTransport?.executionIsStale === true
+  }
+
+  set executionIsStale(value: boolean) {
+    this.stale = value
+  }
 
   /**
    * A wrapper around the sendCommand where all inputs are JSON strings
@@ -2006,12 +2057,14 @@ export class ConnectionManager extends EventTarget {
 
   private offerExecutionPreview(command: EngineCommand) {
     if (this.executionIsStale || this.activeExecutions.size === 0) return
-    try {
-      void this.executionBatchPreview?.(command).catch((error) => {
+    for (const target of this.previewTargets) {
+      try {
+        void target.executionBatchPreview?.(command).catch((error) => {
+          console.warn('Execution preview unavailable', error)
+        })
+      } catch (error) {
         console.warn('Execution preview unavailable', error)
-      })
-    } catch (error) {
-      console.warn('Execution preview unavailable', error)
+      }
     }
   }
 
@@ -2054,7 +2107,7 @@ export class ConnectionManager extends EventTarget {
         command.type === 'modeling_cmd_req' &&
         command.cmd.type === 'end_execution'
       ) {
-        this.endExecutionPreview?.()
+        for (const target of this.previewTargets) target.endExecutionPreview?.()
       }
       const resp = await this.sendCommand(id, {
         command,

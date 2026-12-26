@@ -122,6 +122,7 @@ async fn kcl_test_render_settings_existing_backfaces_change_color_without_execut
     let main = project.path().join("main.kcl");
     tokio::fs::write(&main, BODY).await.unwrap();
     let mut ctx = new_context(Some(main), BODY).await;
+    let mut graphics_state = crate::enable_cpu_graphics(&mut ctx).await;
     let initial = execute(&ctx, BODY).await;
     let body = body_id(&initial);
     assert_original_body(&ctx, body).await;
@@ -163,6 +164,7 @@ async fn kcl_test_render_settings_existing_backfaces_change_color_without_execut
     assert_eq!(body_id(&cached), body);
     assert_backface_color(&snapshot(&ctx).await, 2);
     assert_original_body(&ctx, body).await;
+    ctx.disable_engine_graphics(&mut graphics_state).await.unwrap();
     ctx.close().await;
 }
 
@@ -179,6 +181,7 @@ async fn kcl_test_render_settings_imported_body_grid_toggles_preserve_cached_exe
     .await
     .unwrap();
     let mut ctx = new_context(Some(main), code).await;
+    let mut graphics_state = crate::enable_cpu_graphics(&mut ctx).await;
     let initial = execute(&ctx, code).await;
     assert!(
         initial.filenames.len() > 1,
@@ -209,5 +212,6 @@ async fn kcl_test_render_settings_imported_body_grid_toggles_preserve_cached_exe
         );
         assert_original_body(&ctx, body).await;
     }
+    ctx.disable_engine_graphics(&mut graphics_state).await.unwrap();
     ctx.close().await;
 }

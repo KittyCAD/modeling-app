@@ -1,5 +1,10 @@
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
 import { editorSelector } from '@e2e/playwright/lib/editorSupport'
-import { closeFilePanel, openFilePanel } from '@e2e/playwright/lib/paneSupport'
+import {
+  paneRegion,
+  closeFilePanel,
+  openFilePanel,
+} from '@e2e/playwright/lib/paneSupport'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 export class FileTreeFixture {
@@ -31,7 +36,7 @@ export class FileTreeFixture {
       await this.startCreate('file')
       await this.page.getByTestId('file-rename-field').fill(name)
       await this.page.keyboard.press('Enter')
-      await expect(this.page.getByTestId('app-header-file-name')).toHaveText(
+      await expect(areaFileName(this.page)).toHaveText(
         name.endsWith('.kcl') ? name : `${name}.kcl`
       )
       await expect(this.page.locator(editorSelector)).toBeEditable()
@@ -52,9 +57,7 @@ export class FileTreeFixture {
         .locator('[data-testid="file-pane-scroll-container"] [role=treeitem]')
         .filter({ hasText: name })
         .click()
-      await expect(
-        this.page.getByTestId('project-sidebar-toggle')
-      ).toContainText(name)
+      await expect(areaFileName(this.page)).toContainText(name)
     })
   }
 
@@ -98,8 +101,7 @@ export class FileTreeFixture {
   }
 
   private _serialiseFileTree = async () => {
-    return this.page
-      .locator('#files-pane')
+    return paneRegion(this.page, 'files')
       .getByTestId('file-tree-item')
       .allInnerTexts()
   }

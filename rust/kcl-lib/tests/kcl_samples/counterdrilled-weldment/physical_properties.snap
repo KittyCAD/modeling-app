@@ -7,23 +7,23 @@ description: Physical properties counterdrilled-weldment.kcl
     "center": {
       "x": 0.0,
       "y": 0.0,
-      "z": 31.623000000000005
+      "z": 31.114999999999952
     },
     "dimensions": {
-      "x": 165.10000000000036,
-      "y": 114.30000000000064,
-      "z": 63.754000000000005
+      "x": 165.10000000000002,
+      "y": 114.30000000000001,
+      "z": 64.77000000000012
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 66384.79328703185
+    "value": 66384.79312968926
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 250.97199089766747
+    "value": 250.97198647335466
   }
 }

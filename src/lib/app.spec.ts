@@ -15,7 +15,7 @@ import type { Project } from '@src/lib/project'
 import { File } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
+import { loadHomeProjects } from '@src/lib/home/loadHomeProjects'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { getChangedSettingsAtLevel } from '@src/lib/settings/settingsUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -790,7 +790,7 @@ describe('project system', () => {
       .mockImplementation(() => {
         const stop = vi.fn()
         stops.push(stop)
-        return { invalidate: vi.fn(), setStreamReady: vi.fn(), dispose: stop }
+        return stop
       })
     const app = createAppForTest()
     try {
