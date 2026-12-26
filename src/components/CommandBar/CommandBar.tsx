@@ -254,7 +254,7 @@ export const CommandBar = () => {
             className="m-0 flex h-7 w-7 items-center justify-center rounded-md border-none bg-default p-0 text-2 hover:bg-3/60 hover:text-default focus-visible:outline focus-visible:outline-primary"
           >
             <CustomIcon name="close" aria-hidden="true" className="w-5 h-5" />
-            <Tooltip position="bottom">
+            <Tooltip position="bottom" keepInViewport>
               Cancel <kbd className="hotkey ml-4">esc</kbd>
             </Tooltip>
           </button>
