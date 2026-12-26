@@ -14,6 +14,8 @@ import {
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import type RustContext from '@src/lib/rustContext'
+import { Setting } from '@src/lib/settings/Setting'
+import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { getAstAndArtifactGraph } from '@src/lib/testHelpers'
 import { StepSchema } from '@src/lib/stepSchema'
@@ -252,6 +254,10 @@ describe('model export requests', () => {
         data,
         kclManager: world.kclManager,
         rustContext: world.rustContext,
+        defaultUnit: new Setting<BaseUnit>({
+          defaultValue: 'cm',
+          validate: () => true,
+        }),
         fileName: 'model.step',
       },
     })
@@ -271,6 +277,28 @@ describe('model export requests', () => {
       hasErrors.mockRestore()
     }
   }
+
+  it.each(['stl', 'ply', 'obj', 'step', 'rhino'] as const)(
+    'uses the file unit for a cleared %s scale and honors a submitted scale',
+    async (type) => {
+      const unit = vi.spyOn(
+        worldWithoutEngine.kclManager,
+        'explicitLengthUnit',
+        'get'
+      )
+      try {
+        unit.mockReturnValue('in')
+        expect(await exportFormat({ type })).toMatchObject({ units: 'in' })
+        expect(await exportFormat({ type, scale: 'ft' })).toMatchObject({
+          units: 'ft',
+        })
+        unit.mockReturnValue(undefined)
+        expect(await exportFormat({ type })).toMatchObject({ units: 'cm' })
+      } finally {
+        unit.mockRestore()
+      }
+    }
+  )
 
   const schemas: ModelingCommandSchema['Export']['schema'][] = [
     ...Object.values(StepSchema),

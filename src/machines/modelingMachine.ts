@@ -1768,6 +1768,7 @@ export const modelingMachine = setup({
         } as Partial<OutputFormat3d>
         const exportScale =
           scale ??
+          kclManager.explicitLengthUnit ??
           defaultUnit?.current ??
           // Fall back to app default units if the project setting is absent.
           DEFAULT_DEFAULT_LENGTH_UNIT
