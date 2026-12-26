@@ -98,3 +98,50 @@ test(
     }
   }
 )
+
+test(
+  'Explains why a background project stayed open when saving failed',
+  { tag: ['@web'] },
+  async ({ page, context }, info) => {
+    await mockClientErrorReports(context)
+    const { project } = await mockCloudStorage(context)
+    project.files['notes.txt'] = 'Drawing notes'
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await setup(context, page, info, [], { reload: false })
+    await page.goto(`/project/${project.id}?workspace=modeling&file=notes.txt`)
+    const code = page.locator(
+      '[data-area-type="editors.code"] .cm-content:visible'
+    )
+    await expect(code).toContainText('Drawing notes', { timeout: 20_000 })
+    let fail = true
+    await page.route(`**/user/projects/${project.id}`, (route) =>
+      route.request().method() === 'PUT' && fail
+        ? route.fulfill({ status: 503, json: { message: 'Unavailable' } })
+        : route.fallback()
+    )
+    await code.click()
+    await page.keyboard.insertText('Clamp plate')
+    const retry = page.getByRole('button', { name: 'Retry', exact: true })
+    await expect(retry).toBeVisible({ timeout: 10_000 })
+
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    await tabs.getByRole('button', { name: 'New Home tab' }).click()
+    await expect(retry).toBeHidden()
+    const tab = tabs.getByRole('link', { name: project.title })
+    await tabs
+      .getByRole('button', { name: `Close ${project.title} tab` })
+      .click()
+    await expect(
+      page.getByText(
+        `Couldn’t close “${project.title}”. If saving still fails, choose Retry in that tab.`
+      )
+    ).toBeVisible()
+    await expect(tab).not.toHaveAttribute('aria-current', 'page')
+    fail = false
+    await tab.click()
+    await retry.click()
+    await expect
+      .poll(() => project.files['notes.txt'].toString())
+      .toContain('Clamp plate')
+  }
+)
