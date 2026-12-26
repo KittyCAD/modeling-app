@@ -116,7 +116,11 @@ export function createKclImportCommand(
               project,
               relevantFiles
             )
+            const activePath = commandProps.kclManager.path
+            const activeFile =
+              activePath && fsZds.relative(project.path, activePath)
             importableFiles.forEach((file) => {
+              if (file === activeFile) return
               providedOptions.push({
                 name: file.replaceAll(sep, '/'),
                 value: file.replaceAll(sep, '/'),

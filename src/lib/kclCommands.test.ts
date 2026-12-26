@@ -23,6 +23,34 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it('omits only the active file when two folders have a main.kcl', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const root = fsZds.join(fsZds.sep, 'project')
+  const folder = fsZds.join(root, 'parts')
+  const active = fsZds.join(root, 'main.kcl')
+  const command = kclCommands({
+    getProject: () => ({
+      path: root,
+      name: 'project',
+      children: [
+        { path: active },
+        { path: folder, children: [{ path: fsZds.join(folder, 'main.kcl') }] },
+      ],
+    }),
+    kclManager: { path: active, fileSettings: {} },
+    wasmInstance: { relevant_file_extensions: () => ['kcl'] },
+    isCurrentEditor: () => true,
+  } as unknown as Parameters<typeof kclCommands>[0]).find(
+    ({ name }) => name === 'Import'
+  )
+  const arg = command?.args?.path
+  if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
+    throw new Error('Missing import options')
+  expect(arg.options({ argumentsToSubmit: {} })).toEqual([
+    { name: 'parts/main.kcl', value: 'parts/main.kcl' },
+  ])
+})
+
 it.each([
   { outcome: 'imports a nested STEP after its latest save', saveFailed: false },
   { outcome: 'blocks the import when the latest save fails', saveFailed: true },
