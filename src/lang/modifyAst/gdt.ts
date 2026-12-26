@@ -2577,13 +2577,12 @@ export function addNoteGdt({
     return styleResult
   }
 
+  const noteLiteral = createLiteral(note, wasmInstance)
+  if (note.includes('"') && !note.includes("'")) noteLiteral.raw = `'${note}'`
   const call = createCallExpressionStdLibKw(
     'note',
     null,
-    [
-      createLabeledArg('note', createLiteral(note, wasmInstance)),
-      ...styleResult.labeledArgs,
-    ],
+    [createLabeledArg('note', noteLiteral), ...styleResult.labeledArgs],
     undefined,
     [createIdentifier('gdt')]
   )
