@@ -1,0 +1,35 @@
+// Support bracket
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+profile = sketch(on = YZ) {
+  edge1 = line(start = [var -17mm, var 5mm], end = [var 17mm, var 5mm])
+  edge2 = line(start = [var 17mm, var 5mm], end = [var 11mm, var 34mm])
+  edge3 = line(start = [var 11mm, var 34mm], end = [var 6mm, var 40mm])
+  edge4 = line(start = [var 6mm, var 40mm], end = [var -6mm, var 40mm])
+  edge5 = line(start = [var -6mm, var 40mm], end = [var -11mm, var 34mm])
+  edge6 = line(start = [var -11mm, var 34mm], end = [var -17mm, var 5mm])
+  fixed([edge1.start, [-17mm, 5mm]])
+  fixed([edge1.end, [17mm, 5mm]])
+  fixed([edge2.start, [17mm, 5mm]])
+  fixed([edge2.end, [11mm, 34mm]])
+  fixed([edge3.start, [11mm, 34mm]])
+  fixed([edge3.end, [6mm, 40mm]])
+  fixed([edge4.start, [6mm, 40mm]])
+  fixed([edge4.end, [-6mm, 40mm]])
+  fixed([edge5.start, [-6mm, 40mm]])
+  fixed([edge5.end, [-11mm, 34mm]])
+  fixed([edge6.start, [-11mm, 34mm]])
+  fixed([edge6.end, [-17mm, 5mm]])
+}
+outline = region(segments = [profile.edge1, profile.edge2])
+hide(profile)
+blank = extrude(outline, length = 5mm)
+bores = sketch(on = YZ) {
+  hole1 = circle(center = [var 0mm, var 29mm], start = [var 4mm, var 29mm])
+  fixed([hole1.start, [4mm, 29mm]])
+  fixed([hole1.center, [0mm, 29mm]])
+}
+hide(bores)
+cutter1 = extrude(region(segments = [bores.hole1]), length = 5mm)
+finished = subtract(blank, tools = [cutter1])
+  |> appearance(color = "#A6B4BF")

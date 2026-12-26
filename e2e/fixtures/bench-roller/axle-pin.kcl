@@ -1,0 +1,27 @@
+// Axle pin
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+profile = sketch(on = XZ) {
+  edge1 = line(start = [var -38mm, var 0mm], end = [var 38mm, var 0mm])
+  edge2 = line(start = [var 38mm, var 0mm], end = [var 38mm, var 3mm])
+  edge3 = line(start = [var 38mm, var 3mm], end = [var 37mm, var 4mm])
+  edge4 = line(start = [var 37mm, var 4mm], end = [var -37mm, var 4mm])
+  edge5 = line(start = [var -37mm, var 4mm], end = [var -38mm, var 3mm])
+  edge6 = line(start = [var -38mm, var 3mm], end = [var -38mm, var 0mm])
+  fixed([edge1.start, [-38mm, 0mm]])
+  fixed([edge1.end, [38mm, 0mm]])
+  fixed([edge2.start, [38mm, 0mm]])
+  fixed([edge2.end, [38mm, 3mm]])
+  fixed([edge3.start, [38mm, 3mm]])
+  fixed([edge3.end, [37mm, 4mm]])
+  fixed([edge4.start, [37mm, 4mm]])
+  fixed([edge4.end, [-37mm, 4mm]])
+  fixed([edge5.start, [-37mm, 4mm]])
+  fixed([edge5.end, [-38mm, 3mm]])
+  fixed([edge6.start, [-38mm, 3mm]])
+  fixed([edge6.end, [-38mm, 0mm]])
+}
+outline = region(segments = [profile.edge1, profile.edge2])
+hide(profile)
+finished = revolve(outline, axis = X, angle = 360deg)
+  |> appearance(color = "#697784")
