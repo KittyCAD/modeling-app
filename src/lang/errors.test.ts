@@ -1,6 +1,11 @@
 import type { BacktraceItem } from '@rust/kcl-lib/bindings/BacktraceItem'
 import type { KCLError } from '@src/lang/errors'
-import { kclErrorsToDiagnostics, toUtf8, toUtf16 } from '@src/lang/errors'
+import {
+  kclErrorsToDiagnostics,
+  sourceRangeToUtf16,
+  toUtf8,
+  toUtf16,
+} from '@src/lang/errors'
 import { defaultArtifactGraph } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
 import { emptyOperationsByModule } from '@src/lang/wasm'
@@ -30,6 +35,13 @@ describe('test UTF conversions', () => {
     const utf16Range: [number, number, number] = [actualStart, actualEnd, 0]
     const actualUtf8Range = toUtf8(utf16Range, sourceCode)
     expect(actualUtf8Range).toStrictEqual(utf8SourceRange)
+  })
+
+  it('preserves the module ID when converting source ranges', () => {
+    const sourceCode = 'π = 1'
+    const utf16Range = sourceRangeToUtf16([5, 6, 2], sourceCode)
+    expect(utf16Range).toStrictEqual([4, 5, 2])
+    expect(toUtf8(utf16Range, sourceCode)).toStrictEqual([5, 6, 2])
   })
 })
 

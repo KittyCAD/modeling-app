@@ -111,7 +111,7 @@ export function sourceRangeToUtf16(
   source: string
 ): SourceRange {
   const t = (n: number) => toUtf16(n, source)
-  return [t(s[0]), t(s[1]), t(s[2])]
+  return [t(s[0]), t(s[1]), s[2]]
 }
 
 // When a backtrace has more than twice this many lines, elide the middle,
