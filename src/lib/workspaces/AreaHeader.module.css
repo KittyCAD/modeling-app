@@ -184,6 +184,17 @@
   .area > header > button {
     width: 1.375rem;
   }
+  .area[data-area-type="kcl.modeling"]
+    > header
+    > :has(+ [data-file-binding]):has(input[aria-expanded="false"]) {
+    min-inline-size: 1.5rem;
+    button {
+      padding-inline: 0;
+    }
+    + [data-file-binding] {
+      min-inline-size: 1.75rem;
+    }
+  }
 }
 @container workspaceArea (inline-size > 90rem) {
   .area [data-reading-surface] {
