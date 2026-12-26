@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { PerspectiveCamera, Scene } from 'three'
 import type * as Three from 'three'
 import { Signal } from '@src/lib/signal'
@@ -31,7 +31,7 @@ vi.mock('@src/hooks/useResolvedTheme', () => ({
   useResolvedTheme: () => 'light',
 }))
 vi.mock('@src/components/ViewControlMenu', () => ({
-  useViewControlMenuItems: () => [],
+  useViewControlMenuItems: () => [<button key="right">Right view</button>],
   ViewControlContextMenu: () => null,
 }))
 vi.mock('@src/components/CustomIcon', () => ({ CustomIcon: () => null }))
@@ -79,6 +79,7 @@ function createScene() {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   cleanup()
   mocks.renderers.clear()
 })
@@ -136,3 +137,36 @@ it.each(['cube', 'axis'])(
     expect(currentRenderer?.dispose).toHaveBeenCalledTimes(1)
   }
 )
+
+it('opens View settings above pane clipping without moving it out of the viewport focus scope', async () => {
+  const show = vi.spyOn(HTMLElement.prototype, 'showPopover').mockClear()
+  mocks.style = 'cube'
+  mocks.editor = { sceneInfra: createScene() }
+  const { container } = render(
+    <div style={{ overflow: 'hidden', height: 120 }}>
+      <Gizmo />
+    </div>
+  )
+
+  const button = screen.getByRole('button', { name: 'View settings' })
+  const rect = vi.spyOn(button, 'getBoundingClientRect')
+  rect.mockReturnValue(new DOMRect(240, innerHeight - 48, 20, 20))
+  fireEvent.click(button)
+  const right = await screen.findByText('Right view')
+  const panel = screen.getByTestId('gizmo-view-menu')
+  expect(container.contains(panel)).toBe(true)
+  expect(show.mock.contexts).toContain(panel)
+  expect(parseFloat(panel.style.top)).toBeLessThan(innerHeight - 48)
+
+  // A split can move the button above the available space for the menu.
+  Object.defineProperty(panel, 'scrollHeight', { value: 420 })
+  rect.mockReturnValue(new DOMRect(240, 48, 20, 20))
+  fireEvent(window, new Event('resize'))
+  expect(parseFloat(panel.style.top)).toBeGreaterThanOrEqual(68)
+  expect(
+    parseFloat(panel.style.top) + parseFloat(panel.style.maxHeight)
+  ).toBeLessThanOrEqual(innerHeight)
+
+  fireEvent.click(right)
+  expect(right.isConnected).toBe(false)
+})
