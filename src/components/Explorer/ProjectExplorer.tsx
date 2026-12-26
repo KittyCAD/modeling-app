@@ -355,6 +355,8 @@ export function ProjectExplorerTree({
     undefined
   )
   onRowEnterRef.current = onRowEnter
+  const explorerId = useId()
+  const [treeFocused, setTreeFocused] = useState(false)
   const pendingFileOperationId = useId()
   const isFileTreeInteractionDisabled = isFileTreeMutationPending
   isFileTreeInteractionDisabledRef.current = isFileTreeInteractionDisabled
@@ -1086,7 +1088,7 @@ export function ProjectExplorerTree({
       }
     }
     const requestedRows: FileExplorerRow[] =
-      flattenedData.map((child) => {
+      flattenedData.map((child, index) => {
         const isFile = child.children === null
 
         /**
@@ -1124,6 +1126,7 @@ export function ProjectExplorerTree({
         const row: FileExplorerRow = {
           // copy over all the other data that was built up to the DOM render row
           ...child,
+          treeItemId: `${explorerId}-item-${index}`,
           icon,
           isFolder: !isFile,
           status: hasRuntimeError ? StatusDot() : <></>,
@@ -1441,6 +1444,7 @@ export function ProjectExplorerTree({
     errors,
     file?.path,
     importExtensions,
+    explorerId,
   ])
   useEffect(() => {
     if (isRenaming) {
@@ -1493,6 +1497,7 @@ export function ProjectExplorerTree({
   const highlightedEntry = getHighlightedEntry()
   const handleExplorerFocus = useCallback(
     (event: ReactFocusEvent<HTMLDivElement>) => {
+      setTreeFocused(event.target === event.currentTarget)
       keymap?.applyScope(PROJECT_EXPLORER_FOCUSED_COMMAND_SCOPE)
       if (
         event.target === fileExplorerContainer.current &&
@@ -1505,6 +1510,7 @@ export function ProjectExplorerTree({
   )
   const handleExplorerBlur = useCallback(
     (event: ReactFocusEvent<HTMLDivElement>) => {
+      setTreeFocused(false)
       const nextTarget = event.relatedTarget
       if (
         nextTarget instanceof Node &&
@@ -1529,6 +1535,11 @@ export function ProjectExplorerTree({
         tabIndex={0}
         role="tree"
         aria-label="Files Explorer"
+        aria-activedescendant={
+          treeFocused && !isRenaming
+            ? rowsToRender[activeIndex]?.treeItemId
+            : undefined
+        }
         aria-describedby={
           isFileTreeInteractionDisabled ? pendingFileOperationId : undefined
         }
