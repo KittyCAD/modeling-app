@@ -1613,7 +1613,7 @@ impl LanguageServer for Backend {
             });
 
         // Get the character at the position.
-        let Some(ch) = current_code.chars().nth(pos) else {
+        let Some(ch) = current_code.get(pos..).and_then(|tail| tail.chars().next()) else {
             return Ok(None);
         };
 
