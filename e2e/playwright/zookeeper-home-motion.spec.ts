@@ -215,3 +215,54 @@ test(
     })
   }
 )
+
+test(
+  'Home keeps the area search readable when Modeling is narrow',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context)
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await setup(context, page, info, [], { reload: false })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(
+      `/project/${project.id}?workspace=home.preview&file=main.kcl`
+    )
+    const model = page.getByRole('region', { name: 'Modeling', exact: true })
+    const tool = (name: string) =>
+      model.getByRole('button', { name, exact: true })
+    await tool('Project Files').click()
+    await expect(page.getByRole('treeitem', { name: 'main.kcl' })).toBeVisible()
+    const divider = page.locator(
+      '[data-layout-divider]:has(+ [data-panel-id="modeling-scene"])'
+    )
+    const width = () => model.evaluate((node) => node.clientWidth)
+    const [x, y] = await divider.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      return [box.x + box.width / 2, box.y + box.height / 2]
+    })
+    const delta = (await width()) - 135
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + delta, y, { steps: 10 })
+    await page.mouse.up()
+    await expect.poll(width).toBeLessThan(148)
+    const search = model.getByRole('combobox', { name: 'Area type' })
+    await tool('Show area types').click({ position: { x: 10, y: 12 } })
+    await page.keyboard.type('Featureq')
+    await expect(search).toHaveValue('Featureq')
+    await expect(page.getByText('No matches', { exact: true })).toBeVisible()
+    await expect
+      .poll(() =>
+        search.evaluate((field) => field.clientWidth >= field.scrollWidth)
+      )
+      .toBe(true)
+    await page.keyboard.press('Backspace')
+    await expect(
+      page.getByRole('option', { name: 'Feature Tree' })
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(search).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('Tab')
+    await expect(tool('Lock to this file')).toBeFocused()
+  }
+)

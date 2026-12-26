@@ -176,6 +176,12 @@
   }
 }
 @container workspaceArea (inline-size < 14rem) {
+  .area[data-area-type="kcl.modeling"]
+    > header
+    > :has(input[aria-expanded="true"])
+    ~ * {
+    display: none;
+  }
   .area > header {
     gap: 0;
     padding-inline: 0;
