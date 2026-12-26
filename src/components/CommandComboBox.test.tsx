@@ -38,11 +38,20 @@ beforeEach(() => {
   globalThis.localStorage.removeItem(COMMAND_PALETTE_USAGE_STORAGE_KEY)
 })
 
+test('Escape returns focus to the control that opened Commands', () => {
+  render(<button autoFocus>Commands</button>)
+  const { unmount } = render(<CommandComboBox options={[]} />)
+  fireEvent.keyDown(screen.getByTestId('cmd-bar-search'), { key: 'Escape' })
+  unmount()
+  expect(screen.getByText('Commands')).toHaveFocus()
+})
+
 test('promotes a selected search result after remounting, including keyboard order', async () => {
   const resetLayout = command('reset-layout', 'Reset layout')
   const resetView = command('reset-view', 'Reset view')
   const options = [resetLayout, resetView]
 
+  render(<button autoFocus>Commands</button>)
   const firstRender = render(<CommandComboBox options={options} />)
   searchForReset()
 
@@ -59,6 +68,7 @@ test('promotes a selected search result after remounting, including keyboard ord
   ).not.toBeNull()
 
   firstRender.unmount()
+  expect(screen.getByText('Commands')).not.toHaveFocus()
 
   render(<CommandComboBox options={options} />)
   searchForReset()

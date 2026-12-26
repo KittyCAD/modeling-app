@@ -1,6 +1,6 @@
 import { Combobox } from '@headlessui/react'
 import Fuse from 'fuse.js'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -23,6 +23,14 @@ function CommandComboBox({
   placeholder?: string
 }) {
   const [query, setQuery] = useState('')
+  const opener = useRef(document.activeElement)
+  useEffect(() => {
+    return () => {
+      const el = opener.current
+      if (document.activeElement === document.body && el instanceof HTMLElement)
+        el.focus({ preventScroll: true })
+    }
+  }, [])
   const { commands } = useApp()
   const usageHistory = useMemo(() => readCommandPaletteUsage(), [])
 
@@ -65,6 +73,7 @@ function CommandComboBox({
   )
 
   function handleSelection(command: Command) {
+    opener.current = null
     recordCommandPaletteUsage(command)
     commands.send({ type: 'Select command', data: { command } })
   }
