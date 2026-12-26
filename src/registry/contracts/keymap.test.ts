@@ -8,6 +8,7 @@ import {
   findKeymapItemForCommand,
   type KeymapItem,
   type KeymapScope,
+  keymapChordProducesText,
   keymapKeystrokesDisplay,
   MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
@@ -38,6 +39,14 @@ describe('keymap contract', () => {
     expect(keymapKeystrokesDisplay(['mod+k', 'p'], 'windows')).toBe('Ctrl+K P')
     expect(keymapKeystrokesDisplay(['mod+k'], 'macos')).toBe('⌘K')
     expect(keymapKeystrokesDisplay([], 'linux')).toBeUndefined()
+  })
+
+  it('preserves a literal plus key in shortcuts', () => {
+    expect(normalizeKeymapChord('+')).toBe('+')
+    expect(keymapKeystrokesDisplay(['mod++'], 'macos')).toBe('⌘+')
+    expect(keymapKeystrokesDisplay(['mod++'], 'windows')).toBe('Ctrl++')
+    expect(keymapChordProducesText('shift++')).toBe(true)
+    expect(keymapChordProducesText('mod++')).toBe(false)
   })
 
   it('normalizes modified alt-including keyboard events from their unmodified key code', () => {
