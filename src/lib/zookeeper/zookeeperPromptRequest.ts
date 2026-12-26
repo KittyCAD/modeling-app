@@ -686,7 +686,8 @@ async function buildSelectionReferencePrompt({
     graphSelections: selections.graphSelections.filter(
       (selection) =>
         !isFaceApiTopologySelection(selection) ||
-        (selection.entityRef?.type === 'edge' &&
+        ((selection.entityRef?.type === 'edge' ||
+          selection.entityRef?.type === 'face') &&
           !selection.artifact &&
           selection.engineTopologyFallback?.parentId &&
           selection.engineTopologyFallback.primitiveIndex != null &&

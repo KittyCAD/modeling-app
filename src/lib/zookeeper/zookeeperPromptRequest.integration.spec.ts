@@ -380,9 +380,14 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
     ])
   })
 
-  it.each([0, 7])(
-    'sends edge index %i once when neither side face is in the graph',
-    async (primitiveIndex) => {
+  it.each([
+    ['edge', 0],
+    ['edge', 7],
+    ['face', 0],
+    ['face', 7],
+  ] as const)(
+    'sends %s index %i once when the face artifacts are missing',
+    async (type, primitiveIndex) => {
       const declaration = 'body = subtract(outer, tools = inner)'
       const code = `@settings(kclVersion = 3.0)\n${declaration}\n`
       const ast = assertParse(code, world.instance)
@@ -409,10 +414,10 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
             otherSelections: [],
             graphSelections: [
               {
-                entityRef: {
-                  type: 'edge',
-                  side_faces: ['missing-left', 'missing-right'],
-                },
+                entityRef:
+                  type === 'edge'
+                    ? { type, side_faces: ['missing-left', 'missing-right'] }
+                    : { type, face_id: 'missing-face' },
                 engineTopologyFallback: { parentId: body.id, primitiveIndex },
               },
             ],
@@ -428,8 +433,8 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
       expect(userPayload?.content).toBe('change the selected values')
       expect(userPayload?.source_ranges).toHaveLength(1)
       const prompt = userPayload?.source_ranges?.[0].prompt
-      expect(prompt?.match(/edgeId\([^)]+\)/g)).toEqual([
-        `edgeId(body, index = ${primitiveIndex})`,
+      expect(prompt?.match(/(?:edge|face)Id\([^)]+\)/g)).toEqual([
+        `${type}Id(body, index = ${primitiveIndex})`,
       ])
     }
   )
