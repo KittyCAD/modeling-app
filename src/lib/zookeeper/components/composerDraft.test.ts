@@ -171,6 +171,36 @@ it('moves a prompt and its attachments both ways, preserving the destination whe
   expect(drafts().firstPrompts.value).toHaveLength(0)
 })
 
+it('moves the missing paste reminder with a first prompt', () => {
+  const cube = '/projects/cube'
+  const home = firstPromptKey()
+  const project = firstPromptKey(cube)
+  const reload = () => createComposerDrafts(account).drafts
+  const first = drafts().get(home)
+  first.setText('Build this part')
+  const part = { file: new File(['part'], 'part.txt'), isPastedText: true }
+  const size = { file: new File(['size'], 'size.txt'), isPastedText: true }
+  first.setAttachments([part, size])
+
+  const restored = reload()
+  restored.moveFirstPrompt(undefined, cube)
+  const moved = restored.get(project)
+  expect(moved.text()).toBe('Build this part')
+  expect(moved.missingPaste()).toBe(true)
+  expect(restored.get(home).missingPaste()).toBe(false)
+  moved.setAttachments([part])
+  restored.moveFirstPrompt(cube, undefined)
+  expect(restored.get(home).missingPaste()).toBe(true)
+  expect(restored.get(home).attachments()).toEqual([part])
+
+  const again = reload()
+  expect(again.get(project).missingPaste()).toBe(false)
+  again.get(home).setAttachments([size])
+  expect(again.get(home).missingPaste()).toBe(true)
+  again.get(home).setAttachments([size, part])
+  expect(again.get(home).missingPaste()).toBe(false)
+})
+
 it('warns about a missing paste only on its own draft after reload', () => {
   const key = firstPromptKey()
   const draft = drafts().get(key)
@@ -196,6 +226,39 @@ it('warns about a missing paste only on its own draft after reload', () => {
   draft.setAttachments([{ file, isPastedText: true }])
   draft.setAttachments([])
   expect(reload().get(key).missingPaste()).toBe(false)
+})
+
+it('keeps the reminder until all missing pastes are replaced or dismissed', () => {
+  const key = firstPromptKey('/frame')
+  const reload = () => createComposerDrafts(account).drafts.get(key)
+  const width = { file: new File(['wide'], 'width.txt'), isPastedText: true }
+  const depth = { file: new File(['deep'], 'depth.txt'), isPastedText: true }
+  const draft = drafts().get(key)
+  draft.setText('Size this part')
+  draft.setAttachments([width, depth])
+
+  const partial = reload()
+  partial.setAttachments([depth])
+  expect(partial.missingPaste()).toBe(true)
+  partial.setAttachments([])
+  expect(partial.missingPaste()).toBe(true)
+  partial.setAttachments([depth])
+
+  const retry = reload()
+  retry.setAttachments([width, { ...depth, isPastedText: false }])
+  expect(retry.missingPaste()).toBe(true)
+  retry.setAttachments([width, depth])
+  expect(retry.missingPaste()).toBe(false)
+
+  const next = reload()
+  next.setAttachments([width])
+  next.dismissMissingPaste()
+  expect(next.missingPaste()).toBe(false)
+  expect(Object.values(sessionStorage)).toEqual(['paste'])
+  const single = reload()
+  expect(single.missingPaste()).toBe(true)
+  single.setAttachments([width])
+  expect(single.missingPaste()).toBe(false)
 })
 
 it('lists saved project drafts before their composers mount after a reload', async () => {
