@@ -19,8 +19,10 @@ export function projectPaneData(
       contents.path,
       metadata.defaultFile ?? PROJECT_ENTRYPOINT
     ),
-    kcl_file_count: entries.filter(({ path }) => path.endsWith(FILE_EXT))
-      .length,
+    kcl_file_count: entries.filter(
+      ({ children, name }) =>
+        children === null && name.toLowerCase().endsWith(FILE_EXT)
+    ).length,
     directory_count: entries.filter(({ children }) => children !== null).length,
   }
 }

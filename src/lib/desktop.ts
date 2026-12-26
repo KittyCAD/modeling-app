@@ -25,6 +25,7 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   ENVIRONMENT_CONFIGURATION_FOLDER,
   ENVIRONMENT_FILE_NAME,
+  FILE_EXT,
   PROJECT_ENTRYPOINT,
   PROJECT_FOLDER,
   PROJECT_ARTIFACTS_DIRECTORY,
@@ -639,26 +640,32 @@ export async function getDefaultKclFileForDir(
   return defaultFilePath
 }
 
+const isKclFile = ({ children, name }: FileEntry) =>
+  children === null && name.toLowerCase().endsWith(FILE_EXT)
+
 function findFirstKclFile(directory: FileEntry): string | undefined {
   const files = (directory.children ?? []).filter(
-    (entry) => entry.children === null && entry.name.endsWith('.kcl')
+    (entry) => entry.children === null && entry.name.endsWith(FILE_EXT)
   )
   const directFile =
     files.find((entry) => entry.name === PROJECT_ENTRYPOINT) ?? files[0]
   if (directFile) return directFile.path
 
+  let mixedCaseFallback = directory.children?.find(isKclFile)?.path
   for (const entry of directory.children ?? []) {
     if (!entry.children?.length) continue
     const nestedFile = findFirstKclFile(entry)
-    if (nestedFile) return nestedFile
+    if (nestedFile?.endsWith(FILE_EXT)) return nestedFile
+    mixedCaseFallback ??= nestedFile
   }
+  return mixedCaseFallback
 }
 
 const kclFileCount = (file: FileEntry) => {
   let count = 0
   if (file.children) {
     for (const entry of file.children) {
-      if (entry.children === null && entry.name.endsWith('.kcl')) {
+      if (isKclFile(entry)) {
         count += 1
       } else {
         count += kclFileCount(entry)

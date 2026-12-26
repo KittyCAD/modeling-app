@@ -19,7 +19,11 @@ import {
   readEnvironmentConfigurationToken,
   readEnvironmentFile,
 } from '@src/lib/desktop'
-import { getProjectContents } from '@src/lib/projectSession/next/utils'
+import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
+import {
+  getProjectContents,
+  readProject,
+} from '@src/lib/projectSession/next/utils'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { fsZdsConstants } from '@src/lib/fs-zds/constants'
 import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
@@ -129,11 +133,12 @@ describe('desktop utilities', () => {
     '/test/projects/valid-project/dist': ['ignored.kcl'],
     '/test/projects/project-without-kcl-files': ['file3.glb'],
     '/test/projects/another-valid-project': [
-      'file4.kcl',
-      'directory2',
+      'a.KCL',
+      'file.kcl.bak',
+      'file4.KCL',
       'directory3',
     ],
-    '/test/projects/another-valid-project/directory2': [],
+    '/test/projects/another-valid-project/a.KCL': [],
     '/test/projects/another-valid-project/directory3': [],
   }
 
@@ -288,7 +293,7 @@ describe('desktop utilities', () => {
       expect(mockElectron.writeFile).not.toHaveBeenCalled()
     })
 
-    it('descends into KCL-named directories when choosing an entrypoint', async () => {
+    it('prefers folder.kcl/part.kcl over a top-level .KCL fallback', async () => {
       const { instance } = await buildTheWorldNode()
       const projectPath = '/test/projects/project-without-kcl-files'
       const folder = `${projectPath}/folder.kcl`
@@ -312,6 +317,11 @@ describe('desktop utilities', () => {
             path: projectPath,
             children: [
               {
+                name: 'other.KCL',
+                path: `${projectPath}/other.KCL`,
+                children: null,
+              },
+              {
                 name: 'folder.kcl',
                 path: folder,
                 children: [{ name: 'part.kcl', path: nested, children: null }],
@@ -323,7 +333,7 @@ describe('desktop utilities', () => {
       ).resolves.toBe(nested)
     })
 
-    it.each(['main.kcl', 'part.kcl', undefined])(
+    it.each(['main.kcl', 'part.kcl', 'part.KcL', undefined])(
       'selects the entrypoint after checking all folders (nested KCL: %s)',
       async (nestedFileName) => {
         const { instance } = await buildTheWorldNode()
@@ -458,6 +468,9 @@ describe('desktop utilities', () => {
         'valid-project',
         'another-valid-project',
       ])
+      expect(projects[1].default_file).toBe(
+        '/test/projects/another-valid-project/file4.KCL'
+      )
 
       // Verify we didn't try to get project info for dot directories
       expect(mockElectron.stat).not.toHaveBeenCalledWith(
@@ -482,10 +495,15 @@ describe('desktop utilities', () => {
         mockConfig
       )
       // Verify that directories and files are counted correctly
+      expect(projects).toHaveLength(2)
       expect(projects[0].directory_count).toEqual(1)
       expect(projects[0].kcl_file_count).toEqual(2)
       expect(projects[1].directory_count).toEqual(2)
       expect(projects[1].kcl_file_count).toEqual(1)
+
+      const project = await readProject(testFileOperations, projects[1].path)
+      const pane = projectPaneData(project, project.contents.children)
+      expect(pane.kcl_file_count).toBe(1)
     })
 
     it('handles empty project directory', async () => {
