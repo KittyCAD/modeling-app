@@ -527,6 +527,21 @@ describe('Explorer utils.ts', () => {
       })
     })
     describe('Files with different extensions', () => {
+      it.each([
+        ['/root/README', [2], 1],
+        ['/root/project.v2-copy-1/README', [1, 3], 2],
+      ] as const)(
+        'uses the first free copy number for %s',
+        (path, taken, next) => {
+          const actual = getUniqueCopyPath(
+            [path, ...taken.map((n) => `${path}-copy-${n}`)],
+            path,
+            '-copy-',
+            true
+          )
+          expect(actual).toBe(`${path}-copy-${next}`)
+        }
+      )
       it('should copy file with .kcl without collision', () => {
         const identifier = '-copy-'
         const expected = '/root/project-001/parts/dog.kcl'
