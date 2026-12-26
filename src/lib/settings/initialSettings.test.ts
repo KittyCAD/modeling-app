@@ -1,6 +1,7 @@
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { Setting } from '@src/lib/settings/Setting'
 import { shouldShowSettingInput } from '@src/lib/settings/settingsUtils'
+import { Themes } from '@src/lib/theme'
 import { describe, expect, it } from 'vitest'
 
 describe('renderer settings', () => {
@@ -38,6 +39,28 @@ describe('renderer settings', () => {
     viewportRendering.user = 'default'
     expect(enableSSAO.isEnabled(settings)).toBe(true)
   })
+})
+
+it('marks the effective theme as current in Commands', () => {
+  const settings = createSettings()
+  const theme = settings.app.theme
+  const config = theme.commandConfig
+  if (config?.inputType !== 'options' || typeof config.options !== 'function') {
+    throw new Error('Missing theme command options')
+  }
+  const options = config.options
+  const current = () =>
+    options({ argumentsToSubmit: { level: 'user' } }, settings)
+      .filter((option) => option.isCurrent)
+      .map((option) => option.value)
+
+  expect(current()).toEqual([Themes.System])
+  theme.user = Themes.Dark
+  expect(current()).toEqual([Themes.Dark])
+  theme.user = Themes.Light
+  expect(current()).toEqual([Themes.Light])
+  theme.user = undefined
+  expect(current()).toEqual([Themes.System])
 })
 
 describe('layout setting commands', () => {
