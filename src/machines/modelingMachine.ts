@@ -36,7 +36,10 @@ import {
   deletionErrorMessage,
 } from '@src/lang/modifyAst/deleteSelection'
 import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
-import { createModelingCodemodActor } from '@src/lang/modifyAst/modelingCodemod'
+import {
+  createModelingCodemodActor,
+  type ModelingCodemod,
+} from '@src/lang/modifyAst/modelingCodemod'
 import { addHide } from '@src/lang/modifyAst/transforms'
 import {
   getNodeFromPath,
@@ -499,6 +502,35 @@ function getSketchSolveActor(self: AnyActorRef) {
 }
 
 const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
+
+type EdgeCutArgs =
+  | ModelingCommandSchema['Fillet']
+  | ModelingCommandSchema['Chamfer']
+
+function edgeCutActor<T extends EdgeCutArgs>(codemod: ModelingCodemod<T>) {
+  const apply = createModelingCodemodActor(codemod)
+  type Input = Parameters<typeof apply>[0]['input'] & { before: Selections }
+  return fromPromise(async ({ input }: { input: Input | undefined }) => {
+    await apply({ input })
+    if (!input?.data?.selection || input.data.nodeToEdit) return
+    return { before: input.before, used: input.data.selection }
+  })
+}
+
+function clearConsumedEdges(
+  current: Selections,
+  cut?: { before: Selections; used: Selections }
+) {
+  // Never overwrite a selection made while the cut was being applied.
+  if (cut?.before !== current) return {}
+  const { before, used } = cut
+  const graphSelections = before.graphSelections.filter(
+    (pick) =>
+      pick.entityRef?.type !== 'edge' ||
+      !used.graphSelections.some((edge) => selectionV2Equals(pick, edge))
+  )
+  return { selectionRanges: { ...before, graphSelections } }
+}
 
 export const modelingMachine = setup({
   types: {
@@ -1531,12 +1563,8 @@ export const modelingMachine = setup({
     holeAstMod: fromPromise(
       createModelingCodemodActor(modelingCommandCodemods.Hole)
     ),
-    filletAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Fillet)
-    ),
-    chamferAstMod: fromPromise(
-      createModelingCodemodActor(modelingCommandCodemods.Chamfer)
-    ),
+    filletAstMod: edgeCutActor(modelingCommandCodemods.Fillet),
+    chamferAstMod: edgeCutActor(modelingCommandCodemods.Chamfer),
     blendAstMod: fromPromise(
       createModelingCodemodActor(modelingCommandCodemods.Blend)
     ),
@@ -2647,12 +2675,18 @@ export const modelingMachine = setup({
           if (event.type !== 'Fillet') return undefined
           return {
             data: event.data,
+            before: context.selectionRanges,
             kclManager: context.kclManager,
             rustContext: context.rustContext,
             wasmInstance: context.wasmInstance,
           }
         },
-        onDone: ['idle'],
+        onDone: {
+          target: 'idle',
+          actions: assign(({ context, event }) =>
+            clearConsumedEdges(context.selectionRanges, event.output)
+          ),
+        },
         onError: {
           target: 'idle',
           actions: 'toastError',
@@ -2668,12 +2702,18 @@ export const modelingMachine = setup({
           if (event.type !== 'Chamfer') return undefined
           return {
             data: event.data,
+            before: context.selectionRanges,
             kclManager: context.kclManager,
             rustContext: context.rustContext,
             wasmInstance: context.wasmInstance,
           }
         },
-        onDone: ['idle'],
+        onDone: {
+          target: 'idle',
+          actions: assign(({ context, event }) =>
+            clearConsumedEdges(context.selectionRanges, event.output)
+          ),
+        },
         onError: {
           target: 'idle',
           actions: 'toastError',

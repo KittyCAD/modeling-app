@@ -1,6 +1,7 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { KclManager } from '@src/lang/KclManager'
+import * as workflows from '@src/lang/modelingWorkflows'
 import { getWallCodeRef } from '@src/lang/std/artifactGraph'
 /** Engine-using integration tests of modelingMachine.
  * For engineless unit tests, see modelingMachine.test.ts */
@@ -12,7 +13,9 @@ import {
   type ExecState,
 } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
+import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { getAstAndArtifactGraph } from '@src/lib/testHelpers'
@@ -33,6 +36,7 @@ import type {
   DefaultPlane,
   ExtrudeFacePlane,
   OffsetPlane,
+  Selections,
 } from '@src/machines/modelingSharedTypes'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import {
@@ -441,6 +445,89 @@ describe('modelingMachine.test.ts', () => {
       })
     })
     describe('selection synchronization', () => {
+      describe.each(['Fillet', 'Chamfer'] as const)('%s', (command) => {
+        it.each(['submitted', 'reselected', 'edited', 'rejected'])(
+          'drops only consumed edges after a new cut (%s)',
+          async (scenario) => {
+            const world = worldWithoutEngine
+            const input = generateModelingMachineDefaultContext({
+              ...world,
+              wasmInstance: world.instance,
+            })
+            const selection: Selections = {
+              graphSelections: [
+                { entityRef: { type: 'edge', side_faces: ['wall', 'cap'] } },
+              ],
+              otherSelections: [],
+            }
+            const other = {
+              type: 'edge' as const,
+              side_faces: ['opposite', 'cap'],
+            }
+            input.selectionRanges = structuredClone(selection)
+            input.selectionRanges.graphSelections.push({ entityRef: other })
+            const size = await stringToKclExpression('2', world.rustContext)
+            if (!('valueAst' in size)) throw new Error('Expected a dimension')
+            const run = vi
+              .spyOn(modelingCommandCodemods[command], 'run')
+              .mockImplementation(() =>
+                scenario === 'rejected'
+                  ? new Error('Invalid dimension')
+                  : { modifiedAst: world.kclManager.ast, pathToNode: [] }
+              )
+            const apply = vi
+              .spyOn(workflows, 'updateModelingState')
+              .mockResolvedValue()
+            const actor = createActor(modelingMachine, { input }).start()
+            try {
+              const nodeToEdit = scenario === 'edited' ? [] : undefined
+              actor.send(
+                command === 'Fillet'
+                  ? {
+                      type: command,
+                      data: { selection, radius: size, nodeToEdit },
+                    }
+                  : {
+                      type: command,
+                      data: { selection, length: size, nodeToEdit },
+                    }
+              )
+              expect(actor.getSnapshot().matches('idle')).toBe(false)
+              const fresh = structuredClone(selection)
+              if (scenario === 'reselected') {
+                actor.send({
+                  type: 'Set selection',
+                  data: {
+                    selectionType: 'mirrorCodeMirrorSelections',
+                    selection: fresh,
+                  },
+                })
+              }
+              const done = await waitFor(actor, (state) =>
+                state.matches('idle')
+              )
+              expect(run).toHaveBeenCalledOnce()
+              expect(apply).toHaveBeenCalledTimes(
+                scenario === 'rejected' ? 0 : 1
+              )
+              if (scenario === 'submitted') {
+                expect(done.context.selectionRanges.graphSelections).toEqual([
+                  { entityRef: other },
+                ])
+              } else {
+                expect(done.context.selectionRanges).toBe(
+                  scenario === 'reselected' ? fresh : input.selectionRanges
+                )
+              }
+            } finally {
+              actor.stop()
+              apply.mockRestore()
+              run.mockRestore()
+            }
+          }
+        )
+      })
+
       it('synchronizes default plane selection with the engine and editor', () => {
         const body = 'body001 = extrude(region001, length = 10)'
         const code = body + '\n// More code follows'
