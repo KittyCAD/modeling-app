@@ -1,9 +1,15 @@
-import { ProjectExplorer } from '@src/components/Explorer/ProjectExplorer'
+import {
+  ProjectExplorer,
+  ProjectExplorerTree,
+} from '@src/components/Explorer/ProjectExplorer'
+import { keymapService } from '@src/registry/contracts/keymap'
 import {
   addPlaceHoldersForNewFileAndFolder,
   type FileExplorerEntry,
 } from '@src/components/Explorer/utils'
 import { app } from '@src/lib/boot'
+import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
+import toast from 'react-hot-toast'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
 import { platform } from '@src/lib/utils'
@@ -394,6 +400,62 @@ describe('ProjectExplorer', () => {
         screen.getByRole('textbox', { name: 'Rename file' })
       ).toHaveAttribute('placeholder', 'main.kcl')
     })
+  })
+  it('names the conflicting entry when a rename is rejected', async ({
+    onTestFinished,
+  }) => {
+    project.children = [oneFile]
+    const notice = vi.spyOn(toast, 'error').mockReturnValue('error')
+    onTestFinished(() => notice.mockRestore())
+    render(
+      <ProjectExplorerTree
+        host={{
+          commands: app.commands,
+          fileOperations: app.fileOperations,
+          keymap: app.registry.optional(keymapService),
+          rowContextMenuItems: [],
+          errors: [],
+          defaultUnit: 'mm',
+          isCurrent: () => true,
+          refresh: vi.fn(),
+          open: vi.fn(),
+          remove: vi.fn(),
+          flush: vi.fn(),
+          rename: (path, destination) =>
+            Promise.reject(
+              new FileAlreadyExists({
+                operation: 'rename',
+                path,
+                destination,
+                cause: new Error('Name already exists.'),
+                message: 'Unable to rename an internal project path',
+              })
+            ),
+        }}
+        wasmInstance={wasmInstance}
+        project={project}
+        file={oneFile}
+        createFilePressed={-1}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={vi.fn()}
+        onRowEnter={vi.fn()}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+
+    fireEvent.click(await screen.findByText('main.kcl'))
+    fireEvent.keyDown(window, { key: 'F2' })
+    const field = await screen.findByRole('textbox', { name: 'Rename file' })
+    fireEvent.change(field, { target: { value: 'copy' } })
+    fireEvent.keyUp(field, { key: 'Enter' })
+
+    await waitFor(() => expect(notice).toHaveBeenCalledTimes(1))
+    expect(notice.mock.calls[0][0]).toBe(
+      '“copy.kcl” already exists here. Choose a different name.'
+    )
   })
   it('should enable paste after copying the active row with the keymap shortcut', async () => {
     project.children = [oneFile]

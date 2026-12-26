@@ -42,6 +42,7 @@ import { isPathNotFoundError } from '@src/lib/desktop'
 import { getNextFileName, sortFilesAndDirectories } from '@src/lib/desktopFS'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
+import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
 import {
   desktopSafePathJoin,
@@ -371,7 +372,20 @@ export function ProjectExplorerTree({
       await run()
       await host.refresh()
     } catch (error) {
-      trap(error)
+      if (
+        error instanceof FileAlreadyExists &&
+        error.operation === 'rename' &&
+        error.destination &&
+        fsZds.dirname(error.path) === fsZds.dirname(error.destination)
+      ) {
+        trap(error, { suppress: true })
+        toast.error(
+          `“${fsZds.basename(error.destination)}” already exists here. Choose a different name.`,
+          { id: 'error' }
+        )
+      } else {
+        trap(error)
+      }
     } finally {
       setFileTreeMutationPending(false)
     }
