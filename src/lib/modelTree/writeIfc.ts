@@ -205,3 +205,25 @@ export function writeIfc(items: Item[], geometry: Geometry) {
     '',
   ].join('\n')
 }
+
+export async function downloadIfc(
+  items: Item[],
+  exportGeometry: (items: Item[], signal: AbortSignal) => Promise<Geometry>,
+  signal: AbortSignal
+) {
+  signal.throwIfAborted()
+  const geometry = await exportGeometry(items, signal)
+  signal.throwIfAborted()
+  const project = items.find((item) => item.kind === 'Project')!
+  const name = project.tag + '.ifc'
+  const file = new Blob([writeIfc(items, geometry)], {
+    type: 'application/x-step',
+  })
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+  return name
+}

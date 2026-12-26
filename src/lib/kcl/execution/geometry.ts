@@ -14,10 +14,12 @@ import {
   type KclGeometryService,
 } from '@src/lib/kcl/execution/inspectGeometry'
 
+type Mode = 'interactive' | 'read-only' | 'live'
+type GeometryAccess = Pick<KclSceneResource['runtime'], 'ast' | 'exportModel'>
 export type BindGeometry = (
   session: Session,
-  mode: 'interactive' | 'read-only'
-) => Pick<KclSession, 'execute' | 'dispose'>
+  mode: Mode
+) => ReturnType<typeof geometrySession>
 type Session = Pick<KclSession, 'execute' | 'dispose'> & {
   resource: ReadonlySignal<KclGeometryResource | KclSceneResource | undefined>
 }
@@ -100,17 +102,25 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
   }
   return {
     inspect,
+    // A cached result alone cannot export solids. Only the runtime that
+    // produced these entity IDs can supply the corresponding mesh and AST.
+    runtimeFor(result: ExecState): GeometryAccess | undefined {
+      for (const entry of live.values()) {
+        if (entry.result === result && entry.current())
+          return entry.scene.runtime
+      }
+    },
     release(session: Session) {
       live.delete(session)
     },
     async execute(
       session: Session,
-      mode: 'interactive' | 'read-only',
+      mode: Mode,
       sources: KclSourceSnapshot,
       signal: AbortSignal,
       configuration?: object
     ) {
-      if (mode === 'read-only') {
+      if (mode !== 'interactive') {
         // Let active Modeling subscribers start the same executor capture first.
         await Promise.resolve()
         signal.throwIfAborted()
@@ -120,13 +130,15 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
           return new Error('KCL settings changed during execution')
         const reusable =
           matching(sources) ??
-          (saved && sameSource(saved.sources, sources) ? saved : undefined)
+          (mode === 'read-only' && saved && sameSource(saved.sources, sources)
+            ? saved
+            : undefined)
         if (reusable) return { result: reusable.result }
       }
       live.delete(session)
       const completed = Promise.withResolvers<undefined>()
       const work = { sources, done: completed.promise }
-      if (mode === 'read-only' || session.resource.peek())
+      if (mode !== 'interactive' || session.resource.peek())
         pending.set(session, work)
       try {
         const outcome = await session.execute(sources, signal, configuration)
@@ -141,14 +153,14 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
         const { runtime } = scene
         const revision = runtime.executionRevision.peek()
         const current = () =>
-          session.resource.peek() === scene &&
+          session.resource.value === scene &&
           scene.isConnected() &&
           (scene.presentation === 'geometry-only' ||
             !scene.machineInput?.isDraft?.()) &&
-          !runtime.executing.peek() &&
-          !runtime.failed.peek() &&
-          runtime.state.peek() === outcome.result &&
-          runtime.executionRevision.peek() === revision
+          !runtime.executing.value &&
+          !runtime.failed.value &&
+          runtime.state.value === outcome.result &&
+          runtime.executionRevision.value === revision
         if (current())
           live.set(session, { scene, current, sources, result: outcome.result })
         return outcome
@@ -165,12 +177,15 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
 export function geometrySession(
   read: () => ReturnType<typeof createGeometryExecution> | undefined,
   session: Session,
-  mode: 'interactive' | 'read-only'
-): Pick<KclSession, 'execute' | 'dispose'> {
+  mode: Mode
+): Pick<KclSession, 'execute' | 'dispose'> & {
+  runtimeFor: (result: ExecState) => GeometryAccess | undefined
+} {
   const stop = effect(() => {
     if (!session.resource.value) read()?.release(session)
   })
   return {
+    runtimeFor: (result) => read()?.runtimeFor(result),
     execute: (sources, signal, configuration) => {
       const execution = read()
       return execution

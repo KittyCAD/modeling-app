@@ -16,10 +16,7 @@ import {
   layoutContributionsFacet,
 } from '@src/lib/layout/registry/contract'
 import kclExtension from '@src/lib/kcl/registry'
-import {
-  PROJECT_SHELL_FEATURE,
-  waitForProjectShellSettled,
-} from '@src/lib/projectSession/next/feature'
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import userFeaturesExtension from '@src/registry/extensions/userFeatures'
 import { zdsPluginActivationSettingsFacet } from '@src/registry/createZdsPlugin'
 import modelTreePlugin, { ifcFeature } from '@src/lib/modelTree/registry'
@@ -28,7 +25,7 @@ import { executorCapabilityFacet } from '@src/lib/executors/registry/contract'
 import { settingsFacet } from '@src/registry/contracts/settings'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 
-it('requires IFC access and the plugin toggle, with the executor limited to the project shell', async () => {
+it('requires IFC access and the plugin toggle for both the Area and the pane', async () => {
   const registry = new Registry()
   try {
     await registry.configure([
@@ -36,7 +33,7 @@ it('requires IFC access and the plugin toggle, with the executor limited to the 
       modelTreePlugin,
       userFeaturesExtension,
     ])
-    await setFeatures(registry, PROJECT_SHELL_FEATURE)
+    await setFeatures(registry)
     const plugin = registry.get(plugins).find((p) => p.id === 'ifc-model-tree')!
     expect(plugin.title).toBe('IFC Model Tree')
     const toggle = registry.required(plugin.service)
@@ -53,8 +50,8 @@ it('requires IFC access and the plugin toggle, with the executor limited to the 
       feature: 'ifc_model_tree',
       disableWithoutFeature: true,
     })
-    function expectAvailable(available: boolean, shell = true) {
-      const executorCount = Number(available && shell)
+    function expectAvailable(available: boolean) {
+      const executorCount = Number(available)
       expect(
         registry
           .get(workspaceAreasFacet)
@@ -73,22 +70,20 @@ it('requires IFC access and the plugin toggle, with the executor limited to the 
       )
       expect(
         registry.get(workspaceAreasFacet).some((v) => v.id === 'kcl.modeling')
-      ).toBe(shell)
+      ).toBe(true)
     }
     expectAvailable(false)
     await toggle.enable()
     await waitForProjectShellSettled(registry)
     expectAvailable(false)
     await setFeatures(registry, ifcFeature)
-    expectAvailable(true, false)
-    await setFeatures(registry, ifcFeature, PROJECT_SHELL_FEATURE)
     expectAvailable(true)
     await toggle.disable()
     expectAvailable(false)
     await toggle.enable()
     await waitForProjectShellSettled(registry)
     expectAvailable(true)
-    await setFeatures(registry, PROJECT_SHELL_FEATURE)
+    await setFeatures(registry)
     expectAvailable(false)
   } finally {
     await registry.dispose()

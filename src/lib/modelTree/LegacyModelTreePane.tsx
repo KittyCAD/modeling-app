@@ -124,14 +124,14 @@ export default function LegacyModelTreePane({
             }
           )
         }}
-        exportGeometry={async (items) => {
+        exportGeometry={async (items, signal) => {
           if (!geometry || !current())
             return Promise.reject(
               new Error('Wait for the current model before exporting.')
             )
           return geometry.exportGeometry(
             items.flatMap((i) => (i.body ? [i.body] : [])),
-            current
+            () => !signal.aborted && current()
           )
         }}
       />

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import type { Program, VariableMap } from '@src/lang/wasm'
 import {
   readKclModel,
@@ -7,12 +7,14 @@ import {
 } from '@src/lib/modelTree/kcl'
 import { ModelTree } from '@src/lib/modelTree/ModelTree'
 import type { Geometry, Item } from '@src/lib/modelTree/model'
-import { writeIfc } from '@src/lib/modelTree/writeIfc'
+import { downloadIfc } from '@src/lib/modelTree/writeIfc'
 
 export function ModelTreeSurface({
   source,
   program,
   variables,
+  items,
+  connection,
   executionError,
   stale,
   readOnly,
@@ -25,63 +27,51 @@ export function ModelTreeSurface({
   program?: Program
   source: string
   variables?: VariableMap
+  items?: Item[]
+  connection?: ReactNode
   executionError?: Error
   stale: boolean
   readOnly: boolean
   save: (changes: SourceChange[]) => Error | undefined
-  exportGeometry: (items: Item[]) => Promise<Geometry>
+  exportGeometry: (items: Item[], signal: AbortSignal) => Promise<Geometry>
   selectedBodies?: Set<string>
   selectBodies?: (ids: string[]) => Error | undefined
   close?: () => void
 }) {
   const data = useMemo(() => {
     if (executionError) return executionError
-    if (!variables) return
+    if (!variables) return items
     try {
       return readKclModel(variables)
     } catch (e) {
       return e instanceof Error ? e : new Error(String(e))
     }
-  }, [variables, executionError])
-  if (data instanceof Error)
-    return (
-      <p className="p-3" role="alert">
-        {data.message}
-      </p>
-    )
-  if (!data)
-    return (
-      <p className="p-3" role="status">
-        Reading model tree…
-      </p>
-    )
-  const items = data
+  }, [variables, executionError, items])
+  const notice = connection ? (
+    <div className="relative h-full w-full">{connection}</div>
+  ) : data instanceof Error ? (
+    <p className="p-3" role="alert">
+      {data.message}
+    </p>
+  ) : (
+    <p className="p-3" role="status">
+      Reading model tree…
+    </p>
+  )
+  const rows = !connection && data && !(data instanceof Error) ? data : []
   return (
     <ModelTree
-      items={items}
+      items={rows}
+      notice={notice}
       busy={stale}
       readOnly={readOnly}
       save={(next) => {
         if (!program || stale)
           return new Error('Wait for the current KCL before editing.')
-        const changes = propertyChanges(source, program, items, next)
+        const changes = propertyChanges(source, program, rows, next)
         if (changes.length) return save(changes)
       }}
-      write={async () => {
-        const geometry = await exportGeometry(items)
-        const project = items.find((i) => i.kind === 'Project')!
-        const name = project.tag + '.ifc'
-        const file = new Blob([writeIfc(items, geometry)], {
-          type: 'application/x-step',
-        })
-        const url = URL.createObjectURL(file)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = name
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 30000)
-        return name
-      }}
+      write={(signal) => downloadIfc(rows, exportGeometry, signal)}
       scene={{
         close,
         selectedBodies,

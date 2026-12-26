@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
-import { contribute, plugins, provide, Registry } from 'plankton'
+import { contribute, plugins, provide, Registry, slot } from 'plankton'
 import { beforeAll, expect, it, vi } from 'vitest'
-import { signal } from '@preact/signals-core'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { area } from '@src/lib/workspaces/presets'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
@@ -22,10 +22,7 @@ import {
   createTestSettings,
   createTestKclScene,
 } from '@src/lib/kcl/testFixtures'
-import {
-  PROJECT_SHELL_FEATURE,
-  waitForProjectShellSettled,
-} from '@src/lib/projectSession/next/feature'
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
@@ -64,18 +61,24 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
       },
     },
   }
-  vi.mocked(resource.runtime.execute).mockResolvedValue(
-    resource.runtime.state.peek()
-  )
+  vi.mocked(resource.runtime.execute).mockImplementation(async () => {
+    const next = { ...resource.runtime.state.peek() }
+    resource.runtime.state.value = next
+    return next
+  })
   vi.mocked(openKclGeometryExecution).mockResolvedValue({
-    ...resource,
+    send: vi.fn(),
+    isConnected: resource.isConnected,
+    runtime: resource.runtime,
+    dispose: resource.dispose,
     presentation: 'geometry-only',
   })
   const registry = new Registry()
+  const kcl = slot(kclExtension)
   await registry.configure([
     editorsExtension,
     executorsExtension,
-    kclExtension,
+    kcl,
     modelTreePlugin,
     userFeaturesExtension,
     provide(fileOperationsService, testFileOperations),
@@ -84,7 +87,7 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
   ])
   let mounted: ReturnType<typeof render> | undefined
   try {
-    await setFeatures(registry, ifcFeature, PROJECT_SHELL_FEATURE)
+    await setFeatures(registry, ifcFeature)
     const toggle = registry.required(
       registry.get(plugins).find((plugin) => plugin.id === 'ifc-model-tree')!
         .service
@@ -106,31 +109,26 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
         .available.some((a) => a.id === 'kcl.model-tree')
     ).toBe(false)
     editors.closeAreaGroup(notes.id)
-    const opening = {
-      signal: new AbortController().signal,
-      project: signal({
-        contents: { name: 'Demo', path: '/Demo', children: [] },
-        metadata: { title: 'Demo', readWriteAccess: true },
-      }),
-      files: { read: vi.fn(), readBytes: vi.fn(), write: vi.fn() },
-    }
+    const projects = createProjectSessionService(testFileOperations)
+    const opening = projects.openProject({
+      contents: { name: 'Demo', path: '/Demo', children: [] },
+      metadata: { title: 'Demo', readWriteAccess: true },
+    })
     mounted = render(
       <WorkspaceHost
         context={{
-          scope: 'file',
+          scope: 'project',
           opening,
           editors,
           active: tree,
-          Files: () => null,
         }}
         areas={registry.get(workspaceAreasFacet)}
         layout={area('tree', 'file', 'kcl.model-tree')}
         update={vi.fn()}
       />
     )
-    await vi.waitFor(() =>
-      expect(resource.runtime.execute).toHaveBeenCalledOnce()
-    )
+    await screen.findByRole('button', { name: 'Write IFC' })
+    expect(resource.runtime.execute).toHaveBeenCalledOnce()
     const executor = registry.required(executorsService).executors.peek()[0]
     const capabilities = registry.get(executorCapabilityFacet)
     const capability = capabilities.find((c) => c.id === 'kcl.model-tree')!
@@ -155,39 +153,71 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
     const renderCode = registry
       .get(commandsFacet)
       .find((c) => c.id === KCL_RENDER_COMMAND)!
+    const firstCapture = executor.result(sourceCapture).peek().completed
     await act(async () => {
       await renderCode.onSubmit()
     })
-    await vi.waitFor(() =>
-      expect(resource.runtime.execute).toHaveBeenCalledTimes(2)
+    expect(executor.result(sourceCapture).peek().completed).not.toBe(
+      firstCapture
     )
+    expect(resource.runtime.execute).toHaveBeenCalledOnce()
     const sibling = requireSuccess(
       editors.createAreaGroup(editor, 'kcl.model-tree')
     )
     await act(async () => {
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.contents.peek().length,
+          insert: 'answer = 43',
+        },
+      })
       await executor.run(sourceCapture)
     })
     await vi.waitFor(() =>
-      expect(resource.runtime.execute).toHaveBeenCalledTimes(3)
+      expect(resource.runtime.execute).toHaveBeenCalledTimes(2)
     )
     expect(openKclGeometryExecution).toHaveBeenCalledOnce()
     act(() => {
       editors.closeAreaGroup(sibling.id)
     })
     expect(resource.dispose).not.toHaveBeenCalled()
+    // The scene can move on independently of the editor's last source capture.
+    await act(async () => {
+      resource.runtime.executionRevision.value++
+    })
+    await vi.waitFor(() =>
+      expect(resource.runtime.execute).toHaveBeenCalledTimes(3)
+    )
+    expect(screen.getByRole('button', { name: 'Write IFC' })).toBeEnabled()
+    expect(openKclGeometryExecution).toHaveBeenCalledOnce()
     expect(openKclScene).not.toHaveBeenCalled()
     expect(executor.result(capability).peek().error).toBeUndefined()
     await act(async () => {
-      await setFeatures(registry, PROJECT_SHELL_FEATURE)
+      await registry.replace(kcl, [])
     })
     await vi.waitFor(() => expect(resource.dispose).toHaveBeenCalledOnce())
+    expect(registry.get(executorCapabilityFacet)).not.toContain(capability)
+    await act(async () => {
+      await registry.replace(kcl, kclExtension)
+    })
+    await vi.waitFor(() =>
+      expect(openKclGeometryExecution).toHaveBeenCalledTimes(2)
+    )
+    expect(
+      await screen.findByRole('button', { name: 'Write IFC' })
+    ).toBeEnabled()
+    await act(async () => {
+      await setFeatures(registry)
+    })
+    await vi.waitFor(() => expect(resource.dispose).toHaveBeenCalledTimes(2))
     expect(
       editors
         .areaState(tree)
         .peek()
         .available.some((view) => view.id === 'kcl.model-tree')
     ).toBe(false)
-    expect(editor.contents.peek()).toBe('answer = 42')
+    expect(editor.contents.peek()).toBe('answer = 43')
   } finally {
     mounted?.unmount()
     await registry.dispose()

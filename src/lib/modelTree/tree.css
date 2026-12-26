@@ -19,7 +19,6 @@
   font-size: 13px;
   line-height: 1.4;
   color: var(--it-text);
-  background: var(--it-bg);
 }
 .dark .ifc-tree {
   --it-accent: #91cfc9;
@@ -577,6 +576,7 @@
   min-height: 0;
 }
 .it-legacy-pane > .ifc-tree {
+  background: var(--it-bg);
   flex: 1;
   min-height: 0;
 }

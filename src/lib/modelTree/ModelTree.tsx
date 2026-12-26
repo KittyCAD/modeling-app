@@ -1,4 +1,10 @@
-import { useId, useMemo, useState } from 'react'
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import isEqual from 'react-fast-compare'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
@@ -18,7 +24,8 @@ import './tree.css'
 type Props = {
   items: Item[]
   save: (item: Item) => undefined | Error
-  write: () => Promise<string>
+  write: (signal: AbortSignal) => Promise<string>
+  notice?: ReactNode
   readOnly: boolean
   busy: boolean
   scene: {
@@ -140,7 +147,7 @@ function Properties({
       </div>
       <div className="it-class">{ifcClass(item.kind)}</div>
       <h2>{item.name}</h2>
-      <div className="it-path" aria-label="Inherited tag path">
+      <div className="it-path" role="group" aria-label="Inherited tag path">
         {ancestors(item, items).map((i, index) => (
           <span key={i.id} title={i.name}>
             {index > 0 && <b aria-hidden="true"> / </b>}
@@ -270,6 +277,7 @@ export function ModelTree({
   items,
   save,
   write,
+  notice,
   readOnly,
   busy,
   scene,
@@ -278,7 +286,9 @@ export function ModelTree({
   const [query, search] = useState('')
   const firstPart =
     items.find((n) => n.kind === 'Pump') ?? items.find((n) => n.body)
-  const [collapsed, collapse] = useState(() => {
+  const [folded, collapse] = useState<Set<string>>()
+  const collapsed = useMemo(() => {
+    if (folded) return folded
     const openPath = new Set(
       firstPart && ancestors(firstPart, items).map((n) => n.id)
     )
@@ -293,12 +303,13 @@ export function ModelTree({
     )
     for (const item of items) initial.add(ifcClass(item.kind))
     return initial
-  })
+  }, [items, firstPart, folded])
   const draftHint = useId()
   const [drafts, setDrafts] = useState(() => new Map<string, Draft>())
   const [submitted, setSubmitted] = useState<{ before: Item; after: Item }>()
   const [editing, setEditing] = useState(false)
-  const [exporting, setExporting] = useState(false)
+  const [exporting, setExporting] = useState<AbortController>()
+  useLayoutEffect(() => () => exporting?.abort(), [exporting])
   const [selection, select] = useState<{ ids: string[]; group?: string }>()
   const [status, setStatus] = useState('')
   const project = items.find((i) => i.kind === 'Project')!
@@ -319,6 +330,7 @@ export function ModelTree({
       )
     )
   }, [items, selection, scene.selectedBodies])
+  if (!items.length) return notice
   const filter = query.trim().toLowerCase()
   const matches = (i: Item) =>
     [i.tag, i.name, ifcClass(i.kind)].join(' ').toLowerCase().includes(filter)
@@ -327,7 +339,7 @@ export function ModelTree({
   )
   const toggle = (id: string) =>
     collapse((old) => {
-      const next = new Set(old)
+      const next = new Set(old ?? collapsed)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
@@ -372,6 +384,7 @@ export function ModelTree({
         >
           {children.length > 0 ? (
             <button
+              type="button"
               className="it-chevron"
               aria-expanded={open}
               aria-label={(open ? 'Collapse ' : 'Expand ') + n.name}
@@ -383,6 +396,7 @@ export function ModelTree({
             <span className="it-spacer" />
           )}
           <button
+            type="button"
             className="it-item"
             aria-pressed={activeItem(n)}
             aria-describedby={drafts.has(n.id) ? draftHint : undefined}
@@ -442,6 +456,7 @@ export function ModelTree({
   const stale = busy
   const exportButton = (
     <button
+      type="button"
       className={
         scene.close
           ? 'it-export'
@@ -449,16 +464,20 @@ export function ModelTree({
       }
       title={exporting ? 'Writing IFC…' : 'Write IFC'}
       aria-label={exporting ? 'Writing IFC…' : 'Write IFC'}
-      disabled={stale || exporting}
+      disabled={stale || !!exporting}
       onClick={() => {
-        setExporting(true)
-        void write()
+        const job = new AbortController()
+        setExporting(job)
+        void write(job.signal)
           .then(
-            (name) => setStatus('Wrote ' + name),
-            (error) =>
-              setStatus(error instanceof Error ? error.message : String(error))
+            (name) => 'Wrote ' + name,
+            (error) => (error instanceof Error ? error.message : String(error))
           )
-          .finally(() => setExporting(false))
+          .then((message) => {
+            if (job.signal.aborted) return
+            setStatus(message)
+            setExporting(undefined)
+          })
       }}
     >
       <CustomIcon name="exportFile" aria-hidden className="h-4 w-4" />
@@ -488,6 +507,7 @@ export function ModelTree({
           </div>
           {exportButton}
           <button
+            type="button"
             className="it-close-pane"
             aria-label="Hide model tree pane"
             title="Hide model tree pane"
@@ -504,6 +524,7 @@ export function ModelTree({
           <div className="it-tabs">
             {(['Relations', 'Types', 'Storeys'] as Mode[]).map((m) => (
               <button
+                type="button"
                 key={m}
                 aria-pressed={m === mode}
                 title={m}
@@ -531,8 +552,11 @@ export function ModelTree({
                 ? matchCount + (matchCount === 1 ? ' match' : ' matches')
                 : items.filter((i) => i.body).length + ' parts'}
             </span>
-            <button onClick={() => collapse(new Set())}>Expand all</button>
+            <button type="button" onClick={() => collapse(new Set())}>
+              Expand all
+            </button>
             <button
+              type="button"
               onClick={() =>
                 collapse(new Set([...items.map((i) => i.id), ...groups.keys()]))
               }
@@ -556,6 +580,7 @@ export function ModelTree({
                         }
                       >
                         <button
+                          type="button"
                           className="it-chevron"
                           aria-expanded={!collapsed.has(key) || Boolean(filter)}
                           aria-label={
@@ -568,6 +593,7 @@ export function ModelTree({
                           <Icon name="caretDown" />
                         </button>
                         <button
+                          type="button"
                           className="it-group"
                           aria-pressed={
                             groupSelection === key &&
@@ -634,6 +660,7 @@ export function ModelTree({
         </span>
         {current && (
           <button
+            type="button"
             className="it-edit-control"
             onClick={() => setEditing(!editing)}
           >

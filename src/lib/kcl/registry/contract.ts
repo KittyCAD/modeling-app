@@ -1,3 +1,4 @@
+import type { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
 import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
@@ -30,7 +31,11 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import type { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 import type { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
 
-export const { kclGeometryService } = contract({
+export type AcquireEditorGeometry = ReturnType<typeof createReadOnlyGeometry>
+export const { kclGeometryService, editorGeometryService } = contract({
+  editorGeometryService: service<{ acquire: AcquireEditorGeometry }>(
+    'kcl.editor-geometry'
+  ),
   kclGeometryService: service<KclGeometryService>('kcl.geometry'),
 })
 

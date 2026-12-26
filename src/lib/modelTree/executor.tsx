@@ -1,255 +1,185 @@
 import { effect, untracked } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { ExecState, Program } from '@src/lang/wasm'
-import type { Editor } from '@src/lib/editors/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
-import { acquireAutomaticExecution } from '@src/lib/executors/automatic'
-import { executionContext } from '@src/lib/executors/context'
+import { createEditorCleanup } from '@src/lib/editors/lifecycle'
+import type { Editor } from '@src/lib/editors/registry/contract'
 import {
   defineExecutorCapability,
-  type Executor,
-  type ExecutorsService,
   type ExecutorRunContext,
 } from '@src/lib/executors/registry/contract'
-import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
-import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
-import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
+import type { AcquireEditorGeometry } from '@src/lib/kcl/registry/contract'
+import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import { createKclSession } from '@src/lib/kcl/modeling/session'
-import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import { readKclModel } from '@src/lib/modelTree/kcl'
 import { ModelTreeSurface } from '@src/lib/modelTree/ModelTreeSurface'
-import { openKclGeometryExecution } from '@src/lib/kcl/scene/open'
 import { exportSolidGeometry } from '@src/lib/modelTree/solidGeometry'
+import { isErr } from '@src/lib/trap'
 
-type TreeOutput = {
-  sources: KclSourceSnapshot
-  model: ExecState
-  program: Program | null
-  sourceRun?: symbol
-  revision: string
+type View = Exclude<ReturnType<AcquireEditorGeometry>, Error>
+
+// An explicit executor request can also come from outside a mounted Area.
+async function evaluation(view: View, signal: AbortSignal) {
+  const ready = Promise.withResolvers<KclViewExecutionState>()
+  const cancel = () => ready.reject(signal.reason)
+  signal.throwIfAborted()
+  signal.addEventListener('abort', cancel, { once: true })
+  const stop = effect(() => {
+    const state = view.execution.value
+    if (!state.running && (state.error || state.result)) ready.resolve(state)
+  })
+  try {
+    return await ready.promise
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    stop()
+  }
 }
 
-export function createIfcExecutor(deps: {
-  getExecutors: () => ExecutorsService
-  getSource: () => KclExecutionCapability | undefined
-  settings: () => SettingsRegistryService
-  nativeSettings: SceneExecutionSettings
-  wasm: () => Promise<ModuleType>
-  token: () => string | undefined
-  attachRender: (editor: Editor, render: () => Promise<void>) => () => void
-}) {
-  function createSession(executor: Executor) {
-    return createKclSession(
-      async (size, signal, onDisconnect) => {
-        const wasm = deps.wasm()
-        const version = await readKclVersion(
-          executor.result(capability).peek().requested?.contents ??
-            executor.editor.contents.peek(),
-          wasm
-        )
-        if (signal.aborted) return new Error('Model Tree closed.')
-        return openKclGeometryExecution({
-          wasm,
-          settings: deps.settings(),
-          nativeSettings: deps.nativeSettings,
-          token: deps.token(),
-          size,
-          signal,
-          onDisconnect,
-          kclVersion: version instanceof Error ? undefined : version,
-        })
-      },
-      () => {
-        void executor.run(capability)
-      },
-      undefined,
-      { width: 256, height: 256 }
-    )
-  }
-  type TreeSession = ReturnType<typeof createSession>
+export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
   const documents = new WeakMap<
-    Executor,
-    { session: TreeSession; views: number; stop: () => void }
+    Editor,
+    { view: View; copies: number; dispose: () => void }
   >()
+  const unavailable = () => new Error('KCL execution is unavailable.')
   const capability = defineExecutorCapability({
     id: 'kcl.model-tree',
     matches: ({ languageId }) => languageId === 'kcl',
-    revision: deps.nativeSettings.executeRevision,
+    revision: (executor) =>
+      documents.get(executor.editor)?.view.execution.value.result,
     async execute(
       contents: string,
-      ctx: ExecutorRunContext
-    ): Promise<TreeOutput | Error> {
-      const kcl = deps.getSource()
-      if (!kcl) return new Error('KCL execution is unavailable.')
-      const captured = ctx.executor.result(kcl).peek()
-      const cached =
-        !captured.stale &&
-        captured.input?.contents === contents &&
-        captured.input.src === ctx.src
-          ? captured.data
-          : undefined
-      const revision = deps.nativeSettings.executeRevision.peek()
-      const configuration = deps.nativeSettings.configuration.peek()
-      const source = cached ?? (await kcl.execute(contents, ctx))
-      if (source instanceof Error) return source
-      if (ctx.signal.aborted) return new Error('Model Tree closed.')
-      const active = documents.get(ctx.executor)
-      const session = active?.session ?? createSession(ctx.executor)
+      { editor, signal, src }: ExecutorRunContext
+    ) {
+      if (!acquire) return unavailable()
+      const temporary = createEditorCleanup()
       try {
-        const result = await session.execute(
-          source.sources,
-          ctx.signal,
-          configuration
+        const view =
+          documents.get(editor)?.view ??
+          acquire(editor, temporary.onDispose, 'live')
+        if (isErr(view)) return view
+        const previous = view.execution.peek()
+        if (previous.stale && !previous.running) await view.render()
+        const state = await evaluation(view, signal)
+        signal.throwIfAborted()
+        if (state.error) return state.error
+        const model = state.result
+        if (
+          !model ||
+          state.stale ||
+          editor.contents.peek() !== contents ||
+          (editor.src.peek() ?? '') !== src
         )
-        if (result instanceof Error) return result
+          return new Error('KCL changed while reading the model tree.')
         return {
-          sources: source.sources,
-          model: result.result,
-          program: session.resource.peek()?.runtime.ast.peek() ?? null,
-          revision,
-          sourceRun: cached ? captured.completed : undefined,
+          model,
+          sources: state.successfulSources,
+          items: readKclModel(model.variables),
         }
       } finally {
-        if (!active) session.dispose()
+        temporary.dispose()
       }
     },
   })
-  function openDocument(executor: Executor, kcl: KclExecutionCapability) {
-    let doc = documents.get(executor)
+  const area = defineEditorArea(({ editor, onDispose }) => {
+    if (!acquire) return unavailable()
+    let doc = documents.get(editor)
     if (!doc) {
-      const session = createSession(executor)
-      doc = { session, views: 0, stop: () => {} }
-      documents.set(executor, doc)
-      const automatic = () =>
-        getAutomaticallyRenderEnabledFromSettings(
-          deps.settings().current.value,
-          { reactive: true }
-        )
-      const releaseAuto = acquireAutomaticExecution(executor, kcl, automatic)
-      const render = () => executor.run(kcl)
-      const releaseRender = deps.attachRender(executor.editor, render)
-      let lastRun: symbol | undefined
-      let lastRevision: string | undefined
-      const stop = effect(() => {
-        const source = executor.result(kcl).value
-        const revision = deps.nativeSettings.executeRevision.value
-        const enabled = automatic()
-        if (!source.completed || source.running || source.stale || source.error)
-          return
-        if (
-          lastRun === source.completed &&
-          (!enabled || revision === lastRevision)
-        )
-          return
-        lastRun = source.completed
-        lastRevision = revision
-        untracked(() => {
-          void executor.run(capability)
-        })
-      })
-      const source = executor.result(kcl).peek()
-      if ((!source.completed || source.stale) && !source.running) void render()
-      doc.stop = () => {
-        stop()
-        releaseRender()
-        releaseAuto()
-        session.dispose()
+      const cleanup = createEditorCleanup()
+      const view = acquire(editor, cleanup.onDispose, 'live')
+      if (isErr(view)) {
+        cleanup.dispose()
+        return view
       }
+      doc = { view, copies: 0, dispose: cleanup.dispose }
+      documents.set(editor, doc)
+      let last: KclViewExecutionState['result']
+      cleanup.onDispose(
+        effect(() => {
+          const state = view.execution.value
+          if (
+            state.running ||
+            state.stale ||
+            state.error ||
+            !state.result ||
+            state.result === last
+          )
+            return
+          last = state.result
+          untracked(() => void view.executor.run(capability))
+        })
+      )
     }
-    doc.views++
     const owner = doc
-    return {
-      session: owner.session,
-      close: () => {
-        if (--owner.views === 0) {
-          documents.delete(executor)
-          owner.stop()
-        }
-      },
-    }
-  }
-  const bind = executionContext(capability, deps.getExecutors)
-  const area = defineEditorArea((host) => {
-    const source = deps.getSource()
-    if (!source) return new Error('KCL execution is unavailable.')
-    const binding = bind(host)
-    if (binding instanceof Error) return binding
-    const doc = openDocument(binding.executor, source)
-    host.onDispose(doc.close)
-    return {
-      ...binding,
-      source: binding.executor.result(source),
-      session: doc.session,
-    }
+    owner.copies++
+    onDispose(() => {
+      if (--owner.copies === 0) {
+        documents.delete(editor)
+        owner.dispose()
+      }
+    })
+    return owner.view
   })({
     id: capability.id,
     label: 'Model Tree',
     icon: 'fileExplorer',
     priority: -100,
+    enabled: () => !!acquire,
     matches: capability.matches,
-    Component: function TreeWorkspace({ context }) {
+    Component: function TreeWorkspace({ context, editor }) {
       useSignals()
-      const { executor, session } = context
-      const result = context.result.value
-      const captured = context.source.value
+      const { executor, session, execution, runtimeFor } = context
+      const result = executor.result(capability).value
+      const state = execution.value
       const data = result.data
-      const resource = session.resource.value
+      const runtime = data && runtimeFor(data.model)
       const current = () => {
-        const live = context.result.value
-        const source = context.source.value
+        const live = executor.result(capability).value
+        const view = execution.value
         return (
           !!data &&
           live.data === data &&
           !live.running &&
           !live.stale &&
           !live.error &&
-          !source.running &&
-          !source.stale &&
-          !source.error &&
-          source.completed === data.sourceRun &&
-          deps.nativeSettings.executeRevision.value === data.revision &&
-          !!resource?.isConnected() &&
-          session.resource.value === resource &&
-          resource.runtime.state.value === data.model
+          !view.running &&
+          !view.stale &&
+          !view.error &&
+          view.result === data.model &&
+          !!runtime &&
+          runtimeFor(data.model) === runtime
         )
       }
-      const error = captured.error ?? result.error
+      const error = state.error ?? result.error
       const connection = session.state.value.type
-      if (
+      const reconnect =
         connection === 'error' ||
         connection === 'idle' ||
         (connection === 'connecting' && !error)
-      )
-        return (
-          <div className="relative h-full w-full">
-            <KclConnectionStatus session={session} />
-          </div>
-        )
       return (
         <ModelTreeSurface
-          source={result.contents}
-          program={data?.program ?? undefined}
-          variables={data?.model.variables}
+          source={result.input?.contents ?? ''}
+          program={runtime?.ast.peek() ?? undefined}
+          items={data?.items}
           executionError={error}
+          connection={
+            reconnect ? <KclConnectionStatus session={session} /> : undefined
+          }
           stale={!current()}
-          readOnly={executor.editor.readOnly.value}
+          readOnly={editor.readOnly.value}
           save={(changes) => {
-            if (!current() || executor.editor.readOnly.peek())
+            if (!current() || editor.readOnly.peek())
               return new Error('Wait for the current KCL before editing.')
-            executor.editor.dispatch({ changes })
+            editor.dispatch({ changes })
           }}
-          exportGeometry={async (items) => {
-            if (!resource || !current())
+          exportGeometry={(items, signal) => {
+            if (!runtime || !current())
               return Promise.reject(
                 new Error('Wait for the current model before exporting.')
               )
             return exportSolidGeometry(
-              resource.runtime.exportModel,
+              runtime.exportModel,
               items.flatMap((item) => (item.body ? [item.body] : [])),
-              current
+              () => !signal.aborted && current()
             )
           }}
         />
