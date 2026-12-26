@@ -1,4 +1,3 @@
-import { computed } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import {
@@ -8,7 +7,7 @@ import {
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { modelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
-import { solidSource } from '@src/lib/kcl/scene/solidMeshes'
+import { trackSolidSource } from '@src/lib/kcl/scene/solidMeshes'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
@@ -82,7 +81,7 @@ function install() {
         opening: ProjectAreaProps['opening'],
         editor: NonNullable<ProjectAreaProps['active']>['editor'] | undefined
       ) {
-        return computed(() => {
+        return trackSolidSource(opening.signal, () => {
           const available =
             editors.current.value?.areaGroupsForProject(opening) ?? []
           const target = pane.preferred(
@@ -92,21 +91,13 @@ function install() {
                 (g) => available.includes(g) && (!editor || g.editor === editor)
               )
           )
-          if (!target) {
+          if (
+            !target ||
+            editors.current.value?.openingFor(target.editor) !== opening
+          ) {
             return
           }
-          const current = () => contexts.current.value?.value.get(target)
-          const view = current()
-          if (!view) {
-            return
-          }
-          return solidSource(
-            view,
-            () =>
-              !opening.signal.aborted &&
-              current() === view &&
-              editors.current.value?.openingFor(target.editor) === opening
-          )
+          return contexts.current.value?.value.get(target)
         })
       }
       function ProjectTool({ opening, active }: ProjectAreaProps) {

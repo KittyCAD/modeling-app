@@ -1,5 +1,6 @@
 import path from 'node:path'
 import type { ModelingCmd } from '@kittycad/lib'
+import { computed } from '@preact/signals-core'
 import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { isExportResponse, isModelingResponse } from '@src/lib/kcSdkGuards'
 import { isArray, uuidv4 } from '@src/lib/utils'
@@ -34,9 +35,27 @@ export interface SolidModel {
   parts: SolidMesh[]
 }
 
+// Focusing the same Modeling pane updates pane preference. Only a different
+// view or a change to its execution should restart mesh reads and reset edits.
+export function trackSolidSource(
+  lifetime: AbortSignal,
+  select: () => ModelingViewContext | undefined
+) {
+  const selected = computed(select)
+  return computed(() => {
+    const view = selected.value
+    if (view) {
+      return solidSource(
+        view,
+        () => !lifetime.aborted && selected.value === view
+      )
+    }
+  })
+}
+
 // Engine IDs expire on every execution. Do not attach an earlier export to
 // another file, a pending edit, a disconnected scene or a proposal preview.
-export function solidSource(
+function solidSource(
   view: ModelingViewContext,
   bound: () => boolean
 ): SolidSource | undefined {
