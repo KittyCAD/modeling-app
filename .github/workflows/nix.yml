@@ -18,7 +18,7 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: cachix/install-nix-action@v32.1.0
+      - uses: cachix/install-nix-action@v32.1.1
         with:
           nix_path: nixpkgs=channel:nixos-unstable
 
@@ -34,7 +34,7 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: cachix/install-nix-action@v32.1.0
+      - uses: cachix/install-nix-action@v32.1.1
         with:
           nix_path: nixpkgs=channel:nixos-unstable
 
@@ -49,7 +49,7 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: cachix/install-nix-action@v32.1.0
+      - uses: cachix/install-nix-action@v32.1.1
         with:
           nix_path: nixpkgs=channel:nixos-unstable
 
