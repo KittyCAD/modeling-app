@@ -322,7 +322,7 @@ test.describe(
           `,
           { shouldNormalise: true }
         )
-        await scene.settled()
+        await scene.waitForModelReady()
       })
 
       // The local camera still frames the empty assembly after inserting a part.

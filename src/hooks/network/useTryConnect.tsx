@@ -134,6 +134,7 @@ const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
   // Rebuild from current source instead of replaying a queued execution from previous connection.
   kclManager.executeIsStale = null
   await kclManager.executeCode(undefined, {
+    initializeEmptyCamera: !cameraState,
     frameScene: async () => {
       if (engineCommandManager.connection !== connection) return
       if (engineCommandManager.geometryOnly) {
@@ -149,7 +150,11 @@ const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
       )
       if (engineCommandManager.connection !== connection) return
 
-      if (!cameraState && !restoredNamedViewCamera) {
+      if (
+        !cameraState &&
+        !restoredNamedViewCamera &&
+        kclManager.artifactGraph.size > 0
+      ) {
         await resetCameraPosition({ sceneInfra, settingsActor })
         if (engineCommandManager.connection !== connection) return
       }

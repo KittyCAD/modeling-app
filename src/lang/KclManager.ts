@@ -70,6 +70,7 @@ import {
   EDITOR_SAVE_DEBOUNCE_MS,
   DEFAULT_EXPERIMENTAL_FEATURES,
   PROJECT_IMAGE_NAME,
+  ZOOM_TO_FIT_PADDING,
 } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import { getOperationKey } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
@@ -98,7 +99,6 @@ import {
   type processCodeMirrorRanges as processCodeMirrorRangesFn,
 } from '@src/lib/selections'
 import { err, reportRejection } from '@src/lib/trap'
-import { deferredCallback } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { reportFileOperationError } from '@src/lib/fileSystem/operationErrors'
 import type {
@@ -218,7 +218,7 @@ interface EditorExecutionRequest {
   executionOptions?: Pick<ExecuteArgs, 'updateThumbnail'>
 }
 
-interface DeferredEditorExecution extends EditorExecutionRequest {
+interface QueuedEditorExecution extends EditorExecutionRequest {
   requestedOwnershipVersion: number
   requestedPath: string
   requestedProjectPath: string | undefined
@@ -229,6 +229,7 @@ interface ExecuteArgs {
   executionId?: number
   updateThumbnail?: boolean
   frameScene?: () => Promise<void>
+  initializeEmptyCamera?: boolean
 }
 
 interface EditorFileSave {
@@ -639,7 +640,6 @@ export class KclManager extends File {
    */
   artifactGraph: ArtifactGraph = new Map()
   artifactIndex: ArtifactIndex = []
-  private artifactGraphPublicationVersion = 0
 
   // INTERNAL BOOKKEEPING STATE
 
@@ -1245,6 +1245,7 @@ export class KclManager extends File {
 
       this.executionStartedAtMs = Date.now()
       this._executionElapsedMs.value = 0
+      // zds-performance-exception: activity-indicator -- Update elapsed execution time without delaying model execution.
       this.executionTimerIntervalId = setInterval(() => {
         if (this.executionStartedAtMs === null) {
           return
@@ -1391,7 +1392,7 @@ export class KclManager extends File {
   /**
    * This is a CodeMirror extension that watches for updates to the document,
    * discerns if the change is a kind that we want to re-execute on,
-   * then fires (and forgets) an execution with a debounce.
+   * then queues the latest edit behind any execution already in flight.
    */
   private async syncCurrentFileToRust(code: string) {
     const path = this.path
@@ -1425,28 +1426,36 @@ export class KclManager extends File {
         (tr) => tr.isUserEvent('undo') || tr.isUserEvent('redo')
       )
       const isSketchSolveMode = this.modelingState?.matches('sketchSolveMode')
-      const isDirectSketchHistoryReplay =
+      // The checkpoint restores the scene. Running its text as a fresh edit
+      // races that restore and can replace the restored sketch handles.
+      const isSketchCheckpointReplay =
         isSketchSolveMode &&
         update.transactions.some(
           (tr) =>
             (tr.isUserEvent('undo') || tr.isUserEvent('redo')) &&
-            tr.effects.some(
-              (effect) =>
+            tr.effects.some((effect) => {
+              if (
+                effect.is(sketchCheckpointHistoryEffect) ||
+                effect.is(syntheticHistoryCommitEffect)
+              )
+                return effect.value.redoCheckpointId != null
+              return (
                 effect.is(directSketchHistoryMarkerEffect) &&
                 this.directSketchHistoryCheckpointsByEntryId.has(
                   effect.value.entryId
                 )
-            )
+              )
+            })
         )
       const isNonSketchHistoryReplay =
         isUndoRedoHistoryReplay && !isSketchSolveMode
       const shouldSkipExecutionForAnnotation =
         hasSkipExecutionAnnotation && !isNonSketchHistoryReplay
 
-      if (isDirectSketchHistoryReplay) return
+      if (isSketchCheckpointReplay) return
       if (shouldSkipExecutionForAnnotation) return
 
-      this.scheduleEditorExecution({
+      this.queueEditorExecution({
         newCode,
         shouldResetCamera,
         requestedUserDocumentVersion: this._userDocumentVersion,
@@ -1455,9 +1464,10 @@ export class KclManager extends File {
   })
 
   private editorOwnershipVersion = 0
-  private readonly pendingEditorExecution = signal<DeferredEditorExecution>()
+  private readonly pendingEditorExecution = signal<QueuedEditorExecution>()
+  private editorExecutionPromise: Promise<void> | null = null
 
-  /** Include the debounce interval before the engine starts tracking execution. */
+  /** Keep reconnects active from the time an edit is queued until it finishes. */
   readonly hasPendingEditorExecution = computed(() => {
     const request = this.pendingEditorExecution.value
     return (
@@ -1483,8 +1493,14 @@ export class KclManager extends File {
     await this.waitForExecutionQueueToIdle()
   }
 
-  private scheduleEditorExecution(request: EditorExecutionRequest) {
+  private queueEditorExecution(request: EditorExecutionRequest) {
     if (this.closed) return
+    this.pendingEditorExecution.value = {
+      ...request,
+      requestedOwnershipVersion: this.editorOwnershipVersion,
+      requestedPath: this.path,
+      requestedProjectPath: this.systemDeps.projectPath.peek(),
+    }
     if (
       (this._automaticallyRenderEnabled.peek() || request.forceExecution) &&
       this.isExecuting &&
@@ -1497,19 +1513,25 @@ export class KclManager extends File {
       this.engineCommandManager.executionIsStale = true
       this.engineCommandManager.rejectAllModelingCommands()
     }
-    // Capture ownership before the delay, not when the callback starts.
-    const pending = {
-      ...request,
-      requestedOwnershipVersion: this.editorOwnershipVersion,
-      requestedPath: this.path,
-      requestedProjectPath: this.systemDeps.projectPath.peek(),
-    }
-    this.pendingEditorExecution.value = pending
-    this.deferredExecution(pending)
+    this.startEditorExecutionDrain()
   }
 
-  private deferredExecution = deferredCallback(
-    async (request: DeferredEditorExecution) => {
+  private startEditorExecutionDrain() {
+    if (this.editorExecutionPromise || this.closed) return
+    // Start immediately. Only coalesce edits while real execution is in flight.
+    this.editorExecutionPromise = this.drainEditorExecutions().finally(() => {
+      this.editorExecutionPromise = null
+      if (this.pendingEditorExecution.peek() && !this.closed)
+        this.startEditorExecutionDrain()
+    })
+    this.editorExecutionPromise.catch(reportRejection)
+  }
+
+  private async drainEditorExecutions() {
+    while (this.pendingEditorExecution.peek() && !this.closed) {
+      await this.waitForExecutionQueueToIdle()
+      const request = this.pendingEditorExecution.peek()
+      if (!request || this.closed) return
       try {
         await this.runEditorExecution(request)
       } finally {
@@ -1518,9 +1540,8 @@ export class KclManager extends File {
           this.pendingEditorExecution.value = undefined
         }
       }
-    },
-    1000
-  )
+    }
+  }
 
   private async runEditorExecution({
     newCode,
@@ -1531,10 +1552,7 @@ export class KclManager extends File {
     requestedPath,
     requestedProjectPath,
     requestedOwnershipVersion,
-  }: DeferredEditorExecution) {
-    if (this.isExecuting || this.executeIsStale) {
-      await this.waitForExecutionQueueToIdle()
-    }
+  }: QueuedEditorExecution) {
     const isCurrent = () =>
       !this.closed &&
       this.editorOwnershipVersion === requestedOwnershipVersion &&
@@ -1675,7 +1693,7 @@ export class KclManager extends File {
     shouldResetCamera: boolean,
     executionOptions: Pick<ExecuteArgs, 'updateThumbnail'> = {}
   ) {
-    this.scheduleEditorExecution({
+    this.queueEditorExecution({
       newCode: this.code,
       shouldResetCamera,
       requestedUserDocumentVersion: this._userDocumentVersion,
@@ -1692,10 +1710,13 @@ export class KclManager extends File {
     await this.systemDeps.modelingReady?.()
     while (true) {
       const userDocumentVersion = this._userDocumentVersion
-      await this.deferredExecution.flush()
+      await this.editorExecutionPromise
       await this.waitForExecutionQueueToIdle()
 
-      if (userDocumentVersion === this._userDocumentVersion) {
+      if (
+        !this.editorExecutionPromise &&
+        userDocumentVersion === this._userDocumentVersion
+      ) {
         return
       }
     }
@@ -1795,7 +1816,7 @@ export class KclManager extends File {
       return
     }
 
-    this.scheduleEditorExecution({
+    this.queueEditorExecution({
       newCode: code,
       shouldResetCamera: true,
       requestedUserDocumentVersion: this._userDocumentVersion,
@@ -1958,7 +1979,7 @@ export class KclManager extends File {
               replayAdditionalSpec
             )
           } else if (isNonSketchHistoryReplay) {
-            this.scheduleEditorExecution({
+            this.queueEditorExecution({
               newCode: effect.value.redoCode,
               shouldResetCamera: effect.value.options.shouldResetCamera,
               requestedUserDocumentVersion: this._userDocumentVersion,
@@ -2414,46 +2435,25 @@ export class KclManager extends File {
     })
   }
 
-  private async updateArtifactGraph(
+  private updateArtifactGraph(
     execStateArtifactGraph: ExecState['artifactGraph']
   ) {
     this.setArtifactGraphState(execStateArtifactGraph)
-    const publicationVersion = this.artifactGraphPublicationVersion
-    const ownershipVersion = this.editorOwnershipVersion
-    const path = this.path
-    const projectPath = this.systemDeps.projectPath.peek()
-    const connection = this.engineCommandManager.connection
-    const isCurrent = () =>
-      !this.closed &&
-      this.editorOwnershipVersion === ownershipVersion &&
-      this.path === path &&
-      this.systemDeps.projectPath.peek() === projectPath &&
-      this.engineCommandManager.connection === connection &&
-      this.artifactGraphPublicationVersion === publicationVersion &&
-      this.artifactGraph === execStateArtifactGraph
-    const eventType = this.artifactGraph.size
-      ? 'Artifact graph populated'
-      : 'Artifact graph emptied'
-
-    // Keep the existing event delay, but never publish for an expired owner
-    // or a graph replaced while its notification was pending.
-    deferredCallback((_a?: null) => {
-      if (!isCurrent()) return
-      this.engineCommandManager.modelingSend({ type: eventType })
-    }, 200)(null)
-    deferredCallback((_a?: null) => {
-      if (isCurrent() && this.defaultPlanes) {
-        this.engineCommandManager.modelingSend({
-          type: 'Artifact graph initialized',
-        })
-      }
-    }, 200)(null)
+    this.engineCommandManager.modelingSend({
+      type: this.artifactGraph.size
+        ? 'Artifact graph populated'
+        : 'Artifact graph emptied',
+    })
+    if (this.defaultPlanes) {
+      this.engineCommandManager.modelingSend({
+        type: 'Artifact graph initialized',
+      })
+    }
   }
 
   private setArtifactGraphState(
     execStateArtifactGraph: ExecState['artifactGraph']
   ) {
-    this.artifactGraphPublicationVersion += 1
     this.artifactGraph = execStateArtifactGraph
     this.artifactIndex = buildArtifactIndex(execStateArtifactGraph)
 
@@ -2555,11 +2555,11 @@ export class KclManager extends File {
     const generation = ++this.executionGeneration
     const currentExecutionId = args.executionId ?? generation
     const pathThatExecuted = this.path
+    const connection = this.engineCommandManager.connection
     const isCurrent = () =>
       !this.closed &&
       this.executionGeneration === generation &&
       this.path === pathThatExecuted
-    const connection = this.engineCommandManager.connection
     const path = this.path
     let completion: ExecutionCompletionStatus = 'cleanup'
     let completedExecution: KclExecutionDoneDetail | undefined
@@ -2681,8 +2681,23 @@ export class KclManager extends File {
       }
       this.endLiveOperationUpdates()
       this.ast = structuredClone(ast)
+      if (this.engineCommandManager.connection !== connection) return
+      // Initialize an empty startup view while the default planes are still hidden.
+      // Once published, their bounds would drive camera fitting far outside the working area.
+      if (
+        args.initializeEmptyCamera &&
+        !this.engineCommandManager.geometryOnly &&
+        execState.engineSceneGeneration !== null &&
+        execState.artifactGraph.size === 0
+      ) {
+        await this.sceneInfra.camControls.viewIsometric({
+          padding: ZOOM_TO_FIT_PADDING,
+        })
+        if (!isCurrent() || this.engineCommandManager.connection !== connection)
+          return
+      }
       // updateArtifactGraph relies on updated executeState/variables
-      await this.updateArtifactGraph(execState.artifactGraph)
+      this.updateArtifactGraph(execState.artifactGraph)
       if (!isCurrent()) return
       // Failed runs report their generation too. It is null only when no run
       // reached the engine, which leaves the scene as it was.
@@ -2915,7 +2930,7 @@ export class KclManager extends File {
       this.lastSuccessfulCode = codeThatExecuted
     }
     if (!isInterrupted) this.markCodeAsExecuted(codeThatExecuted)
-    await this.updateArtifactGraph(execState.artifactGraph)
+    this.updateArtifactGraph(execState.artifactGraph)
     return null
   }
   cancelAllExecutions() {
@@ -2925,7 +2940,10 @@ export class KclManager extends File {
   }
   async executeCode(
     newCode = this.codeSignal.value,
-    options: Pick<ExecuteArgs, 'updateThumbnail' | 'frameScene'> = {}
+    options: Pick<
+      ExecuteArgs,
+      'updateThumbnail' | 'frameScene' | 'initializeEmptyCamera'
+    > = {}
   ): Promise<void> {
     const version = this._documentVersion
     const ownership = this.editorOwnershipVersion
@@ -2963,6 +2981,7 @@ export class KclManager extends File {
     clearTimeout(this.executionTimeoutId)
 
     // We consider anything taking longer than 5 minutes a long execution.
+    // zds-performance-exception: activity-indicator -- Notify users of a long-running execution without delaying that execution.
     this.executionTimeoutId = setTimeout(() => {
       if (!this.isExecuting) {
         clearTimeout(this.executionTimeoutId)
@@ -4331,6 +4350,7 @@ export class KclManager extends File {
       // change the document before the quiet period ends, without being a save.
       const snapshot = this.captureFileSave(request, 'current')
       const save = new Promise<void>((resolve, reject) => {
+        // zds-performance-exception: storage-batching -- Batch disk writes so file watchers do not observe partially written contents.
         this.timeoutWriter = setTimeout(() => {
           this.timeoutWriter = undefined
           this.fileSaveQueue.save(snapshot).then(resolve, reject)
@@ -4564,11 +4584,13 @@ export class KclManager extends File {
       this.finishFileSave(request, newCode)
 
       // Navigation saves leave the target file's watcher alone.
-      if (mode === 'current')
+      if (mode === 'current') {
+        // zds-performance-exception: external-protocol -- Ignore our own filesystem notifications before resubscribing to external edits.
         this.timeoutRewatch = setTimeout(() => {
           this.watch()
           this.timeoutRewatch = undefined
         }, 1_000)
+      }
     } catch (err: unknown) {
       // TODO: add tracing per GH issue #254 (https://github.com/KittyCAD/modeling-app/issues/254)
       if (!isCurrent()) return

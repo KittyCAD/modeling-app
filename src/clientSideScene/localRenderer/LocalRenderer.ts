@@ -2625,13 +2625,8 @@ export class LocalRenderer {
   private async frameCamera(preview: boolean) {
     const { phase, reset } = this.cameraFraming
     const controls = this.host.sceneInfra.camControls
-    if (!preview && phase === 'initial-load' && !this.currentModel) {
-      if (reset === 'requested') {
-        this.cameraFraming = { phase, reset: 'host-policy' }
-        await this.resetCamera()
-      }
-      return
-    }
+    // Empty scenes settle without consuming the next model's camera reset.
+    if (!preview && !this.currentModel) return
     const manual = this.hasManualCameraAdjustment
     if (preview && phase === 'initial-load' && manual) return
 
