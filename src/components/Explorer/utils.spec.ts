@@ -244,6 +244,16 @@ describe('Explorer utils.ts', () => {
       )
       expect(actual).toBe(expected)
     })
+    it('uses the first free copy number for a folder with a dot in its name', () => {
+      const path = '/root/gear.v1'
+      const actual = getUniqueCopyPath(
+        [path, `${path}-copy-1`, `${path}-copy-2.kcl`, `${path}-copy-3`],
+        path,
+        '-copy-',
+        false
+      )
+      expect(actual).toBe(`${path}-copy-2`)
+    })
     it('should copy folder to folder without collision as -copy-3', () => {
       const identifier = '-copy-'
       const expected = '/my/really/cool/path/project-001/parts-copy-3'
