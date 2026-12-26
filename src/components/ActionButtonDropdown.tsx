@@ -2,6 +2,7 @@ import { Popover } from '@headlessui/react'
 import type { MouseEvent } from 'react'
 import { useRef } from 'react'
 
+import { ActionButton } from '@src/components/ActionButton'
 import type { ActionButtonProps } from '@src/components/ActionButton'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { ToolbarDropdownPanel } from '@src/components/ToolbarDropdownPanel'
@@ -15,6 +16,7 @@ type ActionButtonSplitProps = ActionButtonProps & { Element: 'button' } & {
   splitMenuItems: {
     id: string
     label: string
+    doc?: { url: string } | false
     icon?: CustomIconName
     iconColor?: string
     hotkey?: HotkeySequence
@@ -107,7 +109,7 @@ function ActionButtonDropdownListItem({
         type="button"
         onClick={onClick}
         className="group/button flex items-center justify-between gap-4 px-3 py-1 font-sans text-xs border-0 m-0 w-full rounded-none text-left disabled:!bg-transparent dark:disabled:text-chalkboard-60"
-        tabIndex={-1}
+        tabIndex={item.doc ? 0 : -1}
         disabled={item.disabled}
         data-testid={'dropdown-' + item.id}
         data-onboarding-id={`${item.id}-dropdown-item`}
@@ -159,6 +161,11 @@ function ActionButtonDropdownListItem({
           ) : null}
         </span>
       </button>
+      {item.doc && (
+        <ActionButton Element="externalLink" to={item.doc.url}>
+          {item.label} docs
+        </ActionButton>
+      )}
     </li>
   )
 }

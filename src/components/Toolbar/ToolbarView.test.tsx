@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   ToolbarView,
   type ToolbarViewItem,
@@ -136,3 +137,84 @@ it('keeps the last-used dropdown action independent in two toolbars', () => {
   expect(secondExtrude.onClick).toHaveBeenCalledOnce()
   expect(secondLoft.onClick).not.toHaveBeenCalled()
 })
+
+afterEach(() => vi.unstubAllGlobals())
+
+it.each(['Union', 'Subtract', 'Intersect'])(
+  'opens %s documentation independently of its modeling command',
+  async (title) => {
+    const user = userEvent.setup()
+    const openExternal = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('electron', { openExternal })
+    const tools = ['Union', 'Subtract', 'Intersect'].map((name) => ({
+      ...action(name),
+      links: [
+        {
+          label: 'KCL docs',
+          url: `https://zoo.dev/docs/kcl-std/functions/std-solid-${name.toLowerCase()}`,
+        },
+      ],
+    }))
+    render(
+      <ToolbarView
+        items={[{ id: 'booleans', array: tools }]}
+        mode="modeling"
+        platform="linux"
+      />
+    )
+    const trigger = screen.getByRole('button', { name: /booleans: open menu/ })
+    await user.click(trigger)
+    const item = tools.find((tool) => tool.title === title)!
+    const link = screen.getByRole('link', { name: `${title} docs` })
+    const command = screen.getByTestId(`dropdown-${item.id}`)
+    expect(link).toHaveAttribute('href', item.links[0].url)
+    expect(link).toHaveAttribute('target', '_blank')
+    command.focus()
+    await user.tab()
+    expect(link).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(openExternal).toHaveBeenCalledWith(item.links[0].url)
+    await user.click(link)
+    expect(openExternal).toHaveBeenCalledTimes(2)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    for (const tool of tools) {
+      expect(tool.onClick).not.toHaveBeenCalled()
+    }
+    await user.tab({ shift: true })
+    expect(command).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(item.onClick).toHaveBeenCalledOnce()
+    expect(
+      screen.getByRole('button', { name: /booleans: open menu/ })
+    ).toHaveAttribute('aria-expanded', 'false')
+  }
+)
+
+it.each(['gdt', 'gears', 'pattern', 'planes', 'surface', 'transform'])(
+  'preserves the existing command controls for the %s menu',
+  (group) => {
+    const profile = action('Profile')
+    profile.links.push({
+      label: 'KCL docs (faces)',
+      url: 'https://zoo.dev/docs',
+    })
+    const tools = [profile, action('Union')]
+    render(
+      <ToolbarView
+        items={[{ id: group, array: tools }]}
+        mode="modeling"
+        platform="linux"
+      />
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: new RegExp(group + ': open menu') })
+    )
+    for (const tool of tools) {
+      const command = screen.getByTestId('dropdown-' + tool.id)
+      expect(command.tabIndex).toBe(-1)
+      expect(within(command.closest('li')!).queryByRole('link')).toBeNull()
+    }
+    fireEvent.click(screen.getByTestId('dropdown-profile'))
+    expect(profile.onClick).toHaveBeenCalledOnce()
+  }
+)
