@@ -228,8 +228,13 @@ export function ToolbarDropdownPanel({
         resetPanelToAnchorPosition(panel)
         panel.style.setProperty('--toolbar-dropdown-offset-x', '0px')
 
-        const panelRect = panel.getBoundingClientRect()
         const buttonRect = button.getBoundingClientRect()
+        const availableHeight =
+          Math.max(buttonRect.top, window.innerHeight - buttonRect.bottom) -
+          dropdownGap -
+          viewportPadding
+        panel.style.maxHeight = `min(80vh, ${Math.max(0, availableHeight)}px)`
+        const panelRect = panel.getBoundingClientRect()
         if (!isPanelAnchoredToButton(panelRect, buttonRect)) {
           reportUnresolvedAnchor(panel, button, panelRect, buttonRect)
           positionPanelFromButton(panel, button)
@@ -259,6 +264,7 @@ export function ToolbarDropdownPanel({
         window.removeEventListener('resize', updatePanelPosition)
         window.removeEventListener('scroll', updatePanelPosition, true)
         panel.style.removeProperty('--toolbar-dropdown-offset-x')
+        panel.style.removeProperty('max-height')
         resetPanelToAnchorPosition(panel)
         restoreAnchors()
       }
