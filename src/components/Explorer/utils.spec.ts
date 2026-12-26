@@ -461,6 +461,20 @@ describe('Explorer utils.ts', () => {
 
         expect(actual).toStrictEqual(expected)
       })
+      it.each(['assembly.kcl', 'README'])(
+        'keeps the original name when %s is available',
+        (name) => {
+          const actual = copyPasteSourceAndTarget(
+            ['/folder/assembly.step'],
+            [],
+            { path: `/${name}`, name, children: null },
+            { path: '/folder', name: 'folder', children: [] },
+            '-copy-'
+          )
+
+          expect(actual?.target).toBe(`/folder/${name}`)
+        }
+      )
       it('should copy folder onto itself and make sibling in parent', () => {
         const expected = {
           src: '/root/folder',
