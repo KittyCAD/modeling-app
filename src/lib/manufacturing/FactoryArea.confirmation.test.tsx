@@ -36,6 +36,47 @@ import { partsOf, pendingPartsOf } from '@src/lib/manufacturing/draft'
 import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import { TestNavigation } from '@src/test-setup/navigation'
 
+it.each(['Parts', 'Shipping', 'Review'])(
+  'discards a quote from %s only after confirmation',
+  async (step) => {
+    const account = await projectQuote()
+    const submit = vi.spyOn(account, 'submit')
+    const onBack = vi.fn()
+    seedDraft(account, { parts: [specified(cloudPart('pin.kcl'))] })
+    render(<JobFormView onBack={onBack} />)
+    await screen.findByRole('button', { name: 'Edit pin.kcl' })
+    if (step !== 'Parts') {
+      await advanceToShipping()
+      fillFactoryShipping()
+    }
+    if (step === 'Review') {
+      clickButton('Next: Review')
+      await screen.findByRole('button', { name: 'Confirm and submit' })
+    }
+
+    const draft = account.draft.peek()
+    clickButton('Discard draft')
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Discard this unfinished job?',
+    })
+    expect(dialog).toHaveTextContent(
+      'Your project files and submitted jobs won’t change.'
+    )
+    clickButton('Go back', within(dialog))
+    expect(account.draft.peek()).toBe(draft)
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent(
+      step
+    )
+    expect(onBack).not.toHaveBeenCalled()
+
+    clickButton('Discard draft')
+    clickButton('Discard job', within(await screen.findByRole('dialog')))
+    expect(account.draft.peek()).toEqual({})
+    expect(onBack).toHaveBeenCalledOnce()
+    expect(submit).not.toHaveBeenCalled()
+  }
+)
+
 it('summarizes local models in Review without showing snapshot details or checking bodies', async () => {
   const account = await projectQuote()
   const entry = 'arm.kcl'
@@ -157,6 +198,7 @@ it('uses the latest saved cloud version at confirmation for every selected model
   clickButton('Confirm and submit')
   const submitting = screen.getByRole('button', { name: 'Submitting…' })
   expect(submitting).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Discard draft' })).toBeDisabled()
   expect(within(submitting).getByTestId('spinner')).toBeVisible()
 
   await waitFor(() => expect(checkBodies).toHaveBeenCalledTimes(3))

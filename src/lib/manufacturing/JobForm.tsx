@@ -358,7 +358,7 @@ export function JobForm({
     setError('')
     return account.showDetails(draft, shipping, catalog)
   }
-  const discardRevision = draft.jobId && (
+  const discardRevision = (
     <ActionButton
       Element="button"
       type="button"
@@ -366,7 +366,7 @@ export function JobForm({
       disabled={pending}
       onClick={onDiscardRevision}
     >
-      Discard job revision
+      {draft.jobId ? 'Discard revision' : 'Discard draft'}
     </ActionButton>
   )
   const drawingPending = pendingDrawings(parts)
@@ -537,6 +537,7 @@ export function JobForm({
           account={account}
           binding={binding}
           catalog={catalog}
+          discard={discardRevision}
           onNext={() => showStep(true)}
           revision={
             draft.jobId
@@ -594,6 +595,7 @@ export function JobForm({
             </div>
           )}
           <div className={styles.stepActions}>
+            {discardRevision}
             <ActionButton
               Element="button"
               type="button"
