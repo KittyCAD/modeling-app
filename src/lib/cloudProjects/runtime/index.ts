@@ -13,6 +13,7 @@ import {
 import { subscribeToSet } from '@src/lib/utils'
 import { incrementMapCounter } from '@src/lib/utils'
 import { planCloudRefresh } from '@src/lib/cloudProjects/runtime/refresh'
+import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import {
   PROJECT_IMAGE_NAME,
@@ -527,9 +528,11 @@ export function createCloudProjectRuntime(
             project.generation === generation
           )
             await hydrate(id, rollback)
+          // Strict file naming can reject a collision before any upload.
+          const nameCollision = rollback && error instanceof FileAlreadyExists
           state(
             id,
-            reportSaveFailure
+            reportSaveFailure && !nameCollision
               ? { state: 'failed', error }
               : (previousState ?? { state: 'saved' })
           )
