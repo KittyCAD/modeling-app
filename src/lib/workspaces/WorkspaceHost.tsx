@@ -767,7 +767,7 @@ function Rail({
         const area = host.areas.find(
           (a) => a.id === item.areaId && a.scope === item.scope
         )
-        const label = area?.label ?? item.areaId
+        const label = area?.label ?? host.previewLabel(item) ?? item.areaId
         const swapping =
           host.edit.source?.kind === 'move' &&
           host.edit.source.item.id !== item.id
