@@ -14,6 +14,7 @@ import {
   workspaceIdForTab,
   recentProjectHref,
   workspaceTabHistory,
+  workspaceTabId,
   type RecentProject,
   type WorkspaceTab,
   type createWorkspaceTabs,
@@ -199,6 +200,19 @@ export function createTabActions(
       const state = {
         ...workspaceTabHistory(id),
         ...(draft ? { designDraft: true } : {}),
+      }
+      // Opening another workspace can beat the initial Home settings read.
+      // Give that Home its history entry before navigating away from it.
+      const { shell, options, state: from, key } = router.selection.peek()
+      if (
+        !store.activeId.peek() &&
+        items.length === 1 &&
+        items[0]?.id === 'home' &&
+        shell.kind === 'home' &&
+        !options.length &&
+        !from?.emptyWorkspace
+      ) {
+        store.visitHome(PATHS.HOME, workspaceTabId(from, key), key)
       }
       return transitionTab(store, existing ?? 'new', () => {
         if (
