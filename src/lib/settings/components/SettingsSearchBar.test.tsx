@@ -101,6 +101,47 @@ it.each(['/local/legacy', '/local/%2Fprojects%2Fpart', '/project/cloud-id'])(
   }
 )
 
+it.each([
+  ['Default Unit', 'click'],
+  ['Variables', '{Escape}'],
+  ['zzMissQCC', '{Enter}'],
+  ['Default Unit', '{ArrowDown}{Enter}'],
+])('clears %s when search closes via %s', async (term, key) => {
+  registry = new Registry()
+  router = testNavigation([
+    {
+      path: '*',
+      element: (
+        <SettingsNavigation>
+          <SettingsSearchBar hasOpenProject />
+        </SettingsNavigation>
+      ),
+    },
+  ])
+  render(<TestView router={router} />)
+  const user = userEvent.setup()
+  const input = screen.getByRole('combobox')
+  await user.click(input)
+  await user.keyboard('{ArrowDown}')
+  const count = screen.getAllByRole('option').length
+  await user.keyboard(term)
+  const hits = screen.queryAllByRole('option').length
+  expect(hits).toBeLessThan(count)
+  if (key === 'click') {
+    const row = screen.getByRole('option', { name: /project.*default unit/i })
+    fireEvent.blur(input, { relatedTarget: row })
+    expect(screen.getAllByRole('option')).toHaveLength(hits)
+    await user.click(row)
+    expect(router.entry.search).toBe('?settings=project')
+    expect(router.entry.hash).toBe('#defaultUnit')
+  } else {
+    await user.keyboard(key)
+  }
+  expect(input).toHaveValue('')
+  await user.keyboard('{ArrowDown}')
+  expect(screen.queryAllByRole('option')).toHaveLength(count)
+})
+
 it('links a registered plugin search result to its actual toggle row', async () => {
   registry = new Registry()
   await registry.configure([
