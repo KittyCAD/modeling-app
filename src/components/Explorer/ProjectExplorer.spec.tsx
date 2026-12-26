@@ -3,6 +3,8 @@ import {
   addPlaceHoldersForNewFileAndFolder,
   type FileExplorerEntry,
 } from '@src/components/Explorer/utils'
+import { KCLError } from '@src/lang/errors'
+import { emptyExecState } from '@src/lang/wasm'
 import { app } from '@src/lib/boot'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
@@ -27,6 +29,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest'
 
@@ -165,6 +168,60 @@ describe('ProjectExplorer', () => {
     expect(file.length).toBe(2)
     expect(file[0].innerText).toBe('dog.kcl')
     expect(file[1].innerText).toBe('main.kcl')
+  })
+  it('marks files with errors and their parents without marking similarly named siblings', () => {
+    const bad = createFile('bad.kcl', 'parts/')
+    const copy = createFile('model.kcl_copy.kcl', '')
+    const model = createFile('model.kcl', '')
+    project.children = [
+      createFolder('part'),
+      createFolder('parts', [bad]),
+      model,
+      copy,
+    ]
+
+    const errors = app.singletons.kclManager.errorsSignal
+    const previous = errors.peek()
+    onTestFinished(() => {
+      errors.value = previous
+    })
+    const state = emptyExecState()
+    errors.value = [bad, copy].map(
+      ({ path }) =>
+        new KCLError(
+          'syntax',
+          'Unexpected token',
+          [0, 1, 1],
+          [],
+          [],
+          state.variables,
+          state.operations,
+          state.artifactGraph,
+          { 1: { type: 'Local', value: path, original_import_path: null } },
+          null
+        )
+    )
+
+    render(
+      <ProjectExplorer
+        wasmInstance={wasmInstance}
+        project={project}
+        file={model}
+        createFilePressed={-1}
+        createFolderPressed={-1}
+        refreshExplorerPressed={-1}
+        collapsePressed={-1}
+        onRowClicked={vi.fn()}
+        onRowEnter={vi.fn()}
+        readOnly={false}
+        canNavigate={true}
+      />
+    )
+    const row = (name: string) => screen.getByRole('treeitem', { name })
+    expect.soft(row('parts')).toHaveTextContent('•')
+    expect.soft(row('part')).not.toHaveTextContent('•')
+    expect.soft(row(copy.name)).toHaveTextContent('•')
+    expect.soft(row(model.name)).not.toHaveTextContent('•')
   })
   it('should render one folder', () => {
     project.children = [createFolder('parts')]
