@@ -123,6 +123,23 @@ it('reveals missing Code, selects the error and offers searchable recovery while
     const button = screen.getByRole('button', {
       name: /1 error, 1 warning.*Fix in Text Editor/,
     })
+    // Opening a project can move the badge under the pointer.
+    vi.useFakeTimers()
+    try {
+      fireEvent.mouseOver(button)
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      fireEvent.mouseMove(button)
+      fireEvent.mouseOut(button)
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
     await user.hover(button)
     const preview = await screen.findByRole('tooltip')
     expect(preview).toHaveTextContent('Line 2, column 1')
