@@ -41,6 +41,7 @@ def media(match):
 
 def prose(text, base):
     # The app displays Markdown only. Replace website components with static equivalents.
+    text = re.sub(r"(?m)^\{/\*[^{}\n]*\*/\}[ \t]*(?:\n|$)", "", text)
     text = re.sub(
         r"<video\b.*?</video>|<(?:iframe|FramedImage|img|model-viewer)\b[^>]*>",
         media,

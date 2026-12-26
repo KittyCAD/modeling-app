@@ -68,6 +68,11 @@ it('keeps the bundled search text in sync with each article', () => {
   }
 })
 
+it('keeps author comments out of supported format sections', () => {
+  const note = /^## Supported (?:Import|Export) Formats\s+\{\/\*/m
+  expect(pages.filter((p) => note.test(p.body)).map((p) => p.path)).toEqual([])
+})
+
 it('preserves identifiers and type unions in search excerpts', () => {
   const cli = searchDocs('ZOO_API_TOKEN').find(
     (hit) => hit.path === '/docs/developer-tools/cli/manual/zoo'
