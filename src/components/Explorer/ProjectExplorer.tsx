@@ -1425,6 +1425,14 @@ export function ProjectExplorerTree({
       setSelectedRowWrapper(requestedRowsToRender[currentFileRowIndex])
       setActiveIndexWrapper(currentFileRowIndex)
       lastSyncedFilePathRef.current = file?.path
+    } else if (!didProjectChange && previousProject.current !== project) {
+      const path = rowsToRenderRef.current[activeIndex]?.path
+      if (path && requestedRowsToRender[activeIndex]?.path !== path) {
+        const next = requestedRowsToRender.findIndex((row) => row.path === path)
+        if (next >= 0) {
+          setActiveIndexWrapper(next)
+        }
+      }
     }
     if (openedRowsChanged) {
       setOpenedRowsWrapper(openedRowsForRender)

@@ -325,14 +325,14 @@ describe('ProjectExplorer', () => {
 
     expect(onRowEnter).not.toHaveBeenCalled()
   })
-  it('should handle Enter through the keymap after the explorer row is clicked', async () => {
-    project.children = [oneFile]
+  it('should open the highlighted file with Enter after a row is inserted above it', async () => {
+    const axle = createFile('axle.kcl', '')
     const onRowEnter = vi.fn()
 
-    render(
+    const tree = (children: FileEntry[]) => (
       <ProjectExplorer
         wasmInstance={wasmInstance}
-        project={project}
+        project={{ ...project, children }}
         file={oneFile}
         createFilePressed={-1}
         createFolderPressed={-1}
@@ -345,20 +345,27 @@ describe('ProjectExplorer', () => {
       />
     )
 
-    await waitFor(() => {
-      expect(screen.getByTestId('file-tree-item')).toHaveAttribute(
-        'aria-selected',
-        'true'
-      )
+    const { rerender } = render(tree([axle, oneFile]))
+    const main = await screen.findByRole('treeitem', {
+      name: oneFile.name,
+      selected: true,
     })
-
-    fireEvent.click(screen.getByText('main.kcl'))
+    fireEvent.click(main)
     fireEvent.keyDown(window, { key: 'Enter' })
 
     await waitFor(() => {
       expect(onRowEnter).toHaveBeenCalledTimes(1)
     })
     expect(onRowEnter.mock.calls[0][0].path).toBe(oneFile.path)
+
+    fireEvent.keyDown(window, { key: 'ArrowUp' })
+    rerender(tree([createFile('arm.kcl', ''), axle, oneFile]))
+    await screen.findByText('arm.kcl')
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onRowEnter).toHaveBeenLastCalledWith(
+      expect.objectContaining({ path: axle.path }),
+      1
+    )
   })
   it('should start renaming the active row with the F2 keymap shortcut', async () => {
     project.children = [oneFile]
