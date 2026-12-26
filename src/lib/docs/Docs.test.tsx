@@ -12,6 +12,7 @@ import {
   AreaSlot,
   createAreaPlacement,
 } from '@src/lib/workspaces/AreaPlacement'
+import { area as presetArea } from '@src/lib/workspaces/presets'
 import { Registry, slot } from 'plankton'
 import { afterEach, expect, it } from 'vitest'
 import docs from '@src/lib/docs/registry'
@@ -226,6 +227,40 @@ it('keeps the open article and Back history when another slot changes', async ({
   expect(screen.getByRole('article', { name: 'Extrude Solid' })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))
   expect(screen.getByRole('searchbox')).toHaveValue('extrude solid')
+})
+
+it('restores Docs history only for the same tab and area', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  await registry.configure([docs])
+  const area = registry.get(workspaceAreasFacet)[0]
+  if (area.scope !== 'global') throw new Error('Missing Docs area')
+  const first = { get: () => presetArea('left', 'global', 'docs') }
+  const second = { ...first }
+  const reader = (arrangement: typeof first, id = 'left') => (
+    <area.Component placement={{ arrangement, id }} />
+  )
+  const { rerender } = render(reader(first))
+  fireEvent.change(await screen.findByRole('searchbox'), {
+    target: { value: 'extrude solid' },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Extrude Solid' }))
+  rerender(<></>)
+  rerender(reader(second))
+  expect(screen.getByRole('heading', { name: 'Browse by topic' })).toBeVisible()
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'fillet' },
+  })
+  rerender(reader(first, 'right'))
+  expect(screen.getByRole('searchbox')).toHaveValue('')
+  rerender(reader(first))
+  expect(screen.getByRole('article', { name: 'Extrude Solid' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(screen.getByRole('searchbox')).toHaveValue('extrude solid')
+  rerender(reader(second))
+  expect(screen.getByRole('searchbox')).toHaveValue('fillet')
 })
 
 it('signals readiness after a cached reader attaches and on each reveal', async ({

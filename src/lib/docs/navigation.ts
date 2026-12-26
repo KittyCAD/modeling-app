@@ -9,7 +9,7 @@ export type View =
   | { kind: 'topic'; topic: string; limit: number }
   | { kind: 'search'; query: string; limit: number }
 
-type Navigation =
+export type Navigation =
   | View
   | { kind: 'edit'; query: string }
   | { kind: 'back' }
