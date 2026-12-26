@@ -11,6 +11,7 @@ import {
 import type {
   EntityReference,
   EntityType,
+  ModelingCmd,
   OkModelingCmdResponse,
 } from '@kittycad/lib'
 import {
@@ -258,6 +259,15 @@ type GpuResources = {
   selectionHighlightRenderer: SelectionHighlightRenderer
   mbdRenderer: MbdRenderer
 }
+type LocalSelectionPickingHandler = (
+  cmd: Extract<
+    ModelingCmd,
+    { type: 'highlight_set_entity' | 'query_entity_type_with_point' }
+  >,
+  requestId: string,
+  context: Parameters<LocalSelectionCommandHandler>[1]
+) => ReturnType<LocalSelectionCommandHandler>
+
 /** What LocalWebGPUScene last passed in, through the constructor or a setter. */
 type RendererSettings = {
   theme: ResolvedTheme
@@ -772,15 +782,24 @@ export class LocalRenderer {
     }
   }
 
-  private readonly handleLocalSelectionCommand: LocalSelectionCommandHandler =
-    async (command, { streamDimensions }) => {
-      if (command.type !== 'modeling_cmd_req') return null
-      const { cmd } = command
-      if (
-        cmd.type !== 'highlight_set_entity' &&
-        cmd.type !== 'query_entity_type_with_point'
-      )
-        return null
+  private readonly handleLocalSelectionCommand: LocalSelectionCommandHandler = (
+    command,
+    context
+  ) => {
+    // Engine commands must pass through in order. An async decline would
+    // let the restored selection overtake the filter that clears it.
+    if (command.type !== 'modeling_cmd_req') return null
+    const { cmd } = command
+    if (
+      cmd.type !== 'highlight_set_entity' &&
+      cmd.type !== 'query_entity_type_with_point'
+    )
+      return null
+    return this.handleLocalSelectionPick(cmd, command.cmd_id, context)
+  }
+
+  private readonly handleLocalSelectionPick: LocalSelectionPickingHandler =
+    async (cmd, requestId, { streamDimensions }) => {
       const isHover = cmd.type === 'highlight_set_entity'
       const controls = this.host.sceneInfra.camControls
       if (
@@ -887,7 +906,7 @@ export class LocalRenderer {
         modelingResponse: { type: response.type, data: { ...response.data } },
         websocketResponse: {
           success: true,
-          request_id: command.cmd_id,
+          request_id: requestId,
           resp: { type: 'modeling', data: { modeling_response: response } },
         },
       }
