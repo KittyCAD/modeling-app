@@ -3,7 +3,10 @@ import type {
   SceneGraphDelta,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
-import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import type {
+  OnClickCallbackArgs,
+  SceneInfra,
+} from '@src/clientSideScene/sceneInfra'
 import type { KclManager } from '@src/lang/KclManager'
 import type { Coords2d } from '@src/lang/util'
 import { baseUnitToNumericSuffix } from '@src/lang/wasm'
@@ -39,6 +42,7 @@ export const CONFIRMING_DIMENSIONS = 'Confirming dimensions'
 export const CONSTRAINING_DRAFT_LINE = 'Constraining draft line'
 
 export type ToolEvents =
+  | { type: 'queue endpoint'; click: OnClickCallbackArgs }
   | BaseToolEvent
   | { type: 'finish line chain' }
   | { type: 'start next draft line'; data: [number, number] }
@@ -70,6 +74,7 @@ export type ToolEvents =
 
 export type ToolContext = {
   draftPointId?: number
+  pendingEndpoint?: OnClickCallbackArgs
   pendingSketchOutcome?: {
     kclSource: SourceDelta
     sceneGraphDelta: SceneGraphDelta
@@ -234,6 +239,11 @@ export function animateDraftSegmentListener({ self, context }: ToolActionArgs) {
       }
     },
   })
+
+  // Use the new draft listener so snapping excludes the point we just added.
+  if (context.pendingEndpoint) {
+    void context.sceneInfra.onClickCallback(context.pendingEndpoint)
+  }
 }
 
 export function addPointListener({ self, context }: ToolActionArgs) {
@@ -244,6 +254,10 @@ export function addPointListener({ self, context }: ToolActionArgs) {
 
       const twoD = args.intersectionPoint?.twoD
       if (twoD) {
+        if (self.getSnapshot().matches('Adding point')) {
+          self.send({ type: 'queue endpoint', click: args })
+          return
+        }
         const mousePosition = [twoD.x, twoD.y] as Coords2d
         const snappingCandidate = getBestSnappingCandidate({
           self,

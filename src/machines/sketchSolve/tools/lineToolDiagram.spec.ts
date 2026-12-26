@@ -216,6 +216,57 @@ describe('lineTool - XState', () => {
       actor.stop()
     })
 
+    it.each(['quick endpoint', 'Escape', 'quick endpoint then Escape'])(
+      'handles %s while creating the first point',
+      async (input) => {
+        const point = createPointApiObject({ id: 1, x: 10, y: 20 })
+        const line = createLineApiObject({ id: 2, start: 1, end: 1 })
+        const confirm = vi.fn(async () => ({
+          kclSource: { text: 'done' },
+          sceneGraphDelta: createSceneGraphDelta([], []),
+        }))
+        const { machine, sceneInfra, rustContext, kclManager } =
+          createTestMachine({
+            modAndSolveFirstClick: async () => ({
+              kclSource: { text: 'draft' },
+              sceneGraphDelta: createSceneGraphDelta([point, line], [1, 2]),
+            }),
+            modAndSolve: confirm,
+          })
+        vi.mocked(sceneInfra.setCallbacks).mockImplementation(({ onClick }) => {
+          if (onClick) sceneInfra.onClickCallback = onClick
+        })
+        const actor = createActor(machine, {
+          input: { sceneInfra, rustContext, kclManager, sketchId: 0 },
+        }).start()
+        actor.send({ type: 'add point', data: [10, 20] })
+        const click = (x: number) =>
+          sceneInfra.onClickCallback({
+            mouseEvent: { which: 1, detail: 1 },
+            intersectionPoint: { twoD: { x, y: 40 } },
+          } as Parameters<typeof sceneInfra.onClickCallback>[0])
+        if (input !== 'Escape') {
+          void click(30)
+          void click(60)
+        }
+        if (input !== 'quick endpoint') actor.send({ type: 'escape' })
+        const state = await waitFor(actor, (s) => !s.matches('Adding point'))
+        if (input !== 'quick endpoint') {
+          expect(state.value).toBe('ready for user click')
+          expect(state.context.draftPointId).toBeUndefined()
+          expect(confirm).not.toHaveBeenCalled()
+        } else {
+          expect(confirm).toHaveBeenCalledTimes(1)
+          expect(confirm).toHaveBeenCalledWith(
+            expect.objectContaining({
+              input: expect.objectContaining({ pointData: [30, 40], id: 1 }),
+            })
+          )
+        }
+        actor.stop()
+      }
+    )
+
     it('should transition to Confirming dimensions when second point is added', async () => {
       const pointObj = createPointApiObject({ id: 1, x: 10, y: 20 })
       const lineObj = createLineApiObject({ id: 2, start: 1, end: 1 })

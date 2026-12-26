@@ -583,7 +583,10 @@ export const machine = setup({
   description: 'Creates a point',
   states: {
     'ready for user click': {
-      entry: 'add point listener',
+      entry: [
+        assign({ pendingEndpoint: undefined, deleteFromEscape: undefined }),
+        'add point listener',
+      ],
 
       on: {
         'add point': 'Adding point',
@@ -737,6 +740,20 @@ export const machine = setup({
     },
 
     'Adding point': {
+      on: {
+        'queue endpoint': {
+          actions: assign({
+            pendingEndpoint: ({ context, event }) =>
+              context.pendingEndpoint ?? event.click,
+          }),
+        },
+        escape: {
+          actions: assign({
+            pendingEndpoint: undefined,
+            deleteFromEscape: true,
+          }),
+        },
+      },
       invoke: {
         src: 'modAndSolveFirstClick',
         input: ({ event, context }) => {
@@ -754,6 +771,12 @@ export const machine = setup({
             guard: 'invoke output has error',
             target: 'ready for user click',
             actions: 'toast sketch solve error',
+          },
+          {
+            // Register the new draft before asking the parent to remove it.
+            guard: ({ context }) => context.deleteFromEscape === true,
+            target: 'delete draft entities on unequip',
+            actions: 'send result to parent',
           },
           {
             target: 'ShowDraftLine',
@@ -787,7 +810,10 @@ export const machine = setup({
         },
       },
 
-      entry: 'animate draft segment listener',
+      entry: [
+        'animate draft segment listener',
+        assign({ pendingEndpoint: undefined }),
+      ],
       exit: 'remove point listener', // Stop the onMove listener when leaving this state
     },
     [constrainingDraftLine]: {
