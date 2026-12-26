@@ -1470,9 +1470,21 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     }
   }
 
+  const requestCounts = props.conversation?.exchanges.reduce(
+    (counts, { request }) =>
+      request?.type === 'user' && request.correlation_id
+        ? counts.set(
+            request.correlation_id,
+            (counts.get(request.correlation_id) ?? 0) + 1
+          )
+        : counts,
+    new Map<string, number>()
+  )
   const exchangeCards = props.conversation?.exchanges.flatMap(
     (exchange: Exchange, exchangeIndex: number, list) => {
       const isLastResponse = exchangeIndex === list.length - 1
+      const id =
+        exchange.request?.type === 'user' && exchange.request.correlation_id
       const identity = exchange.request ?? exchange.responses[0] ?? exchange
       let key = exchangeKeys.current.get(identity)
       if (key === undefined) {
@@ -1481,7 +1493,15 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       }
       return (
         <div
-          key={key}
+          key={
+            props.draftKey &&
+            typeof id === 'string' &&
+            id &&
+            requestCounts?.get(id) === 1
+              ? JSON.stringify([props.draftKey, id])
+              : key
+          }
+          inert={props.isLoading}
           data-zookeeper-exchange
           data-last-exchange={isLastResponse || undefined}
           className={styles.exchange}
@@ -1491,7 +1511,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             onBeforeActivityToggle={onBeforeActivityToggle}
             isLastResponse={isLastResponse}
             attachmentFetches={props.attachmentFetches}
-            onFetchAttachment={props.onFetchAttachment}
+            onFetchAttachment={
+              props.isLoading ? undefined : props.onFetchAttachment
+            }
           />
           {exchange.request?.type === 'user' &&
             exchange.request.correlation_id && (
@@ -1636,8 +1658,16 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   onCheckBilling={props.onCheckBilling}
                   onOpenBilling={props.onOpenBilling}
                 />
-              ) : starting ? null : props.isLoading === false ? (
+              ) : starting ? null : !props.isLoading || hasMessages ? (
                 <>
+                  {props.isLoading && (
+                    <p
+                      role="status"
+                      className="sticky top-0 z-10 bg-1 text-center"
+                    >
+                      {props.loadingMessage}
+                    </p>
+                  )}
                   {shouldShowWelcomeMessage && (
                     <div data-testid="ml-ephant-conversation-welcome-section">
                       {props.welcomeMessage}
