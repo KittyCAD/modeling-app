@@ -33,6 +33,10 @@ import { signal } from '@preact/signals-core'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
 import Libraries from '@src/lib/home/Libraries'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { authService } from '@src/lib/auth/registry/contract'
+
+const userIdentity = signal({ id: 'first' })
+
 vi.mock('@src/hooks/useProjectStatus', () => ({
   useProjectStatuses: () => new Map(),
 }))
@@ -151,6 +155,7 @@ vi.mock('@src/lib/boot', () => ({
                   : [],
       }),
       optional: (service: unknown) => {
+        if (service === authService) return { user: userIdentity }
         if (service === workspaceTabsService) return workspaceTabs()
         if (service === routerService)
           return { selection: signal({ shell: { base: '/' }, options: [] }) }
@@ -270,6 +275,60 @@ it('opens the registered Libraries workspace from the project filter', async () 
   await user.click(screen.getByRole('button', { name: 'Filter libraries' }))
   await user.click(await screen.findByText('Manage Libraries...'))
   expect(tabStore.openLibraries).toHaveBeenCalledExactlyOnceWith()
+})
+
+it('restores project filters only in the same tab, area and account', async () => {
+  const user = userEvent.setup()
+  const first = { get: vi.fn() }
+  const open = (arrangement: typeof first, id = 'left') =>
+    render(
+      <TestNavigation>
+        <Projects placement={{ arrangement, id }} />
+      </TestNavigation>
+    )
+  const search = () =>
+    screen.getByRole('searchbox', { name: 'Search projects' })
+  const menu = () => screen.getByRole('button', { name: 'Filter libraries' })
+  const local = () => screen.getByRole('checkbox', { name: 'Local' })
+  const original = open(first)
+  await user.type(search(), 'Hub')
+  await user.click(menu())
+  await user.click(local())
+  await user.keyboard('{Escape}')
+  original.unmount()
+  onTestFinished(() => {
+    userIdentity.value = { id: 'first' }
+  })
+  userIdentity.value = { id: 'second' }
+  const second = open(first)
+  expect(search()).toHaveValue('')
+  expect(screen.getByText('Bearing')).toBeVisible()
+  second.unmount()
+  userIdentity.value = { id: 'first' }
+
+  for (const view of [
+    () => open(first, 'right'),
+    () => open({ get: vi.fn() }),
+  ]) {
+    const other = view()
+    expect(search()).toHaveValue('')
+    expect(screen.getByText('Bearing')).toBeVisible()
+    other.unmount()
+  }
+
+  const restored = open(first)
+  expect(search()).toHaveValue('Hub')
+  expect(screen.getByText('Hub')).toBeVisible()
+  await user.clear(search())
+  expect(screen.queryByText('Bearing')).toBeNull()
+  await user.click(menu())
+  expect(local()).not.toBeChecked()
+  await user.click(local())
+  await user.keyboard('{Escape}')
+  restored.unmount()
+  open(first)
+  expect(search()).toHaveValue('')
+  expect(screen.getByText('Bearing')).toBeVisible()
 })
 
 it('filters by any checked library and keeps the controls available when all libraries are off', async () => {
