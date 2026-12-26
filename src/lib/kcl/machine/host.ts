@@ -5,7 +5,10 @@ import {
 } from '@src/editor/highlightextension'
 import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
 import { setViewExperimentalFeatures } from '@src/lib/kcl/modeling/viewCommands'
-import { isModelingDialogCommand } from '@src/lib/commandUtils'
+import {
+  isKclCommandValue,
+  isModelingDialogCommand,
+} from '@src/lib/commandUtils'
 import { createNamedViewsCommand } from '@src/lib/commandBarConfigs/namedViewsConfig'
 import type { FileEntry } from '@src/lib/project'
 import {
@@ -31,6 +34,7 @@ import {
   type ReadonlySignal,
 } from '@preact/signals-core'
 import { createActor, waitFor, type SnapshotFrom } from 'xstate'
+import toast from 'react-hot-toast'
 import { KclManager, KclManagerEvents } from '@src/lang/KclManager'
 import { getSketchVariableNameFromNodePath } from '@src/lang/queryAst'
 import { ROOT_MODULE_ID } from '@src/lang/wasm'
@@ -447,6 +451,14 @@ export async function openMachineModelingOwner(
       context.settings.actor,
       isCurrentEditor
     )
+    // A parameter edit belongs to this view even as its toolbar recomputes.
+    const editParameter = {
+      ...editParameterCommand(
+        { kclManager: model, wasmInstance: wasm, isCurrentEditor },
+        expressionContext
+      ),
+      scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
+    }
     const toolbarCommands = computed(() => {
       void model.kclProgramVersionSignal.value
       const actorCommands = [
@@ -466,13 +478,7 @@ export async function openMachineModelingOwner(
           ...createParameterCommand(model, isCurrentEditor, expressionContext),
           scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
         },
-        {
-          ...editParameterCommand(
-            { kclManager: model, wasmInstance: wasm, isCurrentEditor },
-            expressionContext
-          ),
-          scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
-        },
+        editParameter,
         {
           ...createKclImportCommand({
             kclManager: model,
@@ -518,10 +524,19 @@ export async function openMachineModelingOwner(
     })
     const stopCommands = () => {
       commandSource.dispose()
-      if (
-        commandsActor.getSnapshot().context.selectedCommand?.machineActor ===
-        actor
-      )
+      const state = commandsActor.getSnapshot()
+      const selected = state.context.selectedCommand
+      if (selected === editParameter) {
+        const value = state.context.argumentsToSubmit.value
+        const hint =
+          state.matches('Review') &&
+          isKclCommandValue(value) &&
+          value.valueText.length <= 40
+            ? ` Reopen the parameter to enter ${value.valueText} again.`
+            : ' Reopen the parameter to try again.'
+        toast.error(`The model changed. Edit parameter canceled.${hint}`)
+      }
+      if (selected === editParameter || selected?.machineActor === actor)
         commands.send({ type: 'Close' })
     }
     rollback.push(stopCommands)

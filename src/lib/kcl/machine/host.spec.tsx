@@ -21,6 +21,7 @@ import {
 } from '@src/lib/kcl/registry/renderCommands'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { Suspense } from 'react'
+import toast from 'react-hot-toast'
 
 import type { WebSocketResponse } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
@@ -2368,6 +2369,31 @@ it('opens an edit in the originating Modeling view when the row loses focus duri
         owner.commands.actor.getSnapshot().context.selectedCommand?.name
       ).toBe('parameter.edit')
     )
+
+    const { commands } = owner
+    const value = commands.actor.getSnapshot().context.argumentsToSubmit.value
+    act(() => commands.send({ type: 'Submit argument', data: { value } }))
+    await vi.waitFor(() =>
+      expect(commands.actor.getSnapshot().matches('Review')).toBe(true)
+    )
+    const sibling = await openMachineTestView('local', undefined, {
+      sharedCommands: opened.commandEnv,
+    })
+    const notify = vi.spyOn(toast, 'error').mockReturnValue('toast')
+    try {
+      await act(async () => sibling.owner.dispose())
+      expect(commands.actor.getSnapshot().matches('Review')).toBe(true)
+      expect(notify).not.toHaveBeenCalled()
+
+      await act(async () => owner.dispose())
+      expect(commands.actor.getSnapshot().matches('Closed')).toBe(true)
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('Reopen the parameter to enter 42 again.')
+      )
+    } finally {
+      notify.mockRestore()
+      await sibling.dispose()
+    }
   } finally {
     cleanupReact()
     execution.dispose()
