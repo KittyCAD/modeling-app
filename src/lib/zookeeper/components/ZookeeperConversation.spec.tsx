@@ -3191,6 +3191,18 @@ describe('ZookeeperConversation', () => {
       expect(attachments).toHaveLength(1)
     })
 
+    test('numbers duplicate dotfiles after the full name', async () => {
+      renderConversation()
+      const files = [1, 2].map((size) =>
+        createMockFile('.notes', 'text/plain', size)
+      )
+      fireEvent.drop(screen.getByTestId('ml-ephant-conversation-input'), {
+        dataTransfer: { files, types: ['Files'] },
+      })
+
+      expect(await screen.findByText('.notes-1')).toBeInTheDocument()
+    })
+
     test('accepts multiple files at once', async () => {
       renderConversation()
 
