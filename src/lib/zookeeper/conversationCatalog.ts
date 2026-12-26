@@ -51,8 +51,8 @@ export function createConversationCatalog() {
           })
         }
         entries.value = next
-        hasMore.value = current.pager.hasNext()
       }
+      hasMore.value = current.pager.hasNext()
       initialPageSettled.value = true
       loading.value = false
     })
