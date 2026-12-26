@@ -76,6 +76,7 @@ export const byPath = new Map(pages.map((page) => [page.path, page]))
 const index = pages.map((page) => ({
   page,
   title: page.title.toLowerCase(),
+  topicTitle: `${page.topic} ${page.title}`.toLowerCase(),
   context: [page.topic, page.keywords, page.excerpt].join(' ').toLowerCase(),
   lower: page.text.toLowerCase(),
 }))
@@ -90,9 +91,9 @@ export function searchDocs(query: string) {
   const terms = [...new Set(keywords.length ? keywords : words)]
   if (!terms.length) return []
   return index
-    .flatMap(({ page, title, context, lower }) => {
+    .flatMap(({ page, title, topicTitle, context, lower }) => {
       let score =
-        title === phrase
+        title === phrase || topicTitle === phrase
           ? 100
           : title.startsWith(phrase)
             ? 50

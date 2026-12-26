@@ -40,6 +40,20 @@ it('registers Docs independently of any project and releases it on removal', asy
   expect(contributions()).toHaveLength(1)
 })
 
+it.each([
+  [
+    'Zoo Design Studio Getting Started',
+    '/docs/zoo-design-studio/getting-started',
+  ],
+  ['KCL language Enums', '/docs/kcl-lang/enums'],
+  [
+    'KCL standard library extrude',
+    '/docs/kcl-std/functions/std-sketch-extrude',
+  ],
+])('ranks the exact topic and title first for %s', (query, path) => {
+  expect(searchDocs(query)[0].path).toBe(path)
+})
+
 it('finds article text as well as titles and ranks exact matches above mentions', () => {
   expect(searchDocs('  EXTRUDE   solid ')[0].title).toBe('Extrude Solid')
   expect(searchDocs('zoo auth login')[0].path).toBe(
