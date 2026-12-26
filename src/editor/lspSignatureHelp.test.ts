@@ -120,6 +120,29 @@ extrude(profile001, length = 6)
     expect(request).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    ['translate(@objects: [Helix] | ImportedGeometry, ', 'x', '?: number)'],
+    ['translate(@objects: [Helix] | ImportedGeometry, ', 'y', '?: number)'],
+    ['example(objects: number, ', 's', ': number)'],
+    ['example(objects, ', 'x', ')'],
+    ['translate(objects, ', 'x?: number', ')'],
+  ])('highlights the parameter in %s%s%s', async (before, name, after) => {
+    const label = before + name + after
+    request.mockResolvedValueOnce({
+      activeParameter: 1,
+      signatures: [
+        { label, parameters: [{ label: 'objects' }, { label: name }] },
+      ],
+    })
+
+    await plugin.showSignatureHelpTooltip(view, 9)
+
+    const active = tooltip()?.querySelector('.cm-signature-active-param')
+    expect(active?.textContent).toBe(name)
+    expect(active?.previousSibling?.textContent).toBe(before)
+    expect(tooltip()?.querySelector('.cm-signature')?.textContent).toBe(label)
+  })
+
   it('closes help when a body selection selects and scrolls to code', async () => {
     await plugin.showSignatureHelpTooltip(view, 9)
     expect(tooltip()).not.toBeNull()
