@@ -1013,6 +1013,11 @@ export function ProjectExplorerTree({
       flattenedData = flattenProject(sortedData, project.name)
       // insert fake row if one is present
     }
+    const copied = copyToClipBoard.current
+    if (copied && !flattenedData.some((entry) => entry.path === copied.path)) {
+      copyToClipBoard.current = null
+      setIsCopying(false)
+    }
     const openedRowsForRender = {
       ...openedRows,
     }
