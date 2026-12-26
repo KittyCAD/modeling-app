@@ -6899,7 +6899,7 @@ fn suffix_length_unit(suffix: NumericSuffix) -> Option<UnitLength> {
     }
 }
 
-fn number_value_in_default_length_units(number: Number, default_length_unit: UnitLength) -> f64 {
+pub(crate) fn number_value_in_default_length_units(number: Number, default_length_unit: UnitLength) -> f64 {
     match suffix_length_unit(number.units) {
         Some(unit) => adjust_length(unit, number.value, default_length_unit).0,
         None => number.value,

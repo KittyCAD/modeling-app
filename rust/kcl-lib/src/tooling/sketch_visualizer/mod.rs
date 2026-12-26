@@ -12,4 +12,5 @@ mod types;
 mod tests;
 
 pub(crate) use api::render_sketch_png;
+pub(crate) use extract::sketch_polylines_mm;
 pub use types::SketchVisualizationError;

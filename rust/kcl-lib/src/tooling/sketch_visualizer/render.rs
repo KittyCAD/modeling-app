@@ -243,7 +243,7 @@ mod tests {
                     InternalSegment {
                         construction: false,
                         freedom: Some(segment_freedom),
-                        polyline: sample_circle(center, 10.0),
+                        polyline: sample_circle(center, 10.0, false),
                     },
                 )]);
                 let start = SketchVisualizationPoint { x: 10.0, y: 0.0 };

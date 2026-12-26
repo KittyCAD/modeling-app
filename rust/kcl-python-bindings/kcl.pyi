@@ -217,6 +217,11 @@ class ExecOutcome:
         Analyze all sketches from this execution and group them by constraint
         status.
         """
+    def sketch_polylines_mm(self, sketch_name: builtins.str, *, instance_index: typing.Optional[builtins.int] = None) -> builtins.list[builtins.list[tuple[builtins.float, builtins.float]]]:
+        r"""
+        Return the solved non-construction curves as local 2D polylines in
+        millimeters. Curves are sampled, not exact analytic representations.
+        """
     def render_sketch_png(self, sketch_name: builtins.str, *, instance_index: typing.Optional[builtins.int] = None) -> builtins.list[builtins.int]:
         r"""
         Render one sketch from this execution as a PNG, colored by solver

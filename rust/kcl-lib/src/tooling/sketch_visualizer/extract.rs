@@ -27,9 +27,25 @@ use super::types::SketchVisualizationPoint;
 use crate::front::PointExt;
 use crate::front::SegmentExt;
 
+pub(crate) fn sketch_polylines_mm(
+    scene_objects: &[Object],
+    sketch: &kcl_api::Sketch,
+) -> Result<Vec<Vec<(f64, f64)>>, SketchVisualizationError> {
+    let mut extraction = Extraction::new(scene_objects);
+    extraction.millimeters = true;
+    extraction.collect_points_and_segments(sketch)?;
+    Ok(extraction
+        .segments
+        .into_values()
+        .filter(|segment| !segment.construction)
+        .map(|segment| segment.polyline.into_iter().map(|p| (p.x, p.y)).collect())
+        .collect())
+}
+
 #[derive(Debug)]
 pub(super) struct Extraction<'a> {
     scene_objects: &'a [Object],
+    millimeters: bool,
     points: BTreeMap<usize, InternalPoint>,
     segments: BTreeMap<usize, InternalSegment>,
 }
@@ -38,6 +54,7 @@ impl<'a> Extraction<'a> {
     pub(super) fn new(scene_objects: &'a [Object]) -> Self {
         Self {
             scene_objects,
+            millimeters: false,
             points: BTreeMap::new(),
             segments: BTreeMap::new(),
         }
@@ -134,7 +151,18 @@ impl<'a> Extraction<'a> {
         self.points.insert(
             id.0,
             InternalPoint {
-                position: position_to_point(&point.position),
+                position: if self.millimeters {
+                    use kcl_api::UnitLength::Millimeters;
+
+                    use crate::frontend::number_value_in_default_length_units;
+
+                    SketchVisualizationPoint {
+                        x: number_value_in_default_length_units(point.position.x, Millimeters),
+                        y: number_value_in_default_length_units(point.position.y, Millimeters),
+                    }
+                } else {
+                    position_to_point(&point.position)
+                },
                 freedom: point.freedom(),
             },
         );
@@ -161,13 +189,13 @@ impl<'a> Extraction<'a> {
         let start = self.points.get(&start_id.0)?.position;
         let end = self.points.get(&end_id.0)?.position;
         let center = self.points.get(&center_id.0)?.position;
-        Some(sample_arc(center, start, end, direction.is_ccw()))
+        Some(sample_arc(center, start, end, direction.is_ccw(), self.millimeters))
     }
 
     fn circle_polyline(&self, start_id: ObjectId, center_id: ObjectId) -> Option<Vec<SketchVisualizationPoint>> {
         let start = self.points.get(&start_id.0)?.position;
         let center = self.points.get(&center_id.0)?.position;
-        Some(sample_circle(center, distance(start, center)))
+        Some(sample_circle(center, distance(start, center), self.millimeters))
     }
 
     fn bounds(&self) -> SketchVisualizationBounds {

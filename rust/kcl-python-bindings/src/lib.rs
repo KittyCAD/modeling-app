@@ -417,6 +417,15 @@ impl ExecOutcome {
         report
     }
 
+    /// Return the solved non-construction curves as local 2D polylines in
+    /// millimeters. Curves are sampled, not exact analytic representations.
+    #[pyo3(signature = (sketch_name, *, instance_index=None))]
+    fn sketch_polylines_mm(&self, sketch_name: &str, instance_index: Option<usize>) -> PyResult<Vec<Vec<(f64, f64)>>> {
+        self.inner
+            .sketch_polylines_mm(sketch_name, instance_index)
+            .map_err(to_py_exception)
+    }
+
     /// Render one sketch from this execution as a PNG, colored by solver
     /// freedom. For duplicate names, pass the zero-based instance_index
     /// from the constraint report for this entrypoint and source.

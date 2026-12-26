@@ -213,15 +213,17 @@ impl TyF64 {
     // This can't be a TryFrom impl because `Point2d` is defined in another
     // crate.
     pub fn to_point2d(value: &[TyF64; 2]) -> Result<kcl_api::Point2d<Number>, NumericSuffixTypeConvertError> {
+        // A scene point no longer has the source module's default length unit.
+        // Preserve it before NumericType::Default becomes NumericSuffix::None.
+        let coordinate = |n: &TyF64| -> Result<Number, NumericSuffixTypeConvertError> {
+            match n.ty {
+                NumericType::Default { len, .. } => Ok((n.n, len).into()),
+                _ => n.clone().try_into(),
+            }
+        };
         Ok(kcl_api::Point2d {
-            x: Number {
-                value: value[0].n,
-                units: value[0].ty.try_into()?,
-            },
-            y: Number {
-                value: value[1].n,
-                units: value[1].ty.try_into()?,
-            },
+            x: coordinate(&value[0])?,
+            y: coordinate(&value[1])?,
         })
     }
 }

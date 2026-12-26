@@ -647,6 +647,16 @@ impl ExecOutcome {
         sketch_constraint_report_from_scene_objects(&self.scene_objects)
     }
 
+    /// Non-construction curves in the sketch's local frame, sampled in millimeters.
+    pub fn sketch_polylines_mm(
+        &self,
+        sketch_name: &str,
+        instance_index: Option<usize>,
+    ) -> std::result::Result<Vec<Vec<(f64, f64)>>, crate::tooling::sketch_visualizer::SketchVisualizationError> {
+        let sketch = select_sketch(&self.scene_objects, sketch_name, instance_index)?;
+        crate::tooling::sketch_visualizer::sketch_polylines_mm(&self.scene_objects, sketch)
+    }
+
     /// Render one sketch from this execution result as a PNG, colored by
     /// solver freedom.
     pub fn render_sketch_png(
@@ -672,6 +682,15 @@ pub(crate) fn render_sketch_png_from_scene_objects(
     sketch_name: &str,
     instance_index: Option<usize>,
 ) -> std::result::Result<Vec<u8>, crate::tooling::sketch_visualizer::SketchVisualizationError> {
+    let sketch = select_sketch(scene_objects, sketch_name, instance_index)?;
+    crate::tooling::sketch_visualizer::render_sketch_png(scene_objects, sketch)
+}
+
+fn select_sketch<'a>(
+    scene_objects: &'a [kcl_api::Object],
+    sketch_name: &str,
+    instance_index: Option<usize>,
+) -> std::result::Result<&'a kcl_api::Sketch, crate::tooling::sketch_visualizer::SketchVisualizationError> {
     use kcl_api::ObjectKind;
 
     use crate::tooling::sketch_visualizer::SketchVisualizationError;
@@ -716,8 +735,7 @@ pub(crate) fn render_sketch_png_from_scene_objects(
         }
     };
 
-    // Now that we've selected the right sketch, visualize it.
-    crate::tooling::sketch_visualizer::render_sketch_png(scene_objects, sketch)
+    Ok(sketch)
 }
 
 /// Configuration for mock execution.
