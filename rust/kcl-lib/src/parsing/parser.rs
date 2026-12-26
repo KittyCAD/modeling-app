@@ -567,6 +567,16 @@ fn program(i: &mut TokenSlice) -> ModalResult<Node<Program>> {
     let mut out: Node<Program> = function_body.parse_next(i)?.into();
     out.shebang = shebang;
 
+    if let Ok(open) = peek(open_paren).parse_next(i)
+        && let Some(Expr::CallExpressionKw(call)) = out.get_expr_for_position(open.start.saturating_sub(1))
+        && call.end == open.start
+        && call.block.is_none()
+    {
+        let message = "KCL cannot chain calls. If the result is a function, assign it to a variable before calling it.";
+        let err = CompilationIssue::fatal(open.as_source_range(), message);
+        return Err(ErrMode::Cut(err.into()));
+    }
+
     // Match original parser behaviour, for now.
     // Once this is merged and stable, consider changing this as I think it's more accurate
     // without the -1.
@@ -6212,6 +6222,17 @@ mySk1 = startSketchOn(XY)
             SourceRange::new(start, end, ModuleId::default()),
             "Incorrect range for `{code}`"
         );
+    }
+
+    #[test]
+    fn test_chained_call_diagnostic() {
+        let message = "KCL cannot chain calls. If the result is a function, assign it to a variable before calling it.";
+        assert_single_fatal("x = ok(1)(2)", message, 9, 10);
+        assert_single_fatal("ok(1)(2)", message, 5, 6);
+        assert_err_contains("x = [ok(1)(2)]", "missing a comma");
+        assert_single_fatal("x = (ok(1))(2)", "Unexpected token: (", 11, 12);
+        assert_no_err("f = ok(1)\nx = f(2)");
+        assert_no_err("x = ok(1)\n(2)");
     }
 
     #[test]
