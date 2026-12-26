@@ -1,0 +1,99 @@
+import {
+  readSolid,
+  readVisibleSolids,
+  type SolidSource,
+} from '@src/lib/kcl/scene/solidMeshes'
+import { describe, expect, it, vi } from 'vitest'
+
+function body() {
+  const data = new Uint8Array(134)
+  const reader = new DataView(data.buffer)
+  reader.setUint32(80, 1, true)
+  ;[-24, 10, -5, 24, 10, 0, 5, 14, 1].forEach((v, i) => {
+    reader.setFloat32(96 + i * 4, v, true)
+  })
+  return data
+}
+function scene() {
+  const send = vi.fn<SolidSource['send']>(async (cmd) => {
+    if (cmd.type === 'export3d') {
+      return {
+        success: true,
+        resp: {
+          type: 'export',
+          data: { files: [{ name: 'part.stl', contents: body() }] },
+        },
+      }
+    }
+    const data =
+      cmd.type === 'scene_get_entity_ids'
+        ? { entity_ids: [['a', 'b', 'c', 'd']] }
+        : cmd.type === 'object_is_hidden'
+          ? { hidden: ['visible', 'hidden', 'visible', 'visible'] }
+          : { body_type: cmd.object_id === 'c' ? 'surface' : 'solid' }
+    return {
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: { modeling_response: { type: cmd.type, data } },
+      },
+    }
+  })
+  return {
+    send,
+    current: () => true,
+    names: new Map([
+      ['d', 'base'],
+      ['a', 'cap'],
+    ]),
+    file: 'test.kcl',
+    document: 'test.kcl',
+  }
+}
+describe('Visible solids', () => {
+  it('keeps world coordinates and rejects malformed bytes and non-finite input', () => {
+    const bytes = body()
+    expect(readSolid(bytes, 'x', 'part')).toMatchObject({
+      min: [-24, 10, -5],
+      max: [24, 14, 1],
+    })
+    expect(readSolid(bytes.slice(0, 100), 'x', 'part')).toBeInstanceOf(Error)
+    new DataView(bytes.buffer).setFloat32(96, NaN, true)
+    expect(readSolid(bytes, 'x', 'part')).toBeInstanceOf(Error)
+  })
+  it('exports only visible solids with explicit IDs in source order', async () => {
+    const source = scene()
+    const value = await readVisibleSolids(
+      source,
+      new AbortController().signal,
+      vi.fn()
+    )
+    expect(value.parts.map((p) => p.label)).toEqual(['base', 'cap'])
+    expect(
+      source.send.mock.calls.flatMap(([cmd]) =>
+        cmd.type === 'export3d' ? [cmd.entity_ids] : []
+      )
+    ).toEqual([['d'], ['a']])
+  })
+  it('never finishes a previous project after a switch', async () => {
+    const source = scene()
+    const value = readVisibleSolids(
+      source,
+      new AbortController().signal,
+      vi.fn()
+    )
+    source.current = () => false
+    await expect(value).rejects.toThrow('changed')
+    expect(source.send).toHaveBeenCalledTimes(1)
+  })
+  it('cancels before any remaining export', async () => {
+    const source = scene()
+    const controller = new AbortController()
+    await expect(
+      readVisibleSolids(source, controller.signal, () => controller.abort())
+    ).rejects.toThrow()
+    expect(
+      source.send.mock.calls.some(([cmd]) => cmd.type === 'export3d')
+    ).toBe(false)
+  })
+})

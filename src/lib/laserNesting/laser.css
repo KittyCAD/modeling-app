@@ -1,0 +1,516 @@
+.lsr-root,
+.lsr-menu {
+  --ink: oklch(var(--_foreground-default));
+  --muted: oklch(var(--_foreground-2));
+  --line: oklch(var(--_border-4) / 0.82);
+  --fill: oklch(var(--_surface-2));
+  --paper: oklch(var(--_surface-default));
+  --blue: var(--link-text);
+  --tint: color-mix(in srgb, var(--blue) 12%, var(--paper));
+  color: var(--ink);
+  font:
+    13px / 1.43 Inter,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  & *,
+  & {
+    box-sizing: border-box;
+  }
+  & svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+    flex: none;
+  }
+  & :is(h2, h3, p, fieldset) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  & :is(input, textarea, select, button) {
+    font: inherit;
+    color: inherit;
+    min-width: 0;
+    accent-color: var(--primary);
+  }
+  & :is(input:not([type="checkbox"], [type="range"]), textarea, select) {
+    background: var(--fill);
+    border: 1px solid var(--line);
+    padding: 6px 9px;
+    border-radius: 5px;
+  }
+  & :is(button, select) {
+    cursor: pointer;
+  }
+  & button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 29px;
+    padding: 5px 9px;
+    border-radius: 5px;
+    font-weight: 500;
+    line-height: 1.3;
+    background: var(--fill);
+    border: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  & button:hover:enabled {
+    filter: brightness(0.95);
+    border-color: var(--muted);
+  }
+  & button:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+  & :is(button, input, textarea, select, a):focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: -1px;
+  }
+  & button.lsr-primary {
+    color: white;
+    background: #3164df;
+    border-color: transparent;
+  }
+  & button.lsr-primary:hover:enabled {
+    background: #2754bf;
+    border-color: transparent;
+  }
+  & button[aria-pressed="true"] {
+    background: var(--tint);
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--blue) 38%, var(--line));
+  }
+  & small {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+}
+.lsr-menu {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  margin-inline: 5px;
+  min-width: 0;
+  overflow: auto;
+  & button {
+    min-height: 24px;
+    padding: 3px 7px;
+  }
+  & svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+.lsr-root {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  block-size: 100%;
+  min-width: 0;
+  overflow: hidden;
+  container: lsr / size;
+  position: relative;
+  & h2 {
+    font-size: 17px;
+    line-height: 1.32;
+    font-weight: 600;
+  }
+  & .lsr-empty {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+    margin: auto;
+    padding: 20px;
+    max-width: 370px;
+    color: var(--muted);
+    & svg {
+      width: 32px;
+      height: 32px;
+      color: var(--blue);
+    }
+    & h2 {
+      color: var(--ink);
+    }
+  }
+}
+
+.lsr-root {
+  & .lsr-header,
+  & .lsr-warning,
+  & .lsr-submit,
+  & .lsr-tabs,
+  & .lsr-board-head,
+  & .lsr-path,
+  & .lsr-selection,
+  & .lsr-metrics,
+  & footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+  }
+  & .lsr-header,
+  & .lsr-board-head,
+  & footer {
+    justify-content: space-between;
+  }
+  & .lsr-header {
+    min-height: 42px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  & .lsr-header div {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .lsr-header span {
+    font-weight: 600;
+    color: var(--ink);
+    margin-right: 10px;
+  }
+  & .lsr-header button {
+    color: var(--blue);
+  }
+  & .lsr-header small {
+    white-space: nowrap;
+  }
+  & .lsr-rejected {
+    padding: 8px 14px;
+    max-height: 23%;
+    overflow: auto;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+  }
+  & .lsr-body {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+  }
+  & .lsr-form {
+    display: flex;
+    flex-direction: column;
+    width: clamp(228px, 28%, 310px);
+    flex-shrink: 0;
+    border-right: 1px solid var(--line);
+  }
+  & .lsr-scroll {
+    overflow: auto;
+    flex: 1;
+    padding: 14px;
+    scrollbar-width: thin;
+  }
+  & .lsr-params {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  & .lsr-params legend,
+  & .lsr-parts legend {
+    font-size: 13px;
+    font-weight: 600;
+    padding-bottom: 10px;
+    width: 100%;
+  }
+  & .lsr-params label:not(.lsr-inline) {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  & .lsr-params :is(input[type="number"], select),
+  & .lsr-selection :is(input, select) {
+    color: var(--ink);
+    font-size: 12px;
+    padding: 5px 7px;
+    width: 100%;
+  }
+  & .lsr-numbers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 8px;
+  }
+  & .lsr-inline {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  & .lsr-params p {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  & .lsr-parts {
+    margin-top: 16px;
+    padding-top: 3px;
+  }
+  & .lsr-parts legend {
+    border-top: 1px solid var(--line);
+    padding: 14px 0 2px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  & .lsr-parts legend small {
+    width: 48px;
+    text-align: center;
+    font-weight: 400;
+  }
+  & .lsr-part {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    min-width: 0;
+    padding: 10px 0;
+  }
+  & .lsr-part + .lsr-part {
+    border-top: 1px solid var(--line);
+  }
+  & .lsr-part div {
+    min-width: 0;
+    flex: 1;
+  }
+  & .lsr-part b {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  & .lsr-part small {
+    display: block;
+    font-size: 11px;
+  }
+  & .lsr-part svg {
+    width: 31px;
+    height: 31px;
+    overflow: visible;
+  }
+  & .lsr-part input[type="number"] {
+    width: 48px;
+    padding: 5px 4px;
+    text-align: center;
+    font-size: 12px;
+  }
+  & .lsr-submit {
+    border-top: 1px solid var(--line);
+    padding-block: 12px;
+  }
+  & .lsr-submit button {
+    width: 100%;
+    min-height: 32px;
+    font-size: 13px;
+  }
+  & .lsr-results {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    overflow: auto;
+    container: lsr-result / inline-size;
+  }
+  & .lsr-results > :not(.lsr-canvas) {
+    flex-shrink: 0;
+  }
+  & .lsr-warning {
+    background: var(--tint);
+    justify-content: space-between;
+    font-size: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  & .lsr-tabs {
+    overflow: auto;
+    scrollbar-width: thin;
+    border-bottom: 1px solid var(--line);
+    padding-block: 6px;
+  }
+  & .lsr-tabs button {
+    font-size: 12px;
+    min-height: 27px;
+    border-color: transparent;
+    background: transparent;
+  }
+  & .lsr-board-head {
+    padding-block: 8px;
+  }
+  & .lsr-segment,
+  & .lsr-zoom {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+  & .lsr-board-head button {
+    font-size: 12px;
+    padding: 5px 8px;
+    min-height: 27px;
+  }
+  & .lsr-zoom button {
+    min-width: 27px;
+    background: transparent;
+    border-color: transparent;
+  }
+  & .lsr-zoom button:is(:first-child, :last-child) {
+    font-size: 16px;
+    line-height: 1;
+  }
+  & .lsr-canvas {
+    min-height: 195px;
+    flex: 1;
+    position: relative;
+    overflow: auto;
+    scrollbar-width: thin;
+    background: #171f2b;
+  }
+  & .lsr-canvas[data-busy="true"] {
+    opacity: 0.54;
+    pointer-events: none;
+  }
+  & .lsr-stock {
+    display: block;
+    user-select: none;
+    touch-action: none;
+    max-width: none;
+    max-height: none;
+  }
+  & .lsr-hint,
+  & .lsr-path {
+    font-size: 11.5px;
+    min-height: 35px;
+    padding: 6px 14px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  & .lsr-path input {
+    flex: 1;
+  }
+  & .lsr-path button {
+    min-width: 52px;
+    padding-block: 3px;
+    min-height: 22px;
+  }
+  & .lsr-path span {
+    color: var(--ink);
+  }
+  & .lsr-selection {
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  & .lsr-selection label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+  }
+  & .lsr-selection input[type="number"] {
+    width: 69px;
+  }
+  & .lsr-selection select {
+    flex: 1 1 125px;
+    text-overflow: ellipsis;
+  }
+  & .lsr-metrics {
+    border-top: 1px solid var(--line);
+    gap: 0;
+    padding-block: 14px;
+  }
+  & .lsr-metrics div {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  & .lsr-metrics div + div {
+    padding-left: 16px;
+    border-left: 1px solid var(--line);
+  }
+  & .lsr-metrics b {
+    font-size: 17px;
+    font-weight: 550;
+    letter-spacing: -0.02em;
+  }
+  & footer {
+    border-top: 1px solid var(--line);
+    flex-wrap: wrap;
+    padding-block: 12px;
+  }
+  & .lsr-actions div {
+    display: flex;
+    gap: 7px;
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+  & .lsr-actions button {
+    min-height: 32px;
+  }
+}
+@container lsr-result (width < 535px) {
+  .lsr-root .lsr-path small {
+    display: none;
+  }
+  .lsr-root .lsr-selection select {
+    flex-basis: 100%;
+  }
+  .lsr-root .lsr-metrics b {
+    font-size: 14px;
+  }
+  .lsr-root .lsr-metrics div + div {
+    padding-left: 9px;
+  }
+  .lsr-root footer button {
+    font-size: 12px;
+  }
+}
+@container lsr (width < 635px) {
+  .lsr-root .lsr-body {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .lsr-root .lsr-body .lsr-form {
+    width: 100%;
+    max-height: 54%;
+    border: 0;
+    flex: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .lsr-root .lsr-body .lsr-params {
+    gap: 6px;
+  }
+  .lsr-root .lsr-body .lsr-numbers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .lsr-root .lsr-body .lsr-results {
+    min-height: 475px;
+    overflow: visible;
+  }
+  .lsr-root .lsr-header small {
+    display: none;
+  }
+}
+@container lsr (height < 485px) {
+  .lsr-root .lsr-metrics {
+    padding-block: 7px;
+  }
+  .lsr-root .lsr-submit,
+  .lsr-root footer {
+    padding-block: 6px;
+  }
+}

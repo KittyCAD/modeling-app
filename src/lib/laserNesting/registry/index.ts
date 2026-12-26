@@ -1,0 +1,210 @@
+import { computed } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import { CustomIcon } from '@src/components/CustomIcon'
+import {
+  type AppHeaderItemProps,
+  appHeaderEndItemsFacet,
+} from '@src/lib/appHeader/registry/contract'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import { modelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
+import { solidSource } from '@src/lib/kcl/scene/solidMeshes'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import { area } from '@src/lib/workspaces/presets'
+import {
+  type AreaContribution,
+  type ProjectAreaProps,
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
+import {
+  HOME_COMMAND_SCOPE,
+  MODE_MODELING_COMMAND_SCOPE,
+  provideCommand,
+} from '@src/registry/contracts/commands'
+import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { observeService } from '@src/registry/inputs'
+import { contribute, factory } from 'plankton'
+import { createElement, lazy, useMemo } from 'react'
+import toast from 'react-hot-toast'
+
+const id = 'laserNesting'
+const title = 'Laser cutting'
+const description =
+  'Extract flat profiles from visible solids, nest them on sheet stock and export DXF or SVG.'
+const destination = `${id}-project`
+
+function workspaces(): WorkspaceCandidate[] {
+  const tool = area(id, 'project')
+  return [
+    {
+      priority: -1,
+      workspace: {
+        id,
+        label: title,
+        defaultScope: 'global',
+        defaultVersion: 1,
+        layout: tool,
+      },
+    },
+    {
+      priority: -1,
+      workspace: {
+        id: destination,
+        globalId: id,
+        label: title,
+        defaultScope: 'project',
+        defaultVersion: 1,
+        layout: {
+          kind: 'split',
+          id: `${id}-layout`,
+          direction: 'horizontal',
+          sizes: [24, 76],
+          children: [area('modeling-scene', 'file', 'kcl.modeling'), tool],
+        },
+      },
+    },
+  ]
+}
+function install() {
+  const Tool = lazy(() => import('@src/lib/laserNesting/Area'))
+  const feature = factory({
+    dependencies: {
+      pane: modelingPaneTarget,
+      contexts: observeService(modelingViewContextsService),
+      editors: observeService(editorsService),
+      tabs: observeService(workspaceTabsService),
+    },
+    create({ pane, contexts, editors, tabs }) {
+      function trackScene(
+        opening: ProjectAreaProps['opening'],
+        editor: NonNullable<ProjectAreaProps['active']>['editor'] | undefined
+      ) {
+        return computed(() => {
+          const available =
+            editors.current.value?.areaGroupsForProject(opening) ?? []
+          const target = pane.preferred(
+            pane
+              .modelingViews()
+              .filter(
+                (g) => available.includes(g) && (!editor || g.editor === editor)
+              )
+          )
+          if (!target) {
+            return
+          }
+          const current = () => contexts.current.value?.value.get(target)
+          const view = current()
+          if (!view) {
+            return
+          }
+          return solidSource(
+            view,
+            () =>
+              !opening.signal.aborted &&
+              current() === view &&
+              editors.current.value?.openingFor(target.editor) === opening
+          )
+        })
+      }
+      function ProjectTool({ opening, active }: ProjectAreaProps) {
+        useSignals()
+        const editor = active?.editor
+        const source = useMemo(
+          () => trackScene(opening, editor),
+          [editor, opening]
+        ).value
+        return createElement(Tool, { source, opening })
+      }
+      const item: AreaContribution = {
+        id,
+        label: title,
+        scope: 'project',
+        icon: 'trimTool',
+        Component: ProjectTool,
+        Unbound: Tool,
+      }
+      function open() {
+        const selection = tabs.current.value?.selection
+        const next = selection?.value?.options.find(
+          (opt) => opt.id === destination || opt.id === id
+        )
+        if (!selection || !next) {
+          toast.error('Select a project or Home to use Laser cutting.')
+          return
+        }
+        void switchWorkspace(selection, next.id, { areaId: id }).catch(() =>
+          toast.error('Unable to open Laser cutting. Try again.')
+        )
+      }
+      function Header({ className }: AppHeaderItemProps) {
+        useSignals()
+        const active = tabs.current.value?.selection.value?.workspace.id
+        if (active === id || active === destination) {
+          return null
+        }
+        return createElement(
+          'button',
+          {
+            type: 'button',
+            className,
+            title,
+            'aria-label': title,
+            'data-testid': 'open-laser-nesting',
+            onClick: open,
+          },
+          createElement(CustomIcon, {
+            name: 'trimTool',
+            className: 'h-4 w-4',
+            'aria-hidden': true,
+          }),
+          createElement('span', { className: 'hidden sm:inline' }, 'Laser')
+        )
+      }
+      return {
+        items: [
+          contribute(workspaceAreasFacet, () => item),
+          contribute(workspaceDefinitionsFacet, workspaces),
+          contribute(appHeaderEndItemsFacet, () => ({
+            id: `${id}.open`,
+            order: 91,
+            Component: Header,
+          })),
+          provideCommand({
+            id: 'zds.laser.open',
+            name: title,
+            displayName: title,
+            description,
+            icon: 'trimTool',
+            groupId: 'modeling',
+            scopes: [MODE_MODELING_COMMAND_SCOPE, HOME_COMMAND_SCOPE],
+            needsReview: false,
+            forceCommandBar: true,
+            onSubmit: open,
+          }),
+        ],
+      }
+    },
+  })
+  return createZdsPlugin({
+    id,
+    title,
+    description,
+    defaultSetting: 'core',
+    items: [feature],
+    activationSetting: {
+      category: 'plugins',
+      settingName: id,
+      title,
+      description,
+      hideOnLevel: 'project',
+      userToml: { sectionKey: 'plugins', tomlKey: 'laser-nesting' },
+    },
+  })
+}
+export const order = -1
+export default import.meta.env.VERCEL_ENV === 'preview' || import.meta.env.DEV
+  ? install()
+  : []
