@@ -95,6 +95,7 @@ function CommandBarTextareaInput({
                 value.substring(selectionEnd)
               target.selectionStart = selectionStart + 1
               target.selectionEnd = selectionStart + 1
+              target.dispatchEvent(new Event('input', { bubbles: true }))
             } else if (event.key === 'Enter') {
               event.preventDefault()
               formRef.current?.dispatchEvent(
