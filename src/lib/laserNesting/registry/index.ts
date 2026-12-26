@@ -141,8 +141,14 @@ function install() {
       }
       function Header({ className }: AppHeaderItemProps) {
         useSignals()
-        const active = tabs.current.value?.selection.value?.workspace.id
-        if (active === id || active === destination) {
+        const current = tabs.current.value?.selection.value
+        if (
+          !current?.options.some(
+            (option) => option.id === destination || option.id === id
+          ) ||
+          current.workspace.id === id ||
+          current.workspace.id === destination
+        ) {
           return null
         }
         return createElement(
