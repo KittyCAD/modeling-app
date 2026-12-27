@@ -1,8 +1,9 @@
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { sourceRangeToUtf16 } from '@src/lang/errors'
+import { sourceRangeToUtf16, toUtf8 } from '@src/lang/errors'
 import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
+import { rangesOverlap } from '@src/lib/kcl/selection/correspondence'
 import { resolveToCodeRef } from '@src/lang/queryAst'
 import { ROOT_MODULE_ID, type SourceRange } from '@src/lang/wasm'
 import {
@@ -34,7 +35,19 @@ export function ModelingFeatureTree({
   const snapshot = state.displayed?.sources
   const model = owner.model
   const modelingState = owner.modelingSnapshot.value
-  const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
+  const codeView = context.view.codeView.value
+  const doc = codeView?.state.doc
+  const selection =
+    codeView?.plugin(codeCursor)?.offset.value !== undefined
+      ? codeView.state.selection.main
+      : undefined
+  const codeRange = useMemo(
+    () =>
+      selection && doc
+        ? toUtf8([selection.from, selection.to, ROOT_MODULE_ID], doc.toString())
+        : undefined,
+    [selection, doc]
+  )
   const operations = state.operations
   const parse = featureTreeParseNotice(execution, navigate)
   const selectOperation = useCallback(
@@ -99,10 +112,8 @@ export function ModelingFeatureTree({
     isOperationSelected: (item) =>
       !state.readOnly &&
       'sourceRange' in item &&
-      (cursor !== undefined
-        ? item.sourceRange[2] === ROOT_MODULE_ID &&
-          item.sourceRange[0] <= cursor &&
-          cursor < item.sourceRange[1]
+      (codeRange
+        ? rangesOverlap(codeRange, item.sourceRange)
         : modelingState.context.selectionRanges.graphSelections.some(
             (selection) => {
               const ref = resolveToCodeRef(
