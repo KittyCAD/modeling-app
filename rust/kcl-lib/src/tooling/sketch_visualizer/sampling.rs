@@ -9,6 +9,8 @@ use super::types::SketchVisualizationBounds;
 use super::types::SketchVisualizationPoint;
 
 const ARC_SAMPLE_COUNT: usize = 100;
+const TARGET_CHORD_ERROR_MM: f64 = 0.001;
+const MAX_ARC_SAMPLE_COUNT: usize = 16_384;
 
 /// Incrementally computes finite world-space bounds for sampled geometry.
 #[derive(Default)]
@@ -55,7 +57,7 @@ pub(super) fn sample_arc(
     start: SketchVisualizationPoint,
     end: SketchVisualizationPoint,
     ccw: bool,
-    millimeters: bool,
+    for_measurement: bool,
 ) -> Vec<SketchVisualizationPoint> {
     let radius = (distance(center, start) + distance(center, end)) * 0.5;
     let start_angle = libm::atan2(start.y - center.y, start.x - center.x);
@@ -70,11 +72,10 @@ pub(super) fn sample_arc(
         // full arc sweep rather than an empty curve.
         sweep = if ccw { TAU } else { -TAU };
     }
-    // Bound chord error to 0.001 mm for measurement, keeping the renderer's
-    // existing resolution. Cap allocations for very large coordinate ranges.
-    let count = if millimeters && radius > 0.001 {
-        let step = 2.0 * libm::acos(1.0 - 0.001 / radius);
-        (libm::ceil(sweep.abs() / step) as usize).clamp(ARC_SAMPLE_COUNT, 16384)
+    // Measurement targets a chord error up to the sample cap. Keep PNG resolution fixed.
+    let count = if for_measurement && radius > TARGET_CHORD_ERROR_MM {
+        let step = 2.0 * libm::acos(1.0 - TARGET_CHORD_ERROR_MM / radius);
+        (libm::ceil(sweep.abs() / step) as usize).clamp(ARC_SAMPLE_COUNT, MAX_ARC_SAMPLE_COUNT)
     } else {
         ARC_SAMPLE_COUNT
     };
@@ -93,13 +94,13 @@ pub(super) fn sample_arc(
 pub(super) fn sample_circle(
     center: SketchVisualizationPoint,
     radius: f64,
-    millimeters: bool,
+    for_measurement: bool,
 ) -> Vec<SketchVisualizationPoint> {
     let start = SketchVisualizationPoint {
         x: center.x + radius,
         y: center.y,
     };
-    sample_arc(center, start, start, true, millimeters)
+    sample_arc(center, start, start, true, for_measurement)
 }
 
 fn positive_angle_delta(delta: f64) -> f64 {

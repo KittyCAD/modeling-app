@@ -604,6 +604,15 @@ pub(super) fn create_segment_scene_objects(
     sketch_block_range: SourceRange,
     exec_state: &mut ExecState,
 ) -> Result<Vec<Object>, KclError> {
+    // Scene points outlive the module settings that give bare coordinates their units.
+    let scene_point = |coords: &[TyF64; 2]| {
+        let explicit = coords.each_ref().map(|coord| match coord.ty {
+            NumericType::Default { len, .. } => TyF64::new(coord.n, NumericType::Known(UnitType::Length(len))),
+            _ => coord.clone(),
+        });
+        TyF64::to_point2d(&explicit)
+    };
+
     let mut scene_objects = Vec::with_capacity(segments.len());
     for segment in segments {
         let source = Metadata::to_source_ref(&segment.meta, segment.node_path.clone());
@@ -615,7 +624,7 @@ pub(super) fn create_segment_scene_objects(
                 freedom,
             } => {
                 let final_freedom = freedom.unwrap_or(Freedom::Free);
-                let point2d = TyF64::to_point2d(position).map_err(|_| {
+                let point2d = scene_point(position).map_err(|_| {
                     KclError::new_internal(KclErrorDetails::new(
                         format!("Error converting start point runtime type to API value: {:?}", position),
                         vec![sketch_block_range],
@@ -654,7 +663,7 @@ pub(super) fn create_segment_scene_objects(
             } => {
                 let start_final_freedom = start_freedom.unwrap_or(Freedom::Free);
                 let end_final_freedom = end_freedom.unwrap_or(Freedom::Free);
-                let start_point2d = TyF64::to_point2d(start).map_err(|_| {
+                let start_point2d = scene_point(start).map_err(|_| {
                     KclError::new_internal(KclErrorDetails::new(
                         format!("Error converting start point runtime type to API value: {:?}", start),
                         vec![sketch_block_range],
@@ -680,7 +689,7 @@ pub(super) fn create_segment_scene_objects(
                 let start_point_object_id = start_point_object.id;
                 scene_objects.push(start_point_object);
 
-                let end_point2d = TyF64::to_point2d(end).map_err(|_| {
+                let end_point2d = scene_point(end).map_err(|_| {
                     KclError::new_internal(KclErrorDetails::new(
                         format!("Error converting end point runtime type to API value: {:?}", end),
                         vec![sketch_block_range],
@@ -743,7 +752,7 @@ pub(super) fn create_segment_scene_objects(
                 let start_final_freedom = start_freedom.unwrap_or(Freedom::Free);
                 let end_final_freedom = end_freedom.unwrap_or(Freedom::Free);
                 let center_final_freedom = center_freedom.unwrap_or(Freedom::Free);
-                let start_point2d = TyF64::to_point2d(start).map_err(|_| {
+                let start_point2d = scene_point(start).map_err(|_| {
                     KclError::new_internal(KclErrorDetails::new(
                         format!("Error converting start point runtime type to API value: {:?}", start),
                         vec![sketch_block_range],
@@ -769,7 +778,7 @@ pub(super) fn create_segment_scene_objects(
                 let start_point_object_id = start_point_object.id;
                 scene_objects.push(start_point_object);
 
-                let end_point2d = TyF64::to_point2d(end).map_err(|_| {
+                let end_point2d = scene_point(end).map_err(|_| {
                     KclError::new_internal(KclErrorDetails::new(
                         format!("Error converting end point runtime type to API value: {:?}", end),
                         vec![sketch_block_range],
@@ -795,7 +804,7 @@ pub(super) fn create_segment_scene_objects(
                 let end_point_object_id = end_point_object.id;
                 scene_objects.push(end_point_object);
 
-                let center_point2d = TyF64::to_point2d(center).map_err(|_| {
+                let center_point2d = scene_point(center).map_err(|_| {
                     KclError::new_internal(KclErrorDetails::new(
                         format!("Error converting center point runtime type to API value: {:?}", center),
                         vec![sketch_block_range],
@@ -854,7 +863,7 @@ pub(super) fn create_segment_scene_objects(
             } => {
                 let start_final_freedom = start_freedom.unwrap_or(Freedom::Free);
                 let center_final_freedom = center_freedom.unwrap_or(Freedom::Free);
-                let start_point2d = TyF64::to_point2d(start).map_err(|_| {
+                let start_point2d = scene_point(start).map_err(|_| {
                     KclError::new_internal(KclErrorDetails::new(
                         format!("Error converting start point runtime type to API value: {:?}", start),
                         vec![sketch_block_range],
@@ -880,7 +889,7 @@ pub(super) fn create_segment_scene_objects(
                 let start_point_object_id = start_point_object.id;
                 scene_objects.push(start_point_object);
 
-                let center_point2d = TyF64::to_point2d(center).map_err(|_| {
+                let center_point2d = scene_point(center).map_err(|_| {
                     KclError::new_internal(KclErrorDetails::new(
                         format!("Error converting center point runtime type to API value: {:?}", center),
                         vec![sketch_block_range],
@@ -941,7 +950,7 @@ pub(super) fn create_segment_scene_objects(
                     .zip(control_object_ids.iter())
                     .zip(control_freedoms.iter())
                 {
-                    let control_point2d = TyF64::to_point2d(control).map_err(|_| {
+                    let control_point2d = scene_point(control).map_err(|_| {
                         KclError::new_internal(KclErrorDetails::new(
                             format!(
                                 "Error converting control point runtime type to API value: {:?}",
