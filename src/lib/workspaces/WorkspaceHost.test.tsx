@@ -1015,6 +1015,29 @@ const pickerAreas: AreaContribution[] = [
   },
 ]
 
+it('opens the code editor without scaling its scroll anchor', () => {
+  const animate = vi.spyOn(HTMLElement.prototype, 'animate')
+  const view = (id: string) => (
+    <WorkspaceHost
+      layout={area(id, 'global')}
+      update={vi.fn()}
+      areas={pickerAreas}
+      context={{ scope: 'global' }}
+    />
+  )
+  const { rerender } = render(view('usage'))
+  rerender(view('editors.code'))
+  expect(animate.mock.calls[0][0]).toMatchObject([
+    { transform: expect.not.stringContaining('scale') },
+    { transform: 'none' },
+  ])
+  rerender(view('usage'))
+  expect(animate.mock.calls[1][0]).toMatchObject([
+    { transform: expect.stringContaining('scale') },
+    { transform: 'none' },
+  ])
+})
+
 it('fills or removes a specific empty space directly', async () => {
   const user = userEvent.setup()
   const first = empty('first')
