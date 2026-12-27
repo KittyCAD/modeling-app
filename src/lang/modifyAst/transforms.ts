@@ -645,6 +645,34 @@ export function addMirror3D({
         selection.artifact?.type === 'sweepEdge' ||
         selection.artifact?.type === 'edgeCutEdge'
     )
+    const pick = across.graphSelections[0]
+    const ref = pick?.entityRef
+    const face =
+      !isEdgeSelection && pick
+        ? resolveToCodeRef(pick, artifactGraph)?.artifact
+        : undefined
+    const faces = ref?.type === 'edge' ? ref.side_faces : []
+    const ids = face?.type === 'wall' ? [face.id] : faces
+    if (face?.type === 'wall' || faces.length === 2) {
+      for (const solid of Object.values(variables)) {
+        if (solid?.type !== 'Solid') continue
+        const { value: surfaces, startCapId, endCapId } = solid.value
+        // A straight edge can also touch a curved wall. Check for a cap on this solid.
+        if (
+          isEdgeSelection &&
+          !faces.some((id) => id === startCapId || id === endCapId)
+        ) {
+          continue
+        }
+        if (
+          surfaces.some(
+            (s) => s.type === 'extrudeArc' && ids.includes(s.faceId)
+          )
+        ) {
+          return new Error('Choose a flat face, plane, or straight edge.')
+        }
+      }
+    }
     if (isEdgeSelection) {
       const result = getAxisExpression(
         undefined,
@@ -659,16 +687,6 @@ export function addMirror3D({
       modifiedAst = result.modifiedAst
       acrossArg = result.generatedAxis
     } else {
-      const pick = across.graphSelections[0]
-      const face = pick && resolveToCodeRef(pick, artifactGraph)?.artifact
-      if (face?.type === 'wall') {
-        for (const solid of Object.values(variables)) {
-          if (solid?.type !== 'Solid') continue
-          const side = solid.value.value.find((s) => s.faceId === face.id)
-          if (side?.type === 'extrudeArc')
-            return new Error('Choose a flat face, plane, or straight edge.')
-        }
-      }
       const result = getPlaneExprFromSelection({
         ast: modifiedAst,
         artifactGraph,

@@ -1501,7 +1501,7 @@ plane002 = offsetPlane(YZ, offset = 1)`
       expect(newCode).toContain(`${code}\n${expectedNewLine}`)
     })
 
-    it('rejects a cylindrical wall but accepts the flat cap of the same solid', async () => {
+    it('rejects a cylindrical wall and its rims but accepts the flat cap', async () => {
       const code = `profile = sketch(on = XY) {
   rim = circle(center = [0mm, 0mm], start = [12mm, 0mm])
 }
@@ -1519,19 +1519,39 @@ post = extrude(disk, length = 20mm, tagEnd = $postTop)`
       if (!body || !wall || !top)
         throw new Error('Expected a cylinder with a wall and an end cap')
 
-      const mirror = (face: Artifact) =>
+      const mirror = (across: Selections) =>
         addMirror3D({
           ast,
           artifactGraph,
           variables,
           bodies: createSelectionFromArtifacts([body], artifactGraph),
-          across: createSelectionFromArtifacts([face], artifactGraph),
+          across,
           wasmInstance: instanceInThisFile,
         })
-      expect(mirror(wall)).toEqual(
-        new Error('Choose a flat face, plane, or straight edge.')
+      const bottom = artifacts.find(
+        (a) => a.type === 'cap' && a.subType === 'start'
       )
-      const result = mirror(top)
+      if (!bottom) throw new Error('Expected a start cap')
+      const invalid = new Error('Choose a flat face, plane, or straight edge.')
+      expect(
+        mirror(createSelectionFromArtifacts([wall], artifactGraph))
+      ).toEqual(invalid)
+      for (const sides of [
+        [wall.id, top.id],
+        [bottom.id, wall.id],
+      ]) {
+        const rim = mirror({
+          graphSelections: [
+            {
+              entityRef: { type: 'edge', side_faces: sides },
+              codeRef: wall.faceCodeRef,
+            },
+          ],
+          otherSelections: [],
+        })
+        expect(rim).toEqual(invalid)
+      }
+      const result = mirror(createSelectionFromArtifacts([top], artifactGraph))
       if (err(result)) throw result
       expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
         'planeOf(post, face = postTop)'
