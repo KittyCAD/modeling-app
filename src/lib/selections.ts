@@ -34,6 +34,7 @@ import {
   createMemberExpression,
   nonCodeMetaEmpty,
 } from '@src/lang/create'
+import { toUtf16 } from '@src/lang/errors'
 import { programTextEqual } from '@src/lang/programTextEqual'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
 import {
@@ -2170,7 +2171,7 @@ export function handleSelectionBatch({
 
   selections.graphSelections.forEach(({ codeRef }) => {
     if (codeRef?.range?.[1]) {
-      const safeEnd = Math.min(codeRef.range[1], code.length)
+      const safeEnd = toUtf16(codeRef.range[1], code)
       ranges.push(EditorSelection.cursor(safeEnd))
     }
   })

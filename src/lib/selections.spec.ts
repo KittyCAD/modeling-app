@@ -37,8 +37,14 @@ import type {
   Selection,
   Selections,
 } from '@src/machines/modelingSharedTypes'
-import { enginelessExecutor } from '@src/lib/testHelpers'
-import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import {
+  createSelectionFromArtifacts,
+  enginelessExecutor,
+} from '@src/lib/testHelpers'
+import {
+  buildModelingMachineInput,
+  buildTheWorldAndNoEngineConnection,
+} from '@src/unitTestUtils'
 
 test('includes region, source segment, and sweep ranges for a wall face', () => {
   const sourceSegmentRange = [10, 20, 0] as SourceRange
@@ -3240,6 +3246,34 @@ describe('pattern copy selection highlighting', () => {
     if (selectAdd.cmd.type !== 'select_add') return
     expect(selectAdd.cmd.entities).toEqual(['copy-face-id'])
   })
+})
+
+test('places the caret after a selected circle following a Unicode comment', async () => {
+  const code = `@settings(kclVersion = 3.0)
+
+// µm
+profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+}`
+  const input = await buildModelingMachineInput()
+  const ast = assertParse(code, input.wasmInstance)
+  const { artifactGraph } = await enginelessExecutor(ast, input.rustContext)
+  const segments = [...artifactGraph.values()].filter(
+    (a) => a.type === 'segment'
+  )
+
+  const { codeMirrorSelection } = handleSelectionBatch({
+    selections: createSelectionFromArtifacts(segments, artifactGraph),
+    artifactGraph,
+    code,
+    ast,
+    systemDeps: {
+      ...input,
+      sceneEntitiesManager: input.kclManager.sceneEntitiesManager,
+    },
+  })
+
+  expect(codeMirrorSelection.main.head).toBe(code.lastIndexOf(')') + 1)
 })
 
 describe('default plane selection synchronization', () => {
