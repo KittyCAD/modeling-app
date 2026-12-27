@@ -234,6 +234,53 @@ describe('constructZookeeperUserPromptRequest', () => {
     ])
   })
 
+  it.each([
+    { type: 'segment', path_id: 'profile', segment_id: 'rim' },
+    { type: 'solid2d_edge', edge_id: 'rim' },
+  ] as const)(
+    'converts only graph byte ranges for a $type selection',
+    async (entityRef) => {
+      const segment: Artifact = {
+        type: 'segment',
+        id: 'rim',
+        pathId: 'profile',
+        edgeIds: [],
+        commonSurfaceIds: [],
+        codeRef: {
+          range: [73, 136, 0],
+          nodePath: { steps: [] },
+          pathToNode: [],
+        },
+      }
+      const request = await makeRequest({
+        code: `@settings(kclVersion = 3.0)
+// café
+profile = sketch(on = XY) {
+  rim = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+}
+`,
+        artifactGraph: new Map([[segment.id, segment]]),
+        selections: {
+          otherSelections: [],
+          graphSelections: [
+            { entityRef, codeRef: { range: [73, 136, 0], pathToNode: [] } },
+            { entityRef, codeRef: { range: [72, 135, 0], pathToNode: [] } },
+          ],
+        },
+      })
+      if (isErr(request)) throw request
+
+      const circle = {
+        start: { line: 4, column: 8 },
+        end: { line: 4, column: 71 },
+      }
+      expect(request.body.source_ranges?.map(({ range }) => range)).toEqual([
+        circle,
+        circle,
+      ])
+    }
+  )
+
   it.each(zookeeperArtifactTypes)(
     'serializes selected %s artifact prompts without changing visible prompt',
     async (artifactType) => {
