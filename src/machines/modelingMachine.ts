@@ -15,6 +15,7 @@ import type {
   MouseState,
   OffsetPlane,
   PlaneVisibilityMap,
+  Selection,
   Selections,
   SetSelections,
   SketchDetails,
@@ -498,6 +499,15 @@ function getSketchSolveActor(self: AnyActorRef) {
   return self.getSnapshot().children.sketchSolveMachine
 }
 
+const isSamePickedEdge = (
+  graph: Selection,
+  primitive: EnginePrimitiveSelection
+) =>
+  graph.entityRef?.type === 'edge' &&
+  primitive.primitiveType === 'edge' &&
+  !!graph.engineEntityId &&
+  graph.engineEntityId === primitive.entityId
+
 const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 
 export const modelingMachine = setup({
@@ -688,18 +698,22 @@ export const modelingMachine = setup({
               otherSelections: [],
             }
           } else if (!isEmpty && kclManager.isShiftDown) {
-            // Handle Shift key – compare V2 to V2 via selectionV2Equals
             const newV2 = sel
             const current = selectionRanges.graphSelections || []
-            const alreadySelected = current.some((s) =>
-              selectionV2Equals(s, newV2)
+            const otherSelections = selectionRanges.otherSelections.filter(
+              (item) =>
+                !isEnginePrimitiveSelection(item) ||
+                !isSamePickedEdge(newV2, item)
             )
+            const alreadySelected =
+              otherSelections.length < selectionRanges.otherSelections.length ||
+              current.some((s) => selectionV2Equals(s, newV2))
             const updatedSelectionsV2 = alreadySelected
               ? current.filter((s) => !selectionV2Equals(s, newV2))
               : [...current, newV2]
             selections = {
               graphSelections: updatedSelectionsV2,
-              otherSelections: selectionRanges.otherSelections,
+              otherSelections,
             }
           }
 
@@ -759,11 +773,16 @@ export const modelingMachine = setup({
         }
 
         if (setSelections.selectionType === 'enginePrimitiveSelection') {
-          const shouldDeselect = selectionRanges.otherSelections.some(
-            (selection) =>
-              isEnginePrimitiveSelection(selection) &&
-              selection.entityId === setSelections.selection.entityId
+          const graphSelections = selectionRanges.graphSelections.filter(
+            (item) => !isSamePickedEdge(item, setSelections.selection)
           )
+          const shouldDeselect =
+            graphSelections.length < selectionRanges.graphSelections.length ||
+            selectionRanges.otherSelections.some(
+              (selection) =>
+                isEnginePrimitiveSelection(selection) &&
+                selection.entityId === setSelections.selection.entityId
+            )
 
           const otherSelections = kclManager.isShiftDown
             ? shouldDeselect
@@ -778,9 +797,7 @@ export const modelingMachine = setup({
             : [setSelections.selection]
 
           const selections: Selections = {
-            graphSelections: kclManager.isShiftDown
-              ? selectionRanges.graphSelections
-              : [],
+            graphSelections: kclManager.isShiftDown ? graphSelections : [],
             otherSelections,
           }
           const { engineEvents } = handleSelectionBatch({
