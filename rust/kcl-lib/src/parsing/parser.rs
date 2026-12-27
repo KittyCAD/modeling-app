@@ -567,16 +567,6 @@ fn program(i: &mut TokenSlice) -> ModalResult<Node<Program>> {
     let mut out: Node<Program> = function_body.parse_next(i)?.into();
     out.shebang = shebang;
 
-    if let Ok(open) = peek(open_paren).parse_next(i)
-        && let Some(Expr::CallExpressionKw(call)) = out.get_expr_for_position(open.start.saturating_sub(1))
-        && call.end == open.start
-        && call.block.is_none()
-    {
-        let message = "KCL cannot chain calls. If the result is a function, assign it to a variable before calling it.";
-        let err = CompilationIssue::fatal(open.as_source_range(), message);
-        return Err(ErrMode::Cut(err.into()));
-    }
-
     // Match original parser behaviour, for now.
     // Once this is merged and stable, consider changing this as I think it's more accurate
     // without the -1.
@@ -2444,7 +2434,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
         end = end.max(end_ws);
     }
     end += 1;
-    Ok(Node::new(
+    let block = Node::new(
         Block {
             is_being_edited: false,
             static_context: Default::default(),
@@ -2456,7 +2446,18 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
         start.0,
         end,
         start.1,
-    ))
+    );
+    if let Ok(open) = peek(open_paren).parse_next(i)
+        && let Some(Expr::CallExpressionKw(call)) = block.get_expr_for_position(open.start.saturating_sub(1))
+        && call.end == open.start
+        && call.block.is_none()
+    {
+        let message = "KCL cannot chain calls. If the result is a function, assign it to a variable before calling it.";
+        let err = CompilationIssue::fatal(open.as_source_range(), message);
+        return Err(ErrMode::Cut(err.into()));
+    }
+
+    Ok(block)
 }
 
 fn import_items(i: &mut TokenSlice) -> ModalResult<NodeList<ImportItem>> {
@@ -6229,6 +6230,10 @@ mySk1 = startSketchOn(XY)
         let message = "KCL cannot chain calls. If the result is a function, assign it to a variable before calling it.";
         assert_single_fatal("x = ok(1)(2)", message, 9, 10);
         assert_single_fatal("ok(1)(2)", message, 5, 6);
+        assert_single_fatal("x = ok(1)(2)\ny = 0", message, 9, 10);
+        assert_single_fatal("fn f() {\n    x = ok(1)(2)\n    return x\n}", message, 22, 23);
+        assert_single_fatal("fn f() {\n    a = 1\n    ok(a)(2)\n    return a\n}", message, 28, 29);
+        assert_single_fatal("fn f() { return ok(1)(2) }", message, 21, 22);
         assert_err_contains("x = [ok(1)(2)]", "missing a comma");
         assert_single_fatal("x = (ok(1))(2)", "Unexpected token: (", 11, 12);
         assert_no_err("f = ok(1)\nx = f(2)");
