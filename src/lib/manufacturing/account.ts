@@ -1,54 +1,29 @@
+import type { App } from '@src/lib/app'
+import { createKeptModels } from '@src/lib/manufacturing/keptModels'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { Part } from '@src/lib/manufacturing/part'
-import { factory, type FactoryCustomerJobSummary } from '@kittycad/lib'
-import { validate } from 'uuid'
-import { signal } from '@preact/signals-core'
-import { createKCClient } from '@src/lib/kcClient'
 import {
-  loadCatalog,
-  submitJob,
-  type Order,
-  type Outcome,
-  type submittedModels,
-} from '@src/lib/manufacturing/api'
+  createSubmission,
+  type Submission,
+} from '@src/lib/manufacturing/submission'
+import { type FactoryCustomerJobSummary, factory } from '@kittycad/lib'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
+import { createKCClient } from '@src/lib/kcClient'
+import { loadCatalog, type Order, submitJob } from '@src/lib/manufacturing/api'
+import { validate } from 'uuid'
 
-export interface PartSpecs {
-  fields: Readonly<Record<string, string>>
-  pdfs: readonly string[]
-}
+import {
+  isPending,
+  type FactoryDraft,
+  type SubmissionOutcome,
+  draftActions,
+  revisionFor,
+  sameRevisionParts,
+} from '@src/lib/manufacturing/draft'
 
-// New requests follow saved file paths until submit. Revisions keep their pins.
-// Keep one quote in memory for this signed-in account across project changes.
-export interface FactoryDraft {
-  opening?: OpenProjectSession
-  parts?: Part[]
-  // Only Add part promotes a selection into the order.
-  candidate?: Part
-  // All panes edit one submission. Keep row changes separate until Save part.
-  editing?: { part: Part; specs: PartSpecs }
-  shipping?: boolean
-  copyUncertain?: boolean
-  picking?: number
-  jobId?: string
-  jobVersionId?: string
-  projectRoot?: string
-  order?: Order
-  receipt?: Extract<Outcome, { kind: 'submitted' }>
-  fields?: Readonly<Record<string, string>>
-}
-
-export function hasSubmissionChanges(draft: FactoryDraft) {
-  return (
-    !draft.receipt &&
-    !!(
-      draft.parts?.length ||
-      draft.jobId ||
-      draft.order ||
-      draft.candidate?.drawings?.length ||
-      Object.keys(draft.fields ?? {}).length
-    )
-  )
-}
+export {
+  type FactoryDraft,
+  hasSubmissionChanges,
+} from '@src/lib/manufacturing/draft'
 
 export interface RecentJob {
   id: string
@@ -56,11 +31,11 @@ export interface RecentJob {
   status: string
   createdAt?: string
   updatedAt?: string
-  tone?: 'active' | 'pending' | 'complete'
+  tone?: 'new' | 'active' | 'pending' | 'complete'
   projectId?: string
   partCount?: number
   jobVersionId?: string
-  submitted?: ReturnType<typeof submittedModels>
+  submittedFile?: string
 }
 
 export function summary(
@@ -78,11 +53,14 @@ export function summary(
     jobVersionId: job.current_version_id,
     title: 'Job ' + job.id.slice(0, 8),
     status: status.charAt(0).toUpperCase() + status.slice(1),
-    tone: /complete|deliver|shipped/i.test(status)
-      ? 'complete'
-      : /new|quoting|pending/i.test(status)
-        ? 'pending'
-        : 'active',
+    tone:
+      job.status === 'new'
+        ? 'new'
+        : /complete|deliver|shipped/i.test(status)
+          ? 'complete'
+          : /quoting|pending/i.test(status)
+            ? 'pending'
+            : 'active',
   }
 }
 
@@ -98,10 +76,11 @@ function sameSubmission(job: RecentJob, cached?: RecentJob) {
 }
 
 export function createFactoryAccount(
-  token: string,
+  token: string | (() => string),
   org: boolean,
-  owner: string,
-  orgId?: string
+  owner: string | (() => string),
+  orgId?: string,
+  verified: () => boolean = () => true
 ) {
   const lifetime = new AbortController()
   const draft = signal<FactoryDraft>({})
@@ -112,8 +91,16 @@ export function createFactoryAccount(
   const readingPart = signal<AbortSignal>()
   const pending = signal(false)
   const uncertain = signal(false)
+  const available = () =>
+    verified() &&
+    !lifetime.signal.aborted &&
+    !pending.peek() &&
+    !uncertain.peek()
   const clientFor = (signal: AbortSignal) =>
-    createKCClient(token, undefined, { signal, cache: 'no-store' })
+    createKCClient(typeof token === 'string' ? token : token(), undefined, {
+      signal,
+      cache: 'no-store',
+    })
   let listing: AbortController | undefined
   async function refresh(pageToken?: string) {
     listing?.abort()
@@ -123,7 +110,11 @@ export function createFactoryAccount(
     loading.value = true
     failed.value = false
     try {
-      const params = { client, limit: 30, page_token: pageToken }
+      // Refresh the loaded rows in one request without walking the whole history.
+      const limit = pageToken
+        ? 30
+        : Math.min(100, Math.max(30, history.peek().length))
+      const params = { client, limit, page_token: pageToken }
       const page = await (org
         ? factory.list_org_factory_jobs(params)
         : factory.list_user_factory_jobs(params))
@@ -133,7 +124,8 @@ export function createFactoryAccount(
       for (const job of page.items) {
         const row = summary(job)
         const cached = known.get(job.id)
-        if (sameSubmission(row, cached)) row.submitted = cached?.submitted
+        if (sameSubmission(row, cached))
+          row.submittedFile = cached?.submittedFile
         rows.set(job.id, row)
       }
       history.value = [...rows.values()]
@@ -153,30 +145,63 @@ export function createFactoryAccount(
       ? factory.get_org_factory_job(params)
       : factory.get_user_factory_job(params)
   }
-  return {
-    owner,
+  // A successful POST identifies the revision but omits its timestamps.
+  async function loadSubmissionDetail(row: RecentJob) {
+    const result = await detail(row.id, lifetime.signal).catch(() => undefined)
+    const job = result?.job
+    if (
+      lifetime.signal.aborted ||
+      job?.id !== row.id ||
+      job.current_version_id !== row.jobVersionId
+    )
+      return
+    history.value = history
+      .peek()
+      .map((item) =>
+        item.id === row.id &&
+        item.jobVersionId === row.jobVersionId &&
+        !item.updatedAt
+          ? { ...item, createdAt: job.created_at, updatedAt: job.updated_at }
+          : item
+      )
+    return result
+  }
+  const account = {
+    submission(
+      app: App,
+      expected: FactoryDraft,
+      opening?: OpenProjectSession
+    ): Submission {
+      return createSubmission(app, account, draft, expected, opening)
+    },
+    get owner() {
+      return typeof owner === 'string' ? owner : owner()
+    },
     org,
     orgId,
     clientFor,
     lifetime: lifetime.signal,
-    draft,
+    verified,
+    draft: draft as ReadonlySignal<FactoryDraft>,
+    keptModels: createKeptModels(),
+    ...draftActions(draft, available),
     canReplace(submission: FactoryDraft) {
       return (
-        !lifetime.signal.aborted &&
+        available() &&
         draft.peek() === submission &&
-        !pending.peek() &&
         !readingPart.peek() &&
-        !uncertain.peek() &&
         !submission.copyUncertain
       )
     },
     history,
     rememberSubmission(row: RecentJob) {
-      if (lifetime.signal.aborted || !row.submitted) return
+      if (lifetime.signal.aborted || !row.submittedFile) return
       history.value = history
         .peek()
         .map((job) =>
-          sameSubmission(row, job) ? { ...job, submitted: row.submitted } : job
+          sameSubmission(row, job)
+            ? { ...job, submittedFile: row.submittedFile }
+            : job
         )
     },
     nextPage,
@@ -199,9 +224,14 @@ export function createFactoryAccount(
       ),
     // One account can have several Areas. A confirmed upload belongs to the account
     // and may finish after the initiating Area closes.
-    async submit(order: Order): Promise<Outcome> {
+    async submit(order: Order): Promise<SubmissionOutcome> {
       const { signal } = lifetime
-      if (signal.aborted || pending.peek() || uncertain.peek())
+      if (draft.peek().parts?.some(isPending))
+        return {
+          kind: 'rejected',
+          message: 'Finish or cancel each part before continuing.',
+        }
+      if (!available())
         return {
           kind: 'rejected',
           message: 'Check your Zoo Manufacturing jobs before submitting.',
@@ -215,12 +245,8 @@ export function createFactoryAccount(
           const latest = await detail(order.jobId, signal).catch(
             () => undefined
           )
-          if (
-            !latest?.job?.id ||
-            !latest.job.current_version_id ||
-            !latest.current_version?.id ||
-            signal.aborted
-          )
+          const submitted = latest?.job?.id && revisionFor(latest)
+          if (!submitted || signal.aborted)
             return {
               kind: 'rejected',
               message:
@@ -230,35 +256,49 @@ export function createFactoryAccount(
             draft.peek() !== base ||
             base.order !== order ||
             base.jobId !== order.jobId ||
-            latest.job.id !== order.jobId ||
-            latest.project_id !== order.lines[0]?.part.project?.id ||
-            latest.job.current_version_id !== base.jobVersionId ||
-            latest.current_version.id !== base.jobVersionId
+            submitted.jobId !== order.jobId ||
+            submitted.parts[0].project.id !== order.parts[0]?.project?.id ||
+            submitted.jobVersionId !== base.jobVersionId
           )
             return {
               kind: 'rejected',
               message:
                 'This job has changed. Cancel this revision and reopen the job in Manufacturing to start from its latest version.',
             }
+          if (sameRevisionParts(submitted.parts, order.parts))
+            return {
+              kind: 'rejected',
+              message:
+                'Nothing changed. Edit a part or its drawings before submitting a revision.',
+            }
         }
-        const outcome = await submitJob(clientFor(signal), org, order, signal)
+        const outcome = await submitJob(
+          clientFor(signal),
+          org,
+          order,
+          signal,
+          verified
+        )
         if (signal.aborted) return { kind: 'uncertain' }
         if (outcome.kind === 'submitted') {
           listing?.abort()
           loading.value = false
           failed.value = false
-          const first = order.lines[0].part
           const row = summary({
             ...outcome,
-            project_id: first.project?.id,
-            part_count: order.lines.length,
+            project_id: order.parts[0].project.id,
+            part_count: order.parts.length,
           })
-          if (row.projectId) row.submitted = outcome.submitted
-          else row.title = order.lines.map((line) => line.part.entry).join(', ')
+          row.submittedFile = outcome.submittedFile
+          row.createdAt = history
+            .peek()
+            .find((job) => job.id === row.id)?.createdAt
           history.value = [
             row,
             ...history.peek().filter((job) => job.id !== outcome.id),
           ]
+          if (row.jobVersionId)
+            return { ...outcome, detail: loadSubmissionDetail(row) }
         }
         if (outcome.kind === 'uncertain') uncertain.value = true
         return outcome
@@ -267,5 +307,6 @@ export function createFactoryAccount(
       }
     },
   }
+  return account
 }
 export type FactoryAccount = ReturnType<typeof createFactoryAccount>

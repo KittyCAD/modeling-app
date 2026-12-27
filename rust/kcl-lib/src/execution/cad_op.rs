@@ -1,5 +1,7 @@
 pub use kcl_api::OpHelix;
 pub use kcl_api::OpKclValue;
+use kcl_api::OpPart;
+use kcl_api::OpPartInstance;
 pub use kcl_api::OpSketch;
 pub use kcl_api::OpSolid;
 pub use kcl_api::Operation;
@@ -114,6 +116,12 @@ pub fn op_from_kcl_value(value: &KclValue) -> OpKclValue {
         KclValue::Solid { value } => OpKclValue::Solid {
             value: Box::new(OpSolid::new(value.artifact_id)),
         },
+        KclValue::Part { value } => OpKclValue::Part {
+            value: Box::new(OpPart::new(value.artifact_id())),
+        },
+        KclValue::PartInstance { value } => OpKclValue::PartInstance {
+            value: Box::new(OpPartInstance::new(value.artifact_id())),
+        },
         KclValue::Helix { value } => OpKclValue::Helix {
             value: Box::new(OpHelix::new(value.artifact_id)),
         },
@@ -128,6 +136,7 @@ pub fn op_from_kcl_value(value: &KclValue) -> OpKclValue {
         KclValue::NamedView { .. } => OpKclValue::KclNone {},
         KclValue::Block { .. } => OpKclValue::Block {},
         KclValue::Sheet { .. } => OpKclValue::KclNone {},
+        KclValue::AnchorOrientation { .. } => OpKclValue::KclNone {},
         KclValue::ImportedGeometry(imported_geometry) => OpKclValue::ImportedGeometry {
             artifact_id: ArtifactId::new(imported_geometry.id),
         },

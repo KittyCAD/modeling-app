@@ -9,6 +9,7 @@ import type { ModelingFeatureTreeSurface } from '@src/lib/kcl/featureTree/editor
 
 interface FeatureTreeEditorContext {
   surface: ReadonlySignal<ModelingFeatureTreeSurface | undefined>
+  modelingOpen: ReadonlySignal<boolean>
   openModeling: () => void
 }
 
@@ -41,11 +42,6 @@ export function FeatureTreeEditorView({
       className="min-h-0 min-w-0 flex-1 overflow-auto p-3"
     >
       {parse && <ParseFailureNotice {...parse} />}
-      {state?.error && !parse && (
-        <p role="status" className="mb-2 text-sm">
-          {state.error.message}
-        </p>
-      )}
       {state?.running && (
         <p role="status" className="mb-2 text-sm">
           Updating feature tree…
@@ -54,13 +50,15 @@ export function FeatureTreeEditorView({
       {operations && (
         <FeatureTreeRows operations={operations} code={state.code} />
       )}
-      <button
-        type="button"
-        className={getActionButtonClasses({ variant: 'primary', size: 'sm' })}
-        onClick={context.openModeling}
-      >
-        Open Modeling
-      </button>
+      {!context.modelingOpen.value && (
+        <button
+          type="button"
+          className={getActionButtonClasses({ variant: 'primary', size: 'sm' })}
+          onClick={context.openModeling}
+        >
+          Open Modeling
+        </button>
+      )}
     </section>
   )
 }

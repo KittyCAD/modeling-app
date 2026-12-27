@@ -1,3 +1,4 @@
+import { homeWorkspace } from '@e2e/playwright/lib/appSetup'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import {
   TEST_SETTINGS,
@@ -5,7 +6,7 @@ import {
   TEST_SETTINGS_DEFAULT_THEME,
   TEST_SETTINGS_KEY,
 } from '@e2e/playwright/storageStates'
-import { createProject } from '@e2e/playwright/lib/projectSupport'
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import {
   selectSettingsCategory,
@@ -167,7 +168,7 @@ test.describe(
       const settingInput = page.locator('#defaultUnit').getByRole('combobox')
 
       await test.step(`Open the settings modal`, async () => {
-        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await selectProjectAction(page, 'Project settings')
         await expect(
           page.getByRole('heading', { name: 'Settings', exact: true })
         ).toBeVisible()
@@ -246,7 +247,7 @@ test.describe(
       })
       await test.step('Setup', async () => {
         await homePage.openProject('test')
-        await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
+        await expect(page.getByTestId('app-header-project-name')).toContainText(
           'test'
         )
       })
@@ -261,7 +262,7 @@ test.describe(
         page.getByText(`${level}-level settings were reset`)
 
       await test.step(`Open the settings modal`, async () => {
-        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await selectProjectAction(page, 'Project settings')
         await expect(
           page.getByRole('heading', { name: 'Settings', exact: true })
         ).toBeVisible()
@@ -350,52 +351,38 @@ test.describe(
     test(
       'project settings reload on external change',
       { tag: ['@macos', '@windows'] },
-      async ({ page, toolbar, folderSetupFn, homePage }) => {
-        const { dir: projectDirName } = await folderSetupFn(async () => {})
-
-        await homePage.projectsLoaded()
-        await page.setBodyDimensions({ width: 1200, height: 500 })
-
-        const projectDirLink = page.getByTestId(
-          'project-directory-settings-link'
-        )
-
-        await test.step('Wait for project view', async () => {
-          await expect(projectDirLink).toBeVisible()
-        })
-
-        await createProject({ name: 'project-000', page })
-
-        const changeShowDebugPanelFs = async (showPanel: boolean) => {
-          const tempSettingsFilePath = join(
-            projectDirName,
-            'project-000',
-            PROJECT_SETTINGS_FILE_NAME
-          )
+      async ({ page, toolbar, folderSetupFn, homePage, scene }) => {
+        // Keep the project identity stable and avoid racing the initial project.toml write.
+        const id = uuidv4()
+        const settings = (showPanel: boolean) =>
+          settingsToToml({
+            settings: { meta: { id }, debug: { show_panel: showPanel } },
+          })
+        const { dir } = await folderSetupFn(async (directory) => {
+          const root = join(directory, 'project-000')
+          await fsp.mkdir(root, { recursive: true })
+          await fsp.writeFile(join(root, 'main.kcl'), '')
           await fsp.writeFile(
-            tempSettingsFilePath,
-            settingsToToml({
-              settings: {
-                debug: {
-                  show_panel: showPanel,
-                },
-                // TODO: make sure this isn't just working around a bug
-                // where the existing data wouldn't be preserved?
-                meta: {
-                  id: '9379bcda-e1e4-4613-851e-a5c4f5c7e83d',
-                },
-              },
-            })
+            join(root, PROJECT_SETTINGS_FILE_NAME),
+            settings(true)
           )
-        }
+        })
+        const file = join(dir, 'project-000', PROJECT_SETTINGS_FILE_NAME)
+        await page.setBodyDimensions({ width: 1200, height: 500 })
+        await expect(
+          page.getByTestId('project-directory-settings-link')
+        ).toBeVisible()
+        await homePage.openProject('project-000')
+        await scene.connectionEstablished()
+        await expect(toolbar.debugPaneBtn).toBeAttached()
 
-        await test.step('Check the body theme is first starting as we expect', async () => {
-          await changeShowDebugPanelFs(false)
+        await test.step('Hide Debug through an external project settings edit', async () => {
+          await fsp.writeFile(file, settings(false))
           await expect(toolbar.debugPaneBtn).not.toBeAttached()
         })
 
-        await test.step('Check the theme changed', async () => {
-          await changeShowDebugPanelFs(true)
+        await test.step('Show Debug through a second external edit', async () => {
+          await fsp.writeFile(file, settings(true))
           await expect(toolbar.debugPaneBtn).toBeAttached()
         })
       }
@@ -407,6 +394,7 @@ test.describe(
       async (
         {
           page,
+          homePage,
           folderSetupFn,
           scene: sceneFixture,
           editor: editorFixture,
@@ -439,8 +427,7 @@ test.describe(
         page.on('console', console.log)
 
         await test.step('Precondition: Open to second project file', async () => {
-          await expect(page.getByTestId('home-section')).toBeVisible()
-          await page.getByText('project-000').click()
+          await homePage.openProject('project-000')
           await sceneFixture.waitForSketchButtonEnabled()
           await editorFixture.openPaneAndRevealCode()
           await fileTreeFixture.openPane()
@@ -450,13 +437,10 @@ test.describe(
           await editorFixture.expectNormalizedCode(kclCylinder)
         })
 
-        const settingsOpenButton = page.getByRole('link', {
-          name: 'settings Settings',
-        })
         const settingsCloseButton = page.getByTestId('settings-close-button')
 
         await test.step('Open and close settings', async () => {
-          await settingsOpenButton.click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -479,9 +463,9 @@ test.describe(
         })
 
         await test.step('Open settings, switch tabs and close', async () => {
-          // In a file, this link opens settings with ?tab=project, and closing
+          // In a file, this link opens settings with ?settings=project, and closing
           // drops the query again. Both used to reopen the project.
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -512,20 +496,16 @@ test.describe(
         await homePage.goToModelingScene()
 
         await test.step('Open project settings', async () => {
-          // In a file, this link opens settings with ?tab=project
-          await page.getByRole('link', { name: 'settings Settings' }).click()
+          // In a file, this link opens settings with ?settings=project
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('radio', { name: 'Project' })
           ).toBeChecked()
         })
 
         await test.step('Navigate Home without closing settings', async () => {
-          // No UI path does this today, but the e2e fixture's reset does the same
-          // hash change. Settings used to cancel it and bounce back to ?tab=user.
-          await page.evaluate(() => {
-            window.location.hash = '#/home'
-          })
-          await expect(page.getByTestId('home-section')).toBeVisible()
+          await page.evaluate(() => history.go(-2))
+          await expect(homeWorkspace(page)).toBeVisible()
           await expect(
             page.getByTestId('settings-dialog-panel')
           ).not.toBeVisible()
@@ -595,7 +575,7 @@ test.describe(
         }
 
         await test.step(`Open the settings modal`, async () => {
-          await page.getByRole('link', { name: 'Settings' }).last().click()
+          await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
@@ -668,8 +648,8 @@ test.describe(
         await tronApp.cleanProjectDir(TEST_SETTINGS_DEFAULT_THEME)
 
         // Selectors and constants
-        const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
-        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
+        const darkBackgroundCss = 'oklch(0.26 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
         // Sample the clear canvas. Plane coverage varies with pane width.
         const backgroundPixelIsColor = (color: [number, number, number]) =>
           sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
@@ -719,7 +699,7 @@ test.describe(
           },
         })
 
-        const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
+        const lightBackgroundCss = 'oklch(0.9551 0 264.48)'
         const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
         const backgroundPixelIsLight = () =>
           scene.getGreatestPixDiff({ x: 1180, y: 20 }, [250, 250, 250])

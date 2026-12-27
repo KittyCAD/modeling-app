@@ -10,8 +10,8 @@ description: Physical properties color-cube.kcl
       "z": 0.5
     },
     "dimensions": {
-      "x": 100.00000000000004,
-      "y": 100.00000000000004,
+      "x": 100.00000000000003,
+      "y": 100.00000000000003,
       "z": 101.0
     },
     "unit": "mm"

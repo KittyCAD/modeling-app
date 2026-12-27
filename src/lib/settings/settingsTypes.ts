@@ -60,7 +60,8 @@ type SetEvent<T extends SettingsPaths> = {
   type: `set.${T}`
   data: {
     level: SettingsLevel
-    value: PathValue<SettingsType, T>['default']
+    /** Clearing an override restores inheritance from the parent level. */
+    value: PathValue<SettingsType, T>['default'] | undefined
   }
 }
 export type SetEventTypes = SetEvent<SettingsPaths>

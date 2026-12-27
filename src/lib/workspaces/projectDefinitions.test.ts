@@ -53,8 +53,9 @@ it('loads the example only for its Project and ignores a late read from a previo
   const pick = (path: string) =>
     resolveWorkspace(shared.candidates.value, {
       tab: {
-        scope: 'file',
-        file: { project: { kind: 'local', path }, path: 'part.kcl' },
+        scope: 'project',
+        project: { kind: 'local', path },
+        file: 'part.kcl',
       },
     })
   expect(pick('/one')).toBeUndefined()

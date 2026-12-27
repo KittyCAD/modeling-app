@@ -109,9 +109,16 @@ export interface ModelingViewRuntime extends ModelingViewContext {
 export type ModelingStatusItem = {
   id: string
   side: 'start' | 'end'
+  /** Standalone views use side. Workspace controls default to the same side of the project bar. */
+  workspace?: 'hidden' | { location: 'area' | 'project'; side: 'start' | 'end' }
   order: number
 } & (
-  | { Component: ComponentType<{ context: ModelingViewContext }> }
+  | {
+      Component: ComponentType<{
+        context: ModelingViewContext
+        projectBar?: boolean
+      }>
+    }
   | {
       textItem: (
         context: ModelingViewContext

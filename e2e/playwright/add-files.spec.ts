@@ -1,4 +1,8 @@
-import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
+import {
+  createProject,
+  selectProjectAction,
+} from '@e2e/playwright/lib/projectSupport'
 import { readFile, writeFile } from 'node:fs/promises'
 import { testsInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -20,9 +24,7 @@ test(
     await expect(page.getByTestId('app-header-project-name')).toHaveText(
       'Angle Gauge'
     )
-    await expect(page.getByTestId('app-header-file-name')).toHaveText(
-      'main.kcl'
-    )
+    await expect(areaFileName(page)).toHaveText('main.kcl')
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await editor.expectEditor.toContain('Angle Gauge')
   }
@@ -111,9 +113,7 @@ test.describe('Local Drive picker', () => {
       })
       await expect(cmdBar.currentArgumentInput).toHaveValue('picked.kcl')
       await cmdBar.progressCmdBar()
-      await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
-        'picked.kcl'
-      )
+      await expect(areaFileName(page)).toContainText('picked.kcl')
       await editor.expectEditor.toContain('Selected from Local Drive')
     }
   )
@@ -121,17 +121,17 @@ test.describe('Local Drive picker', () => {
   test(
     'Desktop: adds a local file through the picker',
     { tag: '@desktop' },
-    async ({ page, homePage, toolbar, cmdBar, fs, tronApp }, testInfo) => {
+    async ({ page, toolbar, cmdBar, fs, tronApp }, testInfo) => {
       if (!tronApp) throw new Error('Desktop app is required')
       const fileName = 'cube.obj'
       const content = await readFile(testsInputPath(fileName), 'utf8')
       const sourcePath = testInfo.outputPath(fileName)
       await writeFile(sourcePath, content)
-      await homePage.createAndGoToProject('local-drive')
+      await createProject({ page, name: 'local-drive' })
       await toolbar.openPane(DefaultLayoutPaneID.Code)
       await toolbar.openPane(DefaultLayoutPaneID.Files)
 
-      await page.keyboard.press('ControlOrMeta+k')
+      await cmdBar.openCmdBar()
       await cmdBar.chooseCommand('Add file to project')
       await cmdBar.selectOption({ name: 'Local Drive', exact: true }).click()
       await tronApp.electron.evaluate(({ dialog }, selectedPath) => {
