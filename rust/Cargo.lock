@@ -711,7 +711,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "117725a109d387c937a1533ce01b450cbde6b88abceea8473c4d7a85853cda3c"
 dependencies = [
  "lazy_static",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -803,6 +803,20 @@ name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
+
+[[package]]
+name = "cpu-renderer"
+version = "0.1.0"
+dependencies = [
+ "gltf",
+ "image",
+ "libm",
+ "nalgebra",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
 
 [[package]]
 name = "cpubits"
@@ -1398,7 +1412,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1436,7 +1450,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c09d24859fb4640e690f7c550a97285e80b812d54b6411aa59d8a97a2662ba5c"
 dependencies = [
  "faer",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "libm",
  "mutants",
  "thiserror 2.0.21",
@@ -1872,17 +1886,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8fb167719045debebe9f532320accc7b5c993c5a3b813f5696a11d5ca7bdc57b"
 
 [[package]]
-name = "glb-render"
-version = "0.1.0"
-dependencies = [
- "gltf",
- "image",
- "libm",
- "nalgebra",
- "serde_json",
-]
-
-[[package]]
 name = "globset"
 version = "0.4.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1911,7 +1914,7 @@ dependencies = [
 [[package]]
 name = "gltf"
 version = "1.3.0"
-source = "git+https://github.com/KittyCAD/gltf-rs?rev=7e90eff77f296530e9573bd3680a742d740cde52#7e90eff77f296530e9573bd3680a742d740cde52"
+source = "git+https://github.com/KittyCAD/gltf-rs?rev=2f5af4e2d5230ba450232b4783ad4c15b8d44a04#2f5af4e2d5230ba450232b4783ad4c15b8d44a04"
 dependencies = [
  "approx 0.4.0",
  "byteorder",
@@ -1924,7 +1927,7 @@ dependencies = [
 [[package]]
 name = "gltf-derive"
 version = "1.3.0"
-source = "git+https://github.com/KittyCAD/gltf-rs?rev=7e90eff77f296530e9573bd3680a742d740cde52#7e90eff77f296530e9573bd3680a742d740cde52"
+source = "git+https://github.com/KittyCAD/gltf-rs?rev=2f5af4e2d5230ba450232b4783ad4c15b8d44a04#2f5af4e2d5230ba450232b4783ad4c15b8d44a04"
 dependencies = [
  "inflections",
  "proc-macro2",
@@ -1947,7 +1950,7 @@ dependencies = [
 [[package]]
 name = "gltf-json"
 version = "1.3.0"
-source = "git+https://github.com/KittyCAD/gltf-rs?rev=7e90eff77f296530e9573bd3680a742d740cde52#7e90eff77f296530e9573bd3680a742d740cde52"
+source = "git+https://github.com/KittyCAD/gltf-rs?rev=2f5af4e2d5230ba450232b4783ad4c15b8d44a04#2f5af4e2d5230ba450232b4783ad4c15b8d44a04"
 dependencies = [
  "gltf-derive 1.3.0",
  "schemars 0.8.22",
@@ -2409,9 +2412,9 @@ dependencies = [
 
 [[package]]
 name = "indexmap"
-version = "2.14.2"
+version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
+checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.0",
@@ -2508,7 +2511,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi",
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2638,11 +2641,11 @@ dependencies = [
 
 [[package]]
 name = "kcl-api"
-version = "0.2.201"
+version = "0.2.202"
 dependencies = [
  "arbitrary",
  "euler",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "kcl-error",
  "kittycad-measurements",
  "kittycad-point 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -2661,7 +2664,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-bumper"
-version = "0.1.201"
+version = "0.1.202"
 dependencies = [
  "anyhow",
  "clap",
@@ -2671,7 +2674,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-derive-docs"
-version = "0.2.201"
+version = "0.2.202"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2680,7 +2683,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-directory-test-macro"
-version = "0.1.201"
+version = "0.1.202"
 dependencies = [
  "convert_case",
  "proc-macro2",
@@ -2690,7 +2693,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-engine-codec"
-version = "0.2.201"
+version = "0.2.202"
 dependencies = [
  "kittycad-modeling-cmds",
  "rmp-serde",
@@ -2699,7 +2702,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-error"
-version = "0.2.201"
+version = "0.2.202"
 dependencies = [
  "miette",
  "pyo3",
@@ -2712,7 +2715,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-grammar"
-version = "0.2.201"
+version = "0.2.202"
 dependencies = [
  "anyhow",
  "clap",
@@ -2729,7 +2732,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-language-server"
-version = "0.2.201"
+version = "0.2.202"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2742,6 +2745,7 @@ dependencies = [
  "kittycad-modeling-cmds",
  "lazy_static",
  "log",
+ "percent-encoding",
  "pretty_assertions",
  "ropey",
  "serde",
@@ -2761,7 +2765,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-language-server-release"
-version = "0.1.201"
+version = "0.1.202"
 dependencies = [
  "anyhow",
  "clap",
@@ -2781,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-lib"
-version = "0.2.201"
+version = "0.2.202"
 dependencies = [
  "ahash",
  "anyhow",
@@ -2793,6 +2797,7 @@ dependencies = [
  "clap",
  "console_error_panic_hook",
  "convert_case",
+ "cpu-renderer",
  "criterion",
  "csscolorparser",
  "dhat",
@@ -2801,7 +2806,6 @@ dependencies = [
  "form_urlencoded",
  "futures",
  "futures-lite",
- "glb-render",
  "gloo-utils",
  "gltf-json 1.4.1",
  "handlebars",
@@ -2809,7 +2813,7 @@ dependencies = [
  "image",
  "image-compare 0.5.0",
  "imbl",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "insta",
  "itertools 0.15.0",
  "js-sys",
@@ -2864,7 +2868,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-python-bindings"
-version = "0.3.201"
+version = "0.3.202"
 dependencies = [
  "anyhow",
  "kcl-api",
@@ -2881,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-syntax"
-version = "0.2.201"
+version = "0.2.202"
 dependencies = [
  "logos",
  "proptest",
@@ -2890,7 +2894,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-test-server"
-version = "0.2.201"
+version = "0.2.202"
 dependencies = [
  "anyhow",
  "http-body-util",
@@ -2905,7 +2909,7 @@ dependencies = [
 
 [[package]]
 name = "kcl-wasm-lib"
-version = "0.1.201"
+version = "0.1.202"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -3003,7 +3007,7 @@ dependencies = [
  "enum-iterator-derive",
  "euler",
  "http",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "kcl-api",
  "kcl-error",
  "kittycad-measurements",
@@ -3413,6 +3417,7 @@ dependencies = [
  "num-complex",
  "num-rational",
  "num-traits",
+ "serde",
  "simba",
  "typenum",
 ]
@@ -3557,7 +3562,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3578,6 +3583,7 @@ checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
 dependencies = [
  "bytemuck",
  "num-traits",
+ "serde",
 ]
 
 [[package]]
@@ -3859,7 +3865,7 @@ checksum = "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455"
 dependencies = [
  "fixedbitset",
  "hashbrown 0.15.5",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
 ]
 
 [[package]]
@@ -4305,7 +4311,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "either",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "inventory",
  "itertools 0.15.0",
  "log",
@@ -4328,7 +4334,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d82a32937b88ef0c95b794628f55a0a98d042ed0ecef92b7265687fb45c9a2ce"
 dependencies = [
  "heck",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "proc-macro2",
  "quote",
  "rustpython-parser",
@@ -4416,7 +4422,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4788,7 +4794,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4801,7 +4807,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4858,7 +4864,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5007,7 +5013,7 @@ dependencies = [
  "chrono",
  "dyn-clone",
  "indexmap 1.9.3",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "schemars_derive",
  "serde",
  "serde_json",
@@ -5199,7 +5205,7 @@ dependencies = [
  "chrono",
  "hex",
  "indexmap 1.9.3",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "schemars 0.9.0",
  "schemars 1.2.1",
  "serde_core",
@@ -5644,7 +5650,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5653,7 +5659,7 @@ version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8c27177b12a6399ffc08b98f76f7c9a1f4fe9fc967c784c5a071fa8d93cf7e1"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5888,7 +5894,7 @@ version = "1.2.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "serde_core",
  "serde_spanned",
  "toml_datetime",
@@ -5912,7 +5918,7 @@ version = "0.25.21+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "toml_datetime",
  "toml_parser",
  "toml_writer",
@@ -6111,7 +6117,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "756050066659291d47a554a9f558125db17428b073c5ffce1daf5dcb0f7231d8"
 dependencies = [
  "chrono",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "serde_json",
  "thiserror 2.0.21",
  "ts-rs-macros",
@@ -6598,7 +6604,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7019,7 +7025,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.3",
  "hmac",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "libc",
  "lzma-rust2",
  "memchr",

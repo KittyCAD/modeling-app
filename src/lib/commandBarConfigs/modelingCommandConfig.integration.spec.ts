@@ -1,3 +1,4 @@
+import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import { addNoteGdt, getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
 import { type Artifact, assertParse, recast } from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
@@ -40,6 +41,7 @@ import {
   canSubmitSelectionArg,
   type ResolvedSelectionType,
 } from '@src/lib/selections'
+import { stringToKclExpression } from '@src/lib/kclHelpers'
 import { isArray } from '@src/lib/utils'
 import type {
   ModelingMachineContext,
@@ -724,6 +726,63 @@ describe('Sweep-like bodyType argument', () => {
 })
 
 describe('Transform arguments', () => {
+  it('checks the evaluated instance count in both pattern commands', async ({
+    onTestFinished,
+  }) => {
+    const world = await buildTheWorldAndNoEngineConnection()
+    onTestFinished(() => {
+      world.commandBarActor.stop()
+      world.settingsActor.stop()
+    })
+    const wasmInstance = world.instance
+    const value = async (text: string) => {
+      const result = await stringToKclExpression(text, world.rustContext, {
+        allowArrays: true,
+      })
+      if (!('valueAst' in result)) throw new Error(text)
+      return result
+    }
+    const args = {
+      solids: { graphSelections: [], otherSelections: [] },
+      axis: 'Z',
+      center: await value('[0, 0, 0]'),
+      distance: await value('12'),
+    }
+    for (const [name, call] of [
+      [
+        'Pattern Linear 3D',
+        'patternLinear3d(post, instances = 3, distance = 12, axis = Z)',
+      ],
+      [
+        'Pattern Circular 3D',
+        'patternCircular3d(post, instances = 3, center = [0, 0, 0], axis = Z)',
+      ],
+    ] as const) {
+      const ast = assertParse(
+        `@settings(kclVersion = 3.0)\ncopies = ${call}`,
+        wasmInstance
+      )
+      const nodeToEdit = createPathToNodeForLastVariable(ast, false)
+      const apply = async (text: string) =>
+        modelingCommandCodemods[name].transform({
+          ast,
+          artifactGraph: new Map(),
+          wasmInstance,
+          args: { ...args, nodeToEdit, instances: await value(text) },
+        })
+      for (const text of ['2.5', '5 / 2', '-1', '0']) {
+        expect(await apply(text), `${name}: ${text}`).toEqual(
+          new Error('Instances must be a positive whole number.')
+        )
+      }
+      const result = await apply('1 + 2')
+      if (result instanceof Error) throw result
+      expect(recast(result.modifiedAst, wasmInstance)).toContain(
+        'instances = 1 + 2'
+      )
+    }
+  })
+
   it('prepopulates clearable transform values', () => {
     for (const [commandName, argName, defaultValue] of [
       ['Translate', 'x', KCL_DEFAULT_TRANSLATE_X],

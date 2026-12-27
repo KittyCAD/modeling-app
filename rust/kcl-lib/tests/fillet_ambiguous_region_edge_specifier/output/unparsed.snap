@@ -2,7 +2,7 @@
 source: kcl-lib/src/simulation_tests.rs
 description: Result of unparsing fillet_ambiguous_region_edge_specifier.kcl
 ---
-@settings(kclVersion = 2.0, experimentalFeatures = allow)
+@settings(kclVersion = 3.0, experimentalFeatures = allow)
 
 profile = sketch(on = XY) {
   circle1 = circle(start = [var 6.17mm, var 0.04mm], center = [var 0.53mm, var -0.79mm])

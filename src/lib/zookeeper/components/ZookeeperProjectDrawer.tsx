@@ -25,7 +25,7 @@ import {
   type RailConversation,
   type ProjectConversationRow,
 } from '@src/lib/zookeeper/components/ProjectConversationList'
-import type { ZookeeperSessionEntry } from '@src/lib/zookeeper/registry/runtime'
+import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
 import {
   homeProjectActionsService,
   homeProjectEntriesFacet,
@@ -37,19 +37,9 @@ import styles from './ZookeeperProjectDrawer.module.css'
 const PROJECT_PAGE_SIZE = 20
 const projectChatsVisibleKey = 'zoo.zookeeper.projectChatsVisible'
 
-export function ZookeeperProjectDrawer({
-  paneToggle,
-  session,
-  currentProject,
-  projectModificationTimes,
-  history,
-  home,
-  open,
-  openProject,
-  selectedKey,
-}: {
+type DrawerProps = {
   paneToggle: ReactNode
-  session: ReadonlySignal<ZookeeperSessionEntry | undefined>
+  activeId: ReadonlySignal<string | undefined>
   currentProject: ReadonlySignal<Project | undefined>
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
   history: {
@@ -64,11 +54,63 @@ export function ZookeeperProjectDrawer({
     conversationId?: string
   ) => Promise<void>
   selectedKey: ReadonlySignal<string | undefined>
-}) {
+}
+
+export function ZookeeperProjectDrawer(props: DrawerProps) {
   useSignals()
   const app = useApp()
   const projectActions = app.registry.required(homeProjectActionsService)
-  const projects = app.registry.observe(homeProjectEntriesFacet).value
+  return (
+    <ProjectDrawerView
+      {...props}
+      activeId={props.activeId.value}
+      projects={app.registry.observe(homeProjectEntriesFacet).value}
+      fileOperations={app.fileOperations}
+      watchRemoteThumbnail={projectActions.watchRemoteThumbnail}
+      runAction={(project, id, action) =>
+        props.home.runConversationAction(
+          project,
+          id,
+          () => app.singletons.kclManager,
+          action
+        )
+      }
+    />
+  )
+}
+
+function ProjectDrawerView({
+  paneToggle,
+  activeId,
+  currentProject,
+  projectModificationTimes,
+  history,
+  home,
+  open,
+  openProject,
+  selectedKey,
+  projects,
+  fileOperations,
+  watchRemoteThumbnail,
+  runAction,
+}: Omit<DrawerProps, 'activeId' | 'home'> &
+  Pick<
+    React.ComponentProps<typeof ProjectConversationList>,
+    'fileOperations' | 'watchRemoteThumbnail'
+  > & {
+    activeId?: string
+    home: Pick<
+      ZookeeperHomeService,
+      'conversationsFor' | 'cancelConversation' | 'setPaneOpen'
+    >
+    projects: readonly HomeProjectEntry[]
+    runAction: (
+      project: HomeProjectEntry,
+      id: string,
+      action: ConversationAction
+    ) => Promise<Error | undefined>
+  }) {
+  useSignals()
   const railRef = useRef<HTMLElement>(null)
   const [showProjectChats, setShowProjectChats] = useState(() => {
     try {
@@ -94,7 +136,6 @@ export function ZookeeperProjectDrawer({
     )
     if (anchor) setPreview({ ...preview, anchor })
   }, [expanded, preview, setPreview])
-  const active = session.value
   const activeProject = currentProject.value
   const activePath = activeProject?.path
   const drawerProjects =
@@ -108,10 +149,6 @@ export function ZookeeperProjectDrawer({
           },
         ]
       : projects
-  const activeId =
-    active?.projectPath === activePath
-      ? active?.controller.currentConversationId.value
-      : undefined
   const sortByModified = getSortFunction<HomeProjectEntry>('modified:desc')
   const modificationTimes = projectModificationTimes.value
   const rows = (showProjectChats ? drawerProjects : [])
@@ -249,8 +286,8 @@ export function ZookeeperProjectDrawer({
             </button>
             <ProjectConversationList
               rows={visibleRows}
-              fileOperations={app.fileOperations}
-              watchRemoteThumbnail={projectActions.watchRemoteThumbnail}
+              fileOperations={fileOperations}
+              watchRemoteThumbnail={watchRemoteThumbnail}
               previewKey={question?.key}
               composingKey={composing ? question?.key : undefined}
               compact={!expanded}
@@ -293,12 +330,7 @@ export function ZookeeperProjectDrawer({
                 setPreview({ key, anchor, source })
               }}
               onResume={({ project, id }) =>
-                home.runConversationAction(
-                  project,
-                  id,
-                  app.singletons.kclManager,
-                  { type: 'resume' }
-                )
+                runAction(project, id, { type: 'resume' })
               }
               onCancel={({ project, id }) =>
                 home.cancelConversation(project, id)
@@ -347,12 +379,10 @@ export function ZookeeperProjectDrawer({
               question={composing ? undefined : question.question}
               anchor={preview.anchor}
               onReply={(answer) =>
-                home.runConversationAction(
-                  question.project,
-                  question.id,
-                  app.singletons.kclManager,
-                  { type: 'prompt', prompt: answer }
-                )
+                runAction(question.project, question.id, {
+                  type: 'prompt',
+                  prompt: answer,
+                })
               }
               onOpen={keep}
               onClose={close}

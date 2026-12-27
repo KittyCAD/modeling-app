@@ -2576,7 +2576,7 @@ fn is_char_ascii_digit(c: char) -> bool {
 }
 
 fn is_stdlib_import_path(path_str: &str) -> bool {
-    path_str.starts_with("std") && !path_str.ends_with(".kcl")
+    path_str == "std" || (path_str.starts_with("std::") && !path_str.ends_with(".kcl"))
 }
 
 fn to_stdlib_identifier_segments(path_str: &str) -> Vec<String> {
@@ -2677,22 +2677,13 @@ fn validate_path_string(path_string: String, var_name: bool, path_range: SourceR
         let segments: Vec<String> = to_stdlib_identifier_segments(&path_string);
 
         for s in &segments {
-            if s.chars().any(|c| !c.is_ascii_alphanumeric() && c != '_') || s.starts_with('_') {
+            if !s.starts_with(|c: char| c.is_ascii_alphabetic())
+                || s.chars().any(|c| !c.is_ascii_alphanumeric() && c != '_')
+            {
                 return Err(ErrMode::Cut(
                     CompilationIssue::fatal(path_range, "invalid path in import statement.").into(),
                 ));
             }
-        }
-
-        // For now we only support importing from singly-nested modules inside std.
-        if segments.len() > 2 {
-            return Err(ErrMode::Cut(
-                CompilationIssue::fatal(
-                    path_range,
-                    format!("Invalid import path for import from std: {path_string}."),
-                )
-                .into(),
-            ));
         }
 
         ImportPath::Std { path: segments }
@@ -7108,6 +7099,18 @@ e
     }
 
     #[test]
+    fn invalid_nested_std_import_paths() {
+        for path in [
+            "std::::lang",
+            "std::assembly::",
+            "std::a::_invalid::b",
+            "std::a::1bad::b",
+        ] {
+            assert_err_contains(&format!("import \"{path}\""), "invalid path in import statement");
+        }
+    }
+
+    #[test]
     fn creo_import_paths() {
         for path in ["part.prt", "part.prt.1", "parts/part.PRT.23"] {
             assert_no_err(&format!(r#"import "{path}" as part"#));
@@ -7149,6 +7152,8 @@ e
         assert_mod_name("import 'foo.kcl'", "foo");
         assert_mod_name("import 'foo.kcl' as bar", "bar");
         assert_mod_name("import 'main.kcl'", "main");
+        assert_mod_name("import 'std::assembly::lang'", "lang");
+        assert_mod_name("import 'std::a::b::c::d' as nested", "nested");
         assert_mod_name("import 'foo/main.kcl'", "foo");
         assert_mod_name("import 'foo\\bar\\main.kcl'", "bar");
     }

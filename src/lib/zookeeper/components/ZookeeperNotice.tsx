@@ -1,8 +1,5 @@
 import type { ReactNode } from 'react'
 
-export const zookeeperNoticeActionClassName =
-  'h-7 w-fit !border-ml-green !bg-ml-green !text-chalkboard-100 hover:brightness-95 focus-visible:outline-appForeground'
-
 export function ZookeeperNotice({
   title,
   description,
@@ -11,25 +8,23 @@ export function ZookeeperNotice({
   children,
 }: {
   title: string
-  description: string
+  description?: string
   error?: boolean
   role: 'alert' | 'status'
   children: ReactNode
 }) {
   return (
     <div
-      className={`m-4 flex flex-col gap-3 rounded-md border p-4 text-left ${
-        error
-          ? 'border-destroy-30 bg-destroy-10 dark:border-destroy-70 dark:bg-destroy-80/20'
-          : 'border-ml-green bg-ml-green/10 dark:border-ml-green dark:bg-ml-green/10'
+      className={`m-3 flex flex-col gap-3 rounded-xl border bg-2 p-3.5 text-left text-default ${
+        error ? 'border-destroy-60/70' : 'b-3/40'
       }`}
       role={role}
     >
       <div className="flex flex-col gap-1">
-        <p className="font-semibold">{title}</p>
-        <p className="text-sm text-chalkboard-70 dark:text-chalkboard-30">
-          {description}
-        </p>
+        <p className="text-sm font-semibold">{title}</p>
+        {description && (
+          <p className="text-[13px] leading-normal text-2">{description}</p>
+        )}
       </div>
       {children}
     </div>

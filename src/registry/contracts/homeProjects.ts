@@ -1,3 +1,4 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { contract, service, Facet } from 'plankton'
@@ -103,6 +104,7 @@ export type HomeProjectEntryContributionGroup =
   | HomeProjectEntryContribution
   | readonly HomeProjectEntryContribution[]
 export type HomeProjectOpenResult = {
+  address: ProjectAddress
   defaultFile: string
   localProjectPath?: string
 }

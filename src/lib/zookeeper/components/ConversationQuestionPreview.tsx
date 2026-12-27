@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
+import styles from './ZookeeperConversation.module.css'
 
 export function useConversationPreview<T>(onDismiss?: () => void) {
   const [preview, setPreview] = useState<T>()
@@ -247,7 +248,7 @@ export function ConversationQuestionPreview({
                 aria-label="Send"
                 disabled={!reply.trim()}
                 aria-disabled={sending || undefined}
-                className="m-0 grid h-7 w-7 place-items-center rounded-sm border-none bg-ml-green p-0 text-chalkboard-100 hover:bg-ml-green disabled:opacity-60"
+                className={`${styles.send} m-0 grid h-7 w-7 place-items-center rounded-sm border-none bg-chat p-0 text-on-chat hover:bg-chat disabled:opacity-60`}
               >
                 <CustomIcon name="arrowShortUp" className="h-5 w-5" />
               </button>

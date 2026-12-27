@@ -17,6 +17,7 @@ use crate::execution::EntityCloneInfo;
 use crate::execution::FaceParentSolid;
 use crate::execution::KclVersion;
 use crate::execution::Solid;
+use crate::execution::state::EngineRestriction;
 use crate::std::Args;
 
 /// Developer toggle for the KCL 3.0 behavior where edge cuts (fillets and
@@ -91,6 +92,23 @@ impl<'a> ModelingCmdMeta<'a> {
 }
 
 impl ExecState {
+    fn ensure_engine_communication_allowed(&self, range: SourceRange) -> Result<(), KclError> {
+        match self.engine_restriction() {
+            EngineRestriction::None => Ok(()),
+            EngineRestriction::Stdlib => Err(KclError::new_internal(KclErrorDetails::new(
+                format!(
+                    "Standard library module `{}` cannot communicate with the modeling engine during initialization",
+                    self.mod_local.path
+                ),
+                vec![range],
+            ))),
+            EngineRestriction::Block(message) => Err(KclError::new_invalid_expression(KclErrorDetails::new(
+                message.to_owned(),
+                vec![range],
+            ))),
+        }
+    }
+
     /// Add a modeling command to the batch but don't fire it right away.
     pub(crate) async fn batch_modeling_cmd(
         &mut self,
@@ -106,9 +124,7 @@ impl ExecState {
         cmd: ModelingCmd,
         entity_clone_info: Option<EntityCloneInfo>,
     ) -> Result<(), KclError> {
-        if self.is_in_sketch_block() {
-            return Err(no_modeling_in_sketch_block_error(meta.source_range));
-        }
+        self.ensure_engine_communication_allowed(meta.source_range)?;
         let id = meta.id(self.id_generator());
         self.push_command(ArtifactCommand {
             cmd_id: id,
@@ -145,9 +161,7 @@ impl ExecState {
         meta: ModelingCmdMeta<'_>,
         cmds: &[ModelingCmdReq],
     ) -> Result<(), KclError> {
-        if self.is_in_sketch_block() {
-            return Err(no_modeling_in_sketch_block_error(meta.source_range));
-        }
+        self.ensure_engine_communication_allowed(meta.source_range)?;
         for cmd_req in cmds {
             self.push_command(ArtifactCommand {
                 cmd_id: *cmd_req.cmd_id.as_ref(),
@@ -205,9 +219,7 @@ impl ExecState {
         mut meta: ModelingCmdMeta<'_>,
         cmd: ModelingCmd,
     ) -> Result<(), KclError> {
-        if self.is_in_sketch_block() {
-            return Err(no_modeling_in_sketch_block_error(meta.source_range));
-        }
+        self.ensure_engine_communication_allowed(meta.source_range)?;
         let id = meta.id(self.id_generator());
         // TODO: The order of the tracking of these doesn't match the order that
         // they're sent to the engine.
@@ -230,9 +242,7 @@ impl ExecState {
         mut meta: ModelingCmdMeta<'_>,
         cmd: ModelingCmd,
     ) -> Result<OkWebSocketResponseData, KclError> {
-        if self.is_in_sketch_block() {
-            return Err(no_modeling_in_sketch_block_error(meta.source_range));
-        }
+        self.ensure_engine_communication_allowed(meta.source_range)?;
         let id = meta.id(self.id_generator());
         self.push_command(ArtifactCommand {
             cmd_id: id,
@@ -254,9 +264,7 @@ impl ExecState {
         mut meta: ModelingCmdMeta<'_>,
         cmd: ModelingCmd,
     ) -> Result<OkWebSocketResponseData, KclError> {
-        if self.is_in_sketch_block() {
-            return Err(no_modeling_in_sketch_block_error(meta.source_range));
-        }
+        self.ensure_engine_communication_allowed(meta.source_range)?;
         let id = meta.id(self.id_generator());
         self.push_command(ArtifactCommand {
             cmd_id: id,
@@ -278,9 +286,7 @@ impl ExecState {
         mut meta: ModelingCmdMeta<'_>,
         cmd: &ModelingCmd,
     ) -> Result<(), KclError> {
-        if self.is_in_sketch_block() {
-            return Err(no_modeling_in_sketch_block_error(meta.source_range));
-        }
+        self.ensure_engine_communication_allowed(meta.source_range)?;
         let id = meta.id(self.id_generator());
         let tracked_command = match cmd {
             ModelingCmd::ImportFiles(import_files) => {
@@ -315,9 +321,7 @@ impl ExecState {
         // We only do this at the very end of the file.
         batch_end: bool,
     ) -> Result<OkWebSocketResponseData, KclError> {
-        if self.is_in_sketch_block() {
-            return Err(no_modeling_in_sketch_block_error(meta.source_range));
-        }
+        self.ensure_engine_communication_allowed(meta.source_range)?;
         meta.ctx
             .engine
             .flush_batch(&meta.ctx.engine_batch, batch_end, meta.source_range)
@@ -330,9 +334,7 @@ impl ExecState {
         meta: ModelingCmdMeta<'_>,
         solids: &[Solid],
     ) -> Result<(), KclError> {
-        if self.is_in_sketch_block() {
-            return Err(no_modeling_in_sketch_block_error(meta.source_range));
-        }
+        self.ensure_engine_communication_allowed(meta.source_range)?;
         // Make sure we don't traverse sketches more than once.
         let mut traversed_sketches = AHashSet::new();
 
@@ -369,9 +371,7 @@ impl ExecState {
         meta: ModelingCmdMeta<'_>,
         solids: &[FaceParentSolid],
     ) -> Result<(), KclError> {
-        if self.is_in_sketch_block() {
-            return Err(no_modeling_in_sketch_block_error(meta.source_range));
-        }
+        self.ensure_engine_communication_allowed(meta.source_range)?;
         // Make sure we don't traverse sketches more than once.
         let mut traversed_sketches = AHashSet::new();
 
@@ -422,11 +422,4 @@ impl ExecState {
 
         Ok(())
     }
-}
-
-fn no_modeling_in_sketch_block_error(range: SourceRange) -> KclError {
-    KclError::new_invalid_expression(KclErrorDetails::new(
-        "Modeling commands communicating with the engine cannot be used inside a sketch block".to_owned(),
-        vec![range],
-    ))
 }

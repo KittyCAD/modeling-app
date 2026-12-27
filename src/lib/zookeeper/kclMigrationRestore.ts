@@ -1,5 +1,5 @@
 import fsZds from '@src/lib/fs-zds'
-import { webSafePathSplit } from '@src/lib/pathUtils'
+import { projectFilePathParts } from '@src/lib/pathUtils'
 import { binaryToUuid, isArray, isRecord } from '@src/lib/utils'
 import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import type { Exchange } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -178,10 +178,7 @@ export async function fetchMigrationOriginal(
   const edits = []
   for (const [relativePath, bytes] of Object.entries(data)) {
     if (
-      /[:\\\0]/.test(relativePath) ||
-      webSafePathSplit(relativePath).some(
-        (part) => !part || part === '.' || part === '..'
-      ) ||
+      !projectFilePathParts(relativePath) ||
       !isArray(bytes) ||
       !bytes.every(
         (v): v is number =>
