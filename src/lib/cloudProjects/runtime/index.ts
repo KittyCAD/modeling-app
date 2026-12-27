@@ -545,12 +545,15 @@ export function createCloudProjectRuntime(
     project.queue = result
     return result
   }
-  const flushThumbnail = (id: string) =>
+  const flushThumbnail = (id: string, reason: 'idle' | 'detach') =>
     enqueue(
       id,
       async () => {
         // A preceding editor save may already have included the staged thumbnail.
-        if (pendingThumbnails.has(id)) await commit(id)
+        const thumbnail = pendingThumbnails.get(id)
+        if (!thumbnail) return
+        if (reason === 'idle' && thumbnail.timer !== undefined) return
+        await commit(id)
       },
       { persist: false }
     )
@@ -561,7 +564,7 @@ export function createCloudProjectRuntime(
     thumbnail.timer = setTimeout(() => {
       thumbnail.timer = undefined
       // Failure stays visible in saves and retains the bytes for explicit retry.
-      void flushThumbnail(id).catch(() => undefined)
+      void flushThumbnail(id, 'idle').catch(() => undefined)
     }, 3_000)
   }
   const mutate = <T>(path: string, work: () => Promise<T>) => {
@@ -772,7 +775,7 @@ export function createCloudProjectRuntime(
       await Promise.all(
         [...pendingThumbnails.keys()].map((id) => {
           clearTimeout(pendingThumbnails.get(id)?.timer)
-          return flushThumbnail(id).catch(() => undefined)
+          return flushThumbnail(id, 'detach').catch(() => undefined)
         })
       )
       await Promise.all(
