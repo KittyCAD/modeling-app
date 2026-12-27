@@ -234,6 +234,7 @@ function KeybindingTableRow({
   const [draftKeystrokes, setDraftKeystrokes] = useState<
     readonly string[] | null
   >(null)
+  const [isListening, setIsListening] = useState(false)
   const isEditing = draftKeystrokes !== null
   const visibleKeystrokes = draftKeystrokes ?? row.keystrokes
   const isUnbound = row.state === 'unbound'
@@ -325,8 +326,12 @@ function KeybindingTableRow({
             <KeystrokesField
               keymap={keymap}
               value={visibleKeystrokes}
-              isListening={isEditing}
-              onStartListening={() => setDraftKeystrokes([])}
+              isListening={isEditing && isListening}
+              onStartListening={() => {
+                setDraftKeystrokes([])
+                setIsListening(true)
+              }}
+              onStopListening={() => setIsListening(false)}
               onChange={setDraftKeystrokes}
             />
             {isEditing && (
