@@ -521,6 +521,14 @@ function NewKeybindingRow({
   )
 }
 
+function containsNullArgument(value: KeymapArguments): boolean {
+  return (
+    value === null ||
+    (typeof value === 'object' &&
+      Object.values(value).some(containsNullArgument))
+  )
+}
+
 function parseArgumentsInput(
   value: string
 ): KeymapArguments | undefined | Error {
@@ -529,7 +537,10 @@ function parseArgumentsInput(
   }
 
   try {
-    return JSON.parse(value) as KeymapArguments
+    const parsed = JSON.parse(value) as KeymapArguments
+    return containsNullArgument(parsed)
+      ? new Error('Keybinding arguments cannot contain null.')
+      : parsed
   } catch {
     return new Error('Arguments must be valid JSON.')
   }
