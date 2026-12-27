@@ -1,3 +1,4 @@
+import { EditorState } from '@codemirror/state'
 import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
 import { readFile } from 'node:fs/promises'
 import type { Connection } from '@src/lib/engineConnection/connection'
@@ -1339,6 +1340,30 @@ it('preserves the failing file and range through nested imports', async () => {
       },
     },
   ])
+})
+
+it('matches the editor location after a lone CR in a closed import', async () => {
+  const model = await runtime()
+  const code =
+    '@settings(kclVersion = 3.0)\nimport brokenValue from "broken.kcl"\nanswer = brokenValue'
+  const broken =
+    '@settings(kclVersion = 3.0)\rdummy = 3\rexport brokenValue = missingName'
+  const failedSources = snapshot(code, { '/model/broken.kcl': broken })
+  const error = await model.execute(failedSources).catch((e: unknown) => e)
+  if (!(error instanceof Error)) {
+    throw new Error('Expected import failure')
+  }
+  const [diagnostic] = executionDiagnostics(
+    { error, failedSources, running: false, stale: true },
+    code
+  )
+  const origin = diagnostic?.origin
+  if (!origin) {
+    throw new Error('Expected imported diagnostic')
+  }
+  const { doc } = EditorState.create({ doc: broken })
+  expect(origin.doc.eq(doc)).toBe(true)
+  expect(origin.from).toBe(doc.line(2).from)
 })
 
 it('recognizes geometry displayed by an imported module without treating settings as a model', async () => {
