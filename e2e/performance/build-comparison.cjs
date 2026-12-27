@@ -277,16 +277,7 @@ function wasmTools() {
   }
 }
 
-// The build recipe comes from the tested merge, even when building its parent.
-// Keep these additional inputs outside artifacts so older harnesses can verify it.
-function wasmManifest(root, tools, files = root) {
-  const pipeline = path.resolve(__dirname, '../..')
-  const recipe = [
-    '.github/workflows/interaction-performance-regression.yml',
-    '.github/actions/interaction-build-wasm/action.yml',
-    'e2e/performance/build-comparison.cjs',
-    'e2e/performance/reuse-wasm.cjs',
-  ].map((name) => fileHash(pipeline, name))
+function previewArtifacts(root, files = root) {
   const preview = {}
   if (fs.existsSync(path.join(root, 'rust/display-tessellation/Cargo.toml'))) {
     preview.display = treeHash(files, 'rust/display-tessellation/pkg', (name) =>
@@ -298,6 +289,26 @@ function wasmManifest(root, tools, files = root) {
       fileHash(files, `public/preview-rhino/${file}`)
     )
   }
+  return preview
+}
+
+function verifyPreviews(root) {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, WASM_MANIFEST), 'utf8')
+  )
+  requireEqual(manifest.preview, previewArtifacts(root), 'Preview artifacts')
+}
+
+// The build recipe comes from the tested merge, even when building its parent.
+// Keep these additional inputs outside artifacts so older harnesses can verify it.
+function wasmManifest(root, tools, files = root) {
+  const pipeline = path.resolve(__dirname, '../..')
+  const recipe = [
+    '.github/workflows/interaction-performance-regression.yml',
+    '.github/actions/interaction-build-wasm/action.yml',
+    'e2e/performance/build-comparison.cjs',
+    'e2e/performance/reuse-wasm.cjs',
+  ].map((name) => fileHash(pipeline, name))
 
   return {
     schemaVersion: 1,
@@ -330,7 +341,7 @@ function wasmManifest(root, tools, files = root) {
         ].map((name) => process.env[name] ?? '')
       )
     ),
-    preview,
+    preview: previewArtifacts(root, files),
   }
 }
 
@@ -518,6 +529,7 @@ if (require.main === module) {
         .join('')
     )
   } else if (command === 'wasm') createWasmManifest(root, wasmTools())
+  else if (command === 'verify-previews') verifyPreviews(root)
   else if (command === 'prepare')
     prepare(root, harnessRoot, readPlan(planFile), variant)
   else if (command === 'manifest')

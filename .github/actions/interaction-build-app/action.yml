@@ -49,6 +49,8 @@ runs:
       shell: bash
       run: |
         cp rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm public/
+        # The pinned harness can predate preview hashes. Use the manifest producer.
+        node ../.performance-pipeline/e2e/performance/build-comparison.cjs verify-previews .
         npm run tronb:vite:prod
       env:
         VERCEL_GIT_COMMIT_SHA: ${{ inputs.commit }}

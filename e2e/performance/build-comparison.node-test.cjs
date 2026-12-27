@@ -542,4 +542,23 @@ test('only an exact main candidate supplies a complete, verified base', (t) => {
   assert.equal(restore(consumer, tools, request()), true)
   assert.deepEqual(createWasmManifest(consumer, tools), manifest)
   assert.equal(fs.existsSync(path.join(consumer, '.vite')), false)
+
+  const verify = () =>
+    execFileSync(
+      process.execPath,
+      [require.resolve('./build-comparison.cjs'), 'verify-previews', '.'],
+      { cwd: consumer, stdio: 'pipe' }
+    )
+  verify()
+  for (const file of [
+    'rust/display-tessellation/pkg/display_tessellation_bg.wasm',
+    'public/preview-rhino/reader.mjs',
+    'public/preview-rhino/reader.wasm',
+  ]) {
+    const target = path.join(consumer, file)
+    const original = fs.readFileSync(target)
+    fs.appendFileSync(target, 'changed after upload')
+    assert.throws(verify, /Preview artifacts/, file)
+    fs.writeFileSync(target, original)
+  }
 })
