@@ -2169,9 +2169,17 @@ export function handleSelectionBatch({
     )
   }
 
-  selections.graphSelections.forEach(({ codeRef }) => {
+  selections.graphSelections.forEach(({ codeRef, entityRef }) => {
     if (codeRef?.range?.[1]) {
-      const safeEnd = toUtf16(codeRef.range[1], code)
+      // Feature Tree selections can already use editor offsets.
+      const id = entityRef && getEntityRefId(entityRef)
+      const artifact = id ? artifactGraph.get(id) : undefined
+      const isSegmentRange =
+        artifact?.type === 'segment' &&
+        artifact.codeRef.range.every((value, i) => value === codeRef.range[i])
+      const safeEnd = isSegmentRange
+        ? toUtf16(codeRef.range[1], code)
+        : Math.min(codeRef.range[1], code.length)
       ranges.push(EditorSelection.cursor(safeEnd))
     }
   })

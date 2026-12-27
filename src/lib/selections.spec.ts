@@ -3248,7 +3248,7 @@ describe('pattern copy selection highlighting', () => {
   })
 })
 
-test('places the caret after a selected circle following a Unicode comment', async () => {
+test('converts byte offsets for a picked circle but preserves editor offsets', async () => {
   const code = `@settings(kclVersion = 3.0)
 
 // µm
@@ -3262,18 +3262,26 @@ profile = sketch(on = XY) {
     (a) => a.type === 'segment'
   )
 
-  const { codeMirrorSelection } = handleSelectionBatch({
-    selections: createSelectionFromArtifacts(segments, artifactGraph),
-    artifactGraph,
-    code,
-    ast,
-    systemDeps: {
-      ...input,
-      sceneEntitiesManager: input.kclManager.sceneEntitiesManager,
-    },
-  })
+  const selections = createSelectionFromArtifacts(segments, artifactGraph)
+  const caret = () =>
+    handleSelectionBatch({
+      selections,
+      artifactGraph,
+      code,
+      ast,
+      systemDeps: {
+        ...input,
+        sceneEntitiesManager: input.kclManager.sceneEntitiesManager,
+      },
+    }).codeMirrorSelection.main.head
 
-  expect(codeMirrorSelection.main.head).toBe(code.lastIndexOf(')') + 1)
+  const end = code.lastIndexOf(')') + 1
+  expect(caret()).toBe(end)
+  selections.graphSelections[0].codeRef = {
+    range: [code.indexOf('circle('), end, 0],
+    pathToNode: [],
+  }
+  expect(caret()).toBe(end)
 })
 
 describe('default plane selection synchronization', () => {
