@@ -267,19 +267,75 @@ function writeJson(file, value) {
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`)
 }
 
-/**
- * @param {string} root
- * @param {WasmTools} tools
- * @returns {WasmManifest}
- */
-function createWasmManifest(root, tools) {
-  const manifest = {
+function wasmTools() {
+  return {
+    node: process.version,
+    rust: execFileSync('rustc', ['--version'], { encoding: 'utf8' }).trim(),
+    wasmPack: execFileSync('wasm-pack', ['--version'], {
+      encoding: 'utf8',
+    }).trim(),
+  }
+}
+
+// The build recipe comes from the tested merge, even when building its parent.
+// Keep these additional inputs outside artifacts so older harnesses can verify it.
+function wasmManifest(root, tools, files = root) {
+  const pipeline = path.resolve(__dirname, '../..')
+  const recipe = [
+    '.github/workflows/interaction-performance-regression.yml',
+    '.github/actions/interaction-build-wasm/action.yml',
+    'e2e/performance/build-comparison.cjs',
+    'e2e/performance/reuse-wasm.cjs',
+  ].map((name) => fileHash(pipeline, name))
+  const preview = {}
+  if (fs.existsSync(path.join(root, 'rust/display-tessellation/Cargo.toml'))) {
+    preview.display = treeHash(files, 'rust/display-tessellation/pkg', (name) =>
+      path.basename(name).startsWith('display_tessellation')
+    )
+  }
+  if (fs.existsSync(path.join(root, 'tools/preview-3dm/build.sh'))) {
+    preview.reader = ['reader.mjs', 'reader.wasm'].map((file) =>
+      fileHash(files, `public/preview-rhino/${file}`)
+    )
+  }
+
+  return {
     schemaVersion: 1,
     ...source(root),
     lockfiles: committedHashes(root, LOCKFILES),
-    artifacts: wasmArtifacts(root),
+    artifacts: wasmArtifacts(files),
     tools,
+    recipe: sha256(
+      JSON.stringify([
+        ...recipe,
+        git(
+          pipeline,
+          'ls-tree',
+          'HEAD',
+          '--',
+          ...INSTRUMENTATION,
+          COMPARISON_ENTRY
+        ),
+      ])
+    ),
+    platform: [process.platform, process.arch],
+    flags: sha256(
+      JSON.stringify(
+        [
+          'RUSTFLAGS',
+          'CARGO_ENCODED_RUSTFLAGS',
+          'SKIP_WASM_OPT',
+          'KCL_WASM_PUBLISH',
+          'VERCEL_ENV',
+        ].map((name) => process.env[name] ?? '')
+      )
+    ),
+    preview,
   }
+}
+
+function createWasmManifest(root, tools) {
+  const manifest = wasmManifest(root, tools)
   writeJson(path.join(root, WASM_MANIFEST), manifest)
   return manifest
 }
@@ -461,14 +517,7 @@ if (require.main === module) {
         .map(([key, value]) => `${key}=${value}\n`)
         .join('')
     )
-  } else if (command === 'wasm')
-    createWasmManifest(root, {
-      node: process.version,
-      rust: execFileSync('rustc', ['--version'], { encoding: 'utf8' }).trim(),
-      wasmPack: execFileSync('wasm-pack', ['--version'], {
-        encoding: 'utf8',
-      }).trim(),
-    })
+  } else if (command === 'wasm') createWasmManifest(root, wasmTools())
   else if (command === 'prepare')
     prepare(root, harnessRoot, readPlan(planFile), variant)
   else if (command === 'manifest')
@@ -481,6 +530,9 @@ if (require.main === module) {
 }
 
 module.exports = {
+  source,
+  wasmManifest,
+  wasmTools,
   INSTRUMENTATION,
   resolvePlan,
   readPlan,

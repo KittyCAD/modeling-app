@@ -22,16 +22,25 @@ runs:
     - uses: taiki-e/install-action@c30ba1cbe2face7f695d394a2c95af204d417b29
       with:
         tool: wasm-pack
-    - name: Build Wasm and committed TypeScript bindings
+    - name: Check the locked Rust graph for both variants
       shell: bash
-      run: |
-        cargo fetch --locked --manifest-path rust/Cargo.toml
-        ./scripts/build-wasm.sh
+      run: cargo fetch --locked --manifest-path rust/Cargo.toml
+    - name: Look for verified base outputs from a successful main push
+      id: reuse
+      if: inputs.variant == 'base' && github.event_name != 'workflow_dispatch'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: node .performance-pipeline/e2e/performance/reuse-wasm.cjs
+    - name: Build Wasm and committed TypeScript bindings
+      if: steps.reuse.outputs.hit != 'true'
+      shell: bash
+      run: ./scripts/build-wasm.sh
     - name: Build preview tessellator when present in this application
-      if: hashFiles('rust/display-tessellation/Cargo.toml') != ''
+      if: steps.reuse.outputs.hit != 'true' && hashFiles('rust/display-tessellation/Cargo.toml') != ''
       shell: bash
       run: wasm-pack build rust/display-tessellation --release --target web --out-dir pkg -- --locked
-    - if: hashFiles('tools/preview-3dm/build.sh') != ''
+    - if: steps.reuse.outputs.hit != 'true' && hashFiles('tools/preview-3dm/build.sh') != ''
       uses: ./.github/actions/build-preview-reader
     - name: Record Wasm provenance and reject lockfile drift
       shell: bash
