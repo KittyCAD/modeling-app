@@ -86,6 +86,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 
 const MAX_INLINE_PASTE_LENGTH = 5_000
@@ -573,6 +574,7 @@ export const ZookeeperConversationInput = (
     text: value,
     attachments,
   } = useDraftSnapshot(props.prompt.draft)
+  const missingPaste = useSyncExternalStore(draft.subscribe, draft.missingPaste)
   const setValue = draft.setText
   const setAttachments = draft.setAttachments
   const [dictating, setDictating] = useState(false)
@@ -1073,6 +1075,25 @@ export const ZookeeperConversationInput = (
             onPaste={handlePaste}
             className="w-full shrink-0 resize-none overflow-auto border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
           ></textarea>
+          {missingPaste ? (
+            <div role="alert" className="flex items-center gap-2 text-xs">
+              <span>
+                Pasted text was not restored. Paste it again before sending.
+              </span>
+              <button
+                type="button"
+                className="underline"
+                aria-label="Dismiss pasted text warning"
+                onClick={draft.dismissMissingPaste}
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : attachments.some((item) => item.isPastedText) ? (
+            <p className="text-xs text-2">
+              Reloading removes pasted text attachments.
+            </p>
+          ) : null}
           {attachments.length > 0 && (
             <div
               className={`${styles.attachments} flex max-h-32 flex-wrap gap-1 overflow-y-auto py-1`}

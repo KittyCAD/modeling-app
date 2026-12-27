@@ -171,7 +171,6 @@ magnetLayerCut = extrude(magnetBaseRegion, length = -magDepth)
 magnetLayer = fillet(
   magnetLayerCut,
   radius = cornerRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -258,7 +257,6 @@ lowerMagnetBaseCut = extrude(lowerMagnetBaseRegion, length = -magDepth)
 lowerMagnetBase = fillet(
   lowerMagnetBaseCut,
   radius = cornerRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [

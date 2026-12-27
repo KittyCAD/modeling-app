@@ -1,45 +1,36 @@
-import { setDiagnostics, type Diagnostic } from '@codemirror/lint'
-import type { EditorView } from '@codemirror/view'
-import { signal } from '@preact/signals-core'
+import { setDiagnostics } from '@codemirror/lint'
+import { effect, type ReadonlySignal } from '@preact/signals-core'
+import type { DiagnosticReader } from '@src/lib/editorProblems/registry/contract'
+import type { CodeEditorHost } from '@src/lib/editors/registry/contract'
 
-function createDiagnostics() {
-  return {
-    language: [] as readonly Diagnostic[],
-    execution: [] as readonly Diagnostic[],
-    errors: signal<readonly Diagnostic[]>([]),
-  }
-}
-
-const surfaces = new WeakMap<EditorView, ReturnType<typeof createDiagnostics>>()
-
-function forView(view: EditorView) {
-  let state = surfaces.get(view)
-  if (!state) {
-    state = createDiagnostics()
-    surfaces.set(view, state)
-  }
-  return state
-}
-
-export function codeErrors(view: EditorView) {
-  return forView(view).errors
-}
-
-/** CodeMirror has a single diagnostics list. Execution errors include the backtrace
- * and supersede the language server's shorter errors for the same program. */
-export function publishDiagnostics(
-  view: EditorView,
-  source: 'execution' | 'language',
-  diagnostics: readonly Diagnostic[]
+/** CodeMirror can be updating when a source publishes. Dispatch after that
+ * transaction only if the surface still shows the diagnosed document. */
+export function showDiagnostics(
+  { instance, editor, view, onDispose }: CodeEditorHost,
+  reports: ReadonlySignal<DiagnosticReader>
 ) {
-  const state = forView(view)
-  state[source] = diagnostics
-  const merged = [
-    ...state.execution,
-    ...state.language.filter(
-      (item) => !state.execution.length || item.severity !== 'error'
-    ),
-  ].filter((item) => item.from >= 0 && item.to <= view.state.doc.length)
-  state.errors.value = merged.filter((item) => item.severity === 'error')
-  view.dispatch(setDiagnostics(view.state, merged))
+  // Deleting a range can remove its underline while leaving the line's gutter
+  // marker. Always publish the transition from diagnostics to an empty list.
+  let hasMarkers = false
+  onDispose(
+    effect(() => {
+      const report = reports.value(instance)
+      if (report.kind !== 'text') return
+      const doc = editor.state.doc
+      let active = true
+      queueMicrotask(() => {
+        if (active && view.state.doc.eq(doc)) {
+          const markers = report.diagnostics.filter(
+            (item) => !item.origin || item.to > item.from
+          )
+          if (!markers.length && !hasMarkers) return
+          hasMarkers = markers.length > 0
+          view.dispatch(setDiagnostics(view.state, markers))
+        }
+      })
+      return () => {
+        active = false
+      }
+    })
+  )
 }

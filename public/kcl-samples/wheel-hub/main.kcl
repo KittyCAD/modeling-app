@@ -257,7 +257,6 @@ hide(flangeHoleProfile)
 chamfer001 = chamfer(
   mountingFlangeBlank,
   length = lugSpacing / 30,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [

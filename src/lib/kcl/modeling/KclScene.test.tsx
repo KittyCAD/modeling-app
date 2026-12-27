@@ -13,6 +13,7 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
+import { observedReferences } from '@src/lib/kcl/machine/picking'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
@@ -543,6 +544,75 @@ it('shows the engine spinner only during native execution', async () => {
     })
     expect(within(indicator).getByLabelText('checkmark')).toBeVisible()
   } finally {
+    view.dispose()
+  }
+})
+
+it('measures the picked edge after the machine separates topology from the face reference', async () => {
+  const view = modelingTestContext()
+  const { resource, context } = view
+  const owner = resource.selection.handoff()
+  const send = resource.commands.sendSceneCommand
+  send.mockImplementation(async (request) => {
+    if (request.type !== 'modeling_cmd_req') return null
+    const { cmd } = request
+    if (cmd.type !== 'solid3d_get_edge_uuid' && cmd.type !== 'edge_get_length')
+      return null
+    return {
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response:
+            cmd.type === 'solid3d_get_edge_uuid'
+              ? { type: cmd.type, data: { edge_id: 'picked-edge' } }
+              : { type: cmd.type, data: { length: 42 } },
+        },
+      },
+    }
+  })
+  const mounted = render(<KclScene workspaceRole="primary" context={context} />)
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: 'Measure' }))
+    act(() =>
+      owner.observe(
+        observedReferences({
+          graphSelections: [
+            {
+              entityRef: {
+                type: 'edge',
+                side_faces: ['wall', 'cap'],
+                index: 3,
+              },
+              engineTopologyFallback: { parentId: 'body', primitiveIndex: 0 },
+            },
+          ],
+          otherSelections: [],
+        }),
+        ['edge']
+      )
+    )
+    const panel = await within(resource.element).findByTestId(
+      'measurement-draggable-panel'
+    )
+    expect(await within(panel).findByText('42')).toBeVisible()
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cmd: {
+          type: 'solid3d_get_edge_uuid',
+          object_id: 'body',
+          edge_index: 0,
+        },
+      })
+    )
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cmd: { type: 'edge_get_length', edge_id: 'picked-edge' },
+      })
+    )
+  } finally {
+    mounted.unmount()
+    owner.release()
     view.dispose()
   }
 })
