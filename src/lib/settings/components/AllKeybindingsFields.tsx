@@ -78,7 +78,7 @@ export const AllKeybindingsFields = forwardRef(
   ) => {
     useSignals()
     const { registry } = useApp()
-    const { section } = useSettingsNavigation()
+    const { section, select } = useSettingsNavigation()
     const keymap = registry.optional(keymapService)
     const contributedKeymap = registry.observe(keymapFacet).value
     const commands = registry.observe(commandsFacet).value
@@ -102,6 +102,18 @@ export const AllKeybindingsFields = forwardRef(
     const [isAdding, setIsAdding] = useState(false)
 
     const saveBindings = (bindings: readonly KeymapBinding[]) => {
+      if (bindings.length < persistedKeymap.bindings.length) {
+        const match = rows.find((row) => row.id === section.target)
+        if (match?.state === 'user' && match.userBindingIndex !== undefined) {
+          const index = bindings.indexOf(
+            persistedKeymap.bindings[match.userBindingIndex]
+          )
+          const row = getKeybindingRows(contributedKeymap.items, bindings).find(
+            (item) => item.userBindingIndex === index
+          )
+          select({ tab: 'keybindings', target: row?.id })
+        }
+      }
       keymap
         ?.savePersistedKeymap({
           ...persistedKeymap,
