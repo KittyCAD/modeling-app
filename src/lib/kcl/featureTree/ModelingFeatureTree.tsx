@@ -37,17 +37,14 @@ export function ModelingFeatureTree({
   const modelingState = owner.modelingSnapshot.value
   const codeView = context.view.codeView.value
   const doc = codeView?.state.doc
-  const selection =
-    codeView?.plugin(codeCursor)?.offset.value !== undefined
-      ? codeView.state.selection.main
-      : undefined
-  const codeRange = useMemo(
-    () =>
-      selection && doc
-        ? toUtf8([selection.from, selection.to, ROOT_MODULE_ID], doc.toString())
-        : undefined,
-    [selection, doc]
-  )
+  const selection = codeView?.plugin(codeCursor)?.selection.value
+  const codeRanges = useMemo(() => {
+    if (!selection || !doc) return
+    const source = doc.toString()
+    return selection.ranges.map(({ from, to }) =>
+      toUtf8([from, to, ROOT_MODULE_ID], source)
+    )
+  }, [selection, doc])
   const operations = state.operations
   const parse = featureTreeParseNotice(execution, navigate)
   const selectOperation = useCallback(
@@ -112,8 +109,8 @@ export function ModelingFeatureTree({
     isOperationSelected: (item) =>
       !state.readOnly &&
       'sourceRange' in item &&
-      (codeRange
-        ? rangesOverlap(codeRange, item.sourceRange)
+      (codeRanges
+        ? codeRanges.some((range) => rangesOverlap(range, item.sourceRange))
         : modelingState.context.selectionRanges.graphSelections.some(
             (selection) => {
               const ref = resolveToCodeRef(

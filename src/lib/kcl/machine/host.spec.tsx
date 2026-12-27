@@ -1,4 +1,5 @@
-import { StateEffect } from '@codemirror/state'
+import { selectNextOccurrence } from '@codemirror/search'
+import { EditorState, StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { createProjectForTest } from '@src/unitTestUtils'
@@ -2331,7 +2332,7 @@ it('highlights scene hover ranges in the mounted Code editor without moving its 
   }
 })
 
-it('highlights selected operations up to the next line in either direction', async () => {
+it('highlights operations covered by one or more KCL selections', async () => {
   const source = `@settings(kclVersion = 3.0)
 // π
 offsetPlane(XY, offset = 10mm)
@@ -2339,7 +2340,10 @@ offsetPlane(YZ, offset = 20mm)
 offsetPlane(XZ, offset = 30mm)`
   const opened = await openMachineTestView('streamed', source)
   const { view, owner, behavior, deps } = opened
-  const code = new EditorView({ doc: source, extensions: codeCursor })
+  const code = new EditorView({
+    doc: source,
+    extensions: [codeCursor, EditorState.allowMultipleSelections.of(true)],
+  })
   Object.assign(behavior.view, { codeView: signal(code) })
   const execution = observeFeatureTreeExecution({
     editor: view.editor,
@@ -2361,21 +2365,32 @@ offsetPlane(XZ, offset = 30mm)`
     )
     const first = code.state.doc.line(3).from
     const third = code.state.doc.line(5).from
-    const highlighted = async (anchor: number, head: number) => {
+    const highlighted = () =>
+      screen
+        .getAllByTestId('feature-tree-operation-item')
+        .filter((row) => row.textContent?.includes('Offset Plane'))
+        .map((row) => row.classList.contains('bg-primary/25'))
+    const select = async (anchor: number, head: number) => {
       await act(async () =>
         code.dispatch({
           selection: { anchor, head },
           userEvent: 'select.keyboard',
         })
       )
-      return screen
-        .getAllByTestId('feature-tree-operation-item')
-        .filter((row) => row.textContent?.includes('Offset Plane'))
-        .map((row) => row.classList.contains('bg-primary/25'))
+      return highlighted()
     }
-    expect(await highlighted(first, third)).toEqual([true, true, false])
-    expect(await highlighted(third, first)).toEqual([true, true, false])
-    expect(await highlighted(third, third)).toEqual([false, false, true])
+    expect(await select(first, third)).toEqual([true, true, false])
+    expect(await select(third, first)).toEqual([true, true, false])
+    expect(await select(third, third)).toEqual([false, false, true])
+
+    const head = first + 'offsetPlane'.length
+    expect(await select(first, head)).toEqual([true, false, false])
+    await act(async () => {
+      selectNextOccurrence(code)
+    })
+    expect(code.state.selection.ranges).toHaveLength(2)
+    expect(code.state.selection.main.head).toBe(head)
+    expect(highlighted()).toEqual([true, true, false])
   } finally {
     cleanupReact()
     code.destroy()
