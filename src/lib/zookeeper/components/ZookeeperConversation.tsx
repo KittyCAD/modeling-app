@@ -1115,7 +1115,11 @@ export const ZookeeperConversationInput = (
                   </ZookeeperAttachment>
                   <button
                     type="button"
-                    onClick={() => onRemoveAttachment(index)}
+                    onClick={(event) => {
+                      onRemoveAttachment(index)
+                      // Keep keyboard users in the draft without opening a touch keyboard.
+                      if (event.detail === 0) refDiv.current?.focus()
+                    }}
                     className="group absolute right-0 top-0 m-0 flex h-6 w-6 items-center justify-center rounded-sm border-none bg-transparent p-0 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground"
                     aria-label={
                       isImageMimetype(file.type)
