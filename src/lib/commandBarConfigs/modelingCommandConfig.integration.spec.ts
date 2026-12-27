@@ -1,4 +1,5 @@
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
+import { getSettingsAnnotation } from '@src/lang/queryAst'
 import { type Artifact, assertParse } from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import {
@@ -45,7 +46,12 @@ import type {
   ModelingMachineContext,
   Selections,
 } from '@src/machines/modelingSharedTypes'
-import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import { getSettingsFromActorContext } from '@src/lib/settings/settingsUtils'
+import { modelingMachine } from '@src/machines/modelingMachine'
+import {
+  buildModelingMachineInput,
+  buildTheWorldAndNoEngineConnection,
+} from '@src/unitTestUtils'
 import { describe, expect, it, vi } from 'vitest'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -116,6 +122,120 @@ it('defaults STL exports to binary and keeps ASCII available', () => {
     { value: 'binary', isCurrent: true },
     { value: 'ascii', isCurrent: false },
   ])
+})
+
+describe('export scale', () => {
+  it.each([
+    ['@settings(defaultLengthUnit = inch)', 'in'],
+    ['@settings(defaultLengthUnit = mm)', 'mm'],
+    ['@settings(kclVersion = 3.0)\n@settings(defaultLengthUnit = ft)', 'ft'],
+    ['@settings(defaultLengthUnit = yd)\n@settings(kclVersion = 3.0)', 'yd'],
+    ['@settings(defaultAngleUnit = rad)', 'cm'],
+    ['@settings(kclVersion = 3.0)', 'cm'],
+    ['// @settings(defaultLengthUnit = in)', 'cm'],
+    ['', 'cm'],
+  ])(
+    'reviews %s using %s unless the user chooses another unit',
+    async (annotation, expected) => {
+      const input = await buildModelingMachineInput()
+      const { kclManager, wasmInstance } = input
+      const code = `${annotation}\nvalue = 1`
+      const program = assertParse(code, wasmInstance)
+      const settings = getSettingsAnnotation(program, wasmInstance)
+      if (settings instanceof Error) {
+        throw settings
+      }
+      kclManager.updateCodeEditor(code, {
+        shouldExecute: false,
+        shouldSyncRust: false,
+        shouldWriteToDisk: false,
+      })
+      vi.spyOn(input.rustContext, 'adoptExecutedProject').mockResolvedValue()
+      kclManager.adoptExecution(code, program, kclManager.execState)
+      kclManager.fileSettings = settings
+      const defaultUnit = getSettingsFromActorContext(
+        kclManager.systemDeps.settings
+      ).modeling.defaultUnit
+      defaultUnit.project = 'cm'
+      const machineActor = createActor(modelingMachine, {
+        input: { ...input, store: { defaultUnit } },
+      })
+      const command = {
+        ...input.commandBarActor.getSnapshot().context,
+        selectedCommand: {
+          name: 'Export',
+          groupId: 'modeling',
+          needsReview: true,
+          scopes: GLOBAL_COMMAND_SCOPES,
+          onSubmit: vi.fn(),
+          machineActor,
+        },
+        argumentsToSubmit: { type: 'stl' },
+      }
+      const config = modelingMachineCommandConfig.Export
+      const scale = config && !isArray(config) ? config.args?.scale : undefined
+      if (
+        scale?.inputType !== 'options' ||
+        typeof scale.defaultValue !== 'function' ||
+        typeof scale.options !== 'function'
+      ) {
+        throw new Error('Expected dynamic export scale options and default')
+      }
+      const context = machineActor.getSnapshot().context
+      expect(scale.defaultValue(command)).toBe(expected)
+      const options = scale.options
+      const current = (submitted?: unknown) =>
+        options(
+          {
+            ...command,
+            argumentsToSubmit: {
+              ...command.argumentsToSubmit,
+              scale: submitted,
+            },
+          },
+          context
+        )
+          .filter((option) => option.isCurrent)
+          .map((option) => option.value)
+      expect(current()).toEqual([expected])
+      expect(current(scale.defaultValue)).toEqual([expected])
+      expect(current('m')).toEqual(['m'])
+    }
+  )
+
+  it('discards the previous file unit while the reused editor switches files', async () => {
+    const { kclManager, wasmInstance, rustContext } =
+      await buildModelingMachineInput()
+    vi.spyOn(rustContext, 'adoptExecutedProject').mockResolvedValue()
+    const settingsFor = (code: string) => {
+      const ast = assertParse(code, wasmInstance)
+      const settings = getSettingsAnnotation(ast, wasmInstance)
+      if (settings instanceof Error) {
+        throw settings
+      }
+      return { ast, settings }
+    }
+    const switchSource = (code: string) =>
+      kclManager.updateCodeEditor(code, {
+        shouldExecute: false,
+        shouldSyncRust: false,
+        shouldWriteToDisk: false,
+      })
+    const first = '@settings(defaultLengthUnit = in)\nx = 1'
+    const second = '@settings(defaultLengthUnit = yd)\nx = 2'
+    const firstFile = settingsFor(first)
+    const secondFile = settingsFor(second)
+    switchSource(first)
+    kclManager.adoptExecution(first, firstFile.ast, kclManager.execState)
+    kclManager.fileSettings = firstFile.settings
+    expect(kclManager.explicitLengthUnit).toBe('in')
+    switchSource(second)
+    expect(kclManager.explicitLengthUnit).toBeUndefined()
+    kclManager.adoptExecution(second, secondFile.ast, kclManager.execState)
+    expect(kclManager.explicitLengthUnit).toBeUndefined()
+    kclManager.fileSettings = secondFile.settings
+    expect(kclManager.explicitLengthUnit).toBe('yd')
+  })
 })
 
 describe('STEP schema export options', () => {
