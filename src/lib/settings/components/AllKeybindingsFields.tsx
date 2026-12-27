@@ -44,6 +44,7 @@ import {
   forwardRef,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
@@ -77,6 +78,7 @@ export const AllKeybindingsFields = forwardRef(
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
     useSignals()
+    const list = useRef<HTMLDivElement>(null)
     const { registry } = useApp()
     const { section, select } = useSettingsNavigation()
     const keymap = registry.optional(keymapService)
@@ -130,7 +132,13 @@ export const AllKeybindingsFields = forwardRef(
               <button
                 type="button"
                 className="px-2 py-1 text-sm flex gap-1 pl-0.5 pr-2"
-                onClick={() => setIsAdding(true)}
+                onClick={() => {
+                  if (list.current) {
+                    list.current.scrollTop = 0
+                    list.current.scrollLeft = 0
+                  }
+                  setIsAdding(true)
+                }}
               >
                 <CustomIcon className="w-5 h-5" name="plus" />
                 Add keybinding
@@ -146,7 +154,7 @@ export const AllKeybindingsFields = forwardRef(
               </button>
             </div>
           </div>
-          <div className="overflow-auto pb-16">
+          <div ref={list} className="overflow-auto pb-16">
             <table className="w-full min-w-[920px] border-collapse text-left">
               <thead className="sticky top-0 z-10 bg-default">
                 <tr className="border-0 border-b border-solid b-4 text-xs text-2">
@@ -457,6 +465,7 @@ function NewKeybindingRow({
         <input
           className="studio-field w-48 text-sm font-medium block"
           value={title}
+          autoFocus
           placeholder="Title"
           onChange={(event) => setTitle(event.target.value)}
         />
