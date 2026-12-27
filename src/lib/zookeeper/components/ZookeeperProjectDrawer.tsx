@@ -122,13 +122,14 @@ function ProjectDrawerView({
   const [expanded, setExpanded] = useState(false)
   const [projectCount, setProjectCount] = useState(PROJECT_PAGE_SIZE)
   const railHovered = useRef(false)
-  const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
-    key: string
-    source: ConversationPreviewSource
-    anchor?: HTMLElement
-  }>(() => {
-    if (!railHovered.current) setExpanded(false)
-  })
+  const { preview, setPreview, keep, close, dismiss, replyInput } =
+    useConversationPreview<{
+      key: string
+      source: ConversationPreviewSource
+      anchor?: HTMLElement
+    }>(() => {
+      if (!railHovered.current) setExpanded(false)
+    })
   useLayoutEffect(() => {
     if (!expanded || !preview || preview.anchor) return
     const anchor = railRef.current?.querySelector<HTMLElement>(
@@ -378,6 +379,7 @@ function ProjectDrawerView({
               key={question.key}
               question={composing ? undefined : question.question}
               anchor={preview.anchor}
+              replyInputRef={replyInput}
               onReply={(answer) =>
                 runAction(question.project, question.id, {
                   type: 'prompt',
