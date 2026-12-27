@@ -1,9 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
-import {
-  RouterProvider,
-  createMemoryRouter,
-  type LoaderFunction,
-} from 'react-router-dom'
+import { TestNavigation } from '@src/test-setup/navigation'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -34,24 +30,11 @@ import { ErrorPage } from '@src/components/ErrorPage'
 import { clearAutoUpdateReady, setAutoUpdateReady } from '@src/lib/autoUpdate'
 
 function renderErrorPage(error: unknown) {
-  const loader: LoaderFunction = () => {
-    // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-    throw error
-  }
-  const router = createMemoryRouter([
-    {
-      path: '/',
-      loader,
-      errorElement: <ErrorPage />,
-      element: <></>,
-    },
-    {
-      path: '/home',
-      element: <></>,
-    },
-  ])
-
-  return render(<RouterProvider router={router} />)
+  return render(
+    <TestNavigation>
+      <ErrorPage error={error} />
+    </TestNavigation>
+  )
 }
 
 describe('ErrorPage', () => {
@@ -86,7 +69,7 @@ describe('ErrorPage', () => {
     ).toBeVisible()
     expect(screen.getByRole('link', { name: /Go Home$/ })).toHaveAttribute(
       'href',
-      '/home'
+      '/'
     )
     expect(
       screen.getByRole('link', { name: 'Update browser' })

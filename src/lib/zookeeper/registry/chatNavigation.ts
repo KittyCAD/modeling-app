@@ -1,5 +1,7 @@
 import type { ProjectRef } from '@src/lib/workspaces/scope'
 import {
+  selectedTab,
+  isDesignDraft,
   isHomePreview,
   historyForTab,
   newWorkspaceTabHistory,
@@ -7,6 +9,7 @@ import {
   workspaceTabHistory,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
+import { recentChats } from '@src/lib/workspaces/presets'
 import type { Project } from '@src/lib/projectSession/next/types'
 
 type Tabs = ReturnType<typeof createWorkspaceTabs>
@@ -21,12 +24,36 @@ export function matchesChatProject(project: Project, ref: ChatProject) {
 export function homeTabId(tabs: Tabs) {
   const homes = tabs.items
     .peek()
-    .filter((tab) => tab.scope === 'global' || isHomePreview(tab))
+    .filter(
+      (tab) =>
+        (tab.scope === 'global' && !isDesignDraft(tab)) || isHomePreview(tab)
+    )
   return (
     homes.find((tab) => tab.id === tabs.activeId.peek())?.id ??
     homes.find((tab) => isHomePreview(tab) || tab.href === '/home')?.id ??
     'home:' + crypto.randomUUID()
   )
+}
+
+export function newProjectDestination(tabs: Tabs, project: ChatProject) {
+  const active = selectedTab(tabs)
+  if (active && isDesignDraft(active)) {
+    const href = projectWorkspaceHref({ scope: 'project', project }, 'modeling')
+    return {
+      href,
+      state: {
+        ...workspaceTabHistory(active.id),
+        revealArea: tabs.requestArea(href, recentChats.areaId, {
+          keepVisibleIn: 'modeling',
+        }),
+      },
+    }
+  }
+  const destination = chatDestination(tabs, project, true)
+  return {
+    ...destination,
+    state: { ...destination.state, newHomeProject: true },
+  }
 }
 
 export function chatDestination(

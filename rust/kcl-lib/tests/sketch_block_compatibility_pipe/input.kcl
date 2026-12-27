@@ -1,0 +1,15 @@
+// In KCL 1-3 a direct sketch sees the caller's pipe. KCL 4 rejects the first %.
+fn fromPipe() {
+  profile = sketch(on = XY) {
+    explicit = abs(%)
+    local = 4 |> abs()
+    implicit = abs()
+  }
+  assert(abs(%), isEqualTo = 8)
+  return profile
+}
+
+result = 8 |> fromPipe()
+assert(result.explicit, isEqualTo = 8)
+assert(result.local, isEqualTo = 4)
+assert(result.implicit, isEqualTo = 8)

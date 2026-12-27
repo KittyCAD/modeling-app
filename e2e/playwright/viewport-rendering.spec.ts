@@ -1,6 +1,7 @@
 import { TEST_SETTINGS_KEY } from '@e2e/playwright/storageStates'
 import { waitForWebKitBillingToSettle } from '@e2e/playwright/lib/appSetup'
 import {
+  openUserSettings,
   selectSettingsCategory,
   settingsToToml,
   tomlToSettings,
@@ -69,18 +70,18 @@ test(
       await fs.writeFile(
         await fs.join(project, 'main.kcl'),
         new TextEncoder().encode(`// Rendering preview
-  // A cylinder for checking viewport styles.
-  @settings(kclVersion = 3.0, defaultLengthUnit = mm)
-  profile = sketch(on = XY) {
+// A cylinder for checking viewport styles.
+@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+profile = sketch(on = XY) {
   rim = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
   coincident([rim.center, ORIGIN])
   horizontal([rim.start, rim.center])
   radius(rim) == 10mm
-  }
-  disk = region(point = [0, 0], sketch = profile)
-  cylinder = extrude(disk, length = 10)
-  hide(profile)
-  `)
+}
+disk = region(point = [0, 0], sketch = profile)
+cylinder = extrude(disk, length = 10)
+hide(profile)
+`)
       )
       // A project override from the early preview must not pin the shader.
       await fs.writeFile(
@@ -98,7 +99,7 @@ test(
     const toggleSSAO = () => page.locator('label').filter({ has: ssao }).click()
     const backgroundPoint = { x: 0.9, y: 0.3 }
     const openSettings = async () => {
-      await page.getByRole('link', { name: 'Settings' }).last().click()
+      await openUserSettings(page)
       await page.getByRole('radio', { name: 'User' }).click()
       await selectSettingsCategory(page, 'Modeling')
     }

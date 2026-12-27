@@ -1,7 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: route-loader error presentation (useRouteError).
-import { isRouteErrorResponse, useRouteError } from 'react-router-dom'
+
 import UAParser from 'ua-parser-js'
 
 import { ActionButton } from '@src/components/ActionButton'
@@ -10,7 +9,7 @@ import { autoUpdateReadySignal } from '@src/lib/autoUpdate'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { isDesktop } from '@src/lib/isDesktop'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { refreshPage } from '@src/lib/utils'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -21,7 +20,7 @@ const ITERATOR_TO_ARRAY_ERROR = '.toArray is not a function'
 
 /** Type narrowing function of unknown error to a string */
 function errorMessage(error: unknown): string {
-  if (isRouteErrorResponse(error)) {
+  if (error instanceof Response) {
     return `${error.status} ${error.statusText}`
   } else if (error != undefined && error instanceof Error) {
     return error.message
@@ -53,9 +52,8 @@ function browserDetails() {
   }
 }
 
-export const ErrorPage = () => {
+export const ErrorPage = ({ error }: { error: unknown }) => {
   useSignals()
-  const error = useRouteError()
   const updateReady = autoUpdateReadySignal.value
   const browserCompatibilityError = isBrowserCompatibilityError(error)
   const latestDownloadUrl = withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)
@@ -69,7 +67,7 @@ export const ErrorPage = () => {
   }, [])
 
   useEffect(() => {
-    const isRouteError = isRouteErrorResponse(error)
+    const isRouteError = error instanceof Response
     const message = errorMessage(error)
     const name = isErr(error) ? error.name : 'RouteError'
     const stackTrace = stackTraceMessage(error)

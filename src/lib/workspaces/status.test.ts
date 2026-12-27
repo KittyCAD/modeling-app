@@ -4,7 +4,7 @@ import {
   leaves,
   type Workspace,
 } from '@src/lib/workspaces/layout'
-import { area, statusBar } from '@src/lib/workspaces/presets'
+import { area } from '@src/lib/workspaces/presets'
 import {
   moveArea,
   changeType,
@@ -116,54 +116,54 @@ it('moves a contributed item between groups once and keeps hidden items hidden w
   ])
 })
 
-it('places Activity after Environment on new and previously saved default bars', () => {
-  const workspace = { ...definition, statusBar }
-  const storage = memory()
-  const verify = () => {
-    const current = createArrangement(workspace, undefined, storage)
-    const bar = populate(
-      current.statusBar.value,
-      ['version', 'environment'],
-      ['modeling:screenshot', 'help']
+it('removes old Activity launchers while preserving Activity Area links and other placements', () => {
+  const pin = linked(first, 'activity.unread')
+  const launcher = {
+    kind: 'launcher',
+    areaType: 'activity',
+    companionId: 'activity.unread',
+  } as const
+  for (const side of ['start', 'end'] as const) {
+    const statusBar = {
+      ...emptyStatus,
+      [side]: [launcher, pin],
+      hidden: ['units'],
+    }
+    const current = createArrangement(
+      { ...definition, statusBar },
+      undefined,
+      memory()
     )
-    expect(bar.start).toEqual([
-      { kind: 'item', itemId: 'version' },
-      { kind: 'item', itemId: 'environment' },
-      {
-        kind: 'launcher',
-        areaType: 'activity',
-        companionId: 'activity.unread',
-      },
-    ])
-    expect(bar.end).toEqual([
-      { kind: 'item', itemId: 'modeling:screenshot' },
-      { kind: 'item', itemId: 'help' },
-    ])
+    expect(current.statusBar.value).toEqual({ ...statusBar, [side]: [pin] })
   }
-  verify()
-  storage.setItem(
-    'zds.workspace.test',
-    JSON.stringify({
-      version: 4,
-      workspace: 'test',
-      defaultVersion: 1,
-      root: second,
-      statusBar: { start: [], end: statusBar.start, hidden: [] },
-    })
-  )
-  verify()
 })
 
-it('keeps an explicitly revealed placement open when it would automatically collapse', () => {
+it('allows a status bar change alone to be reset and undone in Arrange', () => {
+  const statusBar = placeStatus(emptyStatus, linked(first, 'activity.unread'), {
+    side: 'start',
+  })
+  const workspace = { ...definition, statusBar }
+  const current = createArrangement(workspace, undefined, memory())
+  current.begin()
+  current.setStatus(emptyStatus)
+  expect(current.canReset(workspace)).toBe(true)
+  current.reset(workspace)
+  expect(current.statusBar.value).toEqual(statusBar)
+  expect(current.canReset(workspace)).toBe(false)
+  current.undo()
+  expect(current.statusBar.value).toEqual(emptyStatus)
+})
+
+it('reveals a collapsed placement in the saved layout', () => {
   const current = createArrangement(
     {
       ...definition,
-      layout: { ...first, collapsed: false, autoCollapse: true },
+      layout: { ...first, collapsed: true },
     },
     undefined,
     memory()
   )
   current.revealPlacement(first.id)
-  expect(leaves(current.get())[0].autoCollapse).toBeUndefined()
+  expect(leaves(current.get())[0].collapsed).toBe(false)
   expect(current.reveal.peek()?.placementId).toBe(first.id)
 })

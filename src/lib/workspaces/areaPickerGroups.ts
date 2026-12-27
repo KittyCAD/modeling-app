@@ -30,7 +30,7 @@ const sections = {
     'files',
     'kcl.variables',
   ],
-  Manufacture: ['manufacturing', 'factory.part'],
+  Manufacture: ['manufacturing'],
   Interface: [
     'api.analytics',
     'api.playground',
@@ -39,22 +39,6 @@ const sections = {
     'api.integrations',
   ],
   Account: ['account.profile', 'account.billing'],
-}
-
-// Retired shortcuts can still appear in older layouts.
-const hiddenAreaTypes = new Set([
-  'analysis',
-  'home.analysis',
-  'factory.make',
-  'home.manufacture',
-  'assembly-guide',
-  'assembly-guide.start',
-  'assembly-instructions',
-  'assembly-instructions.guide',
-])
-
-export function showInAreaPicker({ id }: PickerOption) {
-  return !hiddenAreaTypes.has(id)
 }
 
 export function areaPickerGroups(

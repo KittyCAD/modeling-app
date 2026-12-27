@@ -77,7 +77,7 @@ region001 = region(segments = [sketch001.circle1])`
           await expect(modelingDialog.submitButton).toBeEnabled()
         })
         await test.step('Submit and verify', async () => {
-          await modelingDialog.submit()
+          await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
           await editor.expectEditor.toContain(
             `extrude001 = extrude(
   region001,
@@ -269,6 +269,8 @@ openSketch = sketch(on = XY) {
 
     await test.step(`Exit the closed sketch and wait for scene`, async () => {
       await toolbar.exitSketch()
+      // Move off the toolbar before its rich tooltip covers the Code toggle.
+      await scene.streamWrapper.hover()
       await scene.settled()
       await editor.closePane()
     })

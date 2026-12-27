@@ -58,6 +58,7 @@ function createCommandDependencies(folders: Project[] = []) {
       deleteProject: vi.fn(async () => undefined),
       writeFiles: vi.fn(async () => ['/projects/demo/main.kcl']),
     },
+    navigateToProject: vi.fn(),
     projectSession: { openFile: vi.fn(async () => {}) },
   }
 }
@@ -734,32 +735,28 @@ describe('project command config', () => {
       (command) => command.name === 'Rename project'
     )
 
-    window.location.hash = '#/home'
-    try {
-      await openCommand?.onSubmit({
-        name: homeProject.id,
-      })
-      await renameCommand?.onSubmit({
-        oldName: homeProject.id,
-        newName: 'Updated Client Bracket',
-      })
-      await deleteCommand?.onSubmit({
-        name: homeProject.id,
-      })
+    await openCommand?.onSubmit({
+      name: homeProject.id,
+    })
+    await renameCommand?.onSubmit({
+      oldName: homeProject.id,
+      newName: 'Updated Client Bracket',
+    })
+    await deleteCommand?.onSubmit({
+      name: homeProject.id,
+    })
 
-      expect(homeProjectActions.open).toHaveBeenCalledWith(homeProject)
-      expect(window.location.hash).toBe('#/local/%2Fclient-projects%2Fbracket')
-      expect(homeProjectActions.rename).toHaveBeenCalledWith(
-        homeProject,
-        'Updated Client Bracket'
-      )
-      expect(homeProjectActions.delete).toHaveBeenCalledWith(homeProject)
-      expect(
-        dependencies.projectOperations.createProject
-      ).not.toHaveBeenCalled()
-    } finally {
-      window.location.hash = ''
-    }
+    expect(homeProjectActions.open).toHaveBeenCalledWith(homeProject)
+    expect(dependencies.navigateToProject).toHaveBeenCalledWith({
+      type: 'local',
+      path: '/client-projects/bracket',
+    })
+    expect(homeProjectActions.rename).toHaveBeenCalledWith(
+      homeProject,
+      'Updated Client Bracket'
+    )
+    expect(homeProjectActions.delete).toHaveBeenCalledWith(homeProject)
+    expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
   })
 
   it('clarifies command-bar deletion for cloud-backed non-cloud library projects', () => {
@@ -984,8 +981,9 @@ describe('project command config', () => {
         defaultFile: '/memory/second/main.kcl',
       }),
     })
+    const dependencies = createCommandDependencies()
     const commands = createProjectCommands({
-      ...createCommandDependencies(),
+      ...dependencies,
       getCurrentProjectPath: () => project.projectPath,
       getProjectLibraries: () => [sourceLibrary, targetLibrary],
       getHomeProjectActions: () => actions,
@@ -995,17 +993,15 @@ describe('project command config', () => {
       (command) => command.name === 'Duplicate project'
     )
     if (!duplicate) throw new Error('Duplicate project command is missing')
-    const previousHash = window.location.hash
-    window.location.hash = '#/project/model'
-    try {
-      await duplicate.onSubmit({
-        project: project.id,
-        library: targetLibrary.id,
-      })
-      expect(window.location.hash).toBe('#/project/copy')
-    } finally {
-      window.location.hash = previousHash
-    }
+
+    await duplicate.onSubmit({
+      project: project.id,
+      library: targetLibrary.id,
+    })
+    expect(dependencies.navigateToProject).toHaveBeenCalledWith({
+      type: 'cloud',
+      projectId: 'copy',
+    })
   })
 
   it('defaults home project rename titles from the selected entry', () => {

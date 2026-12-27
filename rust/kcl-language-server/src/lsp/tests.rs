@@ -4056,7 +4056,7 @@ async fn kcl_test_kcl_lsp_multi_file_error() {
                     location: tower_lsp::lsp_types::Location {
                         uri: "file:///parse-failure.kcl".try_into().unwrap(),
                         range: tower_lsp::lsp_types::Range {
-                            start: tower_lsp::lsp_types::Position { line: 1, character: 9 },
+                            start: tower_lsp::lsp_types::Position { line: 2, character: 0 },
                             end: tower_lsp::lsp_types::Position { line: 2, character: 1 },
                         },
                     },
@@ -4562,7 +4562,7 @@ async fn test_kcl_lsp_diagnostic_compilation_warnings() {
                 diagnostics.full_document_diagnostic_report.items[0],
                 tower_lsp::lsp_types::Diagnostic {
                     range: tower_lsp::lsp_types::Range {
-                        start: tower_lsp::lsp_types::Position { line: 0, character: 8 },
+                        start: tower_lsp::lsp_types::Position { line: 1, character: 0 },
                         end: tower_lsp::lsp_types::Position { line: 1, character: 33 },
                     },
                     severity: Some(tower_lsp::lsp_types::DiagnosticSeverity::WARNING),
@@ -4663,6 +4663,22 @@ async fn clean_document_has_no_diagnostics() {
     server.did_open(did_open_params("x = 1\n")).await;
 
     assert!(server.diagnostics_map.get("file:///test.kcl").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn fixing_the_last_lint_clears_information_diagnostics() {
+    let server = kcl_lsp_server_mock_execution().await.unwrap();
+    let uri = "file:///test.kcl";
+    server.did_open(did_open_params("extrude_001 = 1\n")).await;
+    {
+        let diagnostics = server.diagnostics_map.get(uri).expect("expected a naming lint");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Some(DiagnosticSeverity::INFORMATION));
+        assert!(diagnostics[0].message.contains("lowerCamelCase"));
+    }
+
+    server.did_change(did_change_params("extrude001 = 1\n", 2)).await;
+    assert!(server.diagnostics_map.get(uri).is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
