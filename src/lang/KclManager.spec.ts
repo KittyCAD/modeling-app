@@ -26,6 +26,7 @@ import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { posix } from '@chainner/node-path'
 import { KCLError } from '@src/lang/errors'
+import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import { Connection } from '@src/lib/engineConnection/connection'
 import { File } from '@src/lib/projectSession'
 import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
@@ -446,6 +447,34 @@ describe('KclManager runtime API', () => {
     for (const capability of ['Context', 'default', 'initSync'])
       expect(Reflect.has(module, capability)).toBe(false)
     expect(Reflect.has(module, 'e2e_panic')).toBe(false)
+  })
+
+  it('selects only the focused offset plane after a Unicode comment', async () => {
+    const plane = 'offsetPlane(XY, offset = 25mm)'
+    const code = `@settings(kclVersion = 3.0)
+
+// 工程图
+${plane}
+offsetPlane(YZ, offset = 20mm)
+`
+    const { app, kclManager } = createKclManagerTestHarness(code)
+    try {
+      const ast = await kclManager.safeParse(code)
+      if (!ast) expect.fail('Expected valid KCL to parse')
+      const { start, end } = ast.body[0]
+      const { selections } = await kclManager.updateAst(ast, false, {
+        focusPath: [getNodePathFromSourceRange(ast, [start, end, 0])],
+      })
+      if (!selections) expect.fail('Expected a selection after the AST update')
+      kclManager.selectRange(selections)
+      const { selection, doc } = kclManager.editorState
+      const { from, to } = selection.main
+      expect(selection.ranges).toHaveLength(1)
+      expect(doc.sliceString(from, to)).toBe(plane)
+    } finally {
+      kclManager.close()
+      await app.dispose()
+    }
   })
 })
 

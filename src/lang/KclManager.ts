@@ -23,6 +23,7 @@ import type { KCLError } from '@src/lang/errors'
 import {
   compilationIssuesToDiagnostics,
   kclErrorsToDiagnostics,
+  sourceRangeToUtf16,
 } from '@src/lang/errors'
 import {
   executionDiagnosticMessages,
@@ -3905,7 +3906,7 @@ export class KclManager extends File {
     if (!this._editorView) {
       return
     }
-    const codeBaseSelections = this.createEditorSelection(selections)
+    const codeBaseSelections = this.createEditorSelection(selections, this.code)
     // The machine's private editor is detached in the project shell. A codemod
     // explicitly requests focus in the Code surface paired with this scene.
     this.revealCodeSelection(codeBaseSelections)
@@ -3917,7 +3918,7 @@ export class KclManager extends File {
       ],
     })
   }
-  createEditorSelection(selections: Selections) {
+  createEditorSelection(selections: Selections, sourceForByteOffsets?: string) {
     let codeBasedSelections = []
     // Handle empty graphSelections array to avoid runtime errors
     if (selections.graphSelections.length === 0) {
@@ -3929,24 +3930,23 @@ export class KclManager extends File {
     for (const selection of selections.graphSelections) {
       const cr = selection.codeRef
       if (!cr?.range) continue
-      const safeEnd = Math.min(
-        cr.range[1],
-        this._editorView?.state.doc.length || cr.range[1]
-      )
-      codeBasedSelections.push(EditorSelection.range(cr.range[0], safeEnd))
+      const [from, to] =
+        sourceForByteOffsets === undefined
+          ? cr.range
+          : sourceRangeToUtf16(cr.range, sourceForByteOffsets)
+      const safeEnd = Math.min(to, this._editorView?.state.doc.length || to)
+      codeBasedSelections.push(EditorSelection.range(from, safeEnd))
     }
     const lastSel =
       selections.graphSelections[selections.graphSelections.length - 1]
-    const lastRange = lastSel?.codeRef?.range
-    if (!lastRange) {
+    const lastRange = codeBasedSelections.at(-1)
+    if (!lastSel?.codeRef?.range || !lastRange) {
       const defaultCursor = EditorSelection.cursor(
         this._editorView?.state.doc.length || 0
       )
       return EditorSelection.create([defaultCursor], 0)
     }
-    const end = lastRange[1]
-    const safeEnd = Math.min(end, this._editorView?.state.doc.length || end)
-    codeBasedSelections.push(EditorSelection.cursor(safeEnd))
+    codeBasedSelections.push(EditorSelection.cursor(lastRange.head))
     return EditorSelection.create(codeBasedSelections, 1)
   }
   // We will ONLY get here if the user called a select event.
