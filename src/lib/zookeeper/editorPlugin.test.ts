@@ -326,7 +326,10 @@ describe('Zookeeper history patch replay', () => {
     }
   })
 
-  it('treats an active-file patch as already replayed when only context lines drifted', async () => {
+  it.each([
+    { name: 'LF', eol: '\n' },
+    { name: 'CRLF', eol: '\r\n' },
+  ])('skips a replayed $name patch after context drift', async ({ eol }) => {
     const projectPath = `/tmp/zookeeper-history-${crypto.randomUUID()}`
     const mainPath = fsZds.join(projectPath, 'main.kcl')
     const beforeZookeeperEdit = 'height = 10\nwidth = 10\ndepth = 10\n'
@@ -350,8 +353,8 @@ describe('Zookeeper history patch replay', () => {
               status: 'modified',
               diff: unifiedDiff(
                 'main.kcl',
-                beforeZookeeperEdit,
-                afterZookeeperEdit
+                beforeZookeeperEdit.replaceAll('\n', eol),
+                afterZookeeperEdit.replaceAll('\n', eol)
               ),
             },
           ],
