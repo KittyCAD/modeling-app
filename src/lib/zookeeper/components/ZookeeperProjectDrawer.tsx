@@ -326,7 +326,12 @@ function ProjectDrawerView({
                   if (source === 'thumbnail' && preview.source === 'summary')
                     return
                 }
-                if (source !== 'compose' && !question) return
+                if (
+                  source !== 'compose' &&
+                  (!question || replyInput.current === document.activeElement)
+                ) {
+                  return
+                }
                 if (source === 'thumbnail') setExpanded(false)
                 setPreview({ key, anchor, source })
               }}

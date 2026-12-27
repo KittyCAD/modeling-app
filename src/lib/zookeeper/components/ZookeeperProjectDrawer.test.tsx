@@ -441,6 +441,62 @@ it.each(['question', 'complete'] as const)(
   }
 )
 
+it('switches question previews on hover until the reply has focus', () => {
+  registry.required.mockReturnValue({})
+  registry.observe.mockReturnValue(signal([historyProject]))
+  const home = drawerHome(() => [
+    {
+      ...summary('width', 'Width'),
+      status: 'question',
+      question: 'How wide?',
+    },
+    {
+      ...summary('thickness', 'Thickness'),
+      status: 'question',
+      question: 'How thick?',
+    },
+  ])
+  render(
+    <ZookeeperProjectDrawer
+      paneToggle={null}
+      activeId={signal(undefined)}
+      currentProject={signal(undefined)}
+      projectModificationTimes={signal(new Map())}
+      history={{
+        hasMore: signal(false),
+        loading: signal(false),
+        loadMore: vi.fn(),
+      }}
+      home={home}
+      open={signal(false)}
+      openProject={vi.fn()}
+      selectedKey={signal(undefined)}
+    />
+  )
+
+  fireEvent.focus(screen.getByRole('button', { name: 'Open History' }))
+  const width = screen.getByRole('button', { name: /History: Width/ })
+  act(() => width.focus())
+  expect(screen.getByText('How wide?')).toBeVisible()
+  fireEvent.mouseEnter(
+    screen.getByRole('button', { name: /History: Thickness/ })
+  )
+  expect(screen.getByText('How thick?')).toBeVisible()
+
+  const reply = screen.getByRole('textbox', { name: 'Reply to Zookeeper' })
+  act(() => reply.focus())
+  fireEvent.change(reply, { target: { value: 'Use 3' } })
+  fireEvent.mouseEnter(width)
+  expect(reply).toHaveFocus()
+  expect(reply).toHaveValue('Use 3')
+  expect(screen.getByText('How thick?')).toBeVisible()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reply to Width' }))
+  expect(
+    screen.getByRole('dialog', { name: 'Conversation from History' })
+  ).toBeVisible()
+})
+
 it('remembers hidden projects and keeps the chat pane available', () => {
   registry.required.mockReturnValue({})
   registry.observe.mockReturnValue(signal([entry, historyProject]))
