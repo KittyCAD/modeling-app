@@ -60,8 +60,8 @@ vi.mock('@src/lib/useCalculateKclExpression', () => ({
   },
 }))
 
-import { CommandKclInput } from '@src/components/CommandBar/CommandKclInput'
 import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'
+import { CommandKclInput } from '@src/components/CommandBar/CommandKclInput'
 import { app } from '@src/lib/boot'
 import { getInVariableCase } from '@src/lib/utils'
 
