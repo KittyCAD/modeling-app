@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 
+import type { PrimitiveTopologyFallback } from '@kittycad/lib'
 import type { Plane } from '@rust/kcl-lib/bindings/Plane'
 import type { PlaneInfo } from '@rust/kcl-lib/bindings/PlaneInfo'
 import type { Point3d } from '@rust/kcl-lib/bindings/Point3d'
@@ -3715,7 +3716,7 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     })
   })
 
-  test('keeps an indexed viewport edge selection when face metadata is present', async () => {
+  test('prefers the edge lookup and uses topology for edges without faces if it fails', async () => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
     const ast = assertParse('', instance)
     const surfaceSweep = {
@@ -3762,9 +3763,15 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
       }),
     }
 
-    const pickEdge = (side_faces: string[]) =>
+    const pickEdge = (
+      side_faces: string[],
+      topology_fallback?: PrimitiveTopologyFallback
+    ) =>
       getEventForQueryEntityTypeWithPoint(
-        { entity_id: 'surface-edge', reference: { type: 'edge', side_faces } },
+        {
+          entity_id: 'surface-edge',
+          reference: { type: 'edge', side_faces, topology_fallback },
+        },
         {
           engineCommandManager: engineCommandManager as any,
           kclManager: { ast, artifactGraph } as any,
@@ -3788,6 +3795,26 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
         },
       })
     }
+
+    const fallback = { parent_id: surfaceSweep.id, primitive_index: 0 }
+    engineCommandManager.sendSceneCommand.mockResolvedValue(undefined)
+    await expect(pickEdge([], fallback)).resolves.toMatchObject({
+      data: {
+        selectionType: 'enginePrimitiveSelection',
+        selection: {
+          entityId: 'surface-edge',
+          parentEntityId: surfaceSweep.id,
+          primitiveIndex: 0,
+          primitiveType: 'edge',
+        },
+      },
+    })
+    await expect(
+      pickEdge([], { ...fallback, primitive_index: -1 })
+    ).resolves.toEqual({
+      type: 'Set selection',
+      data: { selectionType: 'singleCodeCursor', selection: {} },
+    })
   })
 
   test('coalesces face-like selections under face', () => {
