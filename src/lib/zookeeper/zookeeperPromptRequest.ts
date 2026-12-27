@@ -613,6 +613,13 @@ export function buildZookeeperSourceRangePromptsForSelection({
   }
 
   if (!selection.codeRef) return []
+  const ref = selection.entityRef
+  const segment =
+    ref?.type === 'segment'
+      ? artifactGraph.get(ref.segment_id)
+      : ref?.type === 'solid2d_edge'
+        ? artifactGraph.get(ref.edge_id)
+        : undefined
 
   const promptDrafts: SourceRangePromptDraft[] = selection.artifact
     ? zookeeperArtifactSelectionPromptHandlers[selection.artifact.type]({
@@ -633,7 +640,12 @@ export function buildZookeeperSourceRangePromptsForSelection({
       prompt: promptDraft.prompt,
       kclFilesMap,
       required: promptDraft.required ?? true,
-      usesByteOffsets: Boolean(selection.artifact),
+      usesByteOffsets:
+        Boolean(selection.artifact) ||
+        (segment?.type === 'segment' &&
+          segment.codeRef.range.every(
+            (value, i) => value === promptDraft.range[i]
+          )),
     })
     if (prompt instanceof Error) {
       reportRejection(prompt.message)
