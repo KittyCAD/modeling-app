@@ -45,7 +45,7 @@ const settingsSwitchTab = (page: Page) => async (tab: 'user' | 'proj') => {
 }
 
 test(
-  'Enter adds the highlighted keybinding context',
+  'Enter adds the highlighted keybinding context or the typed text when none is active',
   { tag: '@web' },
   async ({ page, homePage }) => {
     await homePage.projectsLoaded()
@@ -56,12 +56,30 @@ test(
     const cancel = page.getByRole('button', { name: 'Cancel new keybinding' })
     const row = page.getByRole('row').filter({ has: cancel })
     const context = row.getByPlaceholder('Add context')
+    await context.fill('sket')
+    await context.press('ArrowUp')
+    await row
+      .locator('[role="option"][data-headlessui-state~="active"]')
+      .hover()
+    await context.hover()
+    await expect(row.getByRole('listbox')).toBeVisible()
+    await expect(context).not.toHaveAttribute('aria-activedescendant')
+    await context.press('Enter')
+    await context.press('Tab')
+    const typed = row.getByRole('button', { name: 'Remove sket condition' })
+    await expect(typed).toBeVisible()
+    await typed.click()
+
     await context.fill('mode-sketch-solv')
     await context.press('ArrowUp')
     await context.press('Enter')
+    await context.press('Tab')
     await expect(
       row.getByRole('button', { name: 'Remove mode-sketch-solve condition' })
     ).toBeVisible()
+    await expect(
+      row.getByRole('button', { name: /^Remove .* condition$/ })
+    ).toHaveCount(1)
     await cancel.click()
   }
 )
