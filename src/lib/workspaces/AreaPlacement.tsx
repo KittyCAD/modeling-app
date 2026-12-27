@@ -115,7 +115,14 @@ export function createAreaPlacement() {
           continue
         regionFor(id)?.animate?.(
           [
-            { opacity: 0, transform: 'translateY(8px) scale(0.985)' },
+            {
+              opacity: 0,
+              // Scaling CodeMirror while it measures shifts its scroll anchor.
+              transform:
+                type === 'editors.code'
+                  ? 'translateY(8px)'
+                  : 'translateY(8px) scale(0.985)',
+            },
             { opacity: 1, transform: 'none' },
           ],
           { duration: 180, easing }

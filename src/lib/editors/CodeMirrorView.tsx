@@ -8,6 +8,7 @@ import {
   pendingFileOpen,
 } from '@src/lib/projectSession/next/pendingFileOpen'
 import { AreaMenu, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { useAreaVisibility } from '@src/lib/workspaces/AreaPlacement'
 import type { ComponentProps } from 'react'
 import { lazy, Suspense, useContext, useEffect, useRef } from 'react'
 import styles from './CodeMirrorView.module.css'
@@ -31,11 +32,22 @@ export function CodeMirrorView({
   active: boolean
 }) {
   const parent = useRef<HTMLDivElement>(null)
+  const visible = useAreaVisibility()
   useEffect(() => {
     const container = parent.current
     if (!container) return
     container.appendChild(view.dom)
     if (mounted) mounted.value = true
+    return () => {
+      if (view.dom.parentElement === container) {
+        if (mounted) mounted.value = false
+        container.removeChild(view.dom)
+      }
+    }
+  }, [view, mounted])
+  // A collapsed Area keeps its editor mounted but detaches the portal.
+  useEffect(() => {
+    if (!visible) return
     const saved = scrollPositions.get(view)
     scrollPositions.delete(view)
     if (
@@ -55,16 +67,12 @@ export function CodeMirrorView({
     }
     scroller.addEventListener('scroll', remember)
     return () => {
-      if (view.dom.parentElement === container) {
-        if (scroller.isConnected && scroller.getClientRects().length) remember()
-        const { doc, selection } = view.state
-        scrollPositions.set(view, { doc, selection, top, left })
-        if (mounted) mounted.value = false
-        container.removeChild(view.dom)
-      }
+      if (scroller.isConnected && scroller.getClientRects().length) remember()
+      const { doc, selection } = view.state
+      scrollPositions.set(view, { doc, selection, top, left })
       scroller.removeEventListener('scroll', remember)
     }
-  }, [view, mounted])
+  }, [view, visible])
   useEffect(() => {
     if (active) view.requestMeasure()
   }, [view, active])
