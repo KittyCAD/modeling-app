@@ -795,6 +795,60 @@ describe('ProjectExplorer', () => {
       ''
     )
   })
+  it.each([
+    ['file', 'Escape'],
+    ['folder', 'Enter'],
+  ])(
+    'resumes at the selected file after canceling a new %s with %s',
+    async (kind, key) => {
+      project.children = [
+        createFile('first.kcl'),
+        oneFile,
+        createFile('next.kcl'),
+      ]
+      addPlaceHoldersForNewFileAndFolder(project.children, project.path)
+      const onRowEnter = vi.fn()
+      const props = {
+        wasmInstance,
+        project,
+        file: oneFile,
+        onRowClicked: vi.fn(),
+        onRowEnter,
+        createFilePressed: -1,
+        createFolderPressed: -1,
+        refreshExplorerPressed: -1,
+        collapsePressed: -1,
+        readOnly: false,
+        canNavigate: true,
+      }
+      const { rerender } = render(<ProjectExplorer {...props} />)
+      fireEvent.click(screen.getByText('main.kcl'))
+      fireEvent.click(document.body)
+      rerender(
+        <ProjectExplorer
+          {...props}
+          createFilePressed={kind === 'file' ? 1 : -1}
+          createFolderPressed={kind === 'folder' ? 1 : -1}
+        />
+      )
+      const input = await screen.findByRole('textbox', {
+        name: `New ${kind} name`,
+      })
+      await waitFor(() => expect(input).toHaveFocus())
+      fireEvent.keyDown(input, { key })
+      if (key === 'Enter') fireEvent.keyUp(input, { key })
+      await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      expect(
+        screen.getByRole('treeitem', { name: 'next.kcl' }).className
+      ).toContain('outline-primary')
+      fireEvent.keyDown(window, { key: 'Enter' })
+      expect(onRowEnter).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'next.kcl' }),
+        2
+      )
+    }
+  )
   it('should create a file in the folder targeted by the toolbar or context menu', async () => {
     project.children = [
       createFolder('active-folder'),
