@@ -414,10 +414,16 @@ function NewKeybindingRow({
   const [argumentsText, setArgumentsText] = useState('')
   const [when, setWhen] = useState<readonly string[]>([BASE_KEYMAP_SCOPE])
   const [isListening, setIsListening] = useState(false)
-  const [error, setError] = useState<{
-    field: 'command' | 'keystrokes' | 'arguments'
-    message: string
-  } | null>(null)
+  const [rejectedField, setRejectedField] = useState<
+    'command' | 'keystrokes' | 'arguments' | null
+  >(null)
+  const missingCommand = !command.trim()
+  const missingKeys = keystrokes.length === 0
+  const showCommandError = rejectedField === 'command' && missingCommand
+  const checkedArguments =
+    rejectedField === 'arguments'
+      ? parseArgumentsInput(argumentsText)
+      : undefined
   const conflict = findKeybindingConflict(rows, { keystrokes, when })
   const showsTypingCollisionWarning = keymapBindingCanCollideWithTyping({
     command,
@@ -426,22 +432,22 @@ function NewKeybindingRow({
   })
 
   const save = () => {
-    setError(null)
-    if (!command.trim()) {
-      setError({ field: 'command', message: 'Action is required.' })
+    if (missingCommand) {
+      setRejectedField('command')
       return
     }
-    if (keystrokes.length === 0) {
-      setError({ field: 'keystrokes', message: 'Keystrokes are required.' })
+    if (missingKeys) {
+      setRejectedField('keystrokes')
       return
     }
 
     const parsedArguments = parseArgumentsInput(argumentsText)
     if (parsedArguments instanceof Error) {
-      setError({ field: 'arguments', message: parsedArguments.message })
+      setRejectedField('arguments')
       return
     }
 
+    setRejectedField(null)
     onSave({
       command: command.trim(),
       title: title.trim() || undefined,
@@ -465,11 +471,13 @@ function NewKeybindingRow({
           value={command}
           placeholder="command.id"
           options={commandOptions}
-          hasError={error?.field === 'command'}
+          hasError={showCommandError}
           onChange={setCommand}
         />
-        {error?.field === 'command' && (
-          <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
+        {showCommandError && (
+          <p className="m-0 mt-1 text-xs text-destroy-80">
+            Action is required.
+          </p>
         )}
       </td>
       <td className="px-2 py-3">
@@ -484,8 +492,10 @@ function NewKeybindingRow({
           onStopListening={() => setIsListening(false)}
           onChange={setKeystrokes}
         />
-        {error?.field === 'keystrokes' && (
-          <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
+        {rejectedField === 'keystrokes' && missingKeys && (
+          <p className="m-0 mt-1 text-xs text-destroy-80">
+            Keystrokes are required.
+          </p>
         )}
         {conflict && (
           <WarningChip>{formatKeybindingConflict(conflict)}</WarningChip>
@@ -498,8 +508,10 @@ function NewKeybindingRow({
           placeholder='{"tab":"project"}'
           onChange={(event) => setArgumentsText(event.target.value)}
         />
-        {error?.field === 'arguments' && (
-          <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
+        {checkedArguments instanceof Error && (
+          <p className="m-0 mt-1 text-xs text-destroy-80">
+            {checkedArguments.message}
+          </p>
         )}
       </td>
       <td className="px-2 py-3">
