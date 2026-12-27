@@ -1,6 +1,7 @@
 import {
   createRowUserBinding,
   findKeybindingConflict,
+  formatKeybindingConflict,
   getKeybindingRows,
 } from '@src/lib/settings/components/keybindingRows'
 import type { KeymapBinding, KeymapItem } from '@src/registry/contracts/keymap'
@@ -42,6 +43,23 @@ describe('keybinding rows', () => {
       when: ['legacy-context'],
     })
     expect(saved).not.toHaveProperty('scopes')
+  })
+
+  it('warns which shortcut may run first only for a complete prefix', () => {
+    function warning(existing: string[], keystrokes: string[]) {
+      const rows = getKeybindingRows([createItem({ keystrokes: existing })], [])
+      const conflict = findKeybindingConflict(rows, { keystrokes })
+      return conflict && formatKeybindingConflict(conflict)
+    }
+
+    expect(warning(['f8'], ['f8', 'f9'])).toBe(
+      'Test command may run before you finish this shortcut.'
+    )
+    expect(warning(['f8', 'f9'], ['f8'])).toBe(
+      'This shortcut may run before the sequence for Test command is complete.'
+    )
+    expect(warning(['f8', 'f9'], ['f8', 'f10'])).toBeUndefined()
+    expect(warning(['f8'], ['f8'])).toBe('Already used by Test command.')
   })
 
   it('only reports conflicts when keybindings share a when context', () => {

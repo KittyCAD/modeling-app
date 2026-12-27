@@ -75,6 +75,7 @@ export type KeybindingRow = {
 }
 
 export type KeybindingConflict = {
+  candidateLength: number
   row: KeybindingRow
 }
 
@@ -196,15 +197,22 @@ export function findKeybindingConflict(
       return false
     }
 
+    const length = Math.min(candidate.keystrokes.length, row.keystrokes.length)
     return (
-      areKeymapKeystrokesEqual(candidate.keystrokes, row.keystrokes) &&
+      length > 0 &&
+      areKeymapKeystrokesEqual(
+        candidate.keystrokes.slice(0, length),
+        row.keystrokes.slice(0, length)
+      ) &&
       normalizeVisibleKeymapWhen(row.when).some((scope) =>
         candidateWhen.includes(scope)
       )
     )
   })
 
-  return conflictingRow ? { row: conflictingRow } : undefined
+  return conflictingRow
+    ? { row: conflictingRow, candidateLength: candidate.keystrokes.length }
+    : undefined
 }
 
 function createAppRow(
@@ -274,5 +282,9 @@ export function normalizeVisibleKeymapWhen(
 }
 
 export function formatKeybindingConflict(conflict: KeybindingConflict) {
+  if (conflict.candidateLength > conflict.row.keystrokes.length)
+    return `${conflict.row.title} may run before you finish this shortcut.`
+  if (conflict.candidateLength < conflict.row.keystrokes.length)
+    return `This shortcut may run before the sequence for ${conflict.row.title} is complete.`
   return `Already used by ${conflict.row.title}.`
 }
