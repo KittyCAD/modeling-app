@@ -10,7 +10,9 @@ test.describe('Electron app header tests', { tag: '@desktop' }, () => {
 
     // No space before the shortcut since it checks textContent.
     const text = process.platform === 'darwin' ? 'Commands⌘K' : 'CommandsCtrl+K'
-    const commandsButton = page.getByRole('button', { name: 'Commands' })
+    const commandsButton = page
+      .getByTestId('app-header')
+      .getByRole('button', { name: 'Commands' })
     await expect(commandsButton).toBeVisible()
     await expect(commandsButton).toHaveText(text)
   })
@@ -51,7 +53,9 @@ test.describe('Electron app header tests', { tag: '@desktop' }, () => {
     await homePage.openProject(projectName)
     await scene.settled()
 
-    const publishButton = page.getByTestId('publish-button')
+    const publishButton = page
+      .getByRole('region', { name: 'Workspace status' })
+      .getByTestId('publish-button')
 
     await test.step('Empty KCL', async () => {
       await expect(publishButton).toBeDisabled()

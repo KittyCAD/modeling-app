@@ -210,7 +210,7 @@ describe('EditorsPane', () => {
     await act(async () => {
       fireEvent.click(
         await screen.findByRole('button', {
-          name: 'Code',
+          name: 'Text Editor',
         })
       )
     })

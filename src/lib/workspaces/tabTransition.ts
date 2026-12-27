@@ -1,8 +1,7 @@
-import type { NavigateFunction } from 'react-router-dom'
-import { PATHS } from '@src/lib/routePaths'
+import type { Navigate } from '@src/lib/navigation/entry'
+import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition'
 import {
   newWorkspaceTabHistory,
-  workspaceTabHistory,
   type createWorkspaceTabs,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
@@ -10,7 +9,7 @@ import {
 type Tabs = ReturnType<typeof createWorkspaceTabs>
 type Destination = WorkspaceTab | 'new' | 'empty'
 
-export function canAnimateTabs() {
+function canAnimateTabs() {
   return (
     typeof document !== 'undefined' &&
     !document.documentElement.hasAttribute('data-reduce-motion') &&
@@ -35,81 +34,32 @@ export async function transitionTab(
       ? items.length
       : destination === 'empty'
         ? -1
-        : items.indexOf(destination)
+        : items.findIndex((tab) => tab.id === destination.id)
   if (from === to || (typeof destination !== 'string' && to < 0))
     return navigate()
 
-  // A new project or file tab gets its ID from the route's location key.
+  // New Tabs publish their identity as the route becomes active.
   const arrived = (id: string | undefined) =>
     destination === 'new'
       ? !!id && !items.some((tab) => tab.id === id)
       : id === (destination === 'empty' ? undefined : destination.id)
 
-  let navigation: Promise<void> | undefined
-  const transition = document.startViewTransition({
-    types: [to > from ? 'tab-next' : 'tab-previous'],
-    async update() {
-      // The router can resolve before the destination's layout effect runs.
-      // Release the snapshot on slow loads without ending the navigation early.
-      const ready = Promise.withResolvers<boolean>()
-      const unsubscribe = tabs.activeId.subscribe((id) => {
-        if (id !== active) ready.resolve(arrived(id))
-      })
-      const timeout = setTimeout(() => ready.resolve(false), 150)
-      try {
-        navigation = Promise.resolve().then(navigate)
-        void navigation.catch(() => ready.resolve(false))
-        if (!(await ready.promise) || !arrived(tabs.activeId.peek()))
-          transition.skipTransition()
-      } finally {
-        clearTimeout(timeout)
-        unsubscribe()
-      }
-    },
-  })
-  // Callers such as closeTab must wait for navigation and see any failure.
-  await transition.updateCallbackDone
-  return navigation
+  return navigateWithTransition(
+    to > from ? 'tab-next' : 'tab-previous',
+    navigate,
+    (resolve) =>
+      tabs.activeId.subscribe((id) => {
+        if (id !== active) resolve(arrived(id))
+      }),
+    () => arrived(tabs.activeId.peek())
+  )
 }
 
 export function openNewTab(
   tabs: Tabs | undefined,
-  navigate: NavigateFunction,
-  href: string
+  navigate: Navigate,
+  href: string,
+  state: { newWorkspaceTab: true | 'independent' } = newWorkspaceTabHistory
 ) {
-  return transitionTab(tabs, 'new', () =>
-    navigate(href, { state: newWorkspaceTabHistory })
-  )
-}
-
-export function openHomeTab(
-  tabs: Tabs | undefined,
-  navigate: NavigateFunction,
-  workspace: string,
-  areaId?: string,
-  params?: Record<string, string>
-) {
-  const search = new URLSearchParams({ workspace, ...params })
-  const href = `${PATHS.HOME}?${search}`
-  const existing = areaId
-    ? tabs?.items.peek().find((tab) => {
-        if (tab.scope !== 'global') return false
-        const [path, query] = tab.href.split('?')
-        return (
-          path === PATHS.HOME &&
-          new URLSearchParams(query).get('workspace') === workspace
-        )
-      })
-    : undefined
-  const state = workspaceTabHistory(
-    existing?.id ?? 'home:' + crypto.randomUUID()
-  )
-  return transitionTab(tabs, existing ?? 'new', () =>
-    navigate(href, {
-      state:
-        areaId && tabs
-          ? { ...state, revealArea: tabs.requestArea(href, areaId) }
-          : state,
-    })
-  )
+  return transitionTab(tabs, 'new', () => navigate(href, { state }))
 }

@@ -5,11 +5,10 @@ description: "Use when designing or substantially changing a ZDS subsystem, cros
 
 # Design ZDS systems with Plankton
 
-Use Plankton to assemble the requested subsystem. Identify what it contributes,
-which resources it owns, and which inputs can change while it stays installed.
-Keep domain operations in ordinary functions and objects; use Plankton for their
-assembly, shared dependencies, and lifetimes. Do not redesign Plankton itself or
-introduce another registry unless the task establishes a missing capability.
+Keep domain operations in ordinary functions and objects. Use Plankton for
+assembly, shared dependencies, and lifetimes. Identify contributions, owned
+resources, and changing inputs. Only redesign Plankton or add a registry
+when the task establishes a missing capability.
 
 Read the [package guide](../../../packages/plankton/README.md) and relevant
 contracts and consumers before choosing the wiring. The
@@ -25,82 +24,67 @@ it changes. Search for existing contracts, registrations, and implementations
 on the target branch. For a stack, also check the immediate base and the final
 tree for overlapping work, including similar components under different names.
 
-Describe what the feature owns, what it can reuse, and what capability an
-existing owner needs to add. Ask what should still work if the feature is
-removed. For example, Manufacturing can own quotes and submissions while
-Projects owns browsing and Workspace owns tab selection. A quote flow that
-needs a project can use the same browser as other workflows.
+Name what the feature owns, what it can reuse, and what should survive its
+removal. Manufacturing owns quotes, Projects owns browsing, and Workspace
+owns tab selection.
+
+### One Area or several?
+
+Should users be able to place, resize, or close these views independently?
+Projects and Project Files can sit side by side as separate Areas. A jobs list,
+submission form, and receipt are steps within one Manufacturing Area. Switch
+views in the initiating pane. Check that a second pane keeps its place and
+the saved layout stays unchanged.
 
 ### Investigate a second implementation
 
-When a change introduces duplicate registrations, complementary visibility
-checks, copied components, or a substitute service, identify the constraint
-that made reuse difficult. Check it in the owning system. Extend that system
-only as far as the real consumer needs.
+When registrations, visibility checks, components, or services overlap, trace
+the constraint back to its owner. Before copying a file browser, find where it
+assumes the selected project. Distinguish a missing project binding, which
+Workspace detects, from an empty file list, which the Area detects. The Area
+can supply both views.
 
-For example, if a file browser can only operate on the selected project, trace
-where it reads selection before creating a second browser for retained projects.
-Likewise, distinguish an Area with no bound project from a bound project with
-no files. Workspace can decide whether a binding exists. The Area can supply
-the view for a missing binding and render its own empty collection.
-
-Before adding a second way to perform an operation, trace the existing one
-through selection, persistence, undo and plugin removal. Extend the owner
-where a real workflow needs more. For example, a chat action can ask Workspace
-to reveal its Area. Workspace decides where to put it, how to focus it and
-what to save. Check the same operation in a user-created layout with the
-contributor disabled and enabled again.
+Trace existing operations through selection, persistence, undo, and plugin
+removal. Extend the owner only as far as the workflow needs. For example,
+chat can ask Workspace to reveal its Area. Workspace decides placement,
+focus, and persistence. Test a user-created layout with the contributor
+disabled and enabled again.
 
 ## Give the concern a home and a small public contract
 
-Bundle the concern's domain code, components, settings, and tests under
-`src/lib/<concern>/`. Put its Plankton assembly in `src/lib/<concern>/registry/`:
-typically `contract.ts` for tokens and types, and `index.ts` for the Extensions
-or plugins to install. Split larger adapters into neighboring files and export
-the bundle through `index.ts`. Reuse existing shared contracts, including those
-under `src/registry/contracts`, rather than creating competing tokens or moving
-unrelated files just to regularize their locations.
+Keep domain code, components, settings, and tests in `src/lib/<concern>/`.
+Put tokens and types in `registry/contract.ts` and assembly in
+`registry/index.ts`. Split larger adapters into neighboring files. Reuse
+shared contracts in `src/registry/contracts` without moving unrelated files.
 
-The app [discovers registry entrypoints](../../../src/registry/registry.ts) through
-`src/lib/*/registry/index.ts`; its default export is an Extension, often an array.
-Check that discovery before adding a second installation path. Define plugins
-within the concern's registry folder and include them in that default export;
-use the existing [ZDS plugin helper](../../../src/registry/createZdsPlugin.ts)
-when settings and feature-controlled activation are needed. A subdirectory is
-not automatically installed just because it contains an Extension.
+The app [discovers registry entrypoints](../../../src/registry/registry.ts)
+through `src/lib/*/registry/index.ts`. Its default export is an Extension,
+often an array. Include plugins there explicitly. Subdirectories aren't
+installed automatically. Use the [ZDS plugin helper](../../../src/registry/createZdsPlugin.ts)
+for settings and feature-controlled activation.
 
 Keep the domain implementation usable without the Registry. Supply ordinary
 capabilities to its constructor; let `registry/` adapt injected exports and live
 observations to those capabilities. Avoid turning a domain object into a service
 locator or placing implementation code in a global wiring directory.
 
-Ask which parts could stand alone before adding imports between concerns.
-For example, home-project presentation and project-library operations need not
-orchestrate the cloud backend. The
-[cloud library adapter](../../../src/lib/cloudProjects/registry/library.ts)
-contributes entries, loading state, and library operations through the shared
+Before importing another concern, identify the fixed resource, optional
+capability, contributed behaviors, or changing state needed. Let the consumer
+define the smallest useful contract and providers implement it. Keep genuinely
+inseparable behavior together.
+
+For example, the [cloud library adapter](../../../src/lib/cloudProjects/registry/library.ts)
+supplies entries, loading state, and operations through the
 [Home](../../../src/registry/contracts/homeProjects.ts) and
 [project-library](../../../src/registry/contracts/projectLibraries.ts) contracts.
-Keep that knowledge in the cloud concern rather than teaching Home or the
-library coordinator to call cloud implementation details. A contract can describe
-a cloud-backed entry without its consumer depending on the cloud runtime.
-
-For a proposed cross-concern dependency, identify the actual need: a fixed
-resource, an optional capability, a list of contributed behaviors, or changing
-state. Let the receiving concern define the smallest useful contract and let
-other concerns implement it. Prefer this to backend-specific branches or an
-ever-growing coordinator. Do not split genuinely inseparable behavior merely to
-remove an import.
+Neither consumer needs to orchestrate the cloud backend.
 
 ## Choose the wiring from the behavior
 
-Before adding a Facet, name two plausible independent contributors and explain
-what their contributions mean together. Several views reading a changing list
-of jobs still have one source of truth. If one Service owns the jobs, expose
-the list and related operations there. Before adding a Service, name its
-provider, the capability its consumers need, and the invariant or lifetime
-that holds its operations together. Check whether an existing dependency
-already supplies it.
+Before adding a Facet, name two independent contributors and explain how
+their inputs combine. Several views reading one jobs list still have one
+provider. Before adding a Service, name its provider, capability, and shared
+invariant or lifetime. Check whether an existing dependency supplies it.
 
 | The subsystem needs… | Use… | Check… |
 | --- | --- | --- |
@@ -113,10 +97,8 @@ already supplies it.
 | Content that can be replaced while its owner stays alive | A Slot or a Factory's replaceable children | Replacement must preserve the owner's resources and captured dependencies. |
 | An installable plugin or a flag-controlled feature | Existing plugin or feature-gate helpers | Decide which controls remain available while the content is disabled. |
 
-Use arrays to package static registrations. A Factory is not needed to make
-static Bindings publish together: a Registry configuration already does that.
-Place a static Binding under a Factory when it belongs to that instance and
-captures its resources, not merely to give the array a name.
+Registry configuration publishes static Bindings together. Use a Factory
+for Bindings that capture its resources.
 
 Keep shared tokens in a contract module that providers and consumers can import
 without importing each other's implementations. Preserve token types with
@@ -125,6 +107,19 @@ interfaces. `contribute` takes a source function even for constant values;
 accepting a plain function value would be ambiguous with a source to execute.
 
 ## Give each shared interaction one owner
+
+Keep workflow decisions outside React. A component can render choices, manage
+focus and menu state, start a request, and cancel it when the view goes away.
+Put eligibility, ranking, target selection, and writes in ordinary functions
+that a command or test can call without mounting the component. Pass the
+operation its target and cancellation signal. After an await, check that the
+target still matches before changing it.
+
+When several surfaces show the same facts, compute them once for the resource
+they describe. For example, the status bar, Area headers, and CodeMirror share
+[one diagnostic report per Editor Area group](../../../src/lib/editorProblems/diagnostics.ts).
+Each surface can choose which details to display. Test provider removal with
+two surfaces open and test cancellation directly on the operation.
 
 Let contributors report facts or supply operations. The system coordinating
 the interaction combines those inputs and decides what the user sees. Keep
@@ -231,19 +226,11 @@ wiring, and prefer existing coverage to new CI E2E tests.
 
 ## Review the architecture of the final diff
 
-Trace the changed imports, registrations, and call sites against the ownership
-decisions above. Check the questions that apply to the change.
-
-1. If the feature is removed, which unrelated capabilities disappear with it?
-2. Who has authority to update each piece of domain state?
-3. Which independent contributors can coexist on each new Facet?
-4. What coherent capability does each new Service provide?
-5. Can two live instances operate independently where the domain permits it?
-6. Can selection, presentation, or metadata change without losing work?
-7. Who coordinates each shared interaction, including cancellation?
-8. Does any duplicate implementation point to a missing capability elsewhere?
-9. Which new wrappers, registrations, or lifecycle steps can be removed while
-   preserving the requested behavior?
+Trace imports, registrations, and call sites. Check which concerns own writes
+and cancellation, what survives feature removal, and whether each Facet or
+Service has a clear purpose. Can instances operate independently? Can selection,
+presentation, or metadata change without losing work? Look for duplicates that
+expose a missing capability and remove unnecessary wrappers or lifecycle steps.
 
 Correct problems within scope and flag unresolved ownership decisions for
 review. Keep the explanation proportional to the change.

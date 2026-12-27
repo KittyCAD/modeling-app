@@ -1,3 +1,4 @@
+import { observeResize } from '@src/lib/observeResize'
 import { createContext, useContext } from 'react'
 import type { KclManager } from '@src/lang/KclManager'
 import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
@@ -13,7 +14,6 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { createCameraInputApplier } from '@src/lib/kcl/scene/applyPreferences'
 import {
-  observeViewportSize,
   observeViewportDensity,
   resizeSceneCanvas,
 } from '@src/lib/kcl/scene/viewport'
@@ -112,7 +112,7 @@ const ClientSideSceneContent = ({
     element.addEventListener('mouseup', onMouseUp)
 
     const resizeCanvas = () => resizeSceneCanvas(sceneInfra)
-    const stopSize = observeViewportSize(element, resizeCanvas)
+    const stopSize = observeResize([element], resizeCanvas)
     const stopDensity = observeViewportDensity(resizeCanvas)
 
     // An editor-owned scene already has a guarded input owner; the legacy route supplies its own sender here.

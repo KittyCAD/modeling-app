@@ -1364,13 +1364,23 @@ export function setSettingsAtLevel(
   return allSettings
 }
 
+type SettingVisibility = Pick<
+  Setting,
+  | 'hideWhenDisabled'
+  | 'isEnabled'
+  | 'hideOnPlatform'
+  | 'hideOnLevel'
+  | 'hideWithoutFeature'
+  | 'hideWithoutFeatureOnPlatform'
+>
+
 /**
  * Synchronous version of shouldHideSetting
  * Async hideOnPlatform functions should have been resolved in loadAndValidateSettings,
  * so this works synchronously.
  */
 export function shouldHideSetting(
-  setting: Setting<unknown>,
+  setting: SettingVisibility,
   settingsLevel: SettingsLevel,
   settings: SettingsType,
   hasFeature?: (feature: Feature) => boolean
@@ -1513,7 +1523,7 @@ export function hiddenOnPlatform(
 }
 
 function hiddenWithoutFeature(
-  setting: Setting<unknown>,
+  setting: SettingVisibility,
   desktop: boolean,
   hasFeature?: (feature: Feature) => boolean
 ): boolean {

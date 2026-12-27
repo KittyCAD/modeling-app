@@ -1,14 +1,29 @@
-import { visibleLibraries as homeLibraries } from '@src/lib/homeProjects/libraries'
 import type { Registry } from 'plankton'
-import { projectLibrariesFromSettings } from '@src/lib/projectLibraries'
+import {
+  DIRECTORY_PROJECT_LIBRARY_TYPE,
+  type ProjectLibrary,
+  projectLibrariesFromSettings,
+} from '@src/lib/projectLibraries'
 import {
   type HomeProjectEntry,
   homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
-import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
+import {
+  type ProjectLibraryTypeContribution,
+  projectLibraryTypesFacet,
+} from '@src/registry/contracts/projectLibraries'
 import { settingsService } from '@src/registry/contracts/settings'
 
-export { homeLibraries }
+export function homeLibraries(
+  libraries: ProjectLibrary[],
+  types: ReadonlyMap<string, ProjectLibraryTypeContribution>
+) {
+  return libraries.filter(
+    ({ type, hiddenByDefault }) =>
+      !hiddenByDefault &&
+      (type === DIRECTORY_PROJECT_LIBRARY_TYPE || types.get(type)?.homeSection)
+  )
+}
 
 export function projectsInLibraries(
   projects: readonly HomeProjectEntry[],

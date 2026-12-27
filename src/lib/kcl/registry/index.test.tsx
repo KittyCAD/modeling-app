@@ -1,7 +1,7 @@
 import step from '@src/lib/step/registry'
 import viewer from '@src/lib/viewer/registry'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import type { Layout } from '@src/lib/workspaces/layout'
+import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -9,18 +9,19 @@ import { MachineManager } from '@src/lib/MachineManager'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import {
   commandSystemService,
+  commandsFacet,
   contextualCommandsService,
 } from '@src/registry/contracts/commands'
 import {
-  keymapService,
-  createKeymapTree,
   createEmptyPersistedKeymap,
+  createKeymapTree,
+  keymapService,
 } from '@src/registry/contracts/keymap'
 import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
-import { signal } from '@preact/signals-core'
-import { factory, contribute, provide, Registry, slot } from 'plankton'
+import { computed, signal } from '@preact/signals-core'
+import { contribute, factory, provide, Registry, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorsService,
@@ -28,18 +29,23 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import { LayoutType } from '@src/lib/layout/types'
-import { commandsFacet } from '@src/registry/contracts/commands'
 import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
 import { executorsService } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
-import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
+import {
+  modelingBehaviorService,
+  modelingViewContextsService,
+} from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  workspaceAreasFacet,
+  workspaceDefinitionsFacet,
+} from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
@@ -61,6 +67,10 @@ import {
   createTestKclScene,
   createTestSettings,
 } from '@src/lib/kcl/testFixtures'
+import {
+  type SceneSource,
+  sceneSourcesFacet,
+} from '@src/lib/viewer/registry/contract'
 
 const testKeymap = factory({
   create: () => ({
@@ -128,6 +138,12 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
 // The lazy Code menu pulls in generated command bindings absent from unit CI.
 vi.mock('@src/lib/editors/CodeHeaderMenu', () => ({
   CodeHeaderMenu: () => null,
+}))
+vi.mock('@src/lib/kcl/featureTree/FeatureTreeMenu', () => ({
+  FeatureTreeMenu: () => null,
+}))
+vi.mock('@src/lib/kcl/featureTree/FeatureTreeRows', () => ({
+  FeatureTreeRows: () => null,
 }))
 vi.mock('@src/lib/kcl/scene/open', () => ({ openKclScene: vi.fn() }))
 vi.mock('@src/lib/kcl/execution/nativeInputs', () => ({
@@ -231,7 +247,7 @@ it.each([false, true])(
                 : layout
             }
             context={{
-              scope: 'file',
+              scope: 'project',
               opening,
               editors,
               active,
@@ -279,6 +295,116 @@ it.each([false, true])(
     }
   }
 )
+
+it('shows the selected file’s Feature Tree when the original Modeling Area is locked', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  vi.mocked(openKclScene).mockImplementation(async ({ presentation }) =>
+    createTestKclScene(presentation)
+  )
+  const registry = new Registry()
+  const projects = createProjectSessionService(testFileOperations)
+  const opening = projects.openProject({
+    contents: {
+      name: 'Example',
+      path: '/Example',
+      children: ['main.kcl', 'wheel.kcl'].map((name) => ({
+        name,
+        path: '/Example/' + name,
+        children: null,
+      })),
+    },
+    metadata: { title: 'Example', readWriteAccess: true },
+  })
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    editorsExtension,
+    executorsExtension,
+    kclExecutionSettingsExtension,
+    kclEditorsExtension,
+    provide(fileOperationsService, testFileOperations),
+    provide(settingsService, createTestSettings()),
+    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+    provide(modelingBehaviorService, {
+      create: async ({ editor, scene }) => ({
+        presentation: computed(() =>
+          scene.value
+            ? {
+                Component: () => <p>Model of {editor.src.peek()}</p>,
+                FeatureTree: () => <p>Features of {editor.src.peek()}</p>,
+                pickingEnabled: signal(true),
+                attachCommands: () => () => {},
+              }
+            : undefined
+        ),
+        error: signal(undefined),
+        closeDialog: () => {},
+        dispose: async () => {},
+      }),
+    }),
+  ])
+  const editors = registry.required(editorsService)
+  const open = (src: string) => {
+    const editor = requireSuccess(editors.openEditor(src, '', opening))
+    return requireSuccess(editors.createAreaGroup(editor, 'kcl.modeling'))
+  }
+  const main = open('/Example/main.kcl')
+  const wheel = open('/Example/wheel.kcl')
+  const left = area('left', 'file', 'kcl.modeling')
+  const arrangement = createArrangement({
+    id: 'user.split',
+    label: 'Split',
+    defaultScope: 'project',
+    defaultVersion: 1,
+    layout: {
+      kind: 'split',
+      id: 'root',
+      direction: 'horizontal',
+      sizes: [20, 40, 40],
+      children: [
+        area('tree', 'file', 'kcl.feature-tree'),
+        left,
+        area('right', 'file', 'kcl.modeling'),
+      ],
+    },
+  })
+  const workspace = (active: typeof main) => (
+    <WorkspaceHost
+      layout={arrangement.get()}
+      arrangement={arrangement}
+      context={{ scope: 'project', opening, editors, active }}
+      areas={registry.get(workspaceAreasFacet)}
+      update={arrangement.set}
+    />
+  )
+  const mounted = render(workspace(main))
+  try {
+    expect(
+      await screen.findByText('Features of /Example/main.kcl')
+    ).toBeVisible()
+    act(() => arrangement.fileLocks.lock(left, opening, main))
+    mounted.rerender(workspace(wheel))
+    expect(await screen.findByText('Model of /Example/wheel.kcl')).toBeVisible()
+    expect(screen.getByText('Model of /Example/main.kcl')).toBeVisible()
+    expect(
+      await screen.findByText('Features of /Example/wheel.kcl')
+    ).toBeVisible()
+    expect(screen.queryByText('Open Modeling')).toBeNull()
+    act(() => arrangement.fileLocks.unlock(left.id))
+    await vi.waitFor(() =>
+      expect(screen.getAllByText('Model of /Example/wheel.kcl')).toHaveLength(2)
+    )
+    expect(
+      await screen.findByText('Features of /Example/wheel.kcl')
+    ).toBeVisible()
+    expect(editors.areaTarget(wheel.id, 'kcl.modeling')).toBe(wheel)
+  } finally {
+    mounted.unmount()
+    projects.closeProject()
+    await registry.dispose()
+  }
+})
 
 it.each([false, true])(
   'binds classified buffers to independent Modeling scenes (local rendering: %s)',
@@ -1100,7 +1226,7 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
 })
 
 it.each([false, true])(
-  'previews a retained STEP opening without a Modeling area (local rendering: %s)',
+  'previews a retained STEP opening in Modeling without editing behavior (local rendering: %s)',
   async (local) => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
@@ -1129,6 +1255,7 @@ it.each([false, true])(
         userFeaturesExtension,
         editorsExtension,
         executorsExtension,
+        kclEditorsExtension,
         viewer,
         step,
         provide(projectSessionService, projects),
@@ -1138,18 +1265,42 @@ it.each([false, true])(
       ])
       const editors = registry.required(editorsService)
       const editor = requireSuccess(
-        editors.openEditor('/A/' + name, 'unused text')
+        editors.openEditor('/A/' + name, 'ISO-10303-21;')
       )
       expect(editor.readOnly.value).toBe(true)
       projects.openProject({
         contents: { name: 'B', path: '/B', children: [] },
         metadata: { title: 'B', readWriteAccess: true },
       })
-      const active = requireSuccess(editors.createAreaGroup(editor, 'viewer'))
+      const active = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      expect(
+        registry
+          .get(workspaceDefinitionsFacet)
+          .some(({ workspace }) => workspace.id === 'step.preview')
+      ).toBe(false)
+      const arrangement = createArrangement({
+        id: 'modeling',
+        label: 'Design',
+        defaultScope: 'project',
+        defaultVersion: 2,
+        layout: {
+          kind: 'split',
+          id: 'preview',
+          direction: 'horizontal',
+          sizes: [70, 30],
+          children: [
+            area('modeling-scene', 'file', 'kcl.modeling'),
+            area('code', 'file', 'editors.code'),
+          ],
+        },
+      })
       const mounted = render(
         <WorkspaceHost
-          layout={area('viewer', 'file')}
-          context={{ scope: 'file', opening, editors, active }}
+          arrangement={arrangement}
+          layout={arrangement.get()}
+          context={{ scope: 'project', opening, editors, active }}
           areas={registry.get(workspaceAreasFacet)}
           update={() => {}}
         />
@@ -1157,6 +1308,9 @@ it.each([false, true])(
       try {
         await vi.waitFor(() =>
           expect(scene.runtime.execute).toHaveBeenCalledOnce()
+        )
+        expect(await screen.findByRole('textbox')).toHaveTextContent(
+          'ISO-10303-21;'
         )
         expect(read).toHaveBeenCalledWith(name)
         expect(openKclScene).toHaveBeenCalledWith(
@@ -1167,7 +1321,7 @@ it.each([false, true])(
         )
         const { src, files } = vi.mocked(scene.runtime.execute).mock.calls[0][0]
         expect(new TextDecoder().decode(files.get(src))).toContain(
-          'import "part.step" as previewModel'
+          '@(targetRepresentation = mesh)\nimport "part.step" as previewModel'
         )
         expect(files.get('/preview/part.step')).toEqual(bytes)
         expect(files.size).toBe(2)
@@ -1181,3 +1335,70 @@ it.each([false, true])(
     }
   }
 )
+
+it('keeps the chosen Area when a rename or source replacement changes its tools', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const previews = slot([])
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    userFeaturesExtension,
+    editorsExtension,
+    executorsExtension,
+    kclExtension,
+    viewer,
+    previews,
+    provide(fileOperationsService, testFileOperations),
+    provide(settingsService, createTestSettings()),
+    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+  ])
+  const editors = registry.required(editorsService)
+  const editor = requireSuccess(editors.openEditor('/part.kcl', ''))
+  const group = requireSuccess(editors.createAreaGroup(editor, 'kcl.modeling'))
+  const contexts = registry.required(modelingViewContextsService)
+  const original = contexts.peek().get(group)
+  expect(original).toBeDefined()
+  const released = vi.fn()
+  const preview = () => {
+    const source: SceneSource = {
+      id: 'preview',
+      matches: ({ src }) => src.endsWith('.step'),
+      open: ({ onDispose }) => {
+        const view = modelingTestContext()
+        onDispose(view.dispose)
+        onDispose(released)
+        return view.context
+      },
+    }
+    return contribute(sceneSourcesFacet, () => source)
+  }
+  await registry.replace(previews, [preview()])
+  expect(contexts.peek().get(group)).toBe(original)
+  const state = editors.areaState(group)
+  editors.setSource(editor.id, '/part.step')
+  expect(state.value.selected?.id).toBe('kcl.modeling')
+  expect(state.value.binding.type).toBe('ready')
+  expect(contexts.peek().has(group)).toBe(false)
+  editors.setSource(editor.id, '/other.step')
+  expect(released).not.toHaveBeenCalled()
+  await registry.replace(previews, [preview()])
+  expect(released).toHaveBeenCalledTimes(1)
+  await registry.replace(previews, [])
+  expect(released).toHaveBeenCalledTimes(2)
+  expect(state.value.available.map((area) => area.id)).not.toContain(
+    'kcl.modeling'
+  )
+  await registry.replace(previews, [preview()])
+  expect(state.value.selected?.id).toBe('kcl.modeling')
+  editors.setSource(editor.id, '/part.kcl')
+  expect(released).toHaveBeenCalledTimes(3)
+  expect(contexts.peek().has(group)).toBe(true)
+  editors.selectArea(group.id, 'viewer')
+  editors.setSource(editor.id, '/part.step')
+  editors.setSource(editor.id, '/part.kcl')
+  expect(state.value.selected?.id).toBe('viewer')
+  expect(state.value.binding.type).toBe('ready')
+})

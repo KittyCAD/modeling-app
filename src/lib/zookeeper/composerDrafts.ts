@@ -1,3 +1,9 @@
+import { toProjectRelativePath } from '@src/lib/paths'
+import type { Text } from '@codemirror/state'
+import type {
+  BinaryProblem,
+  Problem,
+} from '@src/lib/editorProblems/registry/contract'
 import {
   batch,
   signal,
@@ -13,10 +19,38 @@ import type { SetStateAction } from 'react'
 
 type Attachment = { file: File; isPastedText: boolean }
 
+export interface DraftRequest {
+  key: string
+  projectPath?: string
+}
+
 export interface FirstPrompt {
   projectPath?: string
   text: string
   updatedAt: number
+}
+
+export function binaryProblemPrompt(problem: BinaryProblem, root: string) {
+  const file = toProjectRelativePath(root, problem.path)
+  return [
+    `Please investigate why ${file} could not be decoded and suggest how to recover it. Preserve the original file.`,
+    `- ${problem.severity} - ${problem.message}`,
+  ].join('\n')
+}
+
+export function problemPrompt(
+  file: string,
+  doc: Text,
+  problems: readonly Problem[],
+  root: string
+) {
+  const lines = problems.map(({ from, message, severity, origin }) => {
+    const offset = origin?.from ?? from
+    const line = (origin?.doc ?? doc).lineAt(offset)
+    const path = origin ? toProjectRelativePath(root, origin.path) + ':' : ''
+    return `- ${severity} at ${path}${line.number}:${offset - line.from + 1} - ${message}`
+  })
+  return [`Please fix these problems in ${file}.`, ...lines].join('\n')
 }
 
 export function firstPromptKey(projectPath?: string) {
@@ -31,7 +65,7 @@ function loadFirstPrompts(storageKey: string): FirstPrompt[] {
       (entry): entry is FirstPrompt =>
         isRecord(entry) &&
         typeof entry.text === 'string' &&
-        entry.text.length > 0 &&
+        entry.text.trim().length > 0 &&
         typeof entry.updatedAt === 'number' &&
         (entry.projectPath === undefined ||
           typeof entry.projectPath === 'string')
@@ -68,7 +102,7 @@ export function createComposerDrafts(userId?: string) {
   function moveFirstPrompt(from: string | undefined, to: string | undefined) {
     if (!store.active || from === to) return
     const source = get(firstPromptKey(from))
-    if (!source.text() && !source.attachments().length) return
+    if (!source.text().trim() && !source.attachments().length) return
     const destination = get(firstPromptKey(to))
     batch(() => {
       destination.setText(source.text())
@@ -124,6 +158,29 @@ function createDraft(store: DraftStore, conversation?: string) {
   let insertion: { prefix: string; suffix: string } | undefined
   let cursor: number | undefined
   let attachments: Attachment[] = []
+  // Only a reminder survives reload. Files stay in memory.
+  let missingPaste = false
+  if (key) {
+    try {
+      missingPaste = sessionStorage.getItem(key) === 'paste'
+    } catch {
+      // Storage can be disabled.
+    }
+  }
+  function syncPasteMarker(dismiss = false) {
+    if (!key || !store.active) return
+    const pasted = attachments.some((item) => item.isPastedText)
+    // Attaching a separate file doesn't replace the lost text.
+    if (missingPaste && !dismiss && !pasted && (text || attachments.length))
+      return
+    missingPaste = false
+    try {
+      if (pasted) sessionStorage.setItem(key, 'paste')
+      else sessionStorage.removeItem(key)
+    } catch {
+      // The live draft is still usable.
+    }
+  }
   const listeners = new Set<() => void>()
   if (first) {
     text =
@@ -143,7 +200,7 @@ function createDraft(store: DraftStore, conversation?: string) {
       const remaining = prompts
         .peek()
         .filter((entry) => entry.projectPath !== first.projectPath)
-      if (text || attachments.length)
+      if (text.trim() || attachments.length)
         remaining.unshift({
           projectPath: first.projectPath,
           text,
@@ -154,7 +211,7 @@ function createDraft(store: DraftStore, conversation?: string) {
     try {
       if (first && prefix) {
         const storageKey = prefix + 'firstPrompts'
-        const saved = prompts.peek().filter((entry) => entry.text)
+        const saved = prompts.peek().filter((entry) => entry.text.trim())
         if (saved.length)
           localStorage.setItem(storageKey, JSON.stringify(saved))
         else localStorage.removeItem(storageKey)
@@ -189,6 +246,12 @@ function createDraft(store: DraftStore, conversation?: string) {
       this.setText(spoken + right + suffix, spoken.length)
       if (final) this.startSpeech(spoken.length, spoken.length)
     },
+    missingPaste: () => missingPaste,
+    dismissMissingPaste(this: void) {
+      if (!missingPaste) return
+      syncPasteMarker(true)
+      for (const listener of listeners) listener()
+    },
     attachments: () => attachments,
     setText(this: void, next: SetStateAction<string>, position?: number) {
       cursor = position
@@ -197,6 +260,7 @@ function createDraft(store: DraftStore, conversation?: string) {
     },
     setAttachments(this: void, next: SetStateAction<Attachment[]>) {
       attachments = typeof next === 'function' ? next(attachments) : next
+      syncPasteMarker()
       notify()
     },
   }

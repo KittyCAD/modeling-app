@@ -5,25 +5,25 @@ description: Physical properties pipe.kcl
 {
   "bounding_box": {
     "center": {
-      "x": -0.00000000603250782660325,
+      "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
     "dimensions": {
-      "x": 72.38999995656602,
+      "x": 72.39000000000001,
       "y": 152.39999999999998,
-      "z": 72.38999995656602
+      "z": 72.39000000000001
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 54858.4666203169
+    "value": 54858.466573932674
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 127.01375032027804
+    "value": 127.01375253717137
   }
 }

@@ -210,7 +210,7 @@ obstruction = extrude(region002, length = 20mm)`
       await editor.selectText('line(')
       await modelingDialog.fillInput(/^angle$/i, '180deg')
       await expect(submit).toBeEnabled()
-      await submit.click()
+      await scene.waitForExecutionDoneAfter(() => submit.click())
       await expect(dialog).not.toBeAttached()
       await editor.expectEditor.toContain('angle = 180deg')
       await editor.expectEditor.toContain('axis = sketch001.line1')
@@ -221,7 +221,7 @@ obstruction = extrude(region002, length = 20mm)`
       await expect(axisMode).not.toBeAttached()
       await modelingDialog.fillInput(/^angle$/i, '90deg')
       await expect(submit).toBeEnabled()
-      await submit.click()
+      await scene.waitForExecutionDoneAfter(() => submit.click())
       await expect(dialog).not.toBeAttached()
       await editor.expectEditor.toContain('angle = 90deg')
       await editor.expectEditor.toContain('axis = sketch001.line1')
@@ -243,7 +243,7 @@ obstruction = extrude(region002, length = 20mm)`
       await modelingDialog.selection('Edge').click()
       await editor.selectText('line(')
       await expect(submit).toBeEnabled()
-      await submit.click()
+      await scene.waitForExecutionDoneAfter(() => submit.click())
       await expect(dialog).not.toBeAttached()
       await editor.expectEditor.toContain('helix(axis = sketch001.line1', {
         shouldNormalise: true,

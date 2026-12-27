@@ -1,3 +1,5 @@
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { commandLaunch } from '@src/lib/commandBar/registry/launch'
 import { CommandBarOpenButton } from '@src/lib/commandBar/CommandBarOpenButton'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -55,7 +57,7 @@ const commandBar = createZdsPlugin({
   id: 'command-bar',
   title: 'Command bar',
   description: 'Command bar controls.',
-  items: [commandBarHeaderItem],
+  items: [commandBarHeaderItem, contribute(launchFacet, () => commandLaunch)],
   defaultSetting: 'core',
 })
 export default commandBar

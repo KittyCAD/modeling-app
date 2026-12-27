@@ -1342,6 +1342,13 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  globe: (
+    <svg {...FILE_ICON_PROPS} aria-label="globe">
+      <circle cx="10" cy="10" r="8" />
+      <ellipse cx="10" cy="10" rx="3.5" ry="8" />
+      <path d="M2.5 7.5h15m-15 5h15" />
+    </svg>
+  ),
   layout: (
     <svg
       viewBox="0 0 20 20"
