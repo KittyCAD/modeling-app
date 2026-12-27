@@ -28,12 +28,19 @@ async function selectedArrangement(
 export async function switchWorkspace(
   selection: WorkspaceSelection,
   id: string,
-  options?: { areaId?: string; changed?: (applied: boolean) => void }
+  options?: {
+    file?: string
+    areaId?: string
+    changed?: (applied: boolean) => void
+  }
 ) {
   const current = selection.peek()
   if (!current) return
   const { tabId, arrangement: previous, returnTo } = current
-  if (options?.areaId) await current.select(id, options.areaId)
+  if (options?.file) {
+    if (!current.openFile) return
+    current.openFile(options.file, { workspace: id })
+  } else if (options?.areaId) await current.select(id, options.areaId)
   else await current.select(id)
   if (current.workspace.id === id) return
   const next = await selectedArrangement(selection, tabId, id, previous)

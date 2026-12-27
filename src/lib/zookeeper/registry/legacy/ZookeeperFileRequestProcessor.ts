@@ -31,7 +31,7 @@ interface ZookeeperFileRequestProcessorDependencies {
   refreshOpening?: () => Promise<void>
   session?: Pick<ProjectSessionService, 'refreshProject'> &
     Partial<Pick<ProjectSessionService, 'openFile'>>
-  prepareModelReveal?: () => ZookeeperNewFileRequest['reveal']
+  prepareModelReveal?: (requestId: string) => ZookeeperNewFileRequest['reveal']
   onEditApplied: (response: MlCopilotServerMessage) => void
   onQueueIdle?: () => void
   onProjectFilesChanged?: () => void
@@ -136,7 +136,9 @@ export class ZookeeperFileRequestProcessor {
       lastExchange.request?.type === 'user' && !lastExchange.migrationRequestId
         ? lastExchange.request.correlation_id
         : undefined
-    const reveal = requestId ? this.deps.prepareModelReveal?.() : undefined
+    const reveal = requestId
+      ? this.deps.prepareModelReveal?.(requestId)
+      : undefined
     const result = lastResponse.tool_output.result
     const project = this.deps.getProject()
     if (project?.cloudProjectId) {
@@ -332,7 +334,7 @@ export class ZookeeperFileRequestProcessor {
           }
           const editorPath = kclManager?.path
           const editorCode = kclManager?.code
-          if (kclManager && shouldRecordHistory && payload.zookeeperEditPatch) {
+          if (shouldRecordHistory && payload.zookeeperEditPatch) {
             await this.deps.history?.begin({
               activeFilePath,
               exchangeId: request.exchangeId,
@@ -408,11 +410,7 @@ export class ZookeeperFileRequestProcessor {
               cancelHistory()
               return
             }
-            if (
-              kclManager &&
-              shouldRecordHistory &&
-              payload.zookeeperEditPatch
-            ) {
+            if (shouldRecordHistory && payload.zookeeperEditPatch) {
               if (this.deps.isBackground()) {
                 cancelHistory()
               } else {

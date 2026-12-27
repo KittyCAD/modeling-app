@@ -35,12 +35,12 @@ import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import {
   homeComposerPrompts,
   createComposerSessions,
 } from '@src/lib/zookeeper/registry/composer'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 vi.mock('@src/lib/zookeeper/components/ProjectZookeeperContext', () => ({
   useChatProject: vi.fn(),
@@ -68,8 +68,8 @@ const selection = computed(() => ({
   arrangement: active.value,
 }))
 const navigate = vi.fn()
-const router = createRouterRegistryService()
-router.setNavigate(navigate)
+const router = createNavigationService()
+router.connect(navigate)
 const actions = createTabActions(
   store,
   () => router,

@@ -14,9 +14,18 @@ export const libraryView: Workspace = {
   id: 'home.library',
   label: 'Libraries',
   defaultScope: 'global',
-  defaultVersion: 1,
+  defaultVersion: 2,
   statusBar,
-  layout: area('home.libraries', 'global'),
+  layout: {
+    kind: 'split',
+    id: 'home',
+    direction: 'horizontal',
+    sizes: [26, 74],
+    children: [
+      area('home.welcome', 'global'),
+      area('home.libraries', 'global'),
+    ],
+  },
 }
 
 function dashboard(top: Layout): Layout {
@@ -69,9 +78,42 @@ export const homeComposer: Workspace = {
     children: [recentChats, area('home.composer', 'global')],
   },
 }
+const homeModelTools = [
+  area('home-feature-tree', 'file', 'kcl.feature-tree', true),
+  area('home-named-views', 'file', 'kcl.named-views', true),
+  area('home-code', 'file', 'editors.code', true),
+]
+
+export function homeModelColumn(
+  viewer: LayoutLeaf,
+  includeTool: (item: LayoutLeaf) => boolean = () => true
+): Layout {
+  const tools = homeModelTools.filter(includeTool)
+  if (!tools.length) return viewer
+  return {
+    kind: 'split',
+    id: 'home-model-column',
+    direction: 'horizontal',
+    sizes: [70, 30],
+    children: [
+      viewer,
+      {
+        kind: 'split',
+        id: 'home-model-tools',
+        direction: 'vertical',
+        sizes: tools.map(() => 1),
+        children: tools,
+      },
+    ],
+  }
+}
+
 function projectHome(preview: boolean): Workspace {
-  const children = [recentChats, area('ttc', 'project')]
-  if (preview) children.push(area('modeling-scene', 'file', 'kcl.modeling'))
+  const children: Layout[] = [recentChats, area('ttc', 'project')]
+  if (preview)
+    children.push(
+      homeModelColumn(area('modeling-scene', 'file', 'kcl.modeling'))
+    )
   return {
     id: 'home.preview',
     projectCommands: 'hidden',
@@ -88,9 +130,9 @@ function projectHome(preview: boolean): Workspace {
         destination: { id: 'modeling', label: 'Open in Design Workspace' },
       },
       'kcl.feature-tree': {
-        config: { commands: 'bound' },
         preferBelow: 'files',
       },
+      'kcl.named-views': {},
       files: { preferBelow: 'kcl.feature-tree' },
       'editors.code': {},
       cad: {},
@@ -101,7 +143,7 @@ function projectHome(preview: boolean): Workspace {
     globalId: 'home.dashboard',
     statusBar,
     label: 'Home',
-    defaultScope: 'file',
+    defaultScope: 'project',
     defaultVersion: 2,
     layout: dashboard({
       kind: 'split',
@@ -260,15 +302,16 @@ export function stackDesignFiles(content: Layout): Layout {
 // Keep the same columns before and after the first model opens. A starter
 // occupies the placement only until its project or editor can supply the tool.
 export function designLayout(
-  scope: Workspace['defaultScope'] | 'code' | 'draft'
+  variant: Workspace['defaultScope'] | 'modeling' | 'code' | 'draft'
 ): Layout {
-  const hasProject = scope !== 'global' && scope !== 'draft'
-  const kcl = scope === 'file'
+  const hasProject = variant !== 'global' && variant !== 'draft'
+  const kcl = variant === 'modeling'
   const toolbar = [
     area('feature-tree', 'file', 'kcl.feature-tree'),
     area('named-views', 'file', 'kcl.named-views', true),
   ]
-  if (scope !== 'code') toolbar.push(area('code', 'file', 'editors.code', true))
+  if (variant !== 'code')
+    toolbar.push(area('code', 'file', 'editors.code', true))
   toolbar.push(files)
   if (kcl) toolbar.push(area('debug', 'file', 'kcl.debug', true))
 
@@ -288,7 +331,7 @@ export function designLayout(
       },
       kcl
         ? area('modeling-scene', 'file', 'kcl.modeling')
-        : scope === 'code'
+        : variant === 'code'
           ? area('codeEditor', 'file', 'editors.code')
           : area('viewer', 'file', 'viewer'),
       hasProject
@@ -296,7 +339,7 @@ export function designLayout(
         : {
             ...projectChat,
             children: [
-              { ...recentChats, collapsed: scope !== 'draft' },
+              { ...recentChats, collapsed: variant !== 'draft' },
               area('ttc', 'global', 'home.composer'),
             ],
           },

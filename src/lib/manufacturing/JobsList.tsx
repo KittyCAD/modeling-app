@@ -138,17 +138,12 @@ export function Manufacturing({
     refresh: ReactNode
     footer: ReactNode
     project: (job: RecentJob) => ReactNode
-    viewJob?: (id: string) => void
     resume?: () => void
   }
 }) {
   useSignals()
   const open = useOpenManufacture()
   const jobs = history?.jobs.map(liveJob) ?? []
-  function viewJob(job: RecentJob) {
-    if (!job.projectId && history?.viewJob) return history.viewJob(job.id)
-    open({ job: job.id, projectId: job.projectId, select: history?.viewJob })
-  }
   const openWorkspace = () => open()
   const start = () => open({ action: 'new-job', placementId })
   const [query, setQuery] = useState('')
@@ -331,7 +326,7 @@ export function Manufacturing({
                         <DashboardButton
                           primary
                           size="sm"
-                          onClick={() => viewJob(job.summary)}
+                          onClick={() => open({ job: job.id })}
                           label="View Job Details"
                         />
                       </div>

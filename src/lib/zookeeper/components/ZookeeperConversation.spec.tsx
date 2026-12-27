@@ -76,6 +76,7 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
+import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ExchangeCard } from '@src/components/ExchangeCard'
 import { MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY } from '@src/components/MakeathonAnnouncement'
@@ -97,15 +98,28 @@ import {
 } from '@src/registry/contracts/engineScene'
 import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
 import { ZOODLE_BRUSH_SIZE_DEFAULT_PX } from '@src/registry/contracts/zoodle'
-import { factory as defineFactory, provide, Registry } from 'plankton'
+import {
+  type CapabilityOf,
+  factory as defineFactory,
+  provide,
+  Registry,
+} from 'plankton'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 
 const captureViewportScreenshot = vi.fn<() => string>()
+const openGlobal = vi.fn(async () => {})
 
 const configureTestRegistry = async () => {
   const registry = new Registry()
   await registry.configure([
     composerDrafts,
     provide(viewportScreenshotService, { capture: captureViewportScreenshot }),
+    provide(workspaceTabsService, {
+      openGlobal,
+      items: signal([]),
+      activeId: signal(undefined),
+      selection: signal(undefined),
+    } as unknown as CapabilityOf<typeof workspaceTabsService>),
     defineFactory({
       ...engineSceneRuntimeExtensionsSlot,
       create: () => ({
@@ -157,6 +171,7 @@ const SERVER_MODE_OPTIONS: MlCopilotModeOption[] = [
 
 describe('ZookeeperConversation', () => {
   beforeEach(async () => {
+    openGlobal.mockClear()
     await configureTestRegistry()
     window.localStorage.removeItem(MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY)
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:image-preview')
@@ -265,7 +280,7 @@ describe('ZookeeperConversation', () => {
     }
   })
 
-  test('the project announcement links to billing and dismisses without losing the draft', () => {
+  test('the project announcement opens Billing and dismisses without losing the draft', () => {
     const { prompt, onProcess } = renderComposer([], {
       composer: { autoFocus: false },
       welcomeMessage: <ZookeeperConversationWelcome />,
@@ -274,11 +289,13 @@ describe('ZookeeperConversation', () => {
     const announcement = screen.getByRole('region', {
       name: 'New Simulations on Pro and up',
     })
-    const link = within(announcement).getByRole('link', {
-      name: 'Simulations on Pro and up',
-    })
-    expect(link).toHaveAttribute('href', withSiteBaseURL('/account/billing'))
-    expect(link).toHaveAttribute('target', '_blank')
+    fireEvent.click(
+      within(announcement).getByRole('button', { name: 'Pro and up' })
+    )
+    expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
+      'account',
+      'account.billing'
+    )
     fireEvent.change(prompt, { target: { value: 'Use aluminum.' } })
     fireEvent.click(
       within(announcement).getByRole('button', {
@@ -302,7 +319,7 @@ describe('ZookeeperConversation', () => {
       })
     ).toBeVisible()
     expect(screen.getByText('No announcements right now.')).toBeVisible()
-    expect(screen.queryByText(/Simulations on Pro/)).toBeNull()
+    expect(screen.queryByText(/Simulations on/)).toBeNull()
   })
 
   test('Home skips a brief queue flash but lets you remove a stalled first message', async () => {
@@ -1108,16 +1125,11 @@ describe('ZookeeperConversation', () => {
     expect(
       screen.queryByRole('button', { name: 'New chat' })
     ).not.toBeInTheDocument()
-    const billingLink = screen.getByRole('link', { name: 'Update payment' })
-    expect(billingLink).toHaveAttribute(
-      'href',
-      withSiteBaseURL('/account/billing')
+    fireEvent.click(screen.getByRole('button', { name: 'Update payment' }))
+    expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
+      'account',
+      'account.billing'
     )
-    expect(
-      billingLink.querySelector('svg[aria-label="link"]')?.parentElement
-    ).toHaveClass('!bg-transparent', 'ml-1')
-    billingLink.addEventListener('click', (event) => event.preventDefault())
-    fireEvent.click(billingLink)
     expect(onOpenBilling).toHaveBeenCalledOnce()
 
     const reconnectButton = screen.getByRole('button', {
@@ -1181,12 +1193,12 @@ describe('ZookeeperConversation', () => {
         ? OUT_OF_CREDITS_BILLING_GUIDANCE
         : title
     )
-    expect(screen.getByRole('link', { name: actionLabel })).toHaveAttribute(
-      'href',
-      actionLabel === 'Contact support'
-        ? 'https://community.zoo.dev/'
-        : withSiteBaseURL('/account/billing')
-    )
+    if (actionLabel === 'Contact support')
+      expect(screen.getByRole('link', { name: actionLabel })).toHaveAttribute(
+        'href',
+        'https://community.zoo.dev/'
+      )
+    else expect(screen.getByRole('button', { name: actionLabel })).toBeVisible()
   })
 
   test('allows migration while busy and follows ordinary input availability', () => {
@@ -2584,6 +2596,25 @@ describe('ZookeeperConversation', () => {
       ).mockImplementation(() => {})
       vi.stubGlobal('Image', MockImage)
     }
+
+    test('Design annotates the mounted Modeling viewport', () => {
+      const target = document.createElement('div')
+      const capture = vi.fn(() => 'data:image/png;base64,aGVsbG8=')
+      renderComposer([], {
+        composer: {
+          autoFocus: false,
+          previewCapture: { target, capture },
+        },
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Zoodle' }))
+
+      expect(capture).toHaveBeenCalledOnce()
+      expect(
+        within(target).getByTestId('viewport-annotation-overlay')
+      ).toBeTruthy()
+      expect(captureViewportScreenshot).not.toHaveBeenCalled()
+    })
 
     test('Home cancels only its own annotation when the preview changes', async () => {
       const registry = bootMockState.registry!

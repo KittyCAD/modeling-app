@@ -1,4 +1,4 @@
-import type { NavigateFunction } from 'react-router-dom'
+import type { Navigate } from '@src/lib/navigation/entry'
 import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition'
 import {
   newWorkspaceTabHistory,
@@ -57,9 +57,9 @@ export async function transitionTab(
 
 export function openNewTab(
   tabs: Tabs | undefined,
-  navigate: NavigateFunction,
+  navigate: Navigate,
   href: string,
-  state: { newWorkspaceTab: true | 'file' } = newWorkspaceTabHistory
+  state: { newWorkspaceTab: true | 'independent' } = newWorkspaceTabHistory
 ) {
   return transitionTab(tabs, 'new', () => navigate(href, { state }))
 }

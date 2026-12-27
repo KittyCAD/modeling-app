@@ -28,6 +28,7 @@ export function ProjectLayout({
   opening,
   visibility,
   areas,
+  reports,
   companions,
   definitions,
   active,
@@ -37,6 +38,7 @@ export function ProjectLayout({
   selected?: ProjectWorkspaceSelection
   opening: OpenProjectSession
   visibility?: WorkspaceShellInputs['visibility']['value']
+  reports?: WorkspaceShellInputs['reports']
   companions?: WorkspaceShellInputs['companions']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
@@ -54,18 +56,16 @@ export function ProjectLayout({
   const workspace = selected?.tabs
     ? selected.workspace
     : resolveWorkspace(definitions, {
-        tab: active
-          ? {
-              scope: 'file',
-              file: {
-                project: ref,
-                path: fsZds.relative(
-                  project.contents.path,
-                  active.editor.src.value ?? project.contents.path
-                ),
-              },
-            }
-          : { scope: 'project', project: ref },
+        tab: {
+          scope: 'project',
+          project: ref,
+          ...(active && {
+            file: fsZds.relative(
+              project.contents.path,
+              active.editor.src.value ?? project.contents.path
+            ),
+          }),
+        },
         ...active?.editor.classification.value,
         available: active ? editors.areaState(active).value.available : [],
       })
@@ -103,13 +103,14 @@ export function ProjectLayout({
       <WorkspaceHost
         key={workspace?.id}
         layout={layout}
+        reports={reports}
         companions={companions}
         arrangement={arrangement}
         areas={workspaceAreas(areas, workspace)}
         tabs={selected?.tabs}
         selection={selected?.tabs?.selection}
         context={{
-          scope: active ? 'file' : 'project',
+          scope: 'project',
           openFile: selected?.tabs ? selected.openFile : undefined,
           sceneLifetime: selected?.tabs?.sceneLifetime,
           opening,

@@ -3,7 +3,7 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
-import { JobFormView } from '@src/lib/manufacturing/FactoryArea'
+import { Request } from '@src/lib/manufacturing/FactoryArea'
 import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
@@ -28,8 +28,8 @@ import { cloudProjectLabel } from '@src/lib/manufacturing/project'
 import { isPending, revisionFor } from '@src/lib/manufacturing/draft'
 import {
   JobStatus,
-  Manufacturing,
   jobTimestamp,
+  Manufacturing,
 } from '@src/lib/manufacturing/JobsList'
 import { Portal } from '@src/lib/manufacturing/Portal'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
@@ -37,20 +37,19 @@ import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
 } from '@src/lib/projectLibraries'
-import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import {
-  selectedTab,
-  selectedProject,
-  workspaceIdFromSearch,
   newWorkspaceTabHistory,
   projectWorkspaceHref,
+  selectedProject,
+  selectedTab,
 } from '@src/lib/workspaces/tabs'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
-import { routerService } from '@src/registry/contracts/router'
+import { selectedJob } from '@src/lib/manufacturing/navigation'
 import { Fragment, useEffect, useState } from 'react'
 import { validate } from 'uuid'
 import styles from './Factory.module.css'
+import type { Binding } from '@src/lib/manufacturing/PartPicker'
 
 function JobDate({ value }: { value?: string }) {
   if (!value) return null
@@ -202,8 +201,10 @@ function JobDetail({
   id,
   account,
   back,
+  submitted,
 }: {
   id: string
+  submitted?: FactoryDraft
   account: FactoryAccount
   back: () => void
 } & GlobalAreaProps) {
@@ -218,11 +219,23 @@ function JobDetail({
   useEffect(() => {
     const controller = new AbortController()
     setFailed(false)
-    account
-      .detail(id, controller.signal)
+    const request =
+      (!attempt && submitted?.receipt?.detail) ||
+      account.detail(id, controller.signal)
+    request
       .then((result) => {
         if (controller.signal.aborted || account.lifetime.aborted) return
-        if (result.job?.id !== id) {
+        const expected = submitted?.receipt?.current_version_id
+        if (
+          result?.job?.id !== id ||
+          (expected &&
+            (result.job.current_version_id !== expected ||
+              result.current_version?.id !== expected)) ||
+          (submitted?.jobVersionId &&
+            (!result.current_version ||
+              result.current_version.id === submitted.jobVersionId ||
+              result.current_version.id !== result.job.current_version_id))
+        ) {
           setFailed(true)
           return
         }
@@ -235,7 +248,7 @@ function JobDetail({
         if (!controller.signal.aborted) setFailed(true)
       })
     return () => controller.abort()
-  }, [account, id, attempt])
+  }, [account, id, attempt, submitted])
   const version = detail?.current_version
   const projectId = detail?.project_id
   const selected = projectId ? version?.submitted_inputs?.parts : undefined
@@ -270,7 +283,7 @@ function JobDetail({
         .view.open(active.tabId, placement?.id)
     back()
   }
-  return (
+  const content = (
     <div className={styles.stack}>
       <button
         className="m-0 inline-flex items-center gap-1 self-start border-0 bg-transparent p-0 text-sm text-link hover:underline"
@@ -387,47 +400,26 @@ function JobDetail({
       <Portal job={id} />
     </div>
   )
+  return (
+    <div className={styles.area}>
+      <div className={styles.history}>{content}</div>
+    </div>
+  )
 }
 
 function History({
   placement,
   account,
-  initial,
-  ownsJobUrl,
+  selected,
   inWorkspace,
 }: {
   account: FactoryAccount
-  initial?: string
-  ownsJobUrl: boolean
+  selected?: string | null
   inWorkspace: boolean
 } & GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
   const open = useOpenManufacture()
-  const [selected, setSelected] = useState(initial)
-  function select(id?: string) {
-    const router = registry.optional(routerService)
-    const location = router?.location.peek()
-    if (
-      !ownsJobUrl ||
-      !router ||
-      !location ||
-      (location.pathname !== PATHS.HOME && !initial)
-    ) {
-      setSelected(id)
-      return
-    }
-    const params = new URLSearchParams(location.search)
-    params.delete('action')
-    if (id) params.set('job', id)
-    else params.delete('job')
-    void Promise.resolve(
-      router.navigate(location.pathname + '?' + params.toString(), {
-        replace: true,
-        state: location.state,
-      })
-    ).catch(reportRejection)
-  }
   const jobs = account.history.value
   const loading = account.loading.value
   const next = account.nextPage.value
@@ -439,27 +431,30 @@ function History({
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [account])
 
+  if (selected === null)
+    return (
+      <div>
+        <p role="alert">This job link is invalid.</p>
+        <button type="button" onClick={() => open({ action: 'all-jobs' })}>
+          All jobs
+        </button>
+      </div>
+    )
   if (selected)
     return (
-      <div className={styles.area}>
-        <div className={styles.history}>
-          <JobDetail
-            placement={placement}
-            key={jobs.find((job) => job.id === selected)?.jobVersionId}
-            id={selected}
-            account={account}
-            back={() => select(undefined)}
-          />
-        </div>
-      </div>
+      <JobDetail
+        placement={placement}
+        key={jobs.find((job) => job.id === selected)?.jobVersionId}
+        id={selected}
+        account={account}
+        back={() => open({ action: 'all-jobs' })}
+      />
     )
 
   const projects = registry.optional(cloudStorageService)?.projects.value
   const draft = account.draft.value
   const canResume =
-    hasSubmissionChanges(draft) ||
-    !!draft.parts?.some(isPending) ||
-    !!draft.receipt
+    hasSubmissionChanges(draft) || !!draft.parts?.some(isPending)
   const titles = new Map(projects?.map(({ id, title }) => [id, title]))
   return (
     <Manufacturing
@@ -488,7 +483,6 @@ function History({
           return title ? { ...job, title } : job
         }),
         hasMore: !!next,
-        viewJob: inWorkspace ? select : undefined,
         project: (job) => inWorkspace && <CloudProject job={job} />,
         refresh: inWorkspace && (
           <ActionButton
@@ -534,17 +528,80 @@ function History({
   )
 }
 
+export function JobFormView({
+  binding,
+  onBack,
+  placement,
+}: GlobalAreaProps & { binding?: Binding; onBack?: () => void }) {
+  useSignals()
+  const { registry } = useApp()
+  const state = registry.required(factoryService).value
+  if ('account' in state) {
+    const { account, generation } = state
+    const draft = account.draft.value
+    if (draft.receipt)
+      return (
+        <JobDetail
+          key={generation}
+          placement={placement}
+          account={account}
+          id={draft.receipt.id}
+          submitted={draft}
+          back={() => {
+            if (account.draft.peek() !== draft) return
+            account.discard(draft)
+            onBack?.()
+          }}
+        />
+      )
+  }
+  if (binding?.opening.project.value.version)
+    return (
+      <div className={styles.area}>
+        {onBack && (
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="ghost"
+            onClick={onBack}
+          >
+            All jobs
+          </ActionButton>
+        )}
+        <p role="status" className="m-0 p-4">
+          This saved version is read-only. Open the latest version of the
+          project to request a quote or revise a job.
+        </p>
+      </div>
+    )
+  return (
+    <div className={styles.request} data-reading-surface>
+      {'account' in state ? (
+        <Request
+          key={state.generation}
+          onBack={onBack}
+          binding={binding}
+          account={state.account}
+        />
+      ) : (
+        <Request
+          onBack={onBack}
+          key="signed-out"
+          binding={binding}
+          message={state.message}
+        />
+      )}
+    </div>
+  )
+}
+
 export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
   const state = registry.required(factoryService).value
-  const params = new URLSearchParams(
-    registry.optional(routerService)?.location.value.search
-  )
   const tabs = registry.optional(workspaceTabsService)
   const selection = tabs?.selection.value
-  const workspace = selection?.workspace.id ?? workspaceIdFromSearch(params)
-  const inWorkspace = workspace === 'manufacture'
+  const inWorkspace = selection?.workspace.id === 'manufacture'
   const firstPane =
     placement && inWorkspace
       ? leaves(placement.arrangement.get()).find(
@@ -565,7 +622,10 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
       const tab = selectedTab(tabs)
       return (
         <JobFormView
-          onBack={() => state.view.close()}
+          placement={placement}
+          onBack={() => {
+            state.view.close()
+          }}
           binding={
             tab && tab.scope !== 'global'
               ? { opening: tab.opening, activePath: tab.file }
@@ -580,15 +640,13 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
     (!placement ||
       (placement.id === firstPane &&
         (!selection || selection.arrangement === placement.arrangement)))
-  const job = ownsJobUrl && params.get('job')
-  const initial = job && validate(job) ? job : undefined
+  const selected = ownsJobUrl && tabs ? selectedJob(tabs) : undefined
   return 'account' in state ? (
     <History
       placement={placement}
-      key={JSON.stringify([state.generation, initial])}
+      key={JSON.stringify([state.generation, selected])}
       account={state.account}
-      initial={initial}
-      ownsJobUrl={ownsJobUrl}
+      selected={selected}
       inWorkspace={inWorkspace}
     />
   ) : (
