@@ -1,4 +1,9 @@
 import { useSignals } from '@preact/signals-react/runtime'
+import {
+  AreaPortal,
+  AreaSlot,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import editorsExtension from '@src/lib/editors/registry'
 import {
@@ -435,6 +440,32 @@ describe('EditorsPane', () => {
     scroller.scrollLeft = 0
     unmount()
     render(pane)
+    expect(scroller).toBeInTheDocument()
+    expect(scroller.scrollTop).toBe(450)
+    expect(scroller.scrollLeft).toBe(70)
+  })
+  it('keeps the reading position when the editor area expands', () => {
+    const editor = openView('/project/main.kcl', 'x = 1')
+    const scroller = codeSurface(service, editor).scrollDOM
+    const placement = createAreaPlacement()
+    const pane = (visible: boolean) => (
+      <>
+        {visible && <AreaSlot id="code" placement={placement} />}
+        <AreaPortal id="code" placement={placement} visible={visible}>
+          <EditorsPane editors={service} layout={layout} />
+        </AreaPortal>
+      </>
+    )
+    const { rerender } = render(pane(true))
+    scroller.scrollTop = 450
+    scroller.scrollLeft = 70
+    fireEvent.scroll(scroller)
+    rerender(pane(false))
+    expect(scroller).not.toBeInTheDocument()
+    // Browsers reset detached scrollers, but jsdom retains their offsets.
+    scroller.scrollTop = 0
+    scroller.scrollLeft = 0
+    rerender(pane(true))
     expect(scroller).toBeInTheDocument()
     expect(scroller.scrollTop).toBe(450)
     expect(scroller.scrollLeft).toBe(70)
