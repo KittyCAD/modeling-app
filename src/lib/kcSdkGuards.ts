@@ -13,7 +13,7 @@ type ModelingBatchOk = Extract<
 >
 
 export function hasResp(msg: unknown): msg is SuccessResp {
-  return 'resp' in (msg as any)
+  return typeof msg === 'object' && msg !== null && 'resp' in msg
 }
 
 export function isModelingResponse(
