@@ -3976,6 +3976,20 @@ describe('canSubmitSelectionArg', () => {
     )
   })
 
+  test('accepts a plane and a face together only when multiple selections are allowed', () => {
+    const counts = new Map<ResolvedSelectionType, number>([
+      ['plane', 1],
+      ['wall', 1],
+    ])
+    const arg: typeof bodyArgument = {
+      ...bodyArgument,
+      selectionTypes: ['plane', 'wall'],
+    }
+
+    expect(canSubmitSelectionArg(counts, arg)).toBe(false)
+    expect(canSubmitSelectionArg(counts, { ...arg, multiple: true })).toBe(true)
+  })
+
   test('rejects a selection containing an allowed and a disallowed type', () => {
     expect(
       canSubmitSelectionArg(
