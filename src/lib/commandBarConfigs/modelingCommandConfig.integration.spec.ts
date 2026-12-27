@@ -753,16 +753,27 @@ describe('Transform arguments', () => {
           wasmInstance,
           args: { ...args, nodeToEdit, instances: await value(text) },
         })
-      for (const text of ['2.5', '5 / 2', '-1', '0']) {
+      for (const text of [
+        '2.5',
+        '5 / 2',
+        '-1',
+        '0',
+        '0mm / 2mm',
+        '5mm / 2mm',
+        '2.5_',
+        '0.3mm / 0.1mm',
+      ]) {
         expect(await apply(text), `${name}: ${text}`).toEqual(
           new Error('Instances must be a positive whole number.')
         )
       }
-      const result = await apply('1 + 2')
-      if (result instanceof Error) throw result
-      expect(recast(result.modifiedAst, wasmInstance)).toContain(
-        'instances = 1 + 2'
-      )
+      for (const text of ['1 + 2', '6mm / 2mm']) {
+        const result = await apply(text)
+        if (result instanceof Error) throw result
+        expect(recast(result.modifiedAst, wasmInstance)).toContain(
+          `instances = ${text}`
+        )
+      }
     }
   })
 

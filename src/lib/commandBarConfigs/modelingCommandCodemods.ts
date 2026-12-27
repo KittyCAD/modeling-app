@@ -233,7 +233,8 @@ const withPatternInstances =
   ) =>
   (args: T) => {
     const value = args.instances.valueCalculated.trim()
-    const count = Number(value)
+    // KCL marks counts (including ratios of lengths) with a trailing underscore.
+    const count = Number(value.replace(/_$/, ''))
     if (
       value &&
       Number.isFinite(count) &&
