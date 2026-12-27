@@ -628,9 +628,16 @@ function shouldIgnoreKeyboardEvent(
   if (/^f(?:[1-9]|1\d|2[0-4])$/.test(normalizeEventKey(event))) {
     return false
   }
+  const target = event.composedPath()[0] ?? event.target
   return (
-    isEventFromFormControl(event.composedPath()[0] ?? event.target) ||
-    isEventFromContentEditableTarget(event.composedPath()[0] ?? event.target)
+    isEventFromFormControl(target) ||
+    isEventFromContentEditableTarget(target) ||
+    (event.key === 'Escape' &&
+      !event.shiftKey &&
+      target instanceof Element &&
+      target.closest(
+        '[data-current-mode="sketchSolve"] :is(button[aria-expanded="true"][aria-controls], [popover="manual"])'
+      ) !== null)
   )
 }
 function isEventFromCodeEditor(target: EventTarget | null) {
