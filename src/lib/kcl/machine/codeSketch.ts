@@ -1,3 +1,4 @@
+import type { EditorSelection } from '@codemirror/state'
 import { ViewPlugin } from '@codemirror/view'
 import { signal } from '@preact/signals-core'
 import { toUtf8 } from '@src/lang/errors'
@@ -8,6 +9,7 @@ export const codeCursor = ViewPlugin.define(() => {
   const offset = signal<number | undefined>(undefined)
   return {
     offset,
+    selection: signal<EditorSelection>(),
     update(update) {
       if (update.docChanged || (update.focusChanged && !update.view.hasFocus))
         offset.value = undefined
@@ -18,6 +20,8 @@ export const codeCursor = ViewPlugin.define(() => {
         const { head } = update.state.selection.main
         offset.value = toUtf8([head, head, 0], update.state.doc.toString())[0]
       }
+      this.selection.value =
+        offset.peek() === undefined ? undefined : update.state.selection
     },
   }
 })
