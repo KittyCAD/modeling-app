@@ -9,14 +9,7 @@ import {
 } from '@src/lib/projectSession/next/pendingFileOpen'
 import { AreaMenu, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type { ComponentProps } from 'react'
-import {
-  lazy,
-  Suspense,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-} from 'react'
+import { lazy, Suspense, useContext, useEffect, useRef } from 'react'
 import styles from './CodeMirrorView.module.css'
 
 const scrollPositions = new WeakMap<
@@ -38,7 +31,7 @@ export function CodeMirrorView({
   active: boolean
 }) {
   const parent = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
+  useEffect(() => {
     const container = parent.current
     if (!container) return
     container.appendChild(view.dom)
@@ -52,15 +45,24 @@ export function CodeMirrorView({
       view.scrollDOM.scrollTop = saved.top
       view.scrollDOM.scrollLeft = saved.left
     }
+    // A workspace can detach the entire portal before this effect cleans up.
+    const scroller = view.scrollDOM
+    let top = scroller.scrollTop
+    let left = scroller.scrollLeft
+    const remember = () => {
+      top = scroller.scrollTop
+      left = scroller.scrollLeft
+    }
+    scroller.addEventListener('scroll', remember)
     return () => {
       if (view.dom.parentElement === container) {
-        // Read before React detaches the scroller and the browser resets it.
+        if (scroller.isConnected && scroller.getClientRects().length) remember()
         const { doc, selection } = view.state
-        const { scrollTop: top, scrollLeft: left } = view.scrollDOM
         scrollPositions.set(view, { doc, selection, top, left })
         if (mounted) mounted.value = false
         container.removeChild(view.dom)
       }
+      scroller.removeEventListener('scroll', remember)
     }
   }, [view, mounted])
   useEffect(() => {
