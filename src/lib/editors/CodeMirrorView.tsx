@@ -9,8 +9,23 @@ import {
 } from '@src/lib/projectSession/next/pendingFileOpen'
 import { AreaMenu, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type { ComponentProps } from 'react'
-import { lazy, Suspense, useContext, useEffect, useRef } from 'react'
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from 'react'
 import styles from './CodeMirrorView.module.css'
+
+const scrollPositions = new WeakMap<
+  NativeEditorView,
+  Pick<NativeEditorView['state'], 'doc' | 'selection'> & {
+    top: number
+    left: number
+  }
+>()
 
 /** Attach the presentation-owned CodeMirror surface without resetting or destroying it on unmount. */
 export function CodeMirrorView({
@@ -23,13 +38,26 @@ export function CodeMirrorView({
   active: boolean
 }) {
   const parent = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = parent.current
     if (!container) return
     container.appendChild(view.dom)
     if (mounted) mounted.value = true
+    const saved = scrollPositions.get(view)
+    scrollPositions.delete(view)
+    if (
+      saved?.doc === view.state.doc &&
+      saved.selection.eq(view.state.selection)
+    ) {
+      view.scrollDOM.scrollTop = saved.top
+      view.scrollDOM.scrollLeft = saved.left
+    }
     return () => {
       if (view.dom.parentElement === container) {
+        // Read before React detaches the scroller and the browser resets it.
+        const { doc, selection } = view.state
+        const { scrollTop: top, scrollLeft: left } = view.scrollDOM
+        scrollPositions.set(view, { doc, selection, top, left })
         if (mounted) mounted.value = false
         container.removeChild(view.dom)
       }
