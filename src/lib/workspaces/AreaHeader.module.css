@@ -186,7 +186,7 @@
   }
   .area[data-area-type="kcl.modeling"]
     > header
-    > :has(+ [data-file-binding]):has(input[aria-expanded="false"]) {
+    > [data-headlessui-state=""]:has(+ [data-file-binding]) {
     min-inline-size: 1.5rem;
     button {
       padding-inline: 0;
