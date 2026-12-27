@@ -31,6 +31,33 @@ it('sends a drawer reply with Enter after text composition finishes', async () =
   await waitFor(() => expect(dismiss).toHaveBeenCalledOnce())
 })
 
+it('keeps drawer choices in order and sends the fifth reply once', async () => {
+  const materials = ['Aluminum', 'Brass', 'Copper', 'Steel', 'Titanium']
+  const reply = vi.fn(async () => undefined)
+  const dismiss = vi.fn()
+  render(
+    <ConversationQuestionPreview
+      projectName="Bracket"
+      anchor={document.createElement('button')}
+      question={
+        'Which material?\n1. Aluminum\n2. Brass\n3. Copper\n4. Steel\n5. Titanium'
+      }
+      onReply={reply}
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+      onDismiss={dismiss}
+    />
+  )
+
+  const choices = screen.getAllByRole('button', {
+    name: (name) => materials.includes(name),
+  })
+  expect(choices.map((button) => button.textContent)).toEqual(materials)
+  fireEvent.click(choices[4])
+  await waitFor(() => expect(dismiss).toHaveBeenCalledOnce())
+  expect(reply).toHaveBeenCalledExactlyOnceWith('Titanium')
+})
+
 it('shows Snapshot and Zoodle in the Home composer only while capture is available', () => {
   const onAnnotateScreenshot = vi.fn()
   const onCaptureScreenshot = vi.fn()
