@@ -1501,6 +1501,43 @@ plane002 = offsetPlane(YZ, offset = 1)`
       expect(newCode).toContain(`${code}\n${expectedNewLine}`)
     })
 
+    it('rejects a cylindrical wall but accepts the flat cap of the same solid', async () => {
+      const code = `profile = sketch(on = XY) {
+  rim = circle(center = [0mm, 0mm], start = [12mm, 0mm])
+}
+disk = region(point = [0mm, 0mm], sketch = profile)
+post = extrude(disk, length = 20mm, tagEnd = $postTop)`
+      const { ast, artifactGraph, variables } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const artifacts = [...artifactGraph.values()]
+      const body = artifacts.find((a) => a.type === 'sweep')
+      const wall = artifacts.find((a) => a.type === 'wall')
+      const top = artifacts.find((a) => a.type === 'cap' && a.subType === 'end')
+      if (!body || !wall || !top)
+        throw new Error('Expected a cylinder with a wall and an end cap')
+
+      const mirror = (face: Artifact) =>
+        addMirror3D({
+          ast,
+          artifactGraph,
+          variables,
+          bodies: createSelectionFromArtifacts([body], artifactGraph),
+          across: createSelectionFromArtifacts([face], artifactGraph),
+          wasmInstance: instanceInThisFile,
+        })
+      expect(mirror(wall)).toEqual(
+        new Error('Choose a flat face, plane, or straight edge.')
+      )
+      const result = mirror(top)
+      if (err(result)) throw result
+      expect(recast(result.modifiedAst, instanceInThisFile)).toContain(
+        'planeOf(post, face = postTop)'
+      )
+    })
+
     it('should support a default plane as the mirror reference', async () => {
       const code = `sketch001 = startSketchOn(XY)
 profile001 = circle(sketch001, center = [0.2, 0.2], radius = 0.1)

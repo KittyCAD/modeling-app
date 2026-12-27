@@ -659,6 +659,16 @@ export function addMirror3D({
       modifiedAst = result.modifiedAst
       acrossArg = result.generatedAxis
     } else {
+      const pick = across.graphSelections[0]
+      const face = pick && resolveToCodeRef(pick, artifactGraph)?.artifact
+      if (face?.type === 'wall') {
+        for (const solid of Object.values(variables)) {
+          if (solid?.type !== 'Solid') continue
+          const side = solid.value.value.find((s) => s.faceId === face.id)
+          if (side?.type === 'extrudeArc')
+            return new Error('Choose a flat face, plane, or straight edge.')
+        }
+      }
       const result = getPlaneExprFromSelection({
         ast: modifiedAst,
         artifactGraph,
