@@ -11,7 +11,7 @@ body:
     id: describe-bug
     attributes:
       label: Describe the bug
-      description: A clear and concise description of what the bug is.
+      description: 'What happened, and what did you expect instead? For example, “I clicked Export and nothing happened. I expected a Save dialog.”'
       placeholder: "Explain the bug..."
     validations:
       required: true
@@ -26,15 +26,6 @@ body:
         2. Click on '....'
         3. Scroll down to '....'
         4. See error
-    validations:
-      required: true
-
-  - type: textarea
-    id: expected-behavior
-    attributes:
-      label: Expected Behavior
-      description: Description of what you expected to happen.
-      placeholder: "I expected that..."
     validations:
       required: true
 

@@ -1,4 +1,3 @@
-import { CustomIcon } from '@src/components/CustomIcon'
 import { type Client, type UserOrgInfo, users } from '@kittycad/lib'
 import { useState } from 'react'
 import { ActionButton } from '@src/components/ActionButton'
@@ -211,11 +210,8 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
         </div>
       </section>
       <Preferences {...props} />
-      <details className={styles.deletion} open={!!user.deletion_scheduled}>
-        <summary>
-          <CustomIcon name="caretDown" aria-hidden="true" className="size-3" />
-          Delete account
-        </summary>
+      <section className={styles.deletion}>
+        <h3 className="text-sm font-medium">Delete account</h3>
         <p className="text-2">
           {user.deletion_scheduled
             ? 'Your account is scheduled for deletion.'
@@ -226,7 +222,7 @@ export function Profile(props: AccountProps & { org?: UserOrgInfo }) {
             Review account deletion
           </Link>
         </div>
-      </details>
+      </section>
     </>
   )
 }

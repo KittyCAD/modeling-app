@@ -624,8 +624,7 @@ export class SceneFixture {
     await expect
       .poll(() =>
         this.streamWrapper.evaluate(
-          (element) =>
-            element.playwrightScene!.sceneInfra!.localRenderer !== null
+          (element) => !!element.playwrightScene?.sceneInfra?.localRenderer
         )
       )
       .toBe(true)
@@ -633,7 +632,7 @@ export class SceneFixture {
       .poll(() =>
         this.streamWrapper.evaluate(
           (element) =>
-            element.playwrightScene!.machineInput!.manager.geometryOnly
+            element.playwrightScene?.machineInput?.manager.geometryOnly
         )
       )
       .toBe(true)

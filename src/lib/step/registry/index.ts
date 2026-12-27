@@ -1,8 +1,8 @@
 import { stepSnapshot, version } from '@src/lib/step/snapshot'
 import { contribute, factory } from 'plankton'
 import {
-  editorReadOnlyPoliciesFacet,
   observations as editorInputs,
+  editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
 import {
   defineExecutorCapability,
@@ -11,13 +11,14 @@ import {
 import fsZds from '@src/lib/fs-zds'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import { sceneSourcesFacet } from '@src/lib/viewer/registry/contract'
-import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
-import { area, withFiles } from '@src/lib/workspaces/presets'
+import {
+  type SceneSource,
+  sceneSourcesFacet,
+} from '@src/lib/viewer/registry/contract'
+import { isStepFileExtension } from '@src/lib/fileExtensions'
 
-const extensions = ['.step', '.stp']
 const matches = ({ src }: { src: string }) =>
-  extensions.includes(fsZds.extname(src).toLowerCase())
+  isStepFileExtension(fsZds.extname(src).slice(1))
 
 export default factory({
   key: 'step.preview',
@@ -47,37 +48,25 @@ export default factory({
         try {
           const bytes = await opening.files.readBytes(path)
           if (cancelled()) return new Error('STEP preview was cancelled.')
-          return { sources: stepSnapshot(bytes) }
+          return { sources: stepSnapshot(bytes, 'mesh') }
         } catch (cause) {
           return new Error('Unable to read the STEP file.', { cause })
         }
       },
     })
+    const sceneSource: SceneSource = {
+      id: 'step',
+      matches,
+      open: (host) => openScene(host, capability, version),
+    }
     return {
       items: [
         contribute(executorCapabilityFacet, () => capability),
-        contribute(sceneSourcesFacet, () => ({
-          id: 'step',
-          matches,
-          open: (host) => openScene(host, capability, version),
-        })),
+        contribute(sceneSourcesFacet, () => sceneSource),
         contribute(editorReadOnlyPoliciesFacet, () => ({
           id: 'step.preview',
           matches,
           readOnly: () => true,
-        })),
-        contribute(workspaceDefinitionsFacet, () => ({
-          workspace: {
-            id: 'step.preview',
-            label: '3D Viewer',
-            defaultScope: 'file' as const,
-            defaultVersion: 1,
-            layout: withFiles(area('viewer', 'file')),
-            fileRules: extensions.map((extension) => ({
-              kind: 'extension' as const,
-              extension,
-            })),
-          },
         })),
       ],
     }

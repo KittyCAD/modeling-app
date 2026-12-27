@@ -352,7 +352,9 @@ description: Artifact commands hand-trolley.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -691,7 +693,10 @@ description: Artifact commands hand-trolley.kcl
         "sectional": false,
         "tolerance": 0.0000001,
         "body_type": "solid",
-        "relative_to": "trajectory_curve"
+        "relative_to": null,
+        "version": 2,
+        "translate_profile_to_path": false,
+        "orient_profile_perpendicular": false
       }
     },
     {
@@ -822,7 +827,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -12.7,
+            "x": -12.700000003999673,
             "y": 129.286,
             "z": 0.0
           },
@@ -839,32 +844,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -76.19999999999999,
-            "y": 129.286
+            "x": -76.19999999892829,
+            "y": 129.2859999960003
           },
-          "radius": 63.5,
+          "radius": 63.499999994928615,
           "start": {
             "unit": "degrees",
-            "value": 0.0
+            "value": 0.000000003608896519588774
           },
           "end": {
             "unit": "degrees",
-            "value": 30.000000005283784
+            "value": 30.00000000889267
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -21.207386871399997,
-          "y": 161.036,
-          "z": 0.0
         }
       }
     },
@@ -877,8 +869,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -84.7073868714,
-            "y": 271.0212262826,
+            "x": -84.70738686735167,
+            "y": 271.02122628493726,
             "z": 0.0
           },
           "relative": false
@@ -894,32 +886,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -29.714773717399968,
-            "y": 302.77122628259997
+            "x": -29.71477371614744,
+            "y": 302.7712262779254
           },
-          "radius": 63.50000001185429,
+          "radius": 63.500000005927134,
           "start": {
             "unit": "degrees",
-            "value": -150.0000000061754
+            "value": -150.00000001039325
           },
           "end": {
             "unit": "degrees",
-            "value": -180.0
+            "value": -180.00000000421787
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -93.21477371739999,
-          "y": 302.7712262826,
-          "z": 0.0
         }
       }
     },
@@ -932,7 +911,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -93.21477371739999,
+            "x": -93.2147737170191,
             "y": 1051.8775,
             "z": 0.0
           },
@@ -949,17 +928,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -156.7147737174,
-            "y": 1051.8775
+            "x": -156.7147737176231,
+            "y": 1051.8775000005387
           },
-          "radius": 63.5,
+          "radius": 63.50000000060401,
           "start": {
             "unit": "degrees",
-            "value": 0.0
+            "value": -0.0000000004860905330728085
           },
           "end": {
             "unit": "degrees",
-            "value": 44.999999999999986
+            "value": 44.99999999951395
           },
           "relative": false
         }
@@ -974,8 +953,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -201.6160543236,
-            "y": 1186.5813418185999,
+            "x": -201.61605432350322,
+            "y": 1186.5813418186967,
             "z": 0.0
           },
           "relative": false
@@ -991,17 +970,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -156.7147737174,
-            "y": 1231.4826224248
+            "x": -156.71477371759352,
+            "y": 1231.4826224243327
           },
-          "radius": 63.500000001208036,
+          "radius": 63.500000000603976,
           "start": {
             "unit": "degrees",
-            "value": -135.00000000000003
+            "value": -135.00000000017465
           },
           "end": {
             "unit": "degrees",
-            "value": -270.0
+            "value": -270.00000000017457
           },
           "relative": false
         }
@@ -1165,7 +1144,10 @@ description: Artifact commands hand-trolley.kcl
         "sectional": false,
         "tolerance": 0.0000001,
         "body_type": "solid",
-        "relative_to": "trajectory_curve"
+        "relative_to": null,
+        "version": 2,
+        "translate_profile_to_path": false,
+        "orient_profile_perpendicular": false
       }
     },
     {
@@ -2696,7 +2678,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -351.78999999999996,
+            "x": -351.79000000188523,
             "y": -82.042,
             "z": 0.0
           },
@@ -2713,32 +2695,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -346.71,
-            "y": -82.042
+            "x": -346.7099999965581,
+            "y": -82.04199999624383
           },
-          "radius": 5.079999999999981,
+          "radius": 5.080000005327147,
           "start": {
             "unit": "degrees",
-            "value": 180.0
+            "value": -179.9999999576354
           },
           "end": {
             "unit": "degrees",
-            "value": 95.0000001190295
+            "value": -264.999999838606
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -347.1527511846,
-          "y": -76.981330924,
-          "z": 0.0
         }
       }
     },
@@ -2751,8 +2720,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -318.3069375022,
-            "y": -74.45764925559999,
+            "x": -318.30693750226504,
+            "y": -74.45764925485608,
             "z": 0.0
           },
           "relative": false
@@ -2768,17 +2737,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -318.5283130818,
-            "y": -71.9273147176
+            "x": -318.5283130831633,
+            "y": -71.92731471908783
           },
-          "radius": 2.5400000042202557,
+          "radius": 2.5400000021101445,
           "start": {
             "unit": "degrees",
-            "value": -85.0000001663593
+            "value": -85.00000013279758
           },
           "end": {
             "unit": "degrees",
-            "value": 0.0
+            "value": 0.00000003356172185967023
           },
           "relative": false
         }
@@ -2793,7 +2762,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -315.98831308179996,
+            "x": -315.9883130810532,
             "y": -39.4153147176,
             "z": 0.0
           },
@@ -2810,17 +2779,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -318.5283130818,
-            "y": -39.4153147176
+            "x": -318.5283130831633,
+            "y": -39.41531471611216
           },
-          "radius": 2.540000000000036,
+          "radius": 2.540000002110138,
           "start": {
             "unit": "degrees",
-            "value": 0.0
+            "value": -0.00000003356172185967023
           },
           "end": {
             "unit": "degrees",
-            "value": 85.0000001663593
+            "value": 85.00000013279758
           },
           "relative": false
         }
@@ -2835,8 +2804,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -342.3451155624,
-            "y": -34.7819120972,
+            "x": -342.3451155627793,
+            "y": -34.78191210153551,
             "z": 0.0
           },
           "relative": false
@@ -2852,32 +2821,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -341.9023643778,
-            "y": -29.721243046599998
+            "x": -341.9023643857124,
+            "y": -29.72124303868757
           },
-          "radius": 5.079999985350926,
+          "radius": 5.079999996895709,
           "start": {
             "unit": "degrees",
-            "value": -95.00000014399777
+            "value": -95.00000004731774
           },
           "end": {
             "unit": "degrees",
-            "value": -175.00000016635929
+            "value": -175.0000000696791
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -346.96303345379994,
-          "y": -30.163994205799998,
-          "z": 0.0
         }
       }
     },
@@ -2992,8 +2948,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -289.6149592754,
-            "y": -30.163994205799998,
+            "x": -289.6149592797355,
+            "y": -30.16399420542069,
             "z": 0.0
           },
           "relative": false
@@ -3009,32 +2965,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -294.6756283514,
-            "y": -29.721243046599998
+            "x": -294.6756283434876,
+            "y": -29.72124303868756
           },
-          "radius": 5.080000008440534,
+          "radius": 5.079999996895748,
           "start": {
             "unit": "degrees",
-            "value": -4.999999833640667
+            "value": -4.999999930321
           },
           "end": {
             "unit": "degrees",
-            "value": -84.99999985600225
+            "value": -84.9999999526823
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -294.2328771668,
-          "y": -34.7819120972,
-          "z": 0.0
         }
       }
     },
@@ -3047,8 +2990,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -305.1133156548,
-            "y": -35.7338271352,
+            "x": -305.1133156547349,
+            "y": -35.733827135943926,
             "z": 0.0
           },
           "relative": false
@@ -3064,17 +3007,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -304.8919400752,
-            "y": -38.2641616732
+            "x": -304.8919400738366,
+            "y": -38.264161671712145
           },
-          "radius": 2.5400000042202557,
+          "radius": 2.540000002110122,
           "start": {
             "unit": "degrees",
-            "value": 94.9999998336407
+            "value": 94.99999986720248
           },
           "end": {
             "unit": "degrees",
-            "value": 180.0
+            "value": 180.0000000335621
           },
           "relative": false
         }
@@ -3089,7 +3032,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -307.4319400752,
+            "x": -307.4319400714694,
             "y": -61.3781616732,
             "z": 0.0
           },
@@ -3106,32 +3049,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -304.8919400752,
-            "y": -61.3781616732
+            "x": -304.89194008201093,
+            "y": -61.37816166576718
           },
-          "radius": 2.5399999999999907,
+          "radius": 2.53999998945846,
           "start": {
             "unit": "degrees",
-            "value": 180.0
+            "value": -179.9999998323349
           },
           "end": {
             "unit": "degrees",
-            "value": 265.00000011642277
+            "value": -94.99999971591207
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -305.1133156548,
-          "y": -63.9084961858,
-          "z": 0.0
         }
       }
     },
@@ -4200,7 +4130,9 @@ description: Artifact commands hand-trolley.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -4539,7 +4471,10 @@ description: Artifact commands hand-trolley.kcl
         "sectional": false,
         "tolerance": 0.0000001,
         "body_type": "solid",
-        "relative_to": "trajectory_curve"
+        "relative_to": null,
+        "version": 2,
+        "translate_profile_to_path": false,
+        "orient_profile_perpendicular": false
       }
     },
     {
@@ -4670,7 +4605,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -12.7,
+            "x": -12.700000003999673,
             "y": 129.286,
             "z": 0.0
           },
@@ -4687,32 +4622,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -76.19999999999999,
-            "y": 129.286
+            "x": -76.19999999892829,
+            "y": 129.2859999960003
           },
-          "radius": 63.5,
+          "radius": 63.499999994928615,
           "start": {
             "unit": "degrees",
-            "value": 0.0
+            "value": 0.000000003608896519588774
           },
           "end": {
             "unit": "degrees",
-            "value": 30.000000005283784
+            "value": 30.00000000889267
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -21.207386871399997,
-          "y": 161.036,
-          "z": 0.0
         }
       }
     },
@@ -4725,8 +4647,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -84.7073868714,
-            "y": 271.0212262826,
+            "x": -84.70738686735167,
+            "y": 271.02122628493726,
             "z": 0.0
           },
           "relative": false
@@ -4742,32 +4664,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -29.714773717399968,
-            "y": 302.77122628259997
+            "x": -29.71477371614744,
+            "y": 302.7712262779254
           },
-          "radius": 63.50000001185429,
+          "radius": 63.500000005927134,
           "start": {
             "unit": "degrees",
-            "value": -150.0000000061754
+            "value": -150.00000001039325
           },
           "end": {
             "unit": "degrees",
-            "value": -180.0
+            "value": -180.00000000421787
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -93.21477371739999,
-          "y": 302.7712262826,
-          "z": 0.0
         }
       }
     },
@@ -4780,7 +4689,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -93.21477371739999,
+            "x": -93.2147737170191,
             "y": 1051.8775,
             "z": 0.0
           },
@@ -4797,17 +4706,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -156.7147737174,
-            "y": 1051.8775
+            "x": -156.7147737176231,
+            "y": 1051.8775000005387
           },
-          "radius": 63.5,
+          "radius": 63.50000000060401,
           "start": {
             "unit": "degrees",
-            "value": 0.0
+            "value": -0.0000000004860905330728085
           },
           "end": {
             "unit": "degrees",
-            "value": 44.999999999999986
+            "value": 44.99999999951395
           },
           "relative": false
         }
@@ -4822,8 +4731,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -201.6160543236,
-            "y": 1186.5813418185999,
+            "x": -201.61605432350322,
+            "y": 1186.5813418186967,
             "z": 0.0
           },
           "relative": false
@@ -4839,17 +4748,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -156.7147737174,
-            "y": 1231.4826224248
+            "x": -156.71477371759352,
+            "y": 1231.4826224243327
           },
-          "radius": 63.500000001208036,
+          "radius": 63.500000000603976,
           "start": {
             "unit": "degrees",
-            "value": -135.00000000000003
+            "value": -135.00000000017465
           },
           "end": {
             "unit": "degrees",
-            "value": -270.0
+            "value": -270.00000000017457
           },
           "relative": false
         }
@@ -5013,7 +4922,10 @@ description: Artifact commands hand-trolley.kcl
         "sectional": false,
         "tolerance": 0.0000001,
         "body_type": "solid",
-        "relative_to": "trajectory_curve"
+        "relative_to": null,
+        "version": 2,
+        "translate_profile_to_path": false,
+        "orient_profile_perpendicular": false
       }
     },
     {
@@ -6573,7 +6485,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -351.78999999999996,
+            "x": -351.79000000188523,
             "y": -82.042,
             "z": 0.0
           },
@@ -6590,32 +6502,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -346.71,
-            "y": -82.042
+            "x": -346.7099999965581,
+            "y": -82.04199999624383
           },
-          "radius": 5.079999999999981,
+          "radius": 5.080000005327147,
           "start": {
             "unit": "degrees",
-            "value": 180.0
+            "value": -179.9999999576354
           },
           "end": {
             "unit": "degrees",
-            "value": 95.0000001190295
+            "value": -264.999999838606
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -347.1527511846,
-          "y": -76.981330924,
-          "z": 0.0
         }
       }
     },
@@ -6628,8 +6527,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -318.3069375022,
-            "y": -74.45764925559999,
+            "x": -318.30693750226504,
+            "y": -74.45764925485608,
             "z": 0.0
           },
           "relative": false
@@ -6645,17 +6544,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -318.5283130818,
-            "y": -71.9273147176
+            "x": -318.5283130831633,
+            "y": -71.92731471908783
           },
-          "radius": 2.5400000042202557,
+          "radius": 2.5400000021101445,
           "start": {
             "unit": "degrees",
-            "value": -85.0000001663593
+            "value": -85.00000013279758
           },
           "end": {
             "unit": "degrees",
-            "value": 0.0
+            "value": 0.00000003356172185967023
           },
           "relative": false
         }
@@ -6670,7 +6569,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -315.98831308179996,
+            "x": -315.9883130810532,
             "y": -39.4153147176,
             "z": 0.0
           },
@@ -6687,17 +6586,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -318.5283130818,
-            "y": -39.4153147176
+            "x": -318.5283130831633,
+            "y": -39.41531471611216
           },
-          "radius": 2.540000000000036,
+          "radius": 2.540000002110138,
           "start": {
             "unit": "degrees",
-            "value": 0.0
+            "value": -0.00000003356172185967023
           },
           "end": {
             "unit": "degrees",
-            "value": 85.0000001663593
+            "value": 85.00000013279758
           },
           "relative": false
         }
@@ -6712,8 +6611,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -342.3451155624,
-            "y": -34.7819120972,
+            "x": -342.3451155627793,
+            "y": -34.78191210153551,
             "z": 0.0
           },
           "relative": false
@@ -6729,32 +6628,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -341.9023643778,
-            "y": -29.721243046599998
+            "x": -341.9023643857124,
+            "y": -29.72124303868757
           },
-          "radius": 5.079999985350926,
+          "radius": 5.079999996895709,
           "start": {
             "unit": "degrees",
-            "value": -95.00000014399777
+            "value": -95.00000004731774
           },
           "end": {
             "unit": "degrees",
-            "value": -175.00000016635929
+            "value": -175.0000000696791
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -346.96303345379994,
-          "y": -30.163994205799998,
-          "z": 0.0
         }
       }
     },
@@ -6869,8 +6755,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -289.6149592754,
-            "y": -30.163994205799998,
+            "x": -289.6149592797355,
+            "y": -30.16399420542069,
             "z": 0.0
           },
           "relative": false
@@ -6886,32 +6772,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -294.6756283514,
-            "y": -29.721243046599998
+            "x": -294.6756283434876,
+            "y": -29.72124303868756
           },
-          "radius": 5.080000008440534,
+          "radius": 5.079999996895748,
           "start": {
             "unit": "degrees",
-            "value": -4.999999833640667
+            "value": -4.999999930321
           },
           "end": {
             "unit": "degrees",
-            "value": -84.99999985600225
+            "value": -84.9999999526823
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -294.2328771668,
-          "y": -34.7819120972,
-          "z": 0.0
         }
       }
     },
@@ -6924,8 +6797,8 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -305.1133156548,
-            "y": -35.7338271352,
+            "x": -305.1133156547349,
+            "y": -35.733827135943926,
             "z": 0.0
           },
           "relative": false
@@ -6941,17 +6814,17 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -304.8919400752,
-            "y": -38.2641616732
+            "x": -304.8919400738366,
+            "y": -38.264161671712145
           },
-          "radius": 2.5400000042202557,
+          "radius": 2.540000002110122,
           "start": {
             "unit": "degrees",
-            "value": 94.9999998336407
+            "value": 94.99999986720248
           },
           "end": {
             "unit": "degrees",
-            "value": 180.0
+            "value": 180.0000000335621
           },
           "relative": false
         }
@@ -6966,7 +6839,7 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -307.4319400752,
+            "x": -307.4319400714694,
             "y": -61.3781616732,
             "z": 0.0
           },
@@ -6983,32 +6856,19 @@ description: Artifact commands hand-trolley.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -304.8919400752,
-            "y": -61.3781616732
+            "x": -304.89194008201093,
+            "y": -61.37816166576718
           },
-          "radius": 2.5399999999999907,
+          "radius": 2.53999998945846,
           "start": {
             "unit": "degrees",
-            "value": 180.0
+            "value": -179.9999998323349
           },
           "end": {
             "unit": "degrees",
-            "value": 265.00000011642277
+            "value": -94.99999971591207
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -305.1133156548,
-          "y": -63.9084961858,
-          "z": 0.0
         }
       }
     },

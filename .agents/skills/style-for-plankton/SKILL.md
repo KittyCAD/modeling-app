@@ -33,7 +33,7 @@ Keep decorative layers out of hit testing and forced colors. For changes to Shin
 
 Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHost.tsx`, `WorkspaceTabs.tsx`, and `src/lib/searchablePicker/SearchablePicker.tsx`.
 
-- Match outer Workspace padding to the interior gutter (4px). Use shared geometry for the 12px Area radius, drag previews and snapping. Preserve the larger invisible resize target. Keep expanded Areas and their headers free of inset outlines. Reserve the faint inset outline (4% black in light mode, 5% white in dark mode) for collapsed rails and preview tiles.
+- Match outer Workspace padding to the interior gutter (6px). Use shared geometry for the 10px Area radius, drag previews and snapping. Preserve the larger invisible resize target. Keep expanded Areas and their headers free of inset outlines. Reserve the faint inset outline (4% black in light mode, 5% white in dark mode) for collapsed rails and preview tiles.
 - Use the same canvas color for gutters, dividers and the active tab base. In dark mode the canvas (`#222325`) is lighter than the Area fill (about `#1A1A1A`). In light mode the canvas (`#E4E5E6`) is darker than the Area fill. Match the dark Arrange grid cells to the Area fill.
 - Keep the active tab's rounded top corners and curved joins into the gutter. Fade the 5% Zoo Blue tint and 1px blue border at 30% opacity toward the open bottom edge.
 - In Subtle, keep the 36px Area header continuous with the body. Fade a 3% neutral tint to transparent in both themes. Omit the bottom divider. Give collapsed rails and auto-revealed overlays a `bg-default` surface.
@@ -52,7 +52,6 @@ Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHos
 
 ## Workspace motion
 
-- For collapse and expand, use the View Transition in `WorkspaceHost.tsx` and `AreaHeader.module.css`. Animate the affected panel group over 100ms ease-in-out. Clip to the Area radius, center content at its natural size (`object-fit: none`), and keep the short 22ms reveal at the handoff. Suppress root snapshots so the surrounding UI stays still and the 4px gutters stay clear.
 - During Arrange, keep resize feedback close to the pointer. Ease `flex-grow` over 50ms and drag previews over 75ms. Tab reordering uses a separate 140ms ease-out transform.
 - For switching tabs, opening a new tab or closing the active tab, follow `tabTransition.ts` and `WorkspaceTabs.module.css`. Slide and crossfade only `[data-workspace-canvas]` over 120ms ease-in-out. A later tab enters from the right and an earlier tab from the left. Limit travel to `min(8%, 64px)`, clip at the canvas and blend with `plus-lighter`. Keep the tab strip, status bar and overlays stationary.
 - Preserve normal navigation and modifier clicks. Skip motion for reduced motion, unsupported transitions or an unchanged tab. If the destination is superseded or takes longer than 150ms to become active, release the transition and let navigation finish. Test rapid switches, closing the last tab and repeated collapse in nested splits.
@@ -63,20 +62,10 @@ Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHos
 - Keep the floating Modeling ribbon in one rounded rectangle as it wraps. In `src/lib/kcl/machine/View.module.css`, keep the 4px side insets, 8px top inset, `bg-2` surface, thin `b-4` edge, 12px Area radius and soft shadow. Use `justify-content: center` on the toolbar’s direct flex list so partial rows center naturally. Keep the native button widths, separators and gaps from `src/components/Toolbar/ToolbarView.tsx`. Avoid fixed icon columns, row measurement and stepped outlines.
 - Resize through a single row, a nearly full last row and a lone wrapped tool. Check split buttons, grouped constraints and More/Less. Keep dropdowns and messages unclipped, disabled controls inactive and the exposed canvas interactive.
 
-## Account and Billing
-
-Use `src/lib/account/Account.module.css`, `Profile.tsx`, `Billing.tsx` and `Invoices.tsx` as the references for settings-style Areas. Keep these treatments local to the Area.
-
-- Give each pane its own full-width scroll viewport with balanced gutters. Center the content within 52rem, with 8px above and up to 16px on each side. Use 24px between sections, 12px within them and 4px between labels and values. Reserve faint separators for the balance and account deletion.
-- Lead with a 64px avatar, name, email and secondary Edit details action. Omit empty optional values in read mode and keep all fields available when editing. Group organization and sign-in details. Collapse Delete account by default and show an existing deletion notice immediately.
-- Match Settings controls and shared ActionButton variants. Use 32px `bg-2` inputs with 8px corners and a thin blue focus outline. Stack profile fields below 24rem. Keep Save changes and Cancel together in a sticky footer, returning them to normal flow below 12rem height or 15rem width so fields remain reachable.
-- Align Off/On switches to the right of their labels. Use a neutral or Zoo Blue track and 140ms ease-in-out motion that respects Reduce Motion. Keep keyboard focus visible. Email preferences act immediately. Pay-as-you-go reflects the saved value until the user confirms the change.
-- Group plan and balance in one 12px-radius `bg-2/60` panel with a restrained 10% Zoo Blue radial highlight at the upper left. Use primary Manage plan, equal-size tabular figures for available credits and recorded charges, quieter charges and smaller breakdown and renewal details.
-- Use rounded 10px hover rows for payment methods and invoices. Pair card icons with readable details, a subtle Default badge and a named ghost removal control. Pair invoice status colors with text and right-align amounts. Below 21rem stack balance figures and wrap invoice actions. Check both themes, disabled actions, pending confirmations and narrow edit mode without changing account or billing behavior.
-
 ## Scrollbars and Area margins
 
-- Let the native scroll viewport span the Area so the scrollbar sits at the outside edge. Center the content inside it. The host reveals scrollbars on scroll and fades them after 650ms of inactivity. Preserve reduced-motion and forced-color behavior. Avoid per-Area timers or permanently hiding scrollbars.
+- Use the shared scrollbar styles in `src/index.css` and the scroll handler in `src/lib/scrollbars.ts`. Keep the track transparent. Show only the thin thumb while the pointer is over the scrollable region or the user is scrolling. Outside hover, hold the thumb for 650ms after the last scroll, then fade it over 300ms. With reduced motion, skip the fade. In forced colors, leave the colors to the system.
+- Let the native scroll viewport span the Area so the scrollbar sits at the outside edge. Center the content inside it. Preserve reduced-motion and forced-color behavior. Avoid per-Area timers or permanently hiding scrollbars.
 - For vertically scrolling lists, grids and conversations, use `scrollbar-width: thin` and `scrollbar-gutter: stable both-edges` on the element that actually scrolls. Apply this at narrow widths too. A faded scrollbar can still occupy space.
 - Use the existing left inset as the target on both sides. Count the gutter toward that inset. Center the content with `margin-inline: auto` and size it from the outer Area container. Let a wider native gutter set the minimum inset on both sides. Avoid hard-coded scrollbar widths, which vary by platform and can be zero for overlay scrollbars.
 - See `.shortcutScroll` and `.shortcuts` in `src/lib/designAreas/DesignAreas.module.css`. Interface uses three equal columns of left-aligned shortcuts. Tighten controls below 42rem and switch to auto-fit tracks below 21rem. It caps the grid at `calc(min(100cqi, 52rem) - 2 * var(--content-inset))` and removes inline padding from the grid. For pinned toolbars, see how `.listArea` extends the list to the edges and centers each row.

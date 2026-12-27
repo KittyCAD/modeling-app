@@ -2,7 +2,7 @@ import {
   ActionButton,
   type ActionButtonProps,
 } from '@src/components/ActionButton'
-import { getDesktopHandoffUrl } from '@src/lib/browserHandoff'
+import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { HomeSidebarItemProps } from '@src/registry/contracts/homeSidebar'

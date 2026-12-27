@@ -3,6 +3,7 @@ export enum SceneExecutionEvents {
   FileChanged = 'file-changed',
   FileRenamed = 'file-renamed',
   LongExecution = 'long-execution',
+  ModelingResponse = 'modeling-response',
   ExecutionDone = 'execution-done',
 }
 

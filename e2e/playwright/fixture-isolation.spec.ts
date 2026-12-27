@@ -7,7 +7,9 @@ test.describe('Electron engine route isolation', { tag: '@desktop' }, () => {
 
   test('installs a filesystem test engine mock', async ({ context, page }) => {
     await mockCloudStorage(context)
-    await expect(page.getByTestId('home-header')).toBeVisible()
+    await expect(
+      page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeVisible()
   })
 
   test('connects to the engine in the following test', async ({ homePage }) => {

@@ -1,7 +1,7 @@
 // Walkie Talkie Antenna
 // Antenna for the walkie talkie assembly
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 import antennaLength from "parameters.kcl"
 

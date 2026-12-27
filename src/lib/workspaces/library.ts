@@ -6,13 +6,13 @@ import {
   type Workspace,
 } from '@src/lib/workspaces/layout'
 import { WorkspaceFileRule } from '@src/lib/workspaces/matching'
-import { Scope } from '@src/lib/workspaces/scope'
+import { WorkspaceScope } from '@src/lib/workspaces/scope'
 
 const definition = Schema.Struct({
   id: Schema.NonEmptyTrimmedString,
   label: Schema.NonEmptyTrimmedString,
-  defaultScope: Scope,
-  scopes: Schema.optional(Schema.Array(Scope)),
+  defaultScope: WorkspaceScope,
+  scopes: Schema.optional(Schema.Array(WorkspaceScope)),
   fileRules: Schema.optional(Schema.Array(WorkspaceFileRule)),
   layout: layoutSchema,
   statusBar: Schema.optional(statusSchema),
@@ -51,14 +51,14 @@ export function saveWorkspace(
   item: Workspace,
   presets: readonly Workspace[]
 ) {
+  const name = item.label.normalize().toLowerCase()
   if (
     !item.label ||
     [
       ...definitions,
       ...presets.filter((p) => p.defaultScope === item.defaultScope),
     ].some(
-      (w) =>
-        w.id !== item.id && w.label.toLowerCase() === item.label.toLowerCase()
+      (w) => w.id !== item.id && w.label.normalize().toLowerCase() === name
     )
   )
     return new Error('Enter a unique Workspace name.')
@@ -72,7 +72,11 @@ export function saveWorkspace(
 
 export type WorkspaceManagement = {
   options: readonly Workspace[]
-  select: (id: string, areaId?: string) => void | Promise<void>
+  select: (
+    id: string,
+    areaId?: string,
+    onCommit?: () => void
+  ) => void | Promise<void>
   projectProblem?: string
   share?: (item: Workspace) => Promise<string | Error | undefined>
 }

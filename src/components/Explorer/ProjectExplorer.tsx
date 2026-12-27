@@ -48,11 +48,12 @@ import {
   desktopSafePathSplit,
   fileNameHasExtension,
   getParentAbsolutePath,
+  getVersionedCreoExtensionWithPeriod,
   joinOSPaths,
   normalizeFilesystemPathForComparison,
-  PATHS,
   parentPathRelativeToApplicationDirectory,
 } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import type { MaybePressOrBlur } from '@src/lib/types'
@@ -66,7 +67,7 @@ import {
   type ProjectExplorerRowContextMenuItemContext,
   projectExplorerRowContextMenuItemsFacet,
 } from '@src/registry/contracts/projectExplorer'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { PROJECT_EXPLORER_COMMAND_IDS } from '@src/registry/extensions/keymap/defaultKeymap'
 import type { FocusEvent as ReactFocusEvent } from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -1179,9 +1180,6 @@ export function ProjectExplorerTree({
               if (host.isCurrent()) toast.success('Deleted successfully')
             })
           },
-          onOpenInNewWindow: () => {
-            window.electron?.openInNewWindow(row.path)
-          },
           onCopy: () => {
             copyToClipBoard.current = {
               path: row.path,
@@ -1336,12 +1334,15 @@ export function ProjectExplorerTree({
                 )
               }
             } else {
-              // Respect a user-typed extension otherwise assume the file is KCL.
+              // Keep the original extension when the user omits it.
               const fileName =
                 fileNameHasExtension(requestedName) ||
                 requestedName.startsWith('.')
                   ? requestedName
-                  : requestedName + FILE_EXT
+                  : requestedName +
+                    (getVersionedCreoExtensionWithPeriod(name) ||
+                      fsZds.extname(name) ||
+                      FILE_EXT)
               const requestedAbsoluteFilePathWithExtension = joinOSPaths(
                 getParentAbsolutePath(row.path),
                 name

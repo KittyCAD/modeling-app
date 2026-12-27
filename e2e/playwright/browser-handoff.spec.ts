@@ -1,5 +1,5 @@
 import { expect, test } from '@e2e/playwright/base-test'
-import { setup } from '@e2e/playwright/lib/appSetup'
+import { homeWorkspace, setup } from '@e2e/playwright/lib/appSetup'
 import { devices } from '@playwright/test'
 import { getAppFolderName } from '@src/lib/appFolderName'
 
@@ -17,6 +17,7 @@ test(
     })
     await page.goto(`/home?${query}#handoff-fragment`)
     const continuedUrl = new URL(page.url())
+    continuedUrl.pathname = '/'
     continuedUrl.searchParams.delete('ask-open-desktop')
 
     const continueButton = page.getByTestId('continue-to-web-app-button')
@@ -37,12 +38,12 @@ test(
     ).toBe(false)
 
     await continueButton.click()
-    await expect(page).toHaveURL(continuedUrl.toString())
     // Continuing cold-loads the full app. Use its normal bootstrap deadline,
     // without a fixture that could accept and click another handoff chooser.
-    await expect(page.getByTestId('home-section')).toBeVisible({
+    await expect(homeWorkspace(page)).toBeVisible({
       timeout: 20_000,
     })
+    await expect(page).toHaveURL(continuedUrl.toString())
     await expect(continueButton).toHaveCount(0)
     await expect
       .poll(() =>
@@ -111,11 +112,11 @@ test(
   async ({ context, page }, testInfo) => {
     await setup(context, page, testInfo, [], { mockApiRoutes: false })
     await page.goto('/home?retained=ordinary#home')
-    await expect(page.getByTestId('home-section')).toBeVisible({
+    await expect(homeWorkspace(page)).toBeVisible({
       timeout: 20_000,
     })
     await expect(page.getByTestId('continue-to-web-app-button')).toHaveCount(0)
-    await expect(page).toHaveURL(/\/home\?retained=ordinary#home$/)
+    await expect(page).toHaveURL(/\/\?retained=ordinary#home$/)
     await expect
       .poll(() =>
         page.evaluate(() => window.app.auth.actor.getSnapshot().value)
