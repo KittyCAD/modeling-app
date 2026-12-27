@@ -2323,6 +2323,11 @@ export function processCodeMirrorRanges({
   }
 }
 
+function overlapsCodeSelection(a: SourceRange, b: SourceRange) {
+  if (a[0] === a[1] || b[0] === b[1]) return isOverlap(a, b)
+  return a[0] < b[1] && b[0] < a[1]
+}
+
 function updateSceneObjectColors(
   codeBasedSelections: Array<{ codeRef?: { range?: SourceRange } }>,
   ast: Node<Program>,
@@ -2349,7 +2354,8 @@ function updateSceneObjectColors(
     const groupHasCursor = codeBasedSelections.some((selection) => {
       const range = selection?.codeRef?.range
       return (
-        range != null && isOverlap(range, topLevelRange(node.start, node.end))
+        range != null &&
+        overlapsCodeSelection(range, topLevelRange(node.start, node.end))
       )
     })
 
@@ -2811,7 +2817,10 @@ function findOverlappingArtifactsFromIndex(
   for (let i = 0; i < index.length; i++) {
     const { range, entry } = index[i]
     // Ranges in different files can share byte offsets.
-    if (range[2] === selectionRange[2] && isOverlap(range, selectionRange)) {
+    if (
+      range[2] === selectionRange[2] &&
+      overlapsCodeSelection(range, selectionRange)
+    ) {
       results.push(entry)
     }
   }
