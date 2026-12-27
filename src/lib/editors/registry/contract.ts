@@ -1,3 +1,4 @@
+import type { ProblemFixer } from '@src/lib/editorProblems/registry/contract'
 import type { AreaConfig } from '@src/lib/workspaces/layout'
 import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { CustomIconName } from '@src/components/CustomIcon'
@@ -13,8 +14,9 @@ import type {
   TransactionSpec,
 } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import type { ReadonlySignal } from '@preact/signals-core'
+import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type {
+  EditorMatchContext,
   EditorMatcher,
   EditorSourceContext,
 } from '@src/lib/editors/matching'
@@ -45,6 +47,8 @@ export interface EditorUpdate {
 
 /** One live working document, independent of the views displaying it. */
 export interface Editor {
+  /** Original storage bytes for a read-only file. Its empty text document is never a save source. */
+  readonly binary?: Signal<Uint8Array>
   readonly readOnly: ReadonlySignal<boolean>
   readonly id: symbol
   /** Undefined for a new buffer; otherwise a local path or cloud ID plus relative path. */
@@ -73,9 +77,15 @@ export interface EditorAreaGroup {
 }
 
 /** Language identity is distinct from a filename extension; not every language has a media type. */
-export interface EditorClassification {
-  readonly languageId: string
-  readonly mediaType?: string
+export type EditorClassification =
+  | { readonly languageId: string; readonly mediaType?: string }
+  | { readonly languageId?: never; readonly mediaType: string }
+
+/** Storage format known before reading text. Unregistered extensions use the text reader. */
+export interface EditorFileFormat {
+  readonly extension: `.${string}`
+  readonly representation: 'text' | 'binary'
+  readonly mediaType: string
 }
 
 /** Independent language descriptors classify source snapshots, before any editing behavior is installed. */
@@ -122,10 +132,9 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  fixer?: ProblemFixer
   /** Rendered when no compatible project or file is bound. */
   Unbound?: ComponentType
-  /** A compact action that stays available when the primary Area collapses. */
-  Indicator?: ComponentType<{ instance: EditorAreaGroup; reveal: () => void }>
   zookeeper?: AreaAutomation
   enabled?: () => boolean
   focusPriority?: number
@@ -142,6 +151,9 @@ export interface EditorAreaMetadata {
 /** A file Area binds its typed context once; the registry stores its uniform rendering interface. */
 export interface EditorAreaContribution extends EditorAreaMetadata {
   scope: 'file'
+  /** Return a stable provider identity. A change releases the old binding even
+   * when the same Area still matches, for example after a file rename. */
+  bindingKey?: (input: EditorMatchContext) => unknown
   bind: (host: EditorAreaHost) => ComponentType<EditorSurfaceProps> | Error
 }
 
@@ -250,7 +262,7 @@ export interface EditorsService {
   /** Synchronously create an independent document from contents already loaded by the caller. */
   openEditor: (
     src: string | undefined,
-    contents: string,
+    contents: string | { bytes: Uint8Array; approvedBytes?: number },
     opening?: OpenProjectSession
   ) => Editor | Error
   /** Update an editor's source after a rename or reassociation; performs no file IO. */
@@ -279,6 +291,11 @@ export const editorsContract = contract({
     EditorReadOnlyPolicy,
     readonly EditorReadOnlyPolicy[]
   >('editors.readOnlyPolicies', (values) => values),
+  /** First matching extension in Plankton precedence order wins. */
+  editorFileFormatsFacet: new Facet<
+    EditorFileFormat,
+    readonly EditorFileFormat[]
+  >('editors.fileFormats', (inputs) => inputs),
   editorLanguagesFacet: new Facet<EditorLanguage, readonly EditorLanguage[]>(
     'editors.languages',
     (inputs) => inputs
@@ -300,6 +317,7 @@ export const editorsContract = contract({
 export const {
   editorNamingService,
   editorsService,
+  editorFileFormatsFacet,
   editorLanguagesFacet,
   editorReadOnlyPoliciesFacet,
   editorCapabilityFacet,
@@ -313,5 +331,6 @@ export const observations = inputs({
   editorCapabilityFacet: observe(editorCapabilityFacet),
   workspaceAreasFacet: observe(workspaceAreasFacet),
   codeEditorsExtensionFacet: observe(codeEditorsExtensionFacet),
+  editorFileFormatsFacet: observe(editorFileFormatsFacet),
   editorLanguagesFacet: observe(editorLanguagesFacet),
 })

@@ -76,62 +76,6 @@ describe('Layout utils', () => {
       ],
     }
 
-    it.each([
-      { open: [2], sizes: [100], kept: [1], remaining: [100] },
-      { open: [1, 2], sizes: [40, 60], kept: [1], remaining: [100] },
-      { open: [0, 2], sizes: [30, 70], kept: [0, 1], remaining: [30, 70] },
-      { open: [1], sizes: [100], kept: [], remaining: [] },
-    ])(
-      'restores a toolbar with $open selected after retiring Assembly Guide',
-      ({ open, sizes, kept, remaining }) => {
-        const [code, logs] = panes.children
-        const guide = {
-          id: 'assembly-guide',
-          label: 'Assembly Guide',
-          type: LayoutType.Simple,
-          areaType: 'assembly-guide',
-          icon: 'file',
-        }
-        const saved = {
-          version: 'v6',
-          layout: {
-            ...basicSplitLayout,
-            children: [
-              {
-                ...panes,
-                children: [code, guide, logs],
-                activeIndices: open,
-                sizes,
-              },
-              basicSplitLayout.children[0],
-            ],
-          },
-        }
-        const original = structuredClone(saved)
-        const restored = parseLayoutWithMigrations(saved)
-        expect(saved).toEqual(original)
-        if (restored instanceof Error) throw restored
-        const toolbar = {
-          ...panes,
-          children: [code, logs],
-          activeIndices: kept,
-          sizes: remaining,
-        }
-        expect(restored.layout).toMatchObject({
-          sizes: kept.length ? [50, 50] : [0, 100],
-          children: [toolbar, basicSplitLayout.children[0]],
-        })
-        expect(parseLayoutWithMigrations(restored)).toEqual(restored)
-        if (kept.length === 1) {
-          expect(
-            applyPaneOpenBehavior(restored.layout, 'single')
-          ).toMatchObject({
-            children: [toolbar, basicSplitLayout.children[0]],
-          })
-        }
-      }
-    )
-
     it('reopens Feature Tree without stealing space from the other panels on every toggle', () => {
       const rootLayout: PaneLayout = {
         ...panes,

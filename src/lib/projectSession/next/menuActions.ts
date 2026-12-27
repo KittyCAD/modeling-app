@@ -19,7 +19,7 @@ import type {
 export function createSessionImportCommand(
   session: OpenProjectSession,
   deps: {
-    homePreview?: ReadonlySignal<boolean>
+    projectCommandsHidden?: ReadonlySignal<boolean>
     projects: ProjectSessionService
     destination: () => Pick<ActiveWorkspace, 'tabId' | 'openFile'> | undefined
     files: FileOperationsRegistryService
@@ -29,7 +29,8 @@ export function createSessionImportCommand(
   const project = session.project.peek()
   const root = project.contents.path
   const canImport = () =>
-    session.project.value.metadata.readWriteAccess && !deps.homePreview?.value
+    session.project.value.metadata.readWriteAccess &&
+    !deps.projectCommandsHidden?.value
   return createAddFileToProjectCommand({
     isAvailable: canImport,
     onSubmit: async (data) => {

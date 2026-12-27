@@ -1,7 +1,7 @@
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { watchProjectStorage } from '@src/lib/projectSession/watchStorage'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))

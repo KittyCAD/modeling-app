@@ -143,6 +143,8 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
         const current = () =>
           session.resource.peek() === scene &&
           scene.isConnected() &&
+          (scene.presentation === 'geometry-only' ||
+            !scene.machineInput?.isDraft?.()) &&
           !runtime.executing.peek() &&
           !runtime.failed.peek() &&
           runtime.state.peek() === outcome.result &&

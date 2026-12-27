@@ -39,6 +39,7 @@ import {
   type MachineModelingOwner,
   openMachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
+import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { Themes } from '@src/lib/theme'
 import { SKETCH_SOLVE_ORIGIN_SPRITE } from '@src/machines/sketchSolve/originSprite'
@@ -235,9 +236,8 @@ it.each(['standalone', 'project'])(
       await failedRun(kcl('partial = 18\nbroken = missingValue'))
       expect(screen.getByRole('button', { name: /partial/ })).toBeVisible()
       expect(screen.queryByText('lastGood')).not.toBeInTheDocument()
-      expect(
-        screen.queryByRole('button', { name: 'View error' })
-      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'View error' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /Execute/ })).toBeNull()
       expect(execution.state.value.readOnly).toBe(true)
     } finally {
       projects.closeProject()
@@ -2390,3 +2390,88 @@ it('opens Import for the preview destination while Files owns focus', async () =
     await opened.dispose()
   }
 })
+
+it('edits an existing sketch on a private native context and returns to the original local model', async () => {
+  const view = await openMachineTestView(
+    'local',
+    `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+}`,
+    { linked: true }
+  )
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const initial = host.owner.peek()!
+    const context = await view.native.nativeContextHost.create()
+    const sketch = [...initial.model.artifactGraph.values()].find(
+      (artifact) => artifact.type === 'sketchBlock'
+    )
+    assert(sketch)
+    initial.actor.send({
+      type: 'Edit sketch solve',
+      data: { artifactId: sketch.id },
+    })
+    await vi.waitFor(() =>
+      expect(initial.actor.getSnapshot().matches('sketchSolveMode')).toBe(true)
+    )
+    expect(await view.native.nativeContextHost.create()).not.toBe(context)
+    initial.actor.send({ type: 'Exit sketch' })
+    await vi.waitFor(() => {
+      expect(host.error.peek()).toBeUndefined()
+      expect(host.owner.peek()?.actor.getSnapshot().matches('idle')).toBe(true)
+      expect(host.owner.peek()).not.toBe(initial)
+    })
+    expect(await view.native.nativeContextHost.create()).toBe(context)
+  } finally {
+    await host.dispose()
+    await view.dispose()
+  }
+})
+
+it.each(['streamed', 'local'] as const)(
+  'reports a failed %s Modeling command against the edited source until recovery',
+  async (presentation) => {
+    const opened = await openMachineTestView(presentation, undefined, {
+      linked: presentation === 'local',
+    })
+    const { owner, native } = opened
+    try {
+      owner.scene.machineInput.manager.started = true
+      const run = async (value: string) => {
+        owner.model.updateCodeEditor(
+          '@settings(kclVersion = 3.0)\nanswer = ' + value,
+          { shouldExecute: false, shouldWriteToDisk: false }
+        )
+        await owner.model.executeCode()
+      }
+      await run('missingValue')
+      const failure = native.machineFailure.peek()
+      expect(owner.model.errors[0]?.msg).toContain('missingValue')
+      expect(failure?.error).toBe(owner.model.errors[0])
+      assert(failure)
+      expect(
+        new TextDecoder().decode(
+          failure.failedSources.files.get(failure.failedSources.src)
+        )
+      ).toBe(opened.view.editor.contents.peek())
+      const source = opened.view.editor.contents.peek()
+      const failed = { ...failure, running: false, stale: true }
+      expect(executionDiagnostics(failed, source)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            severity: 'error',
+            from: source.indexOf('missingValue'),
+          }),
+        ])
+      )
+      await run('42')
+      expect(native.machineFailure.peek()).toBeUndefined()
+      expect(native.failed.peek()).toBe(false)
+    } finally {
+      await opened.dispose()
+    }
+  }
+)

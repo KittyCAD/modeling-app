@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema'
 import type { Layout, LayoutLeaf } from '@src/lib/workspaces/layout'
-import { Scope } from '@src/lib/workspaces/scope'
+import { AreaScope } from '@src/lib/workspaces/scope'
 
 const id = Schema.NonEmptyTrimmedString
 const placement = Schema.Union(
@@ -15,7 +15,7 @@ const placement = Schema.Union(
     companionId: id,
     areaType: id,
     placementId: id,
-    scope: Scope,
+    scope: AreaScope,
   })
 )
 export type StatusPlacement = typeof placement.Type
@@ -67,6 +67,9 @@ export function pruneStatus(bar: StatusLayout, root: Layout): StatusLayout {
   }
   visit(root)
   const keep = (p: StatusPlacement) => {
+    // Older layouts included the global Activity tray. Keep links to actual Activity Areas.
+    if (p.kind === 'launcher' && p.companionId === 'activity.unread')
+      return false
     if (p.kind !== 'area') return true
     const leaf = placements.get(p.placementId)
     return leaf?.areaId === p.areaType && leaf.scope === p.scope
@@ -90,8 +93,7 @@ export function populate(
         entries.push({ kind: 'item', itemId })
         known.add(itemId)
       }
-    // On the left, keep default launchers after the app controls (version,
-    // updates and environment). Preserve explicit item placements.
+    // Keep launchers after the default left controls until items are explicitly placed.
     if (side === 'start' && bar.start.every((p) => p.kind === 'launcher'))
       return [...entries, ...bar.start]
     return [...bar[side], ...entries]

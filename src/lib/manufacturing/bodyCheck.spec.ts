@@ -31,8 +31,10 @@ import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSetting
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import * as geometry from '@src/lib/kcl/scene/open'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
 import { checkBodies } from '@src/lib/manufacturing/bodyCheck'
 import {
+  BodyCheckError,
   EngineUnavailableError,
   foreignImportMessage,
   MultipleSolidsError,
@@ -216,7 +218,7 @@ it.each<[string, BodyType[], HiddenState[], string?]>([
   const issue = await checkBodies(app, client, [localPart()], lifetime.signal)
   if (error)
     expect(issue).toMatchObject({ message: expect.stringContaining(error) })
-  else expect(issue).toEqual(new Map([['model.kcl', []]]))
+  else expect(issue).toEqual(new Map([['model.kcl', { helpers: [] }]]))
   expect(close).toHaveBeenCalledOnce()
 })
 
@@ -243,7 +245,7 @@ it.each(['second solid', 'duplicate', 'unavailable'])(
       expect(issue).toMatchObject({
         message: expect.stringContaining('multiple solid bodies'),
       })
-    else expect(issue).toEqual(new Map([['model.kcl', []]]))
+    else expect(issue).toEqual(new Map([['model.kcl', { helpers: [] }]]))
   }
 )
 
@@ -272,7 +274,7 @@ it.each([true, false])(
         project: { root: '/project' },
         message: expect.stringContaining('multiple solid bodies'),
       })
-    } else expect(issue).toEqual(new Map([['model.kcl', []]]))
+    } else expect(issue).toEqual(new Map([['model.kcl', { helpers: [] }]]))
     expect(close).toHaveBeenCalledOnce()
   }
 )
@@ -458,7 +460,7 @@ profile = sketch(on = XY) {
   // Use a distinct snapshot so this exercises the single-body engine reply.
   const extrusion = kcl(cylinder + '\n// revised extrusion')
   expect(await checkBodies(app, client, [extrusion], lifetime.signal)).toEqual(
-    new Map([['model.kcl', []]])
+    new Map([['model.kcl', { helpers: [] }]])
   )
   expect(send).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -487,7 +489,10 @@ it('resolves local helpers from the files saved at submission', async () => {
     await checkBodies(app, client, [part], lifetime.signal, files)
   ).toEqual(
     new Map([
-      ['model.kcl', [{ path: 'parameters.kcl', size: dimensions.length }]],
+      [
+        'model.kcl',
+        { helpers: [{ path: 'parameters.kcl', size: dimensions.length }] },
+      ],
     ])
   )
 })
@@ -532,11 +537,19 @@ it('reports saved imports from each pinned revision and skips unrelated assets',
     new Map([
       [
         'main.kcl',
-        [{ path: 'lib/main.kcl', size: new Blob([submittedHelper]).size }],
+        {
+          helpers: [
+            { path: 'lib/main.kcl', size: new Blob([submittedHelper]).size },
+          ],
+        },
       ],
       [
         'revised.kcl',
-        [{ path: 'lib/main.kcl', size: new Blob([revisedHelper]).size }],
+        {
+          helpers: [
+            { path: 'lib/main.kcl', size: new Blob([revisedHelper]).size },
+          ],
+        },
       ],
     ])
   )
@@ -544,6 +557,274 @@ it('reports saved imports from each pinned revision and skips unrelated assets',
     ['project', 'submitted'],
     ['project', 'revised'],
   ])
+})
+
+async function inspection() {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const inspect = vi.fn<KclGeometryService['inspect']>()
+  await registry.configure([provide(kclGeometryService, { inspect })])
+  return {
+    app: { registry, wasmPromise },
+    inspect,
+    client: new Client({ token: 'test', baseUrl: 'https://test.invalid' }),
+    lifetime: new AbortController(),
+  }
+}
+
+const cube = readFileSync('rust/kcl-lib/tests/inputs/cube.step', 'utf8')
+
+it('inspects exact STEP bytes alongside KCL and warns even for one imported solid', async () => {
+  const { app, client, lifetime, inspect } = await inspection()
+  inspect.mockResolvedValue('solid')
+  const entry = 'parts/cube.StP'
+  const pinned = (entry: string): Part => ({
+    ...localPart(entry),
+    files: [],
+    project: { id: 'project', version: 'saved', root: '', pdfs: [] },
+  })
+  const zip = await new JSZip()
+    .file('main.kcl', cylinder)
+    .file(entry, cube)
+    .file('unused.step', 'invalid')
+    .generateAsync({ type: 'arraybuffer' })
+  const download = vi
+    .spyOn(cloud, 'downloadRemoteProjectArchive')
+    .mockResolvedValue(zip)
+  const checked = await checkBodies(
+    app,
+    client,
+    [pinned('main.kcl'), pinned(entry)],
+    lifetime.signal
+  )
+  if (checked instanceof Error) throw checked
+  expect(download).toHaveBeenCalledOnce()
+  expect(download.mock.calls[0].slice(1, 3)).toEqual(['project', 'saved'])
+  expect(inspect).toHaveBeenCalledTimes(2)
+  const { src, files } = inspect.mock.calls[1][0]
+  expect(new TextDecoder().decode(files.get(src))).toContain(
+    '@(targetRepresentation = brep)\nimport "part.step" as previewModel'
+  )
+  expect(files.get('/preview/part.step')).toEqual(
+    new TextEncoder().encode(cube)
+  )
+  const step = checked.get(entry)
+  expect(step).toEqual({
+    helpers: [],
+    modelWarning: { reason: 'unverified', fingerprint: expect.any(String) },
+  })
+  const local = localPart(entry, cube)
+  const picked = await checkBodies(app, client, [local], lifetime.signal)
+  if (picked instanceof Error) throw picked
+  expect(picked.get(entry)).toEqual(step)
+  const saved = await checkBodies(app, client, [local], lifetime.signal, [
+    {
+      relativePath: entry,
+      data: new TextEncoder().encode(
+        cube.replace('Boss-Extrude1', 'Boss-Extrude2')
+      ),
+    },
+  ])
+  if (saved instanceof Error) throw saved
+  expect(saved.get(entry)?.modelWarning?.fingerprint).not.toBe(
+    step?.modelWarning?.fingerprint
+  )
+})
+
+it.each(['multiple', 'surface'] as const)(
+  'blocks a STEP file when inspection reports %s',
+  async (result) => {
+    const { app, client, lifetime, inspect } = await inspection()
+    inspect.mockResolvedValue(result)
+    const part = localPart('cube.step', cube)
+    const issue = await checkBodies(app, client, [part], lifetime.signal)
+    expect(issue).toBeInstanceOf(
+      result === 'multiple' ? MultipleSolidsError : BodyCheckError
+    )
+    expect(issue).toMatchObject({
+      entry: part.entry,
+      message: expect.stringContaining(part.entry),
+    })
+  }
+)
+
+it('blocks missing, empty, malformed and unreadable STEP bytes before inspection', async () => {
+  const { app, client, lifetime, inspect } = await inspection()
+  const part = localPart('cube.step', cube)
+  for (const text of [
+    undefined,
+    '',
+    'not STEP',
+    cube.slice(0, 100),
+    'ISO-10303-21; HEADER; ENDSEC; DATA; ENDSEC; END-ISO-10303-21;',
+    'ISO-10303-21; HEADER; ENDSEC; DATA;' +
+      ' '.repeat(1025) +
+      'ENDSEC; END-ISO-10303-21;',
+  ]) {
+    const files =
+      text === undefined
+        ? []
+        : [{ relativePath: part.entry, data: new TextEncoder().encode(text) }]
+    expect(
+      await checkBodies(app, client, [part], lifetime.signal, files)
+    ).toMatchObject({
+      entry: part.entry,
+      message: expect.stringContaining(part.entry),
+    })
+  }
+  vi.spyOn(part.files[0].data, 'arrayBuffer').mockRejectedValue(
+    new Error('Unreadable')
+  )
+  expect(
+    await checkBodies(app, client, [part], lifetime.signal)
+  ).toBeInstanceOf(BodyCheckError)
+  expect(inspect).not.toHaveBeenCalled()
+})
+
+it('accepts STEP with padding before the first entity and after the trailer', async () => {
+  const { app, client, lifetime, inspect } = await inspection()
+  const padding = ' '.repeat(2048)
+  const part = localPart(
+    'cube.step',
+    cube.replace('DATA;', 'DATA;' + padding) + padding
+  )
+  inspect.mockResolvedValueOnce('solid')
+  expect(
+    await checkBodies(app, client, [part], lifetime.signal)
+  ).toBeInstanceOf(Map)
+  expect(inspect).toHaveBeenCalledOnce()
+})
+
+it('warns on a rejected STEP inspection, but blocks cancellation and rejected KCL', async () => {
+  const { app, client, lifetime, inspect } = await inspection()
+  const part = localPart('cube.step', cube)
+  const failure = new Error('Import failed')
+  inspect.mockRejectedValueOnce(failure)
+  const result = await checkBodies(app, client, [part], lifetime.signal)
+  if (result instanceof Error) throw result
+  expect(result.get(part.entry)?.modelWarning?.reason).toBe('unverified')
+  inspect.mockRejectedValueOnce(new DOMException('Canceled', 'AbortError'))
+  expect(
+    await checkBodies(app, client, [part], lifetime.signal)
+  ).toBeInstanceOf(BodyCheckError)
+  inspect.mockRejectedValueOnce(failure)
+  expect(
+    await checkBodies(app, client, [localPart()], lifetime.signal)
+  ).toBeInstanceOf(BodyCheckError)
+})
+
+it.each(['cube.step', 'cube.kcl'])(
+  'stops waiting for %s after 30 seconds even if inspection ignores cancellation',
+  async (entry) => {
+    const { app, client, lifetime, inspect } = await inspection()
+    const part = localPart(entry, entry === 'cube.step' ? cube : cylinder)
+    const started = Promise.withResolvers<AbortSignal>()
+    const late = Promise.withResolvers<'multiple'>()
+    inspect.mockImplementationOnce((_, signal) => {
+      started.resolve(signal)
+      return late.promise
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const checking = checkBodies(app, client, [part], lifetime.signal)
+    const signal = await started.promise
+    vi.advanceTimersByTime(29_999)
+    expect(signal.aborted).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(signal.aborted).toBe(true)
+    const result = await checking
+    late.resolve('multiple')
+    if (result instanceof Error) throw result
+    expect(result.get(part.entry)?.modelWarning).toEqual({
+      reason: 'unavailable',
+      fingerprint: expect.any(String),
+    })
+  }
+)
+
+it('limits a KCL timeout warning to the checked model and its imports', async () => {
+  const { app, client, lifetime, inspect } = await inspection()
+  const part = localPart(
+    'model.kcl',
+    '@settings(kclVersion = 3.0)\nimport length from "parameters.kcl"\nvalue = length'
+  )
+  const files = [
+    {
+      relativePath: part.entry,
+      data: new Uint8Array(await part.files[0].data.arrayBuffer()),
+    },
+    {
+      relativePath: 'parameters.kcl',
+      data: new TextEncoder().encode('export length = 10mm'),
+    },
+    { relativePath: 'unused.kcl', data: new Uint8Array() },
+  ]
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  inspect.mockImplementation(async () => {
+    await Promise.resolve()
+    vi.advanceTimersByTime(30_000)
+    return 'multiple'
+  })
+  const check = async () => {
+    const result = await checkBodies(
+      app,
+      client,
+      [part],
+      lifetime.signal,
+      files
+    )
+    if (result instanceof Error) throw result
+    const checked = result.get(part.entry)
+    expect(checked?.helpers).toEqual([
+      { path: 'parameters.kcl', size: files[1].data.length },
+    ])
+    expect(checked?.modelWarning?.fingerprint).toBeTruthy()
+    return checked?.modelWarning?.fingerprint
+  }
+  const selected = await check()
+  files[2].data = new TextEncoder().encode('unused = 2')
+  expect(await check()).toBe(selected)
+  files[1].data = new TextEncoder().encode('export length = 11mm')
+  expect(await check()).not.toBe(selected)
+})
+
+it('allows inconclusive and unavailable STEP inspections with a warning, but never a canceled check', async () => {
+  const { app, client, lifetime, inspect } = await inspection()
+  const part = localPart('cube.step', cube)
+  const check = () => checkBodies(app, client, [part], lifetime.signal)
+  for (const body of [
+    'unknown',
+    'empty',
+    'solid-incomplete',
+    'unavailable',
+  ] as const) {
+    inspect.mockResolvedValueOnce(body)
+    const result = await check()
+    if (result instanceof Error) throw result
+    expect(result.get(part.entry)?.modelWarning?.reason).toBe(
+      body === 'unavailable' ? 'unavailable' : 'unverified'
+    )
+  }
+  const timeout = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timeout.signal)
+  inspect.mockImplementationOnce(async (_, signal) => {
+    timeout.abort(new DOMException('Timed out', 'TimeoutError'))
+    signal.throwIfAborted()
+    return 'unknown'
+  })
+  const timedOut = await check()
+  if (timedOut instanceof Error) throw timedOut
+  expect(timedOut.get(part.entry)?.modelWarning?.reason).toBe('unavailable')
+  inspect.mockImplementationOnce(async () => {
+    lifetime.abort()
+    return 'unavailable'
+  })
+  expect(await check()).toBeInstanceOf(BodyCheckError)
 })
 
 it.each(['standalone.kcl', 'model.step', 'model.stp'])(
@@ -621,16 +902,9 @@ it('rechecks saved inputs on submission while reusing a matching inspection from
 })
 
 it('uses the supplied geometry service to decide whether to reject a multi-solid part', async () => {
-  const registry = new Registry()
-  onTestFinished(() => registry.dispose())
-  const inspect = vi.fn(async () => 'multiple' as const)
-  await registry.configure([provide(kclGeometryService, { inspect })])
-  const result = await checkBodies(
-    { registry, wasmPromise },
-    new Client({ token: 'test', baseUrl: 'https://test.invalid' }),
-    [localPart()],
-    new AbortController().signal
-  )
+  const { app, client, lifetime, inspect } = await inspection()
+  inspect.mockResolvedValue('multiple')
+  const result = await checkBodies(app, client, [localPart()], lifetime.signal)
   expect(result).toBeInstanceOf(MultipleSolidsError)
   expect(inspect).toHaveBeenCalledOnce()
 })

@@ -26,7 +26,6 @@ export class EditorFixture {
   private diagnosticsGutterIcon!: Locator
   public codeContent!: Locator
   public activeLine!: Locator
-  public lines!: Locator
 
   constructor(page: Page) {
     this.page = page
@@ -34,7 +33,6 @@ export class EditorFixture {
     this.diagnosticsTooltip = page.locator('.cm-tooltip-lint')
     this.diagnosticsGutterIcon = page.locator('.cm-lint-marker-error')
     this.activeLine = this.page.locator('.cm-activeLine')
-    this.lines = this.page.locator('.cm-line')
   }
 
   private _expectEditorToContain =
@@ -223,14 +221,33 @@ export class EditorFixture {
     return openPane(this.page, 'code')
   }
   async scrollToBottom() {
-    let nextLineCount = await this.lines.count()
+    let nextLineCount = await this.scrollLastEditorLineIntoView()
     let currLineCount: number
     do {
       currLineCount = nextLineCount
-      await this.lines.last().scrollIntoViewIfNeeded()
       await this.page.waitForTimeout(50)
-      nextLineCount = await this.lines.count()
+      nextLineCount = await this.scrollLastEditorLineIntoView()
     } while (nextLineCount !== currLineCount)
+  }
+  private async scrollLastEditorLineIntoView() {
+    return this.codeContent.evaluate((element) => {
+      if (!(element instanceof HTMLElement)) {
+        throw new Error('Expected an HTML code editor')
+      }
+      const lines = element.querySelectorAll('.cm-line')
+      const lastLine = lines.item(lines.length - 1)
+      if (lastLine instanceof HTMLElement) {
+        const line = lastLine as HTMLElement & {
+          scrollIntoViewIfNeeded?: () => void
+        }
+        if (typeof line.scrollIntoViewIfNeeded === 'function') {
+          line.scrollIntoViewIfNeeded()
+        } else {
+          line.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        }
+      }
+      return lines.length
+    })
   }
   async scrollToText(text: string, placeCursor?: boolean) {
     if (!(await this.checkIfPaneIsOpen())) {

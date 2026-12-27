@@ -55,6 +55,10 @@
     "/docs/developer-tools/api/api-calls/get-an-async-operation",
     "Get an async operation."
   ],
+  "GET /billing/credit-bundles": [
+    "/docs/developer-tools/api/payments/list-credit-bundles-currently-available-for-sale",
+    "List credit bundles currently available for sale."
+  ],
   "GET /execution/jobs": [
     "/docs/developer-tools/api/executor/list-execution-jobs-owned-by-the-active-user-or-organization",
     "List execution jobs owned by the active user or organization."
@@ -660,8 +664,8 @@
     "Get an itemized paID Factory invoice for your account."
   ],
   "GET /user/factory/jobs/{job_id}/quotes/{quote_id}": [
-    "/docs/developer-tools/api/factory/get-your-published-factory-quote-with-its-current-shipping,-tax,-credits,-and-checkout-total",
-    "Get your published Factory quote with its current shipping, tax, credits, and checkout total."
+    "/docs/developer-tools/api/factory/get-your-published-factory-quote-with-shipping,-tax,-and-the-checkout-total",
+    "Get your published Factory quote with shipping, tax, and the checkout total."
   ],
   "POST /user/factory/jobs/{job_id}/quotes/{quote_id}/accept": [
     "/docs/developer-tools/api/factory/recover-an-already-paid-legacy-factory-invoice.-for-new-payments,-use-the-quote-payment-endpoint",
@@ -926,5 +930,13 @@
   "GET /ws/ml/reasoning/{id}": [
     "/docs/developer-tools/api/ml/open-a-websocket-to-prompt-the-ml-copilot",
     "Open a websocket to prompt the ML copilot."
+  ],
+  "GET /user/zookeeper/simulation-permission": [
+    null,
+    "Get the signed-in user's simulation permission."
+  ],
+  "PUT /user/zookeeper/simulation-permission": [
+    null,
+    "Set the signed-in user's simulation permission."
   ]
 }

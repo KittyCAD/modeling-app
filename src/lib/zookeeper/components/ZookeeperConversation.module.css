@@ -1,11 +1,15 @@
 .pane {
-  container: projectChat / size;
+  container: projectChat zookeeper / size;
   overflow-wrap: anywhere;
 }
 
 .scroll {
   /* The conversation preserves the reading position during reflow and history loads. */
   overflow-anchor: none;
+}
+
+.scroll,
+.queue {
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
 }
@@ -203,6 +207,23 @@
   }
 }
 
+.viewportChoice {
+  @apply fixed m-0 flex cursor-pointer items-center justify-center overflow-hidden rounded-md border-0 bg-primary/5 p-0 ring-2 ring-inset ring-primary/40 transition-colors;
+}
+
+.viewportChoice > span {
+  @apply absolute flex items-center gap-2 rounded-full bg-default px-4 py-2 text-sm font-medium text-default shadow-lg;
+  bottom: min(6rem, 12%);
+}
+
+.viewportChoice:is(:hover, :focus-visible) {
+  @apply bg-primary/15 ring-primary outline-none;
+}
+
+.viewportChoice:is(:hover, :focus-visible) > span {
+  @apply bg-primary text-white;
+}
+
 /* Size labels against the space left by dictation, Cancel and Send. */
 .tools .zoodleButton {
   --button-padding: 4px;
@@ -265,7 +286,7 @@
   }
 }
 
-@container (height < 23rem) {
+@container zookeeper (height < 23rem) {
   .composer {
     padding-block: 4px;
     gap: 3px;
@@ -297,7 +318,7 @@
   }
 }
 
-@container (height < 16rem) {
+@container zookeeper (height < 16rem) {
   .composer {
     padding-block: 2px;
     gap: 2px;

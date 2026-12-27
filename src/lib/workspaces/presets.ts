@@ -1,4 +1,4 @@
-import type { ModelingConfig } from '@src/lib/kcl/modeling/preview'
+import { emptyStatus } from '@src/lib/workspaces/status'
 import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
@@ -8,21 +8,24 @@ export function area(
 ): LayoutLeaf {
   return { kind: 'area', id, scope, areaId, collapsed }
 }
-export const statusBar = {
-  start: [
-    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
-  ],
-  end: [],
-  hidden: [],
-} as const
+export const statusBar = emptyStatus
 
 export const libraryView: Workspace = {
   id: 'home.library',
   label: 'Libraries',
   defaultScope: 'global',
-  defaultVersion: 1,
+  defaultVersion: 2,
   statusBar,
-  layout: area('home.libraries', 'global'),
+  layout: {
+    kind: 'split',
+    id: 'home',
+    direction: 'horizontal',
+    sizes: [26, 74],
+    children: [
+      area('home.welcome', 'global'),
+      area('home.libraries', 'global'),
+    ],
+  },
 }
 
 function dashboard(top: Layout): Layout {
@@ -41,28 +44,18 @@ function dashboard(top: Layout): Layout {
         children: [
           area('cad', 'global'),
           area('manufacturing', 'global'),
-          area('interface', 'global'),
+          { ...area('interface', 'global'), config: { intro: true } },
         ],
       },
     ],
   }
 }
-/** Only fold the original dashboard placements, leaving moved or replaced Areas alone. */
-export function homeTools(root: Layout): LayoutLeaf[] {
-  if (root.kind === 'area') return []
-  if (root.id !== 'home-tools') return root.children.flatMap(homeTools)
-  return root.children.filter(
-    (item): item is LayoutLeaf =>
-      item.kind === 'area' &&
-      item.id === item.areaId &&
-      ['cad', 'manufacturing', 'interface'].includes(item.areaId)
-  )
-}
-
-export const recentChats = {
-  ...area('recent-chats', 'global', 'zookeeper.recent', true),
-  autoCollapse: true,
-}
+export const recentChats = area(
+  'recent-chats',
+  'global',
+  'zookeeper.recent',
+  true
+)
 
 export const home = dashboard({
   kind: 'split',
@@ -85,19 +78,72 @@ export const homeComposer: Workspace = {
     children: [recentChats, area('home.composer', 'global')],
   },
 }
+const homeModelTools = [
+  area('home-feature-tree', 'file', 'kcl.feature-tree', true),
+  area('home-named-views', 'file', 'kcl.named-views', true),
+  area('home-code', 'file', 'editors.code', true),
+]
+
+export function homeModelColumn(
+  viewer: LayoutLeaf,
+  includeTool: (item: LayoutLeaf) => boolean = () => true
+): Layout {
+  const tools = homeModelTools.filter(includeTool)
+  if (!tools.length) return viewer
+  return {
+    kind: 'split',
+    id: 'home-model-column',
+    direction: 'horizontal',
+    sizes: [70, 30],
+    children: [
+      viewer,
+      {
+        kind: 'split',
+        id: 'home-model-tools',
+        direction: 'vertical',
+        sizes: tools.map(() => 1),
+        children: tools,
+      },
+    ],
+  }
+}
+
 function projectHome(preview: boolean): Workspace {
-  const children = [recentChats, area('ttc', 'project')]
+  const children: Layout[] = [recentChats, area('ttc', 'project')]
   if (preview)
-    children.push({
-      ...area('modeling-scene', 'file', 'kcl.modeling'),
-      config: { preview: true } satisfies ModelingConfig,
-    })
+    children.push(
+      homeModelColumn(area('modeling-scene', 'file', 'kcl.modeling'))
+    )
   return {
     id: 'home.preview',
+    projectCommands: 'hidden',
+    areas: {
+      ttc: { config: { conversation: 'home' } },
+      'zookeeper.recent': { config: { conversation: 'home' } },
+      'kcl.modeling': {
+        config: { preview: true, toolbar: 'collapsible' },
+        shortcuts: [
+          { id: 'kcl.feature-tree' },
+          { id: 'files', label: 'Project Files' },
+          { id: 'editors.code', label: 'KCL' },
+        ],
+        destination: { id: 'modeling', label: 'Open in Design Workspace' },
+      },
+      'kcl.feature-tree': {
+        preferBelow: 'files',
+      },
+      'kcl.named-views': {},
+      files: { preferBelow: 'kcl.feature-tree' },
+      'editors.code': {},
+      cad: {},
+      manufacturing: {},
+      interface: {},
+      docs: {},
+    },
     globalId: 'home.dashboard',
     statusBar,
     label: 'Home',
-    defaultScope: 'file',
+    defaultScope: 'project',
     defaultVersion: 2,
     layout: dashboard({
       kind: 'split',
@@ -121,13 +167,13 @@ export function withFiles(main: Layout): Layout {
     children: [files, main],
   }
 }
-const projectChat: Layout = {
+const projectChat = {
   kind: 'split',
   id: 'right-toolbar',
   direction: 'vertical',
   sizes: [32, 68],
   children: [recentChats, area('ttc', 'project')],
-}
+} satisfies Layout
 export const modeling = {
   kind: 'split',
   id: 'default',
@@ -154,8 +200,8 @@ export const modeling = {
   ],
 } satisfies Layout
 
-// The v6 toolbar follows the Files move. Keep each pane paired with its weight.
-export function designToolbar(node: Layout, version = 6): Layout {
+// Keep each Modeling pane paired with its weight when Files moves to the browser.
+function designToolbar(node: Layout): Layout {
   if (
     node.kind !== 'split' ||
     node.id !== 'left-toolbar' ||
@@ -166,7 +212,7 @@ export function designToolbar(node: Layout, version = 6): Layout {
     .map((_, index) => index)
     .filter((index) => {
       const child = node.children[index]
-      if (version >= 7 || child.kind !== 'area' || !child.collapsed) return true
+      if (child.kind !== 'area' || !child.collapsed) return true
       if (
         index === 2 &&
         child.id === 'variables' &&
@@ -199,28 +245,23 @@ export function designToolbar(node: Layout, version = 6): Layout {
   }
 }
 
-// Design originally kept Files in the next column or in the modeling toolbar.
-// Only move those placements so a rearranged sidebar stays as the user left it.
-export function stackDesignFiles(root: Layout): Layout {
+// Only move the default Files placement from the Project or Modeling layout.
+export function stackDesignFiles(content: Layout): Layout {
+  const libraries = area('home.libraries', 'global')
+  const root: Layout = {
+    kind: 'split',
+    id: 'design',
+    direction: 'horizontal',
+    sizes: [21, 79],
+    children: [libraries, content],
+  }
   if (
-    root.kind !== 'split' ||
-    root.id !== 'design' ||
-    root.direction !== 'horizontal'
+    content.kind !== 'split' ||
+    content.direction !== 'horizontal' ||
+    (content.id !== 'default' && content.id !== 'project-content')
   )
     return root
-  const [libraries, second] = root.children
-  if (libraries?.kind !== 'area' || libraries.areaId !== 'home.libraries')
-    return root
-
-  // Tabs from before Design keep the original editor nested beside Libraries.
-  const nested =
-    root.children.length === 2 &&
-    second?.kind === 'split' &&
-    second.direction === 'horizontal' &&
-    (second.id === 'default' || second.id === 'project-content')
-  const content = nested ? second : root
-  const index = nested ? 0 : 1
-  const column = content.children[index]
+  const [column] = content.children
   if (
     !column ||
     (column.kind === 'split' &&
@@ -231,7 +272,7 @@ export function stackDesignFiles(root: Layout): Layout {
   if (
     entry?.kind !== 'area' ||
     entry.id !== 'files' ||
-    (entry.areaId !== 'files' && entry.areaId !== 'home.files')
+    entry.areaId !== 'files'
   )
     return root
   const browser: Layout = {
@@ -244,35 +285,34 @@ export function stackDesignFiles(root: Layout): Layout {
   const children = [...content.children]
   const sizes = [...content.sizes]
   if (column.kind === 'split') {
-    children[index] = designToolbar({
+    children[0] = designToolbar({
       ...column,
       children: column.children.filter((item) => item !== entry),
       sizes: column.sizes.filter((_, i) => i !== 2),
     })
   } else {
-    if (!children[index + 1]) return root
-    sizes[index + 1] += sizes[index]
-    sizes.splice(index, 1)
-    children.splice(index, 1)
+    if (!children[1]) return root
+    sizes[1] += sizes[0]
+    sizes.shift()
+    children.shift()
   }
-  if (nested)
-    return { ...root, children: [browser, { ...content, children, sizes }] }
-  children[0] = browser
-  return { ...root, children, sizes }
+  return { ...root, children: [browser, { ...content, children, sizes }] }
 }
 
 // Keep the same columns before and after the first model opens. A starter
 // occupies the placement only until its project or editor can supply the tool.
 export function designLayout(
-  scope: Workspace['defaultScope'] | 'code'
+  variant: Workspace['defaultScope'] | 'modeling' | 'code' | 'draft'
 ): Layout {
-  const hasProject = scope !== 'global'
-  const kcl = scope === 'file'
+  const hasProject = variant !== 'global' && variant !== 'draft'
+  const kcl = variant === 'modeling'
   const toolbar = [
     area('feature-tree', 'file', 'kcl.feature-tree'),
     area('named-views', 'file', 'kcl.named-views', true),
   ]
-  if (scope !== 'code') toolbar.push(area('code', 'file', 'editors.code', true))
+  if (variant !== 'code')
+    toolbar.push(area('code', 'file', 'editors.code', true))
+  toolbar.push(files)
   if (kcl) toolbar.push(area('debug', 'file', 'kcl.debug', true))
 
   return {
@@ -281,13 +321,7 @@ export function designLayout(
     direction: 'horizontal',
     sizes: [21, 19, 36, 24],
     children: [
-      {
-        kind: 'split',
-        id: 'design-browser',
-        direction: 'vertical',
-        sizes: [50, 50],
-        children: [area('home.libraries', 'global'), files],
-      },
+      area('home.libraries', 'global', 'home.libraries', true),
       {
         kind: 'split',
         id: 'left-toolbar',
@@ -297,19 +331,16 @@ export function designLayout(
       },
       kcl
         ? area('modeling-scene', 'file', 'kcl.modeling')
-        : scope === 'code'
+        : variant === 'code'
           ? area('codeEditor', 'file', 'editors.code')
           : area('viewer', 'file', 'viewer'),
       hasProject
         ? projectChat
         : {
-            kind: 'split',
-            id: 'design-start',
-            direction: 'vertical',
-            sizes: [40, 60],
+            ...projectChat,
             children: [
+              { ...recentChats, collapsed: variant !== 'draft' },
               area('ttc', 'global', 'home.composer'),
-              area('home.welcome', 'global'),
             ],
           },
     ],

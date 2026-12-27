@@ -32,7 +32,7 @@ export interface IElectronAPI {
   open: typeof dialog.showOpenDialog
   save: typeof dialog.showSaveDialog
   openExternal: typeof shell.openExternal
-  openInNewWindow: (name: string) => void
+  openInNewWindow: (href: string) => Promise<void>
   showInFolder: typeof shell.showItemInFolder
   pluginIpc: {
     invoke: <T>(channel: PluginIpcChannel, payload?: unknown) => Promise<T>

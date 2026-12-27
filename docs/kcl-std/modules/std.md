@@ -18,6 +18,7 @@ You might also want the [KCL language reference](/docs/kcl-lang) or the [KCL gui
 
 ## Modules
 
+* [`anchors::anchors`](/docs/kcl-std/modules/std-anchors)
 * [`appearance::appearance`](/docs/kcl-std/modules/std-appearance)
 * [`array`](/docs/kcl-std/modules/std-array)
 * [`assembly::assembly`](/docs/kcl-std/modules/std-assembly)

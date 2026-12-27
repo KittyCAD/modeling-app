@@ -50,6 +50,7 @@ import {
   getSketchBlockForArtifact,
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
+import { artifactKey } from '@src/lib/kcl/machine/retainedSelection'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
 import type { Artifact, ArtifactId, PathToNode, Program } from '@src/lang/wasm'
 import { errFromErrWithOutputs } from '@src/lang/wasm'
@@ -260,6 +261,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
       }
     | undefined
   try {
+    await rustContext.forkForSketch?.()
     await rustContext.clearSketchCheckpoints()
     await rustContext.hackSetProgram(
       kclManager.ast,
@@ -1290,6 +1292,32 @@ export const modelingMachine = setup({
 
         // Construct SketchCtor based on the result
         let sketchArgs: SketchCtor
+        const fork = await rustContext.forkForSketch?.()
+        // A fresh engine assigns its own IDs. Faces with a source path
+        // already have a fallback in findSceneObjectForPlaneSelection.
+        if (fork && (result.type === 'offsetPlane' || primitiveFace)) {
+          const previous =
+            result.type === 'offsetPlane'
+              ? result.planeId
+              : primitiveFace?.solidId
+          if (previous && !fork.artifactGraph.has(previous)) {
+            const key = artifactKey(kclManager.artifactGraph, previous)
+            const matches = key
+              ? [...fork.artifactGraph.keys()].filter(
+                  (id) => artifactKey(fork.artifactGraph, id) === key
+                )
+              : []
+            if (matches.length !== 1)
+              return reject(
+                new Error(
+                  'Could not identify the selected geometry in the sketch model.'
+                )
+              )
+            if (result.type === 'offsetPlane')
+              result = { ...result, planeId: matches[0] }
+            else if (primitiveFace) primitiveFace.solidId = matches[0]
+          }
+        }
         const setProgramOutcome = await rustContext.hackSetProgram(
           kclManager.ast,
           jsAppSettings(rustContext.settingsActor)
