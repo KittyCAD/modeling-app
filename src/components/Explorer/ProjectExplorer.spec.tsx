@@ -360,7 +360,7 @@ describe('ProjectExplorer', () => {
     })
     expect(onRowEnter.mock.calls[0][0].path).toBe(oneFile.path)
   })
-  it('returns focus to the tree when Escape cancels an F2 rename', async () => {
+  it('restores tree focus after Escape or an empty F2 rename', async () => {
     project.children = [oneFile]
 
     render(
@@ -395,6 +395,16 @@ describe('ProjectExplorer', () => {
 
     fireEvent.change(input, { target: { value: 'draft.kcl' } })
     fireEvent.keyDown(input, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+    expect(screen.getByRole('treeitem')).toHaveTextContent('main.kcl')
+
+    fireEvent.keyDown(window, { key: 'F2' })
+    const blank = await screen.findByRole('textbox', { name: 'Rename file' })
+    await waitFor(() => expect(blank).toHaveFocus())
+    fireEvent.change(blank, { target: { value: '' } })
+    fireEvent.keyDown(blank, { key: 'Enter' })
+    fireEvent.keyUp(blank, { key: 'Enter' })
 
     await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
     expect(screen.getByRole('treeitem')).toHaveTextContent('main.kcl')
