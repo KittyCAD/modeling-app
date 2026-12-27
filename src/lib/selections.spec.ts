@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { assert, describe, expect, test, vi } from 'vitest'
 
 import type { Plane } from '@rust/kcl-lib/bindings/Plane'
 import type { PlaneInfo } from '@rust/kcl-lib/bindings/PlaneInfo'
@@ -15,6 +15,7 @@ import type {
 import { assertParse, recast } from '@src/lang/wasm'
 import type { ArtifactIndex } from '@src/lib/artifactIndex'
 import { buildArtifactIndex } from '@src/lib/artifactIndex'
+import opfs from '@src/lib/fs-zds/opfs'
 import {
   canSubmitSelectionArg,
   type ResolvedSelectionType,
@@ -38,7 +39,10 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import { enginelessExecutor } from '@src/lib/testHelpers'
-import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import {
+  buildModelingMachineInput,
+  buildTheWorldAndNoEngineConnection,
+} from '@src/unitTestUtils'
 
 test('includes region, source segment, and sweep ranges for a wall face', () => {
   const sourceSegmentRange = [10, 20, 0] as SourceRange
@@ -1960,6 +1964,58 @@ ${extrude}
     expect(after).toBe(before)
     return references
   }
+
+  const settings = '@settings(kclVersion = 3.0)\n'
+  const profile = `profile = sketch(on = XY) {
+  rim = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+}
+solid = extrude(region(segments = [profile.rim]), length = 10mm)`
+
+  test.each([
+    { code: 'import "part.kcl" as side\nlive = side', expected: ['side'] },
+    { code: 'import "part.kcl"\nlive = part', expected: [] },
+    { code: profile, expected: ['profile.rim'] },
+  ])('resolves a picked segment in $code', async ({ code, expected }) => {
+    const input = await buildModelingMachineInput()
+    const { kclManager, wasmInstance: instance, rustContext } = input
+    using _readFile = vi
+      .spyOn(opfs.impl, 'readFile')
+      .mockResolvedValue(new TextEncoder().encode(settings + profile))
+    const ast = assertParse(settings + code, instance)
+    const { artifactGraph } = await enginelessExecutor(
+      ast,
+      rustContext,
+      false,
+      '/project/main.kcl'
+    )
+    const segment = [...artifactGraph.values()].find(
+      (a) => a.type === 'segment'
+    )
+    assert(segment?.pathId)
+    kclManager.ast = ast
+    kclManager.artifactGraph = artifactGraph
+    const event = await getEventForQueryEntityTypeWithPoint(
+      {
+        reference: {
+          type: 'segment',
+          path_id: segment.pathId,
+          segment_id: segment.id,
+        },
+      },
+      input
+    )
+    assert(
+      event?.type === 'Set selection' &&
+        event.data.selectionType === 'singleCodeCursor'
+    )
+    const references = await referencesFor({ ast, instance, artifactGraph }, [
+      event.data.selection,
+    ])
+    expect(event.data.selection.codeRef?.pathToNode).toEqual(
+      segment.codeRef.pathToNode
+    )
+    expect(references.map((ref) => ref.code)).toEqual(expected)
+  })
 
   test('copies an existing face tag for a face entity reference', async () => {
     const world = await setup()
