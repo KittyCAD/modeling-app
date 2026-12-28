@@ -292,6 +292,27 @@ impl Context {
         ctx.run_mock(&program, &mock_config).await
     }
 
+    /// A detached assembly preview needs the render data and installed body IDs from the same run.
+    #[wasm_bindgen(js_name = executePreview)]
+    pub async fn execute_preview(
+        &self,
+        program_ast_json: &str,
+        path: &str,
+        settings: &str,
+    ) -> Result<JsValue, JsValue> {
+        let program: Program =
+            serde_json::from_str(program_ast_json).map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let (_owner, ctx) = self
+            .executor_for_operation(settings, Some(path), ExecutionMode::Engine)
+            .await
+            .map_err(|error| JsValue::from_serde(&error).unwrap_or_default())?;
+        let preview = ctx
+            .assembly_preview(&program.fill_node_paths())
+            .await
+            .map_err(|error| JsValue::from_serde(&error).unwrap_or_default())?;
+        JsValue::from_serde(&preview).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     /// Export a scene or KCL project to a file.
     #[wasm_bindgen]
     pub async fn export(

@@ -1,11 +1,16 @@
-import { signal } from '@preact/signals-core'
+import type { UserResponse } from '@kittycad/lib'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
+import type { PreviewCache } from '@src/lib/kcl/previews/cache'
 import { emptyExecState } from '@src/lang/wasm'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
 import { Registry, provide, factory } from 'plankton'
 import { it, expect, vi, onTestFinished } from 'vitest'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
-import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
+import {
+  kclGeometryExtension,
+  kclPreviewCache,
+} from '@src/lib/kcl/registry/geometry'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
@@ -54,18 +59,22 @@ async function setup() {
     isConnected: () => true,
     runtime: { execute: execute.mockReset() },
   })
+  const user = signal<UserResponse>()
+  const isLoggedIn = signal(true)
+  let previews!: ReadonlySignal<PreviewCache | undefined>
   let bind!: BindGeometry
   await registry.configure([
     factory({
       key: 'geometry-test-consumer',
-      dependencies: { geometry: kclGeometryExtension },
-      create: ({ geometry }) => {
+      dependencies: { geometry: kclGeometryExtension, cache: kclPreviewCache },
+      create: ({ geometry, cache }) => {
+        previews = cache
         bind = geometry
         return { items: [] }
       },
     }),
     provide(settingsService, settings),
-    provide(authService, { token } as AuthRegistryService),
+    provide(authService, { token, user, isLoggedIn } as AuthRegistryService),
     provideWasmPromise(() => new Promise(() => {})),
     provide(kclExecutionSettingsService, {
       ...createTestKclExecutionSettings(() => settings.current.peek()),
@@ -79,6 +88,10 @@ async function setup() {
     ['helper.kcl', new Uint8Array([2])],
   ])
   return {
+    registry,
+    isLoggedIn,
+    user,
+    previews,
     token,
     executeRevision,
     files,
@@ -239,4 +252,41 @@ it('does not borrow a scene after its native model has changed', async () => {
   model.state.value = emptyExecState()
   expect(await context.inspect()).toBe('solid')
   expect(open).toHaveBeenCalledOnce()
+})
+
+it('retires the preview cache on account changes and when Plankton removes its last consumer', async () => {
+  const { registry, isLoggedIn, user, previews, token } = await setup()
+  expect(previews.value).toBeUndefined()
+  user.value = {
+    id: 'alice',
+    first_name: 'Alice',
+    last_name: 'Test',
+    email: 'alice@example.org',
+    image: '',
+    created_at: '',
+    updated_at: '',
+    allow_pay_as_you_go: true,
+    github: 'alice',
+  }
+  const first = previews.value
+  expect(first).toBeDefined()
+  token.value = 'refreshed'
+  expect(previews.value).toBe(first)
+  user.value = { ...user.value, id: 'bob' }
+  expect(previews.value).not.toBe(first)
+  const source = { src: 'main.kcl', files: new Map(), revision: 'mm' }
+  const signal = new AbortController().signal
+  const capture = vi.fn(async () => new Uint8Array([1]))
+  await expect(first?.image(source, signal, capture)).rejects.toMatchObject({
+    name: 'AbortError',
+  })
+  isLoggedIn.value = false
+  expect(previews.value).toBeUndefined()
+  isLoggedIn.value = true
+  const second = previews.value
+  await registry.configure([])
+  await expect(second?.image(source, signal, capture)).rejects.toMatchObject({
+    name: 'AbortError',
+  })
+  expect(capture).not.toHaveBeenCalled()
 })

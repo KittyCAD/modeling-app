@@ -7,6 +7,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
 import { Line2NodeMaterial } from 'three/webgpu'
 import type {
+  KittyCadGltfMetadata,
   KITTYCAD_GLTF,
   KITTYCAD_GLTF_BREP,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
@@ -37,7 +38,7 @@ export type DrawnEdge = { index: number; uuid?: string }
 // Sketch segments and region boundaries are B-rep edges too, but they are not
 // edges of a body.
 function getSketchEdgeIndices(
-  gltf: KITTYCAD_GLTF,
+  gltf: KittyCadGltfMetadata,
   brep: KITTYCAD_GLTF_BREP
 ): Set<number> {
   const { sketches = [], regions = [] } = gltf.userData.KITTYCAD ?? {}
@@ -54,7 +55,7 @@ function getSketchEdgeIndices(
   return indices
 }
 
-export function getBodyEdges(gltf: KITTYCAD_GLTF): DrawnEdge[] {
+export function getBodyEdges(gltf: KittyCadGltfMetadata): DrawnEdge[] {
   const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
   if (!brep) {
     return []
@@ -105,7 +106,18 @@ export class EdgeRenderer {
   }
 
   public buildEdges(gltf: KITTYCAD_GLTF, edges: DrawnEdge[]) {
-    const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+    this.buildCurves(
+      gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation,
+      edges
+    )
+  }
+
+  public buildCurves(
+    brep:
+      | Pick<KITTYCAD_GLTF_BREP, 'edges' | 'curves3D' | 'vertices'>
+      | undefined,
+    edges: DrawnEdge[]
+  ) {
     if (!brep) {
       // assignFaceUuids has already warned. Leave no edges from an earlier model.
       this.clearSelectionTargets()

@@ -1,3 +1,4 @@
+import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import {
   EquirectangularReflectionMapping,
   type RenderTarget,
@@ -19,6 +20,19 @@ export class EnvMapLoader {
     // built. If that wait is not needed, it and the catch blocks below can go.
     private readonly device?: GPUDevice
   ) {}
+
+  async load(scene: Scene) {
+    const hdrEnvMapUrl = HDR_ENV_MAP_URL?.trim()
+    if (hdrEnvMapUrl) {
+      try {
+        await this.loadHdr(scene, hdrEnvMapUrl)
+      } catch {
+        await this.loadDefault(scene)
+      }
+    } else {
+      await this.loadDefault(scene)
+    }
+  }
 
   async loadDefault(scene: Scene) {
     this.dispose()

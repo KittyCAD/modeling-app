@@ -39,6 +39,17 @@ export function createSceneElement() {
   return element
 }
 
+export function attachSceneCanvas(
+  element: HTMLElement,
+  sceneInfra: SceneInfra
+) {
+  sceneInfra.renderer.domElement.classList.add(styles.canvas)
+  element.append(
+    sceneInfra.renderer.domElement,
+    sceneInfra.labelRenderer.domElement
+  )
+}
+
 /** Dependencies borrowed from `openKclScene`; presentation disposal does not close them. */
 interface PresentationContext {
   element: HTMLElement
@@ -162,11 +173,7 @@ export function createSceneViewport(
 ): SceneViewport | Error {
   const { element, sceneInfra, connection } = context
   const camera = sceneInfra.camControls
-  sceneInfra.renderer.domElement.classList.add(styles.canvas)
-  element.append(
-    sceneInfra.renderer.domElement,
-    sceneInfra.labelRenderer.domElement
-  )
+  attachSceneCanvas(element, sceneInfra)
   const adapter =
     presentation === 'local'
       ? createLocalPresentation(context)

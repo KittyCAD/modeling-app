@@ -1,0 +1,236 @@
+.explorer {
+  @apply grid w-full h-full min-h-0 text-default select-none;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  container: assembly / size;
+  font-size: 13px;
+}
+.switcher,
+.toolbar {
+  @apply flex items-center gap-3 p-2 text-2 text-xs border-b b-4/50 whitespace-nowrap min-w-0;
+}
+.view {
+  @apply flex rounded-md bg-2;
+}
+.view button[aria-pressed="true"] {
+  @apply bg-3 text-default;
+}
+.view button[aria-pressed="false"]:hover {
+  @apply bg-transparent text-default;
+}
+.toolbar nav {
+  @apply flex items-center flex-1 min-w-0 overflow-auto;
+  scrollbar-width: none;
+}
+.controls {
+  @apply flex gap-1;
+}
+.controls button {
+  @apply h-7 justify-center disabled:opacity-40;
+}
+.controls button:nth-child(odd) {
+  @apply w-7 text-base;
+}
+.controls button:nth-child(2) {
+  @apply min-w-14 tabular-nums;
+}
+.viewport {
+  cursor: grab;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  grid-column: 1 / -1;
+  scrollbar-width: thin;
+}
+.viewport:active {
+  cursor: grabbing;
+}
+.tree {
+  --connector-width: 1px;
+  width: max-content;
+  min-width: 100%;
+}
+.row {
+  position: relative;
+}
+.row > ul {
+  @apply grid grid-flow-col justify-center justify-items-center;
+  grid-auto-columns: var(--step);
+}
+.card {
+  container-type: size;
+  height: calc(var(--picture-size) + var(--label-height));
+  width: max(var(--picture-size), var(--step) - 24px);
+}
+.card[data-expanded="true"] {
+  @apply bg-primary/10 outline-primary/60;
+}
+.tree .card .open .frame {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+}
+.tree .card .frame img {
+  object-fit: cover;
+}
+@container (height >= 60px) {
+  /* Keep the snapshot square when zoomed-out cards widen to fit their labels. */
+  .tree .card .open .frame {
+    align-self: center;
+    max-width: calc(var(--picture-size) - 0.5rem);
+  }
+}
+.tree .card .open .body {
+  flex: none;
+  overflow: hidden;
+}
+.bridge,
+.row:not(:first-child) .card::before,
+.card[data-expanded="true"]::after {
+  @apply absolute bg-3 pointer-events-none;
+}
+.row:not(:first-child) .card::before,
+.card[data-expanded="true"]::after {
+  content: "";
+  width: var(--connector-width);
+  left: 50%;
+}
+.row:not(:first-child) .card::before {
+  bottom: 100%;
+  height: var(--half-gap);
+}
+.card[data-expanded="true"]::after {
+  top: 100%;
+  height: calc(var(--half-gap) + var(--connector-width));
+}
+.bridge {
+  height: var(--connector-width);
+}
+.card .eye {
+  @apply absolute z-10 size-7 p-0 justify-center bg-2 hover:bg-3 text-default;
+  right: 8px;
+  bottom: calc(var(--label-height) + 8px);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.card[data-expanded="true"] .eye,
+.card:hover .eye,
+.card:focus-within .eye {
+  opacity: 1;
+}
+.inspect {
+  @apply absolute m-auto rounded border b-4 bg-default text-default p-0 shadow-lg;
+  width: min(80vw, 75vh, 800px, 100dvh - 7rem);
+}
+.inspect::backdrop {
+  background: #030405b8;
+}
+.preview {
+  position: relative;
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+.snapshot {
+  @apply grid size-full place-items-center text-2 text-xs;
+}
+.snapshot img {
+  @apply size-full object-contain pointer-events-none;
+}
+.model {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+}
+.model[data-ready="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: grab;
+}
+.model:active {
+  cursor: grabbing;
+}
+@container assembly (width < 520px) {
+  .toolbar,
+  .switcher {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+}
+@container assembly (width < 385px) {
+  .toolbar > :not(nav, .controls, button),
+  .controls button:nth-child(2) {
+    display: none;
+  }
+}
+@container assembly (width < 300px) {
+  .toolbar nav,
+  .controls button:not(:last-child) {
+    display: none;
+  }
+  .toolbar {
+    justify-content: flex-end;
+  }
+}
+@container assembly (width < 205px) {
+  .view button {
+    @apply px-1 text-xs;
+  }
+  .toolbar {
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+}
+@container assembly (height < 70px) {
+  .toolbar,
+  .switcher {
+    @apply py-0;
+  }
+}
+@container (width < 135px) or (height < 135px) {
+  .body h3 {
+    @apply text-xs;
+  }
+  .card .eye {
+    @apply size-6 right-1;
+    bottom: calc(var(--label-height) + 4px);
+  }
+}
+@container (width < 92px) or (height < 100px) {
+  .count {
+    display: none;
+  }
+  .card[data-expanded="true"]:not(:hover, :focus-within) .eye {
+    opacity: 0;
+  }
+  .body h3 {
+    font-size: 11px;
+  }
+}
+@container (height < 60px) {
+  .tree .card .open {
+    @apply flex-row items-center gap-1 p-0.5;
+  }
+  .tree .card .open .frame {
+    @apply h-full flex-none w-auto aspect-square;
+  }
+  .tree .card .open .body {
+    @apply flex-1 p-0;
+  }
+  .card .eye {
+    @apply size-5 top-0.5 right-0.5;
+  }
+}
+@container (width < 72px) and (height < 60px) {
+  .tree .card .open .body {
+    display: none;
+  }
+  .tree .card .open .frame {
+    @apply w-full;
+  }
+  .card .eye {
+    @apply size-4 top-0 right-0;
+  }
+}

@@ -22,9 +22,6 @@ import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSel
 import {
   LOCAL_WEBGPU_BATCH_FACES,
   LOCAL_WEBGPU_FREEZE_SCENE_MATRICES,
-  LOCAL_WEBGPU_GTAO_SAMPLES,
-  LOCAL_WEBGPU_GTAO_USE_DENOISE,
-  LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT,
   LOCAL_WEBGPU_SKETCH_LINE_WIDTH_PX,
 } from '@src/clientSideScene/localRenderer/config'
 import {
@@ -43,10 +40,25 @@ import { createRegionMeshes } from '@src/clientSideScene/localRenderer/sketchReg
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { EnvMapLoader } from '@src/clientSideScene/localRenderer/EnvMapLoader'
 import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPicker'
-import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
+import {
+  createModelGltfLoader,
+  requestModelDevice,
+  setModelToneMapping,
+  ModelMaterial,
+} from '@src/clientSideScene/localRenderer/modelAppearance'
+import { disposeObject3D } from '@src/clientSideScene/localRenderer/modelExport'
+import {
+  configureAmbientOcclusion,
+  createAmbientOcclusionPipeline,
+  disposeAmbientOcclusionPipeline,
+  type AmbientOcclusionPipeline,
+} from '@src/clientSideScene/localRenderer/ambientOcclusion'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
 import { MbdRenderer } from '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
-import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import {
+  localModelFormat,
+  type LocalRendererHost,
+} from '@src/clientSideScene/localRenderer/host'
 import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
@@ -74,59 +86,29 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
-  type Camera,
   Color,
   DoubleSide,
   Group,
-  Material,
   MathUtils,
   Mesh,
   MeshStandardMaterial,
-  NeutralToneMapping,
   type Object3D,
   OrthographicCamera,
   PerspectiveCamera,
   type Plane,
   Scene,
-  Texture,
   Vector2,
   Vector3,
 } from 'three'
 import {
-  GLTFLoader,
-  type GLTFLoaderPlugin,
-  type GLTFParser,
+  type GLTFLoader,
   type GLTFReference,
 } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import type DenoiseNode from 'three/examples/jsm/tsl/display/DenoiseNode.js'
-import { denoise } from 'three/examples/jsm/tsl/display/DenoiseNode.js'
-import type GTAONode from 'three/examples/jsm/tsl/display/GTAONode.js'
-import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js'
+import { pass, renderGroup, uniform } from 'three/tsl'
+import { type PassNode, RenderPipeline, WebGPURenderer } from 'three/webgpu'
 import {
-  diffuseColor,
-  frontFacing,
-  mrt,
-  normalView,
-  output,
-  pass,
-  renderGroup,
-  select,
-  uniform,
-  vec3,
-  vec4,
-} from 'three/tsl'
-import {
-  MeshStandardNodeMaterial,
-  type MeshStandardNodeMaterialParameters,
-  type Node,
-  type NodeBuilder,
-  type PassNode,
-  RenderPipeline,
-  WebGPURenderer,
-} from 'three/webgpu'
-import type {
-  KITTYCAD_GLTF,
-  KITTYCAD_GLTF_BREP,
+  type KITTYCAD_GLTF,
+  fillEmptyBrepArrays,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 
 import {
@@ -226,20 +208,6 @@ function gltfToEngineBounds({ min, max }: Box3) {
   return bounds
 }
 
-// The installed typings omit support for reconstructing normals from depth.
-type CreateAmbientOcclusion = (
-  depthNode: Node,
-  normalNode: Node | null,
-  camera: Camera
-) => GTAONode
-type AmbientOcclusionPipeline = {
-  camera: PerspectiveCamera | OrthographicCamera
-  pipeline: RenderPipeline
-  scenePass: PassNode
-  aoPass: GTAONode
-  denoisePass: DenoiseNode | null
-  denoiseNoiseTexture: Texture | null
-}
 /** What three.js reports for a lost WebGPU device or WebGL context. */
 type DeviceLostInfo = Parameters<WebGPURenderer['onDeviceLost']>[0]
 type DisposableGpuDevice = {
@@ -344,7 +312,7 @@ export class LocalRenderer {
   private drawnModel: Group | null = null
   private drawnFaces: DrawnFaces | null = null
   private readonly modelBounds = new Box3()
-  private readonly gltfLoader = new GLTFLoader()
+  private readonly gltfLoader: GLTFLoader
   // Shared by all model materials, so a new color doesn't rebuild their shaders.
   // In renderGroup, which is updated in every render: three.js skips unchanged
   // meshes, so they would miss a new color.
@@ -424,13 +392,11 @@ export class LocalRenderer {
     this.onModelLoadSettled = props.onModelLoadSettled
     this.onRendererFailed = props.onRendererFailed
     this.backfaceColor.value.set(props.backfaceColor)
-    const materialPlugin = modelMaterialPlugin(this.backfaceColor, {
+    this.gltfLoader = createModelGltfLoader(this.backfaceColor, {
       current: () => this.settings.viewportRendering,
       output: (style, lit) =>
         modelStyleOutput(style, this.retroCadGridSpacing, lit),
     })
-    this.gltfLoader.register(() => materialPlugin)
-    this.gltfLoader.register(sharedMaterialsPlugin)
 
     host.commands.executionBatchPreview = this.captureExecutionPreview
     host.commands.endExecutionPreview = this.endExecutionPreview
@@ -1203,20 +1169,6 @@ export class LocalRenderer {
     this.onRendererFailed?.({ kind: 'lost', message: info.message })
   }
 
-  private configureAmbientOcclusion(
-    aoPass: GTAONode,
-    denoisePass?: DenoiseNode | null
-  ) {
-    aoPass.radius.value = this.ambientOcclusionRadius
-    aoPass.thickness.value = this.ambientOcclusionRadius * 3
-    //aoPass.distanceFallOff.value = 0.5
-    aoPass.scale.value = 1
-    aoPass.samples.value = LOCAL_WEBGPU_GTAO_SAMPLES
-    if (denoisePass) {
-      denoisePass.depthPhi.value = this.ambientOcclusionRadius * 3
-    }
-  }
-
   private disposePhosphorPipeline() {
     this.phosphorPipeline?.pipeline.dispose()
     this.phosphorPipeline?.scenePass.dispose()
@@ -1224,11 +1176,7 @@ export class LocalRenderer {
   }
 
   private disposeAmbientOcclusionPipeline() {
-    this.ambientOcclusionPipeline?.pipeline.dispose()
-    this.ambientOcclusionPipeline?.scenePass.dispose()
-    this.ambientOcclusionPipeline?.aoPass.dispose()
-    this.ambientOcclusionPipeline?.denoiseNoiseTexture?.dispose()
-    this.ambientOcclusionPipeline?.denoisePass?.dispose()
+    disposeAmbientOcclusionPipeline(this.ambientOcclusionPipeline)
     this.ambientOcclusionPipeline = null
   }
 
@@ -1248,7 +1196,8 @@ export class LocalRenderer {
     this.ambientOcclusionRadius = Math.max(modelScale * 0.5, 0.00001)
     this.retroCadGridSpacing.value = niceStep(modelScale / RETRO_CAD_GRID_CELLS)
     if (this.ambientOcclusionPipeline) {
-      this.configureAmbientOcclusion(
+      configureAmbientOcclusion(
+        this.ambientOcclusionRadius,
         this.ambientOcclusionPipeline.aoPass,
         this.ambientOcclusionPipeline.denoisePass
       )
@@ -1348,67 +1297,12 @@ export class LocalRenderer {
         if (this.ambientOcclusionPipeline?.camera !== camera) {
           this.disposeAmbientOcclusionPipeline()
 
-          // GTAO expects a regular depth texture. The renderer itself can keep
-          // using MSAA, but this intermediate pass must be single-sampled.
-          const scenePass = pass(scene, camera, {
-            samples: 0,
-          })
-          if (LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT) {
-            scenePass.setMRT(
-              mrt({
-                output,
-                normal: normalView,
-              })
-            )
-          }
-          const scenePassColor = LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT
-            ? scenePass.getTextureNode('output')
-            : scenePass.getTextureNode()
-          const scenePassNormal = LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT
-            ? scenePass.getTextureNode('normal')
-            : null
-          const scenePassDepth = scenePass.getTextureNode('depth')
-          const aoPass = (ao as CreateAmbientOcclusion)(
-            scenePassDepth,
-            scenePassNormal,
-            camera
-          )
-          aoPass.resolutionScale = 0.5
-          const denoisePass = LOCAL_WEBGPU_GTAO_USE_DENOISE
-            ? denoise(
-                aoPass.getTextureNode(),
-                scenePassDepth,
-                scenePassNormal as Node,
-                camera
-              )
-            : null
-          const denoiseNoiseTexture = denoisePass
-            ? (denoisePass.noiseNode as unknown as { value: Texture }).value
-            : null
-          this.configureAmbientOcclusion(aoPass, denoisePass)
-
-          const pipeline = new RenderPipeline(renderer)
-          pipeline.outputColorTransform = false
-          // DenoiseNode produces vec4, but the bundled declaration omits its
-          // TempNode output type.
-          const aoOutput = denoisePass
-            ? vec4(denoisePass as unknown as Node<'vec4'>)
-            : aoPass.getTextureNode()
-          // Preserve some indirect light even at maximum occlusion while leaving
-          // enough contrast to make the setting visibly effective.
-          const ambientOcclusion = aoOutput.r.mul(0.8).add(0.2)
-          pipeline.outputNode = scenePassColor.mul(
-            vec4(vec3(ambientOcclusion), 1)
-          )
-
-          this.ambientOcclusionPipeline = {
+          this.ambientOcclusionPipeline = createAmbientOcclusionPipeline(
+            renderer,
+            scene,
             camera,
-            pipeline,
-            scenePass,
-            aoPass,
-            denoisePass,
-            denoiseNoiseTexture,
-          }
+            this.ambientOcclusionRadius
+          )
         }
 
         this.ambientOcclusionPipeline.pipeline.render()
@@ -2092,28 +1986,7 @@ export class LocalRenderer {
     const { host } = this
     const { container } = this
 
-    const hasNavigatorGpu = typeof navigator !== 'undefined' && !!navigator.gpu
-    const adapter = hasNavigatorGpu
-      ? await navigator.gpu.requestAdapter({
-          powerPreference: 'high-performance',
-        })
-      : null
-
-    // Without a WebGPU device, three.js renders the same scene through WebGL 2.
-    const device = adapter
-      ? await adapter
-          .requestDevice({
-            requiredLimits: {
-              // TODO: Chunk geometry so large models work on
-              // adapters with lower per-buffer limits.
-              maxBufferSize: adapter.limits.maxBufferSize,
-            },
-          })
-          .catch((error: unknown) => {
-            reportRejection(error)
-            return undefined
-          })
-      : undefined
+    const device = await requestModelDevice()
     if (this.disposed) {
       device?.destroy()
       return
@@ -2139,8 +2012,7 @@ export class LocalRenderer {
       device?.destroy()
       return
     }
-    renderer.toneMapping = NeutralToneMapping
-    renderer.toneMappingExposure = 1
+    setModelToneMapping(renderer)
     renderer.setPixelRatio(window.devicePixelRatio)
     renderer.domElement.className =
       'absolute inset-0 h-full w-full pointer-events-none'
@@ -2154,16 +2026,7 @@ export class LocalRenderer {
     // Anything else added to this scene must update its own matrices.
     scene.matrixWorldAutoUpdate = !LOCAL_WEBGPU_FREEZE_SCENE_MATRICES
     const envMapLoader = new EnvMapLoader(renderer, device)
-    const hdrEnvMapUrl = HDR_ENV_MAP_URL?.trim()
-    if (hdrEnvMapUrl) {
-      try {
-        await envMapLoader.loadHdr(scene, hdrEnvMapUrl)
-      } catch {
-        await envMapLoader.loadDefault(scene)
-      }
-    } else {
-      await envMapLoader.loadDefault(scene)
-    }
+    await envMapLoader.load(scene)
     if (this.disposed) {
       envMapLoader.dispose()
       renderer.domElement.remove()
@@ -2458,14 +2321,7 @@ export class LocalRenderer {
     this.rebuildSelectionTargets()
     if (this.executionPreviewModel) this.showPreviewDuringFinalLoad()
     try {
-      const files = await this.host.exportModel({
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        tessellation: { mode: 'visual' },
-        // UUIDs link the exported geometry to the artifact graph.
-        extras: ['geometry_uuids', 'sketches', 'regions'],
-      })
+      const files = await this.host.exportModel(localModelFormat)
       if (!isCurrent()) return
 
       const file = files?.find((file) => file.name.endsWith('.glb'))
@@ -2711,115 +2567,6 @@ export class LocalRenderer {
   }
 }
 
-// The glTF materials are single-sided, but the engine draws the backs of faces
-// in the backface color, which shows on open surfaces.
-// This makes GLTFLoader build double-sided materials. It also gives them the
-// rendering style.
-function modelMaterialPlugin(
-  backfaceColor: Node<'color'>,
-  style: ModelStyle
-): GLTFLoaderPlugin {
-  return {
-    name: 'zoo_model_material',
-    getMaterialType: () => ModelMaterial,
-    extendMaterialParams: (_materialIndex, params) => {
-      params.side = DoubleSide
-      params.backfaceColor = backfaceColor
-      params.style = style
-      return null
-    },
-  }
-}
-
-// The engine exports a material for each solid, even if they are all the same.
-// This makes GLTFLoader create only one material for each distinct definition.
-function sharedMaterialsPlugin(parser: GLTFParser): GLTFLoaderPlugin {
-  const firstIndexByDefinition = new Map<string, number>()
-  return {
-    name: 'zoo_shared_materials',
-    loadMaterial: (materialIndex) => {
-      const definition = JSON.stringify(parser.json.materials[materialIndex])
-      const firstIndex = firstIndexByDefinition.get(definition) ?? materialIndex
-      firstIndexByDefinition.set(definition, firstIndex)
-      // Returning null makes GLTFLoader load the material as usual.
-      return firstIndex === materialIndex
-        ? null
-        : parser.getDependency('material', firstIndex)
-    },
-  }
-}
-
-/** The rendering style of model materials, shared by all of them. */
-type ModelStyle = {
-  /** The current style, read when a material's shader is built. */
-  current: () => ViewportRendering
-  /** Turns a material's lit color into the given style's color. */
-  output: (style: ViewportRendering, lit: Node<'vec4'>) => Node<'vec4'>
-}
-
-type ModelMaterialParameters = MeshStandardNodeMaterialParameters & {
-  backfaceColor?: Node<'color'> | null
-  style?: ModelStyle | null
-}
-
-class ModelMaterial extends MeshStandardNodeMaterial {
-  // If any property of a material holds a node, such as colorNode, three.js
-  // updates all its meshes in every frame, even if they haven't changed. That is
-  // slow on models with thousands of faces. Its check loops over the material's
-  // properties with for...in, which skips # fields but not TypeScript "private"
-  // ones, so the backface color node uses # instead of private. For the same
-  // reason the style is applied in setupOutput() rather than set as outputNode:
-  // three.js checks the material's properties while the shader is built.
-  #backfaceColor: Node<'color'> | null
-  #style: ModelStyle | null
-
-  constructor({
-    backfaceColor = null,
-    style = null,
-    ...parameters
-  }: ModelMaterialParameters = {}) {
-    super(parameters)
-    this.#backfaceColor = backfaceColor
-    this.#style = style
-  }
-
-  // Part of the shader cache key, so it has to differ from the base class.
-  static get type() {
-    return 'ModelMaterial'
-  }
-
-  // Each style is compiled into its own shader, so the default style's shader
-  // has none of the others' work. three.js reads this key again only after
-  // needsUpdate, which rebuildModelShaders() sets when the style changes.
-  customProgramCacheKey() {
-    return `${super.customProgramCacheKey()}:${this.#style?.current() ?? ''}`
-  }
-
-  copy(source: this) {
-    super.copy(source)
-    this.#backfaceColor = source.#backfaceColor
-    this.#style = source.#style
-    return this
-  }
-
-  setupOutput(builder: NodeBuilder, outputNode: Node<'vec4'>) {
-    const style = this.#style
-    return super.setupOutput(
-      builder,
-      style ? style.output(style.current(), outputNode) : outputNode
-    )
-  }
-
-  setupDiffuseColor(builder: NodeBuilder) {
-    super.setupDiffuseColor(builder)
-    if (this.#backfaceColor) {
-      diffuseColor.rgb.assign(
-        select(frontFacing, diffuseColor.rgb, this.#backfaceColor)
-      )
-    }
-  }
-}
-
 /** Rounds up to 1, 2 or 5 times a power of ten, like ruler markings. */
 function niceStep(value: number) {
   const magnitude = 10 ** Math.floor(Math.log10(value))
@@ -2829,56 +2576,11 @@ function niceStep(value: number) {
   )
 }
 
-function disposeObject3D(root: Object3D) {
-  // GLTFLoader can share these resources between multiple nodes.
-  const geometries = new Set<BufferGeometry>()
-  const materials = new Set<Material>()
-  const textures = new Set<Texture>()
-  root.traverse((object) => {
-    if ('geometry' in object && object.geometry instanceof BufferGeometry) {
-      geometries.add(object.geometry)
-    }
-
-    if (!('material' in object)) return
-    const objectMaterials = (
-      isArray(object.material) ? object.material : [object.material]
-    ).filter((material): material is Material => material instanceof Material)
-    for (const material of objectMaterials) {
-      materials.add(material)
-      for (const value of Object.values(material)) {
-        if (value instanceof Texture) textures.add(value)
-      }
-    }
-  })
-  geometries.forEach((geometry) => geometry.dispose())
-  textures.forEach((texture) => texture.dispose())
-  materials.forEach((material) => material.dispose())
-}
-
 function convertEngineWorldVectorToGltfWorld(
   vector: Vector3,
   scale = 1
 ): Vector3 {
   return new Vector3(vector.x * scale, vector.z * scale, -vector.y * scale)
-}
-
-/** The engine omits empty B-rep arrays, e.g. solids in a sketch-only model. */
-function fillEmptyBrepArrays(gltf: KITTYCAD_GLTF) {
-  const extensions = gltf.userData.gltfExtensions
-  const brep: Partial<KITTYCAD_GLTF_BREP> | undefined =
-    extensions?.KITTYCAD_boundary_representation
-  if (!extensions || !brep) return
-  extensions.KITTYCAD_boundary_representation = {
-    solids: [],
-    shells: [],
-    faces: [],
-    loops: [],
-    edges: [],
-    vertices: [],
-    surfaces: [],
-    curves3D: [],
-    ...brep,
-  }
 }
 
 // Label rectangles carry their annotation's ID.

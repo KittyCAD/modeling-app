@@ -8,7 +8,10 @@ import {
   type SceneSource,
 } from '@src/lib/viewer/registry/contract'
 import { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
-import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
+import {
+  kclGeometryExtension,
+  kclPreviewCache,
+} from '@src/lib/kcl/registry/geometry'
 import { lazy } from 'react'
 const EmptyViewer = lazy(async () => ({
   default: (await import('@src/lib/kcl/EmptyViewer')).EmptyViewer,
@@ -84,8 +87,11 @@ import {
 import { defineEditorArea } from '@src/lib/editors/areas'
 import {
   executorCapabilityFacet,
+  type ExecutorRunContext,
   observations as executorInputs,
 } from '@src/lib/executors/registry/contract'
+import { assemblyPane } from '@src/lib/kcl/registry/assemblyPane'
+import { createVerticalAssembly } from '@src/lib/kcl/registry/assemblyArea'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { defineDrawingsArea } from '@src/lib/kcl/drawings/registry'
@@ -118,6 +124,7 @@ export const kclEditorsExtension = factory({
     camera: cameraCommands,
     render: renderCommands,
     bindGeometry: kclGeometryExtension,
+    previewCache: kclPreviewCache,
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
     projectsInput,
@@ -140,6 +147,7 @@ export const kclEditorsExtension = factory({
     camera,
     render,
     bindGeometry,
+    previewCache,
     nativeSettings,
     sources,
     projectsInput,
@@ -163,19 +171,37 @@ export const kclEditorsExtension = factory({
     const getWasm = () =>
       wasmInput.wasmPromiseFacet.value ??
       Promise.reject(new Error('Missing WASM promise registry value.'))
-    const execution = createKclExecution((contents, context) => {
+    const captureSources = (
+      contents: string,
+      context: ExecutorRunContext,
+      paths?: ReadonlySet<string>
+    ) => {
       const extensions = readKclFileExtensions(getWasm())
       const captured = sources.capture({
         document: { src: context.src || undefined, contents },
         unnamedPath: 'main.kcl',
         signal: context.signal,
         include: async (path) =>
-          (await extensions).some((extension) =>
-            path.toLowerCase().endsWith(extension)
-          ),
+          paths
+            ? paths.has(path)
+            : (await extensions).some((extension) =>
+                path.toLowerCase().endsWith(extension)
+              ),
       })
       return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
-    }, sources.revision)
+    }
+    const execution = createKclExecution(captureSources, sources.revision)
+    const vertical = createVerticalAssembly({
+      previewCache,
+      getProjects: () => projectsInput.projectSessionService.current.value,
+      captureSources,
+      revision: sources.revision,
+      getWasm,
+      nativeSettings,
+      getExecutors: () => executorsInput.executorsService.required(),
+      getSettings: () => settingsInput.settingsService.required(),
+      getToken: () => auth.authService.current.value?.token.peek(),
+    })
     const readTheme = () =>
       getResolvedTheme(
         settingsInput.settingsService.current.value?.current.value.app.theme
@@ -562,6 +588,9 @@ export const kclEditorsExtension = factory({
         contribute(workspaceAreasFacet, () => debug.contribution),
         contribute(workspaceAreasFacet, () => variablesView),
         contribute(workspaceAreasFacet, () => logs.view),
+        contribute(executorCapabilityFacet, () => vertical.capability),
+        contribute(workspaceAreasFacet, () => vertical.view),
+        ...assemblyPane(previewCache),
         withUserFeature(
           contribute(workspaceAreasFacet, () => drawingsView),
           'drawings'
