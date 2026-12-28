@@ -641,6 +641,47 @@ describe('ProjectCard', () => {
     )
   })
 
+  test.each([
+    ['local', 'Wheel', 'Gear.kcl', 'Gear.kcl'],
+    ['local', 'Wheel', ' Gear ', 'Gear'],
+    ['cloud', 'Gear', 'Gear.kcl', 'Gear.kcl'],
+  ] as const)(
+    'shows a later external rename of a %s project after changing %s to "%s"',
+    async (kind, initial, submitted, saved) => {
+      const project = cardProject(kind)
+      const projectActions = createProjectActions()
+      const card = (title: string) => (
+        <TestNavigation>
+          <AppProjectCard
+            project={{ ...project, title }}
+            projectActions={projectActions}
+            fileOperations={fileOperations}
+          />
+        </TestNavigation>
+      )
+      const { rerender } = render(card(initial))
+      clickRenameProject()
+      fireEvent.change(screen.getByTestId('project-rename-input'), {
+        target: { value: submitted },
+      })
+      submitRenameProject()
+      await waitFor(() =>
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      )
+      expect(projectActions.rename).toHaveBeenCalledWith(
+        { ...project, title: initial },
+        submitted
+      )
+
+      rerender(card(saved))
+      expect(screen.getByTestId('project-title')).toHaveTextContent('Gear')
+      rerender(card('Flange 2'))
+      expect(screen.getByTestId('project-title')).toHaveTextContent('Flange 2')
+      clickRenameProject()
+      expect(screen.getByTestId('project-rename-input')).toHaveValue('Flange 2')
+    }
+  )
+
   test.each(['local', 'cloud'] as const)(
     'returns a %s project to its original title before refreshed metadata arrives',
     async (kind) => {
