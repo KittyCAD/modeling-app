@@ -2,6 +2,18 @@
   container: billOfMaterials / size;
 }
 
+.scroll {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.contents {
+  --inset: 0.75rem;
+  max-inline-size: calc(min(100cqi, 48rem) - 2 * var(--inset));
+  padding-block: var(--inset);
+}
+
 @container billOfMaterials (block-size < 8rem) {
   .total {
     order: -1;
@@ -10,8 +22,8 @@
 }
 
 @container billOfMaterials (inline-size < 14rem) {
-  .report > div {
-    padding: 0.5rem;
+  .contents {
+    --inset: 0.5rem;
   }
 }
 

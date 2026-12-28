@@ -1,8 +1,7 @@
 import { ActionButton } from '@src/components/ActionButton'
-import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
+import { CustomIcon } from '@src/components/CustomIcon'
 import type { parseBillOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
 import fsZds from '@src/lib/fs-zds'
-import type { Layout } from '@src/lib/layout/types'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { useEffect, useState } from 'react'
@@ -10,19 +9,14 @@ import { createPortal, flushSync } from 'react-dom'
 import styles from './BillOfMaterials.module.css'
 
 export default function BillOfMaterialsReport({
-  layout,
   source,
   project,
   result,
-  onClose,
 }: {
-  layout?: Pick<Layout, 'id' | 'label'>
   source?: string
   project?: { path: string; title: string }
   result: ReturnType<typeof parseBillOfMaterials> | undefined
-  onClose?: () => void
 }) {
-  const title = layout?.label ?? 'Bill of materials'
   const bom = result instanceof Error ? undefined : result
   const [printing, setPrinting] = useState(false)
   useEffect(() => {
@@ -33,6 +27,19 @@ export default function BillOfMaterialsReport({
     window.addEventListener('afterprint', finish)
     return () => window.removeEventListener('afterprint', finish)
   }, [printing])
+  if (bom && bom.parts.length === 0 && bom.total !== null) {
+    return (
+      <div className={`${styles.scroll} min-h-0 flex-1`}>
+        <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center text-sm">
+          <CustomIcon name="clipboard" aria-hidden className="size-10 text-2" />
+          <h2 className="font-medium">No imported parts</h2>
+          <p className="max-w-xs text-2">
+            Open a KCL assembly that imports parts to see them here.
+          </p>
+        </div>
+      </div>
+    )
+  }
   const contents = (
     <>
       {result instanceof Error ? (
@@ -48,11 +55,7 @@ export default function BillOfMaterialsReport({
             </p>
           )}
           {bom.parts.length === 0 ? (
-            <p>
-              {bom.total === null
-                ? 'No parts could be identified.'
-                : 'No imported KCL parts found in this file.'}
-            </p>
+            <p>No parts could be identified.</p>
           ) : (
             <>
               <table
@@ -103,8 +106,9 @@ export default function BillOfMaterialsReport({
     <ActionButton
       Element="button"
       type="button"
-      tabIndex={0}
-      className="shrink-0 py-1 focus-visible:outline focus-visible:outline-primary"
+      variant="secondary"
+      size="sm"
+      className="shrink-0"
       aria-label="Print BOM"
       disabled={!bom?.parts.length}
       onClick={() => {
@@ -118,47 +122,28 @@ export default function BillOfMaterialsReport({
       </span>
     </ActionButton>
   )
-  const report = (
+  return (
     <>
+      <AreaMenu>{printButton}</AreaMenu>
       <div
-        className={`${styles.report} min-h-0 min-w-0 flex-1 overflow-auto text-sm text-default`}
+        className={`${styles.report} min-h-0 min-w-0 flex-1 text-sm text-default`}
       >
-        <div className="mx-auto flex max-w-3xl flex-col p-3">{contents}</div>
+        <div className={`${styles.scroll} h-full`}>
+          <div className={`${styles.contents} mx-auto flex flex-col`}>
+            {contents}
+          </div>
+        </div>
       </div>
       {printing &&
         createPortal(
           <article className={styles.printSheet}>
-            <h1>{title}</h1>
+            <h1>Bill of Materials</h1>
             {source && <p>{printSource(source, project)}</p>}
             {contents}
           </article>,
           document.body
         )}
     </>
-  )
-  if (!layout)
-    return (
-      <>
-        <AreaMenu>{printButton}</AreaMenu>
-        {report}
-      </>
-    )
-
-  return (
-    <LayoutPanel
-      title={title}
-      id={`${layout.id}-pane`}
-      className="min-h-0 min-w-0 border-none"
-    >
-      <LayoutPanelHeader
-        id={layout.id}
-        icon="clipboard"
-        title={title}
-        onClose={onClose}
-        Menu={printButton}
-      />
-      {report}
-    </LayoutPanel>
   )
 }
 

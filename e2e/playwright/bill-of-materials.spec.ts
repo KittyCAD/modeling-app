@@ -31,7 +31,7 @@ test(
     const togglePlugin = async (enabled: boolean) => {
       await openUserSettings(page)
       await page.getByRole('radio', { name: 'Plugins' }).click()
-      const checkbox = page.getByRole('checkbox', { name: 'Bill of materials' })
+      const checkbox = page.getByRole('checkbox', { name: 'Bill of Materials' })
       await expect(checkbox).toBeChecked({ checked: !enabled })
       await checkbox.press('Space')
       await expect(checkbox).toBeChecked({ checked: enabled })
@@ -42,9 +42,9 @@ test(
     await page.keyboard.insertText('\nspareBracket = clone(bracket)\n')
     await paneRegion(page, 'code')
       .getByRole('combobox', { name: 'Area type' })
-      .fill('Bill of materials')
-    await page.getByRole('option', { name: 'Bill of materials' }).click()
-    const bom = page.getByRole('region', { name: 'Bill of materials' })
+      .fill('Bill of Materials')
+    await page.getByRole('option', { name: 'Bill of Materials' }).click()
+    const bom = page.getByRole('region', { name: 'Bill of Materials' })
     await expect(bom.getByText('5 parts · 7 pieces')).toBeVisible()
     // Keep the print document mounted while checking the browser’s print layout.
     await page.evaluate(() => {
@@ -53,6 +53,9 @@ test(
     await bom.getByRole('button', { name: 'Print BOM' }).press('Enter')
     await page.emulateMedia({ media: 'print' })
     const sheet = page.getByRole('article')
+    await expect(
+      sheet.getByRole('heading', { name: 'Bill of Materials' })
+    ).toBeVisible()
     await expect(sheet.getByText('5 parts · 7 pieces')).toBeVisible()
     await expect(
       sheet.getByRole('row', { name: /support-bracket\.kcl 3/ })

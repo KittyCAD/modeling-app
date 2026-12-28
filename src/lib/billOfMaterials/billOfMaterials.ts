@@ -33,6 +33,11 @@ function partName(file: string) {
 }
 
 export function billOfMaterials(program: Node<Program>) {
+  const hasImports = program.body.some(
+    (item) => item.type === 'ImportStatement' && item.path.type !== 'Std'
+  )
+  if (!hasImports) return { parts: [], total: 0 }
+
   const imports = new Map<string, ImportedValue>()
   const bindings = new Map<string, Instances[]>()
   const numbers = new Map<string, number>()

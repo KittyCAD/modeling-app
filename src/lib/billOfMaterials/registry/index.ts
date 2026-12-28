@@ -11,8 +11,8 @@ import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { contribute, factory } from 'plankton'
 import { createElement, lazy } from 'react'
-import { legacyPane } from '@src/lib/billOfMaterials/registry/legacyPane'
 
+const title = 'Bill of Materials'
 const BillOfMaterialsView = lazy(
   () => import('@src/lib/billOfMaterials/BillOfMaterialsView')
 )
@@ -29,7 +29,7 @@ const fileArea = factory({
       executionContext(capability, () => executors.executorsService.required())
     )({
       id: capability.id,
-      label: 'Bill of materials',
+      label: title,
       icon: 'clipboard',
       matches: '.kcl',
       priority: -200,
@@ -53,17 +53,17 @@ const fileArea = factory({
 
 export default createZdsPlugin({
   id: 'billOfMaterials',
-  title: 'Bill of materials',
+  title,
   description:
     'Count imported KCL parts and print the assembly’s bill of materials.',
   defaultSetting: 'off',
   activationSetting: {
     category: 'plugins',
     settingName: 'billOfMaterials',
-    title: 'Bill of materials',
+    title,
     description: 'Show the bill of materials for KCL files.',
     hideOnLevel: 'project',
     userToml: { sectionKey: 'plugins', tomlKey: 'billOfMaterials' },
   },
-  items: [legacyPane, fileArea],
+  items: [fileArea],
 })

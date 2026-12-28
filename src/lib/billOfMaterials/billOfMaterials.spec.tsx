@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { signal } from '@preact/signals-core'
 import { assertParse } from '@src/lang/wasm'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { billOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
-import LegacyBillOfMaterialsPane from '@src/lib/billOfMaterials/LegacyBillOfMaterialsPane'
 import bomPlugin from '@src/lib/billOfMaterials/registry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -20,8 +18,6 @@ import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { presentation, requireSuccess } from '@src/lib/editors/testViews'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { LayoutType } from '@src/lib/layout/types'
-import { createProjectForTest } from '@src/lib/projectTestUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   act,
@@ -68,6 +64,11 @@ it('counts five Bench Roller parts and updates only the bracket when it is clone
     quantities: { ...quantities, 'support-bracket.kcl': 3 },
     total: 7,
   })
+})
+
+it('shows an empty BOM for a modeled part with no imports', () => {
+  const part = readFileSync('e2e/fixtures/bench-roller/axle-pin.kcl', 'utf8')
+  expect(report(part)).toEqual({ quantities: {}, total: 0 })
 })
 
 it('groups aliases and both path separators under the parent name of main.kcl', () => {
@@ -223,57 +224,6 @@ plate`)
   ).toEqual({ quantities: { 'plate.kcl': 1 }, total: null })
 })
 
-it('uses the pane header and prints the project title without the cloud mount', async () => {
-  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
-  const project = createProjectForTest('/__zoo_cloud__/project-id', {
-    title: 'Roller assembly',
-  })
-  const editor = {
-    path: project.default_file,
-    codeSignal: signal(benchRoller),
-    wasmInstancePromise: Promise.resolve(wasm),
-  }
-  const onClose = vi.fn()
-  const print = vi.fn()
-  vi.stubGlobal('print', print)
-  try {
-    await act(async () => {
-      render(
-        <LegacyBillOfMaterialsPane
-          layout={{
-            type: LayoutType.Simple,
-            id: 'bom',
-            areaType: 'bom',
-            label: 'Bill of materials',
-          }}
-          getSource={() => ({ project, editor })}
-          onClose={onClose}
-        />
-      )
-    })
-    const pane = screen.getByRole('region', { name: 'Bill of materials' })
-    expect(within(pane).getByTestId('bom-header')).toHaveTextContent(
-      'Bill of materials'
-    )
-    expect(pane).not.toHaveTextContent(project.path)
-    expect(pane).toHaveTextContent('5 parts · 6 pieces')
-    act(() => {
-      editor.codeSignal.value += '\nspare = clone(bracket)'
-    })
-    expect(pane).toHaveTextContent('5 parts · 7 pieces')
-    fireEvent.click(within(pane).getByRole('button', { name: 'Print BOM' }))
-    expect(print).toHaveBeenCalledOnce()
-    const sheet = screen.getByRole('article', { hidden: true })
-    expect(sheet).toHaveTextContent('Roller assembly / main.kcl')
-    expect(sheet).not.toHaveTextContent(project.path)
-    fireEvent.click(within(pane).getByRole('button', { name: /close/i }))
-    expect(onClose).toHaveBeenCalledOnce()
-  } finally {
-    cleanup()
-    vi.unstubAllGlobals()
-  }
-})
-
 it('shares a calculation across visible BOM Areas, catches up after hidden edits, and prints the current report', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const registry = new Registry()
@@ -285,8 +235,9 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       readFile: vi.fn(),
       writeFile: vi.fn(),
     })
+    const mount = '/__zoo_cloud__/project-id'
     const opening = projects.openProject({
-      contents: { name: 'assembly', path: '/assembly', children: [] },
+      contents: { name: 'assembly', path: mount, children: [] },
       metadata: { title: 'Roller assembly', readWriteAccess: false },
     })
     await registry.configure([
@@ -305,7 +256,7 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
     const execute = vi.spyOn(capability, 'execute')
     const editors = registry.required(editorsService)
     const editor = requireSuccess(
-      editors.openEditor('/assembly/main.kcl', benchRoller)
+      editors.openEditor(`${mount}/main.kcl`, benchRoller)
     )
     const active = presentation(editors, editor)
     const surfaces = (visible: boolean) => (
@@ -349,15 +300,23 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       })
     replace('')
     expect(
-      await screen.findAllByText('No imported KCL parts found in this file.')
+      await screen.findAllByRole('heading', { name: 'No imported parts' })
     ).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Print BOM' })).toBeNull()
+    replace(
+      '@settings(kclVersion = 3.0)\nimport bolt from "fasteners.kcl"\nbolt'
+    )
+    expect(
+      await screen.findAllByText('No parts could be identified.')
+    ).toHaveLength(2)
+    expect(screen.getAllByText('Partial BOM.')).toHaveLength(2)
     replace('broken = (')
     expect(await screen.findAllByRole('alert')).toHaveLength(2)
     for (const button of screen.getAllByRole('button', { name: 'Print BOM' }))
       expect(button).toBeDisabled()
     replace(carWheel)
     await screen.findAllByText('Partial BOM.')
-    const reports = screen.getAllByRole('region', { name: 'Bill of materials' })
+    const reports = screen.getAllByRole('region', { name: 'Bill of Materials' })
     expect(reports).toHaveLength(2)
     for (const report of reports) {
       const header = within(report)
@@ -368,12 +327,15 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       expect(button.tabIndex).toBe(0)
     }
     const [view] = reports
-    expect(view).not.toHaveTextContent('/assembly/')
+    expect(view).not.toHaveTextContent(mount)
     fireEvent.click(within(view).getByRole('button', { name: 'Print BOM' }))
     expect(print).toHaveBeenCalledOnce()
     const printed = screen.getByRole('article', { hidden: true })
+    expect(
+      within(printed).getByText('Bill of Materials', { selector: 'h1' })
+    ).toBeTruthy()
     expect(within(printed).getByText('Roller assembly / main.kcl')).toBeTruthy()
-    expect(printed).not.toHaveTextContent('/assembly/')
+    expect(printed).not.toHaveTextContent(mount)
     for (const surface of [view, printed]) {
       const sheet = within(surface)
       expect(sheet.getByText('Partial BOM.')).toBeTruthy()
