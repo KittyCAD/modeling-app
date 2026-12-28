@@ -1,0 +1,17 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_missing_parameter.kcl
+---
+KCL Argument error
+
+  × argument: This function requires a parameter another, but you haven't
+  │ passed it one.
+   ╭─[3:8]
+ 2 │ 
+ 3 │ fn both(code: Block, another: Block) { return code }
+   ·        ──────────────────────┬──────────────────────
+   ·                              ╰── tests/kcl4_blocks_missing_parameter/input.kcl
+ 4 │ both() {}
+   · ────┬────
+   ·     ╰── tests/kcl4_blocks_missing_parameter/input.kcl
+   ╰────

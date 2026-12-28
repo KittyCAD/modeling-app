@@ -1,9 +1,9 @@
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
+import { settingsPersistence } from '@src/lib/settings/navigation'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { prepareProjectSettings } from '@src/lib/settings/project'
 import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { signal } from '@preact/signals-core'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
-import { PATHS, webSafeJoin } from '@src/lib/paths'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import {
@@ -21,14 +21,12 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/registry/contracts/settings'
-import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { useSelector } from '@xstate/react'
 import {
   factory as defineFactory,
-  contribute,
-  type InputOf,
   provide,
+  contribute,
   type Factory,
 } from 'plankton'
 import { createActor } from 'xstate'
@@ -116,6 +114,7 @@ export const createSettingsExtension = ({
       return {
         exports: serviceImpl,
         items: [
+          contribute(urlPersistenceFacet, () => settingsPersistence),
           provide(settingsService, serviceImpl),
           provide(projectSettingsService, {
             prepare: (target, signal) =>
@@ -153,32 +152,4 @@ export const createSettingsExtension = ({
     },
   }) satisfies Factory
 export const settingsExtension = createSettingsExtension()
-const settingsRegistryItem = [
-  contribute(
-    statusBarGlobalItemsFacet,
-    (): InputOf<typeof statusBarGlobalItemsFacet> =>
-      ({
-        id: 'settings',
-        element: 'link',
-        icon: 'settings',
-        href: (location, { activeFileRoutePath } = {}) => {
-          const pathname = location.pathname
-          const routePath =
-            !pathname.includes(PATHS.SETTINGS) &&
-            pathname.includes(PATHS.FILE) &&
-            activeFileRoutePath
-              ? activeFileRoutePath
-              : pathname
-          const settingsPath = pathname.includes(PATHS.SETTINGS)
-            ? pathname
-            : webSafeJoin([routePath, makeUrlPathRelative(PATHS.SETTINGS)])
-          return `${settingsPath}${routePath.includes(PATHS.FILE) ? '?tab=project' : ''}`
-        },
-        'data-testid': 'settings-link',
-        order: 1,
-        label: 'Settings',
-      }) satisfies InputOf<typeof statusBarGlobalItemsFacet>
-  ),
-  settingsExtension,
-]
-export default settingsRegistryItem
+export default [settingsExtension]

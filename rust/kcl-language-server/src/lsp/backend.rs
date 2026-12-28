@@ -21,6 +21,54 @@ use tower_lsp::lsp_types::WorkspaceFolder;
 use crate::execution::typed_path::TypedPath;
 use crate::fs::FileSystemHandle;
 
+/// WASM has no host path convention. Recover the original path from the
+/// client URI so the executor can resolve each import from its owning file.
+pub(super) fn document_path(uri: &url::Url) -> Option<kcl_lib::TypedPath> {
+    if uri.scheme() != "file" {
+        return None;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    return uri.to_file_path().ok().map(kcl_lib::TypedPath);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let path = percent_encoding::percent_decode_str(uri.path()).decode_utf8().ok()?;
+        if let Some(host) = uri.host_str().filter(|host| *host != "localhost") {
+            return Some(kcl_lib::TypedPath::from(
+                format!("//{host}{path}").replace('/', "\\").as_str(),
+            ));
+        }
+        let bytes = path.as_bytes();
+        if bytes.get(2) == Some(&b':') && bytes[1].is_ascii_alphabetic() {
+            return Some(kcl_lib::TypedPath::from(path[1..].replace('/', "\\").as_str()));
+        }
+        Some(kcl_lib::TypedPath::from(path.as_ref()))
+    }
+}
+
+fn file_uri(path: &TypedPath) -> Result<url::Url> {
+    let path = path.to_string_lossy();
+    let (host, path) = if let Some(unc) = path.strip_prefix("\\\\") {
+        let (host, tail) = unc.split_once('\\').unwrap_or((unc, ""));
+        (host, format!("/{}", tail.replace('\\', "/")))
+    } else if path.as_bytes().get(1) == Some(&b':') && path.as_bytes()[0].is_ascii_alphabetic() {
+        (
+            "",
+            format!("/{}{}", path[..1].to_ascii_lowercase(), path[1..].replace('\\', "/")),
+        )
+    } else {
+        ("", path)
+    };
+    // Match the browser's file URI encoding so unopened and open documents share a key.
+    const PATH_ENCODE: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+        .remove(b'/')
+        .remove(b'-')
+        .remove(b'_')
+        .remove(b'.')
+        .remove(b'~');
+    let encoded = percent_encoding::utf8_percent_encode(&path, PATH_ENCODE);
+    Ok(url::Url::parse(&format!("file://{host}{encoded}"))?)
+}
+
 /// A trait for the backend of the language server.
 #[async_trait::async_trait]
 pub trait Backend: Clone + Send + Sync
@@ -43,6 +91,11 @@ where
 
     /// Get the current code map.
     fn code_map(&self) -> &DashMap<String, Vec<u8>>;
+
+    /// An open document belongs to the client until it sends didClose.
+    fn is_open_document(&self, _uri: &str) -> bool {
+        false
+    }
 
     /// Insert a new code map.
     async fn insert_code_map(&self, uri: String, text: Vec<u8>);
@@ -88,9 +141,11 @@ where
         // Read over all the files in the directory and add them to our current code map.
         let files = self.fs().get_all_files(path, Default::default()).await?;
         for file in files {
-            // Read the file.
+            let file_path = file_uri(&file)?.to_string();
+            if self.is_open_document(&file_path) {
+                continue;
+            }
             let contents = self.fs().read(&file, Default::default()).await?;
-            let file_path = format!("file://{}", file.to_string_lossy());
             self.insert_code_map(file_path, contents).await;
         }
 
@@ -143,7 +198,9 @@ where
         }
         for added in params.event.added {
             // Try to read all the files in the project.
-            let project_dir = TypedPath::from(&added.uri.to_string().replace("file://", ""));
+            let Some(project_dir) = document_path(&added.uri) else {
+                continue;
+            };
             if let Err(err) = self.update_from_disk(&project_dir).await {
                 self.client()
                     .log_message(

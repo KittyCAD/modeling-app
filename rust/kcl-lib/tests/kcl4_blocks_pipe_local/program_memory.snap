@@ -1,0 +1,26 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing kcl4_blocks_pipe_local.kcl
+---
+{
+  "answer": {
+    "type": "Number",
+    "value": 8.0,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
+    }
+  },
+  "consume": {
+    "type": "Function"
+  },
+  "save": {
+    "type": "Function"
+  },
+  "saved": {
+    "type": "Block"
+  }
+}

@@ -1,30 +1,77 @@
 import { use, useEffect, useRef, useState } from 'react'
 
-import { useModelingContext } from '@src/hooks/useModelingContext'
+import type { useModelingContext } from '@src/hooks/useModelingContext'
+import type { KclManager } from '@src/lang/KclManager'
+import type { SourceRange } from '@src/lang/wasm'
 import { artifactToEntityRef, getNodeFromPath } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { codeRefFromRange } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
-import { useSingletons } from '@src/lib/boot'
 import { codeToIdSelections } from '@src/lib/selections'
 import { trap } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 
-export function AstExplorer() {
-  const { kclManager } = useSingletons()
-  const wasmInstance = use(kclManager.wasmInstancePromise)
-  const { context } = useModelingContext()
-  const selectionRange = context.selectionRanges.graphSelections?.[0]?.codeRef
-    ?.range ?? [0, 0, 0]
+type ExplorerActions = {
+  highlight: KclManager['setHighlightRange']
+  select: (range: SourceRange) => void
+}
+
+export function AstExplorer({
+  model,
+  range,
+  send,
+  allowSceneActions = true,
+}: {
+  model: Pick<
+    KclManager,
+    | 'ast'
+    | 'artifactGraph'
+    | 'artifactIndex'
+    | 'setHighlightRange'
+    | 'wasmInstancePromise'
+  >
+  range: SourceRange
+  send: ReturnType<typeof useModelingContext>['send']
+  allowSceneActions?: boolean
+}) {
+  const wasmInstance = use(model.wasmInstancePromise)
+  const actions: ExplorerActions = {
+    highlight: (ranges) => {
+      if (allowSceneActions) model.setHighlightRange(ranges)
+    },
+    select: (range) => {
+      if (!allowSceneActions) return
+      const codeRef = codeRefFromRange(range, model.ast)
+      const id = codeToIdSelections(
+        [{ codeRef }],
+        model.artifactGraph,
+        model.artifactIndex
+      )[0]?.id
+      const artifact = id && model.artifactGraph.get(id)
+      if (!artifact) return
+      const entityRef = artifactToEntityRef(
+        artifact.type,
+        artifact.id,
+        artifact.type === 'segment' ? artifact.pathId : undefined
+      )
+      send({
+        type: 'Set selection',
+        data: {
+          selectionType: 'singleCodeCursor',
+          selection: { entityRef, codeRef },
+        },
+      })
+    },
+  }
   const pathToNode = getNodePathFromSourceRange(
     // TODO maybe need to have callback to make sure it stays in sync
-    kclManager.ast,
-    selectionRange
+    model.ast,
+    range
   )
   const [filterKeys, setFilterKeys] = useState<string[]>(['start', 'end'])
 
-  const _node = getNodeFromPath(kclManager.ast, pathToNode, wasmInstance)
+  const _node = getNodeFromPath(model.ast, pathToNode, wasmInstance)
   if (trap(_node)) return
   const node = _node
 
@@ -56,14 +103,15 @@ export function AstExplorer() {
       <div
         className="h-full relative"
         onMouseLeave={(_e) => {
-          kclManager.setHighlightRange([defaultSourceRange()])
+          actions.highlight([defaultSourceRange()])
         }}
       >
         <pre className="text-xs">
           <DisplayObj
-            obj={kclManager.ast}
+            obj={model.ast}
             filterKeys={filterKeys}
             node={node}
+            actions={actions}
           />
         </pre>
       </div>
@@ -75,17 +123,24 @@ function DisplayBody({
   body,
   filterKeys,
   node,
+  actions,
 }: {
   body: { start: number; end: number; [key: string]: any }[]
   filterKeys: string[]
   node: any
+  actions: ExplorerActions
 }) {
   return (
     <>
       {body.map((b, index) => {
         return (
           <div className="my-2" key={index}>
-            <DisplayObj obj={b} filterKeys={filterKeys} node={node} />
+            <DisplayObj
+              obj={b}
+              filterKeys={filterKeys}
+              node={node}
+              actions={actions}
+            />
           </div>
         )
       })}
@@ -97,13 +152,13 @@ function DisplayObj({
   obj,
   filterKeys,
   node,
+  actions,
 }: {
   obj: { start: number; end: number; [key: string]: any }
   filterKeys: string[]
   node: any
+  actions: ExplorerActions
 }) {
-  const { send } = useModelingContext()
-  const { kclManager } = useSingletons()
   const ref = useRef<HTMLPreElement>(null)
   const [hasCursor, setHasCursor] = useState(false)
   const [isCollapsed, setIsCollapsed] = useState(false)
@@ -128,35 +183,15 @@ function DisplayObj({
         hasCursor ? 'bg-violet-100/80 dark:bg-violet-100/25' : ''
       }`}
       onMouseEnter={(e) => {
-        kclManager.setHighlightRange([topLevelRange(obj?.start || 0, obj.end)])
+        actions.highlight([topLevelRange(obj?.start || 0, obj.end)])
         e.stopPropagation()
       }}
       onMouseMove={(e) => {
         e.stopPropagation()
-        kclManager.setHighlightRange([topLevelRange(obj?.start || 0, obj.end)])
+        actions.highlight([topLevelRange(obj?.start || 0, obj.end)])
       }}
       onClick={(e) => {
-        const range = topLevelRange(obj?.start || 0, obj.end || 0)
-        const idInfo = codeToIdSelections(
-          [{ codeRef: codeRefFromRange(range, kclManager.ast) }],
-          kclManager.artifactGraph,
-          kclManager.artifactIndex
-        )[0]
-        const artifact = kclManager.artifactGraph.get(idInfo?.id || '')
-        if (!artifact) return
-        const codeRef = codeRefFromRange(range, kclManager.ast)
-        const entityRef = artifactToEntityRef(
-          artifact.type,
-          artifact.id,
-          artifact.type === 'segment' ? artifact.pathId : undefined
-        )
-        send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'singleCodeCursor',
-            selection: { entityRef, codeRef },
-          },
-        })
+        actions.select(topLevelRange(obj?.start || 0, obj.end || 0))
         e.stopPropagation()
       }}
     >
@@ -182,6 +217,7 @@ function DisplayObj({
                       body={value as any}
                       filterKeys={filterKeys}
                       node={node}
+                      actions={actions}
                     />
                     {']'}
                   </li>
@@ -198,6 +234,7 @@ function DisplayObj({
                       obj={value}
                       filterKeys={filterKeys}
                       node={node}
+                      actions={actions}
                     />
                   </li>
                 )

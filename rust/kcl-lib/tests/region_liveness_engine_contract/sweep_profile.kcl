@@ -1,4 +1,4 @@
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 profileSketch = sketch(on = XY) {
   c = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
@@ -14,5 +14,4 @@ first = sweep(
   path = [pathSketch.path],
   translateProfileToPath = true,
   orientProfilePerpendicular = true,
-  version = 2,
 )

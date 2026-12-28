@@ -1,0 +1,11 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_no_exact_parameter.kcl
+---
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+
+fn choose(a: any, b?: Block | none) {
+  return 1
+}
+choose() {
+}

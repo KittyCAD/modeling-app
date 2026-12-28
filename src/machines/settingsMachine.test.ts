@@ -5,6 +5,8 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import type { BaseUnit, SettingsLevel } from '@src/lib/settings/settingsTypes'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
+import { area } from '@src/lib/workspaces/presets'
+import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import {
@@ -24,8 +26,7 @@ vi.mock('react-hot-toast', () => ({ default: mockToast }))
 
 afterEach(() => vi.restoreAllMocks())
 
-function createColorSettingsHarness() {
-  const initialSettings = createSettings()
+function createColorSettingsHarness(initialSettings = createSettings()) {
   const wasmInstancePromise = new Promise<ModuleType>(() => {})
   const commandBarActor = createActor(commandBarMachine, {
     input: {
@@ -450,62 +451,31 @@ describe('settingsMachine', () => {
     }
   )
 
-  it('updates the rendering style command when switching renderers', async () => {
-    const initialSettings = createSettings()
-    initialSettings.modeling.useLocalRenderer.user = false
-    initialSettings.commandBar.includeSettings.user = true
-    const wasmInstancePromise = Promise.resolve({} as ModuleType)
-    const commandBarActor = createActor(commandBarMachine, {
-      input: {
-        commands: [],
-        wasmInstancePromise,
-        machineManager: {} as MachineManager,
-      },
-    }).start()
-    const actor = createActor(
-      settingsMachine.provide({
-        actors: {
-          loadUserSettings: fromPromise(async () => initialSettings),
-          persistSettings: fromPromise(async () => undefined),
-          watchSystemTheme: fromCallback(() => () => {}),
-        },
-      }),
-      {
-        input: {
-          ...initialSettings,
-          commandBarActor,
-          defaultProjectLibraries: [],
-          projectLibrarySettingDefaultPolicies: [],
-          extensionSettings: {},
-          fileOperations: testFileOperations,
-          wasmInstancePromise,
-        },
-      }
-    ).start()
-    const renderingCommand = () =>
-      commandBarActor
-        .getSnapshot()
-        .context.commands.find(
-          (command) => command.name === 'modeling.viewportRendering'
-        )
-
+  it('reports a Workspace update without printing the saved definitions', async () => {
+    const harness = createColorSettingsHarness(
+      createSettings(workspaceSettings)
+    )
     try {
-      await waitFor(actor, (snapshot) => snapshot.matches('idle'))
-      expect(renderingCommand()?.displayName).toBe(
-        'Settings · modeling · Rendering style'
-      )
-
-      for (const local of [true, false, true]) {
-        actor.send({
-          type: 'set.modeling.useLocalRenderer',
-          data: { level: 'user', value: local },
-        })
-        await waitFor(actor, (snapshot) => snapshot.matches('idle'))
-        expect(renderingCommand() !== undefined).toBe(!local)
+      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      mockToast.success.mockClear()
+      const workspace = {
+        id: 'user.global.review',
+        label: 'Review',
+        defaultScope: 'global' as const,
+        defaultVersion: 1,
+        layout: area('files', 'global'),
       }
+      harness.actor.send({
+        type: 'set.layout.workspaces',
+        data: { level: 'user', value: [workspace] },
+        doNotPersist: true,
+      })
+      expect(mockToast.success).toHaveBeenLastCalledWith(
+        'Updated personal Workspaces.',
+        { id: 'set.layout.workspaces.success' }
+      )
     } finally {
-      actor.stop()
-      commandBarActor.stop()
+      harness.stop()
     }
   })
 

@@ -1,0 +1,26 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_comments_before_body.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn f(body?: Block) {
+  return body
+}
+
+x = f()
+// Comment
+{
+  v = 1
+}
+
+y = f()
+/* first */
+/* second */
+{
+  v = 2
+}
+
+plain = f()
+// This comment belongs to the next declaration.
+z = 3

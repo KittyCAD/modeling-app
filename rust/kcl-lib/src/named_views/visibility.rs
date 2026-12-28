@@ -232,6 +232,10 @@ fn collect_artifact_ids(value: &OpKclValue, ids: &mut HashSet<ArtifactId>) {
         | OpKclValue::Enum { .. }
         | OpKclValue::SketchVar { .. }
         | OpKclValue::CameraView { .. }
+        | OpKclValue::Block { .. }
+        // Assemblies are not expected to work with named views for M1.
+        | OpKclValue::Part { .. }
+        | OpKclValue::PartInstance { .. }
         | OpKclValue::Function { .. }
         | OpKclValue::Module { .. }
         | OpKclValue::Type { .. }

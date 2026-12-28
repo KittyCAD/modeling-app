@@ -26,6 +26,10 @@ For routine checks, use the verification commands in [CONTRIBUTING.md](CONTRIBUT
 
 ## Agent skills
 
+### Application architecture
+
+Use [design-with-plankton](.agents/skills/design-with-plankton/SKILL.md) when introducing or substantially changing an application concern, a dependency between concerns, a shared capability, a Plankton contract, or resource ownership. Identify existing owners before implementation and apply the skill’s architectural review to the final diff. Routine component edits and isolated fixes that leave those boundaries intact can skip this review.
+
 ### Issue tracker
 
 Issues and specs live in GitHub Issues for `KittyCAD/modeling-app`. See `dev-docs/agents/issue-tracker.md`.

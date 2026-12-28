@@ -68,7 +68,7 @@ description: Artifact commands cold-plate.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 0.0000000000000000004641827796534327,
+          "x": -0.0000000000000000000642586400417866,
           "y": 31.75,
           "z": 0.0
         }
@@ -124,32 +124,19 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 25.39999999999993,
-            "y": 15.87698423267967
+            "x": 25.4,
+            "y": 15.87524802906881
           },
-          "radius": 7.937500248011224,
+          "radius": 7.937500003875175,
           "start": {
             "unit": "degrees",
-            "value": -179.9856770827403
+            "value": -179.99820963542237
           },
           "end": {
             "unit": "degrees",
-            "value": -0.007161166637571878
+            "value": -0.0008951461844104724
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 33.33750000000003,
-          "y": 15.875992156806634,
-          "z": 0.0
         }
       }
     },
@@ -162,8 +149,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 33.33750000000003,
-            "y": 31.750992156806632,
+            "x": 33.3375,
+            "y": 31.75012401953618,
             "z": 0.0
           },
           "relative": false
@@ -179,8 +166,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 68.26250000000003,
-            "y": 31.750992156806632,
+            "x": 68.2625,
+            "y": 31.75012401953618,
             "z": 0.0
           },
           "relative": false
@@ -196,8 +183,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 68.26250000000003,
-            "y": 15.875992156806634,
+            "x": 68.2625,
+            "y": 15.87512401953618,
             "z": 0.0
           },
           "relative": false
@@ -214,31 +201,18 @@ description: Artifact commands cold-plate.kcl
           "type": "arc",
           "center": {
             "x": 76.19999999999999,
-            "y": 15.876984358837921
+            "y": 15.875248044858145
           },
-          "radius": 7.9375000620134895,
+          "radius": 7.937500000968963,
           "start": {
             "unit": "degrees",
-            "value": -179.99283792270603
+            "value": -179.99910473984244
           },
           "end": {
             "unit": "degrees",
-            "value": -0.004733476305112878
+            "value": -0.0005916833650838231
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 84.13750000000002,
-          "y": 15.876328604285376,
-          "z": 0.0
         }
       }
     },
@@ -251,8 +225,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 84.13750000000002,
-            "y": 31.751328604285376,
+            "x": 84.13749999999999,
+            "y": 31.75016607570177,
             "z": 0.0
           },
           "relative": false
@@ -268,8 +242,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 101.60000000000002,
-            "y": 31.751328604285376,
+            "x": 101.6,
+            "y": 31.75016607570177,
             "z": 0.0
           },
           "relative": false
@@ -285,8 +259,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 102.79036599590297,
-            "y": 26.59528701146351,
+            "x": 102.79036599590295,
+            "y": 26.5941244828799,
             "z": 0.0
           },
           "relative": false
@@ -302,32 +276,19 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 118.25904337124115,
-            "y": 30.163991439150344
+            "x": 118.25855984898526,
+            "y": 30.164923275553004
           },
-          "radius": 15.875000190062698,
+          "radius": 15.875000002969726,
           "start": {
             "unit": "degrees",
-            "value": -167.00886603180035
+            "value": -167.001108254106
           },
           "end": {
             "unit": "degrees",
-            "value": -89.99603322547894
+            "value": -89.99950415905039
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 118.26014244950063,
-          "y": 14.288991439150452,
-          "z": 0.0
         }
       }
     },
@@ -340,8 +301,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 143.66014244950063,
-            "y": 14.288991439150452,
+            "x": 143.65869723214232,
+            "y": 14.289923275552997,
             "z": 0.0
           },
           "relative": false
@@ -357,8 +318,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 143.66014244950063,
-            "y": -0.00106495573653521,
+            "x": 143.65869723214232,
+            "y": -0.00013311933399166306,
             "z": 0.0
           },
           "relative": false
@@ -374,8 +335,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -143.66014244961264,
-            "y": -0.0010649557365352102,
+            "x": -143.65869723316283,
+            "y": -0.0001331193339916638,
             "z": 0.0
           },
           "relative": false
@@ -391,8 +352,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -143.66014244961264,
-            "y": 14.288991439150452,
+            "x": -143.65869723316283,
+            "y": 14.289923275552997,
             "z": 0.0
           },
           "relative": false
@@ -408,8 +369,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -118.26014244961263,
-            "y": 14.288991439150452,
+            "x": -118.25869723316282,
+            "y": 14.289923275552997,
             "z": 0.0
           },
           "relative": false
@@ -425,32 +386,19 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -118.25904337123383,
-            "y": 30.163991439150266
+            "x": -118.25855984892111,
+            "y": 30.164923275553004
           },
-          "radius": 15.875000038046215,
+          "radius": 15.87500000059448,
           "start": {
             "unit": "degrees",
-            "value": -90.0039667749517
+            "value": -90.00049584486435
           },
           "end": {
             "unit": "degrees",
-            "value": -12.991133968317277
+            "value": -12.998891746923045
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -102.79036599590297,
-          "y": 26.595287011431743,
-          "z": 0.0
         }
       }
     },
@@ -463,8 +411,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -101.60000000000002,
-            "y": 31.75132860425361,
+            "x": -101.6,
+            "y": 31.75016607542396,
             "z": 0.0
           },
           "relative": false
@@ -480,8 +428,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -84.13750000000002,
-            "y": 31.75132860425361,
+            "x": -84.13749999999999,
+            "y": 31.75016607542396,
             "z": 0.0
           },
           "relative": false
@@ -497,8 +445,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -84.13750000000002,
-            "y": 15.876328604253615,
+            "x": -84.13749999999999,
+            "y": 15.87516607542396,
             "z": 0.0
           },
           "relative": false
@@ -515,31 +463,18 @@ description: Artifact commands cold-plate.kcl
           "type": "arc",
           "center": {
             "x": -76.19999999999999,
-            "y": 15.876984358849947
+            "y": 15.875248044807131
           },
-          "radius": 7.937500027087535,
+          "radius": 7.937500000423243,
           "start": {
             "unit": "degrees",
-            "value": -179.9952665233788
+            "value": -179.99940831499782
           },
           "end": {
             "unit": "degrees",
-            "value": -0.007162077058745458
+            "value": -0.0008952596650544578
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -68.26250000000003,
-          "y": 15.875992156851254,
-          "z": 0.0
         }
       }
     },
@@ -552,8 +487,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -68.26250000000003,
-            "y": 31.750992156851254,
+            "x": -68.2625,
+            "y": 31.750124019553397,
             "z": 0.0
           },
           "relative": false
@@ -569,8 +504,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -33.33750000000003,
-            "y": 31.750992156851254,
+            "x": -33.3375,
+            "y": 31.750124019553397,
             "z": 0.0
           },
           "relative": false
@@ -586,8 +521,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -33.33750000000003,
-            "y": 15.875992156851254,
+            "x": -33.3375,
+            "y": 15.875124019553398,
             "z": 0.0
           },
           "relative": false
@@ -603,32 +538,19 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -25.39999999999991,
-            "y": 15.876984232673694
+            "x": -25.4,
+            "y": 15.875248029066158
           },
-          "radius": 7.937500061997875,
+          "radius": 7.937500000968714,
           "start": {
             "unit": "degrees",
-            "value": -179.99283883372766
+            "value": -179.99910485395904
           },
           "end": {
             "unit": "degrees",
-            "value": -0.014322917216552367
+            "value": -0.0017903645584868946
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -17.4625,
-          "y": 15.875,
-          "z": 0.0
         }
       }
     },
@@ -658,7 +580,7 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -0.000000000000000010447532229945958,
+            "x": 0.0000000000000000001191280569097251,
             "y": 31.75,
             "z": 0.0
           },
@@ -1034,8 +956,8 @@ description: Artifact commands cold-plate.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 68.26250000000023,
-          "y": 31.75198438375888,
+          "x": 68.26249999999999,
+          "y": 31.750248047868123,
           "z": 0.0
         }
       }
@@ -1059,14 +981,14 @@ description: Artifact commands cold-plate.kcl
             "x": 76.19999999999999,
             "y": 43.65625
           },
-          "radius": 14.307880559748071,
+          "radius": 14.309325236857545,
           "start": {
             "unit": "degrees",
-            "value": -123.69447542168456
+            "value": -123.6906184570886
           },
           "end": {
             "unit": "degrees",
-            "value": -56.30552457831546
+            "value": -56.309381542911424
           },
           "relative": false
         }
@@ -1081,8 +1003,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 84.13749999999976,
-            "y": 15.87698438375888,
+            "x": 84.1375,
+            "y": 15.875248047868123,
             "z": 0.0
           },
           "relative": false
@@ -1098,17 +1020,17 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 76.20000000000016,
+            "x": 76.19999999999999,
             "y": 15.875
           },
-          "radius": 7.937500248048666,
+          "radius": 7.937500003875774,
           "start": {
             "unit": "degrees",
-            "value": 0.014324007804665518
+            "value": 0.001790500277935505
           },
           "end": {
             "unit": "degrees",
-            "value": 179.98567599219535
+            "value": 179.99820949972207
           },
           "relative": false
         }
@@ -1123,8 +1045,8 @@ description: Artifact commands cold-plate.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 68.26250000000023,
-            "y": 31.75198438375888,
+            "x": 68.26249999999999,
+            "y": 31.750248047868123,
             "z": 0.0
           },
           "relative": false
@@ -1755,7 +1677,10 @@ description: Artifact commands cold-plate.kcl
         "sectional": false,
         "tolerance": 0.0000001,
         "body_type": "solid",
-        "relative_to": "trajectory_curve"
+        "relative_to": null,
+        "version": 2,
+        "translate_profile_to_path": false,
+        "orient_profile_perpendicular": true
       }
     },
     {

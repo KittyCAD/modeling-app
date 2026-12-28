@@ -120,7 +120,7 @@ export async function activateSceneEntityAtPoint(
     })
     if (!operation) return
 
-    const { prepareEditCommand } = await import('@src/lib/featureTree')
+    const { prepareEditCommand } = await import('@src/lib/kcl/featureTree')
     if (!isCurrent()) return
     await prepareEditCommand({
       artifactGraph: kclManager.artifactGraph,
@@ -139,6 +139,7 @@ export async function activateSceneEntityAtPoint(
     directArtifact,
     kclManager.artifactGraph
   )
+  if (sketchBlockArtifact?.visualEditingDisabled) return
   if (sketchBlockArtifact) {
     send({
       type: 'Edit sketch solve',
@@ -159,6 +160,8 @@ export async function activateSceneEntityAtPoint(
     )
 
     if (isCurrent() && regionSelection?.sketchId) {
+      const owner = kclManager.artifactGraph.get(regionSelection.sketchId)
+      if (owner?.type === 'sketchBlock' && owner.visualEditingDisabled) return
       send({
         type: 'Edit sketch solve',
         data: { artifactId: regionSelection.sketchId },

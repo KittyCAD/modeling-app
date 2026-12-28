@@ -1,7 +1,12 @@
-import { getFileRoute } from '@src/lib/paths'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
-import env from '@src/env'
+import env, {
+  getBrowserApiOverrideDomain,
+  getApiSubdomainOverride,
+} from '@src/env'
 import type { App } from '@src/lib/app'
 import type { Command } from '@src/lib/commandTypes'
 import {
@@ -11,6 +16,7 @@ import {
 } from '@src/lib/constants'
 import {
   isPathNotFoundError,
+  applyApiSubdomainOverride,
   writeEnvironmentConfigurationKittycadWebSocketUrl,
   writeEnvironmentConfigurationZookeeperWebSocketUrl,
   writeEnvironmentFile,
@@ -38,7 +44,7 @@ import {
   GLOBAL_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import toast from 'react-hot-toast'
 
 // A missing library folder counts as empty; creating the project creates it.
@@ -144,15 +150,12 @@ export function createApplicationCommands({
   const defaultCreateProjectLibraryId = () =>
     createProjectLibraryOptions()[0]?.value ?? ''
 
-  const addKCLFileToProject: Command = {
-    scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-    name: 'add-kcl-file-to-project',
-    displayName: 'Add file to project',
-    description:
-      'Add KCL file, Zoo sample, or 3D model to new or existing project.',
-    needsReview: false,
-    icon: 'importFile',
-    groupId: 'application',
+  // The new shell registers session-bound imports and archives. Do not offer
+  // these legacy current-project commands alongside them in its palette.
+  const usesProjectSession = () =>
+    !!app.registry.optional(projectSessionService)?.currentSession.value
+  const addKCLFileToProject = createAddFileToProjectCommand({
+    isAvailable: () => !usesProjectSession(),
     async onSubmit(data) {
       if (data) {
         const error = "The command couldn't be submitted, check the arguments."
@@ -215,53 +218,9 @@ export function createApplicationCommands({
         }
       }
     },
-    args: {
-      source: {
-        inputType: 'options',
-        required: true,
-        skip: true,
-        options() {
-          return [
-            {
-              value: 'local',
-              name: 'Local Drive',
-              isCurrent: false,
-            },
-            {
-              value: 'kcl-samples',
-              name: 'KCL Samples',
-              isCurrent: true,
-            },
-          ]
-        },
-      },
-      sample: {
-        inputType: 'options',
-        required: (commandContext) =>
-          !['local'].includes(
-            commandContext.argumentsToSubmit.source as string
-          ),
-        hidden: (commandContext) =>
-          ['local'].includes(commandContext.argumentsToSubmit.source as string),
-        valueSummary(value) {
-          const MAX_LENGTH = 12
-          if (typeof value === 'string') {
-            return value.length > MAX_LENGTH
-              ? `${value.substring(0, MAX_LENGTH)}...`
-              : value
-          }
-          return value
-        },
-        options: () => {
-          const samples = everyKclSample
-          return samples.map((sample) => {
-            return {
-              value: sample.pathFromProjectDirectoryToFirstFile,
-              name: sample.title,
-            }
-          })
-        },
-      },
+    description:
+      'Add KCL file, Zoo sample, or 3D model to new or existing project.',
+    destinationArgs: {
       method: {
         inputType: 'options',
         required: true,
@@ -283,7 +242,7 @@ export function createApplicationCommands({
           commandsContext.argumentsToSubmit.method === 'existingProject',
         skip: true,
         defaultValue: () => app.project?.name,
-        options: (_, _context) => {
+        options: () => {
           const folders = app.projectOperations.projects.value
           const current = app.project?.projectIORefSignal.value
           return getProjectDirectoryOptions(
@@ -302,28 +261,8 @@ export function createApplicationCommands({
           commandsContext.argumentsToSubmit.method === 'newProject',
         skip: true,
       },
-      files: {
-        inputType: 'path',
-        skip: true,
-        hidden: false,
-        valueSummary: (value) => {
-          if (value instanceof File) {
-            return value.name
-          }
-          if (typeof value === 'string') {
-            return fsZds.basename(value)
-          }
-          if (isArray(value) && typeof value[0] === 'string') {
-            return fsZds.basename(value[0])
-          }
-          return value
-        },
-        required: (commandContext) =>
-          ['local'].includes(commandContext.argumentsToSubmit.source as string),
-        filters: [],
-      },
     },
-  }
+  })
 
   const createASample: Command = {
     scopes: [HOME_COMMAND_SCOPE],
@@ -371,7 +310,7 @@ export function createApplicationCommands({
 
             void app.registry
               .required(routerService)
-              .navigate(getFileRoute(project.default_file))
+              .navigate(projectRoute(project.address))
           })
           .catch((error: unknown) => {
             trap(
@@ -490,6 +429,30 @@ export function createApplicationCommands({
           Other variants: **wss://api.dev.zoo.dev/ws/modeling/commands?pool=LABEL**
         `.trim(),
         defaultValue: () => env().VITE_KITTYCAD_WEBSOCKET_URL ?? '',
+      },
+    },
+  }
+
+  const overrideApiCommand: Command = {
+    scopes: GLOBAL_COMMAND_SCOPES,
+    name: 'override-api',
+    displayName: 'Override API',
+    description: 'Route API requests to a custom API subdomain',
+    icon: 'gear',
+    groupId: 'application',
+    needsReview: false,
+    onSubmit: (data) =>
+      applyApiSubdomainOverride(app.fileOperations, data?.subdomain ?? ''),
+    args: {
+      subdomain: {
+        inputType: 'text',
+        allowEmpty: true,
+        hideInputLabel: true,
+        required: true,
+        displayName: 'API hostname or subdomain',
+        description:
+          'Use a hostname or a subdomain like api-pr-1234. Leave blank for the default API.',
+        defaultValue: getApiSubdomainOverride,
       },
     },
   }
@@ -616,6 +579,12 @@ export function createApplicationCommands({
 
   const exportProjectZipCommand: Command = {
     ...EXPORT_PROJECT_ARCHIVE_COMMAND,
+    get disabled() {
+      return usesProjectSession()
+    },
+    get hideFromSearch() {
+      return usesProjectSession()
+    },
     scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
     displayName: EXPORT_PROJECT_ARCHIVE_LABEL,
     description: 'Save the entire project as a ZIP archive.',
@@ -641,6 +610,9 @@ export function createApplicationCommands({
     setLayoutCommand,
     createASample,
     switchEnvironmentsCommand,
+    ...(isDesktop() || getBrowserApiOverrideDomain()
+      ? [overrideApiCommand]
+      : []),
     overrideEngineCommand,
     overrideZookeeperCommand,
   ]

@@ -1,8 +1,7 @@
-import ReactJsonView from '@microlink/react-json-view'
-
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { useResolvedTheme } from '@src/hooks/useResolvedTheme'
 import { useSingletons } from '@src/lib/boot'
+import { ExecutionLogs } from '@src/lib/kcl/logs/ExecutionLogs'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 
 export function LogsPane(props: AreaTypeComponentProps) {
@@ -26,24 +25,7 @@ export function LogsPane(props: AreaTypeComponentProps) {
 export const LogsPaneContent = () => {
   const { kclManager } = useSingletons()
   const theme = useResolvedTheme()
-  const logs = kclManager.logsSignal.value
   return (
-    <div className="overflow-hidden">
-      <div className="absolute inset-0 p-2 flex flex-col overflow-auto">
-        <ReactJsonView
-          src={logs}
-          collapsed={1}
-          collapseStringsAfterLength={60}
-          enableClipboard={false}
-          displayArrayKey={false}
-          displayDataTypes={false}
-          displayObjectSize={true}
-          indentWidth={2}
-          quotesOnKeys={false}
-          name={false}
-          theme={theme === 'light' ? 'rjv-default' : 'monokai'}
-        />
-      </div>
-    </div>
+    <ExecutionLogs messages={kclManager.logsSignal} readTheme={() => theme} />
   )
 }
