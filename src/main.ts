@@ -176,7 +176,12 @@ const appFolderName = getAppFolderNameFromBuild({
   packageVersion: packageJSON.version,
   platform: os.platform(),
 })
-if (process.platform === 'win32') app.setAppUserModelId(appFolderName)
+if (process.platform === 'win32') {
+  // Packaged debug builds use the release shortcut ID with a separate profile.
+  app.setAppUserModelId(
+    app.isPackaged ? appFolderName.replace(/-local$/, '') : process.execPath
+  )
+}
 const appProfilePath = path.join(app.getPath('appData'), appFolderName)
 fs.mkdirSync(appProfilePath, { recursive: true })
 app.setPath('userData', appProfilePath)
