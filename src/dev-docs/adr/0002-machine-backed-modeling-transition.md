@@ -9,7 +9,7 @@ during that move. [Issue 16073](https://github.com/KittyCAD/modeling-app/issues/
 continues the separation by giving each Area its own tool invocations.
 
 The Editor owns source text, history and persistence. The Area resolves a
-tool and a refactoring through [two facets](../../lib/editorTools/registry/contract.ts).
+tool and a refactoring through [two facets](../../lib/editors/tools/registry/contract.ts).
 The tool collects input. The refactoring plans a versioned local code action.
 Only the Editor applies the change. A change to the source, required execution
 or installed contributions invalidates an outstanding proposal.

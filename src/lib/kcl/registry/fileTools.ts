@@ -2,12 +2,12 @@ import { changeDefaultUnits, changeExperimentalFeatures } from '@src/lang/wasm'
 import {
   editorRefactorings,
   editorTools,
-} from '@src/lib/editorTools/registry/contract'
+} from '@src/lib/editors/tools/registry/contract'
 import type {
   EditorTool,
   Refactoring,
   ToolSnapshot,
-} from '@src/lib/editorTools/tools'
+} from '@src/lib/editors/tools/tools'
 import { baseUnitsUnion, warningLevels } from '@src/lib/settings/settingsTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { contribute } from 'plankton'

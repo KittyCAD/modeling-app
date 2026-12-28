@@ -1,5 +1,5 @@
 import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
-import type { AreaTools } from '@src/lib/editorTools/tools'
+import type { AreaTools } from '@src/lib/editors/tools/tools'
 import type { SourceRange } from '@src/lang/wasm'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
