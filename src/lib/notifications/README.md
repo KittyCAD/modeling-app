@@ -45,17 +45,20 @@ uses just `loading`.
 
 ## Notify a user working in another window
 
-Pass `{ desktop: true }` to also send the result as a system notification.
+Set `push.desktop` to `true` to request a system notification in the desktop app.
+The web app ignores this option.
 If the result is already visible in the app, add `toast: false` to `info`,
 `success`, or `error` to skip the toast and keep the Activity entry.
 
 ```ts
-notifications.required().success('bracket.step is ready.', { desktop: true })
+notifications.required().success('bracket.step is ready.', {
+  push: { desktop: true },
+})
 ```
 
 The desktop app only shows the system notification when the originating
 window is in the background. Clicking it returns to that window. For a
-different system preview, pass `{ desktop: { title, body } }`. Only the
+different system preview, set `push.desktop` to `{ title, body }`. Only the
 original message enters Activity. The preview may appear on the lock screen.
 
 ## Report progress

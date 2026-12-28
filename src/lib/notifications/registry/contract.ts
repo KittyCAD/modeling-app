@@ -20,7 +20,7 @@ export interface DesktopNotification {
 
 export interface NotificationOptions {
   toast?: boolean
-  desktop?: boolean | DesktopNotification
+  push?: { desktop: boolean | DesktopNotification }
 }
 
 export interface Notifications {

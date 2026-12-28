@@ -490,7 +490,7 @@ describe('Zookeeper session controller', () => {
         expect.any(String),
         entry.kind,
         entry.message,
-        { toast: false, desktop: { title: 'Zookeeper', body } }
+        { toast: false, push: { desktop: { title: 'Zookeeper', body } } }
       )
     }
   )

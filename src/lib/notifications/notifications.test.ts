@@ -18,13 +18,13 @@ it('routes desktop alerts with or without a toast and records each result once',
   publisher.connect(history)
   const message = 'Your export is ready.'
   const preview = { title: 'Zookeeper', body: 'Added a hole.' }
-  publisher.notifications.info(message, { desktop: true })
+  publisher.notifications.info(message, { push: { desktop: true } })
   publisher.notifications.success('Finished', {
     toast: false,
-    desktop: preview,
+    push: { desktop: preview },
   })
   publisher.dispose()
-  publisher.notifications.error('Disposed', { desktop: true })
+  publisher.notifications.error('Disposed', { push: { desktop: true } })
   expect(showToast).toHaveBeenCalledExactlyOnceWith(
     history.entries.value[1].id,
     'info',

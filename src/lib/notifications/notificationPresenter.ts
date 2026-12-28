@@ -4,8 +4,9 @@ import { toastPresenter } from '@src/lib/notifications/toastPresenter'
 import { reportRejection } from '@src/lib/trap'
 
 export const notificationPresenter: Presenter = {
-  show(id, kind, message, { toast = true, desktop } = {}) {
+  show(id, kind, message, { toast = true, push } = {}) {
     if (toast) toastPresenter.show(id, kind, message)
+    const desktop = push?.desktop
     if (!desktop) return
 
     void globalThis.window?.electron
