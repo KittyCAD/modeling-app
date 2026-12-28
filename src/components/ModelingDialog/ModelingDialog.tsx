@@ -1,6 +1,8 @@
-import { EditorDialogFrame } from '@src/lib/editors/dialogs/EditorDialogFrame'
 import { CommandHelp } from '@src/components/ModelingDialog/CommandHelp'
-import { ModelingDialogFields } from '@src/components/ModelingDialog/ModelingDialogView'
+import {
+  ModelingDialogView,
+  ModelingDialogFields,
+} from '@src/components/ModelingDialog/ModelingDialogView'
 import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { RefObject } from 'react'
@@ -214,7 +216,7 @@ export default function ModelingDialog({
   )
   if (!command) return null
   return (
-    <EditorDialogFrame
+    <ModelingDialogView
       containerRef={containerRef}
       command={command}
       commandHelp={<CommandHelp command={command} />}
@@ -231,6 +233,6 @@ export default function ModelingDialog({
         initializing={initializing}
         renderFields={renderFields}
       />
-    </EditorDialogFrame>
+    </ModelingDialogView>
   )
 }

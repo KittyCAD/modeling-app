@@ -15,7 +15,6 @@ import { useCallback, useContext, useRef } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { ShowToolbarButton } from '@src/lib/kcl/modeling/ShowToolbarButton'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
-import { EditorDialogsHost } from '@src/lib/editors/dialogs/EditorDialogsHost'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
@@ -188,7 +187,6 @@ export function MachineModelingView({
           />
         </div>
       )}
-      <EditorDialogsHost dialogs={context.tools.dialogs} />
       {dialogOpen && (
         <div
           ref={container}
