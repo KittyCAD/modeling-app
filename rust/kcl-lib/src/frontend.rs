@@ -15068,6 +15068,15 @@ sketch1 = sketch(on = XY) {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn test_sketch_mode_reuses_cached_on_expression() {
+        check_sketch_mode_reuses_cached_on_expression(crate::KclVersion::default()).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn kcl4_sketch_mode_reuses_cached_on_expression() {
+        check_sketch_mode_reuses_cached_on_expression(crate::KclVersion::V4Preview).await;
+    }
+
+    async fn check_sketch_mode_reuses_cached_on_expression(version: crate::KclVersion) {
         let initial_source = "\
 width = 2mm
 sketch(on = offsetPlane(XY, offset = width)) {
@@ -15075,10 +15084,11 @@ sketch(on = offsetPlane(XY, offset = width)) {
   distance([line1.start, line1.end]) == width
 }
 ";
-        let program = Program::parse(initial_source).unwrap().0.unwrap();
+        let source = format!("@settings(kclVersion = \"{}\")\n{initial_source}", version.as_str());
+        let program = Program::parse_no_errs(&source).unwrap();
 
         let mut frontend = FrontendState::new();
-        let ctx = ExecutorContext::new_geometry_only_with_default_client().await.unwrap();
+        let ctx = ExecutorContext::new_geometry_only_with_version(version).await.unwrap();
         let mock_ctx = ExecutorContext::new_mock(None).await.with_cache(ctx.cache.clone());
         let version = Version(0);
         let project_id = ProjectId(0);

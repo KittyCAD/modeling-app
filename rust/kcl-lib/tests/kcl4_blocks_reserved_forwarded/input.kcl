@@ -1,0 +1,4 @@
+@settings(kclVersion = "4.0-preview")
+
+fn forward(code: Block) { return sketch(on = XY, block = code) }
+forward() { id = 123 }

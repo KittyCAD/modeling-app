@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { matchesEditor } from '@src/lib/editors/matching'

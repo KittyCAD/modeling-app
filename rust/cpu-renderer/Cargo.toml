@@ -1,0 +1,21 @@
+[package]
+name = "cpu-renderer"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "render"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+gltf = { git = "https://github.com/KittyCAD/gltf-rs", rev = "2f5af4e2d5230ba450232b4783ad4c15b8d44a04", default-features = false, features = ["extras", "utils", "KITTYCAD_boundary_representation"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+libm = { workspace = true }
+nalgebra = { version = "0.35.0", default-features = false, features = ["std", "libm-force", "serde-serialize"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror.workspace = true
+uuid.workspace = true

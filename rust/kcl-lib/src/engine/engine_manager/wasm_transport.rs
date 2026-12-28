@@ -141,6 +141,13 @@ impl WasmTransport {
     }
 
     fn js_error_to_kcl_error(e: JsValue, source_range: SourceRange) -> KclError {
+        if let Some(abort) = e.dyn_ref::<web_sys::DomException>()
+            && abort.name() == "AbortError"
+        {
+            return KclError::ExecutionInterrupted {
+                details: KclErrorDetails::new(abort.message(), vec![source_range]),
+            };
+        }
         let err_str = e.as_string().unwrap_or_default();
         if let Ok(FailureWebSocketResponse { errors, .. }) = serde_json::from_str(&err_str) {
             KclError::new_engine(KclErrorDetails::new(
@@ -196,7 +203,7 @@ impl EngineTransport for WasmTransport {
 
         self.manager
             .fire_modeling_cmd_from_wasm(cmd_id.to_string(), source_range_str, cmd_str, id_to_source_range_str)
-            .map_err(|e| KclError::new_engine(KclErrorDetails::new(e.to_string().into(), vec![source_range])))?;
+            .map_err(|e| Self::js_error_to_kcl_error(e.into(), source_range))?;
 
         Ok(())
     }

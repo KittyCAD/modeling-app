@@ -3,7 +3,7 @@ import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 import { mockClientErrorReports, setup } from '@e2e/playwright/lib/appSetup'
 
 test(
-  'keeps save progress and Retry beside the project title without shifting it',
+  'keeps save progress and Retry in the workspace toolbar without shifting history',
   { tag: ['@web', '@browsers'] },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
@@ -13,19 +13,36 @@ test(
     const release = Promise.withResolvers<undefined>()
     let fail = true
     try {
-      await page.goto(
-        `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-      )
+      await page.goto(`/project/${projectId}`)
       const editor = page.locator('.cm-content').first()
       await editor.waitFor({ state: 'visible', timeout: 60_000 })
       const header = page.getByTestId('app-header')
       const breadcrumb = page.getByTestId('project-sidebar-toggle')
+      // The tab strip mounts after the editor and changes the project title position.
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Workspace tabs' })
+          .getByTestId('app-header-project-name')
+      ).toBeVisible()
+      const toolbar = page.getByRole('region', { name: 'Workspace status' })
+      await expect(
+        header.getByRole('combobox', { name: 'Workspace' })
+      ).toHaveValue('Design')
+      await expect(
+        toolbar.getByRole('button', { name: 'Publish' })
+      ).toBeVisible()
+      await editor.press('ControlOrMeta+End')
+      await page.evaluate(async () => {
+        await document.fonts.ready
+      })
       const before = await breadcrumb.boundingBox()
       expect(before).not.toBeNull()
       const historyButtons = page.getByTestId('app-header-undo-redo')
       const historyBefore = await historyButtons.boundingBox()
       expect(historyBefore).not.toBeNull()
-      await expect(header.getByRole('status')).toHaveCount(0)
+      await expect(
+        toolbar.getByRole('status').filter({ hasText: /Saving|Save failed/ })
+      ).toHaveCount(0)
       await context.route(`**/user/projects/${projectId}`, async (route) => {
         if (route.request().method() === 'PUT') {
           await release.promise
@@ -40,19 +57,19 @@ test(
         await route.fallback()
       })
 
-      await editor.press('ControlOrMeta+End')
       await editor.press('Enter')
       await editor.pressSequentially('// edited contents')
 
-      const status = header.getByRole('status')
-      await expect(status).toHaveText('Saving...')
+      const status = toolbar
+        .getByRole('status')
+        .filter({ hasText: /Saving|Save failed/ })
+      await expect(status).toHaveText('Saving…')
       await expect(
         status.getByRole('img', { name: 'Unsaved changes' })
       ).toBeVisible()
-      await expect(page.locator('#statusbar')).not.toContainText('Saving...')
+      await expect(header).not.toContainText('Saving…')
       const saving = await status.boundingBox()
       expect(saving).not.toBeNull()
-      expect(saving!.x).toBeGreaterThanOrEqual(before!.x + before!.width)
       expect(saving!.x).toBeGreaterThanOrEqual(
         historyBefore!.x + historyBefore!.width
       )
@@ -63,7 +80,8 @@ test(
       })
 
       release.resolve(undefined)
-      const retry = header.getByRole('button', { name: 'Save failed. Retry' })
+      await expect(status).toContainText('Save failed')
+      const retry = status.getByRole('button', { name: 'Retry' })
       await expect(retry).toBeVisible()
       await expect(
         status.getByRole('img', { name: 'Unsaved changes' })
@@ -78,5 +96,52 @@ test(
     } finally {
       release.resolve(undefined)
     }
+  }
+)
+
+test(
+  'Explains why a background project stayed open when saving failed',
+  { tag: ['@web'] },
+  async ({ page, context }, info) => {
+    await mockClientErrorReports(context)
+    const { project } = await mockCloudStorage(context)
+    project.files['notes.txt'] = 'Drawing notes'
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await setup(context, page, info, [], { reload: false })
+    await page.goto(`/project/${project.id}?workspace=modeling&file=notes.txt`)
+    const code = page.locator(
+      '[data-area-type="editors.code"] .cm-content:visible'
+    )
+    await expect(code).toContainText('Drawing notes', { timeout: 20_000 })
+    let fail = true
+    await page.route(`**/user/projects/${project.id}`, (route) =>
+      route.request().method() === 'PUT' && fail
+        ? route.fulfill({ status: 503, json: { message: 'Unavailable' } })
+        : route.fallback()
+    )
+    await code.click()
+    await page.keyboard.insertText('Clamp plate')
+    const retry = page.getByRole('button', { name: 'Retry', exact: true })
+    await expect(retry).toBeVisible({ timeout: 10_000 })
+
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    await tabs.getByRole('button', { name: 'New Home tab' }).click()
+    await expect(retry).toBeHidden()
+    const tab = tabs.getByRole('link', { name: project.title })
+    await tabs
+      .getByRole('button', { name: `Close ${project.title} tab` })
+      .click()
+    await expect(
+      page.getByText(
+        `Couldn’t close “${project.title}”. If saving still fails, choose Retry in that tab.`
+      )
+    ).toBeVisible()
+    await expect(tab).not.toHaveAttribute('aria-current', 'page')
+    fail = false
+    await tab.click()
+    await retry.click()
+    await expect
+      .poll(() => project.files['notes.txt'].toString())
+      .toContain('Clamp plate')
   }
 )

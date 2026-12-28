@@ -1,23 +1,19 @@
 import { TEST_SETTINGS_KEY } from '@e2e/playwright/storageStates'
+import { waitForWebKitBillingToSettle } from '@e2e/playwright/lib/appSetup'
 import {
+  openUserSettings,
+  selectSettingsCategory,
   settingsToToml,
   tomlToSettings,
 } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
-  'shared SSAO and cloud rendering styles persist across reloads',
+  'local rendering styles and SSAO persist across reloads',
   { tag: '@web' },
   async ({ page, folderSetupFn, fs, homePage, scene }) => {
-    // Web settings live in OPFS; localStorage alone cannot select the renderer.
-    // Start in stream mode with SSAO on; this test toggles local mid-run, so it
-    // cannot use @streamRenderer.
     await page.evaluate(() => {
       const actor = window.app.settings.actor
-      actor.send({
-        type: 'set.modeling.useLocalRenderer',
-        data: { level: 'user', value: false },
-      })
       actor.send({
         type: 'set.modeling.enableSSAO',
         data: { level: 'user', value: true },
@@ -31,7 +27,6 @@ test(
       const snapshot = window.app.settings.actor.getSnapshot()
       return (
         snapshot.matches('idle') &&
-        snapshot.context.modeling.useLocalRenderer.current === false &&
         snapshot.context.modeling.enableSSAO.current === true
       )
     })
@@ -48,16 +43,13 @@ test(
       ...settings.settings,
       modeling: {
         ...settings.settings?.modeling,
-        use_local_renderer: false,
+        use_local_renderer: true,
       },
       app: {
         ...settings.settings?.app,
         appearance: { theme: 'light' },
       },
     }
-    // WebKit reports startup fetches interrupted by a reload as CORS errors.
-    // Let those requests finish before either of the setup reloads.
-    await page.waitForLoadState('networkidle')
     await page.addInitScript(
       ({ key, value }) => {
         // The shared fixture resets user settings on reload. Restore the app's
@@ -70,8 +62,8 @@ test(
       },
       { key: TEST_SETTINGS_KEY, value: settingsToToml(settings) }
     )
-    await page.waitForLoadState('networkidle')
-
+    // The project event stream stays open. Only billing needs to finish before WebKit reloads.
+    await waitForWebKitBillingToSettle(page)
     await folderSetupFn(async (dir) => {
       const project = await fs.join(dir, 'viewport-rendering')
       await fs.mkdir(project, { recursive: true })
@@ -100,23 +92,24 @@ hide(profile)
       )
     })
 
-    const modes: (string | null)[] = []
-    page.on('websocket', (socket) => {
-      const url = new URL(socket.url())
-      if (url.searchParams.has('video_res_width')) {
-        modes.push(url.searchParams.get('post_effect'))
-      }
-    })
     const rendering = page.getByTestId('modeling-viewportRendering')
+    const renderingOption = (value: string) =>
+      rendering.locator(`input[value="${value}"]`)
+    const ssao = page.locator('input[name="modeling-enableSSAO"]')
+    const toggleSSAO = () => page.locator('label').filter({ has: ssao }).click()
+    const backgroundPoint = { x: 0.9, y: 0.3 }
     const openSettings = async () => {
-      await page.getByRole('link', { name: 'Settings' }).last().click()
+      await openUserSettings(page)
       await page.getByRole('radio', { name: 'User' }).click()
+      await selectSettingsCategory(page, 'Modeling')
+    }
+    const reloadScene = async () => {
+      await page.reload()
+      await scene.settled()
     }
 
     await homePage.openProject('viewport-rendering')
     await scene.settled()
-    expect(modes).toEqual(['ssao'])
-    const backgroundPoint = { x: 0.9, y: 0.3 }
     await scene.expectPixelColor([249, 249, 249], backgroundPoint, 10, {
       format: 'ratio',
     })
@@ -124,55 +117,38 @@ hide(profile)
     await expect(
       page.getByRole('heading', { name: 'Rendering style', exact: true })
     ).toBeVisible()
-    await expect(rendering).toHaveValue('default')
-    await expect(rendering.locator('option')).toHaveText([
+    await expect(renderingOption('default')).toBeChecked()
+    await expect(rendering.locator('label')).toHaveText([
       'Default',
       'Retro CAD',
       'Phosphor',
     ])
-    const ssao = page.locator('input[name="modeling-enableSSAO"]')
-    const toggleSSAO = () => page.locator('label').filter({ has: ssao }).click()
     await expect(ssao).toBeChecked()
 
     for (const mode of ['phosphor', 'retrocad']) {
-      const connectionCount = modes.length
-      await scene.waitForExecutionDoneAfter(async () => {
-        await rendering.selectOption(mode)
-        await expect(ssao).toBeChecked()
-        await expect(ssao).toBeDisabled()
-        await page.getByTestId('settings-close-button').click()
-      })
-      await scene.settled()
-      expect(modes.slice(connectionCount)).toEqual([mode])
+      await renderingOption(mode).check()
+      await expect(ssao).toBeChecked()
+      await expect(ssao).toBeDisabled()
+      await page.getByTestId('settings-close-button').click()
       await scene.expectPixelColor([0, 0, 0], backgroundPoint, 10, {
         format: 'ratio',
       })
       await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
       await openSettings()
-      await expect(rendering).toHaveValue(mode)
+      await expect(renderingOption(mode)).toBeChecked()
 
-      await scene.waitForExecutionDoneAfter(async () => {
-        await rendering.selectOption('default')
-        await expect(ssao).toBeEnabled()
-        await page.getByTestId('settings-close-button').click()
-      })
-      await scene.settled()
-      expect(modes.slice(connectionCount)).toEqual([mode, 'ssao'])
+      await renderingOption('default').check()
+      await expect(ssao).toBeEnabled()
+      await page.getByTestId('settings-close-button').click()
       await scene.expectPixelColor([249, 249, 249], backgroundPoint, 10, {
         format: 'ratio',
       })
       await openSettings()
       await expect(ssao).toBeChecked()
     }
-    await scene.waitForExecutionDoneAfter(async () => {
-      await rendering.selectOption('retrocad')
-      await page.getByTestId('settings-close-button').click()
-    })
-    await scene.settled()
-    await openSettings()
-    await expect(ssao).toBeChecked()
-    await expect(ssao).toBeDisabled()
 
+    await renderingOption('retrocad').check()
+    await expect(ssao).toBeDisabled()
     const search = page.getByPlaceholder(/^Search settings/)
     await search.fill('Rendering style')
     await expect(
@@ -180,90 +156,42 @@ hide(profile)
     ).toBeVisible()
     await search.press('Escape')
     await search.fill('')
-    const connectionCount = modes.length
-    const localRenderer = page.locator(
-      'input[name="modeling-useLocalRenderer"]'
-    )
-    await page.locator('label').filter({ has: localRenderer }).click()
-    await expect(localRenderer).toBeChecked()
-    await expect(page.getByTestId('viewportRendering')).toHaveCount(0)
-    await expect(ssao).toBeEnabled()
-    await expect(ssao).toBeChecked()
-    await search.fill('Rendering style')
-    await expect(
-      page.getByRole('option', { name: /Rendering style/ })
-    ).toHaveCount(0)
-    await search.press('Escape')
-    await search.fill('')
-    await page.waitForFunction(() =>
-      window.app.settings.actor.getSnapshot().matches('idle')
-    )
-    expect(modes).toHaveLength(connectionCount)
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(false)
-    await page.getByTestId('settings-close-button').click()
-
-    await page.reload()
-    await scene.settled()
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(true)
-    await openSettings()
-    await expect(ssao).toBeChecked()
+    await renderingOption('default').check()
     await expect(ssao).toBeEnabled()
     await toggleSSAO()
     await expect(ssao).not.toBeChecked()
-    await page.waitForFunction(() =>
-      window.app.settings.actor.getSnapshot().matches('idle')
-    )
     await page.getByTestId('settings-close-button').click()
-    await page.reload()
-    await scene.settled()
+    await reloadScene()
     await openSettings()
     await expect(ssao).not.toBeChecked()
-    await page.locator('label').filter({ has: localRenderer }).click()
-    await expect(localRenderer).not.toBeChecked()
-    await expect(rendering).toHaveValue('retrocad')
-    await expect(ssao).not.toBeChecked()
-    await expect(ssao).toBeDisabled()
-    await page.waitForFunction(() =>
-      window.app.settings.actor.getSnapshot().matches('idle')
-    )
-    expect(
-      await page.evaluate(() => window.engineCommandManager.geometryOnly)
-    ).toBe(true)
-    await page.getByTestId('settings-close-button').click()
 
-    modes.length = 0
-    await page.reload()
-    await scene.settled()
-    expect(modes).toEqual(['retrocad'])
+    await renderingOption('retrocad').check()
+    await page.getByTestId('settings-close-button').click()
     await scene.expectPixelColor([0, 0, 0], backgroundPoint, 10, {
       format: 'ratio',
     })
+    await reloadScene()
     await openSettings()
-    await expect(rendering).toHaveValue('retrocad')
+    await expect(renderingOption('retrocad')).toBeChecked()
     await expect(ssao).not.toBeChecked()
     await page.getByRole('radio', { name: 'This project' }).click()
+    await selectSettingsCategory(page, 'Modeling')
     await expect(rendering).toHaveCount(0)
     await expect(ssao).toHaveCount(0)
     await page.getByRole('radio', { name: 'User' }).click()
+    await selectSettingsCategory(page, 'Modeling')
 
-    await scene.waitForExecutionDoneAfter(async () => {
-      await rendering.selectOption('default')
-      await page.getByTestId('settings-close-button').click()
-    })
-    await scene.settled()
-    await expect.poll(() => modes.at(-1)).toBe('noeffect')
-    await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
+    await renderingOption('default').check()
+    await expect(ssao).toBeEnabled()
+    await page.getByTestId('settings-close-button').click()
     await scene.expectPixelColor([249, 249, 249], backgroundPoint, 10, {
       format: 'ratio',
     })
+    await reloadScene()
     await openSettings()
-    await expect(rendering).toHaveValue('default')
-    await expect(ssao).toBeEnabled()
+    await expect(renderingOption('default')).toBeChecked()
     await expect(ssao).not.toBeChecked()
+    await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
   }
 )
 

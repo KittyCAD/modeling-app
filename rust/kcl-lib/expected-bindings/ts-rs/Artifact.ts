@@ -459,7 +459,12 @@ pathId?: ArtifactId | null, codeRef: CodeRef,
 /**
  * The sketch ID (ObjectId) for the sketch scene object.
  */
-sketchId: ApiObjectId, };
+sketchId: ApiObjectId, 
+/**
+ * Sketch Solve requires a trailing block on a statically recognized
+ * builtin sketch call.
+ */
+visualEditingDisabled?: boolean, };
 
 export type SketchBlockConstraint = { id: ArtifactId, 
 /**

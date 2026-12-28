@@ -11,10 +11,10 @@ description: Operations executed dodecahedron.kcl
         "type": "Number",
         "value": 116.565,
         "ty": {
-          "type": "Default",
+          "type": "Known",
           "value": {
-            "len": "in",
-            "angle": "degrees"
+            "type": "Angle",
+            "value": "degrees"
           }
         }
       },
@@ -1521,10 +1521,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 116.565,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1535,10 +1535,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1549,10 +1549,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1710,10 +1710,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 116.565,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1724,10 +1724,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1738,10 +1738,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 72.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1899,10 +1899,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 116.565,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1913,10 +1913,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -1927,10 +1927,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 144.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2088,10 +2088,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 116.565,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2102,10 +2102,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2116,10 +2116,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 216.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2277,10 +2277,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 116.565,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2291,10 +2291,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2305,10 +2305,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 288.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2466,10 +2466,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2480,10 +2480,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2494,10 +2494,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2655,10 +2655,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 63.435,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2669,10 +2669,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2683,10 +2683,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 36.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2844,10 +2844,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 63.435,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2858,10 +2858,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -2872,10 +2872,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 108.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3033,10 +3033,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 63.435,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3047,10 +3047,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3061,10 +3061,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3222,10 +3222,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 63.435,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3236,10 +3236,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3250,10 +3250,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 252.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3411,10 +3411,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 63.435,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3425,10 +3425,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -3439,10 +3439,10 @@ description: Operations executed dodecahedron.kcl
             "type": "Number",
             "value": 324.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -4012,7 +4012,7 @@ description: Operations executed dodecahedron.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 25
+            "index": 26
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -4036,7 +4036,7 @@ description: Operations executed dodecahedron.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 26
+            "index": 27
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -4060,7 +4060,7 @@ description: Operations executed dodecahedron.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 27
+            "index": 28
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -4084,7 +4084,7 @@ description: Operations executed dodecahedron.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 28
+            "index": 29
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -4108,7 +4108,7 @@ description: Operations executed dodecahedron.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 29
+            "index": 30
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -4132,7 +4132,7 @@ description: Operations executed dodecahedron.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 30
+            "index": 31
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -4156,7 +4156,7 @@ description: Operations executed dodecahedron.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 31
+            "index": 32
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -4180,7 +4180,7 @@ description: Operations executed dodecahedron.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 32
+            "index": 33
           },
           {
             "type": "VariableDeclarationDeclaration"

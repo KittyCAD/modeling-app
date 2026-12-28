@@ -35,6 +35,7 @@ export const LocalWebGPUSceneView = ({
   const {
     theme,
     enableSSAO,
+    viewportRendering,
     shouldHighlightEdges,
     fixedSizeGrid,
     backfaceColor,
@@ -143,6 +144,10 @@ export const LocalWebGPUSceneView = ({
   }, [enableSSAO])
 
   useEffect(() => {
+    rendererRef.current?.setViewportRendering(viewportRendering)
+  }, [viewportRendering])
+
+  useEffect(() => {
     rendererRef.current?.setEdgeHighlighting(shouldHighlightEdges)
   }, [shouldHighlightEdges])
 
@@ -163,7 +168,8 @@ export const LocalWebGPUSceneView = ({
       {isLoadingModel && (
         <output
           data-testid="local-renderer-loading"
-          className="pointer-events-none absolute bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-full border border-chalkboard-30/80 bg-chalkboard-10/90 px-4 py-2.5 shadow-md backdrop-blur dark:border-chalkboard-70 dark:bg-chalkboard-90/90"
+          style={{ bottom: 'calc(1rem + var(--modeling-footer-height, 0px))' }}
+          className="pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 rounded-full border border-chalkboard-30/80 bg-chalkboard-10/90 px-4 py-2.5 shadow-md backdrop-blur dark:border-chalkboard-70 dark:bg-chalkboard-90/90"
         >
           <div className="flex items-center gap-2.5 text-[15px] leading-[21px] text-chalkboard-70 dark:text-chalkboard-30">
             <Spinner className="h-[21px] w-[21px]" />

@@ -2,6 +2,7 @@ import { Dialog } from '@headlessui/react'
 import { useEffect, useRef } from 'react'
 
 import { ActionButton } from '@src/components/ActionButton'
+import type { CustomIconName } from '@src/components/CustomIcon'
 import { platform } from '@src/lib/utils'
 
 type DeleteConfirmationDialogProps = React.PropsWithChildren<{
@@ -9,6 +10,7 @@ type DeleteConfirmationDialogProps = React.PropsWithChildren<{
   onConfirm: () => void
   onDismiss: () => void
   confirmButtonText?: string
+  confirmIcon?: CustomIconName
   dismissButtonText?: string
   confirmDisabled?: boolean
 }>
@@ -18,6 +20,7 @@ export function DeleteConfirmationDialog({
   onConfirm,
   onDismiss,
   confirmButtonText = 'Delete',
+  confirmIcon = 'trash',
   dismissButtonText = 'Cancel',
   confirmDisabled,
   children,
@@ -41,11 +44,12 @@ export function DeleteConfirmationDialog({
 
   const cancelButton = (
     <ActionButton
+      variant="secondary"
+      size="md"
       key="cancel"
       ref={dismissButtonRef}
       Element="button"
       type="button"
-      tabIndex={0}
       onClick={onDismiss}
     >
       {dismissButtonText}
@@ -53,19 +57,15 @@ export function DeleteConfirmationDialog({
   )
   const confirmButton = (
     <ActionButton
+      variant="destructive"
+      size="md"
       key="confirm"
       Element="button"
       type="button"
-      tabIndex={0}
       onClick={onConfirm}
       aria-label={confirmButtonText}
       disabled={confirmDisabled}
-      iconStart={{
-        icon: 'trash',
-        bgClassName: 'bg-destroy-10 dark:bg-destroy-80',
-        iconClassName: '!text-destroy-80 dark:!text-destroy-20',
-      }}
-      className="hover:border-destroy-40 dark:hover:border-destroy-40 hover:bg-destroy-10/20 dark:hover:bg-destroy-80/20"
+      iconStart={{ icon: confirmIcon }}
       data-testid="delete-confirmation"
     >
       {confirmButtonText}

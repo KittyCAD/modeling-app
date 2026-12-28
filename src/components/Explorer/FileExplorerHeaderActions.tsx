@@ -1,3 +1,4 @@
+import { DisabledControlTooltip } from '@src/components/DisabledControlTooltip'
 import { ActionButton } from '@src/components/ActionButton'
 import Tooltip from '@src/components/Tooltip'
 import {
@@ -26,47 +27,57 @@ export const FileExplorerHeaderActions = ({
   onDownloadProject?: () => void
   readOnly?: boolean
 }) => {
+  const createDisabledReason = readOnly
+    ? 'This project is read-only.'
+    : undefined
+
   return (
     <>
-      <ActionButton
-        Element="button"
-        data-testid="create-file-button"
-        disabled={readOnly}
-        iconStart={{
-          icon: 'filePlus',
-          iconClassName: '!text-current',
-          bgClassName: 'bg-transparent',
-        }}
-        className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
-        onClick={onCreateFile}
-      >
-        <Tooltip position="bottom-right">New File...</Tooltip>
-      </ActionButton>
+      <DisabledControlTooltip label="New file" reason={createDisabledReason}>
+        <ActionButton
+          variant="secondary"
+          size="sm"
+          iconOnly
+          Element="button"
+          type="button"
+          data-testid="create-file-button"
+          aria-label="New file"
+          disabled={readOnly}
+          iconStart={{ icon: 'filePlus' }}
+          onClick={onCreateFile}
+        >
+          {!readOnly && <Tooltip position="bottom-right">New File...</Tooltip>}
+        </ActionButton>
+      </DisabledControlTooltip>
+
+      <DisabledControlTooltip label="New folder" reason={createDisabledReason}>
+        <ActionButton
+          variant="secondary"
+          size="sm"
+          iconOnly
+          Element="button"
+          type="button"
+          data-testid="create-folder-button"
+          aria-label="New folder"
+          disabled={readOnly}
+          iconStart={{ icon: 'folderPlus' }}
+          onClick={onCreateFolder}
+        >
+          {!readOnly && (
+            <Tooltip position="bottom-right">New Folder...</Tooltip>
+          )}
+        </ActionButton>
+      </DisabledControlTooltip>
 
       <ActionButton
+        variant="secondary"
+        size="sm"
+        iconOnly
         Element="button"
-        data-testid="create-folder-button"
-        disabled={readOnly}
-        iconStart={{
-          icon: 'folderPlus',
-          iconClassName: '!text-current',
-          bgClassName: 'bg-transparent',
-        }}
-        className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
-        onClick={onCreateFolder}
-      >
-        <Tooltip position="bottom-right">New Folder...</Tooltip>
-      </ActionButton>
-
-      <ActionButton
-        Element="button"
+        type="button"
         data-testid="refresh-explorer"
-        iconStart={{
-          icon: 'subtract',
-          iconClassName: '!text-current',
-          bgClassName: 'bg-transparent',
-        }}
-        className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
+        aria-label="Refresh Explorer"
+        iconStart={{ icon: 'subtract' }}
         onClick={onRefreshExplorer}
       >
         <Tooltip position="bottom-right">Refresh Explorer</Tooltip>
@@ -74,15 +85,14 @@ export const FileExplorerHeaderActions = ({
 
       {onDownloadProject && (
         <ActionButton
+          variant="secondary"
+          size="sm"
+          iconOnly
           Element="button"
+          type="button"
           data-testid="download-project-zip"
           aria-label={EXPORT_PROJECT_ARCHIVE_LABEL}
-          iconStart={{
-            icon: EXPORT_PROJECT_ARCHIVE_ICON,
-            iconClassName: '!text-current',
-            bgClassName: 'bg-transparent',
-          }}
-          className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
+          iconStart={{ icon: EXPORT_PROJECT_ARCHIVE_ICON }}
           onClick={onDownloadProject}
         >
           <Tooltip position="bottom-right">
@@ -92,14 +102,14 @@ export const FileExplorerHeaderActions = ({
       )}
 
       <ActionButton
+        variant="secondary"
+        size="sm"
+        iconOnly
         Element="button"
+        type="button"
         data-testid="collapse-all-folders-explorer"
-        iconStart={{
-          icon: 'collapse',
-          iconClassName: '!text-current',
-          bgClassName: 'bg-transparent',
-        }}
-        className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
+        aria-label="Collapse Folders in Explorer"
+        iconStart={{ icon: 'collapse' }}
         onClick={onCollapseExplorer}
       >
         <Tooltip position="bottom-right">Collapse Folders in Explorer</Tooltip>

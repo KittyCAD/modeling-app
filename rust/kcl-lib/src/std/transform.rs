@@ -13,12 +13,14 @@ use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::ExecState;
 use crate::execution::HideableGeometry;
+use crate::execution::KclObjectKind;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::SolidOrSketchOrImportedGeometry;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 use crate::std::Args;
+use crate::std::args::FromKclValue;
 use crate::std::args::TyF64;
 use crate::std::axis_or_reference::Axis3dOrPoint3d;
 
@@ -454,10 +456,11 @@ async fn inner_rotate(
 
 /// Hide solids, planes, sketches, helices, or imported objects.
 pub async fn hide(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
-    let objects = args.get_unlabeled_kw_arg(
+    let objects: KclValue = args.get_unlabeled_kw_arg(
         "objects",
         &RuntimeType::Union(vec![
             RuntimeType::sketches(),
+            RuntimeType::hideable_sketches(),
             RuntimeType::solids(),
             RuntimeType::planes(),
             RuntimeType::helices(),
@@ -467,8 +470,24 @@ pub async fn hide(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kc
         exec_state,
     )?;
 
-    let objects = hide_inner(objects, true, exec_state, args).await?;
-    Ok(objects.into())
+    if let Some(geometry) = HideableGeometry::from_kcl_val(&objects) {
+        return hide_inner(geometry, true, exec_state, args).await.map(Into::into);
+    }
+
+    // Keep every sketch in the result and the feature tree. Only paths have engine IDs.
+    let mut sketches = Vec::new();
+    for item in objects.as_slice().unwrap_or(std::slice::from_ref(&objects)) {
+        match item {
+            KclValue::Sketch { value } => sketches.push((**value).clone()),
+            KclValue::Object {
+                object_kind: KclObjectKind::SketchWithoutPath(_),
+                ..
+            } => {}
+            _ => return Err(KclError::internal("Unexpected hide target".to_owned())),
+        }
+    }
+    hide_inner(HideableGeometry::SketchSet(sketches), true, exec_state, args).await?;
+    Ok(objects)
 }
 
 async fn hide_inner(
@@ -958,6 +977,66 @@ hide(helixPath)
 hide(sketch001)
 "#;
         parse_execute(ast).await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_hide_sketch_without_path() {
+        let code = r#"@settings(kclVersion = 3.0)
+sketch003 = sketch(on = YZ) {}
+hidden003 = hide(sketch003)
+"#;
+        let result = parse_execute(code).await.unwrap();
+        assert_eq!(result.variable("hidden003"), result.variable("sketch003"));
+        assert!(
+            !result
+                .root_module_artifact_commands()
+                .iter()
+                .any(|cmd| matches!(cmd.command, ModelingCmd::ObjectVisible(_)))
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_hide_mixed_sketch_paths() {
+        let code = r#"@settings(kclVersion = 3.0)
+empty = sketch(on = YZ) {}
+guide = sketch(on = XY) {
+  p = point(at = [var 1mm, var 2mm])
+}
+profile = sketch(on = XY) {
+  line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])
+}
+hidden = hide([empty, profile, guide])
+"#;
+        let result = parse_execute(code).await.unwrap();
+        let values = result.variable("hidden").into_array();
+        assert_eq!(values.len(), 3);
+        assert_eq!(values[0], result.variable("empty"));
+        assert_eq!(values[2], result.variable("guide"));
+        let hide_start = code.find("hide(").unwrap();
+        let hidden_ids = result
+            .root_module_artifact_commands()
+            .iter()
+            .filter(|cmd| cmd.range.start() == hide_start)
+            .filter_map(|cmd| match &cmd.command {
+                ModelingCmd::ObjectVisible(visibility) if visibility.hidden => Some(visibility.object_id),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(hidden_ids, vec![values[1].as_sketch().unwrap().id]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_hide_rejects_plain_objects() {
+        for arg in ["{}", "[sketch003, {}]", "[sketch003, 42]"] {
+            let code = format!("@settings(kclVersion = 3.0)\nsketch003 = sketch(on = YZ) {{}}\nhide({arg})");
+            assert!(
+                parse_execute(&code)
+                    .await
+                    .unwrap_err()
+                    .message()
+                    .contains("input argument of `hide`")
+            );
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -3598,6 +3598,7 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
       codeRef,
       planeId: 'plane-1',
       sketchId: 1,
+      visualEditingDisabled: false,
     } satisfies Extract<Artifact, { type: 'sketchBlock' }>
     const sketchPath = {
       type: 'path',
@@ -3829,6 +3830,18 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     expect(getSelectionTypeDisplayText({} as any, selection as any)).toBe(
       '1 region, 1 profile'
     )
+  })
+
+  test('counts a region picked from Code through an entity reference', async () => {
+    const { instance } = await buildTheWorldAndNoEngineConnection()
+    expect(
+      getSelectionTypeDisplayText(assertParse('', instance), {
+        graphSelections: [
+          { entityRef: { type: 'region', region_id: 'region-path' } },
+        ],
+        otherSelections: [],
+      })
+    ).toBe('1 region')
   })
 
   test('treats path artifacts with region subtype as region selections', () => {

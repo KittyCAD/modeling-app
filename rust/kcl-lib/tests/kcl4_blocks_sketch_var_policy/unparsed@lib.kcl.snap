@@ -1,0 +1,14 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing tests/kcl4_blocks_sketch_var_policy/lib.kcl
+---
+@settings(experimentalFeatures = deny)
+
+fn save(body: Block) {
+  return body
+}
+export fn make() {
+  return save() {
+    p = point(at = [var, 0mm])
+  }
+}

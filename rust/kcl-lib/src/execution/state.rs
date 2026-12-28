@@ -45,6 +45,7 @@ use crate::execution::ProgramLookup;
 use crate::execution::SketchVarId;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
+use crate::execution::block::BlockLanguage;
 use crate::execution::cad_op::Operation;
 use crate::execution::gdt_transforms::GdtEdgeOwners;
 use crate::execution::gdt_transforms::GdtTransforms;
@@ -348,6 +349,14 @@ pub struct ModuleArtifactState {
     pub(crate) gdt_edge_owners: GdtEdgeOwners,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum EngineRestriction {
+    #[default]
+    None,
+    Stdlib,
+    Block(BlockLanguage),
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct ModuleState {
     /// The id of this module.
@@ -362,6 +371,9 @@ pub(super) struct ModuleState {
     /// Live call depth of the machine executor within this module, for its
     /// runaway-recursion guard. The machine's analog of `call_stack_size`.
     pub(crate) machine_call_depth: usize,
+    /// Count machine roots separately for each module, including lazy imports.
+    #[cfg(test)]
+    pub(super) machine_roots_started: usize,
     /// The current value of the pipe operator returned from the previous
     /// expression.  If we're not currently in a pipeline, this will be None.
     pub pipe_value: Option<KclValue>,
@@ -371,6 +383,8 @@ pub(super) struct ModuleState {
     pub being_declared: Option<String>,
     /// Present if we're currently executing inside a sketch block.
     pub sketch_block: Option<SketchBlockState>,
+    /// Keep outer restrictions active when different block languages nest.
+    pub active_blocks: Vec<BlockLanguage>,
     /// Tracks if KCL being executed is currently inside a stdlib function or not.
     /// This matters because e.g. we shouldn't emit artifacts from declarations declared inside a stdlib function.
     pub inside_stdlib: bool,
@@ -518,6 +532,7 @@ impl ConsumedSolidInfo {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConsumedSolidOperation {
+    Part,
     Union,
     Intersect,
     Subtract,
@@ -529,7 +544,7 @@ impl ConsumedSolidOperation {
     pub(crate) fn indefinite_article(self) -> &'static str {
         match self {
             Self::Intersect => "an",
-            Self::Union | Self::Subtract | Self::Split | Self::JoinSurfaces => "a",
+            Self::Part | Self::Union | Self::Subtract | Self::Split | Self::JoinSurfaces => "a",
         }
     }
 }
@@ -537,6 +552,7 @@ impl ConsumedSolidOperation {
 impl std::fmt::Display for ConsumedSolidOperation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Part => f.write_str("part"),
             Self::Union => f.write_str("union"),
             Self::Intersect => f.write_str("intersect"),
             Self::Subtract => f.write_str("subtract"),
@@ -674,9 +690,23 @@ impl ExecState {
         self.global.issues.push(e);
     }
 
-    pub fn warn_experimental(&mut self, feature_name: &str, source_range: SourceRange) {
-        let Some(severity) = self.mod_local.settings.experimental_features.severity() else {
-            return;
+    pub fn warn_experimental(&mut self, feature_name: &str, source_range: SourceRange) -> Result<(), KclError> {
+        let module_id = source_range.module_id();
+        let lexical_policy = self.entry_point_version_at_least(KclVersion::V4Preview);
+        let level = if lexical_policy && module_id != self.mod_local.module_id {
+            let Some(ModuleRepr::Kcl(program, _)) = self.global.module_infos.get(&module_id).map(|info| &info.repr)
+            else {
+                return Err(KclError::new_internal(KclErrorDetails::new(
+                    "Missing source module for experimental feature".to_owned(),
+                    vec![source_range],
+                )));
+            };
+            program.meta_settings()?.unwrap_or_default().experimental_features
+        } else {
+            self.mod_local.settings.experimental_features
+        };
+        let Some(severity) = level.severity() else {
+            return Ok(());
         };
         let error = CompilationIssue {
             source_range,
@@ -687,6 +717,7 @@ impl ExecState {
         };
 
         self.global.issues.push(error);
+        Ok(())
     }
 
     pub fn clear_units_warnings(&mut self, source_range: &SourceRange) {
@@ -702,6 +733,19 @@ impl ExecState {
 
     pub fn issues(&self) -> &[CompilationIssue] {
         &self.global.issues
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn error_from_issue(&self, issue: &CompilationIssue) -> KclErrorWithOutputs {
+        let mut error = KclErrorWithOutputs::no_outputs(KclError::new_semantic(issue.clone().into()));
+        let module_id = issue.source_range.module_id();
+        // The diagnostic renderer receives the entry point's text separately.
+        if !module_id.is_top_level()
+            && let Some(source) = self.global.get_source(module_id)
+        {
+            error.source_files.insert(module_id, source.clone());
+        }
+        error
     }
 
     pub(crate) fn deprecation_version(&self) -> &str {
@@ -1026,8 +1070,20 @@ impl ExecState {
             .map(|anchor| &anchor.target)
     }
 
-    pub(super) fn is_in_sketch_block(&self) -> bool {
-        self.mod_local.sketch_block.is_some()
+    pub(super) fn in_assembly(&self) -> bool {
+        self.mod_local.active_blocks.contains(&BlockLanguage::Assembly)
+    }
+
+    pub(super) fn engine_restriction(&self) -> EngineRestriction {
+        // The module path changes for initialization and stays with the caller
+        // when it invokes a standard library function.
+        if matches!(self.mod_local.path, ModulePath::Std { .. }) {
+            EngineRestriction::Stdlib
+        } else if let Some(&language) = self.mod_local.active_blocks.last() {
+            EngineRestriction::Block(language)
+        } else {
+            EngineRestriction::None
+        }
     }
 
     pub(crate) fn sketch_block_mut(&mut self) -> Option<&mut SketchBlockState> {
@@ -1939,9 +1995,12 @@ impl ModuleState {
             stack: memory.new_stack(),
             call_stack_size: 0,
             machine_call_depth: 0,
+            #[cfg(test)]
+            machine_roots_started: 0,
             pipe_value: Default::default(),
             being_declared: Default::default(),
             sketch_block: Default::default(),
+            active_blocks: Vec::new(),
             stdlib_entry_source_range: Default::default(),
             module_exports: Default::default(),
             not_yet_added: Default::default(),
