@@ -74,7 +74,6 @@ import {
 } from '@src/machines/sketchSolve/sketchSolveErrors'
 import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
-import { machine as trimTool } from '@src/machines/sketchSolve/tools/trimToolDiagram'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 import {
   fromCallback,
@@ -253,7 +252,7 @@ const workflowActor = fromCallback<SketchInput, ToolInput>(
 )
 
 export const equipTools = Object.freeze({
-  trimTool,
+  trimTool: workflowActor,
   // both use the same tool, opened with a different flag
   angledRectTool: workflowActor,
   centerRectTool: workflowActor,

@@ -1,3 +1,4 @@
+import { trim } from '@src/lib/kcl/sketch/trim'
 import { spline } from '@src/lib/kcl/sketch/spline'
 import { tangentialArc } from '@src/lib/kcl/sketch/tangentialArc'
 import { threePointArc } from '@src/lib/kcl/sketch/threePointArc'
@@ -17,6 +18,7 @@ export const builtInSketchTools: readonly SketchTool[] = [
   threePointArc,
   centerArc,
   ...rectangles,
+  trim,
   spline,
 ]
 
