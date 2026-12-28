@@ -1391,6 +1391,76 @@ export fn patternCircular3d(
 /// returned solid or solids to a new variable and use that result for any
 /// subsequent operations.
 ///
+/// Pass at least two solids in one array, as in `union([a, b])`.
+///
+/// ```kcl,legacySketch
+/// // Union two cubes using the stdlib functions.
+///
+/// fn cube(center, size) {
+///     return startSketchOn(XY)
+///         |> startProfile(at = [center[0] - size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] + size])
+///         |> line(endAbsolute = [center[0] - size, center[1] + size])
+///         |> close()
+///         |> extrude(length = 10)
+/// }
+///
+/// part001 = cube(center = [0, 0], size = 10)
+/// part002 = cube(center = [7, 3], size = 5)
+///     |> translate(z = 1)
+///
+/// unionedPart = union([part001, part002])
+/// ```
+///
+/// ```kcl,legacySketch
+/// // Union two cubes using operators.
+/// // NOTE: This will not work when using codemods through the UI.
+/// // Codemods will generate the stdlib function call instead.
+///
+/// fn cube(center, size) {
+///     return startSketchOn(XY)
+///         |> startProfile(at = [center[0] - size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] + size])
+///         |> line(endAbsolute = [center[0] - size, center[1] + size])
+///         |> close()
+///         |> extrude(length = 10)
+/// }
+///
+/// part001 = cube(center = [0, 0], size = 10)
+/// part002 = cube(center = [7, 3], size = 5)
+///     |> translate(z = 1)
+///
+/// // This is the equivalent of: union([part001, part002])
+/// unionedPart = part001 + part002
+/// ```
+///
+/// ```kcl,legacySketch
+/// // Union two cubes using the more programmer-friendly operator.
+/// // NOTE: This will not work when using codemods through the UI.
+/// // Codemods will generate the stdlib function call instead.
+///
+/// fn cube(center, size) {
+///     return startSketchOn(XY)
+///         |> startProfile(at = [center[0] - size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] + size])
+///         |> line(endAbsolute = [center[0] - size, center[1] + size])
+///         |> close()
+///         |> extrude(length = 10)
+/// }
+///
+/// part001 = cube(center = [0, 0], size = 10)
+/// part002 = cube(center = [7, 3], size = 5)
+///     |> translate(z = 1)
+///
+/// // This is the equivalent of: union([part001, part002])
+/// // Programmers will understand `|` as a union operation, but mechanical engineers
+/// // will understand `+`, we made both work.
+/// unionedPart = part001 | part002
+/// ```
+///
 /// ```kcl,sketchSolve
 /// @settings(kclVersion = 3.0)
 ///
@@ -1409,49 +1479,9 @@ export fn patternCircular3d(
 /// b = block(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
 /// combined = union([a, b])
 /// ```
-///
-/// ```kcl,sketchSolve
-/// @settings(kclVersion = 3.0)
-///
-/// // The + operator is equivalent to union([a, b]).
-/// // Point-and-click edits generate the function call.
-/// fn block(low, high, base) {
-///   outline = sketch(on = offsetPlane(XY, offset = base)) {
-///     bottom = line(start = low, end = [high[0], low[1]])
-///     right = line(start = [high[0], low[1]], end = high)
-///     top = line(start = high, end = [low[0], high[1]])
-///     left = line(start = [low[0], high[1]], end = low)
-///   }
-///   return extrude(region(segments = [outline.bottom, outline.right]), length = 10mm)
-/// }
-///
-/// a = block(low = [-10mm, -10mm], high = [10mm, 10mm], base = 0mm)
-/// b = block(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
-/// combined = a + b
-/// ```
-///
-/// ```kcl,sketchSolve
-/// @settings(kclVersion = 3.0)
-///
-/// // The | operator is equivalent to union([a, b]).
-/// // Point-and-click edits generate the function call.
-/// fn block(low, high, base) {
-///   outline = sketch(on = offsetPlane(XY, offset = base)) {
-///     bottom = line(start = low, end = [high[0], low[1]])
-///     right = line(start = [high[0], low[1]], end = high)
-///     top = line(start = high, end = [low[0], high[1]])
-///     left = line(start = [low[0], high[1]], end = low)
-///   }
-///   return extrude(region(segments = [outline.bottom, outline.right]), length = 10mm)
-/// }
-///
-/// a = block(low = [-10mm, -10mm], high = [10mm, 10mm], base = 0mm)
-/// b = block(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
-/// combined = a | b
-/// ```
 @(impl = std_rust, feature_tree = true)
 export fn union(
-  /// Pass at least two solids in one array, as in `union([a, b])`. The operation consumes every input solid.
+  /// The solids to union. Every input solid is consumed by this operation.
   @solids: [Solid; 2+],
   /// Defines the smallest distance below which two entities are considered coincident, intersecting, coplanar, or similar. For most use cases, it should not be changed from its default value of 10^-7 millimeters.
   tolerance?: number(Length),
@@ -1475,6 +1505,51 @@ export fn union(
 /// returned solid or solids to a new variable and use that result for any
 /// subsequent operations.
 ///
+/// Pass at least two solids in one array, as in `intersect([a, b])`.
+///
+/// ```kcl,legacySketch
+/// // Intersect two cubes using the stdlib functions.
+///
+/// fn cube(center, size) {
+///     return startSketchOn(XY)
+///         |> startProfile(at = [center[0] - size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] + size])
+///         |> line(endAbsolute = [center[0] - size, center[1] + size])
+///         |> close()
+///         |> extrude(length = 10)
+/// }
+///
+/// part001 = cube(center = [0, 0], size = 10)
+/// part002 = cube(center = [7, 3], size = 5)
+///     |> translate(z = 1)
+///
+/// intersectedPart = intersect([part001, part002])
+/// ```
+///
+/// ```kcl,legacySketch
+/// // Intersect two cubes using operators.
+/// // NOTE: This will not work when using codemods through the UI.
+/// // Codemods will generate the stdlib function call instead.
+///
+/// fn cube(center, size) {
+///     return startSketchOn(XY)
+///         |> startProfile(at = [center[0] - size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] - size])
+///         |> line(endAbsolute = [center[0] + size, center[1] + size])
+///         |> line(endAbsolute = [center[0] - size, center[1] + size])
+///         |> close()
+///         |> extrude(length = 10)
+/// }
+///
+/// part001 = cube(center = [0, 0], size = 10)
+/// part002 = cube(center = [7, 3], size = 5)
+///     |> translate(z = 1)
+///
+/// // This is the equivalent of: intersect([part001, part002])
+/// intersectedPart = part001 & part002
+/// ```
+///
 /// ```kcl,sketchSolve
 /// @settings(kclVersion = 3.0)
 ///
@@ -1493,29 +1568,9 @@ export fn union(
 /// b = block(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
 /// overlap = intersect([a, b])
 /// ```
-///
-/// ```kcl,sketchSolve
-/// @settings(kclVersion = 3.0)
-///
-/// // The & operator is equivalent to intersect([a, b]).
-/// // Point-and-click edits generate the function call.
-/// fn block(low, high, base) {
-///   outline = sketch(on = offsetPlane(XY, offset = base)) {
-///     bottom = line(start = low, end = [high[0], low[1]])
-///     right = line(start = [high[0], low[1]], end = high)
-///     top = line(start = high, end = [low[0], high[1]])
-///     left = line(start = [low[0], high[1]], end = low)
-///   }
-///   return extrude(region(segments = [outline.bottom, outline.right]), length = 10mm)
-/// }
-///
-/// a = block(low = [-10mm, -10mm], high = [10mm, 10mm], base = 0mm)
-/// b = block(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
-/// overlap = a & b
-/// ```
 @(impl = std_rust, feature_tree = true)
 export fn intersect(
-  /// Pass at least two solids in one array, as in `intersect([a, b])`. The operation consumes every input solid.
+  /// The solids to intersect. Every input solid is consumed by this operation.
   @solids: [Solid; 2+],
   /// Defines the smallest distance below which two entities are considered coincident, intersecting, coplanar, or similar. For most use cases, it should not be changed from its default value of 10^-7 millimeters.
   tolerance?: number(Length),
