@@ -282,6 +282,12 @@ export function createWorkspaceTabs(
   const layouts = new Map<string, Map<string, Arrangement>>()
   const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
   const owners = new Map<EditorAreaGroup, EditorsService>()
+  // A tab can keep older editor groups for unsaved buffers. Only its current
+  // document should retain a live viewport while another tab is selected.
+  const documents = new Map<
+    string,
+    { view: EditorAreaGroup; lifetime: AbortController }
+  >()
   let scenes: AbortController | undefined
 
   const stopFollowing = new Map<string, () => void>()
@@ -317,6 +323,8 @@ export function createWorkspaceTabs(
     stopFollowing.delete(id)
     const release = releases.get(id)
     const views = presentations.get(id)
+    documents.get(id)?.lifetime.abort()
+    documents.delete(id)
     presentations.delete(id)
     for (const view of views?.values() ?? []) {
       const editors = owners.get(view)
@@ -464,6 +472,10 @@ export function createWorkspaceTabs(
     presentation(tab: string, editorId: symbol) {
       return presentations.get(tab)?.get(editorId)
     },
+    documentLifetime(view: EditorAreaGroup) {
+      for (const document of documents.values())
+        if (document.view === view) return document.lifetime.signal
+    },
     bindPresentation(
       tab: string,
       view: EditorAreaGroup,
@@ -475,12 +487,16 @@ export function createWorkspaceTabs(
         presentations.set(tab, owned)
       }
       const existing = owned.get(view.editor.id)
-      if (existing) return
+      const current = documents.get(tab)
+      if (current && current.view === existing) return
       const shared = [...presentations.values()].some(
         (other) => other.get(view.editor.id) === view
       )
-      const instance = shared ? editors.createAreaGroup(view.editor) : view
+      const instance =
+        existing ?? (shared ? editors.createAreaGroup(view.editor) : view)
       if (instance instanceof Error) return instance
+      current?.lifetime.abort()
+      documents.set(tab, { view: instance, lifetime: new AbortController() })
       owners.set(instance, editors)
       owned.set(view.editor.id, instance)
     },

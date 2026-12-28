@@ -2,7 +2,8 @@ import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recover
 import type { CameraViewState } from '@kittycad/lib'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
-import { effect, signal } from '@preact/signals-core'
+import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
+import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
 import type {
   KclGeometryResource,
@@ -17,6 +18,11 @@ import type {
 } from '@src/lib/kcl/scene/connectionHandoff'
 
 const EXECUTION_INACTIVITY_MS = 60_000
+
+type TabDocument = {
+  lifetime: AbortSignal
+  presentation: ReadonlySignal<ScenePresentation>
+}
 
 type KclConnectionState =
   | { type: 'preparing' | 'connecting' | 'ready' | 'closed' | 'idle' }
@@ -85,6 +91,8 @@ export function createKclSession<
   let queue: Promise<unknown> = Promise.resolve()
   let retired: Promise<void> | undefined
   let connectionPolicy: SceneConnectionPolicy | undefined
+  let tab: TabDocument | undefined
+  let stopRetaining: (() => void) | undefined
   let parked = false
   let stopSettings: (() => void) | undefined
   // Renderer swaps preserve the full camera. Recovery continues to honor a
@@ -187,9 +195,10 @@ export function createKclSession<
     try {
       if (retired) await retired
       if (!current(owner)) return
-      // A handoff can rebuild the viewport without opening a connection.
-      // Only the policy's cold path should show connection progress.
-      const policy = connectionPolicy
+      // Holding the shared transport while a local tab is hidden would block
+      // the next tab from connecting. Recheck the renderer on every attempt.
+      const policy =
+        tab?.presentation.peek() === 'local' ? undefined : connectionPolicy
       const connecting = () => {
         if (current(owner) && state.peek().type === 'preparing')
           state.value = { type: 'connecting' }
@@ -380,7 +389,14 @@ export function createKclSession<
       recover(container)
     },
     /** Attach the viewport and its listeners, optionally lending its transport back on detach. */
-    attach: (container: HTMLElement, policy?: SceneConnectionPolicy) => {
+    attach: (
+      container: HTMLElement,
+      policy?: SceneConnectionPolicy,
+      documentTab?: TabDocument
+    ) => {
+      stopRetaining?.()
+      stopRetaining = undefined
+      tab = documentTab
       connectionPolicy = policy
       container.appendChild(element)
       const active = resource.peek()
@@ -462,10 +478,23 @@ export function createKclSession<
         if (element.parentElement !== container) return
         element.remove()
         if (!policy || disposed || !started) return
-        rememberCamera('snapshot')
-        parked = true
-        resetAttempt('handoff')
-        retryCount = 0
+        const park = () => {
+          rememberCamera('snapshot')
+          parked = true
+          resetAttempt('handoff')
+          retryCount = 0
+        }
+        const lifetime = documentTab?.lifetime
+        if (
+          lifetime &&
+          !lifetime.aborted &&
+          resource.peek()?.presentation === 'local'
+        ) {
+          lifetime.addEventListener('abort', park, { once: true })
+          stopRetaining = () => lifetime.removeEventListener('abort', park)
+          return
+        }
+        park()
       }
       detachments.add(detach)
       return detach
@@ -550,6 +579,7 @@ export function createKclSession<
     dispose: () => {
       if (disposed) return
       disposed = true
+      stopRetaining?.()
       savedCamera = undefined
       cancelRetry()
       clearInterval(idle)

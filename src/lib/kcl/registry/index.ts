@@ -40,6 +40,7 @@ import {
 } from '@src/lib/projectSession/next/contract'
 import { createBodiesArea } from '@src/lib/kcl/featureTree/bodiesEditorView'
 import { createFeatureTreeArea } from '@src/lib/kcl/featureTree/editorView'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { observeService } from '@src/registry/inputs'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
@@ -127,6 +128,7 @@ export const kclEditorsExtension = factory({
     wasmInput: wasmInputs,
     executorsInput: executorInputs,
     editorsInput: editorInputs,
+    tabs: observeService(workspaceTabsService),
     visibility: observeService(workspaceVisibilityService),
     filesInput,
     modelingInput,
@@ -149,6 +151,7 @@ export const kclEditorsExtension = factory({
     wasmInput,
     executorsInput,
     editorsInput,
+    tabs,
     visibility,
     filesInput,
     modelingInput,
@@ -349,9 +352,14 @@ export const kclEditorsExtension = factory({
         executor,
         session,
         attachScene: (container, lifetime) => {
+          const tabLifetime = tabs.current.peek()?.documentLifetime(instance)
           const detach = session.attach(
             container,
-            lifetime && handoffs.forPresentation(lifetime)
+            lifetime && handoffs.forPresentation(lifetime),
+            tabLifetime && {
+              lifetime: tabLifetime,
+              presentation: scene.presentation,
+            }
           )
           const unregister = correspondence.registerModel(
             modelingCorrespondenceEndpoint(instance.id, context)

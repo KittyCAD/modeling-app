@@ -219,6 +219,7 @@ export const sceneFactory = factory({
       const execution = viewExecution
       return {
         session,
+        presentation,
         executor,
         settings,
         viewExecution: execution,

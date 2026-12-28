@@ -104,7 +104,11 @@ it('rebuilds a detached view with its own camera when the layout shares the tran
     .mockResolvedValueOnce(original)
     .mockResolvedValueOnce(reopened)
   const session = createKclSession(open, replay)
-  const detach = session.attach(container(), policy)
+  const tab = {
+    lifetime: runSignal(),
+    presentation: signal('streamed' as const),
+  }
+  const detach = session.attach(container(), policy, tab)
   try {
     await session.execute(snapshot, runSignal())
     const camera = original.snapshotCamera()
@@ -115,7 +119,7 @@ it('rebuilds a detached view with its own camera when the layout shares the tran
     expect(session.state.peek().type).toBe('preparing')
     expect(replay).not.toHaveBeenCalled()
 
-    session.attach(container(), policy)
+    session.attach(container(), policy, tab)
     expect(replay).toHaveBeenCalledOnce()
     await session.execute(snapshot, runSignal())
     expect(reopened.restoreCamera).toHaveBeenCalledWith(camera)
