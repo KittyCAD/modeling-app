@@ -1,7 +1,6 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { KclManager } from '@src/lang/KclManager'
-import * as workflows from '@src/lang/modelingWorkflows'
 import { getWallCodeRef } from '@src/lang/std/artifactGraph'
 /** Engine-using integration tests of modelingMachine.
  * For engineless unit tests, see modelingMachine.test.ts */
@@ -12,6 +11,7 @@ import {
   emptyExecState,
   type ExecState,
 } from '@src/lang/wasm'
+import * as workflows from '@src/lang/modelingWorkflows'
 import type { MachineManager } from '@src/lib/MachineManager'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -36,7 +36,6 @@ import type {
   DefaultPlane,
   ExtrudeFacePlane,
   OffsetPlane,
-  Selections,
 } from '@src/machines/modelingSharedTypes'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import {
@@ -444,7 +443,7 @@ describe('modelingMachine.test.ts', () => {
         expect(state).toEqual({ idle: 'hidePlanes' })
       })
     })
-    describe('selection synchronization', () => {
+    describe('command selection synchronization', () => {
       describe.each(['Fillet', 'Chamfer'] as const)('%s', (command) => {
         it.each(['submitted', 'reselected', 'edited', 'rejected'])(
           'drops only consumed edges after a new cut (%s)',
@@ -454,7 +453,7 @@ describe('modelingMachine.test.ts', () => {
               ...world,
               wasmInstance: world.instance,
             })
-            const selection: Selections = {
+            const selection: typeof input.selectionRanges = {
               graphSelections: [
                 { entityRef: { type: 'edge', side_faces: ['wall', 'cap'] } },
               ],
@@ -527,7 +526,9 @@ describe('modelingMachine.test.ts', () => {
           }
         )
       })
+    })
 
+    describe('selection synchronization', () => {
       it('synchronizes default plane selection with the engine and editor', () => {
         const body = 'body001 = extrude(region001, length = 10)'
         const code = body + '\n// More code follows'
