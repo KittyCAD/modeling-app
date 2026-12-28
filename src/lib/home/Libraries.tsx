@@ -50,7 +50,7 @@ import {
   getHomeProjectEntriesForLibrary,
   type ProjectLibraryTypeContribution,
   projectLibraryRealizationsService,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {

@@ -1,5 +1,5 @@
 import { deriveHomeProjectEntryContributions } from '@src/registry/extensions/homeProjects'
-import type { ProjectLibraryRealization } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibraryRealization } from '@src/lib/projectLibraries/registry/contract'
 import { describe, expect, it } from 'vitest'
 
 const local = (path: string): ProjectLibraryRealization => ({

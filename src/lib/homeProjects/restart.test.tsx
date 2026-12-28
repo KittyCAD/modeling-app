@@ -1,4 +1,15 @@
 import { posix } from '@chainner/node-path'
+import { Setting } from '@src/lib/settings/Setting'
+import {
+  isProjectLibrarySettings,
+  type ProjectLibrarySetting,
+} from '@src/lib/projectLibraries'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import { createActor } from 'xstate'
+import { authMachine } from '@src/machines/authMachine'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import type { UserResponse } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import {
   act,
@@ -27,11 +38,8 @@ import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
 import {
   projectLibraryTypesFacet,
   projectLibraryRealizationsService,
-} from '@src/registry/contracts/projectLibraries'
-import {
-  settingsService,
-  type SettingsRegistryService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/projectLibraries/registry/contract'
+import { settingsService } from '@src/registry/contracts/settings'
 import { createFileOperationsExtension } from '@src/registry/extensions/fileOperations'
 import homeProjects from '@src/registry/extensions/homeProjects'
 
@@ -55,7 +63,18 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 async function setup() {
-  const user = signal({ id: 'alex' })
+  const profile: UserResponse = {
+    id: 'alex',
+    email: 'alex@example.org',
+    image: '',
+    created_at: '',
+    updated_at: '',
+    allow_pay_as_you_go: false,
+  }
+  const user = signal(profile)
+  const actor = createActor(authMachine, {
+    input: { fileOperations: Promise.resolve(testFileOperations) },
+  })
   const isLoggedIn = signal(true)
   const disk = createMemoryFileSystem({ ...noopfs.impl, ...posix })
   await disk.mkdir('/user', { recursive: true })
@@ -64,22 +83,42 @@ async function setup() {
     await disk.mkdir('/Parts/' + name + '/deep', { recursive: true })
     await disk.writeFile('/Parts/' + name + '/main.kcl', new Uint8Array())
   }
-  async function start() {
+  async function start(nested = false) {
     registry = new Registry()
     const tabs = createWorkspaceTabs()
     const libraries = [{ type: 'directory', title: 'Shop', path: '/Parts' }]
+    if (nested)
+      libraries.push({ type: 'directory', title: 'CAD', path: '/Parts/CAD' })
+    const settings = createTestSettings()
+    settings.get().app.libraries = new Setting<ProjectLibrarySetting[]>({
+      defaultValue: libraries,
+      title: 'Libraries',
+      description: 'Projects',
+      validate: isProjectLibrarySettings,
+    })
+    const auth: AuthRegistryService = {
+      actor,
+      state: signal(actor.getSnapshot()),
+      send: actor.send,
+      user,
+      isLoggedIn,
+      token: signal(''),
+      organization: {
+        current: signal(undefined),
+        loading: signal(false),
+        error: signal(undefined),
+        refresh: vi.fn(),
+      },
+      hasMultipleSignedInEnvironments: async () => false,
+      sessionExpiredNotice: signal(undefined),
+      clearSessionExpiredNotice: vi.fn(),
+      useAuthState: () => actor.getSnapshot(),
+      useToken: () => '',
+      useUser: () => user.value,
+    }
     await registry.configure([
-      provide(authService, {
-        user,
-        isLoggedIn,
-      } as unknown as AuthRegistryService),
-      provide(settingsService, {
-        current: signal({
-          app: {
-            libraries: { current: libraries, currentSignal: signal(libraries) },
-          },
-        }),
-      } as unknown as SettingsRegistryService),
+      provide(authService, auth),
+      provide(settingsService, settings),
       provide(
         workspaceTabsService,
         Object.assign(
@@ -97,7 +136,9 @@ async function setup() {
       homeProjects,
     ])
     await waitFor(() =>
-      expect(registry.get(homeProjectSettledLibraryIdsFacet)).toHaveLength(1)
+      expect(registry.get(homeProjectSettledLibraryIdsFacet)).toHaveLength(
+        libraries.length
+      )
     )
     return render(<Projects />)
   }
@@ -171,7 +212,7 @@ it('switches Home and command listings with the account and discards signed-out 
     ).toContain('/Parts/Bracket')
     readdir.mockClear()
     act(() => {
-      user.value = { id: 'sam' }
+      user.value = { ...user.value, id: 'sam' }
     })
     expect(commands.projects.value).toEqual([])
     await settled()
@@ -191,14 +232,14 @@ it('switches Home and command listings with the account and discards signed-out 
     await screen.findByRole('button', { name: /Temporary/ })
     readdir.mockClear()
     act(() => {
-      user.value = { id: 'alex' }
+      user.value = { ...user.value, id: 'alex' }
       isLoggedIn.value = true
     })
     await screen.findByRole('button', { name: /Bracket/ })
     expect(screen.queryByText('Plate')).toBeNull()
     expect(screen.queryByText('Temporary')).toBeNull()
     act(() => {
-      user.value = { id: 'sam' }
+      user.value = { ...user.value, id: 'sam' }
     })
     await screen.findByRole('button', { name: /Plate/ })
     expect(screen.queryByText('Temporary')).toBeNull()
@@ -234,7 +275,7 @@ it('keeps an in-flight discovery with the account that requested it', async () =
     })
     await waitFor(() => expect(readdir).toHaveBeenCalledTimes(1))
     act(() => {
-      user.value = { id: 'sam' }
+      user.value = { ...user.value, id: 'sam' }
     })
     pending.resolve(['Bracket'])
     await expect(discovery).resolves.toBe(1)
@@ -243,12 +284,49 @@ it('keeps an in-flight discovery with the account that requested it', async () =
     ).toEqual([])
     expect(screen.queryByText('Bracket')).toBeNull()
     act(() => {
-      user.value = { id: 'alex' }
+      user.value = { ...user.value, id: 'alex' }
     })
     await screen.findByRole('button', { name: /Bracket/ })
     expect(readdir).toHaveBeenCalledTimes(1)
   } finally {
     pending.resolve([])
+    cleanup()
+    await registry?.dispose()
+  }
+})
+
+it('updates both library memberships when a nested project is discovered, renamed and deleted', async () => {
+  const { start, add } = await setup()
+  await add('CAD/Plate')
+  try {
+    await start(true)
+    const { libraries } = visibleHomeLibraries(registry)
+    const library = libraries.find((root) => root.path === '/Parts/CAD')
+    if (!library) throw new Error('Missing nested library')
+    const operations = registry
+      .get(projectLibraryTypesFacet)
+      .get(library.type)?.operations
+    if (
+      !operations?.discover ||
+      !operations.renameProject ||
+      !operations.deleteProject
+    )
+      throw new Error('Missing directory operations')
+    const entries = () => registry.get(homeProjectEntriesFacet)
+    await operations.discover.run({
+      library,
+      signal: new AbortController().signal,
+    })
+    await waitFor(() => expect(entries()[0]?.libraryIds).toHaveLength(2))
+    await operations.renameProject.run({
+      library: libraries[0],
+      project: entries()[0],
+      requestedName: 'Panel',
+    })
+    await waitFor(() => expect(entries()[0]?.title).toBe('Panel'))
+    await operations.deleteProject.run({ library, project: entries()[0] })
+    await waitFor(() => expect(entries()).toHaveLength(0))
+  } finally {
     cleanup()
     await registry?.dispose()
   }

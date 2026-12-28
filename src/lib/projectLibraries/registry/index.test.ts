@@ -14,7 +14,7 @@ import {
   projectLibraryRealizationsFacet,
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import { settingsService } from '@src/registry/contracts/settings'
 import { waitFor } from '@testing-library/react'

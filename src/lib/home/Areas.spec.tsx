@@ -1,5 +1,5 @@
 import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
-import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
+import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 import {
   testNavigation,
   TestNavigation,

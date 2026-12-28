@@ -51,8 +51,8 @@ import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
-import { resolveProjectLibrarySettingDefaults } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibrarySettingDefaultPolicy } from '@src/lib/projectLibraries/registry/contract'
+import { resolveProjectLibrarySettingDefaults } from '@src/lib/projectLibraries/registry/contract'
 import {
   getViewportPostEffect,
   isViewportRendering,

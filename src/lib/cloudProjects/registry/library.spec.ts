@@ -27,7 +27,7 @@ import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 import {
   getProjectLibraryOperation,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import {
   runtimeService,
   type RuntimeRegistryService,

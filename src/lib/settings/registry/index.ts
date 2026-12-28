@@ -15,7 +15,7 @@ import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { commandsExtension } from '@src/registry/extensions/commands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { fileOperationsExtension } from '@src/registry/extensions/fileOperations'
-import { observations as projectLibrariesObservations } from '@src/registry/contracts/projectLibraries'
+import { observations as projectLibrariesObservations } from '@src/lib/projectLibraries/registry/contract'
 import {
   observations as settingsObservations,
   type SettingsRegistryService,

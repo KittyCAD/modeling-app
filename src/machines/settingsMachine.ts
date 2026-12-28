@@ -36,7 +36,7 @@ import { capitaliseFC, hasProperty, hexToRgba } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibrarySettingDefaultPolicy } from '@src/lib/projectLibraries/registry/contract'
 import toast from 'react-hot-toast'
 import type { ActorRefFrom, AnyActorRef } from 'xstate'
 import {

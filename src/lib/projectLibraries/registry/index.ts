@@ -1,3 +1,4 @@
+import { getRelativePathIfContained } from '@src/lib/paths'
 import { rememberVisits } from '@src/lib/projectLibraries/registry/visits'
 import { knownProjects } from '@src/lib/knownProjects/registry'
 import { computed, effect, signal } from '@preact/signals-core'
@@ -54,7 +55,7 @@ import {
   projectLibraryRealizationsService,
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import {
   observations as settingsObservations,
   settingsFacet,
@@ -637,12 +638,14 @@ const directoryProjectLibraryType: Factory = defineFactory({
   dependencies: {
     fileOperations: fileOperationsObservations,
     known: knownProjects,
+    settings: settingsObservations,
     libraries: projectLibrariesObservations,
     wasm: wasmObservations,
   },
   key: 'project-libraries.directory-library-type',
   create: ({
     known: currentProjects,
+    settings,
     libraries,
     fileOperations: fileOperationsInputs,
     wasm: wasmInputs,
@@ -652,17 +655,19 @@ const directoryProjectLibraryType: Factory = defineFactory({
     const getWasmPromise = () =>
       wasmInputs.wasmPromiseFacet.value ??
       new ExpectedFileOperationError('Missing WASM promise registry value.')
-    /**
-     * Directory operations know the configured library they changed, so they
-     * refresh that library's local realization discovery directly.
-     */
-    const refreshLocalProjectRealizations = (
-      ...libraries: readonly ProjectLibrary[]
-    ) => {
-      for (const library of libraries) {
-        invalidateProjectLibraryRealizations({
-          libraryId: library.id,
-        })
+    /** A known folder may appear under several configured directory roots. */
+    const refreshPaths = (paths: readonly string[]) => {
+      const configured = settings.settingsService.current.value?.current.value
+      if (!configured) return
+      for (const root of projectLibrariesFromSettings(
+        configured.app.libraries.current
+      )) {
+        if (
+          root.type === DIRECTORY_PROJECT_LIBRARY_TYPE &&
+          paths.some((path) => getRelativePathIfContained(root.path, path))
+        ) {
+          invalidateProjectLibraryRealizations({ libraryId: root.id })
+        }
       }
     }
     const operations: ProjectLibraryTypeOperations = {
@@ -678,7 +683,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
           signal.throwIfAborted()
           await known.remember(found.map((project) => project.path))
           if (currentProjects.peek() !== known) return found.length
-          refreshLocalProjectRealizations(library)
+          refreshPaths(found.map((project) => project.path))
           // The command bar still consumes the active directory's listing.
           if (
             libraries.projectLibrariesService.current.value
@@ -693,7 +698,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
       },
       refresh: {
         run: ({ library }) => {
-          refreshLocalProjectRealizations(library)
+          invalidateProjectLibraryRealizations({ libraryId: library.id })
           return undefined
         },
       },
@@ -720,7 +725,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
             initialProject,
           })
           await known.remember([project.path]).catch(reportRejection)
-          refreshLocalProjectRealizations(library)
+          refreshPaths([project.path])
           return { ...project, address: { type: 'local', path: project.path } }
         },
       },
@@ -763,12 +768,12 @@ const directoryProjectLibraryType: Factory = defineFactory({
           await known
             .remember([fsZds.join(library.path, result.name)])
             .catch(reportRejection)
-          refreshLocalProjectRealizations(library)
+          refreshPaths([fsZds.join(library.path, result.name)])
           return result
         },
       },
       renameProject: {
-        run: async ({ library, project, requestedName }) => {
+        run: async ({ project, requestedName }) => {
           if (!project.localProjectPath || !project.readWriteAccess) {
             return
           }
@@ -777,18 +782,18 @@ const directoryProjectLibraryType: Factory = defineFactory({
             project.localProjectPath,
             requestedName
           )
-          refreshLocalProjectRealizations(library)
+          refreshPaths([project.localProjectPath])
         },
       },
       deleteProject: {
-        run: async ({ library, project }) => {
+        run: async ({ project }) => {
           if (!project.localProjectPath || !project.readWriteAccess) {
             return
           }
           const known = currentProjects.peek()
           await fileOperations().remove(project.localProjectPath)
           await known.forget(project.localProjectPath).catch(reportRejection)
-          refreshLocalProjectRealizations(library)
+          refreshPaths([project.localProjectPath])
         },
       },
       cloneProjectFrom: {
@@ -817,7 +822,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
             wasmInstancePromise,
           })
           await known.remember([result.localProjectPath]).catch(reportRejection)
-          refreshLocalProjectRealizations(library)
+          refreshPaths([result.localProjectPath])
           return {
             ...result,
             address: { type: 'local', path: result.localProjectPath },

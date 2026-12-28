@@ -40,7 +40,7 @@ import type {
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
-import type { ProjectLibrariesService } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import toast from 'react-hot-toast'
 import type { ContextFrom } from 'xstate'
 export type ProjectsCommandSchema = {

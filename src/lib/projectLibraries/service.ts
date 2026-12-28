@@ -5,7 +5,7 @@ import {
   type ProjectLibrarySetting,
 } from '@src/lib/projectLibraries'
 import type { Project } from '@src/lib/project'
-import type { ProjectLibrariesService } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
 
 /** The session identity guards missing-path navigation after asynchronous refreshes. */

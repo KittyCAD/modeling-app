@@ -5,7 +5,7 @@ import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import {
   getProjectLibraryOperation,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import type { Registry } from 'plankton'
 import toast from 'react-hot-toast'
 
