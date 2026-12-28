@@ -6,6 +6,11 @@ import type { Configuration } from '@src/lang/wasm'
 import type { DeepPartial } from '@src/lib/types'
 import { parse as parseToml } from 'smol-toml'
 
+export async function openUserSettings(page: Page) {
+  await page.getByTestId('user-sidebar-toggle').click()
+  await page.getByTestId('user-settings').click()
+}
+
 type SettingsTomlConfiguration = {
   settings?: Record<string, unknown>
 }
@@ -61,4 +66,11 @@ export async function expectKeybindingsSettingsVisible(page: Page) {
   await expect(
     settings.getByRole('columnheader', { name: 'Keystrokes' })
   ).toBeVisible()
+}
+
+export async function selectSettingsCategory(page: Page, name: string) {
+  const sidebar = page.getByRole('navigation', { name: 'Settings categories' })
+  const button = sidebar.getByRole('button', { name, exact: true })
+  await button.click()
+  await expect(button).toHaveAttribute('aria-current', 'true')
 }

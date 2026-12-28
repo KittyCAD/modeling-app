@@ -5,8 +5,10 @@ import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contra
 import type { Project } from '@src/lib/project'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { createLegacyPublicationWorkflow } from '@src/lib/publishing/legacyWorkflow'
-import { PublishControl } from '@src/lib/publishing/PublishControl'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import {
+  PublishControl,
+  type PublishControlProps,
+} from '@src/lib/publishing/PublishControl'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
@@ -19,10 +21,10 @@ import {
 } from '@src/registry/contracts/markdownEditor'
 import { memo, useMemo } from 'react'
 
-// eslint-disable-next-line zds/no-react-router-hooks -- The legacy route owns navigation after making a cloud copy.
-import { useNavigate } from 'react-router-dom'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
 
-export interface PublishButtonProps {
+export interface PublishButtonProps
+  extends Pick<PublishControlProps, 'onOpenAccount' | 'drafts'> {
   project: Project
   isCurrent: () => boolean
   editor: Pick<
@@ -71,9 +73,11 @@ export const PublishButton = memo(function PublishButton({
   homeEntries,
   keymap,
   markdownEditor,
+  onOpenAccount,
+  drafts,
 }: PublishButtonProps) {
   useSignals()
-  const navigate = useNavigate()
+  const { navigate } = useNavigation()
   const status = useProjectStatus(cloudStorage, project.cloudProjectId, token)
   const willCloneProjectToCloud =
     project.libraryType !== CLOUD_PROJECT_LIBRARY_TYPE
@@ -117,13 +121,16 @@ export const PublishButton = memo(function PublishButton({
   return (
     <PublishControl
       workflow={workflow}
+      draftKey={JSON.stringify([username, project.path])}
       disabled={
         editor.isAstBodyEmpty(editor.astSignal.value) || editor.hasErrors()
       }
+      token={token}
+      username={username}
       isCheckingUser={isCheckingUser}
-      publishRequiresUsername={!isCheckingUser && !!token && !username?.trim()}
       willCloneProjectToCloud={willCloneProjectToCloud}
-      accountUrl={withSiteBaseURL('/account')}
+      onOpenAccount={onOpenAccount}
+      drafts={drafts}
       projectStatus={status}
       markdownEditorKeymap={markdownEditorKeymap}
     />

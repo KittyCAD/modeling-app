@@ -1,3 +1,4 @@
+import { shellAddress } from '@src/lib/navigation/selection'
 import {
   homeProjectActionsService,
   type HomeProjectActionsService,
@@ -52,8 +53,8 @@ import { MOVE_PROJECT_COMMAND } from '@src/lib/cloudProjects/projectLibraryChang
 import {
   routerService,
   type RouterRegistryService,
-} from '@src/registry/contracts/router'
-import { PATHS } from '@src/lib/paths'
+} from '@src/lib/navigation/registry/contract'
+import { PATHS } from '@src/lib/navigation/paths'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { MachineManager } from '@src/lib/MachineManager'
@@ -70,6 +71,62 @@ afterEach(async () => {
   await registry?.dispose()
   vi.unstubAllGlobals()
   clearSessionExpiredNotice()
+})
+
+it('omits root .zoo artifacts from the cloud duplicate archive', async () => {
+  const stop = new Error('Stop after checking the upload')
+  const createProject = vi.fn().mockRejectedValue(stop)
+  registry = new Registry()
+  await registry.configure([
+    cloudProjects,
+    provide(cloudStorageService, {
+      createProject,
+    } as unknown as CloudStorageService),
+  ])
+  const type = registry.get(projectLibraryTypesFacet).get('cloud')
+  const library = type?.libraries?.find(
+    ({ id }) => id === PERSONAL_CLOUD_PROJECT_LIBRARY_ID
+  )
+  if (!library) throw new Error('Expected the Personal Cloud library')
+  const duplicate = getProjectLibraryOperation(type, library, 'cloneProjectTo')
+  if (!duplicate) throw new Error('Expected the cloud clone operation')
+  const encoder = new TextEncoder()
+  const files = [
+    ['main.kcl', '// project'],
+    ['.gitignore', 'ignored.kcl\n'],
+    ['ignored.kcl', '// project dependency'],
+    ['parts/.zoo/notes.txt', 'user file'],
+  ].map(([relativePath, text]) => ({
+    relativePath,
+    data: encoder.encode(text),
+  }))
+  await expect(
+    duplicate.run({
+      library,
+      sourceLibrary: library,
+      project: {
+        id: 'cloud:original',
+        name: 'Original',
+        source: 'remote',
+        status: 'cloud-only',
+        remoteProjectId: 'original',
+        libraryIds: [library.id],
+        readWriteAccess: true,
+      },
+      source: {
+        localProjectPath: '/__zoo_cloud__/original',
+        localProjectName: 'Original',
+        files: [
+          ...files,
+          { relativePath: '.zoo/.gitignore', data: encoder.encode('*\n') },
+          { relativePath: '.zoo/thumbnail.png', data: new Uint8Array([1]) },
+        ],
+      },
+    })
+  ).rejects.toBe(stop)
+  expect(createProject).toHaveBeenCalledExactlyOnceWith('Original', files, {
+    libraryId: undefined,
+  })
 })
 
 it.each(['success', 'failure', 'superseded success'] as const)(
@@ -169,7 +226,10 @@ it.each(['success', 'failure', 'superseded success'] as const)(
         current: signal({ apiBaseUrl: 'https://api.test' }),
       } as unknown as RuntimeRegistryService),
       provide(routerService, {
-        location: signal({ pathname: `${PATHS.LIBRARY}/cloud-library-empty` }),
+        selection: signal({
+          options: [['library', 'cloud-library-empty']],
+          shell: shellAddress(PATHS.HOME),
+        }),
         navigate,
       } as unknown as RouterRegistryService),
       provide(cloudStorageService, {

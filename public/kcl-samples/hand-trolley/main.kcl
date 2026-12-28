@@ -3,7 +3,7 @@
 // Categories: Automotive & Transportation; Industrial & Manufacturing
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 // Import parameters
 import * from "parameters.kcl"

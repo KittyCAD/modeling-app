@@ -5,7 +5,8 @@ import {
   type MarkdownEditorActions,
   normalizeMarkdownEditorValue,
 } from '@kittycad/ui-components'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { Editor } from '@tiptap/core'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 describe('MarkdownEditor', () => {
@@ -38,6 +39,108 @@ describe('MarkdownEditor', () => {
     expect(editor.querySelectorAll('li')).toHaveLength(2)
     expect(editor).toHaveTextContent('Unsafe')
     expect(editor.querySelector('a[href^="javascript:"]')).toBeNull()
+  })
+
+  it.each([
+    ['Bulleted list', 'ul'],
+    ['Numbered list', 'ol'],
+  ])('formats only the selected soft lines with %s', async (button, tag) => {
+    render(
+      <MarkdownEditor
+        id="description"
+        value={
+          'Introduction\nEngineering highlights\n**Modular:** Details\nSecond highlight\nConclusion'
+        }
+        onChange={vi.fn()}
+      />
+    )
+
+    const element = (await screen.findByTestId(
+      'markdown-editor'
+    )) as HTMLElement & { editor: Editor }
+    const { editor } = element
+    const text = editor.state.doc.textBetween(
+      0,
+      editor.state.doc.content.size,
+      '',
+      '\n'
+    )
+    const from = 1 + text.indexOf('Modular:')
+    const to = 1 + text.indexOf('\nConclusion')
+    act(() => {
+      editor.commands.setTextSelection({ from, to })
+    })
+    fireEvent.click(screen.getByRole('button', { name: button }))
+
+    expect(Array.from(element.children, (child) => child.localName)).toEqual([
+      'p',
+      tag,
+      'p',
+    ])
+    expect(element.firstElementChild).toHaveTextContent(
+      'IntroductionEngineering highlights'
+    )
+    expect(element.firstElementChild?.querySelector('br')).toBeInTheDocument()
+    expect(
+      Array.from(element.querySelectorAll('li'), (item) => item.textContent)
+    ).toEqual(['Modular: Details', 'Second highlight'])
+    expect(element.querySelector('li strong')).toHaveTextContent('Modular:')
+    expect(element.lastElementChild).toHaveTextContent('Conclusion')
+  })
+
+  it('replaces selected text when pasting a URL', async () => {
+    render(
+      <MarkdownEditor
+        id="description"
+        value="See old text here."
+        onChange={vi.fn()}
+      />
+    )
+    const element = (await screen.findByTestId(
+      'markdown-editor'
+    )) as HTMLElement & { editor: Editor }
+    const { editor } = element
+    act(() => {
+      editor.commands.setTextSelection({ from: 5, to: 13 })
+      editor.view.pasteText('https://zoo.dev/docs')
+    })
+
+    expect(element).toHaveTextContent('See https://zoo.dev/docs here.')
+  })
+
+  it('restores a draft after pasting Markdown with headings and lists', async () => {
+    const onChange = vi.fn()
+    const { unmount } = render(
+      <MarkdownEditor id="description" value="" onChange={onChange} />
+    )
+    const element = (await screen.findByTestId(
+      'markdown-editor'
+    )) as HTMLElement & { editor: Editor }
+    const markdown = [
+      'Inspired by [Kirkland Hall](https://www.vanderbilt.edu/about/history/).',
+      '### Engineering Highlights:',
+      '* Modular architecture across `parameters.kcl` and `main.kcl`.',
+      '### Try these parameters:',
+      '* `clearance` adjusts the spinning gap.',
+    ].join('\n')
+
+    act(() => {
+      element.editor.view.pasteText(markdown)
+    })
+
+    expect(onChange).toHaveBeenCalled()
+    const draft = onChange.mock.lastCall?.[0]
+    unmount()
+    render(<MarkdownEditor id="description" value={draft} onChange={vi.fn()} />)
+
+    const reopened = await screen.findByTestId('markdown-editor')
+    expect(reopened).toHaveTextContent('Inspired by')
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Engineering Highlights:' })
+    ).toBeInTheDocument()
+    expect(reopened).toHaveTextContent('Modular architecture')
+    expect(reopened).toHaveTextContent('Try these parameters:')
+    expect(reopened).toHaveTextContent('adjusts the spinning gap.')
   })
 
   it('normalizes user-entered link URLs to safe hrefs', () => {

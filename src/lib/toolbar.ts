@@ -91,6 +91,7 @@ export type ToolbarDropdown = {
 export interface ToolbarItemCallbackProps {
   modelingState: StateFrom<typeof modelingMachine>
   modelingSend: (event: EventFrom<typeof modelingMachine>) => void
+  cursorSketch?: string
   sketchPathId: string | false
   editorHasFocus: boolean | undefined
   isActive: boolean
@@ -468,6 +469,13 @@ export function buildToolbarConfig(
               sketchPathId,
               editorHasFocus,
             } = props
+            if (props.cursorSketch) {
+              modelingSend({
+                type: 'Edit sketch solve',
+                data: { artifactId: props.cursorSketch },
+              })
+              return
+            }
             const isSketchBlock = isSketchBlockSelected(
               modelingState.context.selectionRanges,
               modelingState.context.kclManager.artifactGraph
@@ -516,18 +524,28 @@ export function buildToolbarConfig(
             props && isLegacySketchEditRequestFromProps(props)
               ? LEGACY_SKETCH_MODE_REMOVED_MESSAGE
               : undefined,
-          title: ({ editorHasFocus, sketchPathId, modelingState }) =>
+          title: ({
+            cursorSketch,
+            editorHasFocus,
+            sketchPathId,
+            modelingState,
+          }) =>
             sketchButtonPresentation(
-              Boolean(editorHasFocus && sketchPathId) ||
+              Boolean(cursorSketch || (editorHasFocus && sketchPathId)) ||
                 isSketchBlockSelected(
                   modelingState.context.selectionRanges,
                   modelingState.context.kclManager.artifactGraph
                 ),
               modelingState.context.selectionRanges
             ).title,
-          tooltipTitle: ({ editorHasFocus, sketchPathId, modelingState }) =>
+          tooltipTitle: ({
+            cursorSketch,
+            editorHasFocus,
+            sketchPathId,
+            modelingState,
+          }) =>
             sketchButtonPresentation(
-              Boolean(editorHasFocus && sketchPathId) ||
+              Boolean(cursorSketch || (editorHasFocus && sketchPathId)) ||
                 isSketchBlockSelected(
                   modelingState.context.selectionRanges,
                   modelingState.context.kclManager.artifactGraph

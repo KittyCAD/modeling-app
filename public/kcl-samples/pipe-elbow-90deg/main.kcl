@@ -2,9 +2,9 @@
 // Quarter-turn elbow with two bolted flanges on a 94 x 71 mm pipe section.
 // Categories: Architecture & Construction; Mechanical Components
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
-elbowBendAngleDegrees = 90
+elbowBendAngleDegrees = 90deg
 elbowCenterlineBendRadius = 80
 pipeOutsideDiameter = 94
 pipeWallThickness = 11.5

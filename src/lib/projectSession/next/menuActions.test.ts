@@ -1,5 +1,4 @@
 import * as samples from '@src/lib/kclSamples'
-import '@src/lib/projectSession/next/testFeature'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -56,7 +55,16 @@ async function setup(readWriteAccess = true) {
         )
       ),
   }
-  return { root, session, projects, editors, operations }
+  const openFile = vi.fn<(path: string) => void>()
+  return {
+    root,
+    session,
+    projects,
+    editors,
+    operations,
+    openFile,
+    destination: () => ({ tabId: 'source', openFile }),
+  }
 }
 
 function requireValue<T>(value: T | Error): T {
@@ -67,7 +75,7 @@ function requireValue<T>(value: T | Error): T {
 describe('session project imports', () => {
   it('uses the shared import form and opens a collision-safe copy in this project', async () => {
     const setupResult = await setup()
-    const { root, session, editors } = setupResult
+    const { root, session, openFile } = setupResult
     const source = join(root, 'incoming.kcl')
     await files.writeFile(source, '// imported text')
     const command = createSessionImportCommand(session, {
@@ -83,22 +91,22 @@ describe('session project imports', () => {
     expect(new TextDecoder().decode(await files.readFile(source))).toBe(
       '// imported text'
     )
-    expect(
-      editors.editors.value.map((editor) => editor.contents.value)
-    ).toEqual(['// imported text'])
-    const opened = editors.editors.value[0].src.value
+    expect(openFile).toHaveBeenCalledOnce()
+    const opened = openFile.mock.calls[0][0]
+    expect(new TextDecoder().decode(await files.readFile(opened))).toBe(
+      '// imported text'
+    )
     expect(opened).not.toBe(source)
     expect(
       session.project.value.contents.children.some(
         (file) => file.path === opened
       )
     ).toBe(true)
-    expect(editors.views.value[0].editor).toBe(editors.editors.value[0])
   })
 
   it('imports a sample into its own folder and opens the sample entrypoint', async () => {
     const setupResult = await setup()
-    const { root, session, editors } = setupResult
+    const { root, session, openFile } = setupResult
     vi.spyOn(samples, 'downloadKclSample').mockResolvedValue({
       requestedProjectName: 'example',
       sample: samples.everyKclSample[0],
@@ -131,13 +139,34 @@ describe('session project imports', () => {
       source: 'kcl-samples',
       sample: 'example/main.kcl',
     })
-    expect(editors.editors.value[0].src.value).toBe(
-      join(root, 'example/main.kcl')
-    )
-    expect(editors.editors.value[0].contents.value).toBe(
+    const entrypoint = join(root, 'example/main.kcl')
+    expect(openFile).toHaveBeenCalledExactlyOnceWith(entrypoint)
+    expect(new TextDecoder().decode(await files.readFile(entrypoint))).toBe(
       '// example entrypoint'
     )
     expect(await files.readDirectory(root)).toEqual(['example'])
+  })
+
+  it('keeps the imported file without navigating a different Tab in the same project', async () => {
+    const setupResult = await setup()
+    const { root, session, openFile, operations } = setupResult
+    const source = join(root, 'incoming.kcl')
+    await files.writeFile(source, '// imported')
+    let tabId = 'source'
+    const command = createSessionImportCommand(session, {
+      ...setupResult,
+      files,
+      destination: () => ({ tabId, openFile }),
+      operations: {
+        writeFiles: async (directory, entries) => {
+          tabId = 'other'
+          return operations.writeFiles(directory, entries)
+        },
+      },
+    })
+    await command.onSubmit({ source: 'local', files: source })
+    expect(session.project.value.contents.children).toHaveLength(2)
+    expect(openFile).not.toHaveBeenCalled()
   })
 
   it('rejects importing into a read-only project without reading or writing the source', async () => {
@@ -185,7 +214,8 @@ describe('session project imports', () => {
     await importResult
     expect(projects.currentSession.value).toBe(replacement)
     expect(replacement.project.value.contents.children).toEqual([])
-    expect(editors.views.value).toEqual([])
+    expect(setupResult.openFile).not.toHaveBeenCalled()
+    expect(editors.areaGroups.value).toEqual([])
   })
 })
 

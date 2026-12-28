@@ -40,6 +40,23 @@ type EditKclCodeToolResultWithPatch = Extract<
   { type: 'edit_kcl_code' }
 >
 
+export function isSuccessfulKclEdit(
+  result: MlToolResult
+): result is EditKclCodeToolResultWithPatch {
+  switch (result.type) {
+    case 'edit_kcl_code':
+      return (
+        result.error == null &&
+        result.status_code >= 200 &&
+        result.status_code < 300
+      )
+    case 'cloud_project_saved':
+    case 'mechanical_knowledge_base':
+    case 'text_to_cad':
+      return false
+  }
+}
+
 type EditKclCodeToolResultWithLocalPatch = Omit<
   EditKclCodeToolResultWithPatch,
   'zookeeper_edit_patch'

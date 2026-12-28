@@ -1,10 +1,10 @@
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import type {
   Editor,
-  EditorViewInstance,
+  EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import { observations as editorInputs } from '@src/lib/editors/registry/contract'
-import { editorViewForTarget } from '@src/lib/editors/focus'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { factory } from 'plankton'
 import {
   COMMAND_PALETTE_OPEN_COMMAND_SCOPE,
@@ -19,7 +19,7 @@ export const KCL_RENDER_SCOPE = 'kcl.render-focused'
 
 /** Retain the editor that launched the palette; ordinary focus changes select an explicit document target. */
 export function createRenderTargets(
-  getViews: () => readonly EditorViewInstance[],
+  getViews: () => readonly EditorAreaGroup[],
   paletteOpen: () => boolean
 ) {
   const targets = new Map<Editor, Set<() => Promise<void>>>()
@@ -27,7 +27,7 @@ export function createRenderTargets(
   const focused = signal<Editor | undefined>(undefined)
   const reconcile = () => {
     if (paletteOpen()) return
-    focused.value = editorViewForTarget(
+    focused.value = areaGroupForTarget(
       getViews(),
       document.activeElement
     )?.editor
@@ -75,7 +75,7 @@ export const renderCommands = factory({
         ) ?? false
     )
     const targets = createRenderTargets(
-      () => editors.editorsService.current.value?.views.peek() ?? [],
+      () => editors.editorsService.current.value?.areaGroups.peek() ?? [],
       () => paletteOpen.peek()
     )
     return {

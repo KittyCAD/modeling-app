@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect'
 import * as ExecutionStrategy from 'effect/ExecutionStrategy'
 import * as Exit from 'effect/Exit'
 import * as Scope from 'effect/Scope'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { executionContext } from '@src/lib/executors/context'
 import type { ExecutorsService } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
@@ -18,21 +18,23 @@ import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createElement } from 'react'
 
-export function defineVariablesView({
+export function defineVariablesArea({
   capability,
+  enabled,
   getExecutors,
   getWasm,
   nativeSettings,
   readTheme,
 }: {
   capability: KclExecutionCapability
+  enabled?: () => boolean
   getExecutors: () => ExecutorsService
   getWasm: () => Promise<ModuleType> | undefined
   nativeSettings: SceneExecutionSettings
   readTheme: () => ResolvedTheme
 }) {
   const bindExecution = executionContext(capability, getExecutors)
-  return defineEditorView((host) => {
+  return defineEditorArea((host) => {
     const execution = bindExecution(host)
     if (isErr(execution)) return execution
     const state = signal<VariablesState>({ type: 'loading' })
@@ -89,7 +91,9 @@ export function defineVariablesView({
     return state
   })({
     id: 'kcl.variables',
+    enabled,
     label: 'Variables',
+    icon: 'make-variable',
     matches: ({ languageId }) => languageId === 'kcl',
     priority: -110,
     Component: ({ context }) =>
