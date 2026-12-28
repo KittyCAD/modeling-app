@@ -1438,7 +1438,7 @@ impl KclValue {
         match self {
             KclValue::Segment { value, .. } => match &value.repr {
                 SegmentRepr::Solved { segment } => Some(segment),
-                _ => None,
+                SegmentRepr::Unsolved { .. } => None,
             },
             _ => None,
         }
@@ -1449,7 +1449,7 @@ impl KclValue {
         match self {
             KclValue::Segment { value, .. } => match value.repr {
                 SegmentRepr::Solved { segment } => Some(*segment),
-                _ => None,
+                SegmentRepr::Unsolved { .. } => None,
             },
             _ => None,
         }
