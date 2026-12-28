@@ -152,6 +152,7 @@ export function coreDefinitions() {
        * Zookeeper reasoning mode
        */
       zookeeperMode: defineSetting<string | undefined>({
+        feedback: false,
         defaultValue: undefined,
         hideOnPlatform: 'both',
         validate: (v) =>
@@ -216,6 +217,7 @@ export function coreDefinitions() {
           typeof v === 'string' && (v.length > 0 || !isDesktop()),
       }),
       namedViews: defineSetting<{ [key in string]: NamedView }>({
+        feedback: false,
         defaultValue: {},
         validate: (_v) => true,
         hideOnLevel: 'user',
@@ -695,6 +697,7 @@ export function coreDefinitions() {
         },
       }),
       configs: defineSetting<LayoutsWithMetadata>({
+        feedback: false,
         defaultValue: {},
         hideOnLevel: 'project',
         hideOnPlatform: 'both',

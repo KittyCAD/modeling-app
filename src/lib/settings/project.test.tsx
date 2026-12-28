@@ -13,7 +13,7 @@ import { prepareProjectSettings } from '@src/lib/settings/project'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import { settingsMachine } from '@src/machines/settingsMachine'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createActor, fromCallback, fromPromise, waitFor } from 'xstate'
+import { createActor, fromPromise, waitFor } from 'xstate'
 
 const stop: (() => void)[] = []
 afterEach(() => {
@@ -27,7 +27,6 @@ async function setup() {
     settingsMachine.provide({
       actors: {
         loadUserSettings: fromPromise(async () => initial),
-        watchSystemTheme: fromCallback(() => {}),
       },
     }),
     {

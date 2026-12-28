@@ -4,6 +4,7 @@ function editorPreference(tomlKey: string, description: string) {
   const binding = { sectionKey: 'text_editor', tomlKey }
   return defineBooleanExtensionSetting({
     defaultValue: true,
+    feedback: false,
     description,
     hideOnLevel: 'project',
     commandConfig: { inputType: 'boolean' },

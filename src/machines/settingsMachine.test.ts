@@ -14,7 +14,7 @@ import {
   type SettingsMachineEvent,
 } from '@src/machines/settingsMachine'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createActor, fromCallback, fromPromise, waitFor } from 'xstate'
+import { createActor, fromPromise, waitFor } from 'xstate'
 
 const { mockToast } = vi.hoisted(() => ({
   mockToast: { success: vi.fn() },
@@ -69,7 +69,6 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
               finishReload = resolve
             })
         ),
-        watchSystemTheme: fromCallback(() => () => {}),
       },
     }),
     {
@@ -349,7 +348,6 @@ describe('settingsMachine', () => {
               })
               return undefined
             }),
-            watchSystemTheme: fromCallback(() => () => {}),
           },
         }),
         {
@@ -496,7 +494,6 @@ describe('settingsMachine', () => {
       settingsMachine.provide({
         actors: {
           loadUserSettings: fromPromise(async () => initialSettings),
-          watchSystemTheme: fromCallback(() => () => {}),
         },
       }),
       {
@@ -609,7 +606,6 @@ describe('settings edits during a disk reload', () => {
               persistedUnits.push(input.context.modeling.defaultUnit.project)
               return undefined
             }),
-            watchSystemTheme: fromCallback(() => () => {}),
           },
         }),
         {

@@ -2,7 +2,6 @@ import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
 import { SettingsValues } from '@src/lib/settings/values'
 import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
-import { Setting } from '@src/lib/settings/Setting'
 import type { ResolvedExtensionSettings } from '@src/lib/settings/extensionSettings'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import type {
@@ -14,31 +13,16 @@ import type {
   WildcardSetEvent,
 } from '@src/lib/settings/settingsTypes'
 import {
-  formatSettingsLabel,
   loadAndValidateSettings,
   readAndValidateSettings,
   saveSettings,
 } from '@src/lib/settings/settingsUtils'
-import {
-  darkModeMatcher,
-  getSystemTheme,
-  setThemeClass,
-  Themes,
-} from '@src/lib/theme'
-import { capitaliseFC, hasProperty, hexToRgba } from '@src/lib/utils'
+import { hasProperty, hexToRgba } from '@src/lib/utils'
+import { notifyEdit, notifyReset } from '@src/lib/settings/feedback'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
-import toast from 'react-hot-toast'
 import type { ActorRefFrom } from 'xstate'
-import {
-  assertEvent,
-  assign,
-  enqueueActions,
-  fromCallback,
-  fromPromise,
-  sendTo,
-  setup,
-} from 'xstate'
+import { assertEvent, assign, enqueueActions, fromPromise, setup } from 'xstate'
 
 export type SettingsActorDepsType = {
   currentProject?: ProjectSettingsTarget
@@ -188,85 +172,8 @@ export const settingsMachine = setup({
       SettingsType,
       SettingsLoadInput & { currentProject?: ProjectSettingsTarget }
     >(({ input }) => loadSettings(input, input.currentProject)),
-    watchSystemTheme: fromCallback<{
-      type: 'update.themeWatcher'
-      theme: Themes
-    }>(({ receive }) => {
-      const listener = (e: MediaQueryListEvent) => {
-        setThemeClass(e.matches ? Themes.Dark : Themes.Light)
-      }
-
-      receive((event) => {
-        if (event.type !== 'update.themeWatcher') {
-          return
-        } else {
-          if (event.theme === Themes.System) {
-            darkModeMatcher?.addEventListener('change', listener)
-          } else {
-            darkModeMatcher?.removeEventListener('change', listener)
-          }
-        }
-      })
-
-      return () => darkModeMatcher?.removeEventListener('change', listener)
-    }),
   },
   actions: {
-    toastSuccess: ({ context, event }) => {
-      if (!('data' in event)) {
-        return
-      }
-      const settingPath =
-        event.type === '*' ? event.data.path : event.type.replace(/^set\./, '')
-      if (
-        settingPath === 'layout.configs' ||
-        settingPath.startsWith('layout.configs.')
-      ) {
-        return
-      }
-      const eventParts = settingPath.split('.') as [keyof SettingsType, string]
-      if (
-        settingPath === 'app.libraries' ||
-        settingPath === 'layout.workspaces'
-      ) {
-        toast.success(
-          settingPath === 'layout.workspaces'
-            ? 'Updated personal Workspaces.'
-            : 'Updated project libraries.',
-          { id: `${event.type}.success` }
-        )
-        return
-      }
-      const truncatedNewValue = event.data.value?.toString().slice(0, 28)
-      const settingLabel = formatSettingsLabel(eventParts[1])
-        .split(' ')
-        .map(capitaliseFC)
-        .join(' ')
-      let message =
-        `Set ${settingLabel}` +
-        (truncatedNewValue
-          ? ` to "${truncatedNewValue}${
-              truncatedNewValue.length === 28 ? '...' : ''
-            }"${
-              event.data.level === 'project'
-                ? ' for this project'
-                : ' as a user default'
-            }`
-          : '')
-      let duration = 1_500
-      const category: unknown = context[eventParts[0]]
-      const setting = hasProperty(category, eventParts[1])
-        ? category[eventParts[1]]
-        : undefined
-      if (setting instanceof Setting && setting.restartRequired) {
-        message += '. Reload the app to apply this change'
-        duration = 5_000
-      }
-      toast.success(`${message}.`, {
-        duration: message.split(' ').length * 100 + duration,
-        id: `${event.type}.success`,
-      })
-    },
     /** Unload the project-level setting values from memory */
     clearProjectSettings: assign(({ context }) =>
       context.values.reset('project')
@@ -283,12 +190,9 @@ export const settingsMachine = setup({
       )
         return {}
 
+      notifyReset(event.level)
       return context.values.reset(event.level)
     }),
-    toastSettingsReset: ({ event }) => {
-      if (event.type !== 'Reset settings') return
-      toast.success(`Your ${event.level}-level settings were reset.`)
-    },
     setAllSettings: assign(({ event, context }) =>
       event.type === 'Set all settings'
         ? context.values.replace(event.settings)
@@ -302,7 +206,14 @@ export const settingsMachine = setup({
       )
         return {}
       const path = event.type === '*' ? event.data.path : event.type.slice(4)
-      return context.values.set(path, event.data.level, event.data.value, event)
+      const settings = context.values.set(
+        path,
+        event.data.level,
+        event.data.value,
+        event
+      )
+      notifyEdit(settings, path, event.data.level, event.data.value)
+      return settings
     }),
     deferEventUntilSettingsPersist: assign(({ context, event }) => {
       const deferredEvents = [...context.deferredEvents]
@@ -339,25 +250,8 @@ export const settingsMachine = setup({
       enqueue.assign({ deferredEvents })
       if (event) enqueue.raise(event)
     }),
-    setThemeClass: ({ context }) => {
-      const currentTheme = context.app.theme.current ?? Themes.System
-      setThemeClass(
-        currentTheme === Themes.System ? getSystemTheme() : currentTheme
-      )
-    },
-    setEngineCameraProjection: () => {
-      // Implementation moved to singletons.ts to provide necessary singletons.
-    },
-    setEngineHighlightEdges: () => {
-      // Implementation moved to singletons.ts to provide necessary singletons.
-    },
-    sendThemeToWatcher: sendTo('watchSystemTheme', ({ context }) => ({
-      type: 'update.themeWatcher',
-      theme: context.app.theme.current,
-    })),
   },
 }).createMachine({
-  /** @xstate-layout N4IgpgJg5mDOIC5QGUwBc0EsB2VYDpMIAbMAYlnXwEMAHW-Ae2wCNHqAnCHKZNatAFdYAbQAMAXUShajWJizNpIAB6IAzAA4x+AIyaAbJoCsAFl1njAJmOaANCACeiXQHZ1+a7bdWDATnUxawBfYIdUDB4CIlIKKjoGNAALMABbMABhRmJGDnEpJBBZeUVsZTUELR19IzMLUy97J0RfTXxDBr8DAxtdMSs-UPD0LFxoknJKNHxUxggwYh58eYAzakFiNABVbAV85WKFTCVCiqq9QxNzSxsm50qDU3wrMXV1V2M-bT8xV6GQCKjPCECZxaYJfDJNJgfaFQ6lcoabQXWrXBq3Bz3YzqPz4AyvL7qYw1TS6Az-QFREGxKY0ej4WBoDhgaipACSEwAsnMYZIDnIjidQGdkSS6jdbJjEK5zHi-PouqYiQZjBSRlSYpN4vTqMQcgB3ADyHBYCjZ2GQAGt0ABjJLc+awmQChGnJHVS7i9GS5oIQweVxueVWVz4mW6NWRMbUrXTWbzRa4fA21lgDjUAAKHEYACswDbSk6ii7jmU3ZVRZ60Y0pQg+rorPglQ2rKZ-FY3DLI0DxjSqPGFkskpgoElFqO0ABRaBwIvw0uIise1H1Gu+3Rk3R6Uydaz47qqsIA9XRzVkABKcHQAAIpj25yWhap3SirquMevAriTK4urYBhYViaN2GqghE166sQt4nngD4lAu5Zkni1yaKG2i6OoBgblYtY7sYniGNYmjqKYmjyropggaeoK0gOiZQAySSMPqyApqQADiHBEHBgplsKL5itWH73BYKr4OoLzmBhHahlRwJnjk1AQPgtDZnmBY8a6-EIKYVgePopEfKRmhAQ2xi1m8FyuCGnxmHhJFyb25AAFSaQh2nnIJ74+iJgZPK87ykmR-SmK4wFHpS0a0Gm8iMjw0FRngZAQMwYCENgABujDWvgkXAtFHCxUCCU9ggOBZSmhaSG5T4VKFuIkUEO7uPKfihaYtb6JZQR+J8Sq-iR4XDIlBAFUV8V3lEZBptmHAqcQAgrLkqS5TBo0xZgcW4CVURlZljCVaW+Q1Xxz46ciRhiFhBjvEEPmIKSVk2b1O4NA5EVrfgincLgWyUBwyWpelWU5XlBDfTwf1pntFUCEd1V8nCj6nWczyfPiYgfL4xhhZoqGdR8OhXT0xJiL1HxaI5X3sD9UBQwDM25PNi3LatI3U0pkP-TDB1w8wx2I868G1RomEEURGHWZjrydV0Hjym2bw3bY2LqFTEO4Fmub5mggPYGl5XZWlYMc7TWvqWgPOHfzCMFELvGLn035dGIPgYW1ui9bLv7PK8LxGGRFG6erNM8ObOvTRws3M2gS0cCtJsa1A4cFlbfPYALdvFsLKMaMS+BiKYfg2NigZk+85m+h2pg6L+MpthhKtEqER7YDy8CFGD-I54uAC06ie88ZL4i8FFfmSta92YBe-L8fhhaGLyYVTmrdw75ahbWqEGPgfjyj+PR762EYfezY2bcVk1jGvWlnWRTxB8YWEysY6O6Fve94vUB5fDXxIh5zX6-0b7uTOr3EMW4OzdH6K7JUZMJ7rh3I2X+PRpZvE+K4ABZs1I6xASLBAYhawdj6M8CSG4F64zVi3IAA */
   initial: 'loadingUser',
   context: ({ input }) => {
     return {
@@ -366,119 +260,18 @@ export const settingsMachine = setup({
       values: new SettingsValues(settingsFromInput(input)),
     }
   },
-  invoke: [
-    {
-      src: 'watchSystemTheme',
-      id: 'watchSystemTheme',
-    },
-  ],
   states: {
     idle: {
-      entry: ['setThemeClass', 'sendThemeToWatcher'],
-
       on: {
-        '*': {
-          target: 'persisting settings',
-          actions: ['setSettingAtLevel', 'toastSuccess'],
-        },
-
-        'set.app.namedViews': {
-          target: 'persisting settings',
-
-          actions: ['setSettingAtLevel'],
-        },
-
-        'set.modeling.defaultUnit': {
-          target: 'persisting settings',
-
-          actions: ['setSettingAtLevel', 'toastSuccess'],
-        },
-
-        'set.app.theme': {
-          target: 'persisting settings',
-
-          actions: ['setSettingAtLevel', 'toastSuccess', 'sendThemeToWatcher'],
-        },
-        'set.textEditor.textWrapping': {
-          target: 'persisting settings',
-
-          actions: ['setSettingAtLevel'],
-        },
-        'set.textEditor.blinkingCursor': {
-          target: 'persisting settings',
-
-          actions: ['setSettingAtLevel'],
-        },
-
-        'set.layout.configs': {
-          target: 'persisting settings',
-
-          actions: ['setSettingAtLevel'],
-        },
-
-        'set.app.streamIdleMode': {
-          target: 'persisting settings',
-
-          actions: ['setSettingAtLevel', 'toastSuccess'],
-        },
-
-        'set.app.allowOrbitInSketchMode': {
-          target: 'persisting settings',
-          actions: ['setSettingAtLevel', 'toastSuccess'],
-        },
-
-        'set.app.zookeeperMode': {
-          target: 'persisting settings',
-          actions: ['setSettingAtLevel'],
-        },
-
-        'set.modeling.cameraProjection': {
-          target: 'persisting settings',
-
-          actions: [
-            'setSettingAtLevel',
-            'toastSuccess',
-            'setEngineCameraProjection',
-          ],
-        },
-
-        'set.modeling.highlightEdges': {
-          target: 'persisting settings',
-
-          actions: [
-            'setSettingAtLevel',
-            'toastSuccess',
-            'setEngineHighlightEdges',
-          ],
-        },
-
-        'set.modeling.backfaceColor': {
-          target: 'persisting settings',
-
-          actions: ['setSettingAtLevel', 'toastSuccess'],
-        },
-
+        '*': { target: 'persisting settings', actions: 'setSettingAtLevel' },
         'Reset settings': {
           target: 'persisting settings',
 
-          actions: [
-            'resetSettings',
-            'toastSettingsReset',
-            'sendThemeToWatcher',
-          ],
+          actions: ['resetSettings'],
         },
 
         'Set all settings': {
-          actions: [
-            'setAllSettings',
-            'sendThemeToWatcher',
-            'flushDeferredSettingsEvents',
-          ],
-        },
-
-        'set.modeling.showScaleGrid': {
-          target: 'persisting settings',
-          actions: ['setSettingAtLevel', 'toastSuccess'],
+          actions: ['setAllSettings', 'flushDeferredSettingsEvents'],
         },
 
         'Apply project settings': {
@@ -487,7 +280,6 @@ export const settingsMachine = setup({
               ...context.values.replace(event.settings),
               currentProject: event.project,
             })),
-            'sendThemeToWatcher',
           ],
         },
         'load.project': {
@@ -522,7 +314,6 @@ export const settingsMachine = setup({
               context.values.replace(event.output)
             ),
             'flushDeferredSettingsEvents',
-            'sendThemeToWatcher',
           ],
         },
         onError: {
@@ -610,7 +401,6 @@ export const settingsMachine = setup({
             assign(({ context, event }) =>
               context.values.replace(event.output)
             ),
-            'sendThemeToWatcher',
           ],
         },
         onError: {
@@ -641,7 +431,6 @@ export const settingsMachine = setup({
               context.values.replace(event.output)
             ),
             'flushDeferredSettingsEvents',
-            'sendThemeToWatcher',
           ],
         },
         onError: {

@@ -93,6 +93,8 @@ export interface SettingComponentProps<T = unknown> {
   registry: Registry
 }
 export interface SettingProps<T = unknown> {
+  /** Override the default edit notification, or silence frequent updates. */
+  feedback?: string | false
   /**
    * The default value of the setting, used if no user or project value is set
    */

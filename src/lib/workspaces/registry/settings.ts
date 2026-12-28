@@ -37,6 +37,7 @@ export const workspaceSettings = {
         new Setting<readonly Workspace[]>({
           defaultValue: [],
           title: 'Manage Workspaces',
+          feedback: 'Updated personal Workspaces.',
           hideOnLevel: 'project',
           validate: isWorkspaceLibrary,
           Component: WorkspaceSettings,

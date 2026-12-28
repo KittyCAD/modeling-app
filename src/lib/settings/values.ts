@@ -12,7 +12,7 @@ type Preview = {
   accepted: unknown
 }
 
-function lookup(settings: SettingsType, path: string) {
+export function lookup(settings: SettingsType, path: string) {
   const separator = path.indexOf('.')
   const category = path.slice(0, separator)
   const name = path.slice(separator + 1)
@@ -20,7 +20,7 @@ function lookup(settings: SettingsType, path: string) {
   const group = settings[category as keyof SettingsType]
   if (!Object.hasOwn(group, name)) return
   const setting: unknown = (group as Record<string, unknown>)[name]
-  if (setting instanceof Setting) return { category, group, setting }
+  if (setting instanceof Setting) return { category, name, group, setting }
 }
 
 /** One live set of signals per application. A pending preview is visible immediately

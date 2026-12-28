@@ -24,6 +24,7 @@ export const projectLibrariesSettingsContribution: ExtensionSettingsContribution
           new Setting<ProjectLibrarySetting[]>({
             defaultValue: [],
             title: 'Local Libraries',
+            feedback: 'Updated project libraries.',
             description: 'Folders on this computer shown as libraries on Home.',
             hideOnPlatform: 'web',
             hideOnLevel: 'project',
