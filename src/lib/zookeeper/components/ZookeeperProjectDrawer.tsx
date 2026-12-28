@@ -264,8 +264,10 @@ function ProjectDrawerView({
             leaveDrawer()
           }}
           onBlurCapture={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget))
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              railHovered.current = event.currentTarget.matches(':hover')
               leaveDrawer()
+            }
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
