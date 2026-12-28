@@ -1,3 +1,4 @@
+import { personalStorage } from '@src/lib/resources/registry/personal'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import {
@@ -889,6 +890,7 @@ export function ZookeeperPaneOutlet({
  * Their lifetime is independent of which pane is visible. */
 const conversationDirectory = defineFactory({
   dependencies: {
+    collection: personalStorage,
     composer: observeService(homeComposerPrompts),
     auth: authObservations,
     layout: layoutObservations,
@@ -905,6 +907,7 @@ const conversationDirectory = defineFactory({
   },
   key: 'zookeeper.conversationDirectory',
   create: ({
+    collection,
     composer,
     auth: authInputs,
     layout: layoutInputs,
@@ -1015,6 +1018,7 @@ const conversationDirectory = defineFactory({
         })
         .catch(reportRejection)
     }
+    const resources = collection('zookeeper')
     const overviews = createProjectConversationOverviews()
     const replays = createConversationReplays()
     const environment = signal(getEnvironmentNameFromEnv(env()) ?? '')
@@ -1031,7 +1035,13 @@ const conversationDirectory = defineFactory({
     })
     const home: ZookeeperHomeService = {
       reasoningModes: runtime.reasoningModes,
-      history: catalog,
+      history: {
+        hasMore: catalog.hasMore,
+        loading: catalog.loading,
+        loadMore: catalog.loadMore,
+        observeProjects: overviews.observe,
+        discovering: overviews.discovering,
+      },
       conversationsFor(project) {
         const path = conversationProjectPath(project)
         if (!path) return []
@@ -1086,7 +1096,6 @@ const conversationDirectory = defineFactory({
       exports: {
         runtime,
         home,
-        catalog,
         selection,
         projectController,
         visibility,
@@ -1116,12 +1125,15 @@ const conversationDirectory = defineFactory({
         stopSelection = selection.start()
         stopCatalog = effect(refreshCatalog)
         stopOverviews = effect(() => {
-          const showHistory =
-            !!composer.current.value || currentProject.value !== undefined
+          const personal = resources.value
           overviews.refresh({
-            projects: showHistory
-              ? homeProjectInputs.homeProjectEntriesFacet.value
-              : [],
+            directory:
+              personal &&
+              personal.accountId === accountId.value &&
+              personal.environment === environment.value
+                ? personal.directory
+                : undefined,
+            projects: homeProjectInputs.homeProjectEntriesFacet.value,
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,
             account: accountId.value,
@@ -1201,7 +1213,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const {
       runtime,
       home,
-      catalog,
       selection,
       projectController,
       presentation,
@@ -1369,11 +1380,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           activeId={activeId}
           currentProject={currentProject}
           projectModificationTimes={runtime.projectModificationTimes}
-          history={{
-            loading: catalog.loading,
-            loadMore: catalog.loadMore,
-            hasMore: catalog.hasMore,
-          }}
           home={home}
           open={isPaneOpen}
           openProject={(project, conversationId) =>

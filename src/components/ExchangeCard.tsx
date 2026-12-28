@@ -17,7 +17,7 @@ import { areaNotice } from '@src/lib/workspaces/areaNotice'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import {
-  legacyAttachmentWarningText,
+  legacyWarningText,
   parseZookeeperActivity,
 } from '@src/lib/zookeeper/activityMessages'
 import {
@@ -567,9 +567,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
     const response = props.responses[index]
     const activity = parseZookeeperActivity(response)
     latestWarning =
-      activity?.kind === 'warning'
-        ? activity.text
-        : legacyAttachmentWarningText(response)
+      activity?.kind === 'warning' ? activity.text : legacyWarningText(response)
     if (latestWarning !== undefined) break
   }
   const progressStatus = latestCommentary ?? 'Working…'
