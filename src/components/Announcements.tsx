@@ -1,21 +1,29 @@
+import { createContext, type ReactNode, useContext } from 'react'
 import type { Announcement } from '@kittycad/lib'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { AnnouncementPopup } from '@src/lib/announcements/AnnouncementPopup'
 import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
 
+const BannerContext = createContext<ReactNode>(null)
+
 export function Announcements({
+  children,
   token,
   popupUserId,
   suspendShortcuts,
 }: {
+  children?: ReactNode
   token?: string
   popupUserId?: string
   suspendShortcuts?: () => () => void
 }) {
   const { popup, banners } = useAnnouncements(token)
+  const list = banners.map((announcement) => (
+    <AnnouncementBanner key={announcement.id} announcement={announcement} />
+  ))
 
   return (
-    <>
+    <BannerContext.Provider value={list}>
       {popup && popupUserId && (
         <AnnouncementPopup
           key={popupUserId + '.' + popup.id}
@@ -24,11 +32,14 @@ export function Announcements({
           suspendShortcuts={suspendShortcuts}
         />
       )}
-      {banners.map((announcement) => (
-        <AnnouncementBanner key={announcement.id} announcement={announcement} />
-      ))}
-    </>
+      {children ?? list}
+    </BannerContext.Provider>
   )
+}
+
+export function AnnouncementBanners({ token }: { token?: string }) {
+  // Welcome can also be placed in a workspace without Home's popup.
+  return useContext(BannerContext) ?? <Announcements token={token} />
 }
 
 function AnnouncementBanner({ announcement }: { announcement: Announcement }) {

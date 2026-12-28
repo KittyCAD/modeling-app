@@ -1,6 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
-import { Announcements } from '@src/components/Announcements'
+import { AnnouncementBanners } from '@src/components/Announcements'
 import { reportRejection } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -8,11 +8,8 @@ import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
-import { keymapService } from '@src/registry/contracts/keymap'
-import { useMemo } from 'react'
 import HomeInvitation from '@src/lib/home/HomeInvitation'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
-import { librarySearch } from '@src/lib/home/librarySearch'
 export default function Welcome() {
   useSignals()
   const { auth, commands, registry } = useApp()
@@ -22,12 +19,8 @@ export default function Welcome() {
     canCreateInLibrary,
     openCreateProjectCommand,
     openImportProjectCommand,
-    navigation,
   } = useHomeLibraries()
-  const { query } = useMemo(() => librarySearch(registry), [registry])
-  const keymap = registry.optional(keymapService)
   const apiToken = auth.useToken()
-  const userId = auth.useUser()?.id
   const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
   const sidebarButtonClasses = '!justify-start text-left'
   return (
@@ -97,17 +90,7 @@ export default function Welcome() {
         </ul>
         <ul className="flex flex-col gap-1">
           <li className="contents">
-            <Announcements
-              token={apiToken}
-              suspendShortcuts={keymap?.suspendListening}
-              popupUserId={
-                navigation.dashboard &&
-                !query &&
-                commands.actor.getSnapshot().matches('Closed')
-                  ? userId
-                  : undefined
-              }
-            />
+            <AnnouncementBanners token={apiToken} />
           </li>
           {homeSidebarItems
             .filter((item) => item.isVisible?.() ?? true)

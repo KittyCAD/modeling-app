@@ -1,6 +1,9 @@
 import { createDismissals } from '@src/lib/announcements/dismissals'
 import { signal } from '@preact/signals-core'
-import { Announcements } from '@src/components/Announcements'
+import {
+  AnnouncementBanners,
+  Announcements,
+} from '@src/components/Announcements'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,6 +46,34 @@ afterEach(() => {
 })
 
 describe('Home announcements', () => {
+  it('shares one popup and one feed across the active workspace and its Welcome panes', async () => {
+    const fetchFeed = vi.fn(async () =>
+      Response.json({ items: [popup, banner] })
+    )
+    vi.stubGlobal('fetch', fetchFeed)
+    const home = (
+      <Announcements popupUserId="alex">
+        <p>Home</p>
+      </Announcements>
+    )
+    const view = render(home)
+    const dialog = await screen.findByRole('dialog', { name: popup.title })
+    expect(screen.queryByText(banner.title)).toBeNull()
+
+    view.rerender(
+      <Announcements popupUserId="alex">
+        <AnnouncementBanners />
+        <AnnouncementBanners />
+      </Announcements>
+    )
+    expect(screen.getAllByText(banner.title)).toHaveLength(2)
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dismiss' }))
+    view.rerender(home)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(fetchFeed).toHaveBeenCalledOnce()
+  })
+
   it('skips an invalid popup marker without losing banners', async () => {
     respondWith({ ...popup, id: '../outside' }, banner)
     const read = vi.spyOn(current.value, 'shouldShow')

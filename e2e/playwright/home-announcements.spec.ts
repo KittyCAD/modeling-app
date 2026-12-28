@@ -25,7 +25,10 @@ const banner: Announcement = {
 }
 
 const test = appTest.extend<{
-  showAnnouncement: (video?: Announcement['video']) => Promise<Locator>
+  showAnnouncement: (
+    workspace: 'home.dashboard' | 'home.library',
+    video?: Announcement['video']
+  ) => Promise<Locator>
 }>({
   showAnnouncement: async ({ page }, provide) => {
     await page.route(movie, (route) =>
@@ -34,14 +37,14 @@ const test = appTest.extend<{
     await page.route(cover, (route) =>
       route.fulfill({ path: 'public/logo192.png' })
     )
-    await provide(async (video) => {
+    await provide(async (workspace, video) => {
       // A dismissal survives reloads but must not hide another test's popup.
       const items: Announcement[] = [
         { ...popup, id: randomUUID(), video },
         banner,
       ]
       await page.route(feed, (route) => route.fulfill({ json: { items } }))
-      await navigateToAppRoute(page, '/home?workspace=home.library')
+      await navigateToAppRoute(page, '/home?workspace=' + workspace)
       const dialog = page.getByRole('dialog', { name: popup.title })
       await expect(dialog).toBeVisible()
       return dialog
@@ -59,10 +62,10 @@ test.describe(
     // Reuse a single Electron worker for the three Home scenarios.
     test.describe.configure({ mode: 'default' })
 
-    test('plays the video muted and lets you toggle sound', async ({
+    test('Home plays the video muted and lets you toggle sound', async ({
       showAnnouncement,
     }) => {
-      const dialog = await showAnnouncement({
+      const dialog = await showAnnouncement('home.dashboard', {
         url: movie,
         cover_url: cover,
       })
@@ -87,10 +90,13 @@ test.describe(
       await dialog.getByRole('button', { name: 'Dismiss' }).click()
     })
 
-    test('shows a standalone image without playback controls', async ({
+    test('closing an image in Libraries keeps it closed on Home', async ({
+      page,
       showAnnouncement,
     }) => {
-      const dialog = await showAnnouncement({ cover_url: cover })
+      const dialog = await showAnnouncement('home.library', {
+        cover_url: cover,
+      })
       const image = dialog.getByRole('img', { name: popup.title })
       await expect(image).toBeVisible()
       await image.evaluate((img: HTMLImageElement) => img.decode())
@@ -98,18 +104,26 @@ test.describe(
       await expect(dialog.getByRole('button', { name: 'Sound' })).toHaveCount(0)
       await dialog.getByRole('button', { name: 'Close announcement' }).click()
       await expect(dialog).toBeHidden()
+      await page.getByRole('button', { name: 'Try the new layout' }).click()
+      await expect(page.getByRole('main', { name: 'Home' })).toBeVisible()
+      await expect(dialog).toBeHidden()
     })
 
-    test('dismissing a text popup keeps Home usable after reload', async ({
+    test('dismissing on Home keeps the popup closed in Libraries after reload', async ({
       page,
       showAnnouncement,
     }) => {
-      const dialog = await showAnnouncement()
+      const dialog = await showAnnouncement('home.dashboard')
       await expect(dialog.getByText(popup.body)).toBeVisible()
       await expect(dialog.locator('video, img')).toHaveCount(0)
       await dialog.getByRole('button', { name: 'Dismiss' }).click()
       await expect(dialog).toBeHidden()
 
+      await navigateToAppRoute(page, '/home?workspace=home.library')
+      await expect(page.getByTestId('announcement-banner')).toContainText(
+        banner.title
+      )
+      await expect(dialog).toBeHidden()
       await reloadApp(page)
       await expect(page.getByTestId('announcement-banner')).toContainText(
         banner.title
