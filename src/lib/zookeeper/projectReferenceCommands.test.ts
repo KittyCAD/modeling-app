@@ -7,11 +7,11 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import nodeFileSystem from '@src/lib/fs-zds/nodefs'
 import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
-const localProject: HomeProjectEntry = {
+const localProject: ProjectCatalogEntry = {
   id: 'local:/private/library/TRUCK',
   source: 'local',
   status: 'local',
@@ -19,7 +19,7 @@ const localProject: HomeProjectEntry = {
   localProjectPath: '/private/library/TRUCK',
   readWriteAccess: true,
 }
-const cloudProject: HomeProjectEntry = {
+const cloudProject: ProjectCatalogEntry = {
   id: 'remote:cloud-123',
   source: 'remote',
   status: 'cloud-only',
@@ -39,13 +39,13 @@ function makeSocket() {
 
 function fixture(
   options: {
-    initialEntries?: HomeProjectEntry[]
+    initialEntries?: ProjectCatalogEntry[]
     fileOperations?: FileOperationsRegistryService
     getApiToken?: () => string
     gitignoreFiles?: Record<string, string>
   } = {}
 ) {
-  const entries = signal<readonly HomeProjectEntry[]>(
+  const entries = signal<readonly ProjectCatalogEntry[]>(
     options.initialEntries ?? [localProject, cloudProject]
   )
   const readFile = vi.fn(async (path: string) => {

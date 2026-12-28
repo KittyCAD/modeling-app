@@ -2,11 +2,11 @@ import { signal } from '@preact/signals-core'
 import type {
   HomeProjectAction,
   HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+} from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 export function getHomeProjectOpenState(
-  project: HomeProjectEntry,
+  project: ProjectCatalogEntry,
   actions: HomeProjectActionsService,
   hasDestination: boolean,
   opening = false
@@ -54,7 +54,7 @@ export function withHomeProjectActionStatus(
     new Map()
   )
   const run = async <T>(
-    project: HomeProjectEntry,
+    project: ProjectCatalogEntry,
     action: HomeProjectAction,
     work: () => Promise<T>
   ): Promise<T> => {

@@ -6,10 +6,10 @@ import {
 } from '@src/lib/projectLibraries'
 import projectLibrariesExtension from '@src/lib/projectLibraries/registry'
 import {
-  homeProjectEntriesFacet,
-  homeProjectLoadingLibraryIdsFacet,
-  homeProjectSettledLibraryIdsFacet,
-} from '@src/registry/contracts/homeProjects'
+  projectCatalogEntriesFacet,
+  loadingProjectLibraryIdsFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import {
   type ProjectLibraryTypeContribution,
   projectLibraryRealizationsService,
@@ -126,13 +126,13 @@ describe('project library realizations registry service', () => {
     }
     const paths = () =>
       current
-        .get(homeProjectEntriesFacet)
+        .get(projectCatalogEntriesFacet)
         .map(({ localProjectPath }) => localProjectPath)
 
     try {
       onProgress?.([project])
       expect(paths()).toEqual(['/projects/ready'])
-      expect(current.get(homeProjectSettledLibraryIdsFacet)).toEqual([])
+      expect(current.get(settledProjectLibraryIdsFacet)).toEqual([])
 
       current.required(projectLibraryRealizationsService).invalidate()
       await vi.waitFor(() => expect(readRealizations).toHaveBeenCalledTimes(2))
@@ -140,9 +140,7 @@ describe('project library realizations registry service', () => {
       expect(paths()).toEqual(['/projects/ready'])
       refresh.resolve([project])
       await vi.waitFor(() =>
-        expect(current.get(homeProjectSettledLibraryIdsFacet)).toEqual([
-          library.id,
-        ])
+        expect(current.get(settledProjectLibraryIdsFacet)).toEqual([library.id])
       )
     } finally {
       first.resolve([])
@@ -182,9 +180,9 @@ describe('project library realizations registry service', () => {
         projectLibrariesExtension,
       ])
       try {
-        expect(registry.observe(homeProjectEntriesFacet).value).toEqual([])
-        const loading = registry.observe(homeProjectLoadingLibraryIdsFacet)
-        const settled = registry.observe(homeProjectSettledLibraryIdsFacet)
+        expect(registry.observe(projectCatalogEntriesFacet).value).toEqual([])
+        const loading = registry.observe(loadingProjectLibraryIdsFacet)
+        const settled = registry.observe(settledProjectLibraryIdsFacet)
         // No request is running yet; this must still be an unknown, not empty, library.
         expect(readRealizations).not.toHaveBeenCalled()
         expect(loading.value).toEqual([])

@@ -7,12 +7,12 @@ import {
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useProjectLibraryDrag } from '@src/lib/home/useProjectLibraryDrag'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 afterEach(cleanup)
 
 it('keeps eligible library rows as single drop targets only during a drag and confirms a copy to the receiving library', () => {
-  const project: HomeProjectEntry = {
+  const project: ProjectCatalogEntry = {
     id: 'shaft',
     name: 'Shaft',
     source: 'remote',

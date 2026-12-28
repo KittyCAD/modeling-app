@@ -1,4 +1,4 @@
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { isPathNotFoundError } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
 import {
@@ -30,7 +30,7 @@ export function createProjectLibraries({
   getLibraries: () => readonly ProjectLibrarySetting[]
   getDefaultProjectName: () => string
   getEntries: () => readonly Pick<
-    HomeProjectEntry,
+    ProjectCatalogEntry,
     'source' | 'localProjectPath' | 'title' | 'readWriteAccess'
   >[]
   waitForDirectoryProjects: (

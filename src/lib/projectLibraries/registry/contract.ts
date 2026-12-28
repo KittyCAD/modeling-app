@@ -19,10 +19,8 @@ type CloudProjectRelationship = {
   remoteProject?: RemoteProjectSummary
 }
 
-import type {
-  HomeProjectEntry,
-  HomeProjectOpenResult,
-} from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
+import type { HomeProjectOpenResult } from '@src/lib/homeProjects/registry/contract'
 import type { ComponentType } from 'react'
 export type ProjectLibrarySettingDefaultContribution =
   | ProjectLibrarySetting
@@ -75,7 +73,7 @@ export interface ProjectLibraryCreateProjectInput {
 }
 export interface ProjectLibraryProjectInput {
   library: ProjectLibrary
-  project: HomeProjectEntry
+  project: ProjectCatalogEntry
 }
 export type ProjectLibraryOpenProjectInput = ProjectLibraryProjectInput
 export type ProjectLibraryDuplicateProjectInput = ProjectLibraryProjectInput
@@ -202,7 +200,7 @@ export interface ProjectLibraryTypeContribution {
   }) => Promise<DirectoryProjectSummary[]>
 }
 export function getHomeProjectEntriesForLibrary(
-  projects: readonly HomeProjectEntry[],
+  projects: readonly ProjectCatalogEntry[],
   libraryId: string
 ) {
   return projects.filter((project) => project.libraryIds?.includes(libraryId))

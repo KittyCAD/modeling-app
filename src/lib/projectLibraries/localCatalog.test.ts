@@ -1,3 +1,4 @@
+import { getSortFunction } from '@src/lib/sorting'
 import { describe, expect, it, vi } from 'vitest'
 import { localCatalogEntries } from '@src/lib/projectLibraries/localCatalog'
 
@@ -45,4 +46,19 @@ describe('local catalog entries', () => {
       expect(entry.status).toBe('local')
     }
   })
+})
+
+it('sorts recent local entries by directory time even when names sort differently', () => {
+  const rows = localCatalogEntries([
+    {
+      libraryId: 'local',
+      projects: [
+        { ...folder('/a'), name: 'Alpha', modified: 10 },
+        { ...folder('/z'), name: 'Zulu', modified: 20 },
+      ],
+    },
+  ])
+  expect(
+    rows.toSorted(getSortFunction('modified:desc')).map((row) => row.name)
+  ).toEqual(['Zulu', 'Alpha'])
 })

@@ -1,4 +1,4 @@
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 const syncDetails = {
   local: '',
@@ -12,7 +12,7 @@ const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 export const editedLabel = 'Edited'
 
-export function projectDetails(project: HomeProjectEntry) {
+export function projectDetails(project: ProjectCatalogEntry) {
   const count = project.kclFileCount
   return {
     name: project.title || project.name,

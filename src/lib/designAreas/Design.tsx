@@ -45,11 +45,11 @@ import {
   selectedProject,
 } from '@src/lib/workspaces/tabs'
 import {
-  type HomeProjectEntry,
-  homeProjectActionsService,
-  homeProjectLoadingLibraryIdsFacet,
-  homeProjectSettledLibraryIdsFacet,
-} from '@src/registry/contracts/homeProjects'
+  type ProjectCatalogEntry,
+  loadingProjectLibraryIdsFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import turbofan from '@src/lib/homeProjects/turbofan.png'
 import styles from './DesignAreas.module.css'
 
@@ -130,7 +130,7 @@ function CreateProjectButton({ empty }: { empty: boolean }) {
   )
 }
 
-function matchesProject(project: HomeProjectEntry, search: string) {
+function matchesProject(project: ProjectCatalogEntry, search: string) {
   const { name, files, location, sync, edited } = projectDetails(project)
   return [
     name,
@@ -217,7 +217,7 @@ function ProjectRow({
   expanded,
   onToggle,
 }: {
-  project: HomeProjectEntry
+  project: ProjectCatalogEntry
   nameCounts: ReadonlyMap<string, number>
   active: boolean
   libraryId: string | undefined
@@ -636,9 +636,9 @@ export default function Projects() {
       : entries
   )
   const loading = registry
-    .observe(homeProjectLoadingLibraryIdsFacet)
+    .observe(loadingProjectLibraryIdsFacet)
     .value.some((id) => visible.ids.has(id))
-  const settled = registry.observe(homeProjectSettledLibraryIdsFacet).value
+  const settled = registry.observe(settledProjectLibraryIdsFacet).value
   const refreshing =
     loading ||
     registry.required(projectOperationsService).pending.value > 0 ||

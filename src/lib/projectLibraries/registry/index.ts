@@ -9,7 +9,7 @@ import {
   reportFileOperationError,
 } from '@src/lib/fileSystem/operationErrors'
 import fsZds from '@src/lib/fs-zds'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -39,11 +39,11 @@ import { projectLibrariesSettingsContribution } from '@src/lib/projectLibraries/
 import { reportRejection } from '@src/lib/trap'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
-  type HomeProjectEntry,
-  homeProjectEntriesFacet,
-  homeProjectLoadingLibraryIdsFacet,
-  homeProjectSettledLibraryIdsFacet,
-} from '@src/registry/contracts/homeProjects'
+  type ProjectCatalogEntry,
+  projectCatalogEntriesFacet,
+  loadingProjectLibraryIdsFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import {
   observations as projectLibrariesObservations,
   type ProjectLibraryOperation,
@@ -341,21 +341,21 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
           }
         }),
         contribute(
-          homeProjectSettledLibraryIdsFacet,
+          settledProjectLibraryIdsFacet,
           () => settledLibraryIds.value,
           {
             key: 'project-libraries.settled',
           }
         ),
         contribute(
-          homeProjectLoadingLibraryIdsFacet,
+          loadingProjectLibraryIdsFacet,
           () => loadingLibraryIds.value,
           {
             key: 'project-libraries.loading',
           }
         ),
         contribute(
-          homeProjectEntriesFacet,
+          projectCatalogEntriesFacet,
           () => localCatalogEntries(directoryListings.value),
           {
             key: 'project-libraries.configured-realizations',
@@ -376,7 +376,7 @@ const projectLibraryRealizationsRegistryService = [
     invalidate: invalidateProjectLibraryRealizations,
   } satisfies ProjectLibraryRealizationsService),
 ]
-function getProjectCloneSource({ project }: { project: HomeProjectEntry }) {
+function getProjectCloneSource({ project }: { project: ProjectCatalogEntry }) {
   if (!project.localProjectPath || !project.readWriteAccess) {
     return undefined
   }
@@ -597,11 +597,11 @@ const directoryProjectLibraryType: Factory = defineFactory({
             fileOperations: fileOperations(),
             source: {
               directoryName: project.localProjectName,
-              displayName: getHomeProjectDisplayName(project),
+              displayName: getCatalogProjectDisplayName(project),
               path: project.localProjectPath,
             },
             projectDirectoryPath: library.path,
-            requestedProjectTitle: getHomeProjectDisplayName(project),
+            requestedProjectTitle: getCatalogProjectDisplayName(project),
             wasmInstance: await wasmInstancePromise,
           })
           await known
@@ -657,7 +657,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
             files: source.files,
             defaultFile: source.defaultFile,
             requestedProjectTitle:
-              requestedProjectTitle ?? getHomeProjectDisplayName(project),
+              requestedProjectTitle ?? getCatalogProjectDisplayName(project),
             wasmInstancePromise,
           })
           await known.remember([result.localProjectPath]).catch(reportRejection)

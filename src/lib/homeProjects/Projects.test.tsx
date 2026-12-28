@@ -29,11 +29,11 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import {
-  type HomeProjectEntry,
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-  homeProjectSettledLibraryIdsFacet,
-} from '@src/registry/contracts/homeProjects'
+  type ProjectCatalogEntry,
+  projectCatalogEntriesFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import {
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
@@ -51,7 +51,7 @@ const selectProject = vi.fn<() => Promise<void>>()
 const openProject = vi.fn<() => Promise<void>>()
 const refreshCloud = vi.fn<() => Promise<undefined>>()
 const invalidate = vi.fn()
-const canOpen = vi.fn((entry: HomeProjectEntry) =>
+const canOpen = vi.fn((entry: ProjectCatalogEntry) =>
   Boolean(entry.localProjectPath || entry.remoteProjectId)
 )
 let registry: Registry
@@ -67,7 +67,7 @@ const cloud = {
   type: CLOUD_PROJECT_LIBRARY_TYPE,
   path: '/virtual',
 }
-const entries: HomeProjectEntry[] = [
+const entries: ProjectCatalogEntry[] = [
   {
     id: 'local:bracket',
     source: 'local',
@@ -104,8 +104,8 @@ beforeEach(async () => {
     provide(projectOperationsService, {
       pending: signal(0),
     } as unknown as ProjectOperationsService),
-    contribute(homeProjectEntriesFacet, () => entries),
-    contribute(homeProjectSettledLibraryIdsFacet, () => [local.id, cloud.id]),
+    contribute(projectCatalogEntriesFacet, () => entries),
+    contribute(settledProjectLibraryIdsFacet, () => [local.id, cloud.id]),
     contribute(projectLibraryTypesFacet, () => ({
       type: local.type,
       title: local.title,

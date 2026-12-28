@@ -11,11 +11,13 @@ import {
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
   type HomeProjectActionsService,
-  type HomeProjectEntryContribution,
-} from '@src/registry/contracts/homeProjects'
+  homeProjectActionsService,
+} from '@src/lib/homeProjects/registry/contract'
+import {
+  type ProjectCatalogEntryContribution,
+  projectCatalogEntriesFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import { contribute, provide, Registry, slot } from 'plankton'
 
 let registry: Registry | undefined
@@ -258,8 +260,8 @@ describe('ZookeeperConversationPaneWrapper', () => {
       await act(() =>
         currentRegistry.replace(projects, [
           contribute(
-            homeProjectEntriesFacet,
-            (): HomeProjectEntryContribution => ({
+            projectCatalogEntriesFacet,
+            (): ProjectCatalogEntryContribution => ({
               id: 'view-only-project',
               source: 'remote',
               status: 'cloud-only',

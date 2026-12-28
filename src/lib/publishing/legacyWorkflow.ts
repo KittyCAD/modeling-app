@@ -12,8 +12,8 @@ import { isErr } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+} from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type {
   Navigate,
   NavigationOptions,
@@ -53,7 +53,7 @@ export function createLegacyPublicationWorkflow({
         | 'rename'
       >
     | undefined
-  getEntries: () => readonly HomeProjectEntry[]
+  getEntries: () => readonly ProjectCatalogEntry[]
   token: string
   navigate: Navigate
   willCloneProjectToCloud: boolean

@@ -6,10 +6,8 @@ import {
   getDefaultProjectLibrarySettings,
 } from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
-import {
-  type HomeProjectEntry,
-  homeProjectActionsService,
-} from '@src/registry/contracts/homeProjects'
+import { type ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 import {
   type ProjectSessionService,
@@ -19,7 +17,7 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/registry/contracts/settings'
-import homeProjectsExtension from '@src/registry/extensions/homeProjects'
+import homeProjectsExtension from '@src/lib/homeProjects/registry'
 import { contribute, type InputOf, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
@@ -27,7 +25,7 @@ describe('renaming the open project', () => {
   it.each([false, true])(
     'refreshes metadata after persistence without refreshing a replacement session (switched: %s)',
     async (switched) => {
-      const project: HomeProjectEntry = {
+      const project: ProjectCatalogEntry = {
         id: 'local:/projects/original',
         source: 'local',
         status: 'local',

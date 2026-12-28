@@ -1,14 +1,12 @@
 import fsZds from '@src/lib/fs-zds'
 import {
-  findHomeProjectByPath,
-  getHomeProjectDisplayName,
-} from '@src/lib/homeProjects'
+  findCatalogProjectByPath,
+  getCatalogProjectDisplayName,
+} from '@src/lib/projectLibraries/catalog'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { Navigate } from '@src/lib/navigation/entry'
 
 /** Create a cloud project without changing the source, then open the new project. */
@@ -25,12 +23,12 @@ export async function cloneOpenedProjectToCloudLibrary({
         'getDuplicateToLibraryTargets' | 'duplicateToLibrary'
       >
     | undefined
-  entries: readonly HomeProjectEntry[]
+  entries: readonly ProjectCatalogEntry[]
   projectPath: string
   navigate: Navigate
   title: string
 }): Promise<{ defaultFile: string; projectPath: string } | Error> {
-  const homeProject = findHomeProjectByPath(entries, projectPath)
+  const homeProject = findCatalogProjectByPath(entries, projectPath)
   const cloudLibraryTarget = homeProject
     ? actions
         ?.getDuplicateToLibraryTargets(homeProject)
@@ -79,16 +77,16 @@ export async function updateProjectTitleForPublication({
   title,
 }: {
   actions: Pick<HomeProjectActionsService, 'canRename' | 'rename'> | undefined
-  entries: readonly HomeProjectEntry[]
+  entries: readonly ProjectCatalogEntry[]
   projectPath: string
   title: string
 }): Promise<true | Error> {
   try {
-    const homeProject = findHomeProjectByPath(entries, projectPath)
+    const homeProject = findCatalogProjectByPath(entries, projectPath)
     if (!actions || !homeProject || !actions.canRename(homeProject)) {
       return new Error('The open project title could not be updated.')
     }
-    if (getHomeProjectDisplayName(homeProject) === title) {
+    if (getCatalogProjectDisplayName(homeProject) === title) {
       return true
     }
 

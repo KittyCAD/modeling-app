@@ -5,9 +5,9 @@ import {
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
 import {
-  type HomeProjectEntry,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+  type ProjectCatalogEntry,
+  projectCatalogEntriesFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import {
   type ProjectLibraryTypeContribution,
   projectLibraryTypesFacet,
@@ -26,7 +26,7 @@ export function homeLibraries(
 }
 
 export function projectsInLibraries(
-  projects: readonly HomeProjectEntry[],
+  projects: readonly ProjectCatalogEntry[],
   ids: ReadonlySet<string>
 ) {
   return projects.filter((project) =>
@@ -52,7 +52,7 @@ export function visibleHomeProjects(registry: Registry) {
     libraries,
     ids,
     projects: projectsInLibraries(
-      registry.observe(homeProjectEntriesFacet).value,
+      registry.observe(projectCatalogEntriesFacet).value,
       ids
     ),
   }

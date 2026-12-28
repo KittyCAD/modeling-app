@@ -5,12 +5,7 @@ import {
   EditableCopyButton,
   getEditableCopyAction,
 } from '@src/lib/cloudProjects/EditableCopyButton'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
-import { commandSystemService } from '@src/registry/contracts/commands'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
@@ -26,6 +21,9 @@ import {
   type MlCopilotModeId,
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import { commandSystemService } from '@src/registry/contracts/commands'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 
 export function ZookeeperConversationPaneWrapper(
   props: {
@@ -62,8 +60,8 @@ export function ZookeeperConversationPaneWrapper(
   const { readOnlyProjectPath } = props
   if (readOnlyProjectPath !== undefined) {
     const onCopy = getEditableCopyAction(
-      findHomeProjectByPath(
-        registry.observe(homeProjectEntriesFacet).value,
+      findCatalogProjectByPath(
+        registry.observe(projectCatalogEntriesFacet).value,
         readOnlyProjectPath
       ),
       registry.optional(commandSystemService),

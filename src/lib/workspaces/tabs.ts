@@ -13,7 +13,7 @@ import {
 import { recentChats } from '@src/lib/workspaces/presets'
 import type { Entry } from '@src/lib/navigation/entry'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import {
   collapseOthers,
   leaves,
@@ -84,7 +84,7 @@ function homeTab(
 }
 
 export type RecentProject = Pick<
-  HomeProjectEntry,
+  ProjectCatalogEntry,
   'localProjectPath' | 'remoteProjectId'
 >
 

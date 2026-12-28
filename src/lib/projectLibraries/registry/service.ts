@@ -1,4 +1,4 @@
-import { observations as catalogObservations } from '@src/registry/contracts/homeProjects'
+import { observations as catalogObservations } from '@src/lib/projectLibraries/registry/catalog'
 import { PATHS } from '@src/lib/navigation/paths'
 import { createProjectLibraries } from '@src/lib/projectLibraries/service'
 import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
@@ -40,7 +40,7 @@ export default function projectLibrariesRegistryService(
             getDefaultProjectName: () =>
               settingsInputs.settingsService.required().get().projects
                 .defaultProjectName.current,
-            getEntries: () => catalog.homeProjectEntriesFacet.value,
+            getEntries: () => catalog.projectCatalogEntriesFacet.value,
             waitForDirectoryProjects,
             refreshProject: () =>
               projectSessionInputs.projectSession.required().refreshProject(),

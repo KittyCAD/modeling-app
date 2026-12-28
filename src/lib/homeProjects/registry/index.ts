@@ -5,10 +5,10 @@ import { observations as projectSessionObservations } from '@src/registry/contra
 import { factory as defineFactory, provide } from 'plankton'
 import { computed } from '@preact/signals-core'
 import {
-  findHomeProjectByPath,
-  getHomeProjectDisplayName,
-  homeProjectDisplayNameExists,
-} from '@src/lib/homeProjects'
+  findCatalogProjectByPath,
+  getCatalogProjectDisplayName,
+  catalogProjectDisplayNameExists,
+} from '@src/lib/projectLibraries/catalog'
 import { separateProjectsSharingProjectId } from '@src/lib/projectIdentity'
 import {
   type ProjectLibrary,
@@ -17,12 +17,14 @@ import {
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
-  observations as homeProjectsObservations,
+  observations as catalogObservations,
+  type ProjectCatalogEntry,
+} from '@src/lib/projectLibraries/registry/catalog'
+import {
   type HomeProjectActionsService,
-  type HomeProjectEntry,
   type HomeProjectDuplicateToLibraryTarget,
   homeProjectActionsService,
-} from '@src/registry/contracts/homeProjects'
+} from '@src/lib/homeProjects/registry/contract'
 import {
   observations as projectLibrariesObservations,
   getProjectLibraryOperation,
@@ -34,7 +36,7 @@ const homeProjectActions = defineFactory({
   dependencies: {
     settings: settingsObservations,
     projectLibraries: projectLibrariesObservations,
-    homeProjects: homeProjectsObservations,
+    catalog: catalogObservations,
     openings,
     projectSession: projectSessionObservations,
     fileOperations: fileOperationsObservations,
@@ -43,7 +45,7 @@ const homeProjectActions = defineFactory({
   create: ({
     settings: settingsInputs,
     projectLibraries: projectLibrariesInputs,
-    homeProjects: homeProjectsInputs,
+    catalog,
     openings: openingInputs,
     projectSession: projectSessionInputs,
     fileOperations: fileOperationsInputs,
@@ -59,7 +61,7 @@ const homeProjectActions = defineFactory({
     const getProjectOperation = <
       OperationName extends keyof ProjectLibraryTypeOperations,
     >(
-      project: HomeProjectEntry,
+      project: ProjectCatalogEntry,
       operationName: OperationName
     ):
       | {
@@ -91,7 +93,7 @@ const homeProjectActions = defineFactory({
       }
       return undefined
     }
-    const getProjectLibraries = (project: HomeProjectEntry) => {
+    const getProjectLibraries = (project: ProjectCatalogEntry) => {
       const projectLibraryIds = new Set(project.libraryIds ?? [])
       if (projectLibraryIds.size === 0) {
         return []
@@ -110,7 +112,7 @@ const homeProjectActions = defineFactory({
         : []
     }
     const getDuplicateToLibraryTargets = (
-      project: HomeProjectEntry
+      project: ProjectCatalogEntry
     ): HomeProjectDuplicateToLibraryTarget[] => {
       const libraryTypes = projectLibrariesInputs.projectLibraryTypesFacet.value
       const libraries = getConfiguredProjectLibraries()
@@ -160,7 +162,7 @@ const homeProjectActions = defineFactory({
       return targets
     }
     const getDuplicateToLibraryTarget = (
-      project: HomeProjectEntry,
+      project: ProjectCatalogEntry,
       targetLibraryId: string
     ) =>
       getDuplicateToLibraryTargets(project).find(
@@ -168,7 +170,7 @@ const homeProjectActions = defineFactory({
       )
     const serviceImpl: Omit<HomeProjectActionsService, 'pendingActions'> = {
       watchRemoteThumbnail: (id) =>
-        homeProjectsInputs.homeProjectEntriesFacet.value
+        catalog.projectCatalogEntriesFacet.value
           .find((entry) => entry.remoteProjectId === id && entry.watchThumbnail)
           ?.watchThumbnail?.(),
       canOpen: (project) =>
@@ -236,8 +238,8 @@ const homeProjectActions = defineFactory({
           return
         }
         if (
-          homeProjectDisplayNameExists({
-            entries: homeProjectsInputs.homeProjectEntriesFacet.value,
+          catalogProjectDisplayNameExists({
+            entries: catalog.projectCatalogEntriesFacet.value,
             requestedName,
             projectId: project.id,
           })
@@ -249,7 +251,10 @@ const homeProjectActions = defineFactory({
         const opening = projects?.currentSession.peek()
         const ownsOpening =
           opening &&
-          findHomeProjectByPath([project], opening.project.peek().contents.path)
+          findCatalogProjectByPath(
+            [project],
+            opening.project.peek().contents.path
+          )
         await renameProject.operation.run({
           library: renameProject.library,
           project,
@@ -267,7 +272,7 @@ const homeProjectActions = defineFactory({
           await session.refreshProject()
         if (options?.notify !== false) {
           toast.success(
-            `Successfully renamed "${getHomeProjectDisplayName(project)}" to "${requestedName}"`
+            `Successfully renamed "${getCatalogProjectDisplayName(project)}" to "${requestedName}"`
           )
         }
       },
@@ -281,7 +286,7 @@ const homeProjectActions = defineFactory({
           project,
         })
         toast.success(
-          `Successfully deleted "${getHomeProjectDisplayName(project)}"`
+          `Successfully deleted "${getCatalogProjectDisplayName(project)}"`
         )
       },
       getDuplicateToLibraryTargets,
@@ -292,7 +297,10 @@ const homeProjectActions = defineFactory({
         }
         const openProject =
           projectSessionInputs.projectSession.current.value?.project.peek()
-        if (openProject && findHomeProjectByPath([project], openProject.path)) {
+        if (
+          openProject &&
+          findCatalogProjectByPath([project], openProject.path)
+        ) {
           const editor = openProject.executingEditor.peek()
           if (editor && !(await editor.flushWriteToFile())) {
             return Promise.reject(
@@ -344,7 +352,7 @@ const homeProjectActions = defineFactory({
           requestedProjectTitle: options?.title,
         })
         toast.success(
-          `Created a duplicate of "${getHomeProjectDisplayName(project)}" in "${target.library.title}".`
+          `Created a duplicate of "${getCatalogProjectDisplayName(project)}" in "${target.library.title}".`
         )
         return result?.defaultFile
           ? {

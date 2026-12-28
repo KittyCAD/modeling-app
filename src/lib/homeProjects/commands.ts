@@ -9,11 +9,11 @@ import { reportRejection } from '@src/lib/trap'
 import { CommandBarOverwriteWarning } from '@src/components/CommandBarOverwriteWarning'
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
-  findHomeProjectByPath,
-  getHomeProjectDeleteWarningMessage,
-  getHomeProjectDisplayName,
-  homeProjectDisplayNameExists,
-} from '@src/lib/homeProjects'
+  findCatalogProjectByPath,
+  getCatalogProjectDisplayName,
+  catalogProjectDisplayNameExists,
+} from '@src/lib/projectLibraries/catalog'
+import { getHomeProjectDeleteWarningMessage } from '@src/lib/homeProjects/deletion'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   getProjectDirectoryOptions,
@@ -35,10 +35,8 @@ export {
   type CreateProjectLibraryTarget,
 } from '@src/lib/homeProjects/createProject'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type { ProjectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import toast from 'react-hot-toast'
@@ -65,7 +63,7 @@ type HomeProjectCommandAction =
 
 interface HomeProjectCommandTarget {
   actions: HomeProjectActionsService
-  project: HomeProjectEntry
+  project: ProjectCatalogEntry
 }
 
 export function createProjectCommands({
@@ -81,7 +79,7 @@ export function createProjectCommands({
   navigateToProject,
   workspaceNavigation,
   getHomeProjectActions,
-  getHomeProjectEntries,
+  getProjectCatalogEntries,
 }: {
   projectOperations: Pick<
     ProjectOperationsService,
@@ -100,7 +98,7 @@ export function createProjectCommands({
     | ((href: string) => void | Promise<void>)
     | undefined
   getHomeProjectActions?: () => HomeProjectActionsService | undefined
-  getHomeProjectEntries?: () => readonly HomeProjectEntry[] | undefined
+  getProjectCatalogEntries?: () => readonly ProjectCatalogEntry[] | undefined
 }) {
   const defaultProjectFolderNameSnapshot = () =>
     projectLibraries.defaultProjectName
@@ -108,12 +106,12 @@ export function createProjectCommands({
   const currentProjectDirectoryNameSnapshot = () =>
     getCurrentProjectDirectoryName?.()
   const homeProjectActionsSnapshot = () => getHomeProjectActions?.()
-  const homeProjectEntriesSnapshot = () => getHomeProjectEntries?.()
+  const projectCatalogEntriesSnapshot = () => getProjectCatalogEntries?.()
 
-  const isCurrentHomeProject = (project: HomeProjectEntry) => {
+  const isCurrentHomeProject = (project: ProjectCatalogEntry) => {
     const currentProjectPath = getCurrentProjectPath?.()
     if (currentProjectPath) {
-      return Boolean(findHomeProjectByPath([project], currentProjectPath))
+      return Boolean(findCatalogProjectByPath([project], currentProjectPath))
     }
 
     const currentProjectDirectoryName = currentProjectDirectoryNameSnapshot()
@@ -127,7 +125,7 @@ export function createProjectCommands({
   const canUseHomeProjectAction = (
     actions: HomeProjectActionsService,
     action: HomeProjectCommandAction,
-    project: HomeProjectEntry
+    project: ProjectCatalogEntry
   ) => {
     switch (action) {
       case 'open':
@@ -149,7 +147,7 @@ export function createProjectCommands({
     action: HomeProjectCommandAction
   ): HomeProjectCommandTarget[] | undefined => {
     const actions = homeProjectActionsSnapshot()
-    const entries = homeProjectEntriesSnapshot()
+    const entries = projectCatalogEntriesSnapshot()
     if (!actions || !entries) {
       return undefined
     }
@@ -177,7 +175,7 @@ export function createProjectCommands({
   ): CommandArgumentOption<string>[] | undefined => {
     const libraries = getProjectLibraries?.() ?? []
     return homeProjectCommandTargets(action)?.map(({ project }) => ({
-      name: getHomeProjectDisplayName(project),
+      name: getCatalogProjectDisplayName(project),
       description:
         libraries
           .filter((library) => project.libraryIds?.includes(library.id))
@@ -207,7 +205,7 @@ export function createProjectCommands({
   ) => {
     const target = selectedHomeProjectTarget(value, action)
     if (target) {
-      return getHomeProjectDisplayName(target.project)
+      return getCatalogProjectDisplayName(target.project)
     }
 
     return getProjectOptionNameFromDirectoryName({
@@ -530,7 +528,7 @@ export function createProjectCommands({
         if (target) {
           return target.actions.rename(target.project, record.newName)
         }
-        if (getHomeProjectActions && getHomeProjectEntries) {
+        if (getHomeProjectActions && getProjectCatalogEntries) {
           return new Error('This project is no longer available to rename.')
         }
 
@@ -570,8 +568,8 @@ export function createProjectCommands({
           }
           const target = selectedHomeProjectTarget(projectName, 'rename')
           const titleExists = target
-            ? homeProjectDisplayNameExists({
-                entries: homeProjectEntriesSnapshot(),
+            ? catalogProjectDisplayNameExists({
+                entries: projectCatalogEntriesSnapshot(),
                 requestedName,
                 projectId: target.project.id,
               })
@@ -594,7 +592,7 @@ export function createProjectCommands({
             'rename'
           )
           if (target) {
-            return getHomeProjectDisplayName(target.project)
+            return getCatalogProjectDisplayName(target.project)
           }
 
           const folder = projectLibraries.localProjects.find(

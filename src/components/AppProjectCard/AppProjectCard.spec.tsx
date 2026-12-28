@@ -12,10 +12,8 @@ import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/navigation/paths'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import {
   ProjectCardList,
   ProjectLibraryPreviewRow,
@@ -102,9 +100,9 @@ const cloudProject = {
   kclFileCount: 1,
   directoryCount: 0,
   defaultFile: '/projects/old-cloud-title/main.kcl',
-} satisfies HomeProjectEntry
+} satisfies ProjectCatalogEntry
 
-function cardProject(kind: 'local' | 'cloud'): HomeProjectEntry {
+function cardProject(kind: 'local' | 'cloud'): ProjectCatalogEntry {
   return kind === 'local'
     ? {
         ...cloudProject,
@@ -144,7 +142,7 @@ function createProjectActions({
       Boolean(
         project.localProjectPath && project.duplicateProjectIdPaths?.length
       ),
-    open: vi.fn(async (entry: HomeProjectEntry) => ({
+    open: vi.fn(async (entry: ProjectCatalogEntry) => ({
       address: entry.localProjectPath
         ? { type: 'local' as const, path: entry.localProjectPath }
         : { type: 'cloud' as const, projectId: 'project-123' },
@@ -178,7 +176,7 @@ function renderProjectCard({
   projectStatus,
 }: {
   density?: 'default' | 'compact'
-  project?: HomeProjectEntry
+  project?: ProjectCatalogEntry
   projectActions?: HomeProjectActionsService
   projectStatus?: ProjectStatus
 } = {}) {
@@ -436,7 +434,7 @@ describe('ProjectCard', () => {
       vi.mocked(projectActions.watchRemoteThumbnail).mockReturnValue(
         stopWatching
       )
-      const projects: HomeProjectEntry[] = ['first', 'second'].map((id) => ({
+      const projects: ProjectCatalogEntry[] = ['first', 'second'].map((id) => ({
         ...cloudProject,
         id,
         remoteProjectId: id,
@@ -530,8 +528,8 @@ describe('ProjectCard', () => {
       ...cloudProject,
       source: 'remote',
       thumbnail: undefined,
-    } satisfies HomeProjectEntry
-    const renderCard = (project: HomeProjectEntry) => (
+    } satisfies ProjectCatalogEntry
+    const renderCard = (project: ProjectCatalogEntry) => (
       <TestNavigation>
         <AppProjectCard
           project={project}
@@ -638,7 +636,7 @@ describe('ProjectCard', () => {
       localProjectPath: '/projects/local-folder',
       localProjectName: 'local-folder',
       defaultFile: '/projects/local-folder/main.kcl',
-    } satisfies HomeProjectEntry
+    } satisfies ProjectCatalogEntry
     const rename = vi.fn().mockResolvedValue(undefined)
     const { projectActions } = renderProjectCard({
       project: localProject,
@@ -715,7 +713,7 @@ describe('ProjectCard', () => {
       const project = {
         ...cardProject(kind),
         title: 'Original',
-      } satisfies HomeProjectEntry
+      } satisfies ProjectCatalogEntry
       const rename = vi.fn().mockResolvedValue(undefined)
       renderProjectCard({
         project,
@@ -1273,7 +1271,7 @@ describe('ProjectCard', () => {
         status: local ? 'synced' : 'cloud-only',
         localProjectPath: local ? '/projects/Bracket demo' : undefined,
         defaultFile: local ? cloudProject.defaultFile : undefined,
-      } satisfies HomeProjectEntry
+      } satisfies ProjectCatalogEntry
       const { projectActions, router } = renderProjectCard({ project })
       const link = screen.getByTestId('project-link')
       fireEvent.click(link, { shiftKey, ctrlKey })
@@ -1344,7 +1342,7 @@ describe('ProjectCard', () => {
   test('focuses a requested library project by ID when it arrives without stealing focus on refresh', () => {
     const first = { ...cloudProject, id: 'first' }
     const second = { ...cloudProject, id: 'second' }
-    const list = (projects: HomeProjectEntry[]) => (
+    const list = (projects: ProjectCatalogEntry[]) => (
       <TestNavigation>
         <ProjectCardList
           projects={projects}
@@ -1447,7 +1445,7 @@ describe('ProjectCard', () => {
         createdAt: new Date(now).toISOString(),
         remoteRevision: 'revision-123',
       },
-    } satisfies HomeProjectEntry
+    } satisfies ProjectCatalogEntry
     const { projectActions } = renderProjectCard({
       project,
     })

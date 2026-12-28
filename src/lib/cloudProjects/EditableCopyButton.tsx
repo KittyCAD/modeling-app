@@ -1,12 +1,10 @@
 import { selectCommand } from '@src/lib/commandUtils'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 export function getEditableCopyAction(
-  project: HomeProjectEntry | undefined,
+  project: ProjectCatalogEntry | undefined,
   commands: CommandSystemService | undefined,
   actions: HomeProjectActionsService | undefined
 ) {

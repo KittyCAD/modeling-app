@@ -7,7 +7,7 @@ import fsZds from '@src/lib/fs-zds'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { normalizeLibraryPath } from '@src/lib/projectLibraries'
 import type { DirectoryProjectSummary } from '@src/lib/projectLibraries/directoryScanner'
-import type { HomeProjectEntryContribution } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntryContribution } from '@src/lib/projectLibraries/registry/catalog'
 
 /**
  * A folder has one catalog entry even if several libraries include it.
@@ -19,7 +19,7 @@ export function localCatalogEntries(
     libraryId: string
     projects: readonly DirectoryProjectSummary[]
   }[]
-): HomeProjectEntryContribution[] {
+): ProjectCatalogEntryContribution[] {
   const folders = new Map<
     string,
     { project: DirectoryProjectSummary; libraryIds: Set<string> }
@@ -49,6 +49,7 @@ export function localCatalogEntries(
       status: 'local',
       libraryIds: [...libraryIds],
       name: project.name,
+      modified: project.modified,
       title: getProjectDisplayName(project),
       localProjectPath: path,
       localProjectName: project.name,
