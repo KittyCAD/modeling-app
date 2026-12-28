@@ -1,7 +1,7 @@
 import type { Feature } from '@kittycad/lib'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import type { Setting } from '@src/lib/settings/Setting'
-import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
+
 import {
   shouldShowSettingInput,
   shouldHideSetting,
@@ -9,16 +9,19 @@ import {
 import type { ZdsPluginActivationSetting } from '@src/registry/createZdsPlugin'
 import type { PluginRecord } from 'plankton'
 
-/** Only a preference with an editor at this level is a navigation destination. */
+/** List each editor once, including project-only fields only in a project. */
 export function availableCategories(
   context: SettingsType,
-  level: SettingsLevel,
+  hasOpenProject: boolean,
   hasFeature: (feature: Feature) => boolean
 ) {
   return Object.entries(context).flatMap(([name, settings]) => {
     if (name === 'plugins') return []
-    const fields = Object.entries(settings).filter(([, setting]) =>
-      shouldShowSettingInput(setting, level, context, hasFeature)
+    const fields = Object.entries(settings).filter(
+      ([, setting]) =>
+        shouldShowSettingInput(setting, 'user', context, hasFeature) ||
+        (hasOpenProject &&
+          shouldShowSettingInput(setting, 'project', context, hasFeature))
     )
     return fields.length ? [{ name, fields }] : []
   })

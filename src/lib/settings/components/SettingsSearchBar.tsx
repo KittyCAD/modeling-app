@@ -6,7 +6,6 @@ import { getKeybindingRows } from '@src/lib/settings/components/keybindingRows'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import { settingsSearchFocusRequest } from '@src/lib/searchFocusRequests'
-import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { formatSettingsLabel } from '@src/lib/settings/settingsUtils'
 import {
   type CommandScope,
@@ -79,22 +78,24 @@ export function SettingsSearchBar({
   const inputs = usePreferenceInputs()
   const { context: settingsValues, hasFeature } = inputs
   const pluginPreferences = usePluginPreferences(inputs)
-  const levels = useMemo<SettingsLevel[]>(
-    () => (hasOpenProject ? ['project', 'user'] : ['user']),
-    [hasOpenProject]
-  )
   const settingsAsSearchable: SettingsSearchItem[] = useMemo(
     () => [
-      ...levels.flatMap((level) =>
-        availableCategories(settingsValues, level, hasFeature).flatMap(
-          ({ name: category, fields }) =>
-            fields.map(([name, setting]) => ({
-              category: formatSettingsLabel(category),
-              name,
-              description: setting.description ?? '',
-              displayName: setting.title ?? formatSettingsLabel(name),
-              level,
-            }))
+      ...availableCategories(
+        settingsValues,
+        hasOpenProject,
+        hasFeature
+      ).flatMap(({ name: category, fields }) =>
+        fields.map(
+          ([name, setting]): SettingsSearchItem => ({
+            category: formatSettingsLabel(category),
+            name,
+            description: setting.description ?? '',
+            displayName: setting.title ?? formatSettingsLabel(name),
+            level:
+              hasOpenProject && setting.hideOnLevel !== 'project'
+                ? 'project'
+                : 'user',
+          })
         )
       ),
       ...pluginPreferences.map(({ id, plugin: { title, description } }) => ({
@@ -123,7 +124,7 @@ export function SettingsSearchBar({
       settingsValues,
       keybindingRows,
       commandScopes,
-      levels,
+      hasOpenProject,
       hasFeature,
       pluginPreferences,
       accountId,

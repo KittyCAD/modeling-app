@@ -68,18 +68,21 @@ export const AllSettingsFields = forwardRef(
           )
         : canRevealInFileExplorer()
 
-    const visibleCategories = availableCategories(context, level, hasFeature)
+    const visibleCategories = availableCategories(
+      context,
+      projectPath !== undefined,
+      hasFeature
+    )
     const categories = [
       ...visibleCategories.map(({ name }) => name),
-      ...(level === 'user' ? ['zookeeper'] : []),
+      'zookeeper',
       'resets',
       'about',
     ]
     const target =
       section.target === 'workspaces' ? 'category-layout' : section.target
     const selected =
-      (level === 'user' &&
-      zookeeperPreferences.some((item) => item.name === target)
+      (zookeeperPreferences.some((item) => item.name === target)
         ? 'zookeeper'
         : undefined) ??
       categories.find((name) => target === sectionId(name)) ??
@@ -90,7 +93,7 @@ export const AllSettingsFields = forwardRef(
 
     // Keep the account-keyed editor alive after the first visit. Its file
     // watcher and unsaved draft belong to this dialog, even when hidden.
-    const showInstructions = activeLevel === 'user' && selected === 'zookeeper'
+    const showInstructions = !!activeLevel && selected === 'zookeeper'
     const [visitedInstructions, setVisitedInstructions] = useState(false)
     if (showInstructions && !visitedInstructions) setVisitedInstructions(true)
 
@@ -98,32 +101,23 @@ export const AllSettingsFields = forwardRef(
       visibleCategories.find(({ name }) => name === selected)?.fields ?? []
 
     function renderSetting([settingName, setting]: [string, Setting<unknown>]) {
+      const preferred =
+        setting.hideOnLevel === 'project'
+          ? 'user'
+          : setting.hideOnLevel === 'user'
+            ? 'project'
+            : level
       return (
-        <SettingsSection
-          stacked
-          title={setting.title ?? formatSettingsLabel(settingName)}
-          id={settingName}
-          className={
-            section.target === settingName
-              ? 'bg-primary/5 dark:bg-chalkboard-90'
-              : ''
-          }
-          key={`${selected}-${settingName}-${level}`}
-          description={setting.description}
-          settingHasChanged={setting[level] !== undefined}
-          parentLevel={setting.getParentLevel(level)}
-          onFallback={() =>
-            settings.edit(`${selected}.${settingName}`, level, undefined)
-          }
-        >
-          <SettingsFieldInput
-            category={selected}
-            settingName={settingName}
-            settingsLevel={level}
-            setting={setting}
-          />
-          {RestartButton && <RestartButton setting={setting} />}
-        </SettingsSection>
+        <ScopedField
+          key={`${selected}-${settingName}-${preferred}`}
+          category={selected}
+          name={settingName}
+          setting={setting}
+          preferred={preferred}
+          projectPath={projectPath}
+          projectReadOnly={projectReadOnly}
+          RestartButton={RestartButton}
+        />
       )
     }
 
@@ -139,7 +133,9 @@ export const AllSettingsFields = forwardRef(
         <div className="relative overflow-y-auto text-sm text-left">
           <div ref={scrollRef}>
             <fieldset
-              disabled={level === 'project' && projectReadOnly}
+              disabled={
+                selected === 'resets' && level === 'project' && projectReadOnly
+              }
               className="flex min-w-0 flex-col px-6 py-5"
             >
               <h2 id={sectionId(selected)} className="text-lg font-bold">
@@ -304,4 +300,109 @@ function sectionId(category: string) {
   return category === 'resets' || category === 'about'
     ? `settings-${category}`
     : `category-${category}`
+}
+
+/** A shared field has one editor. Changing the editing scope never writes an override. */
+function ScopedField({
+  category,
+  name,
+  setting,
+  preferred,
+  projectPath,
+  projectReadOnly,
+  RestartButton,
+}: Omit<AllSettingsFieldsProps, 'level'> & {
+  category: string
+  name: string
+  setting: Setting<unknown>
+  preferred: SettingsLevel
+}) {
+  const { settings } = useApp()
+  const { section } = useSettingsNavigation()
+  const [level, setLevel] = useState(preferred)
+  const title = setting.title ?? formatSettingsLabel(name)
+  const shared = projectPath !== undefined && !setting.hideOnLevel
+  const locked = level === 'project' && projectReadOnly
+  const overridden = setting.project !== undefined
+  const legacyOverride = overridden && setting.hideOnLevel === 'project'
+  return (
+    <SettingsSection
+      id={name}
+      className={section.target === name ? 'bg-primary/5' : ''}
+      scopeControl={
+        projectPath !== undefined && (
+          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-2">
+            {shared ? (
+              <select
+                aria-label={`Edit ${title} for`}
+                className="studio-field px-2 py-1 text-xs"
+                value={level}
+                onChange={(event) =>
+                  setLevel(
+                    event.target.value === 'project' ? 'project' : 'user'
+                  )
+                }
+              >
+                <option value="user">User</option>
+                <option value="project">This project</option>
+              </select>
+            ) : (
+              projectPath !== undefined && (
+                <span>
+                  {legacyOverride
+                    ? 'User default'
+                    : level === 'user'
+                      ? 'User only'
+                      : 'Project only'}
+                </span>
+              )
+            )}
+            {legacyOverride && (
+              <>
+                <span>Overridden in this project</span>
+                <ActionButton
+                  Element="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={projectReadOnly}
+                  onClick={() =>
+                    settings.edit(`${category}.${name}`, 'project', undefined)
+                  }
+                >
+                  Clear project override
+                </ActionButton>
+              </>
+            )}
+            {shared && (
+              <span>
+                {overridden
+                  ? level === 'project'
+                    ? 'Project override'
+                    : 'Overridden in this project'
+                  : 'Project uses user preference'}
+              </span>
+            )}
+            {locked && <span>View only</span>}
+          </div>
+        )
+      }
+      stacked
+      title={title}
+      description={setting.description}
+      settingHasChanged={!locked && setting[level] !== undefined}
+      parentLevel={setting.getParentLevel(level)}
+      onFallback={() => settings.edit(`${category}.${name}`, level, undefined)}
+    >
+      <fieldset disabled={locked} className="min-w-0">
+        <SettingsFieldInput
+          key={level}
+          category={category}
+          settingName={name}
+          settingsLevel={level}
+          setting={setting}
+        />
+        {RestartButton && <RestartButton setting={setting} />}
+      </fieldset>
+    </SettingsSection>
+  )
 }

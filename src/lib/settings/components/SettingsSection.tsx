@@ -2,6 +2,7 @@ import { ModifiedSettingButton } from '@src/lib/settings/components/ModifiedSett
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 
 interface SettingsSectionProps extends React.HTMLProps<HTMLDivElement> {
+  scopeControl?: React.ReactNode
   stacked?: boolean
   title: string
   description?: string
@@ -14,6 +15,7 @@ interface SettingsSectionProps extends React.HTMLProps<HTMLDivElement> {
 }
 
 export function SettingsSection({
+  scopeControl,
   stacked = false,
   title,
   id,
@@ -51,6 +53,7 @@ export function SettingsSection({
             />
           )}
         </div>
+        {scopeControl}
         {description && (
           <p className="mt-1 max-w-[78ch] text-xs text-2">{description}</p>
         )}

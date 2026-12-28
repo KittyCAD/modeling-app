@@ -6,6 +6,11 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
 const edit = vi.fn()
+const cursor = new Setting<boolean>({
+  defaultValue: true,
+  hideOnLevel: 'project',
+  validate: () => true,
+})
 const unit = new Setting<string>({ defaultValue: 'mm', validate: () => true })
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
@@ -19,6 +24,7 @@ vi.mock('@src/lib/boot', () => ({
     settings: {
       edit,
       useSettings: () => ({
+        textEditor: { blinkingCursor: cursor },
         app: {
           theme: new Setting<unknown>({
             defaultValue: 'dark',
@@ -99,7 +105,7 @@ test('a setting link opens its category instead of App', () => {
   expect(screen.queryByTestId('theme')).toBeNull()
 })
 
-test('skips categories with only stored data when following a project category link', () => {
+test('includes user preferences alongside project settings', () => {
   render(
     <TestNavigation initialEntries={['/settings?tab=project#category-app']}>
       <SettingsNavigation>
@@ -107,12 +113,31 @@ test('skips categories with only stored data when following a project category l
       </SettingsNavigation>
     </TestNavigation>
   )
-  expect(screen.queryByRole('button', { name: /^app$/i })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Modeling' })).toHaveAttribute(
-    'aria-current',
-    'true'
-  )
-  expect(screen.getByTestId('defaultUnit')).toBeVisible()
+  expect(screen.getByTestId('theme')).toBeVisible()
+  expect(screen.queryByTestId('namedViews')).toBeNull()
+})
+
+test('switching scope leaves the project override intact', () => {
+  unit.project = 'cm'
+  try {
+    render(
+      <TestNavigation initialEntries={['/settings?tab=project#defaultUnit']}>
+        <SettingsNavigation>
+          <AllSettingsFields level="project" projectPath="/project" />
+        </SettingsNavigation>
+      </TestNavigation>
+    )
+    const scope = screen.getByRole('combobox', {
+      name: /edit default unit for/i,
+    })
+    expect(scope).toHaveValue('project')
+    fireEvent.change(scope, { target: { value: 'user' } })
+    expect(scope).toHaveValue('user')
+    expect(screen.getByText('Overridden in this project')).toBeVisible()
+    expect(unit.project).toBe('cm')
+  } finally {
+    unit.project = undefined
+  }
 })
 
 test('read-only projects still allow category navigation', () => {
@@ -131,9 +156,14 @@ test('read-only projects still allow category navigation', () => {
   expect(screen.getByTestId('defaultUnit')).toBeVisible()
   expect(
     screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
-  ).toEqual(['Units', 'Grid & Snapping'])
-  for (const input of screen.getAllByRole('textbox'))
-    expect(input).toBeDisabled()
+  ).toEqual(['Units', 'Camera & Navigation', 'Rendering', 'Grid & Snapping'])
+  const input = () => screen.getByTestId('defaultUnit').querySelector('input')
+  expect(input()).toBeDisabled()
+  fireEvent.change(
+    screen.getByRole('combobox', { name: /edit default unit for/i }),
+    { target: { value: 'user' } }
+  )
+  expect(input()).toBeEnabled()
 })
 
 test('groups visible Modeling settings and keeps linked settings in their subsection', () => {
@@ -163,6 +193,41 @@ test('keeps unsaved personal instructions while browsing categories', async () =
     'unsaved text'
   )
 })
+
+test.each([false, true])(
+  'shows a legacy project override on a user preference (read-only %s)',
+  (readOnly) => {
+    cursor.project = false
+    try {
+      render(
+        <TestNavigation initialEntries={['/settings?tab=user#blinkingCursor']}>
+          <SettingsNavigation>
+            <AllSettingsFields
+              level="user"
+              projectPath="/project"
+              projectReadOnly={readOnly}
+            />
+          </SettingsNavigation>
+        </TestNavigation>
+      )
+      expect(screen.getByText('Overridden in this project')).toBeVisible()
+      const clear = screen.getByRole('button', {
+        name: 'Clear project override',
+      })
+      if (readOnly) expect(clear).toBeDisabled()
+      else {
+        fireEvent.click(clear)
+        expect(edit).toHaveBeenCalledWith(
+          'textEditor.blinkingCursor',
+          'project',
+          undefined
+        )
+      }
+    } finally {
+      cursor.project = undefined
+    }
+  }
+)
 
 test('reset clears a project override even when it matches the user setting', () => {
   unit.user = 'in'
