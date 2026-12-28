@@ -57,3 +57,29 @@ custom function; use [`clone`](/docs/kcl-std/functions/std-clone),
 [`patternLinear3d`](/docs/kcl-std/functions/std-solid-patternLinear3d), or
 [`patternCircular3d`](/docs/kcl-std/functions/std-solid-patternCircular3d)
 instead.
+
+The same labeled and unlabeled argument rules apply to functions that create
+geometry. This KCL 3.0 example uses a solver sketch inside a function; its
+sketch is therefore not available for point-and-click editing:
+
+```kcl
+@settings(kclVersion = 3.0)
+
+fn makeCylinder(outerRadius, height) {
+  cylinderProfile = sketch(on = XY) {
+    rim = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+    coincident([rim.center, ORIGIN])
+    radius(rim) == outerRadius
+    horizontal([rim.center, rim.start])
+  }
+  return extrude(region(segments = [cylinderProfile.rim]), length = height)
+}
+
+fn makeCylinderUnlabeled(@outerRadius, height) {
+  return makeCylinder(outerRadius = outerRadius, height = height)
+}
+
+labeled = makeCylinder(outerRadius = 5mm, height = 8mm)
+unlabeled = makeCylinderUnlabeled(3mm, height = 8mm)
+  |> translate(x = 15mm)
+```

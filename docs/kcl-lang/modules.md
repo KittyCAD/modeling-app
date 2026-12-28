@@ -309,12 +309,72 @@ variable will change as well.
 
 A module can define multiple top-level bodies. A whole-module import exposes
 the module's final value; it does not collect every body automatically. The
-last expression or variable definition determines that value. To place several
-bodies together, end the file with an array such as
-`allBodies = [bodyA, bodyB]`. To place them independently, `export` each body
-and use named imports. An array keeps the bodies separate; use
-[`union`](/docs/kcl-std/functions/std-solid-union) only when you intend to fuse
-them.
+last expression or variable definition determines that value.
+
+When the bodies should form one fused part, use
+[`union`](/docs/kcl-std/functions/std-solid-union). For example, these are
+equivalent ways to make the union the module's final value:
+
+```kcl,norun
+// After creating cube and cube2:
+myUnion = union([cube, cube2])
+```
+
+```kcl,norun
+// After creating cube and cube2:
+union([cube, cube2])
+```
+
+You can also end with the variable's name after defining it:
+
+```kcl,norun
+// After creating cube and cube2:
+myUnion = union([cube, cube2])
+myUnion
+```
+
+To keep multiple bodies separate, make an array the module's final value.
+For example, `parts.kcl` defines two bodies and exports them individually
+while also returning them together:
+
+```kcl,norun
+// parts.kcl
+@settings(kclVersion = 3.0)
+
+profile = sketch(on = XY) {
+  rim = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+  coincident([rim.center, ORIGIN])
+  radius(rim) == 5mm
+  horizontal([rim.center, rim.start])
+}
+
+export leftBody = extrude(region(segments = [profile.rim]), length = 5mm)
+export rightBody = clone(leftBody)
+  |> translate(x = 20mm)
+
+allBodies = [leftBody, rightBody]
+```
+
+A whole-module import lets `main.kcl` move both bodies together:
+
+```kcl,norun
+// main.kcl
+@settings(kclVersion = 3.0)
+import "parts.kcl" as parts
+
+movedTogether = parts |> translate(y = 15mm)
+```
+
+If the bodies need different placements, import their exported names instead:
+
+```kcl,norun
+// main.kcl
+@settings(kclVersion = 3.0)
+import leftBody, rightBody from "parts.kcl"
+
+movedLeft = leftBody |> translate(y = 15mm)
+movedRight = rightBody |> translate(y = 20mm)
+```
 
 The name of the file or subdirectory is used as the name of the variable within the importing program.
 An alias is the local variable name you choose after `as`, such as `block` below.
