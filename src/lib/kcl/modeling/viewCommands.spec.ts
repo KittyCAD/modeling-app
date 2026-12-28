@@ -40,7 +40,7 @@ it('renders the bound document after a unit change and keeps the edit undoable',
     second.dispose()
   }
 })
-it.each(['source edit', 'read-only', 'close'] as const)(
+it.each(['source edit', 'read-only', 'preview', 'close'] as const)(
   'leaves the document alone when %s happens while loading WASM',
   async (change) => {
     const view = modelingTestContext()
@@ -53,6 +53,7 @@ it.each(['source edit', 'read-only', 'close'] as const)(
       if (change === 'source edit')
         view.editor.dispatch({ changes: { from: 0, insert: '// changed\n' } })
       if (change === 'read-only') view.editor.readOnly.value = true
+      if (change === 'preview') view.preview.value = true
       if (change === 'close') view.dispose()
       const before = view.editor.contents.peek()
       resolve(wasm)

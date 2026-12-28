@@ -1,4 +1,10 @@
-import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
+import type { AreaConfig } from '@src/lib/workspaces/layout'
+import {
+  computed,
+  signal,
+  type ReadonlySignal,
+  type Signal,
+} from '@preact/signals-core'
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import { editorMatchContext, matchesEditor } from '@src/lib/editors/matching'
@@ -20,14 +26,16 @@ export function createAreaBindings(
   const lifetime = createEditorCleanup()
   const choice = signal<string | undefined>(undefined)
   const options = computed(() => {
+    const input = editorMatchContext(editor)
     const available = areas.value
-      .filter(
-        (area) =>
-          !editor.src.value ||
-          matchesEditor(area.matches, editorMatchContext(editor))
-      )
+      .filter((area) => !editor.src.value || matchesEditor(area.matches, input))
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))
+    const keys = new Map<EditorAreaContribution, unknown>()
+    for (const area of available) {
+      keys.set(area, area.bindingKey?.(input))
+    }
     return {
+      keys,
       available,
       selected:
         available.find((area) => area.id === choice.value) ?? available[0],
@@ -35,21 +43,33 @@ export function createAreaBindings(
   })
   const instances = new Map<
     EditorAreaContribution,
-    { binding: EditorAreaBinding; dispose: () => void }
+    { key: unknown; binding: EditorAreaBinding; dispose: () => void }
   >()
   const bound = signal<
     { area: EditorAreaContribution; binding: EditorAreaBinding } | undefined
   >(undefined)
   const bindingRevision = signal(0)
   const additional = new Set<string>()
+  // Settings belong to a placement, even if a plugin replaces the provider for its Area.
+  const settingsByArea = new Map<string, Signal<AreaConfig>>()
+  function settingsFor(id: string) {
+    let settings = settingsByArea.get(id)
+    if (!settings) {
+      settings = signal<AreaConfig>()
+      settingsByArea.set(id, settings)
+    }
+    return settings
+  }
   function acquire(area: EditorAreaContribution) {
     let instance = instances.get(area)
     if (!instance) {
+      const key = options.peek().keys.get(area)
       const resources = createEditorCleanup()
       let component: ReturnType<EditorAreaContribution['bind']>
       try {
         component = contextBoundary.run(() =>
           area.bind({
+            config: settingsFor(area.id),
             editor,
             instance: presentation,
             onDispose: (callback) =>
@@ -67,7 +87,7 @@ export function createAreaBindings(
         resources.dispose()
         return
       }
-      instance = { binding, dispose: resources.dispose }
+      instance = { key, binding, dispose: resources.dispose }
       instances.set(area, instance)
     }
     return instance
@@ -77,9 +97,9 @@ export function createAreaBindings(
     if (lifetime.closed || refreshing) return
     refreshing = true
     try {
-      const available = options.peek().available
+      const { available, keys } = options.peek()
       for (const [area, instance] of instances) {
-        if (available.includes(area)) continue
+        if (keys.has(area) && Object.is(instance.key, keys.get(area))) continue
         // Detach before invoking contributed cleanup, even if it fails.
         instances.delete(area)
         instance.dispose()
@@ -104,6 +124,7 @@ export function createAreaBindings(
   lifetime.onDispose(() => {
     const pending = [...instances.values()]
     instances.clear()
+    settingsByArea.clear()
     for (const instance of pending) instance.dispose()
   })
   // Providers can dispatch CodeMirror effects, so never bind from its document update listener.
@@ -119,7 +140,8 @@ export function createAreaBindings(
     })
   )
   const state = computed<EditorAreaState>(() => ({
-    ...options.value,
+    available: options.value.available,
+    selected: options.value.selected,
     binding:
       bound.value?.area === options.value.selected
         ? (bound.value?.binding ?? { type: 'unbound' })
@@ -134,10 +156,16 @@ export function createAreaBindings(
         const area = options.value.available.find((item) => item.id === id)
         return area ? instances.get(area)?.binding : undefined
       }),
-    bindArea: (id: string) => {
-      if (additional.has(id)) return
-      additional.add(id)
-      refresh()
+    bindArea: (id: string, settings?: AreaConfig) => {
+      const config = settingsFor(id)
+      if (settings) config.value = settings
+      if (!additional.has(id)) {
+        additional.add(id)
+        refresh()
+      }
+      return () => {
+        if (settings && config.peek() === settings) config.value = undefined
+      }
     },
     select: (id: string) => {
       if (options.peek().available.some((area) => area.id === id))

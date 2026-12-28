@@ -221,6 +221,8 @@ export type MoveDesc = { line: number; snippet: string }
 
 /** Input into the Modeling machine consists of its external dependencies */
 export type ModelingMachineInput = {
+  /** The machine can outlive the scene while it finishes native sketch cleanup. */
+  isSceneCurrent?: () => boolean
   kclManager: KclManager
   engineCommandManager: ConnectionManager
   rustContext: RustContext
@@ -252,6 +254,7 @@ export type ModelingMachineInternalContext = {
   // sketch solve context
   sketchSolveInit?: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null
   sketchSolveId?: number
+  newSketchSource?: { path: string; before: string; empty: string }
   initialSceneGraphDelta: SceneGraphDelta
   // TODO are these both used?
   sketchSolveTool: EquipTool | null

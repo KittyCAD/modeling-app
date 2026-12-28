@@ -1,16 +1,13 @@
 import type { MarkedOptions } from '@ts-stack/markdown'
-import { Marked, Renderer, escape, unescape } from '@ts-stack/markdown'
+import { Marked, Renderer, unescape } from '@ts-stack/markdown'
 
+import {
+  MARKED_OPTIONS,
+  markdownToPlainText,
+} from '@src/lib/markdown/plainText'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 
-export const MARKED_OPTIONS: MarkedOptions = {
-  gfm: true,
-  breaks: true,
-  smartLists: true,
-  sanitize: true,
-  unescape,
-  escape,
-}
+export { MARKED_OPTIONS, markdownToPlainText }
 
 export function renderSafeMarkdown(
   markdown: string,
@@ -28,13 +25,6 @@ export function markdownMessageElement(message: string): HTMLElement {
   element.innerHTML = renderSafeMarkdown(message)
   attachSafeLinkHandler(element)
   return element
-}
-
-/** Command descriptions use plain text, not Markdown formatting or link URLs. */
-export function markdownToPlainText(markdown: string): string {
-  const template = document.createElement('template')
-  template.innerHTML = Marked.parse(markdown, MARKED_OPTIONS)
-  return template.content.textContent?.trim() ?? ''
 }
 
 /**
@@ -94,7 +84,10 @@ export class SafeRenderer extends Renderer {
  * Intercept clicks, find the nearby data-safe-link anchor, retrieve the href link,
  * and properly fire openExternalBrowserIfDesktop
  */
-export function attachSafeLinkHandler(root: HTMLElement) {
+export function attachSafeLinkHandler(
+  root: HTMLElement,
+  followProjectLink?: (href: string) => boolean
+) {
   const handleClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement | null
     if (!target) {
@@ -106,6 +99,11 @@ export function attachSafeLinkHandler(root: HTMLElement) {
       return
     }
 
+    const href = anchor.getAttribute('href')
+    if (href && followProjectLink?.(href)) {
+      e.preventDefault()
+      return
+    }
     openExternalBrowserIfDesktop(anchor.href)(
       e as unknown as React.MouseEvent<HTMLAnchorElement>
     )

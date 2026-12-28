@@ -1,3 +1,5 @@
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
+import { projectMount } from '@src/lib/projectSession/next/types'
 import { languageCommands } from '@src/lib/lsp/registry/commands'
 import { commandScopeService } from '@src/registry/contracts/commands'
 import { factory, contribute } from 'plankton'
@@ -25,7 +27,7 @@ export default factory({
       if (!opening) return
       return {
         signal: opening.signal,
-        caseSensitive: opening.project.peek().storage?.type === 'cloud',
+        caseSensitive: projectMount(opening.project.peek()).caseSensitive,
         root: () => opening.project.peek().contents,
         readBytes: (path) => opening.files.readBytes(path),
       }
@@ -33,6 +35,10 @@ export default factory({
     return {
       items: [
         ...commands.items,
+        contribute(diagnosticSources, () => ({
+          kind: 'language' as const,
+          read: ({ editor }) => sessions.diagnostics(editor).value,
+        })),
         contribute(codeEditorsExtensionFacet, () => ({
           id: 'lsp.commands',
           matches: '*' as const,

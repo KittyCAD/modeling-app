@@ -1,3 +1,4 @@
+import type { OpenWorkspaceFile } from '@src/lib/workspaces/registry/contract'
 import { FilePreviewRequired } from '@src/lib/editors/textSource'
 import {
   isExtensionARelevantExtension,
@@ -15,6 +16,10 @@ import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { useSignals } from '@preact/signals-react/runtime'
+import {
+  listProjectFiles,
+  visibleEntries,
+} from '@src/lib/projectSession/next/fileTree'
 import { use, useMemo, useRef } from 'react'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
 import {
@@ -28,7 +33,6 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   FILE_EXT,
   PROJECT_SETTINGS_FILE_NAME,
-  SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type {
@@ -56,6 +60,7 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
 type FileOpenIntent = 'open' | 'revealCode' | 'newTab'
 
+/** File membership, writes and undo belong to this opening even when another tab has focus. */
 export function createProjectPaneFiles(
   session: OpenProjectSession,
   projects: ProjectSessionService,
@@ -64,26 +69,32 @@ export function createProjectPaneFiles(
   save?: EditorSave,
   history?: ProjectHistory,
   storage?: ProjectStorage,
-  navigateFile?: (path: string, newTab?: boolean) => void
+  navigateFile?: OpenWorkspaceFile
 ) {
   const root = session.project.peek().contents.path
-  const isCurrent = () =>
-    !session.signal.aborted && projects.currentSession.peek() === session
+  const isLive = () => !session.signal.aborted
+  const entries = computed(() =>
+    listProjectFiles(session.project.value.contents.children)
+  )
+  const canPresent = () =>
+    isLive() && projects.currentSession.peek() === session
   const readOnly = computed(
     () =>
+      !isLive() ||
       !session.project.value.metadata.readWriteAccess ||
+      storage?.readOnly?.value === true ||
       storage?.writeAvailability.value.writable === false
   )
   const openRequest = pendingFileOpen(session.signal)
   let latestRefresh = 0
   const refresh = async () => {
-    if (!isCurrent()) return
+    if (!isLive()) return
     const request = ++latestRefresh
     const previous = session.project.peek().contents
     const contents = await getProjectContents(files, root, session.signal)
     // A newer scan or a file mutation can supersede this directory read.
     if (
-      !isCurrent() ||
+      !isLive() ||
       request !== latestRefresh ||
       session.project.peek().contents !== previous
     )
@@ -94,23 +105,43 @@ export function createProjectPaneFiles(
     })
     if (isErr(error)) return Promise.reject(error)
   }
+  const codeOrSelectedArea = (view: EditorAreaGroup) => {
+    const { available, selected } = editors.areaState(view).peek()
+    return available.some((area) => area.id === 'editors.code')
+      ? 'editors.code'
+      : selected?.id
+  }
   const open = async (
     path: string,
     {
       intent,
       approvedBytes,
+      active,
     }: {
       intent?: FileOpenIntent
+      active?: EditorAreaGroup
       approvedBytes?: number
     } = {}
   ) => {
-    if (!isCurrent()) return
+    if (!canPresent()) return
     openRequest.peek()?.abort()
+    // Reopening the same URL won't remount the Workspace. Reveal the Area in
+    // this Tab's presentation, even if another Tab shares the Editor.
+    if (
+      intent !== 'newTab' &&
+      active?.editor.src.peek() === path &&
+      (intent === 'revealCode' ||
+        active.editor.classification.peek()?.languageId !== 'kcl')
+    ) {
+      editors.revealArea(active.id, codeOrSelectedArea(active))
+      return active
+    }
     const controller = new AbortController()
     openRequest.value = controller
     try {
       const signal = AbortSignal.any([session.signal, controller.signal])
       if (isPlaywright()) await playwrightFileReads(session.signal).get(path)
+      if (!canPresent() || signal.aborted) return
       const editor = await loadProjectEditor(
         path,
         editors,
@@ -122,7 +153,7 @@ export function createProjectPaneFiles(
           signal,
         }
       )
-      if (signal.aborted || !isCurrent()) return
+      if (signal.aborted || !canPresent()) return
       if (editor instanceof FilePreviewRequired) return editor
       if (isErr(editor)) return Promise.reject(editor)
       const view =
@@ -131,14 +162,14 @@ export function createProjectPaneFiles(
       if (isErr(view)) return Promise.reject(view)
       // The route loader reuses this editor once the preview has been approved.
       if (navigateFile) {
-        navigateFile(path, intent === 'newTab')
+        navigateFile(path, intent === 'newTab' ? 'newTab' : undefined)
         return view
       }
       editors.revealArea(
         view.id,
         intent === 'revealCode' ||
           editor.classification.peek()?.languageId !== 'kcl'
-          ? 'editors.code'
+          ? codeOrSelectedArea(view)
           : undefined
       )
       return view
@@ -147,7 +178,7 @@ export function createProjectPaneFiles(
     }
   }
   const openCreatedFile = async (path: string) => {
-    if (!isCurrent()) return
+    if (!isLive()) return
     const error = projects.applyFileMutation(session, { type: 'created', path })
     if (isErr(error)) return Promise.reject(error)
     await open(path)
@@ -155,13 +186,15 @@ export function createProjectPaneFiles(
   const flush = async (
     editor: Parameters<EditorSave['save']>[0] | undefined
   ) => {
+    if (!isLive() || (editor && editors.openingFor(editor) !== session))
+      return false
     if (!editor || !save || !save.state(editor).peek().dirty) return true
     const error = await save.save(editor)
     if (isErr(error)) return Promise.reject(error)
-    return isCurrent()
+    return isLive()
   }
   const safeMutation = (path: string) => {
-    if (!isCurrent()) return false
+    if (!isLive()) return false
     if (readOnly.peek()) return new Error('The project is read-only.')
     if (path === root || !isPathWithinFileExplorerEntry(path, root))
       return new Error('This path is outside the open project.')
@@ -179,11 +212,11 @@ export function createProjectPaneFiles(
         .peek()
         .filter(
           (editor) =>
-            (editors.openingFor(editor) ?? session) === session &&
+            editors.openingFor(editor) === session &&
             isPathWithinFileExplorerEntry(editor.src.peek(), from)
         )
     for (const editor of related()) if (!(await flush(editor))) return false
-    if (!isCurrent()) return false
+    if (!isLive()) return false
 
     const configured = session.project.peek().metadata.defaultFile
     const entrypoint = configured && fsZds.resolve(root, configured)
@@ -195,7 +228,7 @@ export function createProjectPaneFiles(
         ? entrypoint
         : undefined
     const mutate = async () => {
-      if (!isCurrent()) return false
+      if (!isLive()) return false
       if (readOnly.peek()) return new Error('The project is read-only.')
       await files.rename(from, to)
       if (movedEntrypoint && save) {
@@ -210,7 +243,7 @@ export function createProjectPaneFiles(
         }).catch(reportRejection)
         if (isErr(error)) reportRejection(error)
       }
-      if (!isCurrent()) return false
+      if (!isLive()) return false
       return batch(() => {
         const treeError = projects.applyFileMutation(session, {
           type: 'renamed',
@@ -233,8 +266,8 @@ export function createProjectPaneFiles(
     const sources = [
       from,
       ...(movedEntrypoint ? [settings] : []),
-      ...projects
-        .listFiles()
+      ...entries
+        .peek()
         .map(({ path }) => path)
         .filter((path) => isPathWithinFileExplorerEntry(path, from)),
       ...related().flatMap((editor) => editor.src.peek() ?? []),
@@ -273,7 +306,7 @@ export function createProjectPaneFiles(
         .peek()
         .filter(
           (editor) =>
-            (editors.openingFor(editor) ?? session) === session &&
+            editors.openingFor(editor) === session &&
             isPathWithinFileExplorerEntry(editor.src.peek(), path)
         )
     try {
@@ -282,16 +315,23 @@ export function createProjectPaneFiles(
           return
         }
       }
-      if (!isCurrent()) {
+      if (!isLive()) {
         return
       }
       if (readOnly.peek())
         return Promise.reject(new Error('The project is read-only.'))
       const result = await removeFromStorage()
-      if (!isCurrent()) {
+      if (!isLive()) {
         return
       }
+      // Publish the deletion and close its Editors together. Otherwise the
+      // Workspace can try to reopen a deleted entrypoint before the next scan.
       batch(() => {
+        const error = projects.applyFileMutation(session, {
+          type: 'deleted',
+          path,
+        })
+        if (isErr(error)) reportRejection(error)
         for (const editor of related()) {
           editors.closeEditor(editor.id)
         }
@@ -317,35 +357,37 @@ export function createProjectPaneFiles(
             redo: () => files.replayDeletion(snapshot, false),
           }))
     })
-    if (!removed || !isCurrent()) {
+    if (!removed || !isLive()) {
       return
     }
     const deletion = removed.result
     if (deletion) {
       history?.record({
         undo: async () => {
-          if (!isCurrent()) {
+          if (!isLive()) {
             return false
           }
+          if (readOnly.peek()) return false
           await deletion.undo()
+          if (!isLive()) return false
           await refresh().catch(reportRejection)
-          return true
+          return isLive()
         },
         redo: async () => {
           if (!(await removeWhileReadOnly(path, () => deletion.redo()))) {
             return false
           }
           await refresh().catch(reportRejection)
-          return true
+          return isLive()
         },
       })
     }
     await refresh()
-    if (!wasActive || !isCurrent()) return
+    if (!wasActive || !isLive()) return
     const next =
-      projects.listFiles().find(({ path }) => path === fallback) ??
-      projects
-        .listFiles()
+      entries.peek().find(({ path }) => path === fallback) ??
+      entries
+        .peek()
         .find(
           ({ path, children }) => children === null && path.endsWith(FILE_EXT)
         )
@@ -359,23 +401,10 @@ export function createProjectPaneFiles(
     rename,
     remove,
     flush,
-    isCurrent,
+    entries,
+    isCurrent: canPresent,
+    canWrite: () => isLive() && !readOnly.peek(),
   }
-}
-
-function visibleEntries(entries: FileEntry[]): FileEntry[] {
-  return entries
-    .filter(
-      ({ name, children }) =>
-        !name.startsWith('.') &&
-        (children !== null ||
-          (name !== PROJECT_SETTINGS_FILE_NAME && name !== SETTINGS_FILE_NAME))
-    )
-    .map((entry) =>
-      entry.children
-        ? { ...entry, children: visibleEntries(entry.children) }
-        : entry
-    )
 }
 
 export function ProjectFilesPane({
@@ -410,7 +439,7 @@ export function ProjectFilesPane({
   getImportAction: (
     target: EditorAreaGroup
   ) => ((path: string) => void) | undefined
-  openFile?: (path: string, newTab?: boolean) => void
+  openFile?: OpenWorkspaceFile
   rowItems: readonly ProjectExplorerRowContextMenuItem[]
 }) {
   useSignals()
@@ -437,7 +466,7 @@ export function ProjectFilesPane({
   const showAllFiles =
     settings.current.value.app.showAllFiles.currentSignal.value
   const { entries, project } = useMemo(() => {
-    const entries = projects.listFiles()
+    const entries = actions.entries.value
     const project = projectPaneData(snapshot, entries)
     if (!showAllFiles)
       project.children = visibleEntries(snapshot.contents.children)
@@ -445,7 +474,7 @@ export function ProjectFilesPane({
       entries,
       project: withCreationPlaceholders(project),
     }
-  }, [projects, snapshot, showAllFiles])
+  }, [actions, snapshot, showAllFiles])
   const open = (path: string, intent: FileOpenIntent = 'open') => {
     const preview = filePreview(session.signal)
     preview.value = undefined
@@ -469,6 +498,8 @@ export function ProjectFilesPane({
         editors.areaGroups.value.includes(target)
       if (!selectedPreview || !isCurrent()) return
 
+      const source = target.editor.src.peek()
+      if (source && selectedPreview.owner !== target.id) openFile?.(source)
       editors.revealArea(target.id)
       const isStillRevealing = () =>
         editors.areaToReveal.value?.id === target.id && isCurrent()
@@ -512,7 +543,7 @@ export function ProjectFilesPane({
           }
         : undefined
     const load = async (approvedBytes?: number) => {
-      const result = await actions.open(path, { intent, approvedBytes })
+      const result = await actions.open(path, { intent, approvedBytes, active })
       if (!result || !actions.isCurrent()) return
       if (result instanceof FilePreviewRequired) {
         if (!active) return Promise.reject(result)
@@ -542,6 +573,7 @@ export function ProjectFilesPane({
   return (
     <FilesPane
       readOnly={readOnly}
+      version={snapshot.version}
       downloadProject={() =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
       }
@@ -564,6 +596,17 @@ export function ProjectFilesPane({
               fileOperations: files,
               rowContextMenuItems: [
                 ...rowItems.filter(({ id }) => id !== 'import-in-current-file'),
+                ...(openFile && window.electron?.openInNewWindow
+                  ? [
+                      {
+                        id: 'workspace.open-new-window',
+                        label: 'Open in new window',
+                        dataTestId: 'context-menu-open-in-new-window',
+                        isVisible: ({ row }) => !row.isFake && !row.isFolder,
+                        onSelect: ({ row }) => openFile(row.path, 'newWindow'),
+                      } satisfies ProjectExplorerRowContextMenuItem,
+                    ]
+                  : []),
                 ...(openFile
                   ? [
                       {

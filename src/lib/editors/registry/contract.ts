@@ -1,3 +1,6 @@
+import type { ProblemFixer } from '@src/lib/editorProblems/registry/contract'
+import type { AreaConfig } from '@src/lib/workspaces/layout'
+import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 export { workspaceAreasFacet }
@@ -11,8 +14,9 @@ import type {
   TransactionSpec,
 } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import type { ReadonlySignal } from '@preact/signals-core'
+import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type {
+  EditorMatchContext,
   EditorMatcher,
   EditorSourceContext,
 } from '@src/lib/editors/matching'
@@ -43,6 +47,8 @@ export interface EditorUpdate {
 
 /** One live working document, independent of the views displaying it. */
 export interface Editor {
+  /** Original storage bytes for a read-only file. Its empty text document is never a save source. */
+  readonly binary?: Signal<Uint8Array>
   readonly readOnly: ReadonlySignal<boolean>
   readonly id: symbol
   /** Undefined for a new buffer; otherwise a local path or cloud ID plus relative path. */
@@ -71,9 +77,15 @@ export interface EditorAreaGroup {
 }
 
 /** Language identity is distinct from a filename extension; not every language has a media type. */
-export interface EditorClassification {
-  readonly languageId: string
-  readonly mediaType?: string
+export type EditorClassification =
+  | { readonly languageId: string; readonly mediaType?: string }
+  | { readonly languageId?: never; readonly mediaType: string }
+
+/** Storage format known before reading text. Unregistered extensions use the text reader. */
+export interface EditorFileFormat {
+  readonly extension: `.${string}`
+  readonly representation: 'text' | 'binary'
+  readonly mediaType: string
 }
 
 /** Independent language descriptors classify source snapshots, before any editing behavior is installed. */
@@ -98,6 +110,8 @@ export interface EditorResourceHost {
 }
 /** Area contexts are owned by this presentation rather than every view of the document. */
 export interface EditorAreaHost extends EditorResourceHost {
+  /** Follows the placement while this view retains its editor and resources. */
+  readonly config?: ReadonlySignal<AreaConfig>
   instance: EditorAreaGroup
 }
 /** Only Code-surface contributions receive a native CodeMirror view. */
@@ -118,6 +132,10 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  fixer?: ProblemFixer
+  /** Rendered when no compatible project or file is bound. */
+  Unbound?: ComponentType
+  zookeeper?: AreaAutomation
   enabled?: () => boolean
   focusPriority?: number
   independentSurface?: boolean
@@ -133,6 +151,9 @@ export interface EditorAreaMetadata {
 /** A file Area binds its typed context once; the registry stores its uniform rendering interface. */
 export interface EditorAreaContribution extends EditorAreaMetadata {
   scope: 'file'
+  /** Return a stable provider identity. A change releases the old binding even
+   * when the same Area still matches, for example after a file rename. */
+  bindingKey?: (input: EditorMatchContext) => unknown
   bind: (host: EditorAreaHost) => ComponentType<EditorSurfaceProps> | Error
 }
 
@@ -180,7 +201,10 @@ export interface CodeEditorExtension {
 export interface EditorReadOnlyPolicy {
   id: string
   matches: EditorMatcher
-  readOnly: ReadonlySignal<boolean>
+  /** Opening-specific restrictions follow the document across tab selections. */
+  readOnly:
+    | ReadonlySignal<boolean>
+    | ((opening: OpenProjectSession | undefined, src: string) => boolean)
 }
 
 /** Decorations for one tab; document-wide indicators can use just `editor`. */
@@ -236,7 +260,11 @@ export interface EditorsService {
   /** Create an unsaved buffer, without reading or creating a file. */
   createEditor: (contents?: string) => Editor | Error
   /** Synchronously create an independent document from contents already loaded by the caller. */
-  openEditor: (src: string | undefined, contents: string) => Editor | Error
+  openEditor: (
+    src: string | undefined,
+    contents: string | { bytes: Uint8Array; approvedBytes?: number },
+    opening?: OpenProjectSession
+  ) => Editor | Error
   /** Update an editor's source after a rename or reassociation; performs no file IO. */
   setSource: (id: symbol, src: string) => Error | undefined
   /** Explicitly choose a registered language, or clear the choice to resume source classification. */
@@ -244,7 +272,11 @@ export interface EditorsService {
   /** Observe the compatible Areas and selection of one presentation, independently of React mounts. */
   areaState: (instance: EditorAreaGroup) => ReadonlySignal<EditorAreaState>
   /** Retain another surface of this presentation for a simultaneously visible pane. */
-  bindArea?: (instance: EditorAreaGroup, areaId: string) => void
+  bindArea?: (
+    instance: EditorAreaGroup,
+    areaId: string,
+    config?: AreaConfig
+  ) => undefined | (() => void)
   observeBinding?: (
     instance: EditorAreaGroup,
     areaId: string
@@ -259,6 +291,11 @@ export const editorsContract = contract({
     EditorReadOnlyPolicy,
     readonly EditorReadOnlyPolicy[]
   >('editors.readOnlyPolicies', (values) => values),
+  /** First matching extension in Plankton precedence order wins. */
+  editorFileFormatsFacet: new Facet<
+    EditorFileFormat,
+    readonly EditorFileFormat[]
+  >('editors.fileFormats', (inputs) => inputs),
   editorLanguagesFacet: new Facet<EditorLanguage, readonly EditorLanguage[]>(
     'editors.languages',
     (inputs) => inputs
@@ -280,6 +317,7 @@ export const editorsContract = contract({
 export const {
   editorNamingService,
   editorsService,
+  editorFileFormatsFacet,
   editorLanguagesFacet,
   editorReadOnlyPoliciesFacet,
   editorCapabilityFacet,
@@ -293,5 +331,6 @@ export const observations = inputs({
   editorCapabilityFacet: observe(editorCapabilityFacet),
   workspaceAreasFacet: observe(workspaceAreasFacet),
   codeEditorsExtensionFacet: observe(codeEditorsExtensionFacet),
+  editorFileFormatsFacet: observe(editorFileFormatsFacet),
   editorLanguagesFacet: observe(editorLanguagesFacet),
 })

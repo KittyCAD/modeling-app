@@ -162,6 +162,19 @@ function addToGroup<K>(groups: Map<K, Mesh[]>, key: K, mesh: Mesh) {
   }
 }
 
+// Snap both edges to device pixels. Rounding the width alone can leave the
+// browser stretching the canvas by a pixel when a pane starts between pixels.
+function viewportSize(canvas: HTMLCanvasElement, pixelRatio: number) {
+  const { left, right, top, bottom } = canvas.getBoundingClientRect()
+  function span(start: number, end: number) {
+    const pixels = Math.round(end * pixelRatio) - Math.round(start * pixelRatio)
+    const css = pixels / pixelRatio
+    // Three.js floors css * pixelRatio, which can round down to e.g. 633.999…
+    return css * pixelRatio < pixels ? css + css * Number.EPSILON : css
+  }
+  return { width: span(left, right), height: span(top, bottom) }
+}
+
 // A frame size in device pixels.
 export type FrameSize = { width: number; height: number }
 
@@ -349,6 +362,10 @@ export class LocalRenderer {
   private activeFilePath: string | undefined
   private previousSceneGeneration: number | null
   private failedPreviewVersion: number | null = null
+  private pendingFailedPreview?: {
+    version: number
+    connectionId: string | undefined
+  }
   /** The execution whose model has settled; see settle(). */
   private settledVersion = -1
   private initializationFailed = false
@@ -1018,7 +1035,6 @@ export class LocalRenderer {
 
     this.settings.shouldHighlightEdges = shouldHighlightEdges
     this.applyEdgeStyle()
-    this.gpu?.integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     this.invalidateBaseRender()
   }
 
@@ -1275,12 +1291,12 @@ export class LocalRenderer {
       return
     }
     const { renderer, scene, selectionHighlightRenderer } = gpu
-    const width = size?.width ?? this.container.clientWidth
-    const height = size?.height ?? this.container.clientHeight
+    const pixelRatio = size ? 1 : window.devicePixelRatio
+    const { width, height } =
+      size ?? viewportSize(renderer.domElement, pixelRatio)
     if (width === 0 || height === 0) {
       return
     }
-    const pixelRatio = size ? 1 : window.devicePixelRatio
     if (
       renderer.domElement.width !== Math.floor(width * pixelRatio) ||
       renderer.domElement.height !== Math.floor(height * pixelRatio) ||
@@ -1604,8 +1620,8 @@ export class LocalRenderer {
   }
 
   /**
-   * What zoom to fit frames, as in the engine: the loaded model and the
-   * visible planes. In the engine's world: Z up, in mm.
+   * Frame the model, visible planes and visible annotations in the
+   * navigation camera's coordinates (Z up, in mm).
    */
   getFitBounds(): Box3 | undefined {
     const bounds = this.gpu?.planeRenderer.getVisibleBounds() ?? new Box3()
@@ -1624,6 +1640,10 @@ export class LocalRenderer {
       bounds.union(
         gltfToEngineBounds(new Box3().setFromObject(this.drawnModel))
       )
+    }
+    if (this.gpu && !this.executionPreviewModel) {
+      const annotations = this.gpu.mbdRenderer.getVisibleBounds()
+      if (!annotations.isEmpty()) bounds.union(gltfToEngineBounds(annotations))
     }
     return bounds.isEmpty() ? undefined : bounds
   }
@@ -1893,6 +1913,7 @@ export class LocalRenderer {
         this.nextExecutionPreviewAt =
           performance.now() +
           Math.max(50, Math.min(500, performance.now() - startedAt))
+        this.captureFailedPreview()
       }
     }
   }
@@ -2157,7 +2178,6 @@ export class LocalRenderer {
     const planeRenderer = new PlaneRenderer(theme)
     planeRenderer.addTo(scene)
     const integerIdPicker = new IntegerIdPicker(renderer)
-    integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     // Outside the GLB's scene, so annotations don't affect picking or model bounds.
     const mbdRenderer = new MbdRenderer(theme)
     mbdRenderer.addTo(scene)
@@ -2300,10 +2320,15 @@ export class LocalRenderer {
     this.gpu?.integerIdPicker.clearModel()
     this.gpu?.selectionHighlightRenderer.clearModel()
     this.clearHover()
-    this.showNativePreviewNotice('Model couldn’t be updated')
+    this.showNativePreviewNotice(
+      this.executionPreviewModel
+        ? 'Preview only · model update failed'
+        : 'Model couldn’t be updated'
+    )
     this.nativePreviewNotice?.setAttribute('role', 'status')
     this.invalidateBaseRender()
     this.settle()
+    this.captureFailedPreview()
   }
 
   private readonly onExecutionDone = (event: Event) => {
@@ -2330,8 +2355,14 @@ export class LocalRenderer {
         return
       }
       this.failedPreviewVersion = this.executionVersion
+      // A throttled preview can predate the last successful modeling commands.
+      // Queue one final snapshot behind any export or tessellation in progress.
+      if (sceneChanged)
+        this.pendingFailedPreview = {
+          version: this.executionVersion,
+          connectionId: this.host.commands.connection?.id,
+        }
       this.settleFailedPreview()
-      if (sceneChanged) this.captureFailedPreview()
       return
     }
 
@@ -2365,22 +2396,29 @@ export class LocalRenderer {
   private showNativePreviewNotice(text: string) {
     const notice = document.createElement('div')
     notice.textContent = text
+    notice.style.bottom = 'calc(0.75rem + var(--modeling-footer-height, 0px))'
     notice.className =
-      'pointer-events-none absolute bottom-3 left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
+      'pointer-events-none absolute left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
     this.nativePreviewNotice?.remove()
     this.nativePreviewNotice = notice
     this.container.append(notice)
   }
 
   private captureFailedPreview() {
+    const pending = this.pendingFailedPreview
     if (
+      pending?.version === this.executionVersion &&
+      pending.version === this.failedPreviewVersion &&
+      pending.connectionId === this.host.commands.connection?.id &&
+      this.canAcceptPreview(pending.version) &&
       this.gpu &&
-      !this.executionPreviewModel &&
+      !this.nativePreviewUnavailable &&
       !this.executionPreviewInFlight &&
       !this.nativePreviewBusy &&
       !this.previewExportUnsupported &&
       !this.previewSizeLimitReached
     ) {
+      this.pendingFailedPreview = undefined
       void this.requestNativePreview().catch(reportRejection)
     }
   }

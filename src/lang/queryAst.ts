@@ -64,7 +64,7 @@ import type {
   VariableDeclarator,
   VariableMap,
 } from '@src/lang/wasm'
-import { kclSettings, recast } from '@src/lang/wasm'
+import { kclSettings } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { err } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
@@ -102,7 +102,7 @@ type StopAt = SyntaxType | SyntaxType[] | ((node: KCLNode) => boolean)
 export function getNodeFromPath<T>(
   node: Program,
   path: PathToNode,
-  wasmInstance: ModuleType,
+  _wasmInstance: ModuleType,
   stopAt?: StopAt,
   returnEarly = false,
   suppressNoise = false,
@@ -136,7 +136,6 @@ export function getNodeFromPath<T>(
         }
       }
       const stackTraceError = new Error()
-      const sourceCode = recast(node, wasmInstance)
       const levels = stackTraceError.stack?.split('\n')
       const aFewFunctionNames: string[] = []
       let tree = ''
@@ -154,8 +153,7 @@ export function getNodeFromPath<T>(
           .join(' > ')}`
       )
       if (!suppressNoise) {
-        console.error(tree)
-        console.error(sourceCode)
+        console.error(tree, { pathItem, depth: successfulPaths.length })
         console.error(error.stack)
       }
       return error

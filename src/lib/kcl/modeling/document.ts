@@ -38,6 +38,7 @@ export function createModelingEditor(model: KclManager) {
       return model.currentSelections
     },
     prepareSelectionReferences: model.prepareSelectionReferences.bind(model),
+    hasUnsavedLocalChanges: model.hasUnsavedLocalChanges.bind(model),
     clearModelSelection: model.clearModelSelection.bind(model),
     refreshAfterEdit: model.refreshAfterEdit.bind(model),
     deferFileReload: model.deferFileReload.bind(model),
@@ -53,6 +54,12 @@ export function createModelingEditor(model: KclManager) {
 export type ModelingEditor = ReturnType<typeof createModelingEditor>
 
 export interface ModelingDocument {
+  readonly sketchToolbar?: (
+    tool: string,
+    sketchName?: string,
+    isCurrent?: () => boolean
+  ) => Promise<Error | undefined>
+  readonly sketchTool?: () => string | undefined
   readonly editor: ModelingEditor
   readonly selectionRanges: ReadonlySignal<Selections>
   readonly signal: AbortSignal

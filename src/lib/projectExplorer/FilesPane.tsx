@@ -17,11 +17,13 @@ interface TreeRequests {
 export function FilesPane({
   renderFrame,
   readOnly,
+  version,
   downloadProject,
   renderTree,
 }: {
   renderFrame?: (menu: ReactNode, tree: ReactNode) => ReactNode
   readOnly: boolean
+  version?: { versionId: string; label: string }
   downloadProject?: () => void
   renderTree: (requests: TreeRequests) => ReactNode
 }) {
@@ -61,6 +63,14 @@ export function FilesPane({
   return (
     <>
       <AreaMenu>
+        {version && (
+          <code
+            className="mr-1 text-xs text-2"
+            title={`Files from saved version ${version.versionId}`}
+          >
+            @{version.label}
+          </code>
+        )}
         <HeaderMenu buttonLabel="Project Files menu">
           {actions.map(
             ({ label, run, disabled }) =>

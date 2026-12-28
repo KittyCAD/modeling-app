@@ -1,3 +1,4 @@
+import { paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { join } from 'path'
 import fsp from 'fs/promises'
 
@@ -35,7 +36,9 @@ extrude001 = extrude(region001, length = 10mm)`
     await scene.settled()
 
     // Ensure no badge is present
-    const codeBadge = page.locator('#code-badge')
+    const codeBadge = page.getByRole('button', {
+      name: /^Text Editor.*[1-9][0-9]* errors?,/,
+    })
     await expect(codeBadge).not.toBeVisible()
 
     // Delete a character to break the KCL
@@ -49,6 +52,7 @@ extrude001 = extrude(region001, length = 10mm)`
 
   test('When error is not in view you can click the badge to scroll to it', async ({
     page,
+    scene,
     homePage,
     folderSetupFn,
     editor,
@@ -65,10 +69,13 @@ extrude001 = extrude(region001, length = 10mm)`
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.openProject('long-file')
+    await scene.settled({ expectError: true })
 
     // Ensure badge is present
-    const codePaneButtonHolder = page.locator('#code-button-holder')
-    await expect(codePaneButtonHolder).toContainText('notification', {
+    const badge = page.getByRole('button', {
+      name: /^Text Editor.*[1-9][0-9]* errors?,/,
+    })
+    await expect(badge).toBeVisible({
       timeout: 20_000,
     })
     await expect(editor.codeContent).toBeVisible()
@@ -77,8 +84,6 @@ extrude001 = extrude(region001, length = 10mm)`
     await expect(page.locator('.cm-lint-marker-error')).not.toBeInViewport()
 
     // Click the badge.
-    const badge = page.locator('#code-badge')
-    await expect(badge).toBeVisible()
     await badge.click()
 
     // Ensure we have an error diagnostic.
@@ -161,6 +166,7 @@ middle()`
   test('KCL errors from imported files show the import backtrace', async ({
     page,
     toolbar,
+    scene,
     homePage,
     folderSetupFn,
   }) => {
@@ -188,13 +194,9 @@ middle()`
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     await homePage.openProject('broken-import')
+    await scene.settled({ expectError: true })
 
-    await test.step('Wait for execution to report the error', async () => {
-      const codePaneButtonHolder = page.locator('#code-button-holder')
-      await expect(codePaneButtonHolder).toContainText('notification', {
-        timeout: 20_000,
-      })
-    })
+    await expect(page.locator('.cm-lint-marker-error').first()).toBeVisible()
 
     // This shows all the diagnostics in a way that doesn't require the mouse
     // pointer hovering over a coordinate, which would be brittle.
@@ -231,6 +233,7 @@ test(
   { tag: '@desktop' },
   async ({
     page,
+    homePage,
     folderSetupFn,
     scene: sceneFixture,
     editor: editorFixture,
@@ -259,17 +262,14 @@ test(
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     await test.step('Opening the bracket project should load', async () => {
-      await expect(page.getByText('bracket')).toBeVisible()
-
-      await page.getByText('bracket').click()
-
+      await homePage.openProject('bracket')
       await sceneFixture.waitForSketchButtonEnabled()
     })
 
     // If they're open by default, we're not actually testing anything.
     await test.step('Pre-condition: panes are not already visible', async () => {
-      await expect(page.locator('#variables-pane')).not.toBeVisible()
-      await expect(page.locator('#logs-pane')).not.toBeVisible()
+      await expect(paneRegion(page, 'variables')).not.toBeVisible()
+      await expect(paneRegion(page, 'logs')).not.toBeVisible()
     })
 
     await test.step('Open multiple panes', async () => {
@@ -279,25 +279,27 @@ test(
     })
 
     await test.step('Clicking the logo takes us back to the projects page / home', async () => {
-      await page.getByTestId('app-logo').click()
+      await homePage.goToHomePageFromModeling()
+      await homePage.projectsLoaded()
 
-      await expect(page.getByRole('link', { name: 'bracket' })).toBeVisible()
-      await expect(page.getByText('router-template-slate')).toBeVisible()
-      await expect(page.getByText('Create project')).toBeVisible()
+      await expect(
+        homePage.projectCardTitle.filter({ hasText: /^bracket$/ })
+      ).toBeVisible()
+      await expect(
+        homePage.projectCardTitle.filter({ hasText: /^router-template-slate$/ })
+      ).toBeVisible()
+      await expect(homePage.projectButtonNew).toBeVisible()
     })
 
     await test.step('Opening the router-template project should load', async () => {
-      await expect(page.getByText('router-template-slate')).toBeVisible()
-
-      await page.getByText('router-template-slate').click()
-
+      await homePage.openProject('router-template-slate')
       await sceneFixture.waitForSketchButtonEnabled()
     })
 
     await test.step('All panes opened before should be visible', async () => {
-      await expect(page.locator('#code-pane')).toBeVisible()
-      await expect(page.locator('#variables-pane')).toBeVisible()
-      await expect(page.locator('#logs-pane')).toBeVisible()
+      await expect(paneRegion(page, 'code')).toBeVisible()
+      await expect(paneRegion(page, 'variables')).toBeVisible()
+      await expect(paneRegion(page, 'logs')).toBeVisible()
     })
   }
 )

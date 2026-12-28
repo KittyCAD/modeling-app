@@ -1,4 +1,5 @@
 import type { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expectRenderedDiagnosticText } from '@e2e/playwright/lib/textAssertions'
@@ -66,9 +67,7 @@ async function openProjectCode(
   await home.projectButtonNew.click()
   await home.projectTextName.fill('Language services')
   await home.projectButtonContinue.click()
-  const toggle = page.getByRole('switch', { name: 'Code Editor' })
-  await expect(toggle).toBeVisible()
-  if (!(await toggle.isChecked())) await toggle.click()
+  await openPane(page, 'code')
   const content = page.locator('.cm-content').first()
   await content.click()
   await page.keyboard.press('ControlOrMeta+a')
@@ -693,9 +692,13 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
         'topAng'
       )
 
-      const secondTopAng = page.getByText('topAng').first()
-      await secondTopAng?.dblclick()
+      // The diagnostic itself also contains the word topAng.
+      const duplicate = editorFixture.codeContent
+        .locator('.cm-line')
+        .filter({ hasText: 'topAng = 42' })
+      await duplicate.getByText('topAng', { exact: true }).dblclick()
       await page.keyboard.type('otherAng')
+      await expect(editorFixture.codeContent).toContainText('otherAng = 42')
 
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
     }

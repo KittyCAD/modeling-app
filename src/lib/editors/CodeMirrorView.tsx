@@ -1,14 +1,15 @@
+import type { EditorView as NativeEditorView } from '@codemirror/view'
+import type { Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import type { Editor } from '@src/lib/editors/registry/contract'
 import {
-  pendingFileOpen,
   filePreview,
+  pendingFileOpen,
 } from '@src/lib/projectSession/next/pendingFileOpen'
 import { AreaMenu, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
-import type { Editor } from '@src/lib/editors/registry/contract'
 import type { ComponentProps } from 'react'
-import type { Signal } from '@preact/signals-core'
 import { lazy, Suspense, useContext, useEffect, useRef } from 'react'
-import type { EditorView as NativeEditorView } from '@codemirror/view'
 import styles from './CodeMirrorView.module.css'
 
 /** Attach the presentation-owned CodeMirror surface without resetting or destroying it on unmount. */
@@ -26,8 +27,22 @@ export function CodeMirrorView({
     const container = parent.current
     if (!container) return
     container.appendChild(view.dom)
+    // CodeMirror reads Find on keyup or change. A drop can precede both.
+    function commitDroppedSearch(event: Event) {
+      const input = event.target
+      if (
+        event instanceof InputEvent &&
+        event.inputType === 'insertFromDrop' &&
+        input instanceof HTMLInputElement &&
+        input.matches('.cm-search input[name=search]')
+      ) {
+        input.dispatchEvent(new Event('change'))
+      }
+    }
+    container.addEventListener('input', commitDroppedSearch)
     if (mounted) mounted.value = true
     return () => {
+      container.removeEventListener('input', commitDroppedSearch)
       if (view.dom.parentElement === container) {
         if (mounted) mounted.value = false
         container.removeChild(view.dom)
@@ -74,7 +89,11 @@ export function CodeArea({
         </AreaMenu>
       )}
       {loading && (
-        <div role="status" aria-label="Loading file">
+        <div
+          role="status"
+          aria-label="Loading file"
+          className="p-3 text-[13px] text-2"
+        >
           Loading file…
         </div>
       )}
@@ -84,7 +103,10 @@ export function CodeArea({
           {preview.openAnyway && (
             <button
               type="button"
-              className="action-button"
+              className={getActionButtonClasses({
+                variant: 'primary',
+                size: 'sm',
+              })}
               onClick={preview.openAnyway}
             >
               Open anyway
@@ -93,7 +115,10 @@ export function CodeArea({
           {preview.importFile && (
             <button
               type="button"
-              className="action-button"
+              className={getActionButtonClasses({
+                variant: 'primary',
+                size: 'sm',
+              })}
               onClick={preview.importFile}
             >
               Import in current file

@@ -1,5 +1,10 @@
 import fsZds from '@src/lib/fs-zds'
-import { FILE_EXT, PROJECT_ENTRYPOINT } from '@src/lib/constants'
+import {
+  FILE_EXT,
+  PROJECT_ENTRYPOINT,
+  PROJECT_SETTINGS_FILE_NAME,
+  SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import type { FileEntry } from '@src/lib/project'
 import type { ProjectFileMutation } from '@src/lib/projectSession/next/contract'
@@ -13,6 +18,33 @@ const paths = {
   get sep() {
     return fsZds.sep
   },
+}
+
+export function visibleEntries(entries: FileEntry[]): FileEntry[] {
+  return entries
+    .filter(
+      ({ name, children }) =>
+        !name.startsWith('.') &&
+        (children !== null ||
+          (name !== PROJECT_SETTINGS_FILE_NAME && name !== SETTINGS_FILE_NAME))
+    )
+    .map((entry) =>
+      entry.children
+        ? { ...entry, children: visibleEntries(entry.children) }
+        : entry
+    )
+}
+
+export function hasFile(project: Project, path: string) {
+  return containsFile(project.contents.children, path)
+}
+
+function containsFile(entries: readonly FileEntry[], path: string): boolean {
+  return entries.some((entry) =>
+    entry.children === null
+      ? entry.path === path
+      : containsFile(entry.children, path)
+  )
 }
 
 export function listProjectFiles(entries: readonly FileEntry[]): FileEntry[] {
@@ -62,7 +94,7 @@ export function applyProjectFileMutation(
       ? fsZds.resolve(left) === fsZds.resolve(right)
       : fsZds.relative(left, right) === ''
   const destination =
-    mutation.type === 'created' ? mutation.path : mutation.destination
+    mutation.type === 'renamed' ? mutation.destination : mutation.path
   const relative = getContainedRelativePath(paths, root.path, destination)
   if (!relative) return new Error('Expected a file path within the project')
   const path = fsZds.join(root.path, relative)
@@ -101,6 +133,7 @@ export function applyProjectFileMutation(
       ? directory
       : { ...directory, children }
   }
+  if (mutation.type === 'deleted') return remove(root, path)
   const tree =
     mutation.type === 'renamed' ? remove(root, mutation.source) : root
   function rebase(entry: FileEntry, path: string): FileEntry {

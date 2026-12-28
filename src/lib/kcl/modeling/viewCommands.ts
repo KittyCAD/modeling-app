@@ -46,14 +46,21 @@ export function boundSceneCommands(
 }
 
 export async function setViewFileUnits(
-  context: Pick<ModelingViewContext, 'executor' | 'wasm' | 'render'>,
+  context: Pick<
+    ModelingViewContext,
+    'executor' | 'wasm' | 'render' | 'preview'
+  >,
   unit: UnitLength
 ): Promise<Error | undefined> {
   const { editor } = context.executor
   const before = editor.contents.peek()
   const source = editor.src.peek()
   const wasm = await context.wasm
-  if (editor.signal.aborted || editor.readOnly.peek())
+  if (
+    editor.signal.aborted ||
+    editor.readOnly.peek() ||
+    context.preview?.peek()
+  )
     return new Error('The editor is closed or read-only.')
   if (editor.contents.peek() !== before || editor.src.peek() !== source)
     return new Error(

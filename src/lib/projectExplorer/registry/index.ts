@@ -1,8 +1,18 @@
+import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
+import { SelectedFileStatus } from '@src/lib/projectExplorer/SelectedFileStatus'
+import { ScopeLabel } from '@src/lib/statusBar/StatusBar'
+import {
+  companionsFacet,
+  type Companion,
+} from '@src/lib/workspaces/registry/companions'
+
+import { fileTreeAutomation } from '@src/lib/projectExplorer/areaAutomation'
 import { lazy, createElement } from 'react'
 import { contribute, factory } from 'plankton'
 import { useSignals } from '@preact/signals-react/runtime'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import {
+  workspaceTabsService,
   workspaceAreasFacet,
   type ProjectAreaProps,
 } from '@src/lib/workspaces/registry/contract'
@@ -28,6 +38,7 @@ export default factory({
   key: 'project-explorer.area',
   dependencies: {
     observed: inputs({
+      tabs: observeService(workspaceTabsService),
       wasm: observe(wasmPromiseFacet),
       editors: observeService(editorsService),
       projects: observeService(projectSessionService),
@@ -68,14 +79,72 @@ export default factory({
           observed.models.current.value?.value.get(target)?.importFile,
       })
     }
+    const filesArea = {
+      id: 'files',
+      Unbound: () =>
+        createElement(
+          'p',
+          { className: 'm-auto p-4 text-center text-sm text-2' },
+          'Select a project to browse its files.'
+        ),
+      zookeeper: fileTreeAutomation,
+      scope: 'project' as const,
+      label: 'Project Files',
+      icon: 'folder' as const,
+      Component: ProjectFiles,
+    }
+    function ProjectStatus() {
+      useSignals()
+      const tabs = observed.tabs.current.value
+      const opening = observed.projects.current.value?.currentSession.value
+      const selected = tabs?.selection.value
+      const tab = tabs?.items.value.find(
+        (item) => item.id === tabs.activeId.value
+      )
+      if (
+        !selected ||
+        !tab ||
+        tab.scope === 'global' ||
+        !tab.file ||
+        tab.id !== selected.tabId ||
+        tab.opening !== opening
+      )
+        return opening
+          ? createElement(ScopeLabel, {
+              project: opening.project.value.metadata.title,
+            })
+          : null
+      return createElement(SelectedFileStatus, {
+        tab,
+        wasm: observed.wasm.value,
+        file: tab.file,
+        arrangement: selected.arrangement,
+        filesArea,
+      })
+    }
     return {
       items: [
-        contribute(workspaceAreasFacet, () => ({
-          id: 'files',
-          scope: 'project' as const,
-          label: 'Project Files',
-          icon: 'folder' as const,
-          Component: ProjectFiles,
+        contribute(
+          companionsFacet,
+          (): Companion => ({
+            id: 'files.project',
+            scope: 'project',
+            areaType: 'files',
+            label: 'Project name',
+            present: (opening) => ({
+              icon: 'folder',
+              label: opening.project.value.metadata.title,
+              detail: 'Reveal Files',
+            }),
+          })
+        ),
+        contribute(workspaceAreasFacet, () => filesArea),
+        contribute(statusBarGlobalItemsFacet, () => ({
+          id: 'selected-file',
+          order: -100,
+          scopes: ['project'],
+          arrangement: { label: 'Project context', icon: 'file' as const },
+          component: () => createElement(ProjectStatus),
         })),
       ],
     }

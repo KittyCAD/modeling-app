@@ -26,6 +26,8 @@ export function CloudProjectStatus({
       </span>
     )
   return (
-    <SaveFeedback status={status} onRetry={onRetry} className={className} />
+    <div className="flex h-7 w-36 shrink-0 justify-end">
+      <SaveFeedback status={status} onRetry={onRetry} className={className} />
+    </div>
   )
 }

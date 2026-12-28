@@ -32,7 +32,7 @@ interface RetainedSelection {
   defaultPlanes: DefaultPlaneStr[]
 }
 
-function artifactKey(graph: ArtifactGraph, id: string) {
+export function artifactKey(graph: ArtifactGraph, id: string) {
   const artifact = graph.get(id)
   const refs = getCodeRefsByArtifactId(id, graph)
   if (artifact && refs?.length)

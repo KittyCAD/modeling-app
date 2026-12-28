@@ -88,7 +88,9 @@ export function modelingTestContext(
     stale: false,
     result: resource.runtime.state.peek(),
   })
+  const preview = signal(false)
   const context: ModelingViewContext = {
+    preview,
     settings,
     behavior: { presentation: signal(undefined), error: signal(undefined) },
     get behaviorError() {
@@ -141,6 +143,7 @@ export function modelingTestContext(
   })
   return {
     context,
+    preview,
     resource,
     editor,
     areaState,
@@ -160,6 +163,7 @@ export function modelingTestContext(
 export function modelingBehaviorTestContext(context: ModelingViewContext) {
   return {
     editor: context.executor.editor,
+    preview: context.preview,
     view: {
       id: Symbol(),
       editor: context.executor.editor,

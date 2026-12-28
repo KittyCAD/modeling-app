@@ -1,3 +1,4 @@
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { observations as homeProjects } from '@src/registry/contracts/homeProjects'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -29,7 +30,7 @@ import {
   keymapScopesFacet,
   keymapService,
 } from '@src/registry/contracts/keymap'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { observe, observeService } from '@src/registry/inputs'
 import {
   PROJECT_ARCHIVE_COMMAND,
@@ -156,13 +157,14 @@ export const projectMenuActions = factory({
             Component: OpenDesktopMenuItem,
             isVisible: (session) => {
               const project = session.project.value
-              const id = project.storage?.projectId
+              const id = cloudProjectId(project)
               return (
                 !isDesktop() &&
                 !!id &&
                 REGEXP_UUIDV4.test(id) &&
-                cloud.cloudStorageService.current.value?.pathFor(id) ===
-                  project.contents.path
+                (!!project.version ||
+                  cloud.cloudStorageService.current.value?.pathFor(id) ===
+                    project.contents.path)
               )
             },
           },

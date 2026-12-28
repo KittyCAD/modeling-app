@@ -1,5 +1,7 @@
+import { interfaceArea } from '@src/lib/apiAccount/registry/interface'
 import { lazy } from 'react'
 import { contribute } from 'plankton'
+import { tokenSession } from '@src/lib/apiAccount/registry/tokenSession'
 import {
   workspaceAreasFacet,
   type AreaContribution,
@@ -24,8 +26,39 @@ const apiAreas: AreaContribution[] = [
       default: (await import('@src/lib/apiAccount/ApiAreas')).ApiUsage,
     })),
   },
+  {
+    id: 'api.integrations',
+    scope: 'global',
+    label: 'Integrations',
+    icon: 'link',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/apiAccount/Integrations'))
+        .IntegrationsPanel,
+    })),
+  },
+  {
+    id: 'api.analytics',
+    scope: 'global',
+    label: 'Analytics',
+    icon: 'scales',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/apiAccount/Analytics')).AnalyticsArea,
+    })),
+  },
+  {
+    // Preserve the placement ID in existing user-defined workspaces.
+    id: 'api.playground',
+    scope: 'global',
+    label: 'API reference',
+    icon: 'layout',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/apiAccount/ApiReference')).ApiReference,
+    })),
+  },
 ]
 
-export default apiAreas.map((area) =>
-  contribute(workspaceAreasFacet, () => area)
-)
+export default [
+  tokenSession,
+  interfaceArea,
+  ...apiAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
+]

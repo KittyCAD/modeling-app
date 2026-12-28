@@ -543,10 +543,6 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
   if (!directory || !info.tags.includes('@vcr')) {
     return undefined
   }
-  if (info.tags.includes('@streamRenderer')) {
-    throw new Error('@vcr does not support @streamRenderer')
-  }
-
   const key = createHash('sha256')
     .update(
       JSON.stringify([

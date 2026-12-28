@@ -2,7 +2,10 @@ import { join } from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
 import { doExport } from '@e2e/playwright/lib/exportSupport'
-import { expectKeybindingsSettingsVisible } from '@e2e/playwright/lib/settingsSupport'
+import {
+  expectKeybindingsSettingsVisible,
+  openUserSettings,
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
@@ -32,7 +35,7 @@ test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
 
 test(
   'Successful export shows a success toast',
-  { tag: ['@desktop', '@skipLocalEngine'] },
+  { tag: '@desktop' },
   async (
     { page, homePage, cmdBar, tronApp, scene, folderSetupFn },
     testInfo
@@ -56,9 +59,6 @@ body001 = extrude(region001, length = 4mm)`
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.openProject('export-example')
     await scene.settled()
-    await expect(
-      page.getByRole('button', { name: 'Export 3D model' })
-    ).toBeEnabled()
 
     if (!tronApp) throwTronAppMissing()
 
@@ -121,25 +121,25 @@ test(
 )
 
 test(
-  'Keyboard shortcuts can be viewed through the help menu',
+  'Keyboard shortcuts can be viewed through the account menu',
   { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
+    await homePage.createAndGoToProject()
 
-    await page.waitForURL('file:///**', { waitUntil: 'domcontentloaded' })
-    await page
-      .getByRole('button', { name: 'Start Sketch' })
-      .waitFor({ state: 'visible' })
-
-    // Open the help menu
-    await page.getByRole('button', { name: 'Help and resources' }).click()
+    await page.getByTestId('user-sidebar-toggle').click()
 
     // Open the keyboard shortcuts
     await page.getByRole('button', { name: 'Keyboard Shortcuts' }).click()
 
     // Verify the URL and that you can see a list of shortcuts
-    await expect.poll(() => page.url()).toContain('?tab=keybindings')
+    await expect
+      .poll(() =>
+        new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get(
+          'settings'
+        )
+      )
+      .toBe('keybindings')
     await expectKeybindingsSettingsVisible(page)
   }
 )
@@ -153,23 +153,19 @@ test(
 
     await page.waitForURL('file:///**', { waitUntil: 'domcontentloaded' })
 
-    const settingsButton = page.getByRole('link', {
-      name: 'Settings',
-      exact: false,
-    })
     const settingsCloseButton = page.getByTestId('settings-close-button')
 
-    await settingsButton.click()
-    await expect.poll(() => page.url()).toContain('/settings')
+    await openUserSettings(page)
+    await expect.poll(() => page.url()).toContain('settings=')
 
     // Make sure that delete doesn't go back from settings
     await page.keyboard.press('Delete')
-    await expect.poll(() => page.url()).toContain('/settings')
+    await expect.poll(() => page.url()).toContain('settings=')
 
     // Now close the settings and try delete again,
     // make sure it doesn't go back to settings
     await settingsCloseButton.click()
     await page.keyboard.press('Delete')
-    await expect.poll(() => page.url()).not.toContain('/settings')
+    await expect.poll(() => page.url()).not.toContain('settings=')
   }
 )

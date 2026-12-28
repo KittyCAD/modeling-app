@@ -1,7 +1,7 @@
 import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EntityType } from '@kittycad/lib'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type {
   Actor,
   ActorRefFrom,
@@ -144,6 +144,8 @@ export type Command<
   machineActor?: Actor<T>
   /** Capture an invocation target before opening command arguments. */
   prepare?: () => Command | undefined
+  /** Place this invocation's argument and review panels next to its launcher. */
+  commandBarAnchor?: RefObject<HTMLElement | null>
   onSubmit: (data?: CommandSchema, wasmInstance?: ModuleType) => unknown
   onCancel?: () => void
   args?: {

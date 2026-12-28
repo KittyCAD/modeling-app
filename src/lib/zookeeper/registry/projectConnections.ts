@@ -17,7 +17,7 @@ type Dependencies = Extract<
   ZookeeperSessionControllerDependencies,
   { projectHost: unknown }
 >
-type Binding = Pick<Dependencies, 'projectHost'> & {
+type Binding = Pick<Dependencies, 'projectHost' | 'prepareModelReveal'> & {
   activeGroup?: () => EditorAreaGroup | undefined
 }
 type Inputs = Dependencies &
@@ -34,19 +34,23 @@ function followPresentation(
 ): Binding {
   const host = () => binding.value?.projectHost
   return {
+    prepareModelReveal: (id, busy) =>
+      binding.peek()?.prepareModelReveal?.(id, busy),
     projectHost: {
+      isDetached: () => !host() || !host()?.identity(),
+      documents: () => host()?.documents?.(),
       identity: () => host()?.identity(),
       project: () => host()?.project(),
       activeEditor: () => host()?.activeEditor(),
       activeFile: () => host()?.activeFile(),
       activeSource: () => host()?.activeSource(),
-      reloadFiles: async (current) => host()?.reloadFiles(current),
     },
   }
 }
 
 interface Connection {
   opening: object
+  project: Dependencies['projectReference']
   controller: Controller
   binding: Signal<Binding | undefined>
   projectId?: string
@@ -55,9 +59,13 @@ interface Connection {
 }
 
 /** A turn keeps its opening and write lock through the final write. Only presentation callbacks detach on navigation. */
-export function createProjectConnections(locks: ProjectWriteLocks) {
+export function createProjectConnections(
+  locks: ProjectWriteLocks,
+  reasoningModes?: ReadonlySignal<Dependencies['reasoningModes']>
+) {
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
+  let selections = new WeakMap<object, string>()
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -70,6 +78,7 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
   }
   function clear() {
     generation++
+    selections = new WeakMap()
     for (const path of entries.peek().keys()) close(path)
   }
   function start(
@@ -77,9 +86,19 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     create: typeof createZookeeperSessionController,
     retain: () => (() => void) | Error
   ) {
-    const { projectHost, activeGroup, connectCommands, ...persistent } = deps
+    const {
+      projectHost,
+      activeGroup,
+      prepareModelReveal,
+      connectCommands,
+      ...persistent
+    } = deps
     const { path, cloudProjectId } = persistent.projectReference
-    const binding = signal<Binding | undefined>({ projectHost, activeGroup })
+    const binding = signal<Binding | undefined>({
+      projectHost,
+      activeGroup,
+      prepareModelReveal,
+    })
     const opening = projectHost.identity()
     if (!opening) return new Error('The project opening has closed')
     const lease = locks.acquire(path)
@@ -90,11 +109,15 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
       return release
     }
     let controller: Controller
+    let clientCommands: ClientCommandTransport | undefined
     try {
+      clientCommands = connectCommands?.(() => binding.value)
       controller = create({
         ...persistent,
+        resumeConversationId: selections.get(opening),
+        reasoningModes: reasoningModes?.peek(),
         // The socket can outlive a Tab. Commands resolve the attached host on each request.
-        clientCommands: connectCommands?.(() => binding.peek()),
+        clientCommands,
         ...followPresentation(binding),
       })
     } catch (error) {
@@ -103,25 +126,40 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
       return error instanceof Error ? error : new Error(String(error))
     }
     const stopWatching = effect(() => {
-      if (binding.value || controller.hasPendingWork.value) return
+      if (binding.value) return
+      clientCommands?.endTurn?.()
+      if (controller.hasPendingWork.value) return
       // A turn can finish and dispatch a queued prompt in the same update.
       queueMicrotask(() => {
         if (
           !binding.peek() &&
           !controller.hasPendingWork.peek() &&
           entries.peek().get(path)?.controller === controller
-        )
+        ) {
+          const id = controller.currentConversationId.peek()
+          const history = controller.conversationIds.peek()
+          if (id && history.includes(id)) selections.set(opening, id)
+          // Leave the previous selection intact during a pending history read.
+          else if (
+            id ||
+            history.length ||
+            persistent.initialConversationId !== undefined
+          )
+            selections.delete(opening)
           close(path)
+        }
       })
     })
     const entry: Connection = {
       opening,
+      project: persistent.projectReference,
       controller,
       binding,
       projectId: persistent.projectId,
       cloudProjectId,
       stop() {
         stopWatching()
+        clientCommands?.endTurn?.()
         binding.value = undefined
         const disposal = controller.dispose().finally(() => {
           release()
@@ -136,6 +174,8 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
     return entry
   }
   return {
+    projects: () =>
+      Array.from(entries.value.values(), ({ project }) => project),
     forPath: (path: string) => entries.value.get(path)?.controller,
     updateToken(token: string) {
       for (const entry of entries.peek().values())
@@ -172,11 +212,13 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
         !deps.projectHost.identity()
       )
         return
-      const entry = entries.peek().get(path) ?? start(deps, create, retain)
+      const retained = entries.peek().get(path)
+      const entry = retained ?? start(deps, create, retain)
       if (entry instanceof Error) return Promise.reject(entry)
       const binding = {
         projectHost: deps.projectHost,
         activeGroup: deps.activeGroup,
+        prepareModelReveal: deps.prepareModelReveal,
       }
       entry.binding.value = binding
       lifetime.addEventListener(
@@ -186,6 +228,14 @@ export function createProjectConnections(locks: ProjectWriteLocks) {
         },
         { once: true }
       )
+      // A retained controller has already read its initial conversation.
+      const requested = deps.initialConversationId
+      if (retained && requested !== undefined) {
+        const controller = retained.controller
+        if (requested === null) await controller.startConversation()
+        else if (requested !== controller.currentConversationId.peek())
+          await controller.openConversation(requested)
+      }
       return entry.controller
     },
     async dispose() {

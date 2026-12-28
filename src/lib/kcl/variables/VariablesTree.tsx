@@ -23,13 +23,12 @@ export function CopyVariablesButton({ variables }: { variables: VariableMap }) {
   return (
     <ActionButton
       Element="button"
+      variant="ghost"
+      size="sm"
+      iconOnly
+      tabIndex={-1}
       aria-label="Copy variables to clipboard"
-      iconStart={{
-        icon: 'clipboardPlus',
-        iconClassName: '!text-current',
-        bgClassName: 'bg-transparent',
-      }}
-      className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
+      iconStart={{ icon: 'clipboardPlus' }}
       onClick={copyProgramMemoryToClipboard}
     >
       <Tooltip position="bottom-right">Copy to clipboard</Tooltip>

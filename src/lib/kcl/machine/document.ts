@@ -203,6 +203,20 @@ export function createModelingDocumentAdapter(
       })
       return view
     },
+    // A refresh may have retired this view while the document stayed open.
+    // Only commit history on that same document, without publishing text.
+    commitAppliedEdit: (path: string, before: string, after: string) => {
+      if (
+        editor.signal.aborted ||
+        editor.src.peek() !== path ||
+        editor.contents.peek() !== after
+      )
+        return
+      editor.dispatch({
+        effects: committedInteractiveEdit.of({ before, after }),
+        annotations: isolateHistory.of('full'),
+      })
+    },
     undo: () => editor.undo(),
     redo: () => editor.redo(),
     get deferred() {

@@ -1,3 +1,4 @@
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/statusBarStyles'
 import { Popover } from '@headlessui/react'
 import { HelpMenu } from '@src/components/HelpMenu'
 import { AutoUpdateDownloadStatus } from '@src/components/StatusBar/AutoUpdateDownloadStatus'
@@ -71,7 +72,7 @@ function EnvironmentStatusBarItem() {
   return (
     <Popover className="relative flex items-stretch">
       <Popover.Button
-        className="m-0 p-0 border-0 flex items-stretch"
+        className={defaultStatusBarItemClassNames}
         data-testid="environment-subdomain-bar"
       >
         <EnvironmentChip />
