@@ -1,4 +1,4 @@
-import type { AreaTools } from '@src/lib/editorTools/tools'
+import type { AreaTools } from '@src/lib/editors/tools/tools'
 import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'

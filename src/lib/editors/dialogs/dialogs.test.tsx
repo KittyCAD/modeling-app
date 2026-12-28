@@ -1,13 +1,13 @@
 import { signal } from '@preact/signals-core'
-import { createEditorDialogs } from '@src/lib/editorDialogs/dialogs'
-import { EditorDialogsHost } from '@src/lib/editorDialogs/EditorDialogsHost'
-import { editorDialogViewsFacet } from '@src/lib/editorDialogs/registry/contract'
+import { createEditorDialogs } from '@src/lib/editors/dialogs/dialogs'
+import { EditorDialogsHost } from '@src/lib/editors/dialogs/EditorDialogsHost'
+import { editorDialogViewsFacet } from '@src/lib/editors/dialogs/registry/contract'
 import { createEditorDocument } from '@src/lib/editors/document'
 import {
   editorTools,
   editorRefactorings,
-} from '@src/lib/editorTools/registry/contract'
-import { createAreaTools } from '@src/lib/editorTools/tools'
+} from '@src/lib/editors/tools/registry/contract'
+import { createAreaTools } from '@src/lib/editors/tools/tools'
 import { act, render, fireEvent, screen } from '@testing-library/react'
 import { Registry, contribute } from 'plankton'
 import { it, expect } from 'vitest'

@@ -1,5 +1,5 @@
 import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
-import { createAreaTools } from '@src/lib/editorTools/tools'
+import { createAreaTools } from '@src/lib/editors/tools/tools'
 import { fileTools } from '@src/lib/kcl/registry/fileTools'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'

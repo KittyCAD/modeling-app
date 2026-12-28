@@ -4,7 +4,7 @@ import type { Editor } from '@src/lib/editors/registry/contract'
 import type {
   CollectDialog,
   EditorDialogView,
-} from '@src/lib/editorDialogs/registry/contract'
+} from '@src/lib/editors/dialogs/registry/contract'
 
 interface ActiveDialog {
   id: number

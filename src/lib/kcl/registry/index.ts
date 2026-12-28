@@ -1,10 +1,10 @@
-import { createAreaTools } from '@src/lib/editorTools/tools'
+import { createAreaTools } from '@src/lib/editors/tools/tools'
 import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
 import {
   editorTools,
   editorRefactorings,
   toolInputs,
-} from '@src/lib/editorTools/registry/contract'
+} from '@src/lib/editors/tools/registry/contract'
 import { fileToolContributions } from '@src/lib/kcl/registry/fileTools'
 import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'

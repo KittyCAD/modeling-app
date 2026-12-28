@@ -101,11 +101,11 @@ interaction observer only withdraws its context and contributed views.
 ## Contributing an editor tool
 
 A tool declares its Area, title, input collector and refactoring ID on
-[editorTools](../editorTools/registry/contract.ts). Register its source planner
+[editor tools](../editors/tools/registry/contract.ts). Register its source planner
 separately on `editorRefactorings`. One matching definition of each ID is
 required. A local text tool needs only the snapshot. A planner that uses an
 executor can declare a Plankton Service dependency and request facts for the
-snapshot's Area, Editor and version. See the [list and slide examples](../editorTools/tools.test.ts).
+snapshot's Area, Editor and version. See the [list and slide examples](../editors/tools/tools.test.ts).
 
 The Area owns one invocation at a time. Calling `tools.preview(id, input)`
 returns a proposed change or an error. A review surface can display `before`
@@ -139,7 +139,7 @@ also account for inference, constraints, continuous drawing and checkpoint undo.
 
 ### Local actions and the language server
 
-[The action encoder](../editorTools/codeAction.ts) emits a `refactor.rewrite`
+[The action encoder](../editors/tools/codeAction.ts) emits a `refactor.rewrite`
 with a versioned `WorkspaceEdit.documentChanges` entry. The URI and version
 belong to the local Area session. The generic LSP client and KCL server do
 not receive these actions. The [server](../../../rust/kcl-language-server/src/lsp/kcl/mod.rs)
