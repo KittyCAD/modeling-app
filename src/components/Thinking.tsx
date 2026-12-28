@@ -557,7 +557,10 @@ const bytesToDataUrl = (data: number[], mimetype: string): string => {
 }
 
 export const isExportDownloadFile = (file: MlCopilotFile): boolean => {
-  return file.metadata?.export_format !== undefined
+  return (
+    file.metadata?.export_format !== undefined ||
+    file.mimetype === 'application/pdf'
+  )
 }
 
 /**

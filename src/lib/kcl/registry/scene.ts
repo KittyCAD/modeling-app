@@ -158,7 +158,8 @@ export const sceneFactory = factory({
         capability,
         bindGeometry(session, 'interactive'),
         () => settingsRevision.value,
-        () => nativeSettings.configuration.peek()
+        () => nativeSettings.configuration.peek(),
+        () => session.resource.value?.runtime.machineFailure.value
       )
       onDispose(viewExecution.dispose)
       // Source capture can be debounced or wait for imports. Interrupt stale

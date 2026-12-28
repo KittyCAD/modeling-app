@@ -360,7 +360,7 @@ describe('ProjectExplorer', () => {
     })
     expect(onRowEnter.mock.calls[0][0].path).toBe(oneFile.path)
   })
-  it('should start renaming the active row with the F2 keymap shortcut', async () => {
+  it('returns focus to the tree when Escape cancels an F2 rename', async () => {
     project.children = [oneFile]
 
     render(
@@ -389,12 +389,15 @@ describe('ProjectExplorer', () => {
     fireEvent.click(screen.getByText('main.kcl'))
     fireEvent.keyDown(window, { key: 'F2' })
 
-    await waitFor(() => {
-      expect(screen.getByTestId('file-rename-field')).toHaveAttribute(
-        'placeholder',
-        'main.kcl'
-      )
-    })
+    const input = await screen.findByRole('textbox', { name: 'Rename file' })
+    expect(input).toHaveAttribute('placeholder', 'main.kcl')
+    await waitFor(() => expect(input).toHaveFocus())
+
+    fireEvent.change(input, { target: { value: 'draft.kcl' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.getByRole('tree')).toHaveFocus())
+    expect(screen.getByRole('treeitem')).toHaveTextContent('main.kcl')
   })
   it('should enable paste after copying the active row with the keymap shortcut', async () => {
     project.children = [oneFile]
@@ -742,7 +745,7 @@ describe('ProjectExplorer', () => {
     expect(items.length).toBe(1)
     expect(items[0].innerText).toBe('parts')
   })
-  it('should render a placefolder for a file when create file is pressed', () => {
+  it('labels the empty field for a new file', () => {
     const mainFile = createFile('main.kcl')
     project.children = [createFolder('parts', [mainFile])]
     addPlaceHoldersForNewFileAndFolder(project.children, project.path)
@@ -788,8 +791,9 @@ describe('ProjectExplorer', () => {
     expect(items.length).toBe(2)
     expect(items[0].innerText).toBe('parts')
 
-    const renameField = screen.getByTestId('file-rename-field')
-    expect(renameField.innerText).toBe('')
+    expect(screen.getByRole('textbox', { name: 'New file name' })).toHaveValue(
+      ''
+    )
   })
   it('should create a file in the folder targeted by the toolbar or context menu', async () => {
     project.children = [
@@ -869,7 +873,7 @@ describe('ProjectExplorer', () => {
     expect(activeFolder.nextElementSibling).toBe(contextMenuFileRow)
     expect(contextMenuFileRow).toHaveAttribute('aria-level', '2')
   })
-  it('should render a placefolder for a folder when create folder is pressed', () => {
+  it('labels the empty field for a new folder', () => {
     const mainFile = createFile('main.kcl')
     project.children = [createFolder('parts', [mainFile])]
     addPlaceHoldersForNewFileAndFolder(project.children, project.path)
@@ -916,8 +920,9 @@ describe('ProjectExplorer', () => {
     // The folder is shifted down because placeholders always render to the top of the correct tree level it is in.
     expect(items[1].innerText).toBe('parts')
 
-    const renameField = screen.getByTestId('file-rename-field')
-    expect(renameField.innerText).toBe('')
+    expect(
+      screen.getByRole('textbox', { name: 'New folder name' })
+    ).toHaveValue('')
   })
   it('should press create file, press create folder, press create file', () => {
     /**

@@ -7358,13 +7358,6 @@ description: Operations executed gridfinity-baseplate-magnets.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -10763,13 +10756,6 @@ description: Operations executed gridfinity-baseplate-magnets.kcl
                 "angle": "degrees"
               }
             }
-          },
-          "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
           },
           "sourceRange": []
         }

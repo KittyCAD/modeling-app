@@ -2911,7 +2911,8 @@ description: Artifact commands end-effector-gripper-fingers.kcl
         "extra_face_ids": [
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {

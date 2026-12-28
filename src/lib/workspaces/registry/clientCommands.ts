@@ -39,7 +39,7 @@ import {
 } from '@src/lib/workspaces/automation'
 import { edges } from '@src/lib/workspaces/layoutEdits'
 import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
-import { Scope } from '@src/lib/workspaces/scope'
+import { WorkspaceScope } from '@src/lib/workspaces/scope'
 import {
   placeStatus,
   statusKey,
@@ -54,7 +54,7 @@ type PersonalWorkspaces = {
 }
 
 type Context = {
-  tab: { id: string; file?: string; scope: 'file' | 'project' }
+  tab: { id: string; file?: string; scope: 'project' }
   areas: readonly AreaContribution[]
   library?: PersonalWorkspaces
   choices: readonly AvailableArea[]
@@ -99,7 +99,7 @@ export function workspaceCommandProvider(
 const layoutHelp =
   'layout_json is a JSON string of the layout tree returned by workspaces.inspect. Use unique node ids. Each area has kind "area", id, areaId, scope and collapsed (boolean). Each split has kind "split", id, direction "horizontal" (left to right) or "vertical" (top to bottom), children and matching positive sizes (relative weights). When a split includes frames, keep fractional rectangles paired with their children or omit frames to return to ordinary split sizing. Keep placement ids when moving areas. Use only listed areaId/scope pairs.'
 const ruleHelp =
-  'Optional rules_json is a JSON string array of file rules, e.g. [{"kind":"extension","extension":".kcl"}], [{"kind":"language","id":"kcl"}] or [{"kind":"path","path":"parts/main.kcl"}]. [] matches any file.'
+  'Optional rules_json is a JSON string array of file rules, e.g. [{"kind":"extension","extension":".kcl"}], [{"kind":"language","id":"kcl"}] or [{"kind":"path","path":"parts/main.kcl"}]. [] removes the file restriction.'
 
 function command(
   id: string,
@@ -173,7 +173,7 @@ const commands = [
   command(
     'create',
     'Create a personal Workspace',
-    'Save a named Workspace without switching. Optional scope (file, project, global) defaults to the current scope. Omit layout_json to copy the live layout. Project layouts cannot use file Areas. Global layouts use only global Areas. ' +
+    'Save a named Workspace without switching. Optional scope (project, global) defaults to the current scope. Omit layout_json to copy the live layout. Project layouts can match selected files with rules_json. ' +
       layoutHelp +
       ' ' +
       ruleHelp,
@@ -576,8 +576,8 @@ export function createWorkspaceCommands(deps: {
       return { deleted: own.id }
     }
     const scope = args.scope ?? own?.defaultScope ?? tab.scope
-    if (!Schema.is(Scope)(scope))
-      return new ClientCommandError('Choose file, project or global scope.')
+    if (!Schema.is(WorkspaceScope)(scope))
+      return new ClientCommandError('Choose project or global scope.')
     const proposed =
       typeof args.layout_json === 'string'
         ? readLayout(args.layout_json, context)
@@ -612,9 +612,9 @@ export function createWorkspaceCommands(deps: {
       )
     let fileRules = own?.fileRules
     if (typeof args.rules_json === 'string') {
-      if (scope !== 'file')
+      if (scope !== 'project')
         return new ClientCommandError(
-          'Only File Workspaces support file rules.'
+          'Only Project Workspaces support file rules.'
         )
       const rules = parseJson(
         args.rules_json,

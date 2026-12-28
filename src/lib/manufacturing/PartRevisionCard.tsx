@@ -3,7 +3,25 @@ import { Fragment, type ReactNode } from 'react'
 
 interface Comparison {
   part: DraftPart
-  previous?: readonly DraftPart[]
+  previous?: ReadonlyMap<string, DraftPart>
+}
+
+// Match a submitted part once. Re-adding its original file after an explicit
+// replacement creates a separate card, even if the specifications match.
+export function revisionSources(
+  parts: readonly DraftPart[],
+  submitted?: readonly DraftPart[]
+) {
+  if (!submitted?.length) return
+  const sources = new Map(submitted.map((part) => [part.entry, part]))
+  const replaced = new Set(parts.map((part) => part.replaces))
+  const byEntry = new Map<string, DraftPart>()
+  for (const part of parts) {
+    if (!part.replaces && replaced.has(part.entry)) continue
+    const source = sources.get(part.replaces ?? part.entry)
+    if (source) byEntry.set(part.entry, source)
+  }
+  return byEntry
 }
 
 const labels = ['Material', 'Finish', 'Quantity', 'Notes'] as const
@@ -19,7 +37,7 @@ function values(part: DraftPart) {
 }
 
 function fields({ part, previous }: Comparison) {
-  const before = previous?.find((item) => item.entry === part.entry)
+  const before = previous?.get(part.entry)
   const original = before && values(before)
   const current = values(part)
   return labels.map((label, index) => ({
@@ -62,7 +80,9 @@ export function RevisionFields({ part, previous }: Comparison) {
 
 function fileChanges(part: DraftPart, before: DraftPart) {
   const changes: string[] = []
-  if (
+  if (part.entry !== before.entry) {
+    changes.push(`Model: ${before.entry} → ${part.entry}`)
+  } else if (
     part.project.version &&
     before.project.version &&
     part.project.version !== before.project.version
@@ -93,8 +113,8 @@ export function PartRevisionCard({
   previous,
   children,
 }: Comparison & { children: ReactNode }) {
-  if (!previous?.length) return children
-  const before = previous.find((item) => item.entry === part.entry)
+  if (!previous) return children
+  const before = previous.get(part.entry)
   const files = before ? fileChanges(part, before) : []
   if (
     before &&
@@ -123,7 +143,10 @@ export function RemovedParts({
   previous?: readonly DraftPart[]
 }) {
   return previous
-    ?.filter((item) => !parts.some((part) => part.entry === item.entry))
+    ?.filter(
+      (item) =>
+        !parts.some((part) => (part.replaces ?? part.entry) === item.entry)
+    )
     .map((item) => (
       <div key={item.entry} className={card}>
         <span className={badge}>Removed</span> {item.entry}

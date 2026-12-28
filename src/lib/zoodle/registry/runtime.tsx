@@ -24,8 +24,7 @@ export interface ZoodleRuntimeExtensionSession {
 const zoodleStreamStackClassName = defineEngineSceneStreamClassName({
   id: 'zookeeper.zoodle.stream-stack',
   order: 100,
-  className:
-    'inset-4 z-20 rounded-lg before:content-[""] before:absolute before:-inset-4 before:bg-ml-green',
+  className: 'inset-0 z-20',
 })
 
 export async function activateZoodleRuntimeExtension(

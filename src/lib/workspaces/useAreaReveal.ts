@@ -1,16 +1,16 @@
-import { useLayoutEffect } from 'react'
-import toast from 'react-hot-toast'
 import { isErr } from '@src/lib/trap'
 import {
+  revealEditorArea,
   openAndRevealArea,
-  type AvailableArea,
 } from '@src/lib/workspaces/automation'
-import { revealDefaultArea, type Arrangement } from '@src/lib/workspaces/layout'
+import { type Arrangement, revealDefaultArea } from '@src/lib/workspaces/layout'
 import type {
   AreaContext,
   AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { useLayoutEffect } from 'react'
+import toast from 'react-hot-toast'
 
 /** Editors select the file first. Workspace owns placement and focus for
  * both editor requests and requests carried by navigation. */
@@ -25,7 +25,7 @@ export function useAreaReveal(
   const editor = editors?.areaToReveal.value
   const file =
     editor?.areaId &&
-    context.scope === 'file' &&
+    context.scope === 'project' &&
     context.active?.id === editor.id
       ? {
           areaId: editor.areaId,
@@ -50,17 +50,4 @@ export function useAreaReveal(
       : openAndRevealArea(arrangement, area)
     if (isErr(result)) toast.error(result.message)
   }, [arrangement, area, request, fromEditor])
-}
-
-// A preset's preferred neighbor may have become too small after resizing.
-export function revealEditorArea(
-  arrangement: Arrangement,
-  area: AvailableArea
-) {
-  const below = arrangement.definition.areas?.[area.id]?.preferBelow
-  if (below) {
-    const stacked = openAndRevealArea(arrangement, area, { below })
-    if (!isErr(stacked)) return stacked
-  }
-  return openAndRevealArea(arrangement, area)
 }

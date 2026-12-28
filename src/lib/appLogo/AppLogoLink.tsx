@@ -1,7 +1,7 @@
 import { Logo } from '@src/components/Logo'
 import { HeaderTooltip } from '@src/lib/appHeader/HeaderTooltip'
-import { PATHS } from '@src/lib/paths'
-import { Link } from 'react-router-dom'
+import { PATHS } from '@src/lib/navigation/paths'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 export function AppLogoLink() {
   return (

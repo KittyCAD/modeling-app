@@ -74,7 +74,6 @@ bracketBodySolid = extrude(
 insideBendFillet = fillet(
   bracketBodySolid,
   radius = insideBendRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -88,7 +87,6 @@ insideBendFillet = fillet(
 outsideBendFillet = fillet(
   insideBendFillet,
   radius = insideBendRadius + sheetMetalThickness,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -102,7 +100,6 @@ outsideBendFillet = fillet(
 freeEndCornerFillets = fillet(
   outsideBendFillet,
   radius = halfBracketWidth,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [
