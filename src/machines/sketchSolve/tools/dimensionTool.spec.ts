@@ -1363,6 +1363,298 @@ describe('dimensionTool', () => {
     }
   )
 
+  it('deselects a Shift-selected line and allows choosing a different line', async () => {
+    const { sceneInfra, addConstraintMock, events, toolDone } =
+      createParentHarness([
+        createSketchApiObject({ id: 0 }),
+        createPointApiObject({ id: 1, x: 0, y: 0 }),
+        createPointApiObject({ id: 2, x: 40, y: 0 }),
+        createPointApiObject({ id: 3, x: 0, y: 20 }),
+        createPointApiObject({ id: 4, x: 40, y: 20 }),
+        createLineApiObject({ id: 10, start: 1, end: 2 }),
+        createLineApiObject({ id: 11, start: 3, end: 4 }),
+      ])
+    const callbacks = vi.mocked(sceneInfra.setCallbacks).mock.calls[0]?.[0]
+    if (!callbacks?.onClick) throw new Error('Dimension click not registered')
+    await callbacks.onClick(createMouseEvent([20, 0], { shiftKey: true }))
+    await callbacks.onClick(createMouseEvent([20, 0]))
+    expect(
+      events.filter((event) => event.type === 'update selected ids').at(-1)
+    ).toMatchObject({ data: { selectedIds: [10] } })
+    await callbacks.onClick(createMouseEvent([20, 0], { shiftKey: true }))
+    expect(
+      events.filter((event) => event.type === 'update selected ids').at(-1)
+    ).toMatchObject({ data: { selectedIds: [], selectionCoordinates: {} } })
+    expect(addConstraintMock).not.toHaveBeenCalled()
+    expect(toolDone).not.toHaveBeenCalled()
+
+    await callbacks.onClick(createMouseEvent([20, 20]))
+    await vi.waitFor(() => expect(addConstraintMock).toHaveBeenCalledOnce())
+    expect(addConstraintMock.mock.calls[0][2]).toMatchObject({
+      type: 'Distance',
+      segments: [3, 4],
+    })
+  })
+
+  describe('Shift-click draft deselection', () => {
+    const clicks: Record<number, Coords2d> = {
+      10: [20, 0],
+      11: [20, 30],
+      12: [60, 20],
+    }
+
+    function createDeselectionHarness(initialSelectionIds: number[] = []) {
+      const harness = createParentHarness(
+        [
+          createSketchApiObject({ id: 0 }),
+          createPointApiObject({ id: 1, x: 0, y: 0 }),
+          createPointApiObject({ id: 2, x: 40, y: 0 }),
+          createPointApiObject({ id: 3, x: 0, y: 20 }),
+          createPointApiObject({ id: 4, x: 40, y: 40 }),
+          createPointApiObject({ id: 5, x: 60, y: 0 }),
+          createPointApiObject({ id: 6, x: 60, y: 40 }),
+          createLineApiObject({ id: 10, start: 1, end: 2 }),
+          createLineApiObject({ id: 11, start: 3, end: 4 }),
+          createLineApiObject({ id: 12, start: 5, end: 6 }),
+        ],
+        { initialSelectionIds, initialSelectionCoordinates: clicks }
+      )
+      const callbacks = vi.mocked(harness.sceneInfra.setCallbacks).mock
+        .calls[0]?.[0]
+      if (!callbacks?.onClick || !callbacks.onMove) {
+        throw new Error('Dimension callbacks not registered')
+      }
+      return {
+        ...harness,
+        onClick: callbacks.onClick,
+        onMove: callbacks.onMove,
+      }
+    }
+
+    function lastSelection(
+      events: ReturnType<typeof createParentHarness>['events']
+    ) {
+      return events
+        .filter((event) => event.type === 'update selected ids')
+        .at(-1)
+    }
+
+    it('cancels a line-length preview without committing it', async () => {
+      const {
+        onClick,
+        addConstraintMock,
+        editDistanceConstraintMock,
+        deleteObjectsMock,
+        events,
+        toolDone,
+      } = createDeselectionHarness()
+      await onClick(createMouseEvent(clicks[10]))
+      await vi.waitFor(() =>
+        expect(events.at(-1)?.type).toBe('set draft entities')
+      )
+      await onClick(createMouseEvent(clicks[10], { shiftKey: true }))
+      await vi.waitFor(() =>
+        expect(lastSelection(events)).toMatchObject({
+          data: { selectedIds: [], selectionCoordinates: {} },
+        })
+      )
+      expect(deleteObjectsMock.mock.calls[0][2]).toEqual([30])
+      expect(deleteObjectsMock.mock.calls[0][5]).toBe(false)
+      expect(editDistanceConstraintMock).not.toHaveBeenCalled()
+      expect(toolDone).not.toHaveBeenCalled()
+      await onClick(createMouseEvent(clicks[12]))
+      await vi.waitFor(() => expect(addConstraintMock).toHaveBeenCalledTimes(2))
+      expect(addConstraintMock.mock.calls[1][2]).toMatchObject({
+        type: 'Distance',
+        segments: [5, 6],
+      })
+    })
+
+    it.each([
+      { initial: false, removed: 10, retained: 11 },
+      { initial: false, removed: 11, retained: 10 },
+      { initial: true, removed: 10, retained: 11 },
+      { initial: true, removed: 11, retained: 10 },
+    ])(
+      'removes $removed from a pair (preselected: $initial) and retains $retained',
+      async ({ initial, removed, retained }) => {
+        const {
+          onClick,
+          onMove,
+          addConstraintMock,
+          deleteObjectsMock,
+          events,
+          toolDone,
+        } = createDeselectionHarness(initial ? [10, 11] : [])
+        if (initial) {
+          await onMove(createMouseEvent([20, 15]))
+        } else {
+          await onClick(createMouseEvent(clicks[10], { shiftKey: true }))
+          await onClick(createMouseEvent(clicks[11]))
+        }
+        await vi.waitFor(() =>
+          expect(events.at(-1)?.type).toBe('set draft entities')
+        )
+        await onClick(createMouseEvent(clicks[removed], { shiftKey: true }))
+        await vi.waitFor(() =>
+          expect(lastSelection(events)).toMatchObject({
+            data: {
+              selectedIds: [retained],
+              selectionCoordinates: { [retained]: clicks[retained] },
+            },
+          })
+        )
+        expect(deleteObjectsMock.mock.calls[0][2]).toEqual([30])
+        expect(toolDone).not.toHaveBeenCalled()
+        await onMove(createMouseEvent([80, 60]))
+        expect(addConstraintMock).toHaveBeenCalledOnce()
+        await onClick(createMouseEvent(clicks[12]))
+        await vi.waitFor(() =>
+          expect(addConstraintMock).toHaveBeenCalledTimes(2)
+        )
+        expect(addConstraintMock.mock.calls[1][2]).toMatchObject({
+          type: 'Angle',
+          lines: [retained, 12],
+        })
+      }
+    )
+
+    it.each(['creation', 'edit'] as const)(
+      'waits for preview %s before removing its selected line',
+      async (operation) => {
+        const {
+          onClick,
+          onMove,
+          addConstraintMock,
+          editDistanceConstraintMock,
+          deleteObjectsMock,
+          events,
+          toolDone,
+        } = createDeselectionHarness()
+        const pending = Promise.withResolvers<undefined>()
+        if (operation === 'creation') {
+          const add = addConstraintMock.getMockImplementation()
+          if (!add) throw new Error('Missing add implementation')
+          addConstraintMock.mockImplementationOnce(async (...args) => {
+            await pending.promise
+            return add(...args)
+          })
+          await onClick(createMouseEvent(clicks[10]))
+        } else {
+          await onClick(createMouseEvent(clicks[10]))
+          await vi.waitFor(() =>
+            expect(events.at(-1)?.type).toBe('set draft entities')
+          )
+          const edit = editDistanceConstraintMock.getMockImplementation()
+          if (!edit) throw new Error('Missing edit implementation')
+          editDistanceConstraintMock.mockImplementationOnce(async (...args) => {
+            await pending.promise
+            return edit(...args)
+          })
+          await onMove(createMouseEvent([20, 10]))
+        }
+        await onClick(createMouseEvent(clicks[10], { shiftKey: true }))
+        await onClick(createMouseEvent(clicks[12]))
+        await onMove(createMouseEvent([80, 60]))
+        expect(deleteObjectsMock).not.toHaveBeenCalled()
+        pending.resolve(undefined)
+        await vi.waitFor(() =>
+          expect(lastSelection(events)).toMatchObject({
+            data: { selectedIds: [] },
+          })
+        )
+        expect(deleteObjectsMock).toHaveBeenCalledOnce()
+        expect(deleteObjectsMock.mock.calls[0][2]).toEqual([30])
+        expect(
+          editDistanceConstraintMock.mock.calls.every(
+            (args) => args[5] === false
+          )
+        ).toBe(true)
+        expect(toolDone).not.toHaveBeenCalled()
+        await onClick(createMouseEvent(clicks[12]))
+        await vi.waitFor(() =>
+          expect(addConstraintMock).toHaveBeenCalledTimes(2)
+        )
+        expect(addConstraintMock.mock.calls[1][2]).toMatchObject({
+          segments: [5, 6],
+        })
+      }
+    )
+
+    it('retains the draft after deletion fails and allows retrying deselection', async () => {
+      const {
+        onClick,
+        addConstraintMock,
+        deleteObjectsMock,
+        events,
+        toolDone,
+      } = createDeselectionHarness()
+      await onClick(createMouseEvent(clicks[10]))
+      await vi.waitFor(() =>
+        expect(events.at(-1)?.type).toBe('set draft entities')
+      )
+      deleteObjectsMock.mockRejectedValueOnce(
+        new Error('Preview deletion failed')
+      )
+      await onClick(createMouseEvent(clicks[10], { shiftKey: true }))
+      await vi.waitFor(() => expect(deleteObjectsMock).toHaveBeenCalledOnce())
+      expect(lastSelection(events)).toMatchObject({
+        data: { selectedIds: [10] },
+      })
+      expect(
+        events.filter((event) => event.type === 'clear draft entities')
+      ).toEqual([])
+      await onClick(createMouseEvent(clicks[10], { shiftKey: true }))
+      await vi.waitFor(() =>
+        expect(lastSelection(events)).toMatchObject({
+          data: { selectedIds: [] },
+        })
+      )
+      expect(deleteObjectsMock.mock.calls.map((args) => args[2])).toEqual([
+        [30],
+        [30],
+      ])
+      expect(addConstraintMock).toHaveBeenCalledOnce()
+      expect(toolDone).not.toHaveBeenCalled()
+    })
+
+    it.each(['unequip', 'escape', 'invalidate'] as const)(
+      'finishes pending deselection before %s without restoring selection',
+      async (action) => {
+        const { actor, onClick, deleteObjectsMock, events, toolDone } =
+          createDeselectionHarness()
+        await onClick(createMouseEvent(clicks[10]))
+        await vi.waitFor(() =>
+          expect(events.at(-1)?.type).toBe('set draft entities')
+        )
+        const remove = deleteObjectsMock.getMockImplementation()
+        if (!remove) throw new Error('Missing delete implementation')
+        const pending = Promise.withResolvers<undefined>()
+        deleteObjectsMock.mockImplementationOnce(async (...args) => {
+          await pending.promise
+          return remove(...args)
+        })
+        await onClick(createMouseEvent(clicks[10], { shiftKey: true }))
+        await vi.waitFor(() => expect(deleteObjectsMock).toHaveBeenCalledOnce())
+        actor.getSnapshot().children.childTool?.send({ type: action })
+        const eventCount = events.length
+        expect(toolDone).not.toHaveBeenCalled()
+        pending.resolve(undefined)
+        await vi.waitFor(() => expect(toolDone).toHaveBeenCalledOnce())
+        expect(deleteObjectsMock).toHaveBeenCalledOnce()
+        expect(
+          events
+            .slice(eventCount)
+            .filter(
+              (event) =>
+                event.type === 'update selected ids' ||
+                event.type === 'update hovered id'
+            )
+        ).toEqual([])
+      }
+    )
+  })
+
   it('starts a smart line-length draft on the first unmodified click', async () => {
     const sketch = createSketchApiObject({ id: 0 })
     const lineStart = createPointApiObject({ id: 1, x: 0, y: 0 })

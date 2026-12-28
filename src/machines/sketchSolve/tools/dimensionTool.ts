@@ -174,6 +174,7 @@ type DimensionDraftContext =
 
 type DraftRuntime = {
   firstSelection: DimensionSelection | null
+  secondSelection: DimensionSelection | null
   draftContext: DimensionDraftContext | null
   draftConstraintId: number | null
   lastDraftKey: string | null
@@ -216,6 +217,7 @@ function sendParent(
 function createRuntime(): DraftRuntime {
   return {
     firstSelection: null,
+    secondSelection: null,
     draftContext: null,
     draftConstraintId: null,
     lastDraftKey: null,
@@ -1261,6 +1263,38 @@ function updateSelectedEntities(
   })
 }
 
+async function deselectDimensionEntity(
+  runtime: DraftRuntime,
+  context: DimensionToolContext,
+  self: ParentSketchSolveSender,
+  remainingSelection: DimensionSelection | null
+) {
+  deactivateRuntime(runtime)
+  try {
+    if (runtime.previewWork) {
+      await runtime.previewWork
+    }
+    if (runtime.cancelled) return
+    if (runtime.draftConstraintId !== null) {
+      await deleteVisiblePreviewConstraint(runtime, context, self)
+    }
+    if (runtime.cancelled) return
+    runtime.firstSelection = remainingSelection
+    runtime.secondSelection = null
+    runtime.draftContext = null
+    runtime.lastDraftKey = null
+    runtime.matchingConstraintId = null
+    toastToolbar.dismiss(DIMENSION_PLACEMENT_PROMPT_TOAST_ID)
+    toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
+    updateSelectedEntities(self, remainingSelection ? [remainingSelection] : [])
+    sendParent(self, { type: 'update hovered id', data: { hoveredId: null } })
+  } catch (error) {
+    if (!runtime.invalidated) toastSketchSolveError(error)
+  } finally {
+    if (!runtime.cancelled) runtime.active = true
+  }
+}
+
 function addDimensionListener({
   context,
   self,
@@ -1293,6 +1327,7 @@ function addDimensionListener({
     )
     if (draftContext) {
       runtime.firstSelection = firstSelection
+      runtime.secondSelection = secondSelection
       runtime.draftContext = draftContext
       toastToolbar(
         draftContext.type === 'angle'
@@ -1326,9 +1361,27 @@ function addDimensionListener({
 
       const mousePoint: Coords2d = [twoD.x, twoD.y]
       runtime.pointerOnPlane = true
+      const selection = getClosestDimensionSelection(mousePoint, context)
+      if (
+        args.mouseEvent.shiftKey &&
+        selection &&
+        (selection.id === runtime.firstSelection?.id ||
+          selection.id === runtime.secondSelection?.id)
+      ) {
+        const remainingSelection =
+          selection.id === runtime.firstSelection?.id
+            ? runtime.secondSelection
+            : runtime.firstSelection
+        runtime.commitWork = deselectDimensionEntity(
+          runtime,
+          context,
+          self,
+          remainingSelection
+        )
+        return
+      }
       if (!runtime.firstSelection) {
         // First click: choose a line, point, arc, or circle.
-        const selection = getClosestDimensionSelection(mousePoint, context)
         if (selection) {
           runtime.firstSelection = selection
           updateSelectedEntities(self, [selection])
@@ -1360,7 +1413,6 @@ function addDimensionListener({
         }
       } else if (!runtime.draftContext) {
         // Second click: complete a line/line, point/point, or point/line pair.
-        const selection = getClosestDimensionSelection(mousePoint, context)
         if (selection && selection.id !== runtime.firstSelection.id) {
           const draftContext = getDimensionDraftContext(
             runtime.firstSelection,
@@ -1369,6 +1421,7 @@ function addDimensionListener({
           )
 
           if (draftContext) {
+            runtime.secondSelection = selection
             runtime.draftContext = draftContext
             sendParent(self, {
               type: 'update hovered id',
@@ -1446,6 +1499,7 @@ function invalidateDimensionRuntime({
   runtime.cancelled = true
   runtime.invalidated = true
   runtime.firstSelection = null
+  runtime.secondSelection = null
   runtime.draftContext = null
   runtime.draftConstraintId = null
   runtime.lastDraftKey = null
