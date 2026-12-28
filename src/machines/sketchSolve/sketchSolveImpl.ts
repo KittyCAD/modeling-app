@@ -76,7 +76,6 @@ import { machine as centerArcTool } from '@src/machines/sketchSolve/tools/center
 import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
 import { machine as pointTool } from '@src/machines/sketchSolve/tools/pointTool'
-import { machine as rectTool } from '@src/machines/sketchSolve/tools/rectTool'
 import { machine as splineTool } from '@src/machines/sketchSolve/tools/splineTool'
 import { machine as tangentialArcTool } from '@src/machines/sketchSolve/tools/tangentialArcToolDiagram'
 import { machine as threePointArcTool } from '@src/machines/sketchSolve/tools/threePointArcToolDiagram'
@@ -261,9 +260,9 @@ const workflowActor = fromCallback<SketchInput, ToolInput>(
 export const equipTools = Object.freeze({
   trimTool,
   // both use the same tool, opened with a different flag
-  angledRectTool: rectTool,
-  centerRectTool: rectTool,
-  cornerRectTool: rectTool,
+  angledRectTool: workflowActor,
+  centerRectTool: workflowActor,
+  cornerRectTool: workflowActor,
   dimensionTool,
   pointTool,
   lineTool: workflowActor,

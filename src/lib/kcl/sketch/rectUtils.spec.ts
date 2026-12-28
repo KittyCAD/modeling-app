@@ -10,7 +10,7 @@ import {
   createDraftRectangle,
   getAngledRectangleCorners,
   updateDraftRectangleAligned,
-} from '@src/machines/sketchSolve/tools/rectUtils'
+} from '@src/lib/kcl/sketch/rectUtils'
 import {
   createLineApiObject,
   createMockKclManager,
@@ -175,7 +175,7 @@ describe('rectUtils.createDraftRectangle', () => {
 
     const pending = createDraftRectangle({
       rustContext,
-      kclManager,
+      fileSettings: kclManager.fileSettings,
       sketchId: 7,
       mode: 'center',
       origin: [12, 8],
@@ -303,7 +303,7 @@ describe('rectUtils.createDraftRectangle', () => {
 
     const result = await createDraftRectangle({
       rustContext,
-      kclManager,
+      fileSettings: kclManager.fileSettings,
       sketchId: 4,
       mode: 'corner',
       origin: [1, 2],
@@ -362,7 +362,7 @@ describe('rectUtils.createDraftRectangle', () => {
 
     await createDraftRectangle({
       rustContext,
-      kclManager,
+      fileSettings: kclManager.fileSettings,
       sketchId: 12,
       mode: 'corner',
       origin: [12, 8],
@@ -400,7 +400,7 @@ describe('rectUtils.updateDraftRectangleAligned', () => {
 
     await updateDraftRectangleAligned({
       rustContext,
-      kclManager,
+      fileSettings: kclManager.fileSettings,
       sketchId: 9,
       draft: {
         lineIds: [1, 2, 3, 4],
@@ -475,7 +475,7 @@ describe('rectUtils.updateDraftRectangleAligned', () => {
 
     await updateDraftRectangleAligned({
       rustContext,
-      kclManager,
+      fileSettings: kclManager.fileSettings,
       sketchId: 9,
       draft: {
         lineIds: [1, 2, 3, 4],
