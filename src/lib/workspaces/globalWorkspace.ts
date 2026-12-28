@@ -1,45 +1,30 @@
-import { area, designLayout, libraryView } from '@src/lib/workspaces/presets'
+import { dialogs, buildDialogReturnUrl, PATHS } from '@src/lib/navigation/paths'
+import { resolveGlobalResource } from '@src/lib/workspaces/globalNavigation'
+import { selectionEntry, shellAddress } from '@src/lib/navigation/selection'
+import { designLayout } from '@src/lib/workspaces/presets'
 import { globalWorkspaceOptions } from '@src/lib/workspaces/matching'
-import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
+import {
+  settingsLink,
+  inSettings,
+  withoutSettings,
+} from '@src/lib/settings/navigation'
 import type { Companion } from '@src/lib/workspaces/registry/companions'
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
-import { PATHS } from '@src/lib/routePaths'
-import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
+import { createArrangement } from '@src/lib/workspaces/layout'
 import {
   workspaceChoices,
   type WorkspaceCandidate,
 } from '@src/lib/workspaces/matching'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import type {
+  AreaContribution,
+  Navigation,
+} from '@src/lib/workspaces/registry/contract'
 import {
   isDesignDraft,
   workspaceTabId,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
-
-/** Without homebase, Libraries keeps the classic Welcome + Libraries split. */
-function librariesLayout(
-  workspace: Workspace,
-  homebaseEnabled: boolean
-): Workspace {
-  if (homebaseEnabled || workspace.id !== libraryView.id) {
-    return workspace
-  }
-  return {
-    ...workspace,
-    defaultVersion: 2,
-    layout: {
-      kind: 'split',
-      id: 'home',
-      direction: 'horizontal',
-      sizes: [26, 74],
-      children: [
-        area('home.welcome', 'global'),
-        area('home.libraries', 'global'),
-      ],
-    },
-  }
-}
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 
 /** Home and API share a global Tab. Library and sort parameters survive a picker change. */
 export function createGlobalWorkspace({
@@ -48,78 +33,94 @@ export function createGlobalWorkspace({
   definitions,
   areas,
   companions,
-  homebase,
+  defaultWorkspace,
+  navigation,
+  retainedQuery,
 }: {
-  tabs: ReadonlySignal<ReturnType<typeof createWorkspaceTabs>>
-  router: ReadonlySignal<Pick<RouterRegistryService, 'location' | 'navigate'>>
+  retainedQuery: (search: string) => URLSearchParams
+  tabs: ReturnType<typeof createWorkspaceTabs>
+  router: ReadonlySignal<Pick<RouterRegistryService, 'selection' | 'navigate'>>
   definitions: ReadonlySignal<readonly WorkspaceCandidate[]>
   companions: ReadonlySignal<readonly Companion[]>
   areas: ReadonlySignal<readonly AreaContribution[]>
-  homebase: ReadonlySignal<boolean>
+  navigation: ReadonlySignal<readonly Navigation[]>
+  defaultWorkspace: ReadonlySignal<string | undefined>
 }) {
-  const hasComposer = computed(() =>
-    areas.value.some(
-      (area) => area.scope === 'global' && area.id === 'home.composer'
-    )
-  )
-  const defaultWorkspace = computed(() =>
-    homebase.value && hasComposer.value ? 'home.dashboard' : libraryView.id
-  )
   const route = computed(() => {
-    const location = router.value.location.value
-    const requested =
-      new URLSearchParams(location.search).get('workspace') ?? undefined
-    const store = tabs.value
-    const defaultToLibraries =
-      location.pathname.startsWith(PATHS.LIBRARY + '/') ||
-      (!requested && defaultWorkspace.value === libraryView.id)
-    const candidates =
-      defaultToLibraries || requested === libraryView.id
-        ? [{ workspace: libraryView }, ...definitions.value]
-        : definitions.value
-    const choices = workspaceChoices(
-      candidates,
-      { tab: { scope: 'global' } },
-      requested ?? (defaultToLibraries ? libraryView.id : 'home.dashboard'),
-      store.retainedDefinition(
-        workspaceTabId(location.state, location.key) ?? store.activeId.peek(),
-        requested
-      )
-    )
+    const entry = withoutSettings(selectionEntry(router.value.selection.value))
+    const shell = shellAddress(entry.pathname, entry.search)
+    const location =
+      shell.dialog === dialogs.telemetry
+        ? {
+            ...entry,
+            search: buildDialogReturnUrl('', dialogs.telemetry, entry.search),
+          }
+        : entry
+    const params = new URLSearchParams(location.search)
+    const home = location.pathname === PATHS.HOME
+    const resource = home
+      ? resolveGlobalResource(
+          params,
+          navigation.value,
+          () => defaultWorkspace.value,
+          (id) => definitions.value.some(({ workspace }) => workspace.id === id)
+        )
+      : undefined
+    const requested = params.get('workspace') ?? resource?.defaultWorkspace
+    const empty = location.state?.emptyWorkspace === true
+    const preferred =
+      requested ?? (home && !empty ? defaultWorkspace.value : undefined)
+    const pending = home && !empty && preferred === undefined
+    const choices = pending
+      ? { workspace: undefined, options: [] }
+      : workspaceChoices(
+          definitions.value,
+          { tab: { scope: 'global' } },
+          preferred,
+          tabs.retainedDefinition(
+            workspaceTabId(location.state, location.key) ??
+              tabs.activeId.peek(),
+            requested
+          )
+        )
     return {
       location,
-      empty: location.state?.emptyWorkspace === true,
+      entryKey: home ? location.key : undefined,
+      resource,
+      unavailable: resource?.problem,
+      empty,
+      pending,
       ...choices,
     }
   })
   function connect() {
-    const disconnect = effect(() =>
-      tabs.value?.connectSelection(() => {
-        const view = screen.value
-        if (view?.kind !== 'workspace' || !view.tabId || !view.arrangement)
-          return
-        return {
-          ...view.selection,
-          tabId: view.tabId,
-          arrangement: view.arrangement,
-        }
-      })
-    )
+    const disconnect = tabs.connectSelection(() => {
+      const view = screen.value
+      if (view?.kind !== 'workspace' || !view.tabId || !view.arrangement) return
+      return {
+        ...view.selection,
+        entryKey: route.value.entryKey,
+        tabId: view.tabId,
+        arrangement: view.arrangement,
+      }
+    })
     const stop = effect(() => {
-      const store = tabs.value
-      const { location, workspace, empty } = route.value
-      if (empty) return store.visitEmpty()
+      const { location, workspace, empty, resource, entryKey } = route.value
+      if (!entryKey || route.value.pending) return
+      if (empty) return tabs.visitEmpty()
       const { pathname, search, state, key } = location
-      if (pathname !== PATHS.HOME && !pathname.startsWith(PATHS.LIBRARY + '/'))
-        return
       const id = workspaceTabId(state, key)
-      const href = pathname + search
-      store.visitHome(
+      // A launch may open a project before its Home entry is ever updated.
+      // Only the live entry should carry instructions into the launch handler.
+      const query = retainedQuery(search)
+      const href = pathname + (query.size ? '?' + query.toString() : '')
+      tabs.visitHome(
         href,
         id,
         key,
-        workspace?.label,
-        workspace?.id === 'design' && state?.designDraft === true
+        resource?.label ?? workspace?.label,
+        workspace?.id === 'design' && state?.designDraft === true,
+        resource
       )
     })
     return () => {
@@ -128,15 +129,17 @@ export function createGlobalWorkspace({
     }
   }
   const screen = computed(() => {
-    const store = tabs.value
     const { location, empty, workspace, options } = route.value
-    if (!workspace) return
+    // The outgoing Home can still be mounted when a project commits. Never mount a new composer for that project.
+    if (!route.value.entryKey) return
+    if (route.value.pending) return { kind: 'loading' as const }
     if (empty) return { kind: 'empty' as const }
-    const tabId = store.activeId.value
+    if (!workspace) return
+    const tabId = tabs.activeId.value
     const designDraft =
       workspace.id === 'design' && location.state?.designDraft === true
     const arrangement = tabId
-      ? store.arrangement(
+      ? tabs.arrangement(
           tabId,
           designDraft ? 'design.draft' : workspace.id,
           () => {
@@ -150,7 +153,7 @@ export function createGlobalWorkspace({
                 () => areas.value
               )
             return createArrangement(
-              librariesLayout(workspace, homebase.value),
+              workspace,
               undefined,
               undefined,
               () => areas.value
@@ -158,17 +161,13 @@ export function createGlobalWorkspace({
           }
         )
       : undefined
-    const select = (next: string, areaId?: string) => {
+    const select = (next: string, areaId?: string, onCommit?: () => void) => {
       const params = new URLSearchParams(location.search)
-      const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
-      if (inSettings) params.delete('tab')
-      const pathname =
-        next === 'home.dashboard'
-          ? PATHS.HOME
-          : location.pathname.replace(/\/settings$/, '')
+      const replace = inSettings(selectionEntry(router.value.selection.peek()))
+      const { pathname } = location
       if (
-        next === defaultWorkspace.peek() ||
-        (next === libraryView.id && pathname.startsWith(PATHS.LIBRARY + '/'))
+        next ===
+        (route.peek().resource?.defaultWorkspace ?? defaultWorkspace.peek())
       )
         params.delete('workspace')
       else params.set('workspace', next)
@@ -177,18 +176,20 @@ export function createGlobalWorkspace({
       return router.value.navigate(
         { ...location, pathname, search },
         {
-          replace: inSettings,
+          replace,
+          onCommit,
           state: {
             ...location.state,
             designDraft: designDraft && next === 'design',
             workspaceTabId: tabId,
-            revealArea: areaId ? store.requestArea(href, areaId) : undefined,
+            revealArea: areaId ? tabs.requestArea(href, areaId) : undefined,
           },
         }
       )
     }
     return {
       kind: 'workspace' as const,
+      unavailable: route.value.unavailable,
       tabId,
       arrangement,
       selection: {
@@ -196,13 +197,16 @@ export function createGlobalWorkspace({
         options: globalWorkspaceOptions(
           options.map((workspace) => ({ workspace }))
         ),
-        settingsHref: workspaceSettingsHref(location),
+        settings: settingsLink(selectionEntry(router.value.selection.value), {
+          tab: 'user',
+          target: 'workspaces',
+        }),
         arrangement,
         select,
         // A fresh chat in another Tab owns the only unassigned prompt.
         returnTo: designDraft
           ? {
-              available: () => !store.items.value.some(isDesignDraft),
+              available: () => !tabs.items.value.some(isDesignDraft),
               select: () => select('design'),
             }
           : undefined,

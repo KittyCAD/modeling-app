@@ -9,34 +9,21 @@ import { LayoutHistoryButtons } from '@src/lib/workspaces/LayoutHistoryButtons'
 import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
 import type { WorkspaceManagement } from '@src/lib/workspaces/library'
 import { createContext } from 'react'
-import { Link } from 'react-router-dom'
-import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import { Link } from '@src/lib/navigation/NavigationView'
+import type { settingsLink } from '@src/lib/settings/navigation'
 import styles from './ArrangeBar.module.css'
 
 type Selection = WorkspaceManagement & {
   workspace?: Workspace
   arrangement?: Arrangement
-  settingsHref: string
-}
-export function workspaceSettingsHref(location: {
-  pathname: string
-  search: string
-}) {
-  return (
-    buildDialogUrl(
-      location.pathname.replace(/\/settings$/, ''),
-      PATHS.SETTINGS,
-      location.search,
-      'user'
-    ) + '#workspaces'
-  )
+  settings: ReturnType<typeof settingsLink>
 }
 export const WorkspaceSelectionContext = createContext<Selection | undefined>(
   undefined
 )
 
 export function WorkspaceOptions({
-  settingsHref,
+  settings,
   workspace,
   arrangement: current,
 }: Selection & { workspace: Workspace }) {
@@ -87,7 +74,7 @@ export function WorkspaceOptions({
               </ActionButton>
             </Menu.Item>
             <Menu.Item>
-              <Link to={settingsHref} className="menuButton">
+              <Link {...settings} className="menuButton">
                 Manage Workspaces
               </Link>
             </Menu.Item>

@@ -37,8 +37,8 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { createArrangement } from '@src/lib/workspaces/layout'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { partsOf, pendingPartsOf } from '@src/lib/manufacturing/draft'
 import type { FactoryDraft } from '@src/lib/manufacturing/account'
 
@@ -50,7 +50,7 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
     workspaces,
     manufacture,
     provide(projectSessionService, projects),
-    provide(routerService, createRouterRegistryService()),
+    provide(routerService, createNavigationService()),
     provide(authService, {
       user: signal({ id: 'test' }),
       token: signal('test'),
@@ -81,8 +81,9 @@ async function newJobFromLocalProject(draft: FactoryDraft) {
   const select = vi.fn()
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'local', path: root }, path: 'main.kcl' },
+      scope: 'project',
+      project: { kind: 'local', path: root },
+      file: 'main.kcl',
     },
     opening,
     projects.retain,

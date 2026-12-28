@@ -1,20 +1,20 @@
 import { stepSnapshot, version } from '@src/lib/step/snapshot'
 import { contribute, factory } from 'plankton'
 import {
-  editorReadOnlyPoliciesFacet,
   observations as editorInputs,
+  editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
 import {
   defineExecutorCapability,
   executorCapabilityFacet,
 } from '@src/lib/executors/registry/contract'
+import fsZds from '@src/lib/fs-zds'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import {
-  sceneSourcesFacet,
   type SceneSource,
+  sceneSourcesFacet,
 } from '@src/lib/viewer/registry/contract'
-import fsZds from '@src/lib/fs-zds'
 import { isStepFileExtension } from '@src/lib/fileExtensions'
 
 const matches = ({ src }: { src: string }) =>

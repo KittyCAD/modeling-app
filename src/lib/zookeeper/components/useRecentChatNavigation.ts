@@ -6,7 +6,7 @@ import {
   returnToHomeChat,
 } from '@src/lib/zookeeper/components/useHomeChatTransition'
 import { useApp } from '@src/lib/boot'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
@@ -39,7 +39,7 @@ import {
   newProjectDestination,
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
 type ChatRequest =

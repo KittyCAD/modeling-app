@@ -41,6 +41,10 @@ existing lint command rejects warnings, so migrated code should be warning-free.
 
 ## Accents
 
+Use `ActionButton` with `variant="accent"` for a prominent call to action.
+Both themes use white text on a slightly darker shade of the primary blue
+for contrast. The regular `primary` variant uses a neutral surface.
+
 Use the same badge in an Area wherever it appears. Keep the status label and
 icon visible. The paired classes in `semanticColors.css` set both ink and fill.
 

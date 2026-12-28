@@ -114,12 +114,24 @@ it('rejects duplicate IDs, unusable layouts and invalid serialized definitions',
   ).toBeUndefined()
   expect(readWorkspaces('invalid')).toBeUndefined()
 })
+it('keeps equivalent names readable but rejects new collisions', () => {
+  const first = { ...initial, label: 'Café' }
+  const other = { ...initial, id: 'user.global.copy', label: 'CAFE\u0301' }
+  expect(readWorkspaces(JSON.stringify([first, other]))).toEqual([first, other])
+  expect(saveWorkspace([first], other, [])).toBeInstanceOf(Error)
+  expect(saveWorkspace([other], first, [])).toBeInstanceOf(Error)
+  const existing = { ...other, label: 'Second' }
+  expect(saveWorkspace([first, existing], other, [])).toBeInstanceOf(Error)
+  expect(saveWorkspace([], other, [first])).toBeInstanceOf(Error)
+  const renamed = { ...first, label: 'Cafe' }
+  expect(saveWorkspace([first, other], renamed, [])).toEqual([renamed, other])
+})
 it('reserves personal names across the library and preset names within their scope', () => {
   const renamed = { ...initial, label: 'Writing' }
   const preset = { ...initial, id: 'writing', label: 'WRITING' }
   expect(saveWorkspace([initial], renamed, [preset])).toBeInstanceOf(Error)
   expect(
-    saveWorkspace([initial], renamed, [{ ...preset, defaultScope: 'file' }])
+    saveWorkspace([initial], renamed, [{ ...preset, defaultScope: 'project' }])
   ).toEqual([renamed])
   expect(
     saveWorkspace(

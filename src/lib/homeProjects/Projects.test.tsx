@@ -235,7 +235,7 @@ it('selects in a browsing workspace and keeps the separate open action independe
     id: 'browse',
     label: 'Browse',
     defaultScope: 'global',
-    scopes: ['global', 'project', 'file'],
+    scopes: ['global', 'project'],
     defaultVersion: 1,
     layout: area('cad', 'global'),
   }

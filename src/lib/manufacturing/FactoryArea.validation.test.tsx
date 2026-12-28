@@ -35,7 +35,7 @@ import { expect, it, vi } from 'vitest'
 import workspaces from '@src/lib/workspaces/registry'
 import { JobFormView } from '@src/lib/manufacturing/ManufacturingJobs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { partsOf, pendingPartsOf } from '@src/lib/manufacturing/draft'
 
 it.each([false, true])(
@@ -193,7 +193,7 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
     }),
   ])
   const navigate = vi.fn()
-  registry.required(routerService).setNavigate(navigate)
+  registry.required(routerService).connect(navigate)
   seedDraft(account, {
     parts: [specified(cloudPart('pin.kcl'))],
   })
@@ -207,8 +207,9 @@ it('rejects a multi-solid model before showing specs and lets a corrected save b
   const tabs = registry.required(workspaceTabsService)
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'cloud', id: cloudProjectId }, path: 'pin.kcl' },
+      scope: 'project',
+      project: { kind: 'cloud', id: cloudProjectId },
+      file: 'pin.kcl',
     },
     view.props.binding.opening,
     projects.retain,

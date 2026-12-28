@@ -530,6 +530,15 @@ pub(super) fn build_artifact_graph(
         }
     }
 
+    artifact_commands.iter().for_each(|cmd| {
+        if !cmd.omit_from_graph
+            && let ModelingCmd::ObjectVisible(visibility) = &cmd.command
+            && let Some(Artifact::Plane(plane)) = map.get_mut(&ArtifactId::new(visibility.object_id))
+        {
+            plane.hidden = visibility.hidden;
+        }
+    });
+
     for exec_artifact in exec_artifacts.values() {
         merge_artifact_into_map(&mut map, exec_artifact.clone());
     }

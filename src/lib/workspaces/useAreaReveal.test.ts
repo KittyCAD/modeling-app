@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
-import { revealEditorArea } from '@src/lib/workspaces/useAreaReveal'
+import { revealEditorArea } from '@src/lib/workspaces/automation'
 
 it.each([
   [150, 'horizontal'],
@@ -24,7 +24,7 @@ it.each([
             'kcl.feature-tree': {},
           },
           label: 'Home',
-          defaultScope: 'file',
+          defaultScope: 'project',
           defaultVersion: 1,
           layout: area('tree', 'file', 'kcl.feature-tree'),
         },

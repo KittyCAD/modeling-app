@@ -85,11 +85,10 @@ function createCoreSettings() {
             Object.values(Themes).map((v) => ({
               name: v,
               value: v,
-              isCurrent:
-                v ===
-                settingsContext.app.theme[
-                  cmdContext.argumentsToSubmit.level as SettingsLevel
-                ],
+              isCurrent: settingsContext.app.theme.shouldShowCurrentLabel(
+                cmdContext.argumentsToSubmit.level as SettingsLevel,
+                v
+              ),
             })),
         },
       }),
@@ -798,6 +797,7 @@ type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
   layout: CoreSettingsType['layout'] & {
+    startupWorkspace: Setting<string | undefined>
     workspaces: Setting<readonly Workspace[]>
   }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }

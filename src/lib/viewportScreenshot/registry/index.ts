@@ -50,7 +50,8 @@ export default factory({
           name: commandId,
           groupId: 'engineScene',
           displayName: 'Capture screenshot',
-          description: 'Save the current modeling viewport as a PNG image.',
+          description:
+            'Save a snapshot of the current modeling viewport as a PNG image.',
           icon: 'camera',
           needsReview: false,
           onSubmit: () =>

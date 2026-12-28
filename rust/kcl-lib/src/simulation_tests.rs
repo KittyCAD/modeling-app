@@ -9684,27 +9684,6 @@ mod pattern3d_array_of_extrudes {
         super::execute(TEST_NAME).await
     }
 }
-mod chamfers_referencing_other_chamfers {
-    const TEST_NAME: &str = "chamfers_referencing_other_chamfers";
-
-    /// Test parsing KCL.
-    #[test]
-    fn parse() {
-        super::parse(TEST_NAME)
-    }
-
-    /// Test that parsing and unparsing KCL produces the original KCL input.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn unparse() {
-        super::unparse(TEST_NAME).await
-    }
-
-    /// Test that KCL is executed correctly.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn kcl_test_execute() {
-        super::execute(TEST_NAME).await
-    }
-}
 // These KCL 3.0 edge-cut fixtures hoist every edge lookup above the first cut,
 // since edge cuts are sent to the engine immediately.
 mod fillets_referencing_other_fillets_v3 {

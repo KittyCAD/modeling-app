@@ -16,7 +16,7 @@ import { Registry, slot } from 'plankton'
 import { afterEach, expect, it } from 'vitest'
 import docs from '@src/lib/docs/registry'
 import Docs from '@src/lib/docs/Docs'
-import { pages, searchDocs } from '@src/lib/docs/catalog'
+import { byPath, pages, searchDocs } from '@src/lib/docs/catalog'
 import { searchDocumentation } from '@src/lib/docs/command'
 import { markdownToPlainText } from '@src/lib/markdown'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
@@ -58,6 +58,15 @@ it('finds article text as well as titles and ranks exact matches above mentions'
   )
   expect(pages.some((page) => page.body.includes('{{pricing.'))).toBe(false)
   expect(new Set(pages.map((p) => p.path)).size).toBe(pages.length)
+})
+
+it.each([
+  '/docs/faq#faq-api-pricing-how-much-api-usage-is-included',
+  '/docs/faq#faq-pricing-how-much-api-usage-is-included',
+])('links %s to the plan comparison', (path) => {
+  expect(byPath.get(path)?.body).toContain(
+    '](https://zoo.dev/zoo-pricing#compare-plans)'
+  )
 })
 
 it('keeps the bundled search text in sync with each article', () => {

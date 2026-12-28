@@ -3,9 +3,12 @@ import { apiProjectLibraryId } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { ShareProjectButton } from '@src/lib/cloudProjects/ShareProjectButton'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
-import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
+import {
+  ProjectHeaderSessionContext,
+  projectHeaderControls,
+} from '@src/lib/projectSession/next/headerContext'
 import { useContext } from 'react'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
@@ -83,7 +86,7 @@ export default function shareProject(
         items: [
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project.share',
-            requiresProject: true,
+            requires: projectHeaderControls,
             workspacePlacement: 'end' as const,
             order: 110,
             Component: ShareProjectHeaderItem,
