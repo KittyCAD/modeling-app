@@ -1,6 +1,9 @@
 import { Combobox } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
+import Tooltip from '@src/components/Tooltip'
+import { useApp } from '@src/lib/boot'
+import type { Command } from '@src/lib/commandTypes'
 import {
   createRowUserBinding,
   findKeybindingConflict,
@@ -11,9 +14,7 @@ import {
   serializeKeymapWhen,
 } from '@src/lib/settings/components/keybindingRows'
 import { ModifiedSettingButton } from '@src/lib/settings/components/ModifiedSettingButton'
-import Tooltip from '@src/components/Tooltip'
-import { useApp } from '@src/lib/boot'
-import type { Command } from '@src/lib/commandTypes'
+import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import { reportRejection } from '@src/lib/trap'
 import { platform } from '@src/lib/utils'
 import {
@@ -24,7 +25,9 @@ import {
 } from '@src/registry/contracts/commands'
 import {
   BASE_KEYMAP_SCOPE,
+  type ClickBinding,
   CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
+  clickEventToKeymapChord,
   createUnbindBinding,
   getKeymapItemWhen,
   KEYMAP_SCHEMA_VERSION,
@@ -47,7 +50,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 
 type AllKeybindingsFieldsProps = object
 
@@ -244,6 +246,7 @@ function KeybindingTableRow({
   >(null)
   const [isListening, setIsListening] = useState(false)
   const isEditing = draftKeystrokes !== null
+  const clickBinding = row.appItem?.pointer
   const visibleKeystrokes = draftKeystrokes ?? row.keystrokes
   const isUnbound = row.state === 'unbound'
   const visibleBinding = {
@@ -332,6 +335,7 @@ function KeybindingTableRow({
         ) : (
           <div className="flex min-w-44 flex-wrap items-center">
             <KeystrokesField
+              clickBinding={clickBinding}
               keymap={keymap}
               value={visibleKeystrokes}
               isListening={isEditing && isListening}
@@ -372,7 +376,7 @@ function KeybindingTableRow({
         <WhenField
           value={getKeymapItemWhen(row)}
           options={scopeOptions}
-          readOnly={isUnbound}
+          readOnly={isUnbound || Boolean(clickBinding)}
           hasTypingCollision={showsTypingCollisionWarning}
           onChange={saveWhen}
         />
@@ -427,6 +431,8 @@ function NewKeybindingRow({
   const [argumentsText, setArgumentsText] = useState('')
   const [when, setWhen] = useState<readonly string[]>([BASE_KEYMAP_SCOPE])
   const [isListening, setIsListening] = useState(false)
+  const clickBinding = rows.find((row) => row.command === command)?.appItem
+    ?.pointer
   const [error, setError] = useState<{
     field: 'command' | 'keystrokes' | 'arguments'
     message: string
@@ -449,7 +455,9 @@ function NewKeybindingRow({
       return
     }
 
-    const parsedArguments = parseArgumentsInput(argumentsText)
+    const parsedArguments = clickBinding
+      ? undefined
+      : parseArgumentsInput(argumentsText)
     if (parsedArguments instanceof Error) {
       setError({ field: 'arguments', message: parsedArguments.message })
       return
@@ -479,7 +487,18 @@ function NewKeybindingRow({
           placeholder="command.id"
           options={commandOptions}
           hasError={error?.field === 'command'}
-          onChange={setCommand}
+          onChange={(next) => {
+            const nextItem = rows.find((row) => row.command === next)?.appItem
+            if (nextItem?.pointer !== clickBinding) {
+              setKeystrokes([])
+              setWhen(
+                nextItem?.pointer
+                  ? getKeymapItemWhen(nextItem)
+                  : [BASE_KEYMAP_SCOPE]
+              )
+            }
+            setCommand(next)
+          }}
         />
         {error?.field === 'command' && (
           <p className="m-0 mt-1 text-xs text-destroy-80">{error.message}</p>
@@ -487,6 +506,7 @@ function NewKeybindingRow({
       </td>
       <td className="px-2 py-3">
         <KeystrokesField
+          clickBinding={clickBinding}
           keymap={keymap}
           value={keystrokes}
           isListening={isListening}
@@ -509,6 +529,7 @@ function NewKeybindingRow({
           className="studio-field min-h-8 w-48 resize-y font-mono text-xs"
           value={argumentsText}
           placeholder='{"tab":"project"}'
+          disabled={Boolean(clickBinding)}
           onChange={(event) => setArgumentsText(event.target.value)}
         />
         {error?.field === 'arguments' && (
@@ -519,6 +540,7 @@ function NewKeybindingRow({
         <WhenField
           value={when}
           options={scopeOptions}
+          readOnly={Boolean(clickBinding)}
           hasTypingCollision={showsTypingCollisionWarning}
           onChange={setWhen}
         />
@@ -809,6 +831,7 @@ function WhenField({
 }
 
 function KeystrokesField({
+  clickBinding,
   keymap,
   value,
   isListening,
@@ -816,6 +839,7 @@ function KeystrokesField({
   onStopListening,
   onChange,
 }: {
+  clickBinding: ClickBinding | undefined
   keymap: KeymapService | undefined
   value: readonly string[]
   isListening: boolean
@@ -843,19 +867,38 @@ function KeystrokesField({
       }
     }
 
-    window.addEventListener('keydown', handleKeyDown, { capture: true })
+    if (!clickBinding) {
+      window.addEventListener('keydown', handleKeyDown, { capture: true })
+    }
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true })
       resumeListening?.()
     }
-  }, [isListening, keymap, onChange, value])
+  }, [clickBinding, isListening, keymap, onChange, value])
 
   return (
     <button
       type="button"
       className={`flex min-h-8 min-w-36 flex-wrap items-center gap-1.5 rounded-md border-none px-1 py-1 text-left focus-visible:ring-2 focus-visible:ring-primary ${isListening ? 'bg-primary/5 ring-1 ring-primary' : 'hover:ring-1 hover:ring-[color-mix(in_srgb,var(--primary)_82%,black)]'}`}
-      onClick={onStartListening}
+      onClick={() => {
+        if (!isListening || !clickBinding) {
+          onStartListening()
+        }
+      }}
+      onPointerDown={(event) => {
+        if (
+          clickBinding &&
+          isListening &&
+          clickBinding.buttons.includes(event.button)
+        ) {
+          const chord = clickEventToKeymapChord(event.nativeEvent)
+          if (chord) onChange([chord])
+        }
+      }}
+      onContextMenu={(event) => {
+        if (clickBinding && isListening) event.preventDefault()
+      }}
       onBlur={onStopListening}
     >
       {value.length > 0 ? (
@@ -869,7 +912,11 @@ function KeystrokesField({
         ))
       ) : (
         <span className="text-xs text-chalkboard-60 dark:text-chalkboard-50">
-          {isListening ? 'Press keys...' : 'Click to record'}
+          {isListening
+            ? clickBinding
+              ? 'Click here with any modifiers'
+              : 'Press keys...'
+            : 'Click to record'}
         </span>
       )}
     </button>
@@ -951,6 +998,8 @@ function formatKeymapChordPart(part: string) {
   if (modifierDisplay) {
     return modifierDisplay
   }
+
+  if (normalized === 'click') return 'Click'
 
   if (normalized.length === 1 && /[a-z]/.test(normalized)) {
     return normalized.toUpperCase()

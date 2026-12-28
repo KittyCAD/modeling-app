@@ -25,6 +25,7 @@ import type RustContext from '@src/lib/rustContext'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 
 export type Axis = 'y-axis' | 'x-axis' | 'z-axis'
 
@@ -190,6 +191,7 @@ export interface Store {
 
 /** Input into the Modeling machine consists of its external dependencies */
 export type ModelingMachineInput = {
+  selectionKeymap?: ReadClickBindings
   sketchTools?: SketchCatalog
   /** The machine can outlive the scene while it finishes native sketch cleanup. */
   isSceneCurrent?: () => boolean

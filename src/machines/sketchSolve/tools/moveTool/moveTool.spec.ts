@@ -32,6 +32,7 @@ import {
   isPointerWithinConstraintPopupBridge,
   setUpOnDragAndSelectionClickCallbacks,
 } from '@src/machines/sketchSolve/tools/moveTool/moveTool'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 import { Group, OrthographicCamera, Vector2, Vector3 } from 'three'
 import type { Object3D } from 'three'
 import { describe, expect, it, vi } from 'vitest'
@@ -249,6 +250,7 @@ function setUpMoveToolCallbacks({
   constraintHoverPopups = [],
   snapToGrid = false,
   getSceneObjectByName,
+  selectionKeymap,
 }: {
   apiObjects?: ApiObject[]
   hoveredId?: number | null
@@ -262,6 +264,7 @@ function setUpMoveToolCallbacks({
   }>
   snapToGrid?: boolean
   getSceneObjectByName?: (name: string) => Object3D | null
+  selectionKeymap?: ReadClickBindings
 }) {
   let callbacks: Record<string, unknown> = {}
   const gridRenderer = snapToGrid ? new InfiniteGridRenderer() : null
@@ -365,6 +368,7 @@ function setUpMoveToolCallbacks({
   settings.modeling.snapsPerMinor.user = 2
   const context = {
     sceneInfra,
+    selectionKeymap,
     rustContext: {
       previewSketchDrag: vi.fn(),
       previewConstraintLabelDrag: vi.fn().mockResolvedValue(null),
@@ -5867,6 +5871,44 @@ describe('setUpOnDragAndSelectionClickCallbacks onMove', () => {
 })
 
 describe('setUpOnDragAndSelectionClickCallbacks onClick', () => {
+  it('uses the modeling session keymap to replace an existing sketch selection', async () => {
+    const sketch = createSketchApiObject({ id: 10 })
+    const point = createPointApiObject({ id: 11, x: 10, y: 20 })
+    const { onClick, send } = setUpMoveToolCallbacks({
+      apiObjects: [sketch, point],
+      sketchId: 10,
+      selectedIds: [12],
+      selectionKeymap: () => ({
+        matchClick: (event) =>
+          event.ctrlKey
+            ? {
+                id: 'zds.selection.replace',
+                command: 'zds.selection.replace',
+                title: 'Replace selection',
+                keystrokes: ['ctrl+click'],
+                source: 'User',
+              }
+            : undefined,
+      }),
+    })
+    await onClick({
+      mouseEvent: new MouseEvent('mouseup', { ctrlKey: true }),
+      intersectionPoint: {
+        twoD: new Vector2(10, 20),
+        threeD: new Vector3(10, 20, 0),
+      },
+      intersects: [],
+    })
+    expect(send).toHaveBeenCalledWith({
+      type: 'update selected ids',
+      data: {
+        selectedIds: [11],
+        duringAreaSelectIds: [],
+        replaceExistingSelection: true,
+      },
+    })
+  })
+
   it('should ignore overlapping points from earlier sketches and select from the active sketch', async () => {
     const firstSketch = createSketchApiObject({ id: 1 })
     const firstSketchPoint = createPointApiObject({ id: 2, x: 10, y: 20 })

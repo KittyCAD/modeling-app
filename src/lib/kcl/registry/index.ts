@@ -17,6 +17,7 @@ import { fileToolContributions } from '@src/lib/kcl/registry/fileTools'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
+import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
 import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
 import {
   type SceneSource,
@@ -680,6 +681,7 @@ export const kclEditorsExtension = factory({
 })
 
 export default [
+  selectionBindingsExtension,
   kclExecutionSettingsExtension,
   [
     kclEditorsExtension,
