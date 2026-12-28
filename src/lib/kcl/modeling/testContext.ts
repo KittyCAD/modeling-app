@@ -1,3 +1,4 @@
+import type { ActiveView } from '@src/lib/kcl/namedViews/activation'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -89,8 +90,10 @@ export function modelingTestContext(
     result: resource.runtime.state.peek(),
   })
   const preview = signal(false)
+  const activeNamedView = signal<ActiveView | null>('kclDefault')
   const context: ModelingViewContext = {
     preview,
+    activeNamedView,
     settings,
     behavior: { presentation: signal(undefined), error: signal(undefined) },
     get behaviorError() {
@@ -147,6 +150,7 @@ export function modelingTestContext(
     resource,
     editor,
     areaState,
+    activeNamedView,
     dispose: () => {
       stopContext()
       preferences.dispose()

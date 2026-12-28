@@ -4,32 +4,33 @@ import type { ModelingCmd, UnitLength } from '@kittycad/lib'
 import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 import { changeExperimentalFeatures, changeDefaultUnits } from '@src/lang/wasm'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
-import type {
-  ModelingViewContext,
-  ModelingSceneAccess,
-} from '@src/lib/kcl/registry/contract'
-import type { SelectionModel } from '@src/lib/kcl/scene/selection'
+import type { ModelingViewContext } from '@src/lib/kcl/registry/contract'
+import { isSameView } from '@src/lib/kcl/namedViews/activation'
 import { isErr } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
 
 /** Geometry queries address the displayed execution, which can remain valid after working-text edits. */
 export function boundSceneCommands(
-  context: Pick<ModelingViewContext, 'executor' | 'session'>,
-  scene: ModelingSceneAccess | undefined,
-  model: SelectionModel | null
+  context: Pick<ModelingViewContext, 'executor' | 'session' | 'activeNamedView'>
 ) {
   const { editor } = context.executor
+  const scene = context.session.resource.value
+  const model = scene?.selection.model.value
+  const namedView = context.activeNamedView.value
   const current = () =>
     !!scene &&
     !!model &&
     !editor.signal.aborted &&
     context.session.resource.peek() === scene &&
     scene.selection.model.peek() === model &&
+    isSameView(context.activeNamedView.peek(), namedView) &&
     scene.isConnected() &&
     !scene.runtime.executing.peek() &&
     !scene.runtime.failed.peek()
 
-  return async (command: ModelingCmd): Promise<unknown> => {
+  const sendModelingCommand = async (
+    command: ModelingCmd
+  ): Promise<unknown> => {
     if (!current() || !scene)
       return new Error(
         'The model changed. Wait for execution to finish and try again.'
@@ -43,6 +44,7 @@ export function boundSceneCommands(
       ? response
       : new Error('The model changed before the request completed.')
   }
+  return { sendModelingCommand, isCurrentExecution: current }
 }
 
 export async function setViewFileUnits(

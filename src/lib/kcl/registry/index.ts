@@ -368,6 +368,9 @@ export const kclEditorsExtension = factory({
         viewExecution,
         render: requestRender,
         attachCameraViewport: camera.attach,
+        get activeNamedView() {
+          return views.active
+        },
         cameraShortcuts: camera.shortcuts,
         get wasm() {
           return getWasm()
