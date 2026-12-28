@@ -14,6 +14,8 @@ export type Destination = string | Partial<Address>
 export type NavigationOptions = {
   replace?: boolean
   state?: Entry['state']
+  /** Ignore a late result if another selection is pending or has committed. */
+  ifCurrentKey?: string
   /** Run only after this destination commits, never on failure, cancellation or redirect. */
   onCommit?: () => void
 }

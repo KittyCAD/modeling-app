@@ -28,6 +28,8 @@ export function createNavigationService(
       if (active)
         return typeof to === 'number' ? active(to) : active(to, options)
       if (typeof to !== 'number') {
+        const key = options?.ifCurrentKey
+        if (key !== undefined && key !== selection.peek().key) return
         commit(entryFor(to, selectionEntry(selection.peek()), options?.state))
         options?.onCommit?.()
       }

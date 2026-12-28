@@ -209,8 +209,11 @@ export function createNavigation(
   }
   function navigate(to: Destination | number, options?: NavigationOptions) {
     if (typeof to === 'number') return history.go(to)
+    const current = presentation.peek()?.entry ?? initial
+    const key = options?.ifCurrentKey
+    if (key !== undefined && (pending || current.key !== key)) return
     return select(
-      entryFor(to, presentation.peek()?.entry ?? initial, options?.state),
+      entryFor(to, current, options?.state),
       options?.replace ? 'REPLACE' : 'PUSH',
       0,
       options?.onCommit

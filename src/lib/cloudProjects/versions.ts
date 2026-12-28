@@ -25,7 +25,7 @@ export function createCloudVersions(
   config: () => CloudApiConfig,
   live: Pick<
     ReturnType<typeof createCloudProjectRuntime>,
-    'saves' | 'savedRevision'
+    'openProject' | 'savedRevision'
   >
 ) {
   const root = paths.resolve('/__zoo_project_versions__')
@@ -173,11 +173,14 @@ export function createCloudVersions(
         current?.revision &&
         current.publication?.last_published_version_id === current.revision &&
         !current.publication.has_unpublished_changes &&
-        (!live.saves.peek().has(projectId) ||
-          live.savedRevision(projectId) === current.revision) &&
         session.accountId === config().accountId
-      )
-        return 'current' as const
+      ) {
+        // A save can land between the publication check and opening the working copy.
+        await live.openProject(projectId)
+        signal.throwIfAborted()
+        if (live.savedRevision(projectId) === current.revision)
+          return 'current' as const
+      }
     }
     const download = await downloadProjectById(projectId, signal)
     if (isErr(download)) return Promise.reject(download)

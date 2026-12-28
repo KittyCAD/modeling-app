@@ -178,7 +178,11 @@ export function createCloudProjectsServices(
   const cloud = {
     ...fileSystem,
     versions: history.versions,
-    copyPublishedProject: async (projectRoot: string, title: string) => {
+    copyPublishedProject: async (
+      projectRoot: string,
+      title: string,
+      defaultFile?: string
+    ) => {
       const account = config().accountId
       const files = await collectProjectFilesForUpload({
         fileOperations: history.mount.operations,
@@ -189,7 +193,9 @@ export function createCloudProjectsServices(
         return Promise.reject(
           new Error('Cloud account changed during creation.')
         )
-      return fileSystem.createProject(title, withoutProjectArtifacts(files))
+      return fileSystem.createProject(title, withoutProjectArtifacts(files), {
+        defaultFile,
+      })
     },
     subscribeRemoteChanges: (listener: (projectId: string) => void) =>
       subscribeToSet(remoteChanges, listener),

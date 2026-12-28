@@ -107,18 +107,23 @@ const extension = factory({
           label: version.canOpenWorkingCopy ? 'Open working copy' : undefined,
           onClick: async () => {
             let projectId = id
+            let ifCurrentKey: string | undefined
             if (!version.canOpenWorkingCopy) {
+              ifCurrentKey = router.selection.peek().key
               const copy = await cloud.copyPublishedProject(
                 project.contents.path,
-                project.metadata.title
+                project.metadata.title,
+                project.metadata.defaultFile
               )
               projectId = copy.id
             }
             if (
-              observed.projects.current.peek()?.currentSession.peek() ===
+              observed.projects.current.peek()?.currentSession.peek() !==
               session
             )
-              await router.navigate(projectRoute({ type: 'cloud', projectId }))
+              return
+            const target = projectRoute({ type: 'cloud', projectId })
+            await router.navigate(target, { ifCurrentKey })
           },
         })
       }

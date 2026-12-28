@@ -347,9 +347,9 @@ test(
     const remote = await mockCloudStorage(context, { startEmpty: true })
     const code = '@settings(kclVersion = 3.0)\nwidth = 42\n'
     const files = {
-      'project.toml': 'default_file = "parts/plate.kcl"\n',
+      // With no configured default, the publication opens the first KCL file in the ZIP.
       'parts/plate.kcl': code,
-      'main.kcl': '@settings(kclVersion = 3.0)\n',
+      'a.kcl': '@settings(kclVersion = 3.0)\n',
       '.zoo/thumbnail.png': 'cached',
     }
     await mockPublication(context, 'maker', files)
@@ -399,6 +399,7 @@ test(
         !url.searchParams.has('version')
     )
     await expectCodeEditable(page, true)
+    await expect.poll(() => readEditorCode(page)).toContain('width = 42')
     expect(remote.uploads).toEqual([])
     await page.goto(published)
     await expect.poll(() => readEditorCode(page)).toContain('width = 55')
@@ -416,18 +417,23 @@ test(
     remote.project.files['main.kcl'] = code.replace('42', '55')
     const project = cloudProjectResponse(remote.project)
     let published = '0'
-    await context.route(`**/user/projects/${projectId}`, (route) =>
-      route.fulfill({
+    let firstRead = true
+    await context.route(`**/user/projects/${projectId}`, (route) => {
+      // A draft is saved between checking the publication and opening the working copy.
+      const revision = firstRead ? published : project.revision
+      firstRead = false
+      return route.fulfill({
         json: {
           ...project,
+          revision,
           access: { can_edit: true },
           publication: {
             last_published_version_id: published,
-            has_unpublished_changes: published !== project.revision,
+            has_unpublished_changes: published !== revision,
           },
         },
       })
-    )
+    })
     await mockPublication(context, 'playwright', { 'main.kcl': code })
     await setup(context, page, testInfo, [], { reload: false })
     await page.goto(working + '?version=published')
