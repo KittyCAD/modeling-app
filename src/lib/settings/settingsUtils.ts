@@ -1,13 +1,12 @@
+import { readIdleTimeout } from '@src/lib/engineConnection/idleTimeout'
 import { editorPreferences } from '@src/lib/codeEditor/registry/settings'
 import type { Feature } from '@kittycad/lib'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
 import type { JsonValue } from '@rust/kcl-lib/bindings/serde_json/JsonValue'
-import {
-  serializeConfiguration,
-  serializeProjectConfiguration,
-} from '@src/lang/wasm'
+import { stringify } from 'smol-toml'
+import { updateSettingsToml } from '@src/lib/settings/toml'
 import {
   cameraSystemToMouseControl,
   mouseControlsToCameraSystem,
@@ -16,6 +15,7 @@ import {
   getInitialDefaultDir,
   overwriteProjectTomlWithNewSettings,
   readAppSettingsFile,
+  readStoredUserSettings,
   readProjectSettingsFile,
   writeAppSettingsFile,
 } from '@src/lib/desktop'
@@ -49,7 +49,6 @@ import { appThemeToTheme } from '@src/lib/theme'
 import { err } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
 import { isArray } from '@src/lib/utils'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
@@ -672,8 +671,10 @@ export function configurationToSettingsPayload(
         theme: configuration?.settings?.app?.appearance?.theme
           ? appThemeToTheme(configuration?.settings?.app?.appearance?.theme)
           : undefined,
-        streamIdleMode: toUndefinedIfNull(
-          configuration?.settings?.app?.stream_idle_mode
+        streamIdleMode: readIdleTimeout(
+          configuration?.settings?.app?.stream_idle_mode ??
+            getTomlSettingsSection(configuration?.settings, 'app')
+              ?.streamIdleMode
         ),
       },
       modeling: {
@@ -805,7 +806,7 @@ export function isNamedView(
   ] as const
 
   return namedViewKeys.every((key) => {
-    return namedView && key in namedView
+    return namedView && typeof namedView === 'object' && key in namedView
   })
 }
 
@@ -994,7 +995,6 @@ export interface SettingsLoadOptions {
 /** Read and validate settings without creating or rewriting a project's identity. */
 export async function readAndValidateSettings(
   fileOperations: FileOperationsRegistryService,
-  initPromise: Promise<ModuleType> | ModuleType,
   projectPathOrOptions: string | SettingsLoadOptions | undefined = {}
 ): Promise<AppSettings> {
   const options =
@@ -1008,14 +1008,9 @@ export async function readAndValidateSettings(
     projectPath,
     projectSignal,
   } = options
-  // Make sure we have wasm initialized.
-  const wasmInstance = await initPromise
 
   // Load the app settings from the file system or localStorage.
-  const appSettingsPayload = await readAppSettingsFile(
-    fileOperations,
-    wasmInstance
-  )
+  const appSettingsPayload = await readAppSettingsFile(fileOperations)
 
   if (err(appSettingsPayload)) {
     return Promise.reject(appSettingsPayload)
@@ -1056,8 +1051,7 @@ export async function readAndValidateSettings(
     projectSignal?.throwIfAborted()
     const projectSettings = await readProjectSettingsFile(
       fileOperations,
-      projectPath,
-      wasmInstance
+      projectPath
     )
 
     projectSignal?.throwIfAborted()
@@ -1096,12 +1090,10 @@ export async function readAndValidateSettings(
  */
 export async function loadAndValidateSettings(
   fileOperations: FileOperationsRegistryService,
-  initPromise: Promise<ModuleType> | ModuleType,
   projectPathOrOptions: string | SettingsLoadOptions | undefined = {}
 ): Promise<AppSettings> {
   const result = await readAndValidateSettings(
     fileOperations,
-    initPromise,
     projectPathOrOptions
   )
   const options =
@@ -1113,21 +1105,15 @@ export async function loadAndValidateSettings(
   if (!projectPath || projectReadOnly || (existingId && existingId !== uuidNIL))
     return result
   projectSignal?.throwIfAborted()
-  const wasm = await initPromise
   const configuration = await readProjectSettingsFile(
     fileOperations,
-    projectPath,
-    wasm
+    projectPath
   )
   projectSignal?.throwIfAborted()
   const id = configuration.settings?.meta?.id
   if (id && id !== uuidNIL) return result
   const nextId = v4()
-  const contents = serializeProjectConfiguration(
-    setProjectConfigurationId(configuration, nextId),
-    wasm
-  )
-  if (contents instanceof Error) return Promise.reject(contents)
+  const contents = stringify(setProjectConfigurationId(configuration, nextId))
   projectSignal?.throwIfAborted()
   await overwriteProjectTomlWithNewSettings(
     fileOperations,
@@ -1184,49 +1170,76 @@ async function resolveAsyncHideOnPlatform(
   )
 }
 
+function ownedSettingsKeys(
+  level: SettingsLevel,
+  definitions: ResolvedExtensionSettings
+) {
+  const user = level === 'user'
+  const sections = user
+    ? USER_APP_ONLY_SETTINGS_SECTIONS
+    : PROJECT_APP_ONLY_SETTINGS_SECTIONS
+  const keys = sections.flatMap((section) =>
+    section.fields.map(({ tomlKey }) => ({
+      sectionKey: section.sectionKey,
+      tomlKey,
+    }))
+  )
+  for (const group of Object.values(withEditorDefaults(definitions))) {
+    for (const definition of Object.values(group)) {
+      const binding = user ? definition.userToml : definition.projectToml
+      if (binding) keys.push(binding)
+    }
+  }
+  const modeling = ['base_unit', 'highlight_edges', 'fixed_size_grid']
+  if (user)
+    modeling.push(
+      'camera_projection',
+      'camera_orbit',
+      'enable_ssao',
+      'backface_color',
+      'show_scale_grid'
+    )
+  for (const tomlKey of modeling) keys.push({ sectionKey: 'modeling', tomlKey })
+  for (const tomlKey of user
+    ? ['stream_idle_mode', 'streamIdleMode']
+    : ['zookeeper_mode', 'named_views'])
+    keys.push({ sectionKey: 'app', tomlKey })
+  return keys
+}
+
 /**
  * Given a settings object, serialize it to TOML
  * and write it to the appropriate location.
- *
- * Relies on WASM for TOML serialization.
  */
 export async function saveSettings(
   fileOperations: FileOperationsRegistryService,
-  initPromise: Promise<ModuleType>,
   allSettings: SettingsType,
   extensionSettings: ResolvedExtensionSettings = {},
   projectPath?: string,
   projectSignal?: AbortSignal
 ) {
-  // Make sure we have wasm initialized.
-  const wasmInstance = await initPromise
-
-  // Get the user settings.
-  const userSettingsChanges = getChangedSettingsAtLevel(allSettings, 'user')
-  const defaultDirectoryLibraryPath = allSettings.app.libraries
-    ? getDefaultDirectoryProjectLibraryPath(allSettings.app.libraries.current)
-    : undefined
-  const jsAppSettings = defaultDirectoryLibraryPath
-    ? mergeSettingsPayloads(userSettingsChanges, {
-        app: {
-          projectDirectory: defaultDirectoryLibraryPath,
-        },
-      })
-    : userSettingsChanges
-  const appTomlString = serializeConfiguration(
-    settingsPayloadToConfiguration(jsAppSettings, extensionSettings),
-    wasmInstance
-  )
-  if (err(appTomlString)) {
-    return
-  }
-
-  // Write the app settings.
-  await writeAppSettingsFile(fileOperations, appTomlString)
-
   if (!projectPath) {
-    // If we're not saving project settings, we're done.
-    return
+    // Get the user settings.
+    const userSettingsChanges = getChangedSettingsAtLevel(allSettings, 'user')
+    const defaultDirectoryLibraryPath = allSettings.app.libraries
+      ? getDefaultDirectoryProjectLibraryPath(allSettings.app.libraries.current)
+      : undefined
+    const jsAppSettings = defaultDirectoryLibraryPath
+      ? mergeSettingsPayloads(userSettingsChanges, {
+          app: {
+            projectDirectory: defaultDirectoryLibraryPath,
+          },
+        })
+      : userSettingsChanges
+    const appTomlString = updateSettingsToml(
+      await readStoredUserSettings(fileOperations),
+      settingsPayloadToConfiguration(jsAppSettings, extensionSettings),
+      ownedSettingsKeys('user', extensionSettings),
+      'user'
+    )
+
+    // Write the app settings.
+    return writeAppSettingsFile(fileOperations, appTomlString)
   }
 
   projectSignal?.throwIfAborted()
@@ -1234,24 +1247,18 @@ export async function saveSettings(
   const jsProjectSettings = getChangedSettingsAtLevel(allSettings, 'project')
   const existingProjectSettings = await readProjectSettingsFile(
     fileOperations,
-    projectPath,
-    wasmInstance
+    projectPath
   )
   if (err(existingProjectSettings)) {
     return
   }
 
-  const mergedProjectSettings = replaceProjectSettingsPreservingMetadata(
+  const projectTomlString = updateSettingsToml(
     existingProjectSettings,
-    settingsPayloadToProjectConfiguration(jsProjectSettings, extensionSettings)
+    settingsPayloadToProjectConfiguration(jsProjectSettings, extensionSettings),
+    ownedSettingsKeys('project', extensionSettings),
+    'project'
   )
-  const projectTomlString = serializeProjectConfiguration(
-    mergedProjectSettings,
-    wasmInstance
-  )
-  if (err(projectTomlString)) {
-    return
-  }
 
   projectSignal?.throwIfAborted()
   // Write the project settings.
@@ -1457,7 +1464,6 @@ export function getSettingsFromActorContext(
   const {
     currentProject: _,
     commandDispatch: _cmd,
-    wasmInstancePromise,
     ...settings
   } = s.getSnapshot().context
   return settings

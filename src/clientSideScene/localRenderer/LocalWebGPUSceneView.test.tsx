@@ -56,7 +56,7 @@ function sceneFixture() {
     input: {
       ...settings,
       commandDispatch: commands,
-      wasmInstancePromise: wasm,
+
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},

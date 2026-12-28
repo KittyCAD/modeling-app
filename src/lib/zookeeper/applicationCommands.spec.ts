@@ -71,7 +71,6 @@ async function palette(
         projectLibrarySettingDefaultPolicies: [],
         extensionSettings: {},
         fileOperations: testFileOperations,
-        wasmInstancePromise: actor.context.peek().wasmInstancePromise,
       },
     }
   ).start()

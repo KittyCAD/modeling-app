@@ -377,7 +377,7 @@ export default defineFactory({
             initialProject,
           }) => {
             const instance = await wasm()
-            const settings = await readAppSettingsFile(operations(), instance)
+            const settings = await readAppSettingsFile(operations())
             const code =
               initialKclFile?.code ??
               newKclFile(

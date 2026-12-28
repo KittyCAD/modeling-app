@@ -27,7 +27,12 @@ it('inherits later user unit changes after saving and reloading a project reset'
   vi.spyOn(desktop, 'readAppSettingsFile').mockResolvedValue({
     settings: { modeling: { base_unit: 'in' } },
   })
-  vi.spyOn(desktop, 'writeAppSettingsFile').mockResolvedValue(undefined)
+  const userRead = vi
+    .spyOn(desktop, 'readStoredUserSettings')
+    .mockRejectedValue(new Error('Invalid user TOML'))
+  const userWrite = vi
+    .spyOn(desktop, 'writeAppSettingsFile')
+    .mockResolvedValue(undefined)
   const read = vi.spyOn(desktop, 'readProjectSettingsFile').mockResolvedValue({
     settings: { modeling: { base_unit: 'in' } },
   })
@@ -35,19 +40,15 @@ it('inherits later user unit changes after saving and reloading a project reset'
     .spyOn(desktop, 'overwriteProjectTomlWithNewSettings')
     .mockResolvedValue(undefined)
   const load = async () =>
-    (await readAndValidateSettings(testFileOperations, wasm, path)).settings
+    (await readAndValidateSettings(testFileOperations, path)).settings
   const settings = await load()
   const unit = settings.modeling.defaultUnit
   expect(unit.user).toBe('in')
   expect(unit.project).toBe('in')
   unit.project = undefined
-  await saveSettings(
-    testFileOperations,
-    Promise.resolve(wasm),
-    settings,
-    {},
-    path
-  )
+  await saveSettings(testFileOperations, settings, {}, path)
+  expect(userRead).not.toHaveBeenCalled()
+  expect(userWrite).not.toHaveBeenCalled()
   const saved = parseProjectSettings(write.mock.calls[0][2], wasm)
   if (saved instanceof Error) throw saved
   expect(saved.settings?.modeling?.base_unit).toBeUndefined()
@@ -65,6 +66,7 @@ it('inherits later user unit changes after saving and reloading a project reset'
 })
 
 it('does not write settings after the project session closes during a TOML read', async () => {
+  vi.spyOn(desktop, 'readStoredUserSettings').mockResolvedValue({})
   vi.spyOn(desktop, 'writeAppSettingsFile').mockResolvedValue(undefined)
   let finishRead!: (value: DeepPartial<ProjectConfiguration>) => void
   const reading = new Promise<DeepPartial<ProjectConfiguration>>((resolve) => {
@@ -81,7 +83,6 @@ it('does not write settings after the project session closes during a TOML read'
   settings.modeling.defaultUnit.project = 'in'
   const saving = saveSettings(
     testFileOperations,
-    Promise.resolve(wasm),
     settings,
     {},
     '/projects/first',
@@ -108,7 +109,7 @@ it('does not normalize a project file after its navigation is cancelled during l
     .spyOn(desktop, 'overwriteProjectTomlWithNewSettings')
     .mockResolvedValue(undefined)
   const navigation = new AbortController()
-  const loading = loadAndValidateSettings(testFileOperations, wasm, {
+  const loading = loadAndValidateSettings(testFileOperations, {
     projectPath: '/projects/first',
     projectSignal: navigation.signal,
   })
@@ -128,7 +129,7 @@ it('leaves a local project file untouched when reading settings without an ident
   const write = vi
     .spyOn(desktop, 'overwriteProjectTomlWithNewSettings')
     .mockResolvedValue(undefined)
-  const loaded = await readAndValidateSettings(testFileOperations, wasm, {
+  const loaded = await readAndValidateSettings(testFileOperations, {
     projectPath: '/projects/first',
   })
   expect(loaded.settings.modeling.defaultUnit.current).toBe('in')
@@ -143,7 +144,7 @@ it('keeps identity initialization confined to the legacy settings adapter', asyn
   const write = vi
     .spyOn(desktop, 'overwriteProjectTomlWithNewSettings')
     .mockResolvedValue(undefined)
-  const loaded = await loadAndValidateSettings(testFileOperations, wasm, {
+  const loaded = await loadAndValidateSettings(testFileOperations, {
     projectPath: '/projects/first',
   })
   const identity = loaded.settings.meta.id.project
@@ -159,6 +160,7 @@ it('keeps identity initialization confined to the legacy settings adapter', asyn
 it.each(['metadata read', 'directory creation'] as const)(
   'does not start a project write after the session closes during %s inside the writer',
   async (boundary) => {
+    vi.spyOn(desktop, 'readStoredUserSettings').mockResolvedValue({})
     vi.spyOn(desktop, 'writeAppSettingsFile').mockResolvedValue(undefined)
     vi.spyOn(desktop, 'readProjectSettingsFile').mockResolvedValue({})
     const entered = Promise.withResolvers<undefined>()
@@ -188,7 +190,6 @@ it.each(['metadata read', 'directory creation'] as const)(
     settings.modeling.defaultUnit.project = 'in'
     const saving = saveSettings(
       operations,
-      Promise.resolve(wasm),
       settings,
       {},
       '/projects/part',

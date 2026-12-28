@@ -14,11 +14,7 @@ import env, {
   saveBrowserApiSubdomain,
 } from '@src/env'
 import { newKclFile } from '@src/lang/project'
-import {
-  defaultAppSettings,
-  parseAppSettings,
-  parseProjectSettings,
-} from '@src/lang/wasm'
+import { parseSettingsToml } from '@src/lib/settings/toml'
 import { getAppFolderName as getAppFolderNameFromMetadata } from '@src/lib/appFolderName'
 import type { EnvironmentConfiguration } from '@src/lib/constants'
 import {
@@ -304,7 +300,7 @@ export async function createNewProjectDirectory(
   projectTitle = projectName
 ): Promise<Project> {
   if (!configuration) {
-    configuration = await readAppSettingsFile(fileOperations, wasmInstance)
+    configuration = await readAppSettingsFile(fileOperations)
   }
 
   if (err(configuration)) {
@@ -408,10 +404,7 @@ export async function listProjects(
   const wasmInstance = await initPromise
 
   if (configuration === undefined) {
-    configuration = await readAppSettingsFile(
-      fileOperations,
-      wasmInstance
-    ).catch((e) => {
+    configuration = await readAppSettingsFile(fileOperations).catch((e) => {
       console.error(e)
       return e
     })
@@ -617,7 +610,7 @@ export async function getDefaultKclFileForDir(
   if (existingFile) return existingFile
   if (!createMissingEntrypoint) return defaultFilePath
 
-  const configuration = await readAppSettingsFile(fileOperations, wasmInstance)
+  const configuration = await readAppSettingsFile(fileOperations)
   if (err(configuration)) return Promise.reject(configuration)
   const codeToWrite = newKclFile(
     undefined,
@@ -716,7 +709,7 @@ export async function getProjectInfo(
     projectPath
   )
 
-  const appSettings = await readAppSettingsFile(fileOperations, wasmInstance)
+  const appSettings = await readAppSettingsFile(fileOperations)
   const showAllFiles = appSettings.settings?.app?.show_all_files === true
 
   const gitignoreStack = await createInitialGitignoreStackWithFs(
@@ -955,8 +948,7 @@ export const getInitialDefaultDir = async () => {
 
 export const readProjectSettingsFile = async (
   fileOperations: FileOperationsRegistryService,
-  projectPath: string,
-  wasmInstance: ModuleType
+  projectPath: string
 ): Promise<DeepPartial<ProjectConfiguration>> => {
   const settingsPath = await getProjectSettingsFilePath(projectPath)
 
@@ -970,11 +962,8 @@ export const readProjectSettingsFile = async (
   }
 
   const configToml = await readTextFile(fileOperations, settingsPath)
-  const configObj = parseProjectSettings(configToml, wasmInstance)
-  if (err(configObj)) {
-    return Promise.reject(configObj)
-  }
-  return configObj
+  const parsed = parseSettingsToml(configToml)
+  return parsed instanceof Error ? Promise.reject(parsed) : parsed
 }
 
 /**
@@ -984,8 +973,7 @@ export const readProjectSettingsFile = async (
  * carries a section of its own.
  */
 const withPlaywrightSeededPlugins = (
-  configuration: DeepPartial<Configuration>,
-  wasmInstance: ModuleType
+  configuration: DeepPartial<Configuration>
 ): DeepPartial<Configuration> => {
   if (isDesktop() || !isPlaywright() || configuration.settings?.plugins) {
     return configuration
@@ -996,11 +984,9 @@ const withPlaywrightSeededPlugins = (
     return configuration
   }
 
-  const seededConfiguration = parseAppSettings(seededToml, wasmInstance)
-  if (err(seededConfiguration)) {
-    return configuration
-  }
-
+  const seededConfiguration: DeepPartial<Configuration> | Error =
+    parseSettingsToml(seededToml)
+  if (seededConfiguration instanceof Error) return configuration
   const plugins = seededConfiguration.settings?.plugins
   if (!plugins || typeof plugins !== 'object' || isArray(plugins)) {
     return configuration
@@ -1016,84 +1002,51 @@ const withPlaywrightSeededPlugins = (
 }
 
 /**
- * Read the app settings file, or creates an initial one if it doesn't exist.
+ * Read the unmodified file before a save. A failed read must never become an empty write.
  */
-export const readAppSettingsFile = async (
-  fileOperations: FileOperationsRegistryService,
-  wasmInstance: ModuleType
-): Promise<DeepPartial<Configuration>> => {
-  const configuration = await readPersistedAppSettingsFile(
-    fileOperations,
-    wasmInstance
-  )
-  return withPlaywrightSeededPlugins(configuration, wasmInstance)
+export async function readStoredUserSettings(
+  fileOperations: FileOperationsRegistryService
+): Promise<DeepPartial<Configuration>> {
+  const path = await getAppSettingsFilePath()
+  try {
+    await fileOperations.stat(path)
+    const parsed = parseSettingsToml(await readTextFile(fileOperations, path))
+    return parsed instanceof Error ? Promise.reject(parsed) : parsed
+  } catch (error) {
+    if (isPathNotFoundError(error)) return {}
+    return Promise.reject(error)
+  }
 }
 
-const readPersistedAppSettingsFile = async (
-  fileOperations: FileOperationsRegistryService,
-  wasmInstance: ModuleType
+export const readAppSettingsFile = async (
+  fileOperations: FileOperationsRegistryService
 ): Promise<DeepPartial<Configuration>> => {
-  const settingsPath = await getAppSettingsFilePath()
   const initialProjectDirConfig: { [key: string]: JsonValue } = {
     directory: await getInitialDefaultDir(),
   }
 
-  // The file exists, read it and parse it.
+  let configuration: DeepPartial<Configuration> = {}
   try {
-    await fileOperations.stat(settingsPath)
-    const configToml = await readTextFile(fileOperations, settingsPath)
-    const parsedAppConfig = parseAppSettings(configToml, wasmInstance)
-    if (err(parsedAppConfig)) {
-      return Promise.reject(parsedAppConfig)
-    }
-
-    const hasProjectDirectorySetting =
-      getProjectDirectorySetting(parsedAppConfig)
-
-    if (hasProjectDirectorySetting) {
-      return parsedAppConfig
-    } else {
-      // inject the default project directory setting
-      const mergedConfig: DeepPartial<Configuration> = {
-        ...parsedAppConfig,
-        settings: {
-          ...parsedAppConfig.settings,
-          project: Object.assign(
-            {},
-            getProjectSettingsSection(parsedAppConfig),
-            initialProjectDirConfig
-          ),
-        },
-      }
-      return mergedConfig
-    }
-  } catch (error: unknown) {
-    if (!isPathNotFoundError(error)) {
-      toast.error(
-        `Could not load ${SETTINGS_FILE_NAME}. Using defaults.\n${String(error)}`,
-        { id: 'app-settings-load-error' }
-      )
-    }
-
-    const defaultAppConfig = defaultAppSettings(wasmInstance)
-    if (err(defaultAppConfig)) {
-      return Promise.reject(defaultAppConfig)
-    }
-
-    // inject the default project directory setting
-    const mergedDefaultConfig: DeepPartial<Configuration> = {
-      ...defaultAppConfig,
+    configuration = await readStoredUserSettings(fileOperations)
+  } catch (error) {
+    toast.error(
+      `Could not load ${SETTINGS_FILE_NAME}. Using defaults.\n${String(error)}`,
+      { id: 'app-settings-load-error' }
+    )
+  }
+  if (!getProjectDirectorySetting(configuration)) {
+    configuration = {
+      ...configuration,
       settings: {
-        ...defaultAppConfig.settings,
-        project: Object.assign(
-          {},
-          getProjectSettingsSection(defaultAppConfig),
-          initialProjectDirConfig
-        ),
+        ...configuration.settings,
+        project: {
+          ...getProjectSettingsSection(configuration),
+          ...initialProjectDirConfig,
+        },
       },
     }
-    return mergedDefaultConfig
   }
+  return withPlaywrightSeededPlugins(configuration)
 }
 
 export const writeAppSettingsFile = async (

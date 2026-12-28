@@ -33,7 +33,6 @@ import {
   Themes,
 } from '@src/lib/theme'
 import { capitaliseFC, hasProperty, hexToRgba } from '@src/lib/utils'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBar } from '@src/lib/commands/commandBar'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
@@ -56,7 +55,6 @@ export type SettingsActorDepsType = {
   projectLibrarySettingDefaultPolicies: readonly ProjectLibrarySettingDefaultPolicy[]
   extensionSettings: ResolvedExtensionSettings
   fileOperations: FileOperationsRegistryService
-  wasmInstancePromise: Promise<ModuleType>
 }
 export type SettingsMachineInput = SettingsType & SettingsActorDepsType
 
@@ -112,19 +110,15 @@ async function loadSettings(
   project?: ProjectSettingsTarget,
   read = readAndValidateSettings
 ) {
-  const { settings } = await read(
-    input.fileOperations,
-    input.wasmInstancePromise,
-    {
-      defaultProjectLibraries: input.defaultProjectLibraries,
-      projectLibrarySettingDefaultPolicies:
-        input.projectLibrarySettingDefaultPolicies,
-      extensionSettings: input.extensionSettings,
-      projectPath: project?.path,
-      projectReadOnly: project?.readWriteAccess === false,
-      projectSignal: project?.signal,
-    }
-  )
+  const { settings } = await read(input.fileOperations, {
+    defaultProjectLibraries: input.defaultProjectLibraries,
+    projectLibrarySettingDefaultPolicies:
+      input.projectLibrarySettingDefaultPolicies,
+    extensionSettings: input.extensionSettings,
+    projectPath: project?.path,
+    projectReadOnly: project?.readWriteAccess === false,
+    projectSignal: project?.signal,
+  })
   return settings
 }
 
@@ -195,15 +189,11 @@ export const settingsMachine = setup({
       )
         return
 
-      const {
-        currentProject,
-        extensionSettings,
-        wasmInstancePromise,
-        fileOperations,
-      } = input.context
+      const { currentProject, extensionSettings, fileOperations } =
+        input.context
       const settings = getOnlySettingsFromContext(input.context)
       // Only color previews can change during this write. Copy their accepted
-      // values before saveSettings awaits Wasm or filesystem operations.
+      // values before saveSettings awaits filesystem operations.
       const backfaceColor = new Setting({
         defaultValue: settings.modeling.backfaceColor.default,
         validate: () => true,
@@ -213,7 +203,6 @@ export const settingsMachine = setup({
 
       await saveSettings(
         fileOperations,
-        wasmInstancePromise,
         { ...settings, modeling: { ...settings.modeling, backfaceColor } },
         extensionSettings,
         input.level === 'user' ? undefined : currentProject?.path,
@@ -778,7 +767,6 @@ export const settingsMachine = setup({
           projectLibrarySettingDefaultPolicies:
             context.projectLibrarySettingDefaultPolicies,
           extensionSettings: context.extensionSettings,
-          wasmInstancePromise: context.wasmInstancePromise,
         }),
       },
     },
@@ -841,7 +829,6 @@ export const settingsMachine = setup({
           projectLibrarySettingDefaultPolicies:
             context.projectLibrarySettingDefaultPolicies,
           extensionSettings: context.extensionSettings,
-          wasmInstancePromise: context.wasmInstancePromise,
         }),
         onDone: {
           target: 'idle',
@@ -905,7 +892,6 @@ export const settingsMachine = setup({
             extensionSettings: context.extensionSettings,
             settings: getOnlySettingsFromContext(context),
             project: event.project,
-            wasmInstancePromise: context.wasmInstancePromise,
           }
         },
       },
@@ -923,7 +909,6 @@ export function getOnlySettingsFromContext(
     projectLibrarySettingDefaultPolicies: _projectLibrarySettingDefaultPolicies,
     extensionSettings: _extensionSettings,
     fileOperations: _fileOperations,
-    wasmInstancePromise: _w,
     deferredEvents: _deferredEvents,
     backfaceColorToPersist: _backfaceColorToPersist,
     pendingBackfaceColors: _pendingBackfaceColors,

@@ -13,8 +13,6 @@ import {
   commandSystemService,
 } from '@src/registry/contracts/commands'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import { provideWasmPromise } from '@src/registry/contracts/wasm'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   settingsFacet,
   settingsService,
@@ -72,10 +70,7 @@ describe('settings extension', () => {
       }),
     })
     try {
-      await registry.configure([
-        owner,
-        provideWasmPromise(() => new Promise<ModuleType>(() => {})),
-      ])
+      await registry.configure([owner])
       const context = registry
         .required(settingsService)
         .actor.getSnapshot().context

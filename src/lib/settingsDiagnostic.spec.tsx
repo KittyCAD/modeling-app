@@ -5,22 +5,20 @@ import { act, render, screen } from '@testing-library/react'
 import toast from 'react-hot-toast'
 import { expect, it, vi } from 'vitest'
 import { AppToaster } from '@src/components/AppToaster'
-import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { getAppSettingsFilePath, readAppSettingsFile } from '@src/lib/desktop'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 
 it.each([
-  ['base_unit = "', 'invalid basic string'],
-  ['base_unit = "bad"', 'unknown variant'],
+  ['base_unit = "', 'unfinished string'],
+  ['base_unit = "bad"', 'Unknown length unit'],
 ])(
   'shows the parse error for %s and reads the repaired file',
   async (line, detail) => {
-    const wasm = await initialiseWasmNode()
     await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
     const root = await mkdtemp(path.join(tmpdir(), 'studio-settings-'))
     const getPath = vi.spyOn(fsZds, 'getPath').mockResolvedValue(root)
-    const load = () => readAppSettingsFile(testFileOperations, wasm)
+    const load = () => readAppSettingsFile(testFileOperations)
     try {
       const file = await getAppSettingsFilePath()
       await mkdir(path.dirname(file), { recursive: true })

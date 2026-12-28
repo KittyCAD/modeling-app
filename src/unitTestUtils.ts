@@ -141,7 +141,6 @@ export async function buildTheWorldAndConnectToEngine({
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
       ...createSettings(),
-      wasmInstancePromise: instancePromise,
     },
   })
   const engineCommandManager = new ConnectionManager({
@@ -288,7 +287,6 @@ export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
       ...createSettings(),
-      wasmInstancePromise: instancePromise,
     },
   })
   const engineCommandManager = new ConnectionManager({

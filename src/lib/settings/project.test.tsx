@@ -42,7 +42,7 @@ async function setup() {
       input: {
         ...initial,
         commandDispatch: commands,
-        wasmInstancePromise,
+
         fileOperations: testFileOperations,
         defaultProjectLibraries: [],
         projectLibrarySettingDefaultPolicies: [],
@@ -194,7 +194,6 @@ it('saves project edits using the captured path and project session lifetime', a
   await waitFor(actor, (state) => state.matches('idle'))
   expect(settingsUtils.saveSettings).toHaveBeenLastCalledWith(
     testFileOperations,
-    expect.any(Promise),
     expect.objectContaining({
       modeling: expect.objectContaining({
         defaultUnit: expect.objectContaining({ project: 'in' }),
@@ -445,8 +444,8 @@ it('saves a focused project edit to its owner before Back applies another projec
   await view.findByText('Project B')
   expect(settingsUtils.saveSettings).toHaveBeenCalledTimes(1)
   const saved = vi.mocked(settingsUtils.saveSettings).mock.calls[0]
-  expect(saved[4]).toBe('/projects/A')
-  expect(saved[2].modeling.majorGridSpacing.project).toBe(42)
+  expect(saved[3]).toBe('/projects/A')
+  expect(saved[1].modeling.majorGridSpacing.project).toBe(42)
   expect(
     actor.getSnapshot().context.modeling.majorGridSpacing.project
   ).toBeUndefined()

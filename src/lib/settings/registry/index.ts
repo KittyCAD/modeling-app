@@ -25,7 +25,6 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/lib/settings/registry/contract'
-import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { useSelector } from '@xstate/react'
 import {
   factory as defineFactory,
@@ -43,7 +42,6 @@ export const createSettingsExtension = ({
 } = {}) =>
   defineFactory({
     dependencies: {
-      wasm: wasmObservations,
       commands,
       settings: settingsObservations,
       projectLibraries: projectLibrariesObservations,
@@ -51,7 +49,6 @@ export const createSettingsExtension = ({
     },
     key: 'settings-extension',
     create: ({
-      wasm: wasmInputs,
       commands,
       settings: settingsInputs,
       projectLibraries: projectLibrariesInputs,
@@ -64,9 +61,6 @@ export const createSettingsExtension = ({
             unsubscribe: () => void
           }
         | undefined
-      const getWasmPromise = () =>
-        wasmInputs.wasmPromiseFacet.value ??
-        Promise.reject(new Error('Missing WASM promise registry value.'))
       const ensureActor = () => {
         if (settingsActor) {
           return settingsActor
@@ -84,7 +78,6 @@ export const createSettingsExtension = ({
             projectLibrarySettingDefaultPolicies,
             extensionSettings,
             fileOperations: files.operations,
-            wasmInstancePromise: getWasmPromise(),
           },
         }).start()
         settingsSignal.value = getOnlySettingsFromContext(
@@ -128,22 +121,18 @@ export const createSettingsExtension = ({
                 target,
                 async () =>
                   (
-                    await readAndValidateSettings(
-                      files.operations,
-                      getWasmPromise(),
-                      {
-                        defaultProjectLibraries:
-                          projectLibrariesInputs
-                            .projectLibrarySettingDefaultsFacet.value,
-                        projectLibrarySettingDefaultPolicies:
-                          projectLibrariesInputs
-                            .projectLibrarySettingDefaultPoliciesFacet.value,
-                        extensionSettings: settingsInputs.settingsFacet.value,
-                        projectPath: target.path,
-                        projectReadOnly: !target.readWriteAccess,
-                        projectSignal: signal,
-                      }
-                    )
+                    await readAndValidateSettings(files.operations, {
+                      defaultProjectLibraries:
+                        projectLibrariesInputs
+                          .projectLibrarySettingDefaultsFacet.value,
+                      projectLibrarySettingDefaultPolicies:
+                        projectLibrariesInputs
+                          .projectLibrarySettingDefaultPoliciesFacet.value,
+                      extensionSettings: settingsInputs.settingsFacet.value,
+                      projectPath: target.path,
+                      projectReadOnly: !target.readWriteAccess,
+                      projectSignal: signal,
+                    })
                   ).settings,
                 signal
               ),

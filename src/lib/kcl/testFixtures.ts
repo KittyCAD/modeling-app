@@ -30,7 +30,6 @@ export function createTestSettings() {
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
       fileOperations: testFileOperations,
-      wasmInstancePromise: wasm,
     },
   })
   onTestFinished(() => {

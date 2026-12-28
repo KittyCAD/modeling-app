@@ -41,10 +41,10 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
   let activeWrites = 0
   let maximumActiveWrites = 0
   vi.spyOn(settingsUtils, 'saveSettings').mockImplementation(
-    async (_files, _wasm, settings, _extensions, path) => {
+    async (_files, settings, _extensions, path) => {
       activeWrites += 1
       maximumActiveWrites = Math.max(maximumActiveWrites, activeWrites)
-      // The real save also awaits Wasm before reading the Setting instances.
+      // Allow a later preview to arrive before reading the captured values.
       await Promise.resolve()
       try {
         await new Promise<void>((resolve, reject) => {
@@ -92,7 +92,6 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
         projectLibrarySettingDefaultPolicies: [],
         extensionSettings: {},
         fileOperations: testFileOperations,
-        wasmInstancePromise,
       },
     }
   ).start()
@@ -376,7 +375,6 @@ describe('settingsMachine', () => {
             projectLibrarySettingDefaultPolicies: [],
             extensionSettings: {},
             fileOperations: testFileOperations,
-            wasmInstancePromise,
           },
         }
       ).start()
@@ -486,7 +484,6 @@ describe('settingsMachine', () => {
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
       fileOperations: testFileOperations,
-      wasmInstancePromise,
       deferredEvents: [],
       backfaceColorToPersist: { user: undefined, project: undefined },
       pendingBackfaceColors: {},
@@ -513,13 +510,7 @@ describe('settingsMachine', () => {
       wasmInstancePromise,
     })
     vi.spyOn(settingsUtils, 'saveSettings').mockImplementation(
-      async (
-        _fileOperations,
-        _wasmInstancePromise,
-        settings,
-        _extensions,
-        path
-      ) => {
+      async (_fileOperations, settings, _extensions, path) => {
         persistedUnits.push(settings.modeling.defaultUnit.project)
         persistedProjectPaths.push(path)
         activeWrites += 1
@@ -553,7 +544,6 @@ describe('settingsMachine', () => {
           extensionSettings: {},
           fileOperations: testFileOperations,
           ...initialSettings,
-          wasmInstancePromise,
         },
       }
     ).start()
@@ -666,7 +656,7 @@ describe('settings edits during a disk reload', () => {
           input: {
             ...createSettings(),
             commandDispatch: commandBar,
-            wasmInstancePromise,
+
             defaultProjectLibraries: [],
             projectLibrarySettingDefaultPolicies: [],
             extensionSettings: {},
