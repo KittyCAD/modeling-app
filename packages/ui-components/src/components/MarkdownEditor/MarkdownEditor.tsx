@@ -260,10 +260,7 @@ export function MarkdownEditor({
   }, [editor, enabledFeatures])
 
   // Electron doesn't implement window.prompt.
-  const showLinkDialog =
-    hasLink &&
-    !promptForLink &&
-    /Electron\//i.test(globalThis.navigator?.userAgent)
+  const showLinkDialog = hasLink && !promptForLink
   const linkDialog = useRef<HTMLDialogElement>(null)
   const linkInput = useRef<HTMLInputElement>(null)
   const [invalidLink, setInvalidLink] = useState(false)
@@ -318,9 +315,7 @@ export function MarkdownEditor({
       return true
     }
 
-    const rawHref = promptForLink
-      ? promptForLink(currentHref)
-      : window.prompt('Link URL', currentHref)
+    const rawHref = promptForLink?.(currentHref) ?? null
     if (rawHref !== null) applyLink(rawHref)
     return true
   }, [editor, hasLink, promptForLink, applyLink])

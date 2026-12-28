@@ -7,7 +7,7 @@ import {
 } from '@kittycad/ui-components'
 import type { Editor } from '@tiptap/core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 function findEditor() {
   return screen.findByTestId<HTMLElement & { editor: Editor }>(
@@ -181,34 +181,7 @@ describe('MarkdownEditor', () => {
     expect(editor).toHaveAttribute('aria-describedby', 'description-error')
   })
 
-  it('uses the toolbar to insert normalized links', async () => {
-    const onChange = vi.fn()
-    Object.defineProperty(window, 'prompt', {
-      configurable: true,
-      value: vi.fn(() => 'zoo.dev/docs'),
-    })
-
-    render(<MarkdownEditor id="description" value="" onChange={onChange} />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Link' }))
-
-    await waitFor(() => {
-      expect(onChange).toHaveBeenCalled()
-    })
-    expect(onChange.mock.calls.at(-1)?.[0]).toContain(
-      '[https://zoo.dev/docs](https://zoo.dev/docs)'
-    )
-  })
-
-  describe('desktop links', () => {
-    beforeEach(() => {
-      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron/42')
-    })
-
-    afterEach(() => {
-      vi.restoreAllMocks()
-    })
-
+  describe('link dialog', () => {
     it('applies a URL to the selection without submitting the surrounding form', async () => {
       const onChange = vi.fn()
       const onSubmit = vi.fn()
@@ -229,6 +202,9 @@ describe('MarkdownEditor', () => {
       })
       fireEvent.click(screen.getByRole('button', { name: 'Link' }))
       const input = screen.getByRole('textbox', { name: 'Link URL' })
+      expect(screen.getByRole('dialog', { name: 'Edit link' })).toHaveAttribute(
+        'open'
+      )
       expect(input).toHaveFocus()
       fireEvent.change(input, { target: { value: 'zoo.dev/docs' } })
       expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false)
@@ -258,18 +234,20 @@ describe('MarkdownEditor', () => {
       )
     })
 
-    it('respects an injected link prompt on desktop', () => {
+    it('lets a custom prompt cancel editing an existing link', () => {
+      const onChange = vi.fn()
       const promptForLink = vi.fn(() => null)
       render(
         <MarkdownEditor
           id="description"
-          value=""
-          onChange={vi.fn()}
+          value="[Desk](https://zoo.dev/)"
+          onChange={onChange}
           promptForLink={promptForLink}
         />
       )
       fireEvent.click(screen.getByRole('button', { name: 'Link' }))
-      expect(promptForLink).toHaveBeenCalledWith('')
+      expect(promptForLink).toHaveBeenCalledWith('https://zoo.dev/')
+      expect(onChange).not.toHaveBeenCalled()
       expect(screen.queryByRole('dialog')).toBeNull()
     })
 
