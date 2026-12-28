@@ -10,7 +10,6 @@ import type {
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { KclManager } from '@src/lang/KclManager'
 import { toUtf16 } from '@src/lang/errors'
-import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import {
   editFunctionCall,
   type FunctionCallArgumentEdit,
@@ -175,7 +174,7 @@ export async function prepareToEditFunctionCall({
   if (isErr(parsed)) return parsed
   if (!resultIsOk(parsed)) return staleError()
   const ast = parsed.program
-  const nodeToEdit = getNodePathFromSourceRange(ast, operation.sourceRange)
+  const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath)
   const result = getNodeFromPath<Node<CallExpressionKw>>(
     ast,
     nodeToEdit,

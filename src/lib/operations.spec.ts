@@ -241,14 +241,17 @@ function moduleBegin(name: string): Operation {
 }
 
 describe('operations.test.ts', () => {
-  it('rejects stale function edits before opening, during validation, and at submit', async () => {
+  it('opens a call in an array bound and rejects stale edits before opening, during validation, and at submit', async () => {
     const world = await buildTheWorldAndNoEngineConnection()
     const { kclManager, rustContext, instance } = world
     const path = kclManager.path
     const code = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
-fn part(size) { return size }
-result = part(size = 10mm)
+fn floorCount(n) {
+  count = n + 1
+  return count
+}
+levels = [0..<floorCount(n = 5)]
 `
     try {
       const ast = assertParse(code, instance)
@@ -269,10 +272,11 @@ result = part(size = 10mm)
       source.mockReturnValue(code)
       const edit = await prepareToEditFunctionCall({ operation, kclManager })
       if (isErr(edit)) throw edit
+      expect(Object.values(edit.argDefaultValues)).toEqual(['5'])
       const { command } = edit
       const key = Object.keys(command.args ?? {})[0]
       const values = {
-        [key]: await getKclCommandValue('20mm', instance, rustContext),
+        [key]: await getKclCommandValue('10', instance, rustContext),
       }
       const pending = Promise.withResolvers<undefined>()
       const validate = vi
