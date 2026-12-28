@@ -111,7 +111,9 @@ function ProjectDrawerView({
     ) => Promise<Error | undefined>
   }) {
   useSignals()
-  const railRef = useRef<HTMLDivElement>(null)
+  const railRef = useRef<HTMLElement>(null)
+  const railHasKeyboardFocus = () =>
+    Boolean(railRef.current?.querySelector(':focus-visible'))
   const [showProjectChats, setShowProjectChats] = useState(() => {
     try {
       return window.localStorage.getItem(projectChatsVisibleKey) !== 'false'
@@ -128,8 +130,7 @@ function ProjectDrawerView({
       source: ConversationPreviewSource
       anchor?: HTMLElement
     }>(() => {
-      if (railRef.current?.contains(document.activeElement)) return
-      if (!railHovered.current) setExpanded(false)
+      if (!railHovered.current && !railHasKeyboardFocus()) setExpanded(false)
     })
   useLayoutEffect(() => {
     if (!expanded || !preview || preview.anchor) return
@@ -208,7 +209,7 @@ function ProjectDrawerView({
   const question = composing || previewed?.question ? previewed : undefined
   const leaveDrawer = () => {
     if (question) close()
-    else setExpanded(false)
+    else if (!railHasKeyboardFocus()) setExpanded(false)
   }
 
   const activate = (item: RailConversation) => {
@@ -255,6 +256,7 @@ function ProjectDrawerView({
         className={`relative shrink-0 ${showProjectChats ? 'w-[5.5rem]' : 'w-10'}`}
       >
         <aside
+          ref={railRef}
           aria-label="Project drawer"
           className={`absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[min(19rem,75vw)]' : 'w-full'}`}
           onMouseEnter={() => {
@@ -269,10 +271,7 @@ function ProjectDrawerView({
               leaveDrawer()
           }}
         >
-          <div
-            ref={railRef}
-            className="flex h-full min-w-0 flex-col overflow-hidden"
-          >
+          <div className="flex h-full min-w-0 flex-col overflow-hidden">
             <div
               className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
             >
