@@ -195,7 +195,6 @@ describe('local directory loader', () => {
       const neighbor = sessions.openProject(data)
       const release = sessions.retain(neighbor)
       if (release instanceof Error) throw release
-      onTestFinished(release)
       const outgoing = sessions.openProject({
         ...data,
         contents: { name: 'current', path: '/current', children: [] },
@@ -224,9 +223,11 @@ describe('local directory loader', () => {
       expect(neighbor.signal.aborted).toBe(false)
       expect(applyToSession).not.toHaveBeenCalled()
       expect(editors.editors.peek()).toHaveLength(0)
+      release()
+      expect(neighbor.signal.aborted).toBe(true)
     }
   )
-  it('resumes an opening retained without a tab and preserves updates during preparation', async () => {
+  it('preserves background edits when the last owner releases a project during the directory read', async () => {
     const { app, data, sessions } = await setup()
     const retained = sessions.openProject(data)
     const release = sessions.retain(retained)
@@ -244,6 +245,7 @@ describe('local directory loader', () => {
     }
     vi.mocked(getProjectContents).mockImplementationOnce(async () => {
       sessions.updateProject(retained, { ...data, contents: newer })
+      release()
       return data.contents
     })
     prepareSettings.mockImplementationOnce(async () => {
@@ -260,7 +262,8 @@ describe('local directory loader', () => {
     expect(retained.project.peek().contents).toBe(newer)
     expect(retained.project.peek().metadata.title).toBe('Renamed while opening')
     expect(readProject).not.toHaveBeenCalled()
-    release()
+    sessions.suspend()
+    expect(retained.signal.aborted).toBe(true)
   })
 
   it('never opens a writable directory for an unsupported revision link', async () => {
@@ -727,6 +730,45 @@ describe('cloud project loader', () => {
       closeProject: vi.spyOn(app, 'closeProject'),
     }
   }
+
+  it('returns to a Home chat when its background reply finishes while settings load', async () => {
+    const { app, registry, projects, project, cloud, readFile } =
+      await setupCloud()
+    onTestFinished(() => registry.dispose())
+    const original = projects.openProject({
+      contents: project.contents,
+      metadata: project.metadata,
+      storage: { type: 'cloud', projectId: 'api-id' },
+    })
+    const finishReply = projects.retain(original)
+    if (finishReply instanceof Error) throw finishReply
+    const other = projects.openProject({
+      contents: { name: 'other', path: '/other', children: [] },
+      metadata: { title: 'Other', readWriteAccess: true },
+    })
+    prepareSettings.mockImplementationOnce(async () => {
+      expect(projects.currentSession.peek()).toBe(other)
+      finishReply()
+      return { applyToSession: vi.fn((_lifetime: AbortSignal) => undefined) }
+    })
+
+    const result = await loadProject(
+      app,
+      { type: 'cloud', projectId: 'api-id' },
+      {
+        url: new URL(
+          'https://app.zoo.dev/project/api-id?workspace=home.preview'
+        ),
+        signal: new AbortController().signal,
+      }
+    )
+    expect(result).toBeUndefined()
+    expect(projects.currentSession.peek()).toBe(original)
+    expect(cloud.openProject).not.toHaveBeenCalled()
+    expect(readFile).toHaveBeenCalledWith('/__zoo_cloud__/api-id/main.kcl')
+    projects.suspend()
+    expect(original.signal.aborted).toBe(true)
+  })
 
   it('does not reactivate a retained revision that expires during settings preparation', async () => {
     const { app, registry, projects, loadTab, account, readFile } =

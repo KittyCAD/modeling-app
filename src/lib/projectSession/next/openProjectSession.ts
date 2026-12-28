@@ -68,8 +68,12 @@ export async function openProjectSession(
       signal
     )
   }
-  const opening = projects.findRetained(source)
-  if (opening) {
+  const retained = projects.findRetained(source)
+  if (retained) return withRetainedSession(retained, resumeSession)
+
+  async function resumeSession(
+    opening: OpenProjectSession
+  ): Promise<OpeningResult> {
     // Inactive local openings miss filesystem events. Refresh the tree before
     // resolving the entrypoint or a link, preserving edits made during the read.
     if (source.type === 'local' && projects.currentSession.peek() !== opening) {
@@ -98,6 +102,7 @@ export async function openProjectSession(
     if (!ownsServices() || opening.signal.aborted) return 'superseded'
     return finishOpening(opening, file, settings)
   }
+
   if (source.type === 'cloud' && source.versionId) {
     const { cloud, projectId, versionId } = source
     const snapshot = await cloud.versions.open(projectId, versionId, signal)
@@ -187,14 +192,24 @@ export async function openProjectSession(
       reuse: true,
       deferSelection: true,
     })
+    return withRetainedSession(session, () => {
+      onOpen?.(session)
+      return finishOpening(session, file, prepared)
+    })
+  }
+
+  // The last background owner can finish while navigation is reading the project.
+  async function withRetainedSession(
+    session: OpenProjectSession,
+    load: (session: OpenProjectSession) => Promise<OpeningResult>
+  ): Promise<OpeningResult> {
     const release = projects.retain(session)
     if (isErr(release)) return Promise.reject(release)
     // A superseding navigation can look up this source before the read settles.
     // Drop the provisional claim immediately so it cannot reuse a cancelled load.
     signal.addEventListener('abort', release, { once: true })
     try {
-      onOpen?.(session)
-      return await finishOpening(session, file, prepared)
+      return await load(session)
     } finally {
       signal.removeEventListener('abort', release)
       release()
