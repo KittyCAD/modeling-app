@@ -1,5 +1,5 @@
 import { use, useEffect, useMemo, useState } from 'react'
-import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
+import { useCommandSnapshot } from '@src/lib/editors/dialogs/useCommandSnapshot'
 import {
   CommandKclInput,
   getKclInputValue,

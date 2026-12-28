@@ -189,11 +189,11 @@ interaction observer only withdraws its context and contributed views.
 ## Contributing an editor tool
 
 A tool declares its Area, title, input collector and refactoring ID on
-[editorTools](../editorTools/registry/contract.ts). Register its source planner
+[editor tools](../editors/tools/registry/contract.ts). Register its source planner
 separately on `editorRefactorings`. One matching definition of each ID is
 required. A local text tool needs only the snapshot. A planner that uses an
 executor can declare a Plankton Service dependency and request facts for the
-snapshot's Area, Editor and version. See the [list and slide examples](../editorTools/tools.test.ts).
+snapshot's Area, Editor and version. See the [list and slide examples](../editors/tools/tools.test.ts).
 
 The Area owns one invocation at a time. Calling `tools.preview(id, input)`
 returns a proposed change or an error. A review surface can display `before`
@@ -301,7 +301,7 @@ also removes its claim.
 
 ### Local actions and the language server
 
-[The action encoder](../editorTools/codeAction.ts) emits a `refactor.rewrite`
+[The action encoder](../editors/tools/codeAction.ts) emits a `refactor.rewrite`
 with a versioned `WorkspaceEdit.documentChanges` entry. The URI and version
 belong to the local Area session. The generic LSP client and KCL server do
 not receive these actions. The [server](../../../rust/kcl-language-server/src/lsp/kcl/mod.rs)
@@ -313,8 +313,8 @@ consume the same resolved facts in Wasm and on the server.
 
 ### Dialogs in other editor views
 
-Mount [EditorDialogsHost](../editorDialogs/EditorDialogsHost.tsx) with the
-Area's `tools.dialogs` and use [toolInputs](../editorTools/registry/contract.ts)
+Mount [EditorDialogsHost](../editors/dialogs/EditorDialogsHost.tsx) with the
+Area's `tools.dialogs` and use [toolInputs](../editors/tools/registry/contract.ts)
 when creating the Area's tools. A tool can collect typed arguments before
 its refactoring plans the change.
 
@@ -328,13 +328,13 @@ collect: (snapshot, input, dialog) =>
   })
 ```
 
-Contribute an [editorDialogViewsFacet](../editorDialogs/registry/contract.ts)
+Contribute an [editorDialogViewsFacet](../editors/dialogs/registry/contract.ts)
 entry with a matching document type, a unique view ID, a title and a React
 component receiving the temporary Editor as `draft`. The first matching view
 opens by default. Code and form views share the draft. The draft is never
 registered for project saving or execution. Editing it cancels pending parsing.
 Cancelling the invocation or changing the target disposes it. See the
-[working example](../editorDialogs/dialogs.test.tsx).
+[working example](../editors/dialogs/dialogs.test.tsx).
 
 Modeling commands that acquire scene selections still use ModelingDialog.
 They share the frame and keep their own selection lifecycle because picking

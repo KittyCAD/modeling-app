@@ -5,8 +5,8 @@ import {
   editorRefactorings,
   editorTools,
   toolInputs,
-} from '@src/lib/editorTools/registry/contract'
-import { createAreaTools } from '@src/lib/editorTools/tools'
+} from '@src/lib/editors/tools/registry/contract'
+import { createAreaTools } from '@src/lib/editors/tools/tools'
 import { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
 import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
 import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'

@@ -10,7 +10,7 @@ import {
 } from '@src/lang/modifyAst/modelingCodemodDefinition'
 import { parse, recast, resultIsOk, type Program } from '@src/lang/wasm'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import type { EditorTool, Refactoring } from '@src/lib/editorTools/tools'
+import type { EditorTool, Refactoring } from '@src/lib/editors/tools/tools'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 /** The scene lends one execution's geometry and mock execution capability. */

@@ -1,4 +1,4 @@
-import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
+import { useCommandSnapshot } from '@src/lib/editors/dialogs/useCommandSnapshot'
 import { use, useEffect, useMemo, useRef } from 'react'
 
 import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'

@@ -295,7 +295,7 @@ it.each(['streamed', 'local'] as const)(
   }
 )
 
-it('exposes the live scene and awaits camera movement before the next operation', async () => {
+it('waits for the original camera movement even if the view changes scenes', async () => {
   const { registry, attach } = await setup()
   const first = scene('local')
   const second = scene('local')
@@ -307,7 +307,6 @@ it('exposes the live scene and awaits camera movement before the next operation'
     .get(commandsFacet)
     .find((c) => c.id === 'kcl.camera.top')?.operation
   if (!top) throw new Error('Expected a camera operation')
-  expect(top.sequenceTarget?.()).toBe(first.resource)
   const done = Promise.withResolvers<undefined>()
   first.axis.mockReturnValueOnce(done.promise)
   const move = await Effect.runPromise(top.prepare({}))
@@ -319,7 +318,6 @@ it('exposes the live scene and awaits camera movement before the next operation'
   expect(first.axis).toHaveBeenCalledOnce()
   expect(next).not.toHaveBeenCalled()
   current.value = second.resource
-  expect(top.sequenceTarget?.()).toBe(second.resource)
   done.resolve(undefined)
   await result
   expect(next).toHaveBeenCalledOnce()

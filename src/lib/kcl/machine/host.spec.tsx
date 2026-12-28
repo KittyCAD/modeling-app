@@ -2565,9 +2565,7 @@ profile = sketch(on = XY) {
       type: 'Edit sketch solve',
       data: { artifactId: sketch.id },
     })
-    await vi.waitFor(() =>
-      expect(initial.actor.sketching.peek()).toBe(true)
-    )
+    await vi.waitFor(() => expect(initial.actor.sketching.peek()).toBe(true))
     expect(await view.native.nativeContextHost.create()).not.toBe(context)
     initial.actor.send({ type: 'Exit sketch' })
     await vi.waitFor(() => {
