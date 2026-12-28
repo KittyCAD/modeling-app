@@ -130,17 +130,7 @@ it('keeps expansion separate from 3D inspection on shared project cards', async 
   expect(progress).toHaveTextContent('Updating model…')
   act(() => update('ready'))
   expect(progress).not.toBeInTheDocument()
-  const writeText = vi
-    .spyOn(navigator.clipboard, 'writeText')
-    .mockResolvedValue(undefined)
-  onTestFinished(() => {
-    writeText.mockRestore()
-  })
-  fireEvent.click(dialog.getByRole('button', { name: 'Preview options' }))
-  fireEvent.click(
-    await dialog.findByRole('menuitem', { name: 'Copy file name' })
-  )
-  expect(writeText).toHaveBeenCalledExactlyOnceWith('pin.kcl')
+  expect(dialog.queryByRole('button', { name: 'Preview options' })).toBeNull()
   expect(close).not.toHaveBeenCalled()
   fireEvent.click(closePreview)
   expect(close).toHaveBeenCalledOnce()

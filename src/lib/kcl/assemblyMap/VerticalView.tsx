@@ -1,9 +1,8 @@
 import { createAssemblySession } from '@src/lib/kcl/exploded/session'
 import { ExplodedView } from '@src/lib/kcl/assemblyMap/ExplodedView'
 import { listProjectCardClassNames } from '@src/lib/designAreas/libraryListStyles'
-import { Menu, Portal } from '@headlessui/react'
+import { Menu } from '@headlessui/react'
 import {
-  CopyTextButton,
   ProjectCard,
   type ProjectCardClassNames,
 } from '@kittycad/ui-components'
@@ -40,7 +39,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import toast from 'react-hot-toast'
 import styles from './VerticalView.module.css'
 import {
   verticalLayout,
@@ -330,22 +328,6 @@ function Inspect({
         }
         onClose={() => ref.current?.close()}
         closeButtonProps={{ 'aria-label': 'Close preview', tabIndex: 0 }}
-        Menu={
-          <Portal.Group target={ref}>
-            <HeaderMenu buttonLabel="Preview options">
-              <Menu.Item>
-                <CopyTextButton
-                  className="menuButton"
-                  textToCopy={card.name}
-                  onCopySuccess={() => toast.success('File name copied')}
-                  onCopyError={() => toast.error('Could not copy file name')}
-                >
-                  Copy file name
-                </CopyTextButton>
-              </Menu.Item>
-            </HeaderMenu>
-          </Portal.Group>
-        }
       />
       <div className={styles.preview}>
         {!ready && <div className={styles.snapshot}>{picture}</div>}
