@@ -87,6 +87,7 @@ export function machinePresentation(
       })
     },
     ...(isPlaywright() ? { playwrightModel: owner.model } : {}),
+    activateCommands: owner.commandSource.activate,
     FeatureTree: revealSource
       ? (props: ModelingFeatureTreeProps) => (
           <Suspense fallback={null}>
@@ -163,6 +164,10 @@ export function machineBehavior(
       if (!owner) return
       return {
         editor: createModelingEditor(owner.model),
+        sketchToolbar: owner.sketchToolbar,
+        sketchTool: () =>
+          owner.modelingSnapshot.peek().context.sketchSolveToolName ??
+          undefined,
         signal: owner.signal,
         selectionRanges: computed(
           () => owner.modelingSnapshot.value.context.selectionRanges

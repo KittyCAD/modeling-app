@@ -1,3 +1,6 @@
+import { isolateHistory } from '@codemirror/commands'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import { committedInteractiveEdit } from '@src/lib/editors/historyReplay'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import type { EditorState } from '@codemirror/state'
 import type { ZookeeperHistoryEditor } from '@src/lib/zookeeper/editorCapabilities'
@@ -63,7 +66,9 @@ export class ZookeeperEditPatchHistory {
   private disposed = false
 
   constructor(
-    private readonly kclManager: ZookeeperHistoryEditor,
+    private readonly target:
+      | ZookeeperHistoryEditor
+      | { findEditor: (path: string) => Editor | undefined },
     private readonly fileOperations: Pick<
       FileOperationsRegistryService,
       'readFile'
@@ -112,6 +117,18 @@ export class ZookeeperEditPatchHistory {
     this.captureActiveEditorState(pending, activeFilePath)
     this.pendingByExchange.set(exchangeId, pending)
     this.markRecording()
+    if ('findEditor' in this.target) {
+      // A saved manual edit between tool calls must not be undone with the turn.
+      const previous =
+        pending.activeFileRequestedCode ?? pending.document?.before
+      if (
+        pending.document &&
+        previous !== undefined &&
+        !isCodeTheSame(pending.document.editor.contents.peek(), previous)
+      )
+        pending.document = null
+      return
+    }
     if (!pending.snapshotCaptureFailed) {
       pending.snapshotFilesBeforeCurrentWrite = cloneZookeeperSnapshotFiles(
         pending.snapshotFilesByRelativePath
@@ -120,7 +137,7 @@ export class ZookeeperEditPatchHistory {
       try {
         await captureZookeeperSnapshotPreviousContents({
           fileOperations: this.fileOperations,
-          kclManager: this.kclManager,
+          kclManager: this.target,
           patch,
           pending,
           projectPath,
@@ -182,7 +199,7 @@ export class ZookeeperEditPatchHistory {
       return
     }
 
-    if (!pending.snapshotCaptureFailed) {
+    if (!('findEditor' in this.target) && !pending.snapshotCaptureFailed) {
       try {
         await captureZookeeperSnapshotNextContents({
           fileOperations: this.fileOperations,
@@ -299,19 +316,28 @@ export class ZookeeperEditPatchHistory {
     pending: PendingZookeeperHistory,
     activeFilePath: string | undefined
   ) {
+    if ('findEditor' in this.target) {
+      if (!activeFilePath || pending.document !== undefined) return
+      const editor = this.target.findEditor(activeFilePath)
+      pending.document = editor
+        ? { editor, before: editor.contents.peek() }
+        : null
+      return
+    }
     if (
       !pending.activeEditorState &&
       activeFilePath &&
-      activeFilePath === this.kclManager.path
+      activeFilePath === this.target.path
     ) {
-      pending.activeEditorState = this.kclManager.captureEditorHistoryState()
+      pending.activeEditorState = this.target.captureEditorHistoryState()
     }
   }
 
   private releaseHistory?: () => void
 
   private markRecording() {
-    this.releaseHistory ??= this.kclManager.deferFileReload('history')
+    if (!('findEditor' in this.target))
+      this.releaseHistory ??= this.target.deferFileReload('history')
   }
 
   private releaseHistoryIfIdle() {
@@ -344,6 +370,7 @@ export class ZookeeperEditPatchHistory {
     try {
       if (!this.isProjectCurrent(pending.projectPath)) return
       this.record({
+        document: pending.document,
         activeFileDeleted: pending.activeFileDeleted,
         activeFilePath: pending.activeFilePath,
         activeEditorState: pending.activeEditorState,
@@ -367,12 +394,43 @@ export class ZookeeperEditPatchHistory {
       patchChangesCodeChangeFile,
     } = getZookeeperCodeChangeTarget(pending)
 
+    if ('findEditor' in this.target) {
+      // A Code-only workspace has no Modeling history owner. Commit the
+      // already-applied text once the entire exchange has settled.
+      const { document, patch } = pending
+      if (
+        !document ||
+        !codeChangeFilePath ||
+        !patchChangesCodeChangeFile ||
+        codeChangeRequestedCode === undefined ||
+        patch.changed_files?.length !== 1 ||
+        patch.changed_files[0].status !== 'modified' ||
+        this.target.findEditor(codeChangeFilePath) !== document.editor
+      )
+        return
+      const { editor, before } = document
+      const after = editor.contents.peek()
+      if (
+        isCodeTheSame(before, after) ||
+        !isCodeTheSame(after, codeChangeRequestedCode)
+      )
+        return
+      editor.dispatch({
+        effects: committedInteractiveEdit.of({ before, after }),
+        annotations: isolateHistory.of('full'),
+      })
+      return
+    }
+
     if (
       codeChangeFilePath &&
       patchChangesCodeChangeFile &&
       codeChangeRequestedCode !== undefined &&
-      this.kclManager.path === codeChangeFilePath
+      this.target.path === codeChangeFilePath
     ) {
+      // The write publishes its output before completing history. A later
+      // edit can arrive while the remaining files or the reply are pending.
+      if (!isCodeTheSame(this.target.code, codeChangeRequestedCode)) return
       const codeChangePreviousCode =
         getZookeeperSnapshotPreviousCode(
           pending.snapshotFiles,
@@ -387,17 +445,16 @@ export class ZookeeperEditPatchHistory {
       // recorded. Restore the captured state so this edit joins its undo stack.
       if (
         pending.activeEditorState &&
+        pending.activeFilePath === codeChangeFilePath &&
         codeChangePreviousCode !== undefined &&
         isCodeTheSame(
           pending.activeEditorState.doc.toString(),
           codeChangePreviousCode
-        ) &&
-        (isCodeTheSame(this.kclManager.code, codeChangePreviousCode) ||
-          isCodeTheSame(this.kclManager.code, codeChangeRequestedCode))
+        )
       ) {
-        this.kclManager.restoreEditorHistoryState(pending.activeEditorState)
+        this.target.restoreEditorHistoryState(pending.activeEditorState)
       }
-      this.kclManager.addGlobalHistoryEventWithCodeChange(
+      this.target.addGlobalHistoryEventWithCodeChange(
         zookeeperEditPatchHistoryEvent({
           projectPath: pending.projectPath,
           patch: pending.patch,
@@ -410,7 +467,7 @@ export class ZookeeperEditPatchHistory {
       return
     }
 
-    this.kclManager.addGlobalHistoryEvent(
+    this.target.addGlobalHistoryEvent(
       zookeeperEditPatchHistoryEvent({
         projectPath: pending.projectPath,
         patch: pending.patch,
@@ -662,6 +719,7 @@ type PendingZookeeperSnapshotFile = {
 }
 
 type PendingZookeeperHistory = {
+  document?: { editor: Editor; before: string } | null
   activeFileDeleted: boolean
   activeEditorState?: EditorState
   activeFilePath?: string
@@ -678,6 +736,7 @@ type PendingZookeeperHistory = {
 }
 
 type ReadyPendingZookeeperHistory = {
+  document?: PendingZookeeperHistory['document']
   activeFileDeleted: boolean
   activeEditorState?: EditorState
   activeFilePath: string

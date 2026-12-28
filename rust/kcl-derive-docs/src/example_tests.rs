@@ -44,6 +44,7 @@ pub fn do_for_all_example_test(item: proc_macro2::TokenStream) -> proc_macro2::T
 }
 
 pub const TEST_NAMES: &[&str] = &[
+    "std-anchors-edgeDirection-0",
     "std-appearance-hexString-0",
     "std-appearance-hexString-1",
     "std-appearance-hexString-2",
@@ -63,6 +64,7 @@ pub const TEST_NAMES: &[&str] = &[
     "std-array-slice-0",
     "std-array-slice-1",
     "std-array-slice-2",
+    "std-assembly-part-0",
     "std-clone-0",
     "std-clone-1",
     "std-clone-2",

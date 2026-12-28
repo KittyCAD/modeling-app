@@ -7,7 +7,7 @@
   padding: clamp(0.75rem, 3cqw, 1.5rem);
 }
 .refresh {
-  @apply m-0 inline-flex items-center bg-transparent border-0 hover:bg-3/60 rounded p-1.5 text-2 disabled:opacity-50;
+  @apply m-0 inline-flex items-center bg-transparent border-0 enabled:hover:bg-3/60 enabled:hover:text-default rounded-md p-1.5 text-2 disabled:opacity-50;
 }
 .toolbar,
 .more,
@@ -21,22 +21,25 @@
 }
 .toolbar select,
 .more button {
-  @apply m-0 rounded border b-4 bg-2 text-default text-xs px-2 py-1 max-w-full hover:bg-3;
+  @apply m-0 rounded-md border b-4 bg-2 text-default text-xs px-2 py-1 max-w-full enabled:hover:bg-3;
 }
 .metrics {
   @apply grid grid-cols-3 gap-1.5;
 }
 .metric {
-  @apply m-0 rounded-md b-4/60 border bg-transparent text-2 flex flex-col items-start gap-1 px-3 py-2 text-xs hover:bg-2 text-left min-w-0;
+  @apply m-0 rounded-[9px] border bg-2 text-2 flex flex-col items-start gap-1 px-3 py-2 text-xs hover:bg-3/60 text-left min-w-0;
   overflow-wrap: anywhere;
+}
+.metrics .metric {
+  @apply border-transparent hover:border-transparent;
 }
 .metric strong {
   @apply font-medium tracking-tight text-default tabular-nums;
   font-size: clamp(1rem, 3.2cqw, 1.625rem);
   line-height: 1.15;
 }
-.metric[aria-pressed="true"] {
-  @apply border-primary/60 bg-primary/10 text-default;
+.metrics .metric[aria-pressed="true"] {
+  @apply border-primary/60 bg-primary/15 text-default;
 }
 .figure {
   @apply min-w-0 flex flex-col flex-1 gap-2;
@@ -64,7 +67,7 @@
   @apply flex items-end justify-center min-w-0 flex-1 relative;
 }
 .column[data-current="true"] {
-  @apply bg-primary/10;
+  @apply bg-2/75;
 }
 .column[data-partial="true"] {
   background-image: repeating-linear-gradient(
@@ -74,11 +77,16 @@
   );
 }
 .bar {
-  @apply bg-primary rounded-t-sm opacity-75;
-  width: min(68%, 3.75rem);
+  @apply rounded-t-[5px] text-default opacity-75;
+  width: 46%;
+  background-color: color-mix(in srgb, var(--primary) 72%, currentColor);
+}
+.column[data-current="true"] .bar[data-failure="false"] {
+  background-color: color-mix(in srgb, var(--primary) 55%, currentColor);
 }
 .bar[data-failure="true"] {
-  @apply bg-warn-60;
+  @apply bg-warn-60 rounded-t-sm;
+  width: min(68%, 3.75rem);
 }
 .column[data-current="true"] .bar {
   @apply opacity-100;
@@ -87,9 +95,9 @@
   @apply m-0 absolute inset-0 w-full h-full opacity-0 cursor-crosshair;
 }
 .graph:focus-within,
-.metric:focus-visible,
+.content :is(button, select):focus-visible,
 .refresh:focus-visible {
-  @apply outline outline-primary outline-offset-1;
+  @apply outline outline-1 outline-primary outline-offset-1;
 }
 .dates {
   grid-column: 2;

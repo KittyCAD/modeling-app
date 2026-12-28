@@ -1,72 +1,87 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { Menu } from '@headlessui/react'
-import { useSignals } from '@preact/signals-react/runtime'
+import {
+  ArrangeBarSlot,
+  useArrangeToggleRef,
+} from '@src/lib/workspaces/ArrangeBarTarget'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
-import { reportRejection } from '@src/lib/trap'
-import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
-import { Link } from 'react-router-dom'
-import { userSettingHref } from '@src/lib/settings/navigation'
-import type { Location } from 'react-router-dom'
+import { LayoutHistoryButtons } from '@src/lib/workspaces/LayoutHistoryButtons'
+import type { Arrangement, Workspace } from '@src/lib/workspaces/layout'
+import type { WorkspaceManagement } from '@src/lib/workspaces/library'
+import { createContext } from 'react'
+import { Link } from '@src/lib/navigation/NavigationView'
+import type { settingsLink } from '@src/lib/settings/navigation'
+import styles from './ArrangeBar.module.css'
 
-export function WorkspacePicker({
-  options,
+type Selection = WorkspaceManagement & {
+  workspace?: Workspace
+  arrangement?: Arrangement
+  settings: ReturnType<typeof settingsLink>
+}
+export const WorkspaceSelectionContext = createContext<Selection | undefined>(
+  undefined
+)
+
+export function WorkspaceOptions({
+  settings,
   workspace,
-  select,
   arrangement: current,
-  location,
-}: ActiveWorkspace & { location: Location }) {
-  useSignals()
-  const choose = (id: string) =>
-    void Promise.resolve(select(id)).catch(reportRejection)
+}: Selection & { workspace: Workspace }) {
+  const toggle = useArrangeToggleRef()
+  if (!current) return null
   return (
-    <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
-      <SearchablePicker
-        label="Workspace"
-        buttonLabel="Show workspaces"
-        value={workspace.id}
-        options={options}
-        onChange={choose}
-      />
-      <Menu as="div" className="relative">
-        <Menu.Button
-          className="m-0 inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-default hover:bg-black/5 focus-visible:outline focus-visible:outline-primary disabled:opacity-50 dark:hover:bg-white/10"
-          disabled={current.arranging.value}
-          title="Workspace options"
-          aria-label="Workspace options"
+    <ArrangeBarSlot>
+      <div className={styles.options}>
+        <Menu
+          as="div"
+          className="relative flex shrink-0 items-center rounded-md bg-default/60"
         >
-          <CustomIcon name="three-dots" className="h-4 w-4" aria-hidden />
-        </Menu.Button>
-        <Menu.Items className="absolute right-0 top-full z-50 mt-1 flex w-48 flex-col rounded-lg border b-4 bg-default p-1 text-default shadow-lg dark:!bg-chalkboard-80">
-          <Menu.Item>
-            <button
-              type="button"
-              className="menuButton ui-active:bg-primary/15"
-              onClick={current.begin}
-            >
-              Arrange
-              <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
-            </button>
-          </Menu.Item>
-          <Menu.Item>
-            <button
-              type="button"
-              className="menuButton ui-active:bg-primary/15"
-              onClick={() => current.reset(workspace)}
-            >
-              Reset layout
-            </button>
-          </Menu.Item>
-          <Menu.Item>
-            <Link
-              to={userSettingHref(location, 'workspaces')}
-              state={location.state}
-              className="menuButton ui-active:bg-primary/15"
-            >
-              Manage Workspaces
-            </Link>
-          </Menu.Item>
-        </Menu.Items>
-      </Menu>
-    </div>
+          <ActionButton
+            Element="button"
+            variant="ghost"
+            size="sm"
+            type="button"
+            className="min-w-[5.5rem] !rounded-r-none"
+            ref={toggle}
+            title="Arrange Workspace"
+            onClick={current.begin}
+          >
+            <CustomIcon
+              name="layout"
+              className="h-4 w-4 text-primary"
+              aria-hidden
+            />
+            Arrange
+          </ActionButton>
+          <Menu.Button
+            className="relative m-0 inline-flex h-7 w-7 items-center justify-center rounded-l-none rounded-r-md border-0 bg-transparent p-0 text-default before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-current before:opacity-20 enabled:hover:bg-3 aria-expanded:bg-3 focus-visible:outline focus-visible:outline-primary disabled:!bg-transparent disabled:opacity-50"
+            title="Workspace options"
+            aria-label="Workspace options"
+          >
+            <CustomIcon name="caretDown" className="h-4 w-4" aria-hidden />
+          </Menu.Button>
+          <Menu.Items className="studio-menu absolute right-0 top-full z-50 mt-1 flex w-48 flex-col p-1">
+            <Menu.Item>
+              <ActionButton
+                Element="button"
+                variant="ghost"
+                size="sm"
+                type="button"
+                className="menuButton"
+                onClick={() => current.reset(workspace)}
+              >
+                Reset layout
+              </ActionButton>
+            </Menu.Item>
+            <Menu.Item>
+              <Link {...settings} className="menuButton">
+                Manage Workspaces
+              </Link>
+            </Menu.Item>
+          </Menu.Items>
+        </Menu>
+        <LayoutHistoryButtons current={current} />
+      </div>
+    </ArrangeBarSlot>
   )
 }

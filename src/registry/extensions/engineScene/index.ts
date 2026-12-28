@@ -1,7 +1,6 @@
 import { computed } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import {
-  FILE_COMMAND_SCOPES,
   MODE_MODELING_COMMAND_SCOPE,
   provideCommand,
 } from '@src/registry/contracts/commands'
@@ -12,7 +11,6 @@ import {
   engineSceneStreamClassNamesFacet,
   engineSceneViewExtensionsFacet,
 } from '@src/registry/contracts/engineScene'
-import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
   type KeymapItem,
   provideKeymapItem,
@@ -20,16 +18,13 @@ import {
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import {
   nullableStatusBarItem,
-  statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
 } from '@src/lib/statusBar/registry/contract'
-import { observations as viewportScreenshotObservations } from '@src/registry/contracts/viewportScreenshot'
 import { factory as defineFactory, contribute, type Factory } from 'plankton'
 import { createElement, lazy, Suspense } from 'react'
 import executionIndicator from './executionIndicator'
 import { measurementToolService } from './measurementToolService'
 import { physicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
-import { saveViewportScreenshot } from './saveViewportScreenshot'
 import {
   EngineSceneGizmoViewExtension,
   EngineSceneModelingDialogViewExtension,
@@ -42,22 +37,9 @@ const ENGINE_SCENE_COMMAND_GROUP_ID = 'engineScene'
 const ENGINE_SCENE_KEYMAP_SOURCE = 'Engine scene'
 
 export const ENGINE_SCENE_COMMAND_IDS = Object.freeze({
-  captureScreenshot: 'zds.engineScene.captureScreenshot',
   openMeasureTool: 'zds.engineScene.openMeasureTool',
   openPhysicalAnalysisTool: 'zds.engineScene.openPhysicalAnalysisTool',
 } as const)
-
-const captureScreenshotCommand = (onSubmit: Command['onSubmit']): Command => ({
-  scopes: FILE_COMMAND_SCOPES,
-  id: ENGINE_SCENE_COMMAND_IDS.captureScreenshot,
-  name: ENGINE_SCENE_COMMAND_IDS.captureScreenshot,
-  groupId: ENGINE_SCENE_COMMAND_GROUP_ID,
-  displayName: 'Capture screenshot',
-  description: 'Save the current modeling viewport as a PNG image.',
-  icon: 'camera',
-  needsReview: false,
-  onSubmit,
-})
 
 const openMeasureToolCommand: Command = {
   scopes: [MODE_MODELING_COMMAND_SCOPE],
@@ -151,11 +133,6 @@ const PhysicalAnalysisStatusBarItem = lazy(async () => {
     './physicalAnalysis/PhysicalAnalysisTool'
   )
   return { default: PhysicalAnalysisStatusBarItem }
-})
-
-const ScreenshotStatusBarItem = lazy(async () => {
-  const { ScreenshotStatusBarItem } = await import('./ScreenshotStatusBarItem')
-  return { default: ScreenshotStatusBarItem }
 })
 
 const EngineSceneUnitsMenu = () =>
@@ -253,13 +230,6 @@ const EngineScenePhysicalAnalysisStatusBarItem = () =>
     createElement(PhysicalAnalysisStatusBarItem)
   )
 
-const EngineSceneScreenshotStatusBarItem = () =>
-  createElement(
-    Suspense,
-    { fallback: null },
-    createElement(ScreenshotStatusBarItem)
-  )
-
 /**
  * Engine scene extension.
  *
@@ -270,15 +240,9 @@ const EngineSceneScreenshotStatusBarItem = () =>
 const engineSceneExtension = defineFactory({
   dependencies: {
     projectSession: projectSessionObservations,
-    fileOperations: fileOperationsObservations,
-    viewportScreenshot: viewportScreenshotObservations,
   },
   key: 'engine-scene-extension',
-  create: ({
-    projectSession: projectSessionInputs,
-    fileOperations: fileOperationsInputs,
-    viewportScreenshot: viewportScreenshotInputs,
-  }) => {
+  create: ({ projectSession: projectSessionInputs }) => {
     const session = computed(
       () => projectSessionInputs.projectSession.current.value
     )
@@ -326,18 +290,6 @@ const engineSceneExtension = defineFactory({
           : null
       )
     )
-    const screenshotStatusBarItem = computed(() =>
-      nullableStatusBarItem(
-        executionService.value
-          ? {
-              id: 'capture-screenshot',
-              component: EngineSceneScreenshotStatusBarItem,
-              order: 8,
-              scopes: ['file'],
-            }
-          : null
-      )
-    )
     const selectionFilterStatusBarItem = computed(() =>
       nullableStatusBarItem(
         executionService.value
@@ -377,22 +329,10 @@ const engineSceneExtension = defineFactory({
 
     return {
       items: [
-        provideCommand(
-          captureScreenshotCommand(() =>
-            saveViewportScreenshot(
-              fileOperationsInputs.fileOperationsService.required(),
-              viewportScreenshotInputs.viewportScreenshotService.required()
-            )
-          )
-        ),
         provideCommand(openMeasureToolCommand),
         provideCommand(openPhysicalAnalysisToolCommand),
         provideKeymapItem(openMeasureToolKeymapItem),
         provideKeymapItem(openPhysicalAnalysisToolKeymapItem),
-        contribute(
-          statusBarGlobalItemsFacet,
-          () => screenshotStatusBarItem.value
-        ),
         contribute(
           statusBarLocalItemsFacet,
           () => measurementStatusBarItem.value

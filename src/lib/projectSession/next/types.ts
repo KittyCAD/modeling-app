@@ -35,6 +35,8 @@ export type Project = (
     title: string
     /** Project-relative initial editor source, when configured in project.toml. */
     defaultFile?: string
+    /** The manifest declares project-scoped settings. */
+    hasSettings?: true
     /** Absent when opened outside configured libraries. */
     library?: ProjectLibraryOwnership
     /** Observed platform grant, not a promise that future writes will succeed. */

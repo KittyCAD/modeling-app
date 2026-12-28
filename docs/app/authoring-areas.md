@@ -45,7 +45,35 @@ export default [contribute(workspaceAreasFacet, () => activity)]
 - For File Areas, use [defineEditorArea](../../src/lib/editors/README.md) and declare which Editors match. The [Markdown contribution](../../src/lib/markdown/registry/index.ts) shows how to bind a typed context.
 - Keep contribution sources pure. Use a Plankton Factory for shared resources that need setup or cleanup. Inject fixed dependencies and observe changing providers. Read observations in `start`, an event handler, or a reactive component after publication.
 
+## Offer an Area capability
+
+Use an [Area capability](architecture.md#area-capabilities) when another feature needs to find an Area that can perform a task. Identify the resource in the request and check whether the current binding and permissions allow the action. A File Area can display a read-only document even when it cannot edit it.
+
+### Handle file problems
+
+Choose the parts your feature owns. A feature can report a problem, help resolve it, or do both.
+
+- To report problems, contribute to [`diagnosticSources`](../../src/lib/editorProblems/registry/contract.ts). Read the supplied Editor Area group. Report ranges against the current text or a file path for a binary problem. Clear obsolete reports when the input changes. [Image](../../src/lib/image/registry/index.ts) reports both kinds and leaves repairs to other Areas.
+- To appear in **Fix in**, implement [`ProblemFixer`](../../src/lib/editorProblems/registry/contract.ts) on a File or Project Area. Supply `fixer.text`, `fixer.binary`, or both. [Text Editor](../../src/lib/editors/registry/index.ts) uses `available` to check editability. Its `fix` handler uses the supplied group, ordered problems and cancellation signal. Check the captured document again if the view takes time to mount.
+- A binary-only Area can omit `fixer.text`. [Zookeeper](../../src/lib/zookeeper/registry/runtime.tsx) checks availability for the opening and appends a draft. A binary request carries one file problem. It has no cursor position.
+
+Set `fixer.priority` for this task independently of the Area's display priority. Clicking the status bar counts chooses the highest available priority. Right-clicking opens the searchable **Fix in** menu. A header badge prefers its own Area when eligible and otherwise uses the same ranking. The [Workspace](../../src/lib/workspaces/automation.ts) handles placement and file locks. Leave the shared badge and menu to the host.
+
+Test the handoff with the target absent from the layout and with a copy locked to another file. Withdraw the preferred fixer while the file stays open. Check that a fallback can take over and that users can still read the problem after all fixers disappear.
+
+### Offer a different task
+
+Define the request with the feature that owns the operation. For example, [comparing saved revisions](architecture.md#how-project-revision-comparison-could-work) would need a project opening and two identified revisions. A Project Area could advertise support for that pair through a separate, optional handler. Keep revision selection and comparison rules in version control. Reuse Workspace placement and focus. Check the case where the project has history but no active Editor, and the case where a different history source supplies the same revision ID.
+
+## Configure the same Area in different Workspaces
+
+A Workspace preset can supply an `areas` map keyed by contribution ID. When present, its keys limit the picker to those contributions. Each entry can supply default `config` values. A saved placement overrides individual defaults. Read the resolved settings from `AreaPresentationContext` in React or the live `host.config` signal in a file binding. Keep the meaning of each setting in the Area that consumes it.
+
+Use `shortcuts` to reveal neighboring Areas and `destination` to offer a Workspace switch. Workspace resolves the available targets and handles placement, focus and undo. A target can specify `preferBelow` to share a column when space permits. See [the Home preset](../../src/lib/workspaces/presets.ts) for an example. Test two placements with different settings and remove a target contribution while the Workspace stays open.
+
 ## Let the host draw the header
+
+Let the host surface show through the body. A full-size wrapper with its own background can leave a visible seam where the header fades out, even with a theme utility like `bg-2`. Keep the wrapper transparent by default. For example, the Image Area draws a checkerboard within the image bounds and gives the floating controls their own surface. The space around the image stays transparent.
 
 Render the body once. The host supplies the icon, type picker, collapse control, and rail. Put instance-specific controls in [AreaMenu](../../src/lib/workspaces/AreaMenu.tsx) alongside the body. The controls keep access to the component's state when the host displays them in the header.
 

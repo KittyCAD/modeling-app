@@ -739,7 +739,10 @@ export class KclManager extends File {
       ).type !== 'Deny'
   )
   private _cancelTokens: Map<number, boolean> = new Map()
-  private _executeIsStale: ExecuteArgs | null = null
+  private queuedExecution: {
+    args: ExecuteArgs
+    documentVersion: number
+  } | null = null
   private _isExecuting = signal(false)
   private _executionElapsedMs = signal<number | null>(null)
   private executionStartedAtMs: number | null = null
@@ -1220,18 +1223,17 @@ export class KclManager extends File {
   set isExecuting(isExecuting) {
     this._isExecuting.value = isExecuting
     this.updateExecutionTimer(isExecuting)
-    // If we have finished executing and reconnect is not pending,
-    // but the execute is stale, we should execute again.
+    // An AST queued behind a running execution belongs to its source revision.
     if (
       !isExecuting &&
-      this.executeIsStale &&
+      this.queuedExecution &&
       this.sceneEntitiesManager &&
       !this.engineCommandManager.isReconnectPending
     ) {
-      const args = this.executeIsStale
+      const { args, documentVersion } = this.queuedExecution
       this.executeIsStale = null
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      this.executeAst(args)
+      if (documentVersion === this._documentVersion)
+        void this.executeAst(args).catch(reportRejection)
     }
   }
 
@@ -1265,11 +1267,13 @@ export class KclManager extends File {
   }
 
   get executeIsStale() {
-    return this._executeIsStale
+    return this.queuedExecution?.args ?? null
   }
 
   set executeIsStale(executeIsStale) {
-    this._executeIsStale = executeIsStale
+    this.queuedExecution = executeIsStale
+      ? { args: executeIsStale, documentVersion: this._documentVersion }
+      : null
     // During reconnect, queue edits without interrupting the current execution.
     this.systemDeps.engineCommandManager.executionIsStale =
       executeIsStale !== null && !this.engineCommandManager.isReconnectPending
@@ -1770,9 +1774,8 @@ export class KclManager extends File {
 
   /**
    * `EditorView.setState` bypasses the usual editor update effects. After
-   * restoring a captured state for Zookeeper history, manually resync the
-   * manager state, Rust file contents, and deferred
-   * execution that ordinary editor writes would have triggered.
+   * restoring a captured state, resync the manager and optionally reload
+   * the file into the runtime.
    */
   private refreshRestoredEditorStateAfterFileSwitch(
     code: string,
@@ -2472,7 +2475,8 @@ export class KclManager extends File {
     wasmInstance: Promise<ModuleType> | ModuleType = this.wasmInstancePromise,
     executionSource = false
   ): Promise<Node<Program> | null> {
-    const version = this._userDocumentVersion
+    const version = this._documentVersion
+    const ownership = this.editorOwnershipVersion
     const path = this.path
     const result = executionSource
       ? await this.rustContext.parseForExecution(
@@ -2484,7 +2488,8 @@ export class KclManager extends File {
     if (
       this.closed ||
       this.path !== path ||
-      this._userDocumentVersion !== version
+      this.editorOwnershipVersion !== ownership ||
+      this._documentVersion !== version
     )
       return null
     this._astParseFailed = false
@@ -2922,14 +2927,14 @@ export class KclManager extends File {
     newCode = this.codeSignal.value,
     options: Pick<ExecuteArgs, 'updateThumbnail' | 'frameScene'> = {}
   ): Promise<void> {
-    const version = this._userDocumentVersion
+    const version = this._documentVersion
     const ownership = this.editorOwnershipVersion
     const path = this.path
     const isCurrent = () =>
       !this.closed &&
       this.path === path &&
       this.editorOwnershipVersion === ownership &&
-      this._userDocumentVersion === version
+      this._documentVersion === version
     await this.systemDeps.modelingReady?.()
     if (!isCurrent()) return
     if (!this.engineCommandManager.started) {
@@ -2942,12 +2947,10 @@ export class KclManager extends File {
     // features make this await instant.
     await waitForUserFeaturesSettled(this.systemDeps.userFeatures.actor)
     if (!isCurrent()) return
+    const instance = await this.wasmInstancePromise
+    if (!isCurrent()) return
     this.markCodeAsExecuted(newCode)
-    const ast = await this.safeParse(
-      newCode,
-      await this.wasmInstancePromise,
-      true
-    )
+    const ast = await this.safeParse(newCode, instance, true)
     if (!isCurrent()) return
 
     if (!ast) {
@@ -3179,9 +3182,16 @@ export class KclManager extends File {
    * refreshes or file switches have recreated the editor.
    */
   restoreEditorHistoryState(state: EditorState) {
+    // A shared document owns its history. Replacing just the Modeling view
+    // would leave its next change set based on a different document.
+    if (this.viewHost || this.closed) return
     this._editorView.setState(state)
     this.updateHistoryDepth(state)
-    this.refreshRestoredEditorStateAfterFileSwitch(state.doc.toString())
+    // This snapshot is only the base for the following history transaction.
+    // Rendering it would replace the queued render of the saved file.
+    this.refreshRestoredEditorStateAfterFileSwitch(state.doc.toString(), {
+      shouldSyncRustOnOpen: false,
+    })
   }
   get state() {
     return this.editorState
@@ -3650,17 +3660,32 @@ export class KclManager extends File {
     this._globalHistoryView.dispatch(spec)
   }
   /**
-   * Record a project-level Zookeeper event while also adding the active-file
-   * code change to CodeMirror's local history. When the editor already shows
-   * the requested code, we first seed the previous text without history so the
-   * following update produces a normal local undo step paired with the global
-   * history marker.
+   * Shared documents record already-applied edits in their own Undo history.
+   * The legacy file route pairs a local text change with a project marker,
+   * seeding the previous text if the editor already shows the result.
    */
   addGlobalHistoryEventWithCodeChange(
     spec: TransactionSpecNoChanges,
     code: string,
     previousCode?: string
   ) {
+    if (this.viewHost) {
+      if (!isCodeTheSame(this.code, code)) return
+      if (previousCode !== undefined && !isCodeTheSame(previousCode, code)) {
+        this.viewHost.document.commitAppliedEdit(
+          this.path,
+          normalizeLineEndings(previousCode),
+          this.code
+        )
+      }
+      if (this.closed) return
+      this.updateHistoryDepth()
+      this.lastCommittedCode = this.code
+      this.lastCommittedAdditionalSpec = undefined
+      this.lastCommittedSketchCheckpointId = null
+      return
+    }
+    if (this.closed) return
     if (code === this.code) {
       if (previousCode !== undefined && !isCodeTheSame(previousCode, code)) {
         this.updateCodeEditor(previousCode, {

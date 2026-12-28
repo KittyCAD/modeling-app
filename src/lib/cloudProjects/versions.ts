@@ -59,8 +59,7 @@ export function createCloudVersions(
   async function open(
     projectId: string,
     versionId: string,
-    signal: AbortSignal,
-    username?: string
+    signal: AbortSignal
   ) {
     stop ??= observeOwner()
     const session = config()
@@ -69,7 +68,7 @@ export function createCloudVersions(
     signal.throwIfAborted()
     const snapshot =
       versionId === PUBLISHED_VERSION
-        ? await downloadPublished(session, projectId, username, signal)
+        ? await downloadPublished(session, projectId, signal)
         : await downloadSaved(session, projectId, versionId, signal)
     signal.throwIfAborted()
     if (snapshot === 'current') return snapshot
@@ -143,7 +142,6 @@ export function createCloudVersions(
   async function downloadPublished(
     session: CloudApiConfig,
     projectId: string,
-    username: string | undefined,
     signal: AbortSignal
   ) {
     const { getPublishedProjectInfo, downloadProjectById } = await import(
@@ -153,7 +151,11 @@ export function createCloudVersions(
     if (isErr(info)) return Promise.reject(info)
     signal.throwIfAborted()
     let canOpenWorkingCopy = false
-    if (username && info.author === username && session.accountId) {
+    if (
+      session.username &&
+      info.author === session.username &&
+      session.accountId
+    ) {
       const current = await getRemoteProject(session, projectId, signal).catch(
         (error: unknown) => {
           if (

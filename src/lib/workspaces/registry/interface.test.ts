@@ -40,9 +40,9 @@ function restore(id: string, defaultVersion: number, root: Layout) {
 it('offers one Interface workspace without changing what opens by default', () => {
   const project = { kind: 'cloud', id: 'example' } as const
   for (const [tab, expected] of [
-    [{ scope: 'global' }, 'home'],
+    [{ scope: 'global' }, 'home.dashboard'],
     [{ scope: 'project', project }, 'project'],
-    [{ scope: 'file', file: { project, path: 'notes.md' } }, 'code'],
+    [{ scope: 'project', project, file: 'notes.md' }, 'code'],
   ] as const) {
     const choices = presets.filter(
       (p) => matchesWorkspace(p, { tab }) && p.workspace.label === 'Interface'
@@ -50,7 +50,7 @@ it('offers one Interface workspace without changing what opens by default', () =
     expect(choices).toHaveLength(1)
     expect(resolveWorkspace(presets, { tab })?.id).toBe(expected)
     const { layout } = choices[0].workspace
-    expect(validLayout(layout, tab.scope)).toBe(true)
+    expect(validLayout(layout)).toBe(true)
     expect(leaves(layout).map((item) => item.areaId)).toEqual([
       'api.playground',
       'api.tokens',
@@ -59,14 +59,13 @@ it('offers one Interface workspace without changing what opens by default', () =
   }
 })
 
+it('includes Interface on the Home dashboard', () => {
+  const home = presets.find((p) => p.workspace.id === 'home.dashboard')
+  const areas = home && leaves(home.workspace.layout).map((item) => item.areaId)
+  expect(areas).toContain('interface')
+})
+
 it.each([
-  {
-    id: 'home',
-    version: 2,
-    sizes: [26, 74],
-    ids: ['home.welcome', 'home.libraries'],
-    added: 'interface',
-  },
   {
     id: 'api',
     version: 1,
@@ -100,7 +99,7 @@ it.each([
   }
 )
 
-it.each(['api', 'interface-project', 'interface-file'])(
+it.each(['api', 'interface-project'])(
   'upgrades the prior %s sidebar and keeps its width',
   (id) => {
     const root: Layout = {

@@ -1,4 +1,5 @@
 import { isolateHistory, undoDepth } from '@codemirror/commands'
+import { signal } from '@preact/signals-core'
 import { createEditorDocument } from '@src/lib/editors/document'
 import { createProjectHistory } from '@src/lib/projectSession/next/history'
 import { expect, it } from 'vitest'
@@ -121,4 +122,50 @@ it('drops redo when a new edit branches project history', async () => {
   expect(history.canRedo.peek()).toBe(false)
   await history.run('undo')
   expect(first.contents.peek()).toBe('a')
+})
+
+it('preserves project history without letting preview shortcuts change the model', async () => {
+  const preview = signal(true)
+  const history = createProjectHistory(new AbortController().signal, preview)
+  let value = 1
+  history.record({
+    undo: () => {
+      value = 0
+      return true
+    },
+    redo: () => {
+      value = 1
+      return true
+    },
+  })
+  expect(history.canUndo.value).toBe(false)
+  expect(await history.run('undo')).toBe(false)
+  expect(value).toBe(1)
+  preview.value = false
+  expect(await history.run('undo')).toBe(true)
+  preview.value = true
+  expect(history.canRedo.value).toBe(false)
+  expect(await history.run('redo')).toBe(false)
+  expect(value).toBe(0)
+  preview.value = false
+  expect(await history.run('redo')).toBe(true)
+  expect(value).toBe(1)
+})
+
+it('keeps focused undo and redo local while the header retains project history', async () => {
+  const history = createProjectHistory(new AbortController().signal)
+  const first = addEditor(history)
+  const second = addEditor(history)
+  first.dispatch({ changes: { from: 0, insert: 'first' } })
+  second.dispatch({ changes: { from: 0, insert: 'second' } })
+  expect(await history.run('undo', first)).toBe(true)
+  expect(await history.run('undo', first)).toBe(false)
+  expect(first.contents.peek()).toBe('')
+  expect(second.contents.peek()).toBe('second')
+  expect(await history.run('undo')).toBe(true)
+  expect(await history.run('redo', first)).toBe(true)
+  expect(first.contents.peek()).toBe('first')
+  expect(second.contents.peek()).toBe('')
+  expect(await history.run('redo')).toBe(true)
+  expect(second.contents.peek()).toBe('second')
 })
