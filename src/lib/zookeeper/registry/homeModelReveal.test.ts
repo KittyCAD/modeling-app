@@ -212,6 +212,31 @@ it('does not navigate back from another tab', async () => {
   expect(selectedTab(tabs)?.scope).toBe('global')
 })
 
+it('keeps Forward when Home restores its first cloud model after Back', async () => {
+  const { arrangement, preview, busy, viewers } = fixture(newProjectHome, true)
+  const forward = { available: () => true, run: vi.fn(() => true) }
+  // An older layout redo would replace the restored viewer with chat alone.
+  arrangement.setStatus(arrangement.statusBar.peek())
+  arrangement.undo()
+  arrangement.navigationStep('redo', forward)
+  busy.value = false
+  const stop = preview.watchCloud(busy)
+  try {
+    await vi.waitFor(() => expect(viewers()).toHaveLength(1))
+    expect(arrangement.canRedo()).toBe(true)
+    arrangement.redo()
+    expect(forward.run).toHaveBeenCalledOnce()
+    expect(arrangement.canRedo()).toBe(false)
+    expect(viewers()).toHaveLength(1)
+
+    arrangement.navigationStep('redo', forward)
+    arrangement.set(removeArea(arrangement.get(), viewers()[0].id))
+    expect(arrangement.canRedo()).toBe(false)
+  } finally {
+    stop?.()
+  }
+})
+
 it('opens Modeling to the right of chat when cloud geometry syncs after the turn', async () => {
   const { preview, revision, main, busy, viewers, arrangement } = fixture(
     newProjectHome,
