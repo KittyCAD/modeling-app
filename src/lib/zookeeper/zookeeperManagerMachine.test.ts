@@ -1,4 +1,5 @@
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { parse as uuidParse } from 'uuid'
 import {
@@ -50,22 +51,15 @@ import {
   ZOOKEEPER_MAX_MESSAGE_BYTES,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import * as zookeeperPromptRequest from '@src/lib/zookeeper/zookeeperPromptRequest'
-import * as projectFileTransport from '@src/lib/zookeeper/projectFileTransport'
+import {
+  getRestorableMigrationOriginal,
+  recordMigrationRestoreCandidate,
+  saveMigrationOriginal,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 import { S } from '@src/machines/utils'
-import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createActor, fromPromise, toPromise, waitFor } from 'xstate'
 import toast from 'react-hot-toast'
-
-// Prompt construction is stubbed in the race test, so these dependencies are
-// only forwarded by the manager. Avoid loading the editor or Wasm for them.
-vi.mock('@src/unitTestUtils', () => ({
-  buildTheWorldAndNoEngineConnection: vi.fn(async () => ({
-    kclManager: {},
-    engineCommandManager: { apiCallId: 'engine-api-call-id' },
-    instance: {},
-  })),
-}))
 
 let stopClientErrorReporting: (() => void) | undefined
 function stubClientErrorFetch() {
@@ -170,6 +164,8 @@ describe('completed live edit retention', () => {
   const actors: ReturnType<typeof createZookeeperManagerActor>[] = []
   afterEach(() => {
     for (const actor of actors.splice(0)) actor.stop()
+    localStorage.removeItem('zookeeper.migrationOriginals.conversation-id')
+    localStorage.removeItem('zookeeper.migrationRestoreCandidate./demo')
     vi.restoreAllMocks()
   })
 
@@ -226,6 +222,7 @@ describe('completed live edit retention', () => {
     await waitFor(actor, (state) => state.matches(ZookeeperManagerStates.Ready))
     return {
       actor,
+      ws,
       receive: (response: MlCopilotServerMessage) =>
         actor.send({
           type: ZookeeperManagerTransitions.ResponseReceive,
@@ -236,6 +233,159 @@ describe('completed live edit retention', () => {
       exchange: () => actor.getSnapshot().context.conversation?.exchanges[0],
     }
   }
+
+  it.each(['admitted', 'rejected'])('Restore when %s', async (status) => {
+    const { actor, ws, receive } = await ready()
+    receive(answer('Ready'))
+    const send = vi.spyOn(ws, 'send')
+    const code = '@settings(kclVersion = 2.0)'
+    const projectSnapshot = {
+      project_id: 'local:demo',
+      snapshot_id: 'snapshot-1',
+    }
+    const files = {
+      'parts/main.kcl': Array.from(new TextEncoder().encode(code)),
+    }
+    vi.spyOn(
+      zookeeperPromptRequest,
+      'constructZookeeperUserPromptRequest'
+    ).mockResolvedValueOnce({
+      body: {
+        prompt: 'Migrate this project to KCL 3.0.',
+        project_name: 'demo',
+      },
+      activeFile: 'parts/main.kcl',
+      files: Object.entries(files).map(([name, data]) => ({
+        name,
+        data: new Blob([new Uint8Array(data)]),
+      })),
+    })
+    actor.send({
+      type: ZookeeperManagerTransitions.MessageSend,
+      prompt: 'Migrate this project to KCL 3.0.',
+      projectForPromptOutput: {
+        name: 'demo',
+        path: '/demo',
+        children: [],
+        default_file: '/demo/parts/main.kcl',
+        directory_count: 0,
+        kcl_file_count: 1,
+        metadata: null,
+        readWriteAccess: true,
+      },
+      applicationProjectDirectory: '/',
+      fileSelectedDuringPrompting: {
+        entry: {
+          name: 'main.kcl',
+          path: '/demo/parts/main.kcl',
+          children: null,
+        },
+        content: code,
+      },
+      projectFiles: [],
+      selections: null,
+      artifactGraph: new Map(),
+      engineApiCallId: 'engine-api-call-id',
+      resolveReferences: async () => [],
+      migration: { request_id: 'request-1', project_snapshot: projectSnapshot },
+    })
+    await waitFor(actor, (state) => state.context.awaitingResponse)
+    expect(send).toHaveBeenCalledOnce()
+    const payload: unknown = send.mock.calls[0][0]
+    if (!(payload instanceof Uint8Array))
+      throw new Error('Expected MessagePack payload')
+    expect(msgpack.decode(payload)).toEqual({
+      type: 'migrate_kcl',
+      request: {
+        request_id: 'request-1',
+        project_snapshot: projectSnapshot,
+        target: '3.0',
+        entrypoint: 'parts/main.kcl',
+        current_files: files,
+      },
+    })
+    expect(
+      actor.getSnapshot().context.conversation?.exchanges.at(-1)?.request
+    ).toMatchObject({
+      type: 'user',
+      content: 'Migrate this project to KCL 3.0.',
+    })
+    const beforeAck = await ready()
+    expect(
+      beforeAck.actor.getSnapshot().context.migrationOriginals
+    ).toContainEqual(
+      expect.objectContaining({
+        requestId: 'request-1',
+        projectId: projectSnapshot.project_id,
+      })
+    )
+    const error = { error: { detail: 'Migration could not complete.' } }
+    const getExchanges = () =>
+      actor.getSnapshot().context.conversation?.exchanges ?? []
+    if (status === 'rejected') {
+      receive(error)
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+      expect(getExchanges().at(-1)).toMatchObject({ responses: [error] })
+      const reconnected = await ready()
+      expect(
+        reconnected.actor.getSnapshot().context.migrationOriginals
+      ).toEqual([])
+      return
+    }
+
+    receive({
+      kcl_migration_operation: {
+        operation: {
+          id: 'request-1',
+          project_snapshot: projectSnapshot,
+          target: '3.0',
+          deadline: '2026-11-10T12:00:00Z',
+          status: 'running',
+        },
+      },
+    })
+    const appliedEdit = edit()
+    receive(appliedEdit)
+    receive(error)
+    expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+    expect(hasBeenInterruptedOnLast(getExchanges())).toBe(true)
+
+    const completion = {
+      end_of_stream: {
+        id: 'prompt-1',
+        whole_response: 'Partial edits may remain.',
+      },
+    }
+    receive(completion)
+    expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+    const exchange = getExchanges().at(-1)
+    expect(exchange).toMatchObject({
+      request: { type: 'user', content: 'Migrate this project to KCL 3.0.' },
+      responses: [appliedEdit, error, completion],
+      deltasAggregated: completion.end_of_stream.whole_response,
+    })
+    expect(
+      getRestorableMigrationOriginal(
+        '/demo',
+        exchange,
+        actor.getSnapshot().context.migrationOriginals
+      )
+    ).toMatchObject({ requestId: 'request-1', promptId: 'prompt-1' })
+    actor.send({
+      type: ZookeeperManagerTransitions.MigrationRestored,
+      requestId: 'request-1',
+    })
+    const restored = expect.objectContaining({
+      requestId: 'request-1',
+      promptId: 'prompt-1',
+      restored: true,
+    })
+    expect(actor.getSnapshot().context.migrationOriginals).toEqual([restored])
+    const reconnected = await ready()
+    expect(reconnected.actor.getSnapshot().context.migrationOriginals).toEqual([
+      restored,
+    ])
+  })
 
   it('releases applied snapshots at the final answer without changing visible messages or the worker payload', async () => {
     const { receive, applied, exchange } = await ready()
@@ -299,8 +449,6 @@ describe('completed live edit retention', () => {
     const prepare = vi
       .spyOn(zookeeperPromptRequest, 'constructZookeeperUserPromptRequest')
       .mockReturnValueOnce(preparation)
-    const { kclManager, engineCommandManager, instance } =
-      await buildTheWorldAndNoEngineConnection(true)
     const currentFile = {
       entry: { name: 'main.kcl', path: '/demo/main.kcl', children: null },
       content: 'width = 25',
@@ -319,9 +467,8 @@ describe('completed live edit retention', () => {
       projectFiles: [],
       selections: null,
       artifactGraph: new Map(),
-      kclManager,
-      engineCommandManager,
-      wasmInstance: instance,
+      engineApiCallId: 'engine-api-call-id',
+      resolveReferences: async () => [],
     })
     await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce())
     applied(result)
@@ -645,6 +792,100 @@ describe('zookeeperManagerMachine', () => {
     ]
     const parsedModes = modes.map((mode) => ({ ...mode, disabled: false }))
 
+    it.each(['Home', 'a project', 'a failed Home request'])(
+      'shares reasoning modes between Home and projects after starting with %s',
+      async (source) => {
+        vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+        const sockets = ControllableSetupWebSocket.instances
+        const listModes = JSON.stringify({ type: 'list_modes' })
+        const response = { modes_response: { default_mode: 'standard', modes } }
+        const discovery = createReasoningModes()
+        const actors: ZookeeperManagerActor[] = []
+        const connect = async () => {
+          const index = sockets.length
+          const actor = createZookeeperManagerActor(
+            'token',
+            undefined,
+            undefined,
+            discovery
+          )
+          actors.push(actor)
+          actor.send({
+            type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+            refParentSend: (event) => actor.send(event),
+          })
+          const socket = sockets[index]
+          socket.open()
+          await vi.waitFor(() => expect(socket.binaryType).toBe('arraybuffer'))
+          socket.receive({ conversation_id: { conversation_id: 'chat' } })
+          await waitFor(actor, (state) =>
+            state.matches(ZookeeperManagerStates.WaitForContinueCheck)
+          )
+          return socket
+        }
+        try {
+          if (source !== 'a project') {
+            discovery.loadFromHome('token')
+            sockets[0].open()
+            await vi.waitFor(() =>
+              expect(sockets[0].sentPayloads).toContain(listModes)
+            )
+          }
+          const firstProject = await connect()
+          discovery.loadFromHome('token')
+          expect(sockets).toHaveLength(source === 'a project' ? 1 : 2)
+          if (source === 'a failed Home request') sockets[0].close()
+          const owner = source === 'Home' ? sockets[0] : firstProject
+          expect(owner.sentPayloads).toContain(listModes)
+          owner.receive(response)
+          expect(discovery.current.value?.modeOptions).toEqual(parsedModes)
+          await connect()
+          for (const actor of actors) {
+            expect(actor.getSnapshot().context.defaultMode).toBe('standard')
+            expect(actor.getSnapshot().context.modeOptions).toEqual(parsedModes)
+          }
+          for (const socket of sockets) {
+            if (socket !== owner && socket !== sockets[0]) {
+              expect(socket.sentPayloads).not.toContain(listModes)
+            }
+          }
+        } finally {
+          for (const actor of actors) stopZookeeperManagerActor(actor)
+          discovery.dispose()
+        }
+      }
+    )
+
+    it.each(['CLOSING', 'CLOSED'] as const)(
+      'skips a %s project socket when retrying the reasoning modes request',
+      (state) => {
+        const discovery = createReasoningModes()
+        const connect = () => {
+          const socket = new TestSocket() as TestWebSocket
+          socket.readyState = WebSocket.OPEN
+          discovery.connectProject(socket)
+          return socket
+        }
+        try {
+          const first = connect()
+          const stale = connect()
+          const next = connect()
+          const listModes = JSON.stringify({ type: 'list_modes' })
+          expect(first.sentPayloads).toEqual([listModes])
+          expect(next.sentPayloads).toEqual([])
+
+          stale.readyState = WebSocket[state]
+          first.readyState = WebSocket.CLOSED
+          first.dispatchEvent(new Event('close'))
+
+          expect(stale.sentPayloads).toEqual([])
+          expect(next.sentPayloads).toEqual([listModes])
+        } finally {
+          discovery.dispose()
+        }
+      }
+    )
+
     it('parses the modes_response envelope from the API', () => {
       expect(
         parseMlCopilotModesResult({
@@ -748,6 +989,35 @@ describe('zookeeperManagerMachine', () => {
     beforeEach(() => {
       stubClientErrorFetch()
     })
+
+    it.each([
+      { type: ZookeeperManagerTransitions.Cancel },
+      { type: ZookeeperManagerTransitions.Interrupt },
+      { type: ZookeeperManagerTransitions.NetworkOffline },
+    ] satisfies ZookeeperManagerEvents[])(
+      'ends pending client decisions immediately on $type',
+      async (event) => {
+        vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+        const endTurn = vi.fn()
+        const actor = createZookeeperManagerActor('token', {
+          advertise: vi.fn(),
+          handleRequest: () => false,
+          endTurn,
+        })
+        actor.send({
+          type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+          refParentSend: (event) => actor.send(event),
+        })
+        await completeSetupToReady(
+          actor,
+          ControllableSetupWebSocket.instances[0]
+        )
+        expect(endTurn).not.toHaveBeenCalled()
+        actor.send(event)
+        expect(endTurn).toHaveBeenCalledOnce()
+        stopZookeeperManagerActor(actor)
+      }
+    )
 
     it('advertises reference commands on every connection and routes requests before SDK parsing', async () => {
       vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
@@ -1565,29 +1835,22 @@ describe('zookeeperManagerMachine', () => {
   })
 
   it.each([
-    ['local', false],
-    ['cloud', false],
-    ['local', true],
-    ['cloud', true],
+    ['local', false, undefined],
+    ['cloud', false, 'saved-rev'],
+    ['local', true, 'saved-rev'],
+    ['cloud', true, 'saved-rev'],
+    ['cloud', true, undefined],
   ] as const)(
-    'sends project files on prompts and resume (%s, SDK project tools: %s)',
-    async (storage, sdkHasProjectTools) => {
-      const selectTransport = projectFileTransport.usesCloudProjectTools
-      vi.spyOn(
-        projectFileTransport,
-        'usesCloudProjectTools'
-      ).mockImplementation((projectId) =>
-        selectTransport(projectId, sdkHasProjectTools)
-      )
-      const cloudTools = storage === 'cloud' && sdkHasProjectTools
+    'sends project files on prompts and resume (%s, worker cloud save: %s, saved revision: %s)',
+    async (storage, workerSupportsSave, savedCloudRevision) => {
+      const cloudTools =
+        storage === 'cloud' && workerSupportsSave && Boolean(savedCloudRevision)
       const ws = new TestSocket() as TestWebSocket
       const send = vi.fn()
       ws.send = send
-      const { kclManager, engineCommandManager, instance } =
-        await buildTheWorldAndNoEngineConnection(true)
       const binaryFile = new Blob([new Uint8Array([0, 255, 128])])
       const readBinary = vi.spyOn(binaryFile, 'arrayBuffer')
-      const slowRead = storage === 'cloud' && !sdkHasProjectTools
+      const slowRead = storage === 'cloud' && !workerSupportsSave
       if (slowRead) {
         vi.useFakeTimers()
         readBinary.mockImplementation(async () => {
@@ -1607,6 +1870,7 @@ describe('zookeeperManagerMachine', () => {
       ]
       const context = {
         ...zookeeperDefaultContext({}),
+        cloudProjectSave: workerSupportsSave,
         ws,
         conversation: {
           exchanges: [
@@ -1624,6 +1888,7 @@ describe('zookeeperManagerMachine', () => {
       > = {
         type: ZookeeperManagerTransitions.MessageSend,
         prompt: 'Inspect the project',
+        savedCloudRevision,
         projectForPromptOutput: createProjectForTest('/demo', {
           name: 'demo',
           default_file: '/demo/parts/main.kcl',
@@ -1643,10 +1908,14 @@ describe('zookeeperManagerMachine', () => {
         projectFiles,
         selections: null,
         artifactGraph: new Map(),
-        kclManager,
-        engineCommandManager,
-        wasmInstance: instance,
-        additionalFiles: [new File(['reference'], 'reference.txt')],
+        engineApiCallId: 'engine-api-call-id',
+        resolveReferences: async () => [],
+        additionalFiles: [
+          new File([new Uint8Array([0, 127, 128, 255])], 'reference.pdf', {
+            type: 'application/pdf',
+          }),
+          new File([], 'empty.bin'),
+        ],
       }
       const resume: Extract<
         ZookeeperManagerEvents,
@@ -1685,8 +1954,8 @@ describe('zookeeperManagerMachine', () => {
         expect(request.project_id).toMatch(new RegExp(`^${storage}:`))
         expect(request.active_file).toBe('parts/main.kcl')
         expect(request.current_files).toEqual(
-          cloudTools
-            ? {}
+          cloudTools && request.type === 'user'
+            ? undefined
             : {
                 'parts/main.kcl': Array.from(
                   new TextEncoder().encode('@settings(kclVersion = 3.0)\n')
@@ -1695,20 +1964,30 @@ describe('zookeeperManagerMachine', () => {
               }
         )
       }
-      expect(readBinary).toHaveBeenCalledTimes(cloudTools ? 0 : 2)
-      expect(requests[0].additional_files[0].name).toBe('reference.txt')
+      expect(requests[0].cloud_project).toEqual(
+        cloudTools
+          ? { project_id: 'cloud:remote-one', expected_revision: 'saved-rev' }
+          : undefined
+      )
+      expect(requests[1].cloud_project).toBeUndefined()
+      expect(readBinary).toHaveBeenCalledTimes(cloudTools ? 1 : 2)
+      expect(requests[0].additional_files).toStrictEqual([
+        {
+          name: 'reference.pdf',
+          mimetype: 'application/pdf',
+          data: [0, 127, 128, 255],
+        },
+        { name: 'empty.bin', mimetype: 'application/octet-stream', data: [] },
+      ])
     }
   )
 
-  it('rejects oversized encoded prompts before sending anything', async () => {
-    const encode = vi
-      .spyOn(msgpack, 'encode')
-      .mockReturnValueOnce(new Uint8Array(ZOOKEEPER_MAX_MESSAGE_BYTES + 1))
+  function startMessageSend(
+    clientCommands?: ZookeeperManagerContext['clientCommands']
+  ) {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
     const send = vi.fn()
     ws.send = send
-    const { kclManager, engineCommandManager, instance } =
-      await buildTheWorldAndNoEngineConnection(true)
     const event: ZookeeperManagerEvents = {
       type: ZookeeperManagerTransitions.MessageSend,
       prompt: 'Inspect the project',
@@ -1729,9 +2008,8 @@ describe('zookeeperManagerMachine', () => {
       projectFiles: [],
       selections: null,
       artifactGraph: new Map(),
-      kclManager,
-      engineCommandManager,
-      wasmInstance: instance,
+      engineApiCallId: 'engine-api-call-id',
+      resolveReferences: async () => [],
     }
     const logic =
       zookeeperManagerMachine.implementations.actors[
@@ -1743,7 +2021,7 @@ describe('zookeeperManagerMachine', () => {
     const actor = createActor(logic, {
       input: {
         context: {
-          ...zookeeperDefaultContext({}),
+          ...zookeeperDefaultContext({ input: { clientCommands } }),
           ws,
           conversation: { exchanges: [] },
         },
@@ -1752,6 +2030,32 @@ describe('zookeeperManagerMachine', () => {
     })
     const result = toPromise(actor)
     actor.start()
+    return { result, send }
+  }
+
+  it('cancels a prompt when the account changes before the prepared instructions reach the socket', async () => {
+    const accountId = signal('alice')
+    const { result, send } = startMessageSend({
+      accountId,
+      advertise: vi.fn(),
+      handleRequest: () => false,
+      async prepareTurn() {
+        accountId.value = 'bob'
+        return {
+          instructions: 'Default',
+          personalText: 'Private instructions',
+        }
+      },
+    })
+    await expect(result).rejects.toThrow('Prompt cancelled')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('rejects oversized encoded prompts before sending anything', async () => {
+    const encode = vi
+      .spyOn(msgpack, 'encode')
+      .mockReturnValueOnce(new Uint8Array(ZOOKEEPER_MAX_MESSAGE_BYTES + 1))
+    const { result, send } = startMessageSend()
 
     await expect(result).rejects.toThrow('Your project files are too large')
     expect(encode).toHaveBeenCalledOnce()
@@ -2887,10 +3191,11 @@ describe('mirrored conversation messages', () => {
 
   async function connect(
     format: 'json' | 'msgpack',
-    conversationId = 'conversation-id'
+    conversationId = 'conversation-id',
+    projectPath?: string
   ) {
     const actor = createActor(zookeeperManagerMachine, {
-      input: { apiToken: 'token' },
+      input: { apiToken: 'token', projectPath },
     }).start()
     actors.push(actor)
     actor.send({
@@ -3044,6 +3349,68 @@ describe('mirrored conversation messages', () => {
     receive(final)
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
     expect(actor.getSnapshot().context.replayNextCursor).toBe('older-cursor')
+  })
+
+  it('shows the final answer and original files for a resumed KCL migration', async () => {
+    const conversationId = 'resumed-migration-conversation'
+    const projectPath = '/demo/resumed-migration'
+    const projectId = 'local:resumed-migration'
+    const original = { requestId: 'migration-1', projectId, savedAt: 1 }
+    const content = 'Migrate this project to KCL 3.0.'
+    saveMigrationOriginal(conversationId, [], original)
+    recordMigrationRestoreCandidate(projectPath, original.requestId)
+    try {
+      const { actor, receive, ready } = await connect(
+        'msgpack',
+        conversationId,
+        projectPath
+      )
+      receive({
+        replay_page: {
+          conversation_id: conversationId,
+          messages: [
+            {
+              type: 'user',
+              content,
+              project_name: projectId,
+              active_file: 'main.kcl',
+            },
+            reasoning,
+          ].map(encodeReplayMessage),
+        },
+      })
+      await ready()
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+
+      receive({ error: { detail: 'Migration could not complete.' } })
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+      receive({
+        end_of_stream: { whole_response: 'Partial edits may remain.' },
+      })
+      const restorableOriginal = () => {
+        const { conversation, migrationOriginals } = actor.getSnapshot().context
+        return getRestorableMigrationOriginal(
+          projectPath,
+          conversation?.exchanges.at(-1),
+          migrationOriginals
+        )
+      }
+      expect(
+        actor.getSnapshot().context.conversation?.exchanges.at(-1)
+      ).toHaveProperty('deltasAggregated', 'Partial edits may remain.')
+      expect(restorableOriginal()).toEqual(original)
+
+      receive({ ...user(content), project_name: projectId })
+      receive({
+        end_of_stream: { id: 'ordinary-prompt', whole_response: 'Done.' },
+      })
+      expect(restorableOriginal()).toBeUndefined()
+    } finally {
+      localStorage.removeItem(`zookeeper.migrationOriginals.${conversationId}`)
+      localStorage.removeItem(
+        `zookeeper.migrationRestoreCandidate.${projectPath}`
+      )
+    }
   })
 
   it('loads a 15,601-message history one requested page at a time', async () => {
@@ -3380,7 +3747,6 @@ describe('mirrored conversation messages', () => {
       expect(loaded.replayPageError).toBeUndefined()
       expect(loaded.lastMessageId).toBe(before.lastMessageId)
       expect(loaded.lastMessageType).toBe(before.lastMessageType)
-      expect(loaded.cloudProjectChange).toBe(before.cloudProjectChange)
       expect(loaded.awaitingResponse).toBe(before.awaitingResponse)
       receive({ replay_page: { ...page, request_id: retryId } })
       expect(actor.getSnapshot().context.conversation).toBe(loaded.conversation)
@@ -3422,11 +3788,6 @@ describe('mirrored conversation messages', () => {
       expect(active?.request).toMatchObject({ content: 'Make it brown' })
       expect(active?.responses).toEqual([reasoning, activity])
       receive(toolOutput)
-      expect(actor.getSnapshot().context.cloudProjectChange).toEqual({
-        callId: 'peer-write',
-        projectId: 'one',
-        revision: '2',
-      })
       expect(
         actor.getSnapshot().context.conversation?.exchanges.at(-1)?.responses
       ).toEqual([reasoning, activity, toolOutput])

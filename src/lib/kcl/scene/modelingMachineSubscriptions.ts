@@ -210,15 +210,19 @@ export function bindEngineConnectionSubscriptions({
         if (engineCommandManager.connection !== connection) return
         const graph = kclManager.artifactGraph
         const artifact = graph.get(entityId)
-        // Rust creates wall/cap artifacts with the engine face ID. The
-        // highlight response already identifies that face, so resolving its
-        // source ranges needs no second engine round trip. Other topology
-        // still needs the query's edge/vertex/import reference information.
-        if (artifact?.type === 'wall' || artifact?.type === 'cap') {
-          const refs = getCodeRefsFromEntityReference(
-            { type: 'face', face_id: entityId },
-            graph
-          )
+        // Rust creates wall/cap artifacts with the engine face ID, and GD&T
+        // annotation artifacts with the annotation's ID. The highlight
+        // response already identifies them, so resolving their source ranges
+        // needs no second engine round trip. Other topology still needs the
+        // query's edge/vertex/import reference information.
+        const reference =
+          artifact?.type === 'wall' || artifact?.type === 'cap'
+            ? ({ type: 'face', face_id: entityId } as const)
+            : artifact?.type === 'gdtAnnotation'
+              ? ({ type: 'annotation', annotation_id: entityId } as const)
+              : undefined
+        if (reference) {
+          const refs = getCodeRefsFromEntityReference(reference, graph)
           if (refs?.length) {
             kclManager.setHighlightRange(refs.map((ref) => ref.range))
             resolvedEntityIdRef.current = entityId

@@ -1,10 +1,14 @@
 import { expect, test } from '@e2e/playwright/base-test'
 import { ModelingDialogFixture } from '@e2e/playwright/fixtures/modelingDialogFixture'
-import { browserTestUtilsPath } from '@e2e/playwright/lib/browserTestUtilsPath'
+import {
+  browserTestUtilsPath,
+  serveBrowserTestUtils,
+} from '@e2e/playwright/lib/browserTestUtilsPath'
 import type { Page } from '@playwright/test'
 import type * as ModelingDialogFields from '@e2e/playwright/lib/modelingDialogFieldTestUtils'
 
 async function openDialog(page: Page, contents = '') {
+  await serveBrowserTestUtils(page)
   await page.route('**/__modeling_dialog_fixture__', (route) =>
     route.fulfill({
       contentType: 'text/html',

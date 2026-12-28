@@ -8,7 +8,7 @@ import {
   type UserFeaturesSettleSnapshot,
   UserFeaturesState,
 } from '@src/machines/userFeaturesMachine'
-import type { AuthRegistryService } from '@src/registry/contracts/auth'
+import type { AuthRegistryService } from '@src/lib/auth/registry/contract'
 import type { UserFeaturesRegistryService } from '@src/registry/contracts/userFeatures'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

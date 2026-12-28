@@ -253,7 +253,7 @@ const test = baseTest.extend<{
   },
 })
 
-const tags = ['@web', '@zookeeper', '@localRenderer']
+const tags = ['@web', '@zookeeper']
 
 test(
   'loads older Zookeeper history and reconnects without changing project files',
@@ -282,6 +282,7 @@ test(
       .toBeLessThan(2)
     await expect.poll(() => fs.readFile(replay.mainFilePath, 'utf8')).toBe(code)
     await page.reload()
+    await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
     await expect(
       page.getByText('Latest question 9', { exact: true })
     ).toBeVisible({ timeout: 30_000 })

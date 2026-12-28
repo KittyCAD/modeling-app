@@ -2,6 +2,8 @@
   "compilerOptions": {
     "noErrorTruncation": true,
     "paths": {
+      "vite": ["./node_modules/vite/dist/node/index"],
+      "@vitejs/plugin-react": ["./node_modules/@vitejs/plugin-react/dist/index"],
       "plankton": ["./packages/plankton/src/index.ts"],
       "@kittycad/codemirror-lsp-client": [
         "./packages/codemirror-lsp-client/src/index.ts"

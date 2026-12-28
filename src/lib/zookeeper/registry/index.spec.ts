@@ -1,4 +1,11 @@
+import {
+  billingService,
+  type BillingRegistryService,
+} from '@src/lib/billing/registry/contract'
+import { BILLING_CONTEXT_DEFAULTS } from '@src/lib/billing/machine'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { type Signal, signal } from '@preact/signals-core'
+import { LayoutRootNode } from '@src/lib/layout/components'
 import {
   DefaultLayoutPaneID,
   DefaultLayoutToolbarID,
@@ -12,9 +19,14 @@ import {
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
   layoutAreaLibraryFacet,
+  layoutPaneToolbarsFacet,
   layoutService,
 } from '@src/registry/contracts/layout'
-import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { render, screen } from '@testing-library/react'
+import { createElement } from 'react'
+import { HotkeysProvider } from 'react-hotkeys-hook'
 import { plugins, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -25,15 +37,25 @@ vi.mock(
   })
 )
 
-vi.mock('@src/components/ZookeeperCreditsMenu', () => ({
-  ZookeeperCreditsMenu: () => null,
+vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
+  ZookeeperProjectDrawer: () =>
+    createElement('aside', { 'aria-label': 'Project drawer' }),
 }))
 
-function zookeeperPaneLayout(activeIndices: number[] = [0]): Layout {
+vi.mock('@src/lib/zookeeper/ZookeeperCreditsMenu', () => ({
+  ZookeeperCreditsMenu: ({
+    billingContext,
+  }: {
+    billingContext: { balance?: number }
+  }) => createElement('span', null, billingContext.balance + ' min'),
+}))
+
+function zookeeperPaneLayout(activeIndices: number[] = [0]) {
   return {
     id: DefaultLayoutToolbarID.Right,
     label: DefaultLayoutToolbarID.Right,
     type: LayoutType.Panes,
+    controlBar: { type: 'standard', actions: [] },
     side: 'inline-end',
     activeIndices,
     sizes: [100],
@@ -47,7 +69,7 @@ function zookeeperPaneLayout(activeIndices: number[] = [0]): Layout {
         icon: 'sparkles',
       },
     ],
-  }
+  } satisfies Extract<Layout, { type: LayoutType.Panes }>
 }
 
 function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
@@ -65,21 +87,61 @@ function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
   return [provide(layoutService, testLayoutService)]
 }
 
-describe('zookeeper plugin', () => {
-  it('contributes the conversation pane, running indicator, and credits', async () => {
+describe('Zookeeper extension', () => {
+  it('shows the project drawer when the layout names it, even with the pane closed', async () => {
     const { default: zookeeper } = await import('.')
-    const layoutSignal = signal(zookeeperPaneLayout())
-    const registry = new Registry()
+    await using registry = new Registry()
+    await registry.configure([zookeeper])
+
+    const standard = zookeeperPaneLayout([])
+    const drawer: Layout = {
+      ...standard,
+      controlBar: { type: 'contributed', id: ZOOKEEPER_PROJECT_DRAWER },
+    }
+    const areaLibrary = registry.get(layoutAreaLibraryFacet)
+    const renderLayout = (layout: Layout) =>
+      createElement(HotkeysProvider, {
+        initiallyActiveScopes: ['modeling'],
+        children: createElement(LayoutRootNode, {
+          layout,
+          getLayout: () => layout,
+          setLayout: vi.fn(),
+          areaLibrary,
+          paneToolbars: registry.get(layoutPaneToolbarsFacet),
+          showDebugPanel: false,
+          notifications: [],
+          artifactGraph: new Map(),
+        }),
+      })
+
+    const { rerender } = render(renderLayout(standard))
+    expect(
+      screen.queryByRole('complementary', { name: 'Project drawer' })
+    ).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Zookeeper' })).toBeVisible()
+
+    rerender(renderLayout(drawer))
+    expect(
+      await screen.findByRole('complementary', { name: 'Project drawer' })
+    ).toBeVisible()
+
+    await registry.configure([])
+    rerender(renderLayout(drawer))
+    expect(
+      screen.queryByRole('complementary', { name: 'Project drawer' })
+    ).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Zookeeper' })).toBeVisible()
+  })
+
+  it('contributes the running indicator and keeps header credits visible with the pane closed', async () => {
+    const { default: zookeeper } = await import('.')
+    const layoutSignal = signal<Layout>(zookeeperPaneLayout())
+    await using registry = new Registry()
     await registry.configure([
       zookeeper,
       createTestLayoutServiceRegistryItem(layoutSignal),
     ])
 
-    const plugin = registry
-      .get(plugins)
-      .find((candidate) => candidate.id === 'zookeeper')
-
-    expect(plugin).toBeDefined()
     const zookeeperArea = registry.get(layoutAreaLibraryFacet)[
       AreaType.Zookeeper
     ]
@@ -91,7 +153,7 @@ describe('zookeeper plugin', () => {
       registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]?.icon
     ).toBeUndefined()
     expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
+      registry.get(appHeaderEndItemsFacet).map((item) => item.id)
     ).toContain('zookeeper-credits')
 
     layoutSignal.value = zookeeperPaneLayout([])
@@ -99,8 +161,8 @@ describe('zookeeper plugin', () => {
       'loading'
     )
     expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).not.toContain('zookeeper-credits')
+      registry.get(appHeaderEndItemsFacet).map((item) => item.id)
+    ).toContain('zookeeper-credits')
 
     layoutSignal.value = zookeeperPaneLayout()
     expect(
@@ -114,33 +176,39 @@ describe('zookeeper plugin', () => {
     ).toBeUndefined()
   })
 
-  it('removes and restores zookeeper contributions when toggled', async () => {
+  it('displays the balance without owning billing refreshes', async () => {
     const { default: zookeeper } = await import('.')
-    const layoutSignal = signal(zookeeperPaneLayout())
     const registry = new Registry()
+    const send = vi.fn()
+    const context = signal({ ...BILLING_CONTEXT_DEFAULTS, balance: 18 })
     await registry.configure([
       zookeeper,
-      createTestLayoutServiceRegistryItem(layoutSignal),
+      provide(billingService, {
+        context,
+        send,
+      } as unknown as BillingRegistryService),
     ])
-
-    const plugin = registry
-      .get(plugins)
-      .find((candidate) => candidate.id === 'zookeeper')
-
-    expect(plugin).toBeDefined()
-    if (!plugin) {
-      throw new Error('Expected zookeeper plugin')
+    const [credits] = registry.get(appHeaderEndItemsFacet)
+    const view = render(createElement(credits.Component, { className: '' }))
+    try {
+      expect(await screen.findByText('18 min')).toBeVisible()
+      expect(send).not.toHaveBeenCalled()
+    } finally {
+      view.unmount()
+      await registry.dispose()
     }
-    await registry.required(plugin.service).disable()
-    expect(registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]).toBe(
-      undefined
+  })
+
+  it('provides Home and project chat without a plugin toggle', async () => {
+    const { default: zookeeper } = await import('.')
+    await using registry = new Registry()
+    await registry.configure([zookeeper])
+    expect(registry.get(plugins).map(({ id }) => id)).not.toContain('zookeeper')
+    expect(registry.get(workspaceAreasFacet).map(({ id }) => id)).toEqual(
+      expect.arrayContaining(['home.composer', 'ttc', 'zookeeper.recent'])
     )
     expect(
-      registry.get(statusBarLocalItemsFacet).map((item) => item.id)
-    ).not.toContain('zookeeper-credits')
-    await registry.required(plugin.service).enable()
-    expect(
-      registry.get(layoutAreaLibraryFacet)[AreaType.Zookeeper]
-    ).toBeDefined()
+      registry.get(appHeaderEndItemsFacet).map((item) => item.id)
+    ).toContain('zookeeper-credits')
   })
 })

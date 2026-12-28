@@ -1,9 +1,6 @@
 import type { FileOperationsMount } from '@src/lib/fileSystem/mounts'
 import { posix, win32 } from '@chainner/node-path'
-import {
-  createMountedFileOperations,
-  resolveProjectLocation,
-} from '@src/lib/fileSystem/mounts'
+import { createMountedFileOperations } from '@src/lib/fileSystem/mounts'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import noopfs from '@src/lib/fs-zds/noopfs'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
@@ -362,31 +359,6 @@ describe('project storage routing', () => {
       }
     }
   )
-
-  it('uses prefixes without network requests and propagates ambiguous lookup failures', async () => {
-    const exists = vi.fn(async () => true)
-    expect(await resolveProjectLocation('local:one', exists)).toEqual({
-      type: 'local',
-      id: 'one',
-    })
-    expect(await resolveProjectLocation('cloud:two', exists)).toEqual({
-      type: 'cloud',
-      id: 'two',
-    })
-    expect(exists).not.toHaveBeenCalled()
-    expect(await resolveProjectLocation('three', exists)).toEqual({
-      type: 'cloud',
-      id: 'three',
-    })
-    const failure = new Error('Network unavailable')
-    await expect(
-      resolveProjectLocation('four', async () => Promise.reject(failure))
-    ).rejects.toBe(failure)
-    expect(await resolveProjectLocation('five', async () => false)).toEqual({
-      type: 'local',
-      id: 'five',
-    })
-  })
 })
 
 it.each(['C:\\', '\\\\server\\share\\'])(

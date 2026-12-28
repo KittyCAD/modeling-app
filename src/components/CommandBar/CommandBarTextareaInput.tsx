@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument } from '@src/lib/commandTypes'
@@ -18,9 +19,15 @@ function CommandBarTextareaInput({
   onSubmit: (event: unknown) => void
 }) {
   const { commands } = useApp()
-  const commandBarState = commands.useState()
+  const { context } = commands.useState()
+  const defaultValue =
+    context.argumentsToSubmit[arg.name] ??
+    (typeof arg.defaultValue === 'function'
+      ? arg.defaultValue(context)
+      : arg.defaultValue)
   const formRef = useRef<HTMLFormElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const descriptionId = useId()
   useTextareaAutoGrow(inputRef)
 
   useEffect(() => {
@@ -43,10 +50,16 @@ function CommandBarTextareaInput({
       onSubmit={handleSubmit}
       ref={formRef}
     >
-      <label className="flex items-start rounded border border-chalkboard-100 dark:border-chalkboard-80">
+      <label
+        className={`${commandBarStyles.field} flex items-start border b-4/50`}
+      >
         <span
           data-testid="cmd-bar-arg-name"
-          className="capitalize px-2 py-1 rounded-br bg-chalkboard-100 dark:bg-chalkboard-80 text-chalkboard-10 border-b border-b-chalkboard-100 dark:border-b-chalkboard-80"
+          className={
+            arg.hideInputLabel
+              ? 'sr-only'
+              : `${commandBarStyles.fieldLabel} rounded-br border-b border-transparent`
+          }
         >
           {arg.displayName || arg.name}
         </span>
@@ -56,13 +69,12 @@ function CommandBarTextareaInput({
           id="arg-form"
           name={arg.inputType}
           ref={inputRef}
-          required
-          className="flex-grow mx-2 my-1 !bg-transparent focus:outline-none min-h-12"
+          required={!arg.allowEmpty}
+          aria-describedby={arg.description ? descriptionId : undefined}
+          className="flex-grow mx-2 my-1 bg-transparent placeholder:text-2 focus:outline-none min-h-12"
           placeholder="Enter a value"
           defaultValue={
-            (commandBarState.context.argumentsToSubmit[arg.name] as
-              | string
-              | undefined) || (arg.defaultValue as string)
+            typeof defaultValue === 'string' ? defaultValue : undefined
           }
           onKeyDown={(event) => {
             if (event.key === 'Backspace' && event.metaKey) {
@@ -95,6 +107,11 @@ function CommandBarTextareaInput({
           autoFocus
         />
       </label>
+      {arg.description && (
+        <p id={descriptionId} className="text-xs text-2">
+          {arg.description}
+        </p>
+      )}
     </form>
   )
 }

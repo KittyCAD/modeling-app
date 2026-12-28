@@ -14,7 +14,7 @@ const kcl3 = kcl2.replace('2.0', '"3.0-preview"')
 
 test(
   'synchronizes the engine KCL version on connect, file switches, and edits',
-  { tag: ['@web', '@desktop', '@localRenderer'] },
+  { tag: ['@web', '@desktop'] },
   async ({
     page,
     folderSetupFn,
@@ -42,7 +42,7 @@ test(
     const versions: string[] = []
     page.on('websocket', (socket) => {
       const url = new URL(socket.url())
-      if (!url.searchParams.has('video_res_width')) return
+      if (url.searchParams.get('geometry_only') !== 'true') return
       socketUrls.push(socket.url())
       socket.on('framesent', ({ payload }) => {
         const command: EngineCommand = JSON.parse(payload.toString())
@@ -62,6 +62,7 @@ test(
     await scene.settled()
     expect(socketUrls).toHaveLength(1)
     expect(new URL(socketUrls[0]).searchParams.get('kcl_version')).toBe('2.0')
+    expect(new URL(socketUrls[0]).searchParams.get('webrtc')).toBe('false')
     await expect.poll(() => versions.at(-1)).toBe('2.0')
     await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
     versions.length = 0

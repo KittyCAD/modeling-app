@@ -2946,7 +2946,7 @@ description: Artifact commands artificial-heart.kcl
         "type": "make_plane",
         "origin": {
           "x": 0.0,
-          "y": -10.16,
+          "y": -8.889999999999999,
           "z": 0.0
         },
         "x_axis": {
@@ -3259,7 +3259,7 @@ description: Artifact commands artificial-heart.kcl
             {
               "translate": {
                 "x": 0.0,
-                "y": 25.4,
+                "y": 20.319999999999997,
                 "z": 0.0
               },
               "scale": {
@@ -3299,7 +3299,7 @@ description: Artifact commands artificial-heart.kcl
             {
               "translate": {
                 "x": 0.0,
-                "y": 25.4,
+                "y": 20.319999999999997,
                 "z": 0.0
               },
               "scale": {
@@ -3339,7 +3339,7 @@ description: Artifact commands artificial-heart.kcl
             {
               "translate": {
                 "x": 0.0,
-                "y": 25.4,
+                "y": 20.319999999999997,
                 "z": 0.0
               },
               "scale": {
@@ -3379,7 +3379,7 @@ description: Artifact commands artificial-heart.kcl
             {
               "translate": {
                 "x": 0.0,
-                "y": 25.4,
+                "y": 20.319999999999997,
                 "z": 0.0
               },
               "scale": {
@@ -3419,7 +3419,7 @@ description: Artifact commands artificial-heart.kcl
             {
               "translate": {
                 "x": 0.0,
-                "y": 25.4,
+                "y": 20.319999999999997,
                 "z": 0.0
               },
               "scale": {
@@ -3459,7 +3459,7 @@ description: Artifact commands artificial-heart.kcl
             {
               "translate": {
                 "x": 0.0,
-                "y": 25.4,
+                "y": 20.319999999999997,
                 "z": 0.0
               },
               "scale": {
@@ -3499,7 +3499,7 @@ description: Artifact commands artificial-heart.kcl
             {
               "translate": {
                 "x": 0.0,
-                "y": 25.4,
+                "y": 20.319999999999997,
                 "z": 0.0
               },
               "scale": {
@@ -3525,6 +3525,261 @@ description: Artifact commands artificial-heart.kcl
             }
           ]
         ]
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "object_set_material_params_pbr",
+        "object_id": "[uuid]",
+        "color": {
+          "r": 0.58431375,
+          "g": 0.70980394,
+          "b": 0.76862746,
+          "a": 1.0
+        },
+        "metalness": 0.7,
+        "roughness": 0.25,
+        "ambient_occlusion": 0.0
       }
     }
   ],

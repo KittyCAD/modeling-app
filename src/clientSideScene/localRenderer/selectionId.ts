@@ -20,6 +20,14 @@ export function selectionTypeTag(type: EdgeTargetType) {
   return type << SELECTION_ID_TYPE_SHIFT
 }
 
+// Annotation labels use the remaining type, so that edge growth keeps a hit on
+// one instead of handing it to a nearby edge.
+const ANNOTATION_TYPE = 3
+
+export function annotationSelectionId(id: number) {
+  return id | (ANNOTATION_TYPE << SELECTION_ID_TYPE_SHIFT)
+}
+
 export function isLineSelectionId(id: number) {
   const type = id >>> SELECTION_ID_TYPE_SHIFT
   return type === EdgeTargetType.BodyEdge || type === EdgeTargetType.SketchLine
@@ -35,6 +43,12 @@ export const isLineSeed = (id: Node<'uint'>) => {
   return type
     .equal(uint(EdgeTargetType.BodyEdge))
     .or(type.equal(uint(EdgeTargetType.SketchLine)))
+}
+
+export function isAnnotationId(id: Node<'uint'>) {
+  return id
+    .shiftRight(uint(SELECTION_ID_TYPE_SHIFT))
+    .equal(uint(ANNOTATION_TYPE))
 }
 
 export const encodeId = (id: Node<'uint'>) => {

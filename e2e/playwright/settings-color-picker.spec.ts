@@ -1,13 +1,18 @@
+import {
+  openUserSettings,
+  selectSettingsCategory,
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test.use({ mockApiRoutes: false })
 
 test(
   'color picker stays mounted through settings saves and reloads',
-  { tag: ['@web', '@localRenderer'] },
+  { tag: '@web' },
   async ({ page, homePage }) => {
     await homePage.projectsLoaded()
-    await page.getByTestId('settings-link').click()
+    await openUserSettings(page)
+    await selectSettingsCategory(page, 'Modeling')
     const field = page.getByTestId('backfaceColor')
     const picker = field.locator('input[type="color"]')
     await expect(picker).toBeVisible()

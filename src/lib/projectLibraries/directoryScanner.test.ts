@@ -33,6 +33,39 @@ afterEach(async () => {
 const wasmInstancePromise = Promise.resolve({} as ModuleType)
 
 describe('directory project scanner', () => {
+  it('reports the first project while later project metadata is still loading', async () => {
+    await memory.mkdir('/projects/first')
+    await memory.mkdir('/projects/second')
+    const first = createProjectForTest('/projects/first', { kcl_file_count: 1 })
+    const second = createProjectForTest('/projects/second', {
+      kcl_file_count: 1,
+    })
+    const lastProject = Promise.withResolvers<typeof second>()
+    const readingLastProject = Promise.withResolvers<undefined>()
+    vi.mocked(getProjectInfo)
+      .mockResolvedValueOnce(first)
+      .mockImplementationOnce(() => {
+        readingLastProject.resolve(undefined)
+        return lastProject.promise
+      })
+    const onProgress = vi.fn()
+    const listing = readProjectsFromProjectDirectory({
+      fileOperations: scheduler.operations,
+      projectDirectoryPath: '/projects',
+      wasmInstancePromise,
+      onProgress,
+    })
+
+    try {
+      await readingLastProject.promise
+      expect(onProgress).toHaveBeenCalledExactlyOnceWith([first])
+    } finally {
+      lastProject.resolve(second)
+      await listing
+    }
+    expect(onProgress).toHaveBeenLastCalledWith([first, second])
+  })
+
   it('aggregates permission failures while ignoring projects removed during discovery', async () => {
     for (const name of ['missing', 'blocked-one', 'blocked-two'])
       await memory.mkdir(`/projects/${name}`)

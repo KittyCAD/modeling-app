@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use indexmap::IndexMap;
+use kcl_api::ArtifactId;
 use kcl_api::UnitLength;
 use serde::Serialize;
 use serde::Serializer;
@@ -27,6 +28,8 @@ use crate::execution::Helix;
 use crate::execution::ImportedGeometry;
 use crate::execution::Metadata;
 use crate::execution::NamedViewValue;
+use crate::execution::Part;
+use crate::execution::PartInstance;
 use crate::execution::Plane;
 use crate::execution::Segment;
 use crate::execution::SegmentRepr;
@@ -47,6 +50,7 @@ use crate::execution::types::NumericTypeExt;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types::BoxNode;
+use crate::parsing::ast::types::CallExpressionKw;
 use crate::parsing::ast::types::DefaultParamVal;
 use crate::parsing::ast::types::FunctionExpression;
 use crate::parsing::ast::types::KclNone;
@@ -66,6 +70,7 @@ pub type KclObjectFields = HashMap<String, KclValue>;
 pub enum KclObjectKind {
     #[default]
     Default,
+    SketchWithoutPath(ArtifactId),
     SketchTags {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         deprecated_solid_tag_names: Vec<String>,
@@ -73,21 +78,31 @@ pub enum KclObjectKind {
 }
 
 impl KclObjectKind {
-    pub(crate) fn is_default(&self) -> bool {
+    pub(crate) fn skip_serializing(&self) -> bool {
         match self {
-            KclObjectKind::Default => true,
+            KclObjectKind::Default | KclObjectKind::SketchWithoutPath(_) => true,
             KclObjectKind::SketchTags { .. } => false,
         }
     }
 
     pub(crate) fn deprecated_solid_tag_names(&self) -> &[String] {
         match self {
-            Self::Default => &[],
+            Self::Default | Self::SketchWithoutPath(_) => &[],
             Self::SketchTags {
                 deprecated_solid_tag_names,
             } => deprecated_solid_tag_names,
         }
     }
+}
+
+/// A block retains its defining call for source locations and sketch editing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CapturedBlock {
+    pub(super) origin: Arc<Node<CallExpressionKw>>,
+    pub(super) environment: EnvironmentRef,
+    pub(super) source_range: SourceRange,
+    pub(super) inside_stdlib: bool,
+    pub(super) stdlib_entry: Option<SourceRange>,
 }
 
 /// Any KCL value.
@@ -139,7 +154,7 @@ pub enum KclValue {
     Object {
         value: KclObjectFields,
         constrainable: bool,
-        #[serde(default, skip_serializing_if = "KclObjectKind::is_default")]
+        #[serde(default, skip_serializing_if = "KclObjectKind::skip_serializing")]
         object_kind: KclObjectKind,
         #[serde(skip)]
         meta: Vec<Metadata>,
@@ -168,6 +183,12 @@ pub enum KclValue {
     Solid {
         value: Box<Solid>,
     },
+    Part {
+        value: Box<Part>,
+    },
+    PartInstance {
+        value: Box<PartInstance>,
+    },
     Helix {
         value: Box<Helix>,
     },
@@ -180,7 +201,14 @@ pub enum KclValue {
     Sheet {
         value: Box<crate::std::drawing::Sheet>,
     },
+    AnchorOrientation {
+        value: Box<crate::std::anchors::AnchorOrientation>,
+    },
     ImportedGeometry(ImportedGeometry),
+    Block {
+        #[serde(skip)]
+        value: Box<CapturedBlock>,
+    },
     Function {
         #[serde(serialize_with = "function_value_stub")]
         value: Box<FunctionSource>,
@@ -335,7 +363,12 @@ pub struct KclFunctionSourceParams {
 }
 
 impl FunctionSource {
-    pub fn rust(func: crate::std::StdFn, ast: BoxNode<FunctionExpression>, props: StdFnProps, attrs: FnAttrs) -> Self {
+    pub(super) fn builtin(
+        body: FunctionBody,
+        ast: BoxNode<FunctionExpression>,
+        props: StdFnProps,
+        attrs: FnAttrs,
+    ) -> Self {
         let (input_arg, named_args) = Self::args_from_ast(&ast);
 
         FunctionSource {
@@ -349,7 +382,7 @@ impl FunctionSource {
             experimental: attrs.experimental,
             include_in_feature_tree: attrs.include_in_feature_tree,
             std_props: Some(props),
-            body: FunctionBody::Rust(func),
+            body,
             ast,
         }
     }
@@ -456,6 +489,17 @@ impl FunctionSource {
             };
             let resolved =
                 RuntimeType::from_parsed(ty.inner.clone(), exec_state, ctx, ty.as_source_range(), false, false).await?;
+            if resolved == RuntimeType::Primitive(PrimitiveType::Block)
+                && let Some(DefaultParamVal::Literal(default)) = &param.default_value
+            {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    format!(
+                        "Block parameter `{}` cannot have a default value.",
+                        param.identifier.name
+                    ),
+                    vec![default.as_source_range()],
+                )));
+            }
             if param.labeled {
                 if let Some(named) = self.named_args.get_mut(&param.identifier.name) {
                     named.resolved_ty = Some(resolved);
@@ -479,6 +523,20 @@ impl FunctionSource {
             );
         }
 
+        // Visibility belongs to the sketch block even when it has no engine path.
+        // Keep the normal Sketch requirement for operations that need geometry.
+        if self
+            .std_props
+            .as_ref()
+            .is_some_and(|props| props.name == "std::transform::hide")
+        {
+            for ty in [&mut self.resolved_input_ty, &mut self.resolved_return_ty] {
+                if let Some(RuntimeType::Union(types)) = ty {
+                    types.push(RuntimeType::hideable_sketches());
+                }
+            }
+        }
+
         Ok(())
     }
 }
@@ -490,6 +548,20 @@ impl FunctionSource {
 pub enum FunctionBody {
     Rust(crate::std::StdFn),
     Kcl(EnvironmentRef),
+    /// Requires the caller's continuation stack. Native callbacks have no access to it.
+    MachineOnly(ResumableKind),
+}
+
+/// Selects how the machine runs a builtin on the caller's continuation stack.
+/// Sketch schedules a block value. The other variants resume an iteration
+/// after each callback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResumableKind {
+    Sketch,
+    Map,
+    Reduce,
+    PatternTransform,
+    PatternTransform2d,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -749,11 +821,15 @@ impl From<KclValue> for Vec<SourceRange> {
             KclValue::TagIdentifier(t) => to_vec_sr(&t.meta),
             KclValue::GdtAnnotation { value } => to_vec_sr(&value.meta),
             KclValue::Solid { value } => to_vec_sr(&value.meta),
+            KclValue::Part { value } => to_vec_sr(&value.meta),
+            KclValue::PartInstance { value } => to_vec_sr(&value.meta),
             KclValue::Sketch { value } => to_vec_sr(&value.meta),
             KclValue::Helix { value } => to_vec_sr(&value.meta),
             KclValue::CameraView { value } => to_vec_sr(value.meta()),
             KclValue::NamedView { value } => to_vec_sr(value.meta()),
+            KclValue::Block { value } => vec![value.source_range],
             KclValue::Sheet { value } => to_vec_sr(value.meta()),
+            KclValue::AnchorOrientation { value } => to_vec_sr(value.meta()),
             KclValue::ImportedGeometry(i) => to_vec_sr(&i.meta),
             KclValue::Function { meta, .. } => to_vec_sr(&meta),
             KclValue::Plane { value } => to_vec_sr(&value.meta),
@@ -788,11 +864,15 @@ impl From<&KclValue> for Vec<SourceRange> {
             KclValue::TagIdentifier(t) => to_vec_sr(&t.meta),
             KclValue::GdtAnnotation { value } => to_vec_sr(&value.meta),
             KclValue::Solid { value } => to_vec_sr(&value.meta),
+            KclValue::Part { value } => to_vec_sr(&value.meta),
+            KclValue::PartInstance { value } => to_vec_sr(&value.meta),
             KclValue::Sketch { value } => to_vec_sr(&value.meta),
             KclValue::Helix { value } => to_vec_sr(&value.meta),
             KclValue::CameraView { value } => to_vec_sr(value.meta()),
             KclValue::NamedView { value } => to_vec_sr(value.meta()),
+            KclValue::Block { value } => vec![value.source_range],
             KclValue::Sheet { value } => to_vec_sr(value.meta()),
+            KclValue::AnchorOrientation { value } => to_vec_sr(value.meta()),
             KclValue::ImportedGeometry(i) => to_vec_sr(&i.meta),
             KclValue::Function { meta, .. } => to_vec_sr(meta),
             KclValue::Plane { value } => to_vec_sr(&value.meta),
@@ -844,10 +924,16 @@ impl KclValue {
             KclValue::Segment { value } => value.meta.clone(),
             KclValue::Sketch { value } => value.meta.clone(),
             KclValue::Solid { value } => value.meta.clone(),
+            KclValue::Part { value } => value.meta.clone(),
+            KclValue::PartInstance { value } => value.meta.clone(),
             KclValue::Helix { value } => value.meta.clone(),
             KclValue::CameraView { value } => value.meta().to_vec(),
             KclValue::NamedView { value } => value.meta().to_vec(),
+            KclValue::Block { value } => vec![Metadata {
+                source_range: value.source_range,
+            }],
             KclValue::Sheet { value } => value.meta().to_vec(),
+            KclValue::AnchorOrientation { value } => value.meta().to_vec(),
             KclValue::ImportedGeometry(x) => x.meta.clone(),
             KclValue::Function { meta, .. } => meta.clone(),
             KclValue::Module { meta, .. } => meta.clone(),
@@ -885,10 +971,15 @@ impl KclValue {
             | KclValue::Segment { .. }
             | KclValue::Sketch { .. }
             | KclValue::Solid { .. }
+            // This should be true in the future, but not for Assemblies M1.
+            | KclValue::Part { .. }
+            | KclValue::PartInstance { .. }
             | KclValue::Helix { .. }
             | KclValue::CameraView { .. }
             | KclValue::NamedView { .. }
+            | KclValue::Block { .. }
             | KclValue::Sheet { .. }
+            | KclValue::AnchorOrientation { .. }
             | KclValue::ImportedGeometry(_)
             | KclValue::Function { .. }
             | KclValue::Module { .. }
@@ -907,11 +998,15 @@ impl KclValue {
             KclValue::TagIdentifier(_) => "a tag identifier".to_owned(),
             KclValue::GdtAnnotation { .. } => "an annotation".to_owned(),
             KclValue::Solid { .. } => "a solid".to_owned(),
+            KclValue::Part { .. } => "a part".to_owned(),
+            KclValue::PartInstance { .. } => "a part instance".to_owned(),
             KclValue::Sketch { .. } => "a sketch".to_owned(),
             KclValue::Helix { .. } => "a helix".to_owned(),
             KclValue::CameraView { .. } => "a camera view".to_owned(),
             KclValue::NamedView { .. } => "a named view".to_owned(),
+            KclValue::Block { .. } => "a block".to_owned(),
             KclValue::Sheet { .. } => "a drawing sheet".to_owned(),
+            KclValue::AnchorOrientation { .. } => "an anchor orientation".to_owned(),
             KclValue::ImportedGeometry(_) => "an imported geometry".to_owned(),
             KclValue::Function { .. } => "a function".to_owned(),
             KclValue::Plane { .. } => "a plane".to_owned(),
@@ -936,6 +1031,12 @@ impl KclValue {
             KclValue::Type { .. } => "a type".to_owned(),
             KclValue::KclNone { .. } => "none".to_owned(),
             KclValue::BoundedEdge { .. } => "a bounded edge".to_owned(),
+            KclValue::HomArray {
+                value,
+                ty: RuntimeType::Primitive(PrimitiveType::Solid),
+            } if value.len() > 1 && value.iter().all(|v| matches!(v, KclValue::Solid { .. })) => {
+                format!("an array of {} solids", value.len())
+            }
             KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => {
                 if value.is_empty() {
                     "an empty array".to_owned()
@@ -1023,18 +1124,23 @@ impl KclValue {
         }
     }
 
-    pub(crate) fn map_env_ref(&self, old_env: EnvironmentRef, new_env: EnvironmentRef) -> Self {
-        let mut result = self.clone();
-        if let KclValue::Function { ref mut value, .. } = result
-            && let FunctionSource {
-                body: FunctionBody::Kcl(memory),
-                ..
-            } = &mut **value
-        {
-            memory.replace_env(old_env, new_env);
+    /// Update captures when merging a module environment into the editor cache.
+    pub(crate) fn map_env_ref(mut self, old_env: EnvironmentRef, new_env: EnvironmentRef) -> Self {
+        let mut pending = vec![&mut self];
+        while let Some(value) = pending.pop() {
+            match value {
+                KclValue::Block { value } => value.environment.replace_env(old_env, new_env),
+                KclValue::Function { value, .. } => {
+                    if let FunctionBody::Kcl(env) = &mut value.body {
+                        env.replace_env(old_env, new_env);
+                    }
+                }
+                KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => pending.extend(value),
+                KclValue::Object { value, .. } => pending.extend(value.values_mut()),
+                _ => {}
+            }
         }
-
-        result
+        self
     }
 
     pub(crate) fn map_env_ref_and_epoch(&self, old_env: EnvironmentRef, new_env: EnvironmentRef) -> Self {
@@ -1435,11 +1541,15 @@ impl KclValue {
             | KclValue::GdtAnnotation { .. }
             | KclValue::SketchConstraint { .. }
             | KclValue::Solid { .. }
+            | KclValue::Part { .. }
+            | KclValue::PartInstance { .. }
             | KclValue::Sketch { .. }
             | KclValue::Helix { .. }
             | KclValue::CameraView { .. }
             | KclValue::NamedView { .. }
+            | KclValue::Block { .. }
             | KclValue::Sheet { .. }
+            | KclValue::AnchorOrientation { .. }
             | KclValue::ImportedGeometry(_)
             | KclValue::Function { .. }
             | KclValue::Plane { .. }

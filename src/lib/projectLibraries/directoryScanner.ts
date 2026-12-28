@@ -7,6 +7,7 @@ import {
 import type { FileStat } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
 import type { Project } from '@src/lib/project'
+import { shouldHideEmptyProject } from '@src/lib/projectLibraries'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
@@ -124,18 +125,15 @@ export async function readProjectsFromProjectDirectory({
       entry.path,
       wasmInstance
     )
-    if (
-      project.kcl_file_count === 0 &&
-      project.readWriteAccess &&
-      canReadWriteProjectDirectory
-    ) {
+    if (shouldHideEmptyProject(project, canReadWriteProjectDirectory)) {
       continue
     }
 
     projects.push(project)
     if (
       canSendProgress &&
-      projects.length % PROJECT_FOLDER_PROGRESS_CHUNK_SIZE === 0
+      (projects.length === 1 ||
+        projects.length % PROJECT_FOLDER_PROGRESS_CHUNK_SIZE === 0)
     ) {
       sendProgress([...projects])
     }

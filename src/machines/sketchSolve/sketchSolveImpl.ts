@@ -1427,6 +1427,7 @@ export function isSketchBlockSelected(
   const sketchBlock = getSketchBlockForArtifact(artifact, artifactGraph)
   return (
     sketchBlock?.type === 'sketchBlock' &&
+    !sketchBlock.visualEditingDisabled &&
     typeof sketchBlock.sketchId === 'number'
   )
 }

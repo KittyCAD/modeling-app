@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::fmt;
 use std::str::FromStr;
 
@@ -34,17 +35,19 @@ pub fn walk_prelude() -> ModData {
 }
 
 pub fn walk_stdlib() -> ModData {
-    let mut stdlib = walk_prelude();
-
-    #[expect(clippy::single_element_loop)]
-    for module_name in ["solver"] {
-        let mut module = visit_module(module_name, &format!("{module_name}::"), WalkForNames::All).unwrap();
-        module.preferred_name = module_name.to_owned();
-        stdlib
+    fn add_block_module(parent: &mut ModData, path: &str) {
+        let mut module = visit_module(path, &format!("{path}::"), WalkForNames::All).unwrap();
+        module.preferred_name.clone_from(&module.name);
+        parent
             .children
             .insert(format!("M:{}", module.qual_name), DocData::Mod(module));
     }
 
+    let mut stdlib = walk_prelude();
+    add_block_module(&mut stdlib, "solver");
+    if let Some(DocData::Mod(assembly)) = stdlib.children.get_mut("M:std::assembly") {
+        add_block_module(assembly, "assembly::lang");
+    }
     stdlib
 }
 
@@ -71,10 +74,11 @@ impl<'a> WalkForNames<'a> {
     }
 }
 
-fn visit_module(name: &str, preferred_prefix: &str, names: WalkForNames) -> Result<ModData, String> {
-    let mut result = ModData::new(name, preferred_prefix);
+fn visit_module(path: &str, preferred_prefix: &str, names: WalkForNames) -> Result<ModData, String> {
+    let mut result = ModData::new(path, preferred_prefix);
+    let module_name = result.qual_name.strip_prefix("std::").unwrap_or(&result.qual_name);
 
-    let source = crate::modules::read_std(name).unwrap();
+    let source = crate::modules::read_std(path).ok_or_else(|| format!("Unknown std module: {path}"))?;
     let (_, parsed, never_type_ranges) =
         crate::parsing::parse_str_syntax(source, ModuleId::from_usize(0), Default::default()).unwrap();
     crate::parsing::validate_never_type_ranges(&never_type_ranges, crate::parsing::SyntaxSource::BundledStdlib)
@@ -121,19 +125,24 @@ fn visit_module(name: &str, preferred_prefix: &str, names: WalkForNames) -> Resu
         match n {
             crate::parsing::ast::types::BodyItem::ImportStatement(import) => match &import.path {
                 crate::parsing::ast::types::ImportPath::Std { path } => {
+                    let path = crate::modules::std_module_name(path)?;
                     let m = match &import.selector {
-                        ImportSelector::Glob(..) => Some(visit_module(&path[1], "", names.clone())?),
+                        ImportSelector::Glob(..) => Some(visit_module(&path, preferred_prefix, names.clone())?),
                         ImportSelector::None { .. } => {
                             let name = import.module_name().unwrap();
                             if names.contains(&name) {
-                                Some(visit_module(&path[1], &format!("{name}::"), WalkForNames::All)?)
+                                Some(visit_module(
+                                    &path,
+                                    &format!("{preferred_prefix}{name}::"),
+                                    WalkForNames::All,
+                                )?)
                             } else {
                                 None
                             }
                         }
                         ImportSelector::List { items } => Some(visit_module(
-                            &path[1],
-                            "",
+                            &path,
+                            preferred_prefix,
                             names.intersect(items.iter().map(|n| &*n.name.name)),
                         )?),
                     };
@@ -152,11 +161,11 @@ fn visit_module(name: &str, preferred_prefix: &str, names: WalkForNames) -> Resu
                 }
                 let qual = format!("{}::", result.qual_name);
                 let mut dd = match var.kind {
-                    VariableKind::Fn => DocData::Fn(FnData::from_ast(var, qual, preferred_prefix, &result.name)),
+                    VariableKind::Fn => DocData::Fn(FnData::from_ast(var, qual, preferred_prefix, module_name)),
                     VariableKind::Const => function_alias_from_ast(var, &result, &qual, preferred_prefix)
                         .map(DocData::Fn)
                         .unwrap_or_else(|| {
-                            DocData::Const(ConstData::from_ast(var, qual, preferred_prefix, &result.name))
+                            DocData::Const(ConstData::from_ast(var, qual, preferred_prefix, module_name))
                         }),
                 };
                 let key = format!("I:{}", dd.qual_name());
@@ -177,7 +186,7 @@ fn visit_module(name: &str, preferred_prefix: &str, names: WalkForNames) -> Resu
                     continue;
                 }
                 let qual = format!("{}::", result.qual_name);
-                let mut dd = DocData::Ty(TyData::from_ast(ty, qual, preferred_prefix, &result.name));
+                let mut dd = DocData::Ty(TyData::from_ast(ty, qual, preferred_prefix, module_name));
                 let key = format!("T:{}", dd.qual_name());
                 if result.children.contains_key(&key) {
                     continue;
@@ -379,13 +388,6 @@ impl DocData {
         }
     }
 
-    fn expect_mod(&self) -> &ModData {
-        match self {
-            DocData::Mod(m) => m,
-            _ => unreachable!(),
-        }
-    }
-
     #[cfg(test)]
     pub(super) fn summary(&self) -> Option<&String> {
         match self {
@@ -544,11 +546,12 @@ pub struct ModData {
 }
 
 impl ModData {
-    fn new(name: &str, preferred_prefix: &str) -> Self {
-        let (name, qual_name, module_name) = if name == "prelude" {
+    fn new(path: &str, preferred_prefix: &str) -> Self {
+        let (name, qual_name, module_name) = if path == "prelude" {
             ("std", "std".to_owned(), String::new())
         } else {
-            (name, format!("std::{name}"), "std".to_owned())
+            let (parent, name) = path.rsplit_once("::").unwrap_or(("std", path));
+            (name, format!("std::{path}"), parent.to_owned())
         };
         Self {
             preferred_name: format!("{preferred_prefix}{name}"),
@@ -573,35 +576,22 @@ impl ModData {
 
     #[cfg(test)]
     pub fn find_by_name(&self, name: &str) -> Option<&DocData> {
-        if let Some(result) = self
-            .children
-            .values()
+        self.all_docs()
             .find(|dd| dd.name() == name && !matches!(dd, DocData::Mod(_)))
-        {
-            return Some(result);
-        }
-
-        #[allow(clippy::iter_over_hash_type)]
-        for (k, v) in &self.children {
-            if k.starts_with("M:")
-                && let Some(result) = v.expect_mod().find_by_name(name)
-            {
-                return Some(result);
-            }
-        }
-
-        None
     }
 
     pub fn all_docs(&self) -> impl Iterator<Item = &DocData> {
-        let result = self.children.values();
-        // TODO really this should be recursive, currently assume std is only one module deep.
-        result.chain(
-            self.children
-                .iter()
-                .filter(|(k, _)| k.starts_with("M:"))
-                .flat_map(|(_, d)| d.expect_mod().children.values()),
-        )
+        let mut modules = VecDeque::from([self]);
+        std::iter::from_fn(move || {
+            let module = modules.pop_front()?;
+            for child in module.children.values() {
+                if let DocData::Mod(child) = child {
+                    modules.push_back(child);
+                }
+            }
+            Some(module)
+        })
+        .flat_map(|module| module.children.values())
     }
 }
 
@@ -725,7 +715,8 @@ impl FnData {
             preselect: None,
             sort_text: None,
             filter_text: None,
-            insert_text: Some(self.to_autocomplete_snippet()),
+            // A final tab stop lets users leave the call after filling its last argument.
+            insert_text: Some(self.to_autocomplete_snippet() + "${0}"),
             insert_text_format: Some(InsertTextFormat::SNIPPET),
             insert_text_mode: None,
             text_edit: None,
@@ -744,28 +735,33 @@ impl FnData {
                 self.preferred_name
             );
         } else if self.name == "loft" {
-            return "loft([${0:sketch000}, ${1:sketch001}])".to_owned();
+            return "loft([${1:sketch000}, ${2:sketch001}])".to_owned();
+        } else if self.name == "shell" {
+            return "shell(${1:extrude001}, thickness = ${2:0.5mm}, faces = [${3:END}])".to_owned();
         } else if self.name == "union" {
-            return "union([${0:extrude001}, ${1:extrude002}])".to_owned();
+            return "union([${1:extrude001}, ${2:extrude002}])".to_owned();
         } else if self.name == "split" {
-            return "split([${0:extrude001}], tools = [${1:extrude002}])".to_owned();
+            return "split([${1:extrude001}], tools = [${2:extrude002}])".to_owned();
         } else if self.name == "subtract" {
-            return "subtract([${0:extrude001}], tools = [${1:extrude002}])".to_owned();
+            return "subtract([${1:extrude001}], tools = [${2:extrude002}])".to_owned();
         } else if self.name == "subtract2d" {
-            return "subtract2d(tool = ${0:profileToSubtract})".to_owned();
+            return "subtract2d(tool = ${1:profileToSubtract})".to_owned();
         } else if self.name == "intersect" {
-            return "intersect([${0:extrude001}, ${1:extrude002}])".to_owned();
+            return "intersect([${1:extrude001}, ${2:extrude002}])".to_owned();
         } else if self.name == "clone" {
-            return "clone(${0:part001})".to_owned();
+            return "clone(${1:part001})".to_owned();
         } else if self.name == "hole" {
-            return "hole(${0:holeSketch}, ${1:%})".to_owned();
+            return "hole(${1:holeSketch}, ${2:%})".to_owned();
         } else if self.name == "extrude" {
-            return "extrude(length = ${0:10})".to_owned();
+            return "extrude(length = ${1:10})".to_owned();
         } else if self.name == "translate" {
-            return "translate(x = ${0:0}, y = ${1:0}, z = ${2:0})".to_owned();
+            return "translate(x = ${1:0}, y = ${2:0}, z = ${3:0})".to_owned();
+        } else if self.name == "patternCircular3d" {
+            return "patternCircular3d(instances = ${1:4}, axis = [${2:0}, ${3:0}, ${4:1}], center = [${5:0}, ${6:0}, ${7:0}])".to_owned();
         }
         let mut args = Vec::new();
-        let mut index = 0;
+        // LSP reserves tab stop 0 for the final cursor position.
+        let mut index = 1;
         for arg in self.args.iter() {
             if let Some((i, arg_str)) = arg.get_autocomplete_snippet(index) {
                 index = i + 1;
@@ -1077,6 +1073,7 @@ impl ArgData {
             | Some("Axis2d | Edge | Segment")
             | Some("Axis3d | Edge | Segment")
             | Some("Axis2d | Edge | Segment | any")
+            | Some("Edge | Plane | Axis3d | Segment | any")
             | Some("Axis3d | Edge | Segment | any") => Some((index, format!(r#"{label}${{{index}:X}}"#))),
             Some("Sketch") | Some("Sketch | Helix") | Some("Sketch | Helix | [Segment; 1+]") => {
                 Some((index, format!(r#"{label}${{{index}:sketch000}}"#)))
@@ -1744,7 +1741,7 @@ mod test {
         };
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("std")
-            .join(format!("{file_stem}.kcl"))
+            .join(format!("{}.kcl", file_stem.replace("::", "/")))
     }
 
     #[test]
@@ -1770,6 +1767,22 @@ mod test {
 
         let stdlib = walk_stdlib();
         assert!(matches!(stdlib.find_by_name("coincident"), Some(DocData::Fn(_))));
+    }
+
+    #[test]
+    fn walk_stdlib_documents_assembly_lang_outside_the_prelude() {
+        let path = "std::assembly::lang";
+        assert!(!walk_prelude().all_docs().any(|d| d.qual_name() == path));
+        let stdlib = walk_stdlib();
+        let lang = stdlib.all_docs().find(|d| d.qual_name() == path).unwrap();
+        assert_eq!(lang.name(), "lang");
+        assert_eq!(lang.module_name(), "assembly");
+        assert_eq!(lang.file_name(), "modules/std-assembly-lang");
+        let DocData::Mod(module) = lang else {
+            panic!("expected an assembly language module");
+        };
+        assert!(matches!(module.find_by_name("PartInstance"), Some(DocData::Ty(_))));
+        assert!(matches!(module.find_by_name("partInstance"), Some(DocData::Fn(_))));
     }
 
     #[test]
@@ -1902,31 +1915,20 @@ export FOO = 1
     #[for_all_example_test]
     #[tokio::test(flavor = "multi_thread")]
     async fn missing_test_examples() {
-        fn check_mod(m: &ModData) {
-            for d in m.children.values() {
-                let DocData::Fn(f) = d else {
+        for d in walk_stdlib().all_docs() {
+            let DocData::Fn(f) = d else {
+                continue;
+            };
+
+            for (i, (_, props)) in f.examples.iter().enumerate() {
+                if props.norun {
                     continue;
-                };
-
-                for (i, (_, props)) in f.examples.iter().enumerate() {
-                    if props.norun {
-                        continue;
-                    }
-                    let name = format!("{}-{i}", f.qual_name.replace("::", "-"));
-                    assert!(
-                        TEST_NAMES.contains(&&*name),
-                        "Missing test for example \"{name}\", maybe need to update kcl-derive-docs/src/example_tests.rs?"
-                    )
                 }
-            }
-        }
-
-        let data = walk_stdlib();
-
-        check_mod(&data);
-        for m in data.children.values() {
-            if let DocData::Mod(m) = m {
-                check_mod(m);
+                let name = format!("{}-{i}", f.qual_name.replace("::", "-"));
+                assert!(
+                    TEST_NAMES.contains(&&*name),
+                    "Missing test for example \"{name}\", maybe need to update kcl-derive-docs/src/example_tests.rs?"
+                )
             }
         }
     }
@@ -1936,22 +1938,10 @@ export FOO = 1
     async fn kcl_test_examples() {
         let std = walk_stdlib();
 
-        let names = NAME.split('-');
-        let mut mods: Vec<_> = names.collect();
-        let number = mods.pop().unwrap();
+        let (name, number) = NAME.rsplit_once('-').unwrap();
         let number: usize = number.parse().unwrap();
-        let name = mods.pop().unwrap();
-        let mut qualname = mods.join("::");
-        qualname.push_str("::");
-        qualname.push_str(name);
-
-        let data = if mods.len() == 1 {
-            &std
-        } else {
-            std.children.get(&format!("M:std::{}", mods[1])).unwrap().expect_mod()
-        };
-
-        let Some(DocData::Fn(d)) = data.children.get(&format!("I:{qualname}")) else {
+        let qualname = name.replace('-', "::");
+        let Some(DocData::Fn(d)) = std.all_docs().find(|d| d.qual_name() == qualname) else {
             panic!(
                 "Could not find data for {NAME} (missing a child entry for {qualname}), maybe need to update kcl-derive-docs/src/example_tests.rs?"
             );
@@ -1966,6 +1956,7 @@ export FOO = 1
             eprintln!("Testing example {NAME} for {owner_name} in {}", source_path.display());
             eprintln!("KCL program:\n---\n{}\n---", eg.0.trim_end());
 
+            // Examples marked `gpu` retain their Engine appearance checks on the CPU pool.
             let graphics =
                 crate::test_server::TestGraphicsParams::from_kcl_sample_spec(eg.1.no3d, eg.1.norun, eg.1.gpu);
             let result = match crate::test_server::kcl_doc_execute_and_snapshot(&eg.0, None, graphics).await {

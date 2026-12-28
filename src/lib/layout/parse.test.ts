@@ -51,11 +51,35 @@ const validPaneLayout = {
     { ...validSimpleLayout, icon: 'code' },
     { ...validSimpleLayout, icon: 'logs' },
   ],
-  actions: [structuredClone(validAction)],
+  controlBar: { type: 'standard', actions: [structuredClone(validAction)] },
 } satisfies PaneLayout
 
 describe('Layout utils', () => {
   describe('Layout parsing', () => {
+    it('keeps a contributed control bar ID for the registry to resolve', () => {
+      const controlBar = { type: 'contributed', id: 'plugin.drawer' }
+      expect(
+        parseLayoutInner({ ...validPaneLayout, controlBar })
+      ).toHaveProperty('controlBar', controlBar)
+    })
+
+    it('moves legacy actions into the standard pane control bar in order', () => {
+      const { controlBar: _controlBar, ...legacy } = validPaneLayout
+      const actions = [validAction, { ...validAction, id: 'another-action' }]
+      const parsed = parseLayoutInner({ ...legacy, actions })
+      expect(parsed).toHaveProperty('controlBar', { type: 'standard', actions })
+      expect(parsed).not.toHaveProperty('actions')
+    })
+
+    it.each([undefined, 42, { type: 'contributed', id: ' ' }])(
+      'uses the standard pane control bar for a missing or malformed choice %j',
+      (controlBar) => {
+        expect(
+          parseLayoutInner({ ...validPaneLayout, controlBar })
+        ).toHaveProperty('controlBar', { type: 'standard', actions: [] })
+      }
+    )
+
     describe('simple layouts', () => {
       it('should parse valid simple layout with no change', () => {
         // Nothing should be altered if the layout is valid
@@ -242,12 +266,12 @@ describe('Layout utils', () => {
 
       it('should drop invalid actions', () => {
         const hasInvalidAction = structuredClone(validPaneLayout)
-        hasInvalidAction.actions = [
+        hasInvalidAction.controlBar.actions = [
           structuredClone(validAction),
           structuredClone(validAction),
         ]
         // @ts-expect-error: We're breaking a valid Layout
-        hasInvalidAction.actions[1].icon = 'bad-icon'
+        hasInvalidAction.controlBar.actions[1].icon = 'bad-icon'
 
         const parsedLayout = parseLayoutInner(hasInvalidAction)
 
@@ -255,7 +279,10 @@ describe('Layout utils', () => {
         if (parsedLayout instanceof Error || parsedLayout.type !== 'panes') {
           throw new Error('this is for TS type narrowing within the test')
         }
-        expect(parsedLayout.actions).toHaveLength(1)
+        expect(parsedLayout.controlBar).toEqual({
+          type: 'standard',
+          actions: [validAction],
+        })
       })
 
       it('should clear sizes if there are no activeIndices', () => {

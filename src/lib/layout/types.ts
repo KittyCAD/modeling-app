@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
-import type { MouseEventHandler, ReactNode, useMemo } from 'react'
+import type { MouseEventHandler, useMemo } from 'react'
 
 export enum AreaType {
   Zookeeper = 'ttc',
@@ -32,7 +32,6 @@ export type AreaTypeComponentProps = {
  */
 export type AreaTypeDefinition = {
   hide: () => boolean
-  RightToolbar?: React.FC<{ paneToggle: ReactNode }>
   shortcut?: string
   icon?: CustomIconName
   /** I decided this is where impure stuff like the Zookeeper button's custom styling should live */
@@ -119,6 +118,10 @@ export type PaneChildCssOverrides = Partial<{
   // Could add pane, etc here
 }>
 
+export type PaneControlBar =
+  | { type: 'standard'; actions: Action[] }
+  | { type: 'contributed'; id: string }
+
 export type PaneLayout = BaseLayout &
   WithSizes &
   WithSide & {
@@ -126,7 +129,7 @@ export type PaneLayout = BaseLayout &
     activeIndices: number[]
     children: PaneChild[]
     splitOrientation: Orientation
-    actions?: Action[]
+    controlBar: PaneControlBar
     /** if the pane layout is a split layout's child in the same axis, it will onExpandSize
      * when it goes from 0 to 1 active child panes
      */

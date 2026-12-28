@@ -1,5 +1,8 @@
 import { createConversationReplays } from '@src/lib/zookeeper/conversationReplay'
-import { listProjectConversations } from '@src/lib/zookeeper/registry/projectConversations'
+import {
+  addConversationReplayCandidates,
+  listProjectConversations,
+} from '@src/lib/zookeeper/registry/projectConversations'
 import {
   ControllableSetupWebSocket,
   encodeReplayMessage,
@@ -62,4 +65,28 @@ it('shows the latest question after loading without fetching older pages', async
     socket.sentPayloads.map((payload) => JSON.parse(payload).type)
   ).toEqual(['headers'])
   expect(socket.readyState).toBe(ControllableSetupWebSocket.CLOSED)
+})
+
+it('does not replay older unknown chats when the newest saved chat is empty', () => {
+  const project = {
+    path: '/project',
+    savedIds: ['older', 'newest'],
+    catalog: new Map(),
+    preparingPrompts: new Map(),
+  }
+  const candidates = new Map<string, number>()
+  addConversationReplayCandidates(candidates, project, 1, true)
+  expect([...candidates.keys()]).toEqual(['newest'])
+
+  candidates.clear()
+  addConversationReplayCandidates(
+    candidates,
+    {
+      ...project,
+      replays: new Map([['newest', { status: 'idle', updatedAt: 0 }]]),
+    },
+    1,
+    true
+  )
+  expect(candidates.size).toBe(0)
 })

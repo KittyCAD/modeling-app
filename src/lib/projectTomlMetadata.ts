@@ -21,12 +21,13 @@ function getNonEmptyString(value: TomlValue | undefined) {
 }
 
 function isTomlTable(value: TomlValue | undefined): value is TomlTable {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !isArray(value) &&
-    Object.getPrototypeOf(value) === Object.prototype
-  )
+  if (typeof value !== 'object' || value === null || isArray(value)) {
+    return false
+  }
+  // smol-toml >= 1.9 returns null-prototype tables; keep accepting plain objects
+  // written back by this module.
+  const proto = Object.getPrototypeOf(value)
+  return proto === null || proto === Object.prototype
 }
 
 function isEmptyTomlTable(value: TomlTable) {
@@ -132,7 +133,7 @@ export function getProjectDefaultFileFromProjectTomlContents(contents: string) {
 /** Parse descriptive metadata without creating configuration or applying app settings. */
 export function readProjectMetadataFromToml(
   contents: string
-): { title?: string; defaultFile?: string } | Error {
+): { title?: string; defaultFile?: string; hasSettings?: true } | Error {
   const table = parseProjectToml(contents)
   if (!table) return new Error('Unable to parse project.toml')
   if (table.title !== undefined && typeof table.title !== 'string') {
@@ -141,6 +142,9 @@ export function readProjectMetadataFromToml(
   const defaultFile = getNonEmptyString(table.default_file)
   return {
     title: getNonEmptyString(table.title),
+    ...(isTomlTable(table.settings) && !isEmptyTomlTable(table.settings)
+      ? { hasSettings: true as const }
+      : {}),
     ...(defaultFile
       ? { defaultFile: normalizeProjectTomlPath(defaultFile) }
       : {}),

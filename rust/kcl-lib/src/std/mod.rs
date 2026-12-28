@@ -1,8 +1,10 @@
 //! Functions implemented for language execution.
 
+pub mod anchors;
 pub mod appearance;
 pub mod args;
 pub mod array;
+pub mod assembly;
 pub mod assert;
 pub mod axis_or_reference;
 pub mod chamfer;
@@ -48,6 +50,8 @@ use crate::execution::ConsumedRegionOperation;
 use crate::execution::ExecState;
 use crate::execution::KclValue;
 use crate::execution::KclValueControlFlow;
+use crate::execution::kcl_value::FunctionBody;
+use crate::execution::kcl_value::ResumableKind;
 use crate::execution::types::PrimitiveType;
 
 pub type StdFn =
@@ -148,21 +152,8 @@ pub struct StdFnProps {
     pub name: String,
     pub(crate) consumed_solid_arg_check: ConsumedSolidArgCheck,
     pub(crate) region_behavior: RegionBehavior,
-    /// Set for the few builtins that call back into KCL (map, reduce,
-    /// patternTransform): the machine executor routes them to a resumable
-    /// entry so their callbacks run on the machine's continuation stack
-    /// instead of re-entering natively.
+    /// The resumable version of a native builtin, if any.
     pub(crate) resumable: Option<ResumableKind>,
-}
-
-/// Which resumable builtin this is. See
-/// `crate::execution::machine`'s resume continuations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ResumableKind {
-    Map,
-    Reduce,
-    PatternTransform,
-    PatternTransform2d,
 }
 
 impl StdFnProps {
@@ -224,8 +215,8 @@ impl StdFnProps {
 ///   compatibility exception that warns instead of rejecting the call.
 ///
 /// Region and solid policies are independent, so their modifiers may be chained.
-pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, StdFnProps), KclError> {
-    Ok(match (path, fn_name) {
+pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(FunctionBody, StdFnProps), KclError> {
+    let (func, props): (StdFn, StdFnProps) = match (path, fn_name) {
         ("gdt", "datum") => (
             |e, a| Box::pin(crate::std::gdt::datum(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::gdt::datum"),
@@ -626,6 +617,12 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             StdFnProps::default("std::sketch::extrude")
                 .consumes_regions(ConsumedRegionArg::new(ConsumedRegionOperation::Extrude).reject_alias_with("to")),
         ),
+        ("sketch", "sketch") => {
+            return Ok((
+                FunctionBody::MachineOnly(ResumableKind::Sketch),
+                StdFnProps::default("std::sketch::sketch").reads_regions_locally(),
+            ));
+        }
         ("sketch", "patternTransform2d") => (
             |e, a| Box::pin(crate::std::patterns::pattern_transform_2d(e, a)),
             StdFnProps::default("std::sketch::patternTransform2d").resumable(ResumableKind::PatternTransform2d),
@@ -924,17 +921,31 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(crate::std::drawing::create_custom_sheet(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::drawing::customSheet"),
         ),
+        ("anchors", "edgeDirection") => (
+            |e, a| Box::pin(crate::std::anchors::edge_direction(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::anchors::edgeDirection"),
+        ),
+        ("assembly", "part") => (
+            |e, a| Box::pin(crate::std::assembly::create_part(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::assembly::part"),
+        ),
+        ("assembly::lang", "partInstance") => (
+            |e, a| Box::pin(crate::std::assembly::lang::create_part_instance(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::assembly::lang::partInstance"),
+        ),
         (module, fn_name) => {
             return Err(KclError::internal(format!(
                 "No implementation found for {module}::{fn_name}, this is not a recognized KCL standard library function"
             )));
         }
-    })
+    };
+    Ok((FunctionBody::Rust(func), props))
 }
 
 pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
     match (path, fn_name) {
         ("types", "Segment") => (PrimitiveType::Segment, StdFnProps::default("std::types::Segment")),
+        ("types", "Block") => (PrimitiveType::Block, StdFnProps::default("std::types::Block")),
         ("types", "Sketch") => (PrimitiveType::Sketch, StdFnProps::default("std::types::Sketch")),
         ("types", "Solid") => (PrimitiveType::Solid, StdFnProps::default("std::types::Solid")),
         ("types", "Plane") => (PrimitiveType::Plane, StdFnProps::default("std::types::Plane")),
@@ -956,6 +967,15 @@ pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
         ("view", "CameraView") => (PrimitiveType::CameraView, StdFnProps::default("std::view::CameraView")),
         ("view", "NamedView") => (PrimitiveType::NamedView, StdFnProps::default("std::view::NamedView")),
         ("drawing", "Sheet") => (PrimitiveType::Sheet, StdFnProps::default("std::drawing::Sheet")),
+        ("anchors", "AnchorOrientation") => (
+            PrimitiveType::AnchorOrientation,
+            StdFnProps::default("std::anchors::AnchorOrientation"),
+        ),
+        ("assembly", "Part") => (PrimitiveType::Part, StdFnProps::default("std::assembly::Part")),
+        ("assembly::lang", "PartInstance") => (
+            PrimitiveType::PartInstance,
+            StdFnProps::default("std::assembly::lang::PartInstance"),
+        ),
         _ => unreachable!(),
     }
 }

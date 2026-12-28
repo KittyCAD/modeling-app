@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 
 export function getEndCapId(page: Page, solidName: string) {
-  return page.evaluate((name) => {
-    const solid = window.app.singletons.kclManager.variables[name]
+  return page.getByTestId('stream').evaluate((element, name) => {
+    const solid = element.playwrightScene!.runtime.state.value.variables[name]
     if (solid?.type !== 'Solid' || !solid.value.endCapId) {
       throw new Error(`Expected ${name} to be a solid with an end cap`)
     }
@@ -11,8 +11,11 @@ export function getEndCapId(page: Page, solidName: string) {
 }
 
 export function getImportedEndCapId(page: Page, filename: string) {
-  return page.evaluate((filename) => {
-    const { ast, artifactGraph } = window.app.singletons.kclManager
+  return page.getByTestId('stream').evaluate((element, filename) => {
+    const runtime = element.playwrightScene!.runtime
+    const ast = runtime.ast.value
+    if (!ast) throw new Error('The scene has no executed KCL program')
+    const { artifactGraph } = runtime.state.value
     const statement = ast.body.find(
       (node) =>
         node.type === 'ImportStatement' &&

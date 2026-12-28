@@ -1,7 +1,8 @@
+import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { executorsService } from '@src/lib/executors/registry/contract'
-import '@src/lib/projectSession/next/testFeature'
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
+import { createEmptyAst } from '@src/editor/plugins/ast'
 import type { KclManager } from '@src/lang/KclManager'
 import { App } from '@src/lib/app'
 import * as cloudPolling from '@src/lib/cloudProjects/polling'
@@ -14,7 +15,7 @@ import type { Project } from '@src/lib/project'
 import { File } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
+import { loadHomeProjects } from '@src/lib/home/loadHomeProjects'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { getChangedSettingsAtLevel } from '@src/lib/settings/settingsUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -22,7 +23,10 @@ import { notifyActiveWasmInstance } from '@src/lib/wasmLifecycle'
 import { zookeeperEditPatchHistoryEvent } from '@src/lib/zookeeper/editorPlugin'
 import type { UserFeaturesContext } from '@src/machines/userFeaturesMachine'
 import { UserFeaturesState } from '@src/machines/userFeaturesMachine'
-import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
+import {
+  appHeaderEndItemsFacet,
+  appHeaderStartItemsFacet,
+} from '@src/lib/appHeader/registry/contract'
 import { billingService } from '@src/registry/contracts/billing'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { engineConnectionService } from '@src/registry/contracts/engineConnection'
@@ -703,6 +707,43 @@ describe('project system', () => {
       await app.dispose()
     }
   })
+  it('interrupts the outgoing model and lets it finish unwinding before replacing the project', async () => {
+    const app = createAppForTest()
+    const editor = app.singletons.kclManager
+    const engine = editor.engineCommandManager
+    const outgoing = Promise.withResolvers<typeof editor.execState>()
+    const execute = vi
+      .spyOn(editor.rustContext, 'execute')
+      .mockReturnValue(outgoing.promise)
+    const rejectCommands = vi.spyOn(engine, 'rejectAllModelingCommands')
+    let rendering: Promise<void> | undefined
+    let switching: Promise<unknown> | undefined
+    try {
+      const first = await app.openProject(mockProject)
+      await first.openEditor(fsZds.join(first.path, 'main.kcl'), editor, '')
+      engine.started = true
+      rendering = editor.executeAst({ ast: createEmptyAst() })
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+
+      const destination = '/some-dir/destination'
+      switching = app.openProject(createProjectForTest(destination))
+      await vi.waitFor(() => expect(rejectCommands).toHaveBeenCalled())
+      expect(app.project?.path).toBe(first.path)
+      expect(engine.executionIsStale).toBe(true)
+
+      outgoing.resolve(editor.execState)
+      await rendering
+      await switching
+      expect(app.project?.path).toBe(destination)
+      expect(engine.executionIsStale).toBe(false)
+    } finally {
+      outgoing.resolve(editor.execState)
+      await Promise.allSettled([rendering, switching])
+      rejectCommands.mockRestore()
+      execute.mockRestore()
+      await app.dispose()
+    }
+  })
   it('rebinds the legacy editor to the next owning project signal', async () => {
     const app = createAppForTest()
     const read = vi
@@ -1024,13 +1065,21 @@ describe('project system', () => {
         .find((plugin) => plugin.id === 'code-editor')
       expect(codeEditorPlugin).toBeDefined()
       expect(
-        app.registry.get(appHeaderItemsFacet).map((item) => item.id)
+        app.registry.get(appHeaderEndItemsFacet).map((item) => item.id)
       ).toEqual(
         expect.arrayContaining([
           'command-bar.open',
           'code-editor.render',
           'publish.open',
         ])
+      )
+      expect(app.registry.get(appHeaderEndItemsFacet)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'account.menu' }),
+        ])
+      )
+      expect(app.registry.get(appHeaderStartItemsFacet)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: 'app.home' })])
       )
       expect(
         app.registry.required(projectSession).executingEditor.value
@@ -1046,6 +1095,34 @@ describe('project system', () => {
       expect(textEditorSettings.automaticallyRender.hideOnLevel).toBe('project')
     } finally {
       await app.dispose()
+    }
+  })
+  it('reloads settings without adding an identity to a project opened by the shell', async () => {
+    const app = createAppForTest()
+    const session = new AbortController()
+    const path = `/tmp/project-settings-${crypto.randomUUID()}`
+    const file = fsZds.join(path, 'project.toml')
+    const contents = 'title = "Rendered project"\ndefault_file = "main.kcl"\n'
+    try {
+      await waitForSettingsIdle(app)
+      await writeText(file, contents)
+      const prepared = await app.registry
+        .required(projectSettingsService)
+        .prepare(
+          { name: 'Rendered project', path, readWriteAccess: true },
+          session.signal
+        )
+      expect(prepared.applyToSession(session.signal)).toBeUndefined()
+      app.settings.actor.send({ type: 'reload.settings' })
+      await waitForSettingsIdle(app)
+      expect(
+        app.settings.actor.getSnapshot().context.currentProject?.path
+      ).toBe(path)
+      await expect(fsZds.readFile(file, 'utf8')).resolves.toBe(contents)
+    } finally {
+      session.abort()
+      await app.dispose()
+      await fsZds.rm(path, { recursive: true, force: true })
     }
   })
   it('reloads settings without dropping extension-backed plugin settings', async () => {

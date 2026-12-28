@@ -16,7 +16,6 @@ import type {
   ArtifactId,
   CapArtifact,
   EdgeCut,
-  Expr,
   PathArtifact,
   PathToNode,
   PlaneArtifact,
@@ -862,132 +861,6 @@ export function getPlaneFromArtifact(
   return new Error(`Artifact type ${artifact.type} does not have a plane`)
 }
 
-const onlyConsecutivePaths = (
-  orderedNodePaths: PathToNode[],
-  originalPath: PathToNode,
-  ast: Program
-): PathToNode[] => {
-  if (!orderedNodePaths.length) {
-    return []
-  }
-  const isExprSafe = (index: number, ast: Program): boolean => {
-    // we allow expressions between profiles, but only basic math expressions 5 + 6 etc
-    // because 5 + doSomeMath() might be okay, but we can't know if it's an abstraction on a stdlib
-    // call that involves a engine call, and we can't have that in sketch-mode/mock-execution
-    const expr = ast.body?.[index]
-    if (!expr) {
-      return false
-    }
-    if (expr.type === 'ImportStatement' || expr.type === 'ReturnStatement') {
-      return false
-    }
-    if (expr.type === 'VariableDeclaration') {
-      const init = expr.declaration?.init
-      if (!init) return false
-      if (init.type === 'CallExpressionKw') {
-        return false
-      }
-      if (init.type === 'BinaryExpression' && isNodeSafe(init)) {
-        return true
-      }
-      if (init.type === 'Literal' || init.type === 'MemberExpression') {
-        return true
-      }
-    }
-    return false
-  }
-  const originalIndex = Number(
-    orderedNodePaths.find(
-      (path) => path[1][0] === originalPath[1][0]
-    )?.[1]?.[0] || 0
-  )
-
-  const minIndex = Number(orderedNodePaths[0][1][0])
-  const maxIndex = Number(orderedNodePaths[orderedNodePaths.length - 1][1][0])
-  const pathIndexMap: any = {}
-  orderedNodePaths.forEach((path) => {
-    const bodyIndex = Number(path[1][0])
-    pathIndexMap[bodyIndex] = path
-  })
-  const safePaths: PathToNode[] = []
-
-  // traverse expressions in either direction from the profile selected
-  // when the user entered sketch mode
-  for (let i = originalIndex; i <= maxIndex; i++) {
-    if (pathIndexMap[i]) {
-      safePaths.push(pathIndexMap[i])
-    } else if (!isExprSafe(i, ast)) {
-      break
-    }
-  }
-  for (let i = originalIndex - 1; i >= minIndex; i--) {
-    if (pathIndexMap[i]) {
-      safePaths.unshift(pathIndexMap[i])
-    } else if (!isExprSafe(i, ast)) {
-      break
-    }
-  }
-  return safePaths
-}
-
-export function getPathsFromPlaneArtifact(
-  planeArtifact: PlaneArtifact | WallArtifact | CapArtifact,
-  artifactGraph: ArtifactGraph,
-  ast: Program
-): PathToNode[] {
-  const nodePaths: PathToNode[] = []
-  for (const pathId of planeArtifact.pathIds) {
-    const path = artifactGraph.get(pathId)
-    if (!path) continue
-    if ('codeRef' in path && path.codeRef) {
-      // TODO should figure out why upstream the path is bad
-      const isNodePathBad = path.codeRef.pathToNode.length < 2
-      nodePaths.push(
-        isNodePathBad
-          ? getNodePathFromSourceRange(ast, path.codeRef.range)
-          : path.codeRef.pathToNode
-      )
-    }
-  }
-  if (nodePaths.length === 0) {
-    return []
-  }
-  return onlyConsecutivePaths(nodePaths, nodePaths[0], ast)
-}
-
-export function getPathsFromArtifact({
-  sketchPathToNode,
-  artifact,
-  artifactGraph,
-  ast,
-}: {
-  sketchPathToNode: PathToNode
-  artifact?: Artifact
-  artifactGraph: ArtifactGraph
-  ast: Program
-}): PathToNode[] | Error {
-  const plane = getPlaneFromArtifact(artifact, artifactGraph)
-  if (err(plane)) return plane
-  const paths = getArtifactsOfTypes(
-    { keys: plane.pathIds, types: ['path'] },
-    artifactGraph
-  )
-  let nodePaths = [...paths.values()]
-    .map((path) => path.codeRef.pathToNode)
-    .sort((a, b) => Number(a[1][0]) - Number(b[1][0]))
-  return onlyConsecutivePaths(nodePaths, sketchPathToNode, ast)
-}
-
-function isNodeSafe(node: Expr): boolean {
-  if (node.type === 'Literal' || node.type === 'MemberExpression') {
-    return true
-  }
-  if (node.type === 'BinaryExpression') {
-    return isNodeSafe(node.left) && isNodeSafe(node.right)
-  }
-  return false
-}
-
 /**
  * Get an artifact from a code source range.
  * @param preferredType - When set (e.g. 'helix' when clicking Helix in feature tree), return that artifact type if it matches the range.
@@ -1003,8 +876,11 @@ export function getArtifactFromRange(
   for (const artifact of artifactGraph.values()) {
     const codeRef = getFaceCodeRef(artifact)
     if (codeRef) {
+      // Ranges in different files can share byte offsets.
       const match =
-        codeRef?.range[0] === range[0] && codeRef.range[1] === range[1]
+        codeRef.range[0] === range[0] &&
+        codeRef.range[1] === range[1] &&
+        codeRef.range[2] === range[2]
       if (match) {
         if (preferredType && artifact.type === preferredType) {
           preferredMatch = artifact
@@ -1047,6 +923,21 @@ export function getArtifactFromRange(
     if (firstHelix) return firstHelix
   }
   return firstCandidate
+}
+
+// The annotations a gdt call made, such as one per face, unless deleted since.
+export function getGdtAnnotationsFromRange(
+  range: SourceRange,
+  artifactGraph: ArtifactGraph
+): Artifact[] {
+  return [...artifactGraph.values()].filter(
+    (artifact) =>
+      artifact.type === 'gdtAnnotation' &&
+      !artifact.consumed &&
+      artifact.codeRef.range[0] === range[0] &&
+      artifact.codeRef.range[1] === range[1] &&
+      artifact.codeRef.range[2] === range[2]
+  )
 }
 
 export function getFaceCodeRef(

@@ -20,7 +20,7 @@ jobs:
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -35,7 +35,7 @@ jobs:
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - run: node --test scripts/check-playwright-run.test.mjs
@@ -44,7 +44,7 @@ jobs:
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -64,7 +64,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -79,6 +79,8 @@ jobs:
           cp prepared-wasm/kcl_wasm_lib_bg.wasm public
           mkdir rust/kcl-wasm-lib/pkg
           cp prepared-wasm/kcl_wasm_lib* rust/kcl-wasm-lib/pkg
+          mkdir rust/display-tessellation/pkg
+          cp prepared-display-tessellation/display_tessellation* rust/display-tessellation/pkg
 
       - name: Copy prepared ts-rs bindings
         run: |
@@ -96,7 +98,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -111,6 +113,8 @@ jobs:
           cp prepared-wasm/kcl_wasm_lib_bg.wasm public
           mkdir rust/kcl-wasm-lib/pkg
           cp prepared-wasm/kcl_wasm_lib* rust/kcl-wasm-lib/pkg
+          mkdir rust/display-tessellation/pkg
+          cp prepared-display-tessellation/display_tessellation* rust/display-tessellation/pkg
 
       - name: Copy prepared ts-rs bindings
         run: |
@@ -130,7 +134,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -145,6 +149,8 @@ jobs:
           cp prepared-wasm/kcl_wasm_lib_bg.wasm public
           mkdir rust/kcl-wasm-lib/pkg
           cp prepared-wasm/kcl_wasm_lib* rust/kcl-wasm-lib/pkg
+          mkdir rust/display-tessellation/pkg
+          cp prepared-display-tessellation/display_tessellation* rust/display-tessellation/pkg
 
       - name: Copy prepared ts-rs bindings
         run: |
@@ -160,4 +166,4 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
       - name: Run typos
-        uses: crate-ci/typos@v1.52.2
+        uses: crate-ci/typos@v1.53.0

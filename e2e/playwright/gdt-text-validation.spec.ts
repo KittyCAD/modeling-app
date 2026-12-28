@@ -2,7 +2,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
   'GD&T note dialog rejects unsupported text without changing the document',
-  { tag: ['@web', '@browsers', '@localRenderer'] },
+  { tag: ['@web', '@browsers'] },
   async ({ page, homePage, scene, editor, modelingDialog }) => {
     const code = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
 profile = sketch(on = XY) {
@@ -11,7 +11,6 @@ profile = sketch(on = XY) {
 body = extrude(region(segments = [profile.circle1]), length = 10mm)
 `
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.openPane()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await scene.settled()
@@ -40,30 +39,31 @@ body = extrude(region(segments = [profile.circle1]), length = 10mm)
     await editor.expectEditor.toContain('gdt::note(')
     await editor.expectEditor.toContain("Use the part's datum")
     expect(
-      await page.evaluate(() => window.app.singletons.kclManager.errors)
-    ).toEqual([])
+      await scene.streamWrapper.evaluate((element) =>
+        element.playwrightScene!.runtime.failed.peek()
+      )
+    ).toBe(false)
   }
 )
 
 test(
   'editing a datum plane revalidates its existing unsupported name',
-  { tag: ['@web', '@browsers', '@localRenderer'] },
+  { tag: ['@web', '@browsers'] },
   async ({ homePage, scene, editor, toolbar, modelingDialog }) => {
     const code = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
 profile = sketch(on = XY) {
   circle1 = circle(start = [10mm, 0mm], center = [0mm, 0mm])
 }
 body = extrude(region(segments = [profile.circle1]), length = 10mm, tagEnd = $topFace)
-datum001 = gdt::datum(face = topFace, name = 'bad"name', framePlane = XY)
+datum001 = gdt::datum(face = topFace, name = '"', framePlane = XY)
 `
     await homePage.goToModelingScene()
-    await scene.settled()
     await editor.openPane()
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await scene.settled()
     await toolbar.openFeatureTreePane()
     await (await toolbar.getFeatureTreeOperation('Datum', 0)).dblclick()
-    await expect(modelingDialog.input('name')).toHaveValue('bad"name')
+    await expect(modelingDialog.input('name')).toHaveValue('"')
     await modelingDialog
       .options('frame plane')
       .selectOption({ label: 'XZ Plane' })

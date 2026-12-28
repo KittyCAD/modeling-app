@@ -1,3 +1,4 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { contract, service, Facet } from 'plankton'
@@ -63,11 +64,14 @@ export interface HomeProjectEntry {
   /** Storage address supplied by the provider, including projects not yet opened. */
   projectPath?: string
   /** Read provider-owned metadata even when project files are not mounted. */
-  readProjectSettings?: () => Promise<string>
+  readProjectSettings?: () => Promise<{ contents: string; revision?: string }>
+  /** Immutable content revision for matching saved settings. Absent for mutable working copies. */
+  projectSettingsRevision?: string
   /** Settings file in the mounted project, when it differs from project.toml. */
   projectSettingsPath?: string
   /** Watch a provider's thumbnail while the card is visible. */
   watchThumbnail?: () => () => void
+  changeLibrary?: () => void
   localProjectPath?: string
   localProjectName?: string
   remoteProjectId?: string
@@ -102,6 +106,7 @@ export type HomeProjectEntryContributionGroup =
   | HomeProjectEntryContribution
   | readonly HomeProjectEntryContribution[]
 export type HomeProjectOpenResult = {
+  address: ProjectAddress
   defaultFile: string
   localProjectPath?: string
 }

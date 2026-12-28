@@ -1,6 +1,7 @@
 import { LOCAL_EDGE_PICK_RADIUS_PX } from '@src/clientSideScene/localRenderer/config'
 import {
   encodeId,
+  isAnnotationId,
   isLineSeed,
 } from '@src/clientSideScene/localRenderer/selectionId'
 import {
@@ -145,8 +146,9 @@ export class EdgeGrowthPass {
       const bestId = centerId.toVar()
       // Avoid a square root by just keeping distance squared
       const bestDistance = float(LOCAL_EDGE_PICK_RADIUS_PX ** 2).toVar()
-      // A seed under the cursor already wins at distance zero.
-      If(isLineSeed(centerId).not(), () => {
+      // A seed under the cursor already wins at distance zero. A label under
+      // the cursor keeps its hit too.
+      If(isLineSeed(centerId).or(isAnnotationId(centerId)).not(), () => {
         Loop(
           { start: this.radiusY.negate(), end: this.radiusY.add(1) },
           ({ i }) => {

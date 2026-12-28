@@ -23,6 +23,7 @@ import {
   addCylindricityGdt,
   addDatumGdt,
   addDistanceGdt,
+  addDistanceGdtDefaults,
   addFlatnessGdt,
   addNoteGdt,
   addParallelismGdt,
@@ -77,7 +78,13 @@ import {
   modelingStdLibCommandUsesExperimentalFeatures,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import type { StdLibModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandStdLibTypes'
-import { withDefaultGdtFrameDefaults } from '@src/lib/gdtFramePosition'
+import type { KclCommandValue } from '@src/lib/commandTypes'
+import {
+  withDefaultGdtFrameDefaults,
+  getDistanceFrameDefaults,
+  queryDistanceEdgeReferences,
+} from '@src/lib/gdtFramePosition'
+import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 type CommandArgsByName = {
@@ -220,6 +227,23 @@ const withArtifactGraph = <
   }
 }
 
+const withPatternInstances =
+  <T extends { instances: KclCommandValue }>(
+    add: (args: T) => ModelingCodemodResult
+  ) =>
+  (args: T) => {
+    const value = args.instances.valueCalculated.trim()
+    const count = Number(value)
+    if (
+      value &&
+      Number.isFinite(count) &&
+      (!Number.isInteger(count) || count < 1)
+    ) {
+      return new Error('Instances must be a positive whole number.')
+    }
+    return add(args)
+  }
+
 // A sketch segment does not identify which solid edge the user intends.
 const withSolidEdgeSelections = <
   Args extends {
@@ -301,6 +325,45 @@ const withGdtDefaults = <
     },
   })
 
+const distanceCodemod = defineModelingCodemod<
+  CommandArgsByName['GDT Distance']
+>({
+  ...withStdLibExperimentalFeatures('GDT Distance'),
+  run: async ({ args, ast, kclManager, wasmInstance }) => {
+    const { artifactGraph, engineCommandManager } = kclManager
+    const context = { ast, artifactGraph, wasmInstance }
+    if (args.nodeToEdit) return addDistanceGdt({ ...args, ...context })
+
+    const edgeReferences = await queryDistanceEdgeReferences(
+      args.objects,
+      engineCommandManager
+    )
+    const result = addDistanceGdt({ ...args, ...context, edgeReferences })
+    if (isErr(result)) return result
+
+    const defaults = await getDistanceFrameDefaults({
+      data: args,
+      measurements: result.annotations.map(({ measurement }) => measurement),
+      engineCommandManager,
+      artifactGraph,
+      ast,
+      sourceCode: kclManager.code,
+      outputUnit: kclManager.fileSettings.defaultLengthUnit,
+      wasmInstance,
+      rustContext: kclManager.rustContext,
+    })
+    if (isErr(defaults)) return defaults
+    return addDistanceGdtDefaults(
+      result,
+      {
+        frames: defaults.frames,
+        fontSize: args.fontSize === undefined ? defaults.fontSize : undefined,
+      },
+      wasmInstance
+    )
+  },
+})
+
 export const modelingCommandCodemods = {
   'Named View': withArtifactGraph('Named View', addNamedView, {
     focusPath: false,
@@ -334,11 +397,11 @@ export const modelingCommandCodemods = {
   'Mirror 3D': withArtifactGraphAndVariables('Mirror 3D', addMirror3D),
   'Pattern Circular 3D': withArtifactGraph(
     'Pattern Circular 3D',
-    addPatternCircular3D
+    withPatternInstances(addPatternCircular3D)
   ),
   'Pattern Linear 3D': withArtifactGraph(
     'Pattern Linear 3D',
-    addPatternLinear3D
+    withPatternInstances(addPatternLinear3D)
   ),
   'GDT Flatness': withGdtDefaults('GDT Flatness', addFlatnessGdt),
   'GDT Straightness': withSolidEdgeSelections(
@@ -361,10 +424,7 @@ export const modelingCommandCodemods = {
     withGdtDefaults('GDT Profile', addProfileGdt),
     'objects'
   ),
-  'GDT Distance': withSolidEdgeSelections(
-    withGdtDefaults('GDT Distance', addDistanceGdt),
-    'objects'
-  ),
+  'GDT Distance': withSolidEdgeSelections(distanceCodemod, 'objects'),
   'GDT Perpendicularity': withSolidEdgeSelections(
     withGdtDefaults('GDT Perpendicularity', addPerpendicularityGdt),
     'objects'

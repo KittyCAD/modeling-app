@@ -1,17 +1,21 @@
 import { ChatBubble } from '@src/components/ExchangeCard'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
+import styles from './ZookeeperConversation.module.css'
 
 export function useConversationPreview<T>(onDismiss?: () => void) {
   const [preview, setPreview] = useState<T>()
+  const replyInput = useRef<HTMLTextAreaElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const keep = () => clearTimeout(timer.current)
@@ -22,15 +26,16 @@ export function useConversationPreview<T>(onDismiss?: () => void) {
   }
   const close = () => {
     keep()
+    if (replyInput.current === document.activeElement) return
     timer.current = setTimeout(dismiss, 150)
   }
-  return { preview, setPreview, keep, close, dismiss }
+  return { preview, setPreview, keep, close, dismiss, replyInput }
 }
 
 function questionChoices(question: string) {
   const choices: string[] = []
   const prompt: string[] = []
-  for (const line of question.split('\n')) {
+  for (const line of question.split(/\r?\n/)) {
     const match = /^\s*(?:[-*]|\d+[.)])\s+(.+)$/.exec(line)
     if (match && choices.length < 4) {
       choices.push(match[1].trim())
@@ -46,6 +51,7 @@ export function ConversationQuestionPreview({
   side = 'right',
   question,
   anchor,
+  replyInputRef,
   onReply,
   onOpen,
   onClose,
@@ -55,6 +61,7 @@ export function ConversationQuestionPreview({
   side?: 'left' | 'right'
   question?: string
   anchor: HTMLElement
+  replyInputRef?: React.RefObject<HTMLTextAreaElement | null>
   onReply: (message: string) => Promise<Error | undefined>
   onOpen: () => void
   onClose: () => void
@@ -65,6 +72,7 @@ export function ConversationQuestionPreview({
   const [sending, setSending] = useState(false)
   const dialog = useRef<HTMLDivElement>(null)
   const replyInput = useRef<HTMLTextAreaElement>(null)
+  useImperativeHandle(replyInputRef, () => replyInput.current!, [])
   const mounted = useRef(false)
   const isReplyOnly = question === undefined
   const pendingQuestion = isReplyOnly ? undefined : questionChoices(question)
@@ -213,20 +221,15 @@ export function ConversationQuestionPreview({
             <textarea
               ref={replyInput}
               aria-label="Reply to Zookeeper"
+              enterKeyHint="send"
               readOnly={sending}
               value={reply}
               onChange={(event) => setReply(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key === 'Enter' &&
-                  !event.shiftKey &&
-                  !event.metaKey &&
-                  !event.ctrlKey
-                ) {
-                  event.preventDefault()
-                  void sendReply(reply)
-                }
-              }}
+              onKeyDown={(event) =>
+                submitPromptOnEnter(event, () =>
+                  event.currentTarget.form?.requestSubmit()
+                )
+              }
               className="min-w-0 flex-1 resize-none overflow-auto border-none bg-transparent text-sm leading-5 outline-none"
               rows={2}
               placeholder={pendingQuestion ? 'Other' : 'Message Zookeeper'}
@@ -251,7 +254,7 @@ export function ConversationQuestionPreview({
                 aria-label="Send"
                 disabled={!reply.trim()}
                 aria-disabled={sending || undefined}
-                className="m-0 grid h-7 w-7 place-items-center rounded-sm border-none bg-ml-green p-0 text-chalkboard-100 hover:bg-ml-green disabled:opacity-60"
+                className={`${styles.send} m-0 grid h-7 w-7 place-items-center rounded-sm border-none bg-chat p-0 text-on-chat hover:bg-chat disabled:opacity-60`}
               >
                 <CustomIcon name="arrowShortUp" className="h-5 w-5" />
               </button>

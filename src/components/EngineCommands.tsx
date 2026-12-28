@@ -1,30 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 
-import type { CommandLog } from '@src/lang/std/commandLog'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { noAutofillInputProps } from '@src/lib/autofill'
-import { useSingletons } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
 
-export function useEngineCommands(): [CommandLog[], () => void] {
-  const { kclManager } = useSingletons()
-  const engineCommandManager = kclManager.engineCommandManager
-  const [engineCommands, setEngineCommands] = useState<CommandLog[]>(
-    engineCommandManager.commandLogs
+type CommandLogHost = Pick<
+  ConnectionManager,
+  | 'subscribeCommandLogs'
+  | 'readCommandLogs'
+  | 'clearCommandLogs'
+  | 'sendSceneCommand'
+>
+
+export function EngineCommands({ engine }: { engine: CommandLogHost }) {
+  const engineCommands = useSyncExternalStore(
+    engine.subscribeCommandLogs,
+    engine.readCommandLogs
   )
-
-  useEffect(() => {
-    engineCommandManager.registerCommandLogCallback((commands: CommandLog[]) =>
-      setEngineCommands(commands)
-    )
-  }, [engineCommandManager])
-
-  return [engineCommands, () => engineCommandManager.clearCommandLogs()]
-}
-
-export const EngineCommands = () => {
-  const { kclManager } = useSingletons()
-  const engineCommandManager = kclManager.engineCommandManager
-  const [engineCommands, clearEngineCommands] = useEngineCommands()
   const [containsFilter, setContainsFilter] = useState('')
   const [customCmd, setCustomCmd] = useState('')
   return (
@@ -73,7 +65,7 @@ export const EngineCommands = () => {
       </div>
       <button
         data-testid="clear-commands"
-        onClick={() => clearEngineCommands()}
+        onClick={() => engine.clearCommandLogs()}
       >
         Clear
       </button>
@@ -90,9 +82,7 @@ export const EngineCommands = () => {
       <button
         data-testid="custom-cmd-send-button"
         onClick={() => {
-          engineCommandManager
-            .sendSceneCommand(JSON.parse(customCmd))
-            .catch(reportRejection)
+          engine.sendSceneCommand(JSON.parse(customCmd)).catch(reportRejection)
         }}
       >
         Send custom command

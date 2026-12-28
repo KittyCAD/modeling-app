@@ -1,6 +1,16 @@
+import {
+  testNavigation,
+  TestNavigation,
+  TestView,
+} from '@src/test-setup/navigation'
+import { createTestWasmRegistryItem } from '@src/unitTestUtils'
+import { App } from '@src/lib/app'
+import { AppContext } from '@src/lib/boot'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import type {
   HomeProjectActionsService,
@@ -21,13 +31,6 @@ import {
 import { lazy, Suspense, type ReactElement } from 'react'
 import toast from 'react-hot-toast'
 import {
-  BrowserRouter,
-  createMemoryRouter,
-  RouterProvider,
-  Routes,
-  Route,
-} from 'react-router-dom'
-import {
   afterEach,
   beforeEach,
   describe,
@@ -36,8 +39,6 @@ import {
   vi,
   type Mock,
 } from 'vitest'
-
-const environment = vi.hoisted(() => ({ projectShellEnabled: true }))
 
 const fileOperations = {
   stat: vi.fn().mockResolvedValue({}),
@@ -142,9 +143,12 @@ function createProjectActions({
       Boolean(
         project.localProjectPath && project.duplicateProjectIdPaths?.length
       ),
-    open: vi.fn().mockResolvedValue({
+    open: vi.fn(async (entry: HomeProjectEntry) => ({
+      address: entry.localProjectPath
+        ? { type: 'local' as const, path: entry.localProjectPath }
+        : { type: 'cloud' as const, projectId: 'project-123' },
       defaultFile: '/projects/old-cloud-title/main.kcl',
-    }),
+    })),
     duplicate: vi.fn().mockResolvedValue(undefined),
     rename,
     delete: deleteProject,
@@ -171,29 +175,31 @@ function renderProjectCard({
   project = cloudProject,
   projectActions = createProjectActions(),
   projectStatus,
-  showCloudSyncUi,
 }: {
   density?: 'default' | 'compact'
   project?: HomeProjectEntry
   projectActions?: HomeProjectActionsService
   projectStatus?: ProjectStatus
-  showCloudSyncUi?: boolean
 } = {}) {
-  render(
-    <BrowserRouter>
-      <AppProjectCard
-        projectShellEnabled={environment.projectShellEnabled}
-        density={density}
-        project={project}
-        projectActions={projectActions}
-        fileOperations={fileOperations}
-        projectStatus={projectStatus}
-        showCloudSyncUi={showCloudSyncUi}
-      />
-    </BrowserRouter>
+  const router = testNavigation(
+    [
+      {
+        path: '*',
+        element: (
+          <AppProjectCard
+            density={density}
+            project={project}
+            projectActions={projectActions}
+            fileOperations={fileOperations}
+            projectStatus={projectStatus}
+          />
+        ),
+      },
+    ],
+    { initialEntries: [PATHS.HOME] }
   )
-
-  return { projectActions }
+  render(<TestView router={router} />)
+  return { projectActions, router }
 }
 
 function clickRenameProject() {
@@ -213,16 +219,17 @@ function submitRenameProject() {
 
 describe('ProjectCard', () => {
   beforeEach(() => {
-    environment.projectShellEnabled = true
     vi.clearAllMocks()
     fileOperations.readFile.mockResolvedValue(new Uint8Array())
     createObjectURLMock = vi.fn(() => 'blob:thumbnail')
     revokeObjectURLMock = vi.fn()
-    vi.stubGlobal('URL', {
-      ...URL,
-      createObjectURL: createObjectURLMock,
-      revokeObjectURL: revokeObjectURLMock,
-    })
+    vi.stubGlobal(
+      'URL',
+      class extends NativeURL {
+        static createObjectURL = createObjectURLMock
+        static revokeObjectURL = revokeObjectURLMock
+      }
+    )
     intersectionObservers.clear()
     vi.stubGlobal(
       'IntersectionObserver',
@@ -255,13 +262,6 @@ describe('ProjectCard', () => {
     'keeps the %s card busy through project opening and navigation',
     async (kind) => {
       vi.useFakeTimers()
-      vi.stubGlobal(
-        'URL',
-        class extends NativeURL {
-          static createObjectURL = createObjectURLMock
-          static revokeObjectURL = revokeObjectURLMock
-        }
-      )
       const opening =
         Promise.withResolvers<
           Awaited<ReturnType<HomeProjectActionsService['open']>>
@@ -270,7 +270,7 @@ describe('ProjectCard', () => {
       const projectActions = createProjectActions()
       vi.mocked(projectActions.open).mockReturnValue(opening.promise)
       const project = cardProject(kind)
-      const router = createMemoryRouter(
+      const router = testNavigation(
         [
           {
             path: '/home',
@@ -290,7 +290,7 @@ describe('ProjectCard', () => {
         ],
         { initialEntries: ['/home'] }
       )
-      render(<RouterProvider router={router} />)
+      render(<TestView router={router} />)
       try {
         const link = screen.getByTestId('project-link')
         const openingStatus = { name: 'Opening project Old cloud title' }
@@ -304,7 +304,13 @@ describe('ProjectCard', () => {
         })
         expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         await act(async () => {
-          opening.resolve({ defaultFile: '/project/main.kcl' })
+          opening.resolve({
+            address:
+              kind === 'local'
+                ? { type: 'local', path: '/project' }
+                : { type: 'cloud', projectId: 'project-123' },
+            defaultFile: '/project/main.kcl',
+          })
           await opening.promise
         })
         expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
@@ -329,40 +335,37 @@ describe('ProjectCard', () => {
     'keeps the %s card busy until the next view commits',
     async (kind) => {
       vi.useFakeTimers()
-      vi.stubGlobal(
-        'URL',
-        class extends NativeURL {
-          static createObjectURL = createObjectURLMock
-          static revokeObjectURL = revokeObjectURLMock
-        }
-      )
-      const previousUrl = window.location.href
       const nextView = Promise.withResolvers<{ default: () => ReactElement }>()
       const Editor = lazy(() => nextView.promise)
       const projectActions = createProjectActions()
       vi.mocked(projectActions.open).mockResolvedValue({
+        address:
+          kind === 'local'
+            ? { type: 'local', path: '/project' }
+            : { type: 'cloud', projectId: 'project-123' },
         defaultFile: '/project/main.kcl',
       })
       const project = cardProject(kind)
-      window.history.replaceState(null, '', '/home')
-      const view = render(
-        <BrowserRouter>
-          <Suspense fallback={<p>Loading view</p>}>
-            <Routes>
-              <Route
-                path="/home"
-                element={
-                  <AppProjectCard
-                    project={project}
-                    projectActions={projectActions}
-                    fileOperations={fileOperations}
-                  />
-                }
+      const router = testNavigation(
+        [
+          {
+            path: '/home',
+            element: (
+              <AppProjectCard
+                project={project}
+                projectActions={projectActions}
+                fileOperations={fileOperations}
               />
-              <Route path="*" element={<Editor />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
+            ),
+          },
+          { path: '*', element: <Editor /> },
+        ],
+        { initialEntries: ['/home'] }
+      )
+      const view = render(
+        <Suspense fallback={<p>Loading view</p>}>
+          <TestView router={router} />
+        </Suspense>
       )
       try {
         const openingStatus = { name: 'Opening project Old cloud title' }
@@ -385,7 +388,6 @@ describe('ProjectCard', () => {
       } finally {
         nextView.resolve({ default: () => <p>Editor ready</p> })
         view.unmount()
-        window.history.replaceState(null, '', previousUrl)
         vi.useRealTimers()
       }
     }
@@ -445,11 +447,10 @@ describe('ProjectCard', () => {
         projectActions,
         fileOperations,
         projectStatuses: new Map<string, ProjectStatus>(),
-        showCloudSyncUi: true,
         onDuplicateToLibrary: vi.fn(),
       }
       const { unmount } = render(
-        <BrowserRouter>
+        <TestNavigation>
           {view === 'grid' ? (
             <ProjectCardList {...props} />
           ) : (
@@ -464,7 +465,7 @@ describe('ProjectCard', () => {
               }}
             />
           )}
-        </BrowserRouter>
+        </TestNavigation>
       )
       const [firstCard, secondCard] = screen.getAllByRole('listitem')
 
@@ -530,13 +531,13 @@ describe('ProjectCard', () => {
       thumbnail: undefined,
     } satisfies HomeProjectEntry
     const renderCard = (project: HomeProjectEntry) => (
-      <BrowserRouter>
+      <TestNavigation>
         <AppProjectCard
           project={project}
           projectActions={projectActions}
           fileOperations={fileOperations}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
     const { rerender } = render(renderCard(project))
     const card = screen.getByRole('listitem')
@@ -640,6 +641,47 @@ describe('ProjectCard', () => {
     )
   })
 
+  test.each([
+    ['local', 'Wheel', 'Gear.kcl', 'Gear.kcl'],
+    ['local', 'Wheel', ' Gear ', 'Gear'],
+    ['cloud', 'Gear', 'Gear.kcl', 'Gear.kcl'],
+  ] as const)(
+    'shows a later external rename of a %s project after changing %s to "%s"',
+    async (kind, initial, submitted, saved) => {
+      const project = cardProject(kind)
+      const projectActions = createProjectActions()
+      const card = (title: string) => (
+        <TestNavigation>
+          <AppProjectCard
+            project={{ ...project, title }}
+            projectActions={projectActions}
+            fileOperations={fileOperations}
+          />
+        </TestNavigation>
+      )
+      const { rerender } = render(card(initial))
+      clickRenameProject()
+      fireEvent.change(screen.getByTestId('project-rename-input'), {
+        target: { value: submitted },
+      })
+      submitRenameProject()
+      await waitFor(() =>
+        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      )
+      expect(projectActions.rename).toHaveBeenCalledWith(
+        { ...project, title: initial },
+        submitted
+      )
+
+      rerender(card(saved))
+      expect(screen.getByTestId('project-title')).toHaveTextContent('Gear')
+      rerender(card('Flange 2'))
+      expect(screen.getByTestId('project-title')).toHaveTextContent('Flange 2')
+      clickRenameProject()
+      expect(screen.getByTestId('project-rename-input')).toHaveValue('Flange 2')
+    }
+  )
+
   test.each(['local', 'cloud'] as const)(
     'returns a %s project to its original title before refreshed metadata arrives',
     async (kind) => {
@@ -673,42 +715,6 @@ describe('ProjectCard', () => {
       ])
     }
   )
-
-  test('shows status badges for project cards with one source', () => {
-    renderProjectCard({
-      project: {
-        ...cloudProject,
-        id: 'local:/projects/local-title',
-        name: 'local-title',
-        title: 'Local title',
-        status: 'local',
-        remoteProjectId: undefined,
-      },
-    })
-
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Local'
-    )
-  })
-
-  test('shows cloud-only status badges for remote project cards', () => {
-    renderProjectCard({
-      project: {
-        ...cloudProject,
-        source: 'remote',
-        status: 'cloud-only',
-        localProjectPath: undefined,
-        localProjectName: undefined,
-        defaultFile: undefined,
-        kclFileCount: undefined,
-        directoryCount: undefined,
-      },
-    })
-
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Cloud-only'
-    )
-  })
 
   test('shows duplicate copies badge and review action', async () => {
     const deleteDuplicateRealizations = vi.fn().mockResolvedValue(undefined)
@@ -779,7 +785,6 @@ describe('ProjectCard', () => {
     const projectActions = createProjectActions()
     renderProjectCard({
       projectActions,
-      showCloudSyncUi: false,
       project: {
         ...cloudProject,
         status: 'local',
@@ -808,11 +813,15 @@ describe('ProjectCard', () => {
     )
     expect(screen.getByText('Separate Project Copies')).toBeInTheDocument()
     expect(screen.getByLabelText('/projects/old-cloud-title')).toBeChecked()
-    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('py-2')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass(
+      getActionButtonClasses({ variant: 'secondary', size: 'md' })
+    )
     const separateButton = screen.getByTestId(
       'separate-project-copies-confirmation'
     )
-    expect(separateButton).toHaveClass('py-2', 'bg-primary')
+    expect(separateButton).toHaveClass(
+      getActionButtonClasses({ variant: 'primary', size: 'md' })
+    )
     expect(within(separateButton).getByLabelText('split')).toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('/projects/copied-project'))
@@ -855,16 +864,6 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('shows Aquarium status independently of cloud sync UI', () => {
-    renderProjectCard({
-      projectStatus: { publicationStatus: 'published' },
-      showCloudSyncUi: false,
-    })
-
-    expect(screen.getByTestId('published-badge')).toHaveTextContent('Published')
-    expect(screen.queryByTestId('project-status-badge')).not.toBeInTheDocument()
-  })
-
   test('stacks Aquarium and conflict badges on a compact card', () => {
     renderProjectCard({
       density: 'compact',
@@ -884,26 +883,8 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('cloud-conflict-badge')).toBeInTheDocument()
   })
 
-  test('hides cloud sync project chips when cloud sync UI is disabled', () => {
-    renderProjectCard({
-      showCloudSyncUi: false,
-      project: {
-        ...cloudProject,
-        status: 'conflicted',
-        conflict: {
-          conflictProjectPath: '/projects/old-cloud-title conflict',
-          createdAt: new Date(now).toISOString(),
-          remoteRevision: 'revision-123',
-        },
-      },
-    })
-
-    expect(screen.queryByTestId('project-status-badge')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('cloud-conflict-badge')).not.toBeInTheDocument()
-  })
-
   test('shows project actions in the card context menu', () => {
-    renderProjectCard()
+    renderProjectCard({ project: cardProject('local') })
 
     expect(screen.queryByText('Rename project')).not.toBeInTheDocument()
     expect(screen.queryByText('Delete project')).not.toBeInTheDocument()
@@ -916,23 +897,29 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('project-card-context-delete')).toHaveTextContent(
       'Delete project'
     )
+    const moveProject = screen.getByRole('button', { name: /Move project/ })
+    expect(moveProject).toBeDisabled()
+    expect(
+      screen.getByRole('group', { name: 'Move project' })
+    ).toHaveAccessibleDescription('Only available for Cloud projects.')
     expect(
       screen.queryByTestId('project-card-context-review-duplicate-copies')
     ).not.toBeInTheDocument()
   })
 
-  test('offers one Duplicate action that opens the destination picker', () => {
+  test('opens the destination pickers from Duplicate and Move', () => {
     const onDuplicateToLibrary = vi.fn()
     const projectActions = createProjectActions()
+    const project = { ...cloudProject, changeLibrary: vi.fn() }
     render(
-      <BrowserRouter>
+      <TestNavigation>
         <AppProjectCard
-          project={cloudProject}
+          project={project}
           projectActions={projectActions}
           fileOperations={fileOperations}
           onDuplicateToLibrary={onDuplicateToLibrary}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
 
     fireEvent.contextMenu(screen.getByTestId('project-link'))
@@ -941,8 +928,12 @@ describe('ProjectCard', () => {
     ).toHaveLength(1)
     fireEvent.click(screen.getByTestId('project-card-context-duplicate'))
 
-    expect(onDuplicateToLibrary).toHaveBeenCalledWith(cloudProject)
+    expect(onDuplicateToLibrary).toHaveBeenCalledWith(project)
     expect(projectActions.duplicate).not.toHaveBeenCalled()
+
+    fireEvent.contextMenu(screen.getByTestId('project-link'))
+    fireEvent.click(screen.getByRole('button', { name: /Move project/ }))
+    expect(project.changeLibrary).toHaveBeenCalledOnce()
   })
 
   test('clarifies that deleting a cloud-backed non-cloud library project keeps the cloud version', () => {
@@ -995,13 +986,6 @@ describe('ProjectCard', () => {
     'closes rename immediately and keeps the %s card busy until failure permits retry',
     async (kind) => {
       vi.useFakeTimers()
-      vi.stubGlobal(
-        'URL',
-        class extends NativeURL {
-          static createObjectURL = createObjectURLMock
-          static revokeObjectURL = revokeObjectURLMock
-        }
-      )
       const gate = Promise.withResolvers<undefined>()
       const rename = vi.fn(() => gate.promise)
       const projectActions = createProjectActions({ rename })
@@ -1111,23 +1095,22 @@ describe('ProjectCard', () => {
     expect(input.selectionEnd).toBe(input.value.length)
   })
 
-  test('shows cloud sync blocked badge for upload permission failures', () => {
-    renderProjectCard({
-      project: {
-        ...cloudProject,
-        syncFailure: {
-          kind: 'remote-upload-forbidden',
-          message: 'Cloud sync cannot upload local changes.',
-          at: new Date(now).toISOString(),
-        },
-      },
-    })
+  test('rejects a whitespace-only project name until it is corrected', async () => {
+    const project = cardProject('local')
+    const { projectActions } = renderProjectCard({ project })
+    clickRenameProject()
+    const input = screen.getByRole('textbox', { name: 'Project name' })
+    const save = screen.getByRole('button', { name: 'Rename project' })
 
-    expect(screen.getByTestId('cloud-sync-blocked-badge')).toHaveTextContent(
-      'Cloud sync blocked'
-    )
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Synced'
+    fireEvent.input(input, { target: { value: '   ' } })
+    fireEvent.click(save)
+    expect(projectActions.rename).not.toHaveBeenCalled()
+    expect(input).toBeInvalid()
+
+    fireEvent.input(input, { target: { value: 'Pinion 2' } })
+    fireEvent.click(save)
+    await waitFor(() =>
+      expect(projectActions.rename).toHaveBeenCalledWith(project, 'Pinion 2')
     )
   })
 
@@ -1145,9 +1128,6 @@ describe('ProjectCard', () => {
 
     expect(screen.getByTestId('cloud-sync-blocked-badge')).toHaveTextContent(
       'Cloud sync blocked'
-    )
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Synced'
     )
   })
 
@@ -1155,13 +1135,13 @@ describe('ProjectCard', () => {
     fileOperations.readFile.mockResolvedValue(new Uint8Array([1, 2, 3]))
     const projectActions = createProjectActions()
     const { rerender } = render(
-      <BrowserRouter>
+      <TestNavigation>
         <AppProjectCard
           project={cloudProject}
           projectActions={projectActions}
           fileOperations={fileOperations}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
 
     await waitFor(() =>
@@ -1170,7 +1150,7 @@ describe('ProjectCard', () => {
     expect(createObjectURLMock).toHaveBeenCalledTimes(1)
 
     rerender(
-      <BrowserRouter>
+      <TestNavigation>
         <AppProjectCard
           project={{
             ...cloudProject,
@@ -1183,12 +1163,45 @@ describe('ProjectCard', () => {
           projectActions={projectActions}
           fileOperations={fileOperations}
         />
-      </BrowserRouter>
+      </TestNavigation>
     )
 
     expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
     expect(createObjectURLMock).toHaveBeenCalledTimes(1)
     expect(revokeObjectURLMock).not.toHaveBeenCalled()
+  })
+
+  test('shows a permission hint instead of a file count for an unscanned local folder', () => {
+    renderProjectCard({
+      project: {
+        ...cardProject('local'),
+        readWriteAccess: false,
+        defaultFile: '',
+        kclFileCount: 0,
+      },
+      projectActions: createProjectActions({ canOpen: () => false }),
+    })
+
+    expect(screen.getByText('Check folder access')).toBeInTheDocument()
+    expect(screen.queryByTestId('project-file-count')).not.toBeInTheDocument()
+    expect(screen.getByTestId('project-edit-date')).toBeInTheDocument()
+    expect(screen.getByTestId('project-link')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+  })
+
+  test.each([
+    ['scanned read-only folder', cardProject('local')],
+    ['cloud-linked folder', { ...cloudProject, defaultFile: '' }],
+    ['remote project', { ...cardProject('cloud'), defaultFile: '' }],
+  ] as const)('keeps the zero file count for a %s', (_, project) => {
+    renderProjectCard({
+      project: { ...project, readWriteAccess: false, kclFileCount: 0 },
+    })
+
+    expect(screen.getByTestId('project-file-count')).toHaveTextContent('0')
+    expect(screen.queryByText('Check folder access')).not.toBeInTheDocument()
   })
 
   test('eagerly shows cloud project rename modified time while sync continues', async () => {
@@ -1219,39 +1232,14 @@ describe('ProjectCard', () => {
   })
 
   test.each([
-    {
-      name: 'flag-enabled Shift-click',
-      enabled: true,
-      shiftKey: true,
-      local: true,
-      standalone: true,
-    },
-    {
-      name: 'flag-enabled normal click',
-      enabled: true,
-      shiftKey: false,
-      local: true,
-      standalone: false,
-    },
-    {
-      name: 'flag-disabled Shift-click',
-      enabled: false,
-      shiftKey: true,
-      local: true,
-      standalone: false,
-    },
-    {
-      name: 'cloud-only Shift-click',
-      enabled: true,
-      shiftKey: true,
-      local: false,
-      standalone: true,
-    },
+    { local: true, shiftKey: false },
+    { local: true, shiftKey: true },
+    { local: false, shiftKey: false },
+    { local: false, shiftKey: true },
+    { local: true, shiftKey: false, ctrlKey: true },
   ])(
-    '$name uses the expected project route',
-    async ({ enabled, shiftKey, local, standalone }) => {
-      environment.projectShellEnabled = enabled
-      window.history.replaceState({}, '', PATHS.HOME)
+    'uses the library without Workspaces (local $local, Shift $shiftKey, Ctrl $ctrlKey)',
+    async ({ local, shiftKey, ctrlKey = false }) => {
       const project = {
         ...cloudProject,
         source: local ? 'local' : 'remote',
@@ -1259,40 +1247,167 @@ describe('ProjectCard', () => {
         localProjectPath: local ? '/projects/Bracket demo' : undefined,
         defaultFile: local ? cloudProject.defaultFile : undefined,
       } satisfies HomeProjectEntry
-      const { projectActions } = renderProjectCard({ project })
+      const { projectActions, router } = renderProjectCard({ project })
       const link = screen.getByTestId('project-link')
-      if (enabled) {
-        expect(link).toHaveAttribute(
-          'title',
-          'Shift-click to open in the new project shell'
-        )
-      } else {
-        expect(link).not.toHaveAttribute('title')
-      }
-      fireEvent.click(link, { shiftKey })
+      fireEvent.click(link, { shiftKey, ctrlKey })
       await waitFor(() =>
-        expect(window.location.pathname).toBe(
-          standalone
-            ? local
-              ? `${PATHS.LOCAL}/${encodeURIComponent('/projects/Bracket demo')}`
-              : `${PATHS.PROJECT}/${encodeURIComponent(cloudProject.remoteProjectId)}`
-            : `${PATHS.FILE}/${encodeURIComponent(cloudProject.defaultFile)}`
+        expect(router.entry.pathname).toBe(
+          local
+            ? `${PATHS.LOCAL}/${encodeURIComponent('/projects/Bracket demo')}`
+            : `${PATHS.PROJECT}/${encodeURIComponent(cloudProject.remoteProjectId)}`
         )
       )
-      if (standalone) {
-        expect(projectActions.open).not.toHaveBeenCalled()
-      } else {
-        expect(projectActions.open).toHaveBeenCalledExactlyOnceWith(project)
+      expect(projectActions.open).toHaveBeenCalledExactlyOnceWith(project)
+    }
+  )
+
+  test.each([
+    { kind: 'local', modifier: 'metaKey' },
+    { kind: 'cloud', modifier: 'ctrlKey' },
+  ] as const)(
+    'requests a separate app tab for a $kind card clicked with $modifier',
+    async ({ kind, modifier }) => {
+      const app = App.fromProvided({
+        registryOverrides: [createTestWasmRegistryItem()],
+      })
+      await app.registryReady
+      app.registry.required(workspaceTabsService).visitHome('/home')
+      vi.stubGlobal(
+        'URL',
+        class extends NativeURL {
+          static createObjectURL = createObjectURLMock
+          static revokeObjectURL = revokeObjectURLMock
+        }
+      )
+      const router = testNavigation(
+        [
+          {
+            path: '/home',
+            element: (
+              <AppContext.Provider value={app}>
+                <AppProjectCard
+                  project={{ ...cardProject(kind), defaultFile: undefined }}
+                  projectActions={createProjectActions()}
+                  fileOperations={fileOperations}
+                />
+              </AppContext.Provider>
+            ),
+          },
+          { path: '*', element: <p>Project destination</p> },
+        ],
+        { initialEntries: ['/home'] }
+      )
+      render(<TestView router={router} />)
+      try {
+        fireEvent.click(screen.getByTestId('project-link'), {
+          [modifier]: true,
+        })
+        await screen.findByText('Project destination')
+        expect(router.entry.state).toMatchObject({
+          newWorkspaceTab: true,
+        })
+        expect(router.entry.search).toBe('')
+      } finally {
+        router.dispose()
+        await app.dispose()
       }
     }
   )
 
-  test('Shift-click preserves disabled project cards', () => {
-    window.history.replaceState({}, '', PATHS.HOME)
+  test('focuses a requested library project by ID when it arrives without stealing focus on refresh', () => {
+    const first = { ...cloudProject, id: 'first' }
+    const second = { ...cloudProject, id: 'second' }
+    const list = (projects: HomeProjectEntry[]) => (
+      <TestNavigation>
+        <ProjectCardList
+          projects={projects}
+          focusProjectId="second"
+          projectActions={createProjectActions()}
+          fileOperations={fileOperations}
+          projectStatuses={new Map()}
+          onDuplicateToLibrary={vi.fn()}
+        />
+      </TestNavigation>
+    )
+    const { rerender } = render(list([first]))
+    rerender(list([first, second]))
+    const [other, requested] = screen.getAllByTestId('project-link')
+    expect(requested).toHaveFocus()
+    other.focus()
+    rerender(list([second, first]))
+    expect(other).toHaveFocus()
+  })
+
+  test('an empty local project stays disabled without Workspace navigation', () => {
+    const { projectActions } = renderProjectCard({
+      project: { ...cardProject('local'), defaultFile: undefined },
+    })
+    const link = screen.getByTestId('project-link')
+    expect(link).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(link, { ctrlKey: true })
+    expect(projectActions.open).not.toHaveBeenCalled()
+  })
+
+  test('library rows keep project metadata, badges and inline rename', () => {
+    render(
+      <TestNavigation>
+        <AppProjectCard
+          list
+          project={{
+            ...cloudProject,
+            directoryCount: 2,
+            duplicateProjectIdPaths: ['/copy'],
+          }}
+          projectActions={createProjectActions()}
+          fileOperations={fileOperations}
+        />
+      </TestNavigation>
+    )
+    const row = screen.getByTestId('project-link')
+    expect(row).toHaveTextContent('Edited')
+    expect(row).not.toHaveTextContent('Local')
+    expect(row).not.toHaveTextContent('Synced')
+    expect(screen.getByTestId('project-folder-count')).toHaveTextContent('2')
+    expect(screen.getByTestId('project-duplicate-id-badge')).toBeVisible()
+    clickRenameProject()
+    expect(screen.getByTestId('project-rename-input')).toBeVisible()
+  })
+
+  test('opening a card from Libraries keeps the requested workspace', async () => {
+    const router = testNavigation(
+      [
+        {
+          path: '*',
+          element: (
+            <AppProjectCard
+              projectWorkspace="manufacture"
+              project={cardProject('cloud')}
+              projectActions={createProjectActions()}
+              fileOperations={fileOperations}
+            />
+          ),
+        },
+      ],
+      { initialEntries: ['/home'] }
+    )
+    try {
+      render(<TestView router={router} />)
+      const link = screen.getByTestId('project-link')
+      expect(link).toHaveAttribute('href', '/project/project-123')
+      expect(link).not.toHaveAttribute('aria-current')
+      fireEvent.click(link)
+      await waitFor(() => expect(link).toHaveAttribute('aria-current', 'page'))
+      expect(router.entry.search).toBe('?workspace=manufacture')
+    } finally {
+      router.dispose()
+    }
+  })
+
+  test('the workspace shell preserves disabled project cards', () => {
     const projectActions = createProjectActions({ canOpen: () => false })
-    renderProjectCard({ projectActions })
+    const { router } = renderProjectCard({ projectActions })
     fireEvent.click(screen.getByTestId('project-link'), { shiftKey: true })
-    expect(window.location.pathname).toBe(PATHS.HOME)
+    expect(router.entry.pathname).toBe(PATHS.HOME)
     expect(projectActions.open).not.toHaveBeenCalled()
   })
 

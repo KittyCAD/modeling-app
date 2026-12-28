@@ -7,12 +7,12 @@ description: Physical properties wing-spar.kcl
     "center": {
       "x": -17.881268963927766,
       "y": -326.4657652473819,
-      "z": 7.134324734479961
+      "z": 7.134324734479954
     },
     "dimensions": {
       "x": 745.7625379278554,
       "y": 747.0684695052362,
-      "z": 95.84194744981517
+      "z": 95.84194744981515
     },
     "unit": "mm"
   },
@@ -24,6 +24,6 @@ description: Physical properties wing-spar.kcl
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 628.4217783928573
+    "value": 628.4217783928572
   }
 }
