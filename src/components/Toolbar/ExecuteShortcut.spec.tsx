@@ -40,6 +40,8 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'linux' }))
 
 import { Toolbar } from '@src/Toolbar'
+import { getCurrentModuleId } from '@src/lang/wasm'
+import { executeBracketProject } from '@src/lib/kcl/featureTree/testFixtures'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { FeatureTreePaneContents } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
@@ -214,27 +216,12 @@ it('opens an imported module at the beginning of its own file', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   environment = await setup()
   const model = environment.input.kclManager
+  const { code, ast, path, result } = await executeBracketProject(
+    environment.input
+  )
+  model.adoptExecution(code, ast, result)
   model.hasEditsSinceLastExecutionSignal.value = false
-  const path = '/project/bracket.kcl'
-  model.execStateSignal.value = {
-    ...model.execState,
-    filenames: {
-      1: { type: 'Local', value: path, original_import_path: null },
-    },
-    operations: {
-      map: {
-        0: [
-          {
-            type: 'ModuleInstance',
-            name: 'bracket',
-            moduleId: 1,
-            nodePath: { steps: [] },
-            sourceRange: [120, 145, 0],
-          },
-        ],
-      },
-    },
-  }
+  model.isExecuting = true
   const router = testNavigation([
     { path: '*', element: <FeatureTreePaneContents /> },
   ])
@@ -251,6 +238,11 @@ it('opens an imported module at the beginning of its own file', async () => {
   })
   const row = (await screen.findByText('bracket')).closest('button')
   if (!row) throw new Error('Missing imported module row')
+  expect(row).toBeDisabled()
+  act(() => {
+    model.isExecuting = false
+  })
+  expect(row).toBeEnabled()
   fireEvent.contextMenu(row)
   fireEvent.click(
     await screen.findByRole('button', { name: 'View KCL source code' })
@@ -263,7 +255,7 @@ it('opens an imported module at the beginning of its own file', async () => {
   })
   expect(model.pendingFeatureTreeSourceSelection).toEqual({
     path,
-    range: [0, 0, 1],
+    range: [0, 0, getCurrentModuleId(result.filenames, path)],
   })
 })
 

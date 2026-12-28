@@ -1,17 +1,6 @@
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
-import { isArray } from '@src/lib/utils'
 
 export type NestedOpList = (Operation | Operation[])[]
-
-type GroupBeginOperation = Extract<Operation, { type: 'GroupBegin' }>
-
-function getGroupBeginSignature(operation: GroupBeginOperation): string {
-  return JSON.stringify({
-    group: operation.group,
-    nodePath: operation.nodePath,
-    sourceRange: operation.sourceRange,
-  })
-}
 
 /**
  * Given an operations list, group streaks of provided types
@@ -65,98 +54,6 @@ export function groupOperationTypeStreaks(
 }
 
 /**
- * Given a filtered operation list and the original operation stream, replace
- * top-level GroupBegin operations with their full nested operation groups.
- *
- * This is generic over group type and allows callers to opt in to grouping any
- * subset of GroupBegin operations.
- */
-export function groupNestedOperations(
-  opList: NestedOpList,
-  allOperations: Operation[],
-  shouldGroup: (groupBegin: GroupBeginOperation) => boolean
-): NestedOpList {
-  if (
-    !opList.some(
-      (item) =>
-        !isArray(item) && item.type === 'GroupBegin' && shouldGroup(item)
-    )
-  ) {
-    return [...opList]
-  }
-  const groupOperationsByKey = new Map<string, Operation[]>()
-  const keyByGroupBegin = new Map<GroupBeginOperation, string>()
-  const seenSignatureCounts = new Map<string, number>()
-  const stack: {
-    begin: GroupBeginOperation
-    key: string
-    items: Operation[]
-  }[] = []
-
-  for (const operation of allOperations) {
-    if (operation.type === 'GroupBegin') {
-      const signature = getGroupBeginSignature(operation)
-      const ordinal = seenSignatureCounts.get(signature) ?? 0
-      seenSignatureCounts.set(signature, ordinal + 1)
-      const key = `${signature}#${ordinal}`
-      keyByGroupBegin.set(operation, key)
-      stack.push({ begin: operation, key, items: [operation] })
-      continue
-    }
-
-    if (operation.type === 'GroupEnd') {
-      const current = stack.pop()
-      if (!current) {
-        console.assert(
-          false,
-          'Unbalanced GroupBegin and GroupEnd; too many ends while grouping'
-        )
-        continue
-      }
-
-      current.items.push(operation)
-      groupOperationsByKey.set(current.key, current.items)
-
-      if (stack.length > 0) {
-        stack[stack.length - 1].items.push(...current.items)
-      }
-      continue
-    }
-
-    if (stack.length > 0) {
-      stack[stack.length - 1].items.push(operation)
-    }
-  }
-
-  const result: NestedOpList = []
-  const requestedSignatureCounts = new Map<string, number>()
-  for (const item of opList) {
-    if (isArray(item)) {
-      result.push(item)
-      continue
-    }
-
-    if (item.type !== 'GroupBegin' || !shouldGroup(item)) {
-      result.push(item)
-      continue
-    }
-
-    let key = keyByGroupBegin.get(item)
-    if (!key) {
-      const signature = getGroupBeginSignature(item)
-      const ordinal = requestedSignatureCounts.get(signature) ?? 0
-      requestedSignatureCounts.set(signature, ordinal + 1)
-      key = `${signature}#${ordinal}`
-    }
-    result.push(
-      key !== undefined ? (groupOperationsByKey.get(key) ?? item) : item
-    )
-  }
-
-  return result
-}
-
-/**
  * Apply all filters to a list of operations.
  */
 export function filterOperations(operations: Operation[]): Operation[] {
@@ -164,8 +61,7 @@ export function filterOperations(operations: Operation[]): Operation[] {
 }
 
 /**
- * The filters to apply to a list of operations
- * for use in the feature tree UI
+ * Raw history filters for debug selections and matching edits across rewrites.
  */
 const operationFilters = [
   isNotUserFunctionWithNoOperations,

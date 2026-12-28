@@ -38,7 +38,7 @@ import {
 import { useApp, useSingletons } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
-import { findSameVisibleStdLibOperationAfterSourceChange } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
+import { findSameVisibleStdLibOperationAfterSourceChange } from '@src/lib/kcl/featureTree/editAfterSourceChange'
 import {
   type DisplayOperation,
   getOperationCalculatedDisplay,
@@ -55,8 +55,6 @@ import { err, isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isOverlap, uuidv4 } from '@src/lib/utils'
 import { memo, use, useCallback, useMemo } from 'react'
 import toast from 'react-hot-toast'
-
-export { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 
 import { useSignals } from '@preact/signals-react/runtime'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
@@ -614,7 +612,6 @@ interface OperationProps extends TreeRow {
   onSelect: (sourceRange: SourceRange) => void
   getVisibilityOperations: () => Operation[]
   editorSelection: EditorSelection
-  /** During live execution, the operation that was most recently added. */
 }
 
 export function getFeatureTreeSketchSelectionContext({

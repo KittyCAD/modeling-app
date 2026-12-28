@@ -8,10 +8,31 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 import { FeatureTreeRows } from '@src/lib/kcl/featureTree/FeatureTreeRows'
+import { executeBracketProject } from '@src/lib/kcl/featureTree/testFixtures'
+import { buildModelingMachineInput } from '@src/unitTestUtils'
 import {
   OperationItemWrapper,
   VariableTooltipContents,
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
+
+it('clears rows when a serialized snapshot has raw operations but no reader', async () => {
+  const { code, result } = await executeBracketProject(
+    await buildModelingMachineInput()
+  )
+  const { rerender } = render(
+    <FeatureTreeRows operations={result.operations} code={code} />
+  )
+  expect(screen.getByText('bracket')).toBeVisible()
+  rerender(
+    <FeatureTreeRows
+      operations={structuredClone(result.operations)}
+      code={code}
+      beforeRows={(hasRows) => !hasRows && <p>No reference</p>}
+    />
+  )
+  expect(screen.getByText('No reference')).toBeVisible()
+  expect(screen.queryByText('bracket')).toBeNull()
+})
 
 it('queries open module branches, leaves sketches closed and scrolls references to the original', () => {
   const module: FeatureTreeRow['metadata'] = {
