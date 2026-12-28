@@ -56,7 +56,6 @@ import type { FileEntry, FileMetadata, Project } from '@src/lib/project'
 import {
   getDefaultDirectoryProjectLibraryPath,
   isProjectLibrarySettings,
-  shouldHideEmptyProject,
 } from '@src/lib/projectLibraries'
 import {
   getCloudProjectIdFromProjectTomlContents,
@@ -136,7 +135,7 @@ export function isPathNotFoundError(error: unknown) {
   )
 }
 
-async function readProjectTomlMetadata(
+export async function readProjectTomlMetadata(
   fileOperations: FileOperationsRegistryService,
   projectPath: string
 ) {
@@ -397,76 +396,6 @@ export async function createNewProjectDirectory(
     // If the mkdir did not crash you have readWriteAccess
     readWriteAccess: true,
   }
-}
-
-export async function listProjects(
-  fileOperations: FileOperationsRegistryService,
-  initPromise: Promise<ModuleType> | ModuleType,
-  configuration?: DeepPartial<Configuration> | Error
-): Promise<Project[]> {
-  // Make sure we have wasm initialized.
-  const wasmInstance = await initPromise
-
-  if (configuration === undefined) {
-    configuration = await readAppSettingsFile(
-      fileOperations,
-      wasmInstance
-    ).catch((e) => {
-      console.error(e)
-      return e
-    })
-  }
-
-  if (err(configuration) || !configuration) {
-    return Promise.reject(configuration)
-  }
-  const projectDir = await ensureProjectDirectoryExists(
-    fileOperations,
-    configuration
-  )
-  const projects = []
-  if (!projectDir) {
-    return Promise.reject(new Error('projectDir was falsey'))
-  }
-
-  // Gotcha: readdir will list all folders at this project directory even if you do not have readwrite access on the directory path
-  const entries = await fileOperations.readDirectory(projectDir)
-
-  const { value: canReadWriteProjectDirectory } = await canReadWriteDirectory(
-    fileOperations,
-    projectDir
-  )
-
-  for (const entry of entries) {
-    // Skip directories that start with a dot
-    if (entry.startsWith('.')) {
-      continue
-    }
-
-    const projectPath = fsZds.join(projectDir, entry)
-
-    // if it's not a directory ignore.
-    // Gotcha: statIsDirectory will work even if you do not have read write permissions on the project path
-    const isDirectory = await statIsDirectory(fileOperations, projectPath)
-    if (!isDirectory) {
-      continue
-    }
-
-    const project = await getProjectInfo(
-      fileOperations,
-      projectPath,
-      wasmInstance
-    )
-
-    if (shouldHideEmptyProject(project, canReadWriteProjectDirectory)) {
-      continue
-    }
-
-    // Push folders you cannot readWrite to show users the issue
-    projects.push(project)
-  }
-
-  return projects
 }
 
 const collectAllFilesRecursiveFrom = async (

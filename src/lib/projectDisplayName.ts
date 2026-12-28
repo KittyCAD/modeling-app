@@ -12,7 +12,7 @@ export function getProjectDisplayName(
 }
 
 export function getProjectDirectoryOptions(
-  projects: readonly Project[] | undefined,
+  projects: readonly Pick<Project, 'name' | 'title'>[] | undefined,
   {
     defaultValue,
   }: {
@@ -32,7 +32,7 @@ export function getProjectOptionNameFromDirectoryName({
   projects,
   directoryName,
 }: {
-  projects: readonly Project[] | undefined
+  projects: readonly Pick<Project, 'name' | 'title'>[] | undefined
   directoryName: string
 }) {
   const project = projects?.find((folder) => folder.name === directoryName)
