@@ -99,7 +99,7 @@ async function setup() {
     const auth: AuthRegistryService = {
       actor,
       state: signal(actor.getSnapshot()),
-      send: actor.send,
+      send: (event) => actor.send(event),
       user,
       isLoggedIn,
       token: signal(''),
