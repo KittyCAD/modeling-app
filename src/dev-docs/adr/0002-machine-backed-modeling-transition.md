@@ -21,10 +21,7 @@ or installed contributions invalidates an outstanding proposal.
   [geometry catalog](../../lib/kcl/registry/geometryTools.ts). The transform
   reads execution facts and can query the engine for annotation placement.
   File units and experimental feature settings use source-only tools.
-- **Dialog drafts.** An Area can mount [EditorDialogsHost](../../lib/editors/dialogs/EditorDialogsHost.tsx).
-  Each tool invocation can open a temporary document. Contributed views and
-  the code field edit the same draft. The collector parses the accepted draft
-  before the refactoring runs. The [personal plugin adapter](../../lib/personalPlugins/registry/commands.tsx)
+- **Personal plugins.** The [personal plugin adapter](../../lib/personalPlugins/registry/commands.tsx)
   renders choices on the host and sends only the selected callback to QuickJS.
   The development session still needs an application host.
 - **Scene selection.** Each [SceneInfra](../../clientSideScene/sceneInfra.ts)

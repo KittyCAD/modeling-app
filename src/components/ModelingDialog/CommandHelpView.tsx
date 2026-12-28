@@ -19,7 +19,7 @@ export function CommandHelpView({
     <Popover className="flex" onMouseDown={(event) => event.stopPropagation()}>
       <Popover.Button
         aria-label="Command help"
-        className="m-0 rounded-sm border-0 bg-transparent p-0 text-2 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground ui-open:bg-primary ui-open:text-white"
+        className="m-0 rounded-sm border-0 bg-transparent p-0 text-chalkboard-70 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground ui-open:bg-primary ui-open:text-chalkboard-10 dark:text-chalkboard-40 dark:ui-open:text-chalkboard-10"
         style={{ anchorName }}
       >
         <CustomIcon name="questionMark" className="h-5 w-5" />
@@ -29,7 +29,7 @@ export function CommandHelpView({
       </Popover.Button>
       <Portal>
         <Popover.Panel
-          className="pointer-events-auto fixed z-50 m-0 flex w-64 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] flex-col gap-2 overflow-y-auto rounded border b-4 bg-default p-3 text-xs text-2 shadow-lg"
+          className="pointer-events-auto fixed z-50 m-0 flex w-64 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] flex-col gap-2 overflow-y-auto rounded border border-chalkboard-30 bg-chalkboard-10 p-3 text-xs text-chalkboard-70 shadow-lg dark:border-chalkboard-70 dark:bg-chalkboard-100 dark:text-chalkboard-40"
           style={{
             positionAnchor: anchorName,
             top: 'anchor(bottom)',

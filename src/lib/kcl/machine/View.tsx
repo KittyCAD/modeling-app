@@ -9,7 +9,6 @@ import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
 import usePlatform from '@src/hooks/usePlatform'
 import { shouldDisableModelingForUnrenderedChanges } from '@src/lib/automaticRendering'
 import { commandKey } from '@src/lib/commandUtils'
-import { EditorDialogsHost } from '@src/lib/editors/dialogs/EditorDialogsHost'
 import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
 import { machineDialogPicking } from '@src/lib/kcl/machine/dialogPicking'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
@@ -159,7 +158,6 @@ export function MachineModelingView({
           />
         </div>
       )}{' '}
-      <EditorDialogsHost dialogs={context.tools.dialogs} />
       {current && dialog && (
         <div
           ref={container}
