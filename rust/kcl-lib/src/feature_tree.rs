@@ -2,6 +2,7 @@
 //! React controls presentation and expansion.
 
 use std::cell::OnceCell;
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::collections::HashSet;
 
@@ -46,6 +47,7 @@ pub struct FeatureTreeReader {
     numeric_declarations: OnceCell<Vec<OperationRef>>,
     tree: OnceCell<FeatureTree>,
     hides: OnceCell<HashMap<ArtifactId, OperationRef>>,
+    source_ranges: OnceCell<OperationRangeIndex>,
 }
 
 impl FeatureTreeReader {
@@ -55,6 +57,7 @@ impl FeatureTreeReader {
             numeric_declarations: OnceCell::new(),
             tree: OnceCell::new(),
             hides: OnceCell::new(),
+            source_ranges: OnceCell::new(),
         }
     }
 
@@ -155,22 +158,10 @@ impl FeatureTreeReader {
     /// First operation in raw history whose source or stdlib entry range contains `range`.
     /// The range's module need not be the module that recorded the operation.
     pub fn operation_for_source_range(&self, range: SourceRange) -> Option<&Operation> {
-        operations_in_module_order(&self.history)
-            .map(|(_, operation)| operation)
-            .find(|operation| match operation {
-                Operation::StdLibCall {
-                    source_range,
-                    stdlib_entry_source_range,
-                    ..
-                } => {
-                    source_range.contains_range(&range)
-                        || stdlib_entry_source_range.is_some_and(|entry| entry.contains_range(&range))
-                }
-                Operation::VariableDeclaration { source_range, .. }
-                | Operation::GroupBegin { source_range, .. }
-                | Operation::ModuleInstance { source_range, .. } => source_range.contains_range(&range),
-                Operation::GroupEnd => false,
-            })
+        self.source_ranges
+            .get_or_init(|| OperationRangeIndex::build(&self.history))
+            .find(range)?
+            .resolve(&self.history)
     }
 
     /// First matching call in raw history, including hidden groups and imports.
@@ -185,6 +176,95 @@ impl FeatureTreeReader {
             hides
         });
         hides.get(&id)?.resolve(&self.history)
+    }
+}
+
+#[derive(Default)]
+struct OperationRangeIndex {
+    by_module: BTreeMap<ModuleId, Vec<OperationRange>>,
+}
+
+impl OperationRangeIndex {
+    fn build(history: &OperationsByModule) -> Self {
+        let mut result = Self::default();
+        for (&module_id, operations) in &history.map {
+            for (index, operation) in operations.iter().enumerate() {
+                let position = OperationRef { module_id, index };
+                let (source, entry) = match operation {
+                    Operation::StdLibCall {
+                        source_range,
+                        stdlib_entry_source_range,
+                        ..
+                    } => (*source_range, *stdlib_entry_source_range),
+                    Operation::VariableDeclaration { source_range, .. }
+                    | Operation::GroupBegin { source_range, .. }
+                    | Operation::ModuleInstance { source_range, .. } => (*source_range, None),
+                    Operation::GroupEnd => continue,
+                };
+                for range in std::iter::once(source).chain(entry) {
+                    result
+                        .by_module
+                        .entry(range.module_id())
+                        .or_default()
+                        .push(OperationRange {
+                            start: range.start(),
+                            end: range.end(),
+                            position,
+                            max_end: range.end(),
+                        });
+                }
+            }
+        }
+        for ranges in result.by_module.values_mut() {
+            // Identical ranges (e.g. repeated calls) can only return the earliest operation.
+            ranges
+                .sort_unstable_by_key(|entry| (entry.start, entry.end, entry.position.module_id, entry.position.index));
+            ranges.dedup_by_key(|entry| (entry.start, entry.end));
+            OperationRange::index_max_end(ranges);
+        }
+        result
+    }
+
+    fn find(&self, range: SourceRange) -> Option<OperationRef> {
+        OperationRange::find(self.by_module.get(&range.module_id())?, range.start(), range.end())
+    }
+}
+
+/// A module's entries are a balanced interval tree stored in start order:
+/// each slice's midpoint stores the maximum end in that subtree.
+struct OperationRange {
+    start: usize,
+    end: usize,
+    position: OperationRef,
+    max_end: usize,
+}
+
+impl OperationRange {
+    fn index_max_end(ranges: &mut [Self]) -> usize {
+        let (left, rest) = ranges.split_at_mut(ranges.len() / 2);
+        let Some((entry, right)) = rest.split_first_mut() else {
+            return 0;
+        };
+        entry.max_end = entry.end.max(Self::index_max_end(left)).max(Self::index_max_end(right));
+        entry.max_end
+    }
+
+    fn find(ranges: &[Self], start: usize, end: usize) -> Option<OperationRef> {
+        let (left, rest) = ranges.split_at(ranges.len() / 2);
+        let (entry, right) = rest.split_first()?;
+        if entry.max_end < end {
+            return None;
+        }
+        let left_match = Self::find(left, start, end);
+        if entry.start > start {
+            return left_match;
+        }
+        // Pick the earliest operation in JS history order, not the earliest range.
+        left_match
+            .into_iter()
+            .chain((entry.end >= end).then_some(entry.position))
+            .chain(Self::find(right, start, end))
+            .min_by_key(|position| (position.module_id, position.index))
     }
 }
 
@@ -727,13 +807,47 @@ mod tests {
             (2, vec![Operation::GroupEnd, annotation.clone(), later]),
             (0, vec![root.clone()]),
         ]));
+        assert!(reader.source_ranges.get().is_none());
         assert_eq!(reader.operation_for_source_range([15, 75, 0].into()), Some(&root));
+        assert!(reader.source_ranges.get().is_some());
         // The first containing operation wins, even over a later exact match.
         assert_eq!(reader.operation_for_source_range([15, 75, 2].into()), Some(&annotation));
         assert_eq!(reader.operation_for_source_range([10, 80, 3].into()), Some(&annotation));
         assert_eq!(reader.operation_for_source_range([15, 75, 1].into()), None);
         assert_eq!(reader.operation_for_source_range([13, 75, 2].into()), None);
         assert!(reader.tree.get().is_none());
+    }
+
+    #[test]
+    fn indexed_range_lookup_matches_linear_containment_for_overlapping_ranges() {
+        let ranges: Vec<SourceRange> = (0..50)
+            .map(|i| {
+                let start = (i * 11) % 17;
+                [start, start + (i * 7) % 13, 0].into()
+            })
+            .collect();
+        let operations = ranges
+            .iter()
+            .map(|&source_range| Operation::VariableDeclaration {
+                name: "test".into(),
+                value: OpKclValue::Bool { value: true },
+                visibility: Default::default(),
+                node_path: Default::default(),
+                source_range,
+            })
+            .collect();
+        let index = OperationRangeIndex::build(&history([(0, operations)]));
+        for start in 0..30 {
+            for end in start..30 {
+                let target = [start, end, 0].into();
+                let expected = ranges.iter().position(|range| range.contains_range(&target));
+                assert_eq!(
+                    index.find(target).map(|position| position.index),
+                    expected,
+                    "{target:?}"
+                );
+            }
+        }
     }
 
     #[test]
