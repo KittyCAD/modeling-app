@@ -189,6 +189,11 @@ name = "memory_profile"
 harness = false
 required-features = ["dhat-heap"]
 
+[[bench]]
+name = "feature_tree_visibility"
+harness = false
+required-features = ["dhat-heap"]
+
 [[test]]
 name = "executor"
 path = "e2e/executor/main.rs"
