@@ -442,6 +442,19 @@ describe('Zookeeper session controller', () => {
     responses: [{ error: { detail: 'Private error' } }],
     deltasAggregated: 'Partial reply',
   }
+  const completion = reply('Partial edits may remain.')
+  const failedMigration = {
+    ...completion,
+    migrationRequestId: 'migration-1',
+    responses: [...failure.responses, ...completion.responses],
+  }
+  const failed = [
+    'Your prompt failed. Open the chat for details.',
+    {
+      kind: 'error',
+      message: 'Zookeeper prompt failed in bracket. Open the chat for details.',
+    },
+  ] as const
 
   const complete = {
     kind: 'success',
@@ -460,15 +473,8 @@ describe('Zookeeper session controller', () => {
       complete,
     ],
     [reply('  '), 'Your prompt is complete.', complete],
-    [
-      failure,
-      'Your prompt failed. Open the chat for details.',
-      {
-        kind: 'error',
-        message:
-          'Zookeeper prompt failed in bracket. Open the chat for details.',
-      },
-    ],
+    [failure, ...failed],
+    [failedMigration, ...failed],
   ] as const)(
     'notifies once when a running prompt finishes (#%#)',
     (exchange, body, entry) => {
