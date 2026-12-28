@@ -36,6 +36,7 @@ import {
   PartRevisionCard,
   RemovedParts,
   RevisionFields,
+  revisionSources,
 } from '@src/lib/manufacturing/PartRevisionCard'
 import { PartsStep } from '@src/lib/manufacturing/PartsStep'
 import { ModelError } from '@src/lib/manufacturing/Portal'
@@ -58,6 +59,10 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import {
+  duplicateModels,
+  ModelWarnings,
+} from '@src/lib/manufacturing/ModelWarnings'
 import { navigateManufacture } from '@src/lib/manufacturing/openWorkspace'
 import { type ChangeEvent, useEffect, useId, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
@@ -449,7 +454,7 @@ export function JobForm({
         await tabs?.selectProject({ remoteProjectId: result.openCopy })
       } catch {
         toast.error(
-          'The quote was requested. Open the cloud project from the job receipt.'
+          'The quote was requested. Open the cloud project from the job details.'
         )
       }
     } else setCloudReview(result)
@@ -458,6 +463,8 @@ export function JobForm({
   const destination = order?.parts[0].project
   const targetId = destination?.destinationLibrary ? destination.id : undefined
   const pinned = !!order?.jobId
+  const sources = order && revisionSources(order.parts, draft.submittedParts)
+  const duplicates = order && duplicateModels(order.parts.map((p) => p.entry))
   const preparedProjectIsOpen = () => {
     const session = sessions?.currentSession.value
     return (
@@ -627,11 +634,7 @@ export function JobForm({
           )}
           <RemovedParts parts={order.parts} previous={draft.submittedParts} />
           {order.parts.map((part, index) => (
-            <PartRevisionCard
-              key={part.entry}
-              part={part}
-              previous={draft.submittedParts}
-            >
+            <PartRevisionCard key={part.entry} part={part} previous={sources}>
               <section className={styles.stack}>
                 <SelectedPart
                   part={part}
@@ -643,8 +646,14 @@ export function JobForm({
                       : 'Part ' + (index + 1)
                   }
                 />
+                <ModelWarnings
+                  part={part}
+                  duplicates={duplicates?.get(part.entry)}
+                  reviewAgain={order.reviewWarnings?.includes(part.entry)}
+                  focus={order.reviewWarnings?.[0] === part.entry}
+                />
                 <dl className={styles.review}>
-                  <RevisionFields part={part} previous={draft.submittedParts} />
+                  <RevisionFields part={part} previous={sources} />
                   {!!part.drawings?.length && (
                     <>
                       <dt>Supporting PDFs</dt>

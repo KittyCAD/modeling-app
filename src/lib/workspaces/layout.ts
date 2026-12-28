@@ -1,5 +1,5 @@
 import { createFileLocks } from '@src/lib/workspaces/fileLocks'
-import type { Scope } from '@src/lib/workspaces/scope'
+import { AreaScope, type WorkspaceScope } from '@src/lib/workspaces/scope'
 import type { StatusPlacement, Destination } from '@src/lib/workspaces/status'
 import {
   emptyStatus,
@@ -28,14 +28,26 @@ import {
 // A reserved placement has no mounted contribution or resource binding.
 export const emptyId = 'workspace.empty'
 
+// Preset defaults apply equally to restored, duplicated and newly opened Areas.
+// Individual placements can override an Area's own settings.
+export interface AreaPreset {
+  config?: AreaConfig
+  shortcuts?: readonly { id: string; label?: string }[]
+  destination?: { id: string; label: string }
+  preferBelow?: string
+}
+
 export interface Workspace {
+  /** When supplied, the keys also define which contributions the picker offers. */
+  areas?: Readonly<Record<string, AreaPreset>>
+  projectCommands?: 'hidden'
   id: string
   /** The corresponding global destination for a scope-specific preset. */
   globalId?: string
   /** Scopes where this same layout can stay open as the Tab changes context. */
-  scopes?: readonly Scope[]
+  scopes?: readonly WorkspaceScope[]
   label: string
-  defaultScope: Scope
+  defaultScope: WorkspaceScope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
   statusBar?: StatusLayout
@@ -57,7 +69,7 @@ const area = Schema.Struct({
   kind: Schema.Literal('area'),
   id,
   areaId: id,
-  scope: Schema.Literal('global', 'project', 'file'),
+  scope: AreaScope,
 })
 const leaf = Schema.Struct({
   ...area.fields,
@@ -473,7 +485,7 @@ export function createArrangement(
           ? previousDesignLayout(workspace)
           : undefined
       const upgradeInterface =
-        ['api', 'interface-project', 'interface-file'].includes(workspace.id) &&
+        ['api', 'interface-project'].includes(workspace.id) &&
         workspace.defaultVersion === 3 &&
         [1, 2].includes(parsed.defaultVersion)
       // Home used version 1 both before and after Recent Chats was added.

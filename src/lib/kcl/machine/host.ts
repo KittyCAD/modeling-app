@@ -345,7 +345,12 @@ export async function openMachineModelingOwner(
     })
     rollback.push(stopGrid)
     const done = (event: Event) =>
-      lease.completed((event as CustomEvent).detail)
+      lease.completed(
+        (event as CustomEvent).detail,
+        model.hasEditsSinceLastExecutionSignal.peek()
+          ? undefined
+          : model.errors[0]
+      )
     model.addEventListener(KclManagerEvents.ExecutionDone, done)
     actor.start()
     // The scene executed before this actor could observe the empty graph.
@@ -496,8 +501,9 @@ export async function openMachineModelingOwner(
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
         : actorCommands
     })
+    // Interactive previews also serve commands from companion Areas.
     const commandDefinitions = computed(() =>
-      preview.value ? [] : toolbarCommands.value
+      preview.value && !context.previewTools?.value ? [] : toolbarCommands.value
     )
     const commandScope = computed(
       () =>

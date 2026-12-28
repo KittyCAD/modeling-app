@@ -7,6 +7,7 @@ import {
 } from '@src/components/environment/Environment'
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
 import { useSignals } from '@preact/signals-react/runtime'
+import { accountMenuItemClassName } from '@src/lib/appHeader/AccountDetailsContext'
 import { AutoUpdateDownloadStatus } from '@src/components/StatusBar/AutoUpdateDownloadStatus'
 import { AutoUpdateReadyStatus } from '@src/components/StatusBar/AutoUpdateReadyStatus'
 import {
@@ -38,12 +39,11 @@ export function AppUtilities() {
 export function AppDetails() {
   const [expanded, setExpanded] = useState(false)
   return (
-    <div className="flex flex-col gap-1 border-t b-4 px-2 py-1 text-xs text-2">
+    <div className="flex flex-col">
       {isDesktop() && APP_VERSION && (
         <ActionButton
           Element="externalLink"
-          variant="ghost"
-          size="sm"
+          className={accountMenuItemClassName}
           to={getReleaseUrl(APP_VERSION)}
         >
           Version v{APP_VERSION}
@@ -51,22 +51,27 @@ export function AppDetails() {
       )}
       <ActionButton
         Element="button"
-        variant="ghost"
-        size="sm"
         type="button"
         data-testid="account-environment"
         aria-expanded={expanded}
-        className="!justify-between !gap-2 !px-1"
+        className={accountMenuItemClassName}
         onClick={() => setExpanded(!expanded)}
       >
-        Environment <EnvironmentChip />
+        <span className="flex-1">Environment</span>
+        <span className="text-2">
+          <EnvironmentChip />
+        </span>
         <CustomIcon
           name={expanded ? 'caretUp' : 'caretDown'}
           className="h-3 w-3"
           aria-hidden
         />
       </ActionButton>
-      {expanded && <EnvironmentDescription />}
+      {expanded && (
+        <div className="p-1">
+          <EnvironmentDescription />
+        </div>
+      )}
     </div>
   )
 }

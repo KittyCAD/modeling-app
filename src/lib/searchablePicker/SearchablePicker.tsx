@@ -71,9 +71,9 @@ export function SearchablePicker({
   const compact = placement !== 'header'
   const caption = selected?.label ?? fallbackLabel
   const icon = selected?.icon ?? (placement === 'area' ? 'layout' : undefined)
-  const search = query?.trim().toLowerCase() ?? ''
+  const search = query?.trim().normalize().toLowerCase() ?? ''
   const filtered = options.filter((option) =>
-    option.label.toLowerCase().includes(search)
+    option.label.normalize().toLowerCase().includes(search)
   )
 
   return (

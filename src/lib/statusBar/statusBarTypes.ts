@@ -1,6 +1,6 @@
+import type { StatusContext } from '@src/lib/workspaces/WorkspaceStatus'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { TooltipProps } from '@src/components/Tooltip'
-import type { Location } from 'react-router-dom'
 
 export type StatusBarItemType = {
   id: string
@@ -29,13 +29,13 @@ export type StatusBarItemType = {
         }
       | {
           element: 'link' | 'externalLink'
-          href: string | ((location: Location) => string)
+          href: string
         }
       | {
           element: 'text'
         }
     ))
   | {
-      component: React.FC
+      component: React.FC<{ workspace?: StatusContext }>
     }
 )

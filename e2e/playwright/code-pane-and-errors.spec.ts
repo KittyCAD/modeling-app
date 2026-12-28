@@ -37,7 +37,7 @@ extrude001 = extrude(region001, length = 10mm)`
 
     // Ensure no badge is present
     const codeBadge = page.getByRole('button', {
-      name: 'Show first code error',
+      name: /^Text Editor.*[1-9][0-9]* errors?,/,
     })
     await expect(codeBadge).not.toBeVisible()
 
@@ -72,7 +72,9 @@ extrude001 = extrude(region001, length = 10mm)`
     await scene.settled({ expectError: true })
 
     // Ensure badge is present
-    const badge = page.getByRole('button', { name: 'Show first code error' })
+    const badge = page.getByRole('button', {
+      name: /^Text Editor.*[1-9][0-9]* errors?,/,
+    })
     await expect(badge).toBeVisible({
       timeout: 20_000,
     })

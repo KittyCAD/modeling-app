@@ -145,7 +145,7 @@ export function homeComposerPrompt(page: Page) {
 
 export function homeWorkspace(page: Page) {
   return page
-    .getByRole('main', { name: 'Home', exact: true })
+    .locator('main[data-workspace-scope="global"]')
     .locator('[data-workspace-canvas]')
 }
 

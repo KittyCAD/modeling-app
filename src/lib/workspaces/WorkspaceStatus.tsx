@@ -11,7 +11,10 @@ import {
 } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
-import type { Editor } from '@src/lib/editors/registry/contract'
+import type {
+  Editor,
+  EditorAreaGroup,
+} from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import {
   statusCandidates,
@@ -39,6 +42,7 @@ export interface StatusContext {
   companions: readonly Companion[]
   areas: readonly AreaContribution[]
   opening?: OpenProjectSession
+  active?: EditorAreaGroup
   editor?: Editor
 }
 const sideLabel = { start: 'Left', end: 'Right' }

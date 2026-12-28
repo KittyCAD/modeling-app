@@ -18,6 +18,7 @@ import {
 } from '@src/components/Toolbar/presentation'
 import type { Platform } from '@src/lib/utils'
 import {
+  Fragment,
   memo,
   useCallback,
   useMemo,
@@ -55,6 +56,44 @@ export type ToolbarViewEntry = ToolbarViewItem | ToolbarViewDropdown | 'break'
 export interface ToolbarExpansion {
   expanded: boolean
   toggle: () => void
+  hide?: () => void
+}
+
+type ExpandableToolbar = ToolbarExpansion & {
+  compact: (ToolbarViewItem | 'break')[]
+}
+
+// Keep the top row in place when expanding. Only show the remaining tools
+// below it, skipping separators for groups that moved entirely to the top.
+function previewRows(
+  items: readonly ToolbarViewEntry[],
+  expansion: ExpandableToolbar
+) {
+  const { compact } = expansion
+  const rows: (ToolbarViewEntry | ToolbarExpansion)[] = [...compact, expansion]
+  if (!expansion.expanded) return rows
+  const pinned = new Set(
+    compact.flatMap((item) => (item === 'break' ? [] : [item.id]))
+  )
+  let separator = false
+  for (const item of items) {
+    if (item === 'break') {
+      separator = rows.at(-1) !== expansion
+      continue
+    }
+    let next = item
+    if (isToolbarViewDropdown(item)) {
+      const array = item.array.filter((tool) => !pinned.has(tool.id))
+      if (!array.length) continue
+      next = { ...item, array }
+    } else if (pinned.has(item.id)) {
+      continue
+    }
+    if (separator) rows.push('break')
+    rows.push(next)
+    separator = false
+  }
+  return rows
 }
 
 function isToolbarViewDropdown(
@@ -64,7 +103,7 @@ function isToolbarViewDropdown(
 }
 
 export function ToolbarView({
-  items: currentModeItems,
+  items,
   expansion,
   mode,
   platform,
@@ -74,7 +113,7 @@ export function ToolbarView({
   children,
 }: {
   items: readonly ToolbarViewEntry[]
-  expansion?: ToolbarExpansion
+  expansion?: ExpandableToolbar
   mode: string
   platform: Platform
   disabled?: boolean
@@ -82,6 +121,7 @@ export function ToolbarView({
   idPrefix?: string
   children?: ReactNode
 }) {
+  const currentModeItems = expansion ? previewRows(items, expansion) : items
   const iconClassName =
     'group-disabled:text-chalkboard-50 !text-inherit dark:group-enabled:group-hover:!text-inherit'
   const bgClassName = '!bg-transparent'
@@ -94,14 +134,9 @@ export function ToolbarView({
   const tooltipContentClassName = !showRichContent
     ? ''
     : `${RICH_TOOLTIP_SURFACE_CLASS_NAME} !max-w-none`
-  // To remember the last selected item in a standard ActionButtonDropdown
+  // In Home, the selection can move commands between the top row and a dropdown.
   const [lastSelectedMultiActionItem, setLastSelectedMultiActionItem] =
-    useState(
-      new Map<
-        number /* index in currentModeItems */,
-        number /* index in maybeIconConfig */
-      >()
-    )
+    useState(new Map<string, string>())
   const [, setRecentDropdownItemIds] = useState(new Map<string, string[]>())
   const [visibleRecentDropdownItemIds, setVisibleRecentDropdownItemIds] =
     useState(new Map<string, string[]>())
@@ -171,6 +206,54 @@ export function ToolbarView({
                 key={'break-' + i}
                 className="h-5 w-[1px] block border-l b-4/60"
               />
+            )
+          } else if ('expanded' in maybeIconConfig) {
+            const { expanded, toggle, hide } = maybeIconConfig
+            return (
+              <Fragment key="expansion">
+                <ActionButton
+                  Element="button"
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={expanded ? 'Less' : 'More'}
+                  aria-expanded={expanded}
+                  onClick={toggle}
+                >
+                  <span data-expansion-label="">
+                    {expanded ? 'Less' : 'More'}
+                  </span>
+                  <CustomIcon
+                    name={expanded ? 'caretUp' : 'caretDown'}
+                    aria-hidden
+                  />
+                </ActionButton>
+                {hide && (
+                  <ActionButton
+                    Element="button"
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    aria-label="Hide toolbar"
+                    onClick={hide}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                    >
+                      <path d="M3.75 8h8.5" />
+                    </svg>
+                    <Tooltip position="bottom" keepInViewport>
+                      Hide toolbar
+                    </Tooltip>
+                  </ActionButton>
+                )}
+                {expanded && <div className="basis-full border-t b-4/60" />}
+              </Fragment>
             )
           } else if (isToolbarViewDropdown(maybeIconConfig)) {
             if (getToolbarDropdownDisplay(maybeIconConfig) === 'recent') {
@@ -297,7 +380,11 @@ export function ToolbarView({
 
             const selectedIcon =
               maybeIconConfig.array.find((c) => c.isActive) ||
-              maybeIconConfig.array[lastSelectedMultiActionItem.get(i) ?? 0]
+              maybeIconConfig.array.find(
+                (c) =>
+                  c.id === lastSelectedMultiActionItem.get(maybeIconConfig.id)
+              ) ||
+              maybeIconConfig.array[0]
 
             return (
               <ActionButtonDropdown
@@ -323,7 +410,7 @@ export function ToolbarView({
                   onClick: (event) => {
                     setLastSelectedMultiActionItem((previous) => {
                       const next = new Map(previous)
-                      next.set(i, maybeIconConfig.array.indexOf(itemConfig))
+                      next.set(maybeIconConfig.id, itemConfig.id)
                       return next
                     })
                     itemConfig.onClick(event)
@@ -466,18 +553,6 @@ export function ToolbarView({
             </div>
           )
         })}
-        {expansion && (
-          <ActionButton
-            Element="button"
-            type="button"
-            tabIndex={0}
-            className={`h-7 px-2 ${buttonBorderClassName} ${buttonBgClassName}`}
-            aria-expanded={expansion.expanded}
-            onClick={expansion.toggle}
-          >
-            {expansion.expanded ? 'Less' : 'More'}
-          </ActionButton>
-        )}
       </ul>
       <div className="flex flex-col items-center absolute top-full left-1/2 -translate-x-1/2">
         {children}

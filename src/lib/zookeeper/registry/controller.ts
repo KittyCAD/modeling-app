@@ -128,7 +128,9 @@ interface ProjectHost {
     | { editors: readonly Editor[]; saving: EditorSave }
     | undefined
   activeFile: () => FileEntry | undefined
-  activeSource: () => { file: FileEntry; code: string } | undefined
+  activeSource: () =>
+    | { file: FileEntry; code: string; isBinary?: boolean }
+    | undefined
 }
 export type ZookeeperSessionControllerDependencies =
   | LegacyZookeeperSessionControllerDependencies
@@ -137,13 +139,18 @@ export type ZookeeperSessionControllerDependencies =
       'kclManager' | 'project' | 'session' | 'background'
     > & {
       background?: never
-      /** Omit to resume the latest chat, use null for a new chat. */
+      /** Omit to resume the selection or latest chat, use null for a new chat. */
       initialConversationId?: string | null
+      /** The prior presentation's selection, valid only while still in history. */
+      resumeConversationId?: string
       activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshOpening: () => Promise<void>
-      prepareModelReveal?: () => ZookeeperNewFileRequest['reveal']
+      prepareModelReveal?: (
+        requestId: string,
+        busy: ReadonlySignal<boolean>
+      ) => ZookeeperNewFileRequest['reveal']
       savedRevision: () => string | undefined
     })
 
@@ -165,6 +172,7 @@ type QueuedProjectContext = {
   project: Project
   file: FileEntry
   code?: string
+  isBinary?: boolean
   path: string
   editor?: ModelingEditor
   fileNames: ModelingEditor['fileNames']
@@ -487,7 +495,32 @@ class SessionController implements ZookeeperSessionController {
 
   private createEditHistory() {
     const editor = this.editor
-    if (!editor) return
+    if (!editor) {
+      if (!('projectHost' in this.deps)) return
+      const host = this.deps.projectHost
+      return new ZookeeperEditPatchHistory(
+        {
+          findEditor: (path) => {
+            const documents = host.documents?.()
+            const current = documents?.editors.find(
+              (item) => item.src.peek() === path
+            )
+            if (
+              !documents ||
+              !current ||
+              current.binary ||
+              current.signal.aborted ||
+              current.readOnly.peek()
+            )
+              return
+            const state = documents.saving.state(current).peek()
+            if (!state.dirty && !state.saving) return current
+          },
+        },
+        this.deps.fileOperations,
+        (path) => !!host.identity() && host.project()?.path === path
+      )
+    }
     return new ZookeeperEditPatchHistory(
       editor,
       this.deps.fileOperations,
@@ -531,7 +564,9 @@ class SessionController implements ZookeeperSessionController {
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
       prepareModelReveal:
-        'projectHost' in deps ? deps.prepareModelReveal : undefined,
+        'projectHost' in deps
+          ? (id) => deps.prepareModelReveal?.(id, this.hasPendingWork)
+          : undefined,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       syncSavedEdits:
         'projectHost' in deps
@@ -1236,6 +1271,7 @@ class SessionController implements ZookeeperSessionController {
       file,
       path: file.path,
       code: source?.code ?? editor?.code,
+      isBinary: source?.isBinary,
       editor,
       fileNames: editor?.fileNames ?? {},
     }
@@ -1268,7 +1304,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private collectFiles(
-    { project, path, fileNames }: QueuedProjectContext,
+    { project, path, fileNames, isBinary }: QueuedProjectContext,
     contents: string,
     options: { kclOnly?: boolean; skipUnreadableFiles?: boolean } = {}
   ) {
@@ -1276,7 +1312,8 @@ class SessionController implements ZookeeperSessionController {
       exclude: isSavedResult,
       fileOperations: this.deps.fileOperations,
       selectedFileContents: contents,
-      selectedFilePath: path,
+      // Only text editors can override the file's stored bytes with a draft.
+      selectedFilePath: isBinary ? undefined : path,
       fileNames,
       projectContext: project,
       ...options,
@@ -1319,6 +1356,7 @@ class SessionController implements ZookeeperSessionController {
         return (
           current?.path === editorPath &&
           current.code === capturedCode &&
+          current.isBinary === context.isBinary &&
           current.editor === kclManager
         )
       }
@@ -1349,14 +1387,14 @@ class SessionController implements ZookeeperSessionController {
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
     let resolveReferences: ResolveSelectionReferences | undefined
     try {
-      // Saving the chat ID changes project.toml and advances the cloud revision.
-      if (project.cloudProjectId)
-        await this.saveConversationId(this.actor.getSnapshot(), {
-          beforePrompt: true,
-        })
+      // Save the chat ID in project.toml before capturing local files or the cloud revision.
+      const save = this.saveConversationId(this.actor.getSnapshot(), {
+        beforePrompt: true,
+      })
+      if (save) await save
       if (!this.active || !isCurrent() || !isValidContext()) return false
       revision = savedRevision()
-      if (!zdsProject && !context.shell) {
+      if (!zdsProject && !context.shell && !context.isBinary) {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([
@@ -1368,11 +1406,11 @@ class SessionController implements ZookeeperSessionController {
       ])
       projectFiles = promptInputs[0]
       if (revision) {
-        const activeBytes = await this.deps.fileOperations.readFile(editorPath)
-        if (
-          new TextDecoder().decode(activeBytes) !== editorCode ||
-          savedRevision() !== revision
-        ) {
+        const textChanged =
+          !context.isBinary &&
+          (await readTextFile(this.deps.fileOperations, editorPath)) !==
+            editorCode
+        if (textChanged || savedRevision() !== revision) {
           revision = undefined
           projectFiles = await this.collectFiles(context, editorCode)
         }
@@ -1719,7 +1757,12 @@ class SessionController implements ZookeeperSessionController {
     const applyHistory = (ids: readonly string[]) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
-      finish(this.deps.background?.conversationId ?? ids.at(-1))
+      const resume =
+        'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
+      finish(
+        this.deps.background?.conversationId ??
+          (resume && ids.includes(resume) ? resume : ids.at(-1))
+      )
     }
     if (this.deps.background) {
       applyHistory(this.deps.background.history)
@@ -1839,7 +1882,7 @@ class SessionController implements ZookeeperSessionController {
     const generation = ++this.continueCheckGeneration
     this.isResumingInterruptedTurnSignal.value = true
     const files =
-      zdsProject || context.shell
+      zdsProject || context.shell || context.isBinary
         ? this.collectFiles(context, context.code ?? '')
         : readTextFile(this.deps.fileOperations, path).then((code) =>
             this.collectFiles(context, code)

@@ -1,3 +1,5 @@
+import { EditorProblems } from '@src/lib/editorProblems/EditorProblems'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { ActionButton } from '@src/components/ActionButton'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import fsZds from '@src/lib/fs-zds'
@@ -49,6 +51,7 @@ import {
   Fragment,
   Suspense,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -62,6 +65,8 @@ import {
 import { CustomIcon } from '@src/components/CustomIcon'
 import { areaPickerGroups } from '@src/lib/workspaces/areaPickerGroups'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
+import { AreaNavigation } from '@src/lib/workspaces/AreaNavigation'
+import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import type {
   EditorsService,
@@ -99,6 +104,7 @@ function hasWorkspaceBinding(context: AreaContext, area: AreaContribution) {
 }
 
 type Host = {
+  reports?: WorkspaceShellInputs['reports']
   tabs?: Tabs
   selection?: WorkspaceSelection
   context: AreaContext
@@ -115,6 +121,7 @@ type TreeHost = Omit<Host, 'update'> & {
   primary: Set<string>
   contextFor: (item: LayoutLeaf) => AreaContext
   commandOwners: Set<string>
+  targets: Set<string>
   duplicates: Set<string>
   edit: Editing
   disabled: Set<string>
@@ -122,6 +129,68 @@ type TreeHost = Omit<Host, 'update'> & {
 }
 
 function AreaContent({
+  host,
+  layout,
+  area,
+}: {
+  host: TreeHost
+  layout: LayoutLeaf
+  area: AreaContribution
+}) {
+  useSignals()
+  const { arrangement } = host
+  const preset = arrangement?.definition.areas?.[area.id]
+  const defaults = preset?.config
+  // Editor bindings release their settings on identity changes.
+  const config = useMemo(
+    () =>
+      defaults && layout.config
+        ? { ...defaults, ...layout.config }
+        : (layout.config ?? defaults),
+    [defaults, layout.config]
+  )
+  const context = host.contextFor(layout)
+  const projectReadOnly =
+    context.scope !== 'global' &&
+    !context.opening.project.value.metadata.readWriteAccess
+  const hasProblemIndicator =
+    !!host.reports && !!arrangement && layout.scope === 'file'
+  const presentation = useMemo(
+    () => ({ config, projectReadOnly, hasProblemIndicator }),
+    [config, projectReadOnly, hasProblemIndicator]
+  )
+  return (
+    <AreaPresentationContext.Provider value={presentation}>
+      <AreaBody
+        host={host}
+        area={area}
+        layout={config === layout.config ? layout : { ...layout, config }}
+      />
+      {arrangement &&
+        preset &&
+        (preset.shortcuts || preset.destination) &&
+        hasWorkspaceBinding(context, area) && (
+          <AreaNavigation
+            preset={preset}
+            arrangement={arrangement}
+            selection={host.selection}
+            lockedFile={
+              area.scope === 'file' &&
+              context.scope === 'project' &&
+              host.context.scope === 'project' &&
+              context.active !== host.context.active
+                ? context.active?.editor.src.value
+                : undefined
+            }
+            choices={host.areas}
+            label={area.label}
+          />
+        )}
+    </AreaPresentationContext.Provider>
+  )
+}
+
+function AreaBody({
   area,
   host,
   layout,
@@ -178,9 +247,9 @@ function AreaContent({
     <AdditionalSurface
       documentHistory={host.documentHistory}
       config={layout.config}
-      workspaceId={host.arrangement?.definition.id}
       editors={context.editors}
       instance={context.active}
+      isTarget={host.targets.has(layout.id)}
       workspaceRole={workspaceRole}
       areaId={area.id}
     />
@@ -188,7 +257,6 @@ function AreaContent({
     <EditorArea
       documentHistory={host.documentHistory}
       config={layout.config}
-      workspaceId={host.arrangement?.definition.id}
       editors={context.editors}
       instance={context.active}
       workspaceRole={workspaceRole}
@@ -203,17 +271,17 @@ function AreaContent({
 function AdditionalSurface({
   documentHistory,
   config,
-  workspaceId,
   editors,
   instance,
+  isTarget,
   workspaceRole,
   areaId,
 }: {
   documentHistory: boolean
   config?: LayoutLeaf['config']
-  workspaceId?: string
   editors: EditorsService
   instance: EditorAreaGroup
+  isTarget: boolean
   workspaceRole: 'primary' | 'additional'
   areaId: string
 }) {
@@ -230,19 +298,18 @@ function AdditionalSurface({
   }, [editors, instance, areaId])
   useLayoutEffect(() => {
     if (
-      workspaceRole === 'primary' &&
+      isTarget &&
       surface &&
       !(surface instanceof Error) &&
       surface.editor === instance.editor
     )
       return editors.attachAreaTarget(instance, areaId, surface)
-  }, [editors, instance, surface, areaId, workspaceRole])
+  }, [editors, instance, surface, areaId, isTarget])
   if (surface instanceof Error) return <p role="alert">{surface.message}</p>
   return surface && surface.editor === instance.editor ? (
     <EditorArea
       documentHistory={documentHistory}
       config={config}
-      workspaceId={workspaceId}
       workspaceRole={workspaceRole}
       instance={surface}
       editors={editors}
@@ -258,24 +325,31 @@ function AreaIndicator({
   host: TreeHost
   layout: LayoutLeaf
 }) {
+  useSignals()
+  const { arrangement, reports, areas } = host
   const context = host.contextFor(layout)
   if (
-    host.arrangement?.arranging.value ||
+    !reports ||
+    !arrangement ||
+    arrangement.arranging.value ||
     layout.scope !== 'file' ||
     context.scope === 'global' ||
-    host.duplicates.has(layout.id)
+    !context.active ||
+    host.duplicates.has(layout.id) ||
+    !hasArea(layout, areas)
   )
     return null
-  const instance = context.active
-  const area = host.areas.find((a) => a.id === layout.areaId)
-  if (!instance || area?.scope !== 'file' || !area.Indicator) return null
   return (
-    <area.Indicator
-      instance={instance}
-      reveal={() => {
-        if (layout.collapsed)
-          host.change(layout.id, () => ({ ...layout, collapsed: false }))
+    <EditorProblems
+      workspace={{
+        arrangement,
+        areas,
+        active: context.active,
+        opening: context.opening,
       }}
+      editors={context.editors}
+      reports={reports}
+      compact={layout}
     />
   )
 }
@@ -901,6 +975,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
 }
 
 export function WorkspaceHost({
+  reports,
   tabs,
   layout,
   context,
@@ -936,7 +1011,6 @@ export function WorkspaceHost({
           : undefined
       bound.set(item.id, {
         ...context,
-        scope: active ? 'file' : 'project',
         active,
       })
     }
@@ -968,11 +1042,8 @@ export function WorkspaceHost({
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   useAreaReveal(arrangement, choices, context, tabs)
   const owners = useRef<PresentationOwners>(new Map())
-  const { nextOwners, primary, commandOwners, duplicates } = planPresentations(
-    items,
-    contextFor,
-    owners.current
-  )
+  const { nextOwners, primary, commandOwners, duplicates, targets } =
+    planPresentations(items, contextFor, owners.current)
   useLayoutEffect(() => {
     owners.current = nextOwners
   })
@@ -1086,6 +1157,8 @@ export function WorkspaceHost({
     },
   }
   const host: TreeHost = {
+    reports,
+    selection,
     context,
     contextFor,
     documentHistory: bound.size > 0,
@@ -1095,6 +1168,7 @@ export function WorkspaceHost({
     edit,
     placement,
     commandOwners,
+    targets,
     duplicates,
     primary,
     toggle: (item) =>

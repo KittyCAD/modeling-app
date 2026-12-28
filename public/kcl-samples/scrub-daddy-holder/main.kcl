@@ -55,7 +55,6 @@ pegRegion = region(segments = [pegSketch.circle1])
 holder = extrude(pegRegion, length = spongeThickness - magnetThickness, tagEnd = $capEnd001)
   |> fillet(
        radius = 2,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [pegRegion.tags.circle1, capEnd001]
@@ -67,7 +66,6 @@ holder = extrude(pegRegion, length = spongeThickness - magnetThickness, tagEnd =
 fillet001 = fillet(
   base,
   radius = 5,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [

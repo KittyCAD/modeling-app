@@ -102,7 +102,7 @@ it('shares pending part specs across Areas and blocks Shipping while either Area
   expect(
     screen.queryAllByRole('combobox', { name: 'Project Files' })
   ).toHaveLength(0)
-  expect(screen.getAllByText('All KCL models are in this job.')).toHaveLength(2)
+  expect(screen.getAllByText('All models are in this job.')).toHaveLength(2)
   fireEvent.click(row)
   fillField('Quantity', '12', pane('Left'))
   expect(pane('Right').getByLabelText('Quantity')).toHaveValue(12)
@@ -232,7 +232,7 @@ it('retries only the failed part with a fresh read and keeps the other parts', a
   const { panes, pane } = await linkedAreas(files, ['pin.kcl'])
   let revision = 'first-save'
   const { request } = mockCloudQuote(() => assemblyResponse(files, revision))
-  const retry = Promise.withResolvers<Map<string, never[]>>()
+  const retry = Promise.withResolvers<Awaited<ReturnType<typeof checkBodies>>>()
   checkBodies
     .mockResolvedValueOnce(new EngineUnavailableError(cloudPart('bracket.kcl')))
     .mockReturnValueOnce(retry.promise)
