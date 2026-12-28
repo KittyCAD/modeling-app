@@ -1,4 +1,5 @@
 import type { ReadonlySignal } from '@preact/signals-core'
+import type { AreaTools } from '@src/lib/editors/tools/tools'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
@@ -78,6 +79,7 @@ export type ModelingSceneAccess = Pick<
 export interface ModelingViewContext {
   /** This view can inspect geometry while Zookeeper still edits the shared document. */
   preview?: ReadonlySignal<boolean>
+  tools: AreaTools
   readonly importFile?: (projectRelativePath: string) => void
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>
