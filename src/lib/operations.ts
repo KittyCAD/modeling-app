@@ -10,10 +10,6 @@ import type {
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { KclManager } from '@src/lang/KclManager'
 import { toUtf16 } from '@src/lang/errors'
-import {
-  editFunctionCall,
-  type FunctionCallArgumentEdit,
-} from '@src/lang/modifyAst/functions'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
   deleteTermFromUnlabeledArgumentArray,
@@ -45,7 +41,6 @@ import {
   getSketchVariableNameFromNodePath,
   getVariableNameFromNodePath,
   retrieveSelectionsFromOpArg,
-  valueOrVariable,
 } from '@src/lang/queryAst'
 import type { StdLibCallOp } from '@src/lang/queryAst'
 import type { Artifact } from '@src/lang/std/artifactGraph'
@@ -61,7 +56,6 @@ import {
   type Program,
   getOperationsForModule,
   parse,
-  recast,
   resultIsOk,
   ROOT_MODULE_ID,
   pathToNodeFromRustNodePath,
@@ -170,17 +164,16 @@ export async function prepareToEditFunctionCall({
   const parsed = parse(code, wasmInstance)
   if (isErr(parsed)) return parsed
   if (!resultIsOk(parsed)) return staleError()
-  const ast = parsed.program
-  const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath)
   const result = getNodeFromPath<Node<CallExpressionKw>>(
-    ast,
-    nodeToEdit,
+    parsed.program,
+    pathToNodeFromRustNodePath(operation.nodePath),
     wasmInstance,
     'CallExpressionKw'
   )
   if (isErr(result)) return result
   const call = result.node
   if (
+    call.type !== 'CallExpressionKw' ||
     call.start !== operation.sourceRange[0] ||
     call.end !== operation.sourceRange[1]
   ) {
@@ -190,7 +183,9 @@ export async function prepareToEditFunctionCall({
   const args: {
     key: string
     name: string | null
-    start: number
+    from: number
+    to: number
+    prefix: string
     source: string
   }[] = []
   const commandArgs: NonNullable<Command['args']> = {}
@@ -199,9 +194,10 @@ export async function prepareToEditFunctionCall({
   const labels = new Map(
     Object.entries(labeledArgs).map(([name, arg]) => [arg.sourceRange[0], name])
   )
-  const expressions = call.arguments.map(({ arg }) => arg)
-  if (call.unlabeled) expressions.unshift(call.unlabeled)
-  for (const expression of expressions) {
+  const expressions = call.unlabeled
+    ? [{ arg: call.unlabeled, label: null }, ...call.arguments]
+    : call.arguments
+  for (const { arg: expression, label } of expressions) {
     const name = labels.get(expression.start) ?? null
     const runtime = name === null ? unlabeledArg : labeledArgs[name]
     if (
@@ -212,11 +208,11 @@ export async function prepareToEditFunctionCall({
     )
       continue
     const key = `argument${args.length}`
-    const source = code.slice(
-      toUtf16(expression.start, code),
-      toUtf16(expression.end, code)
-    )
-    args.push({ key, name, start: expression.start, source })
+    const from = toUtf16(expression.start, code)
+    const to = toUtf16(expression.end, code)
+    const source = code.slice(from, to)
+    const prefix = name !== null && !label ? `${name} = ` : ''
+    args.push({ key, name, from, to, prefix, source })
     commandArgs[key] = {
       inputType: 'kcl',
       displayName: name ?? 'Input',
@@ -232,31 +228,8 @@ export async function prepareToEditFunctionCall({
     )
   }
 
-  const buildEdit = (values: Record<string, unknown>) => {
-    if (!isCurrent()) return staleError()
-    const edits: FunctionCallArgumentEdit[] = []
-    for (const arg of args) {
-      const value = values[arg.key]
-      if (!isKclCommandValue(value)) {
-        return new Error(`Enter ${arg.name ?? 'Input'}.`)
-      }
-      if (value.valueText !== arg.source) {
-        edits.push({
-          name: arg.name,
-          start: arg.start,
-          value: valueOrVariable(value),
-        })
-      }
-    }
-    if (!edits.length) return
-    return editFunctionCall({
-      ast,
-      nodeToEdit,
-      arguments: edits,
-      wasmInstance,
-    })
-  }
-
+  let validationId = 0
+  let validatedCode: string | undefined
   const command: Command = {
     name: 'Edit Function Call',
     displayName: `Edit ${operation.group.name ?? 'function'}`,
@@ -266,22 +239,42 @@ export async function prepareToEditFunctionCall({
     needsReview: true,
     args: commandArgs,
     reviewValidation: async ({ argumentsToSubmit }) => {
-      const edit = buildEdit(argumentsToSubmit)
-      if (!edit || isErr(edit)) return edit
-      const error = await kclManager.rustContext.validateProgram(
-        edit.modifiedAst
-      )
+      const id = ++validationId
+      validatedCode = undefined
       if (!isCurrent()) return staleError()
-      return error
+      let draft = code
+      for (const arg of args.toReversed()) {
+        const value = argumentsToSubmit[arg.key]
+        if (!isKclCommandValue(value)) {
+          return new Error(`Enter ${arg.name ?? 'Input'}.`)
+        }
+        if (value.valueText === arg.source) continue
+        draft =
+          draft.slice(0, arg.from) +
+          arg.prefix +
+          value.valueText +
+          draft.slice(arg.to)
+      }
+      if (draft === code) return
+      const parsedDraft = parse(draft, wasmInstance)
+      if (isErr(parsedDraft)) return parsedDraft
+      if (!resultIsOk(parsedDraft)) {
+        return new Error(
+          parsedDraft.errors[0]?.message ?? 'Invalid function call.'
+        )
+      }
+      const error = await kclManager.rustContext.validateProgram(
+        parsedDraft.program
+      )
+      if (id !== validationId || !isCurrent()) return staleError()
+      if (error) return error
+      validatedCode = draft
     },
-    onSubmit: (values: Record<string, unknown> | undefined) => {
-      if (!values) return new Error('No function arguments provided.')
-      const edit = buildEdit(values)
-      if (!edit || isErr(edit)) return edit
-      const code = recast(edit.modifiedAst, wasmInstance)
-      if (isErr(code)) return code
+    onSubmit: () => {
+      if (!isCurrent()) return staleError()
+      if (validatedCode === undefined) return
       kclManager.updateCodeEditor(
-        code,
+        validatedCode,
         {
           shouldExecute: false,
           shouldWriteToDisk: true,
@@ -289,8 +282,8 @@ export async function prepareToEditFunctionCall({
         },
         { annotations: [isolateHistory.of('full')] }
       )
-      if (kclManager.code !== code) return staleError()
-      return kclManager.executeCode(code)
+      if (kclManager.code !== validatedCode) return staleError()
+      return kclManager.executeCode(validatedCode)
     },
   }
   return { command, argDefaultValues }

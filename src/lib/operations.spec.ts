@@ -240,17 +240,17 @@ function moduleBegin(name: string): Operation {
 }
 
 describe('operations.test.ts', () => {
-  it('opens a call in an array bound and rejects stale edits before opening, during validation, and at submit', async () => {
+  it('opens an array bound call and blocks stale or interrupted edits', async () => {
     const world = await buildTheWorldAndNoEngineConnection()
     const { kclManager, rustContext, instance } = world
     const path = kclManager.path
     const code = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
-fn floorCount(n) {
+fn floorCount(@n) {
   count = n + 1
   return count
 }
-levels = [0..<floorCount(n = 5)]
+levels = [0..<floorCount(5)]
 `
     try {
       const ast = assertParse(code, instance)
@@ -282,12 +282,14 @@ levels = [0..<floorCount(n = 5)]
           ...world.commandBarActor.getSnapshot().context,
           argumentsToSubmit: values,
         })
+      expect(await review()).toBeUndefined()
       const wait = vi.spyOn(rustContext, 'waitForAllEngineModelingCommands')
       wait.mockRejectedValueOnce(new DOMException('Interrupted', 'AbortError'))
       expect(await review()).toBeInstanceOf(Error)
       wait.mockRejectedValueOnce(new Error('Engine disconnected'))
       expect(await review()).toBeInstanceOf(Error)
       wait.mockRestore()
+      command.onSubmit(values)
       expect(update).not.toHaveBeenCalled()
       const pending = Promise.withResolvers<undefined>()
       const validate = vi

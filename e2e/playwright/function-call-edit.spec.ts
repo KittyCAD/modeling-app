@@ -13,7 +13,6 @@ test(
     folderSetupFn,
     homePage,
     scene,
-    editor,
     toolbar,
     modelingDialog,
   }) => {
@@ -31,9 +30,9 @@ export fn makePost(height, doubled, caption) {
 import makePost from "post.kcl"
 fn helper(size) { return size }
 height = 10mm
-caption = "original"
-// Keep the caller's parameters.
-pillar = makePost(height, doubled = false, caption)
+caption = "start"
+// Keep the café 🏢 and the caller's formatting.
+pillar = makePost(height, doubled  = false, caption)
 later = 50mm
 `
     let projectDir = ''
@@ -87,25 +86,25 @@ later = 50mm
     await operation.dblclick()
     await modelingDialog.fillInput('height', '6mm + 6mm')
     await modelingDialog.fillInput('doubled', 'true')
-    await modelingDialog.fillInput('caption', '"edited"')
+    await modelingDialog.fillInput('caption', '"XY"')
     await expect(modelingDialog.submitButton).toBeEnabled()
     await expect(
       modelingDialog.locator.getByText("Can't calculate")
     ).toHaveCount(0)
     await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
     await setAutoRender(true)
-    await editor.expectEditor.toContain('height = 6mm + 6mm')
-    await editor.expectEditor.toContain('height = 10mm')
-    await editor.expectEditor.toContain('doubled = true')
-    await editor.expectEditor.toContain('caption = "edited"')
-    await editor.expectEditor.toContain("// Keep the caller's parameters.")
-    const edited = await readEditorCode(page)
+    const edited = code.replace(
+      'makePost(height, doubled  = false, caption)',
+      'makePost(height = 6mm + 6mm, doubled  = true, caption = "XY")'
+    )
+    await expect.poll(() => readEditorCode(page)).toBe(edited)
     await expect
       .poll(() => fs.readFile(mainPath, { encoding: 'utf-8' }))
       .toBe(edited)
 
     await operation.dblclick()
     await expect(modelingDialog.input('height')).toHaveText('6mm + 6mm')
+    await expect(modelingDialog.input('caption')).toHaveText('"XY"')
     await modelingDialog.fillInput('height', 'helper(size = 20mm, typo = 1)')
     await modelingDialog.submitButton.click()
     await expect(modelingDialog.locator.getByRole('alert')).toContainText(
