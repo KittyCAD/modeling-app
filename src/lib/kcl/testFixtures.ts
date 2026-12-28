@@ -7,8 +7,6 @@ import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
 import { createSettings } from '@src/lib/settings/initialSettings'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { createCommandBar } from '@src/lib/commands/commandBar'
 import { settingsMachine } from '@src/machines/settingsMachine'
 import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import { onTestFinished, vi } from 'vitest'
@@ -17,15 +15,9 @@ import { createActor } from 'xstate'
 /** Unstarted actors supply real settings contracts without persistence or native initialization. */
 export function createTestSettings() {
   const current = signal(createSettings())
-  const wasm = new Promise<ModuleType>(() => {})
-  const commands = createCommandBar({
-    commands: [],
-    wasmInstancePromise: wasm,
-  })
   const actor = createActor(settingsMachine, {
     input: {
       ...current.peek(),
-      commandDispatch: commands,
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
@@ -34,7 +26,6 @@ export function createTestSettings() {
   })
   onTestFinished(() => {
     actor.stop()
-    commands.dispose()
   })
   return {
     current,

@@ -9,7 +9,7 @@ import settingsRegistryItem, {
 } from '@src/lib/settings/registry'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import {
-  type CommandSystemService,
+  commandsFacet,
   commandSystemService,
 } from '@src/registry/contracts/commands'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
@@ -58,13 +58,9 @@ describe('settings extension', () => {
       expect.objectContaining({ replace: false })
     )
   })
-  it('constructs its actor from injected commands and files without global service providers', async () => {
+  it('contributes commands without a command dispatcher and honors the visibility preference', async () => {
     const registry = new Registry()
-    const commands = {
-      send: vi.fn(),
-    } as unknown as CommandSystemService
     const owner = createSettingsExtension({
-      commands: factory({ create: () => ({ exports: commands }) }),
       files: factory({
         create: () => ({ exports: { operations: testFileOperations } }),
       }),
@@ -74,7 +70,13 @@ describe('settings extension', () => {
       const context = registry
         .required(settingsService)
         .actor.getSnapshot().context
-      expect(context.commandDispatch).toBe(commands)
+      const names = () =>
+        registry.get(commandsFacet).map((command) => command.name)
+      expect(names()).toContain('modeling.defaultUnit')
+      context.commandBar.includeSettings.user = false
+      expect(names()).toEqual([])
+      context.commandBar.includeSettings.user = true
+      expect(names()).toContain('modeling.defaultUnit')
       expect(context.fileOperations).toBe(testFileOperations)
       expect(registry.optional(commandSystemService)).toBeUndefined()
       expect(registry.optional(fileOperationsService)).toBeUndefined()

@@ -7,8 +7,6 @@ import type { BaseUnit, SettingsLevel } from '@src/lib/settings/settingsTypes'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import { area } from '@src/lib/workspaces/presets'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { createCommandBar } from '@src/lib/commands/commandBar'
 import {
   getOnlySettingsFromContext,
   settingsMachine,
@@ -27,11 +25,6 @@ vi.mock('react-hot-toast', () => ({ default: mockToast }))
 afterEach(() => vi.restoreAllMocks())
 
 function createColorSettingsHarness(initialSettings = createSettings()) {
-  const wasmInstancePromise = new Promise<ModuleType>(() => {})
-  const commandBar = createCommandBar({
-    commands: [],
-    wasmInstancePromise,
-  })
   const writes: {
     user: string | undefined
     project: string | undefined
@@ -76,7 +69,6 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
               finishReload = resolve
             })
         ),
-        registerCommands: fromCallback(() => () => {}),
         watchSystemTheme: fromCallback(() => () => {}),
       },
     }),
@@ -88,7 +80,6 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
           name: 'first',
           readWriteAccess: true,
         },
-        commandDispatch: commandBar,
         defaultProjectLibraries: [],
         projectLibrarySettingDefaultPolicies: [],
         extensionSettings: {},
@@ -114,7 +105,6 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
     maximumActiveWrites: () => maximumActiveWrites,
     stop: () => {
       actor.stop()
-      commandBar.dispose()
     },
   }
 }
@@ -342,11 +332,6 @@ describe('settingsMachine', () => {
     async (style, enabled) => {
       const initialSettings = createSettings()
       initialSettings.modeling.enableSSAO.user = enabled
-      const wasmInstancePromise = Promise.resolve({} as ModuleType)
-      const commandBar = createCommandBar({
-        commands: [],
-        wasmInstancePromise,
-      })
       const persisted: Array<{
         style: string
         ssao: boolean
@@ -364,14 +349,12 @@ describe('settingsMachine', () => {
               })
               return undefined
             }),
-            registerCommands: fromCallback(() => () => {}),
             watchSystemTheme: fromCallback(() => () => {}),
           },
         }),
         {
           input: {
             ...initialSettings,
-            commandDispatch: commandBar,
             defaultProjectLibraries: [],
             projectLibrarySettingDefaultPolicies: [],
             extensionSettings: {},
@@ -438,7 +421,6 @@ describe('settingsMachine', () => {
         ).toBe(style)
       } finally {
         actor.stop()
-        commandBar.dispose()
       }
     }
   )
@@ -473,14 +455,8 @@ describe('settingsMachine', () => {
 
   it('keeps service dependencies out of settings values', () => {
     const settings = createSettings()
-    const wasmInstancePromise = Promise.resolve({} as ModuleType)
-    const commandBar = createCommandBar({
-      commands: [],
-      wasmInstancePromise,
-    })
     const context: SettingsMachineContext = {
       ...settings,
-      commandDispatch: commandBar,
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
@@ -490,8 +466,6 @@ describe('settingsMachine', () => {
     }
 
     expect(getOnlySettingsFromContext(context)).toEqual(settings)
-
-    commandBar.dispose()
   })
 
   it('serializes settings events received while persistence is pending', async () => {
@@ -504,11 +478,6 @@ describe('settingsMachine', () => {
     let maximumActiveWrites = 0
     const initialSettings = createSettings()
     initialSettings.modeling.defaultUnit.user = 'in'
-    const wasmInstancePromise = Promise.resolve({} as ModuleType)
-    const commandBar = createCommandBar({
-      commands: [],
-      wasmInstancePromise,
-    })
     vi.spyOn(settingsUtils, 'saveSettings').mockImplementation(
       async (_fileOperations, settings, _extensions, path) => {
         persistedUnits.push(settings.modeling.defaultUnit.project)
@@ -527,13 +496,11 @@ describe('settingsMachine', () => {
       settingsMachine.provide({
         actors: {
           loadUserSettings: fromPromise(async () => initialSettings),
-          registerCommands: fromCallback(() => () => {}),
           watchSystemTheme: fromCallback(() => () => {}),
         },
       }),
       {
         input: {
-          commandDispatch: commandBar,
           currentProject: {
             path: projectPath,
             name: 'bracket',
@@ -613,7 +580,6 @@ describe('settingsMachine', () => {
     expect(maximumActiveWrites).toBe(1)
 
     actor.stop()
-    commandBar.dispose()
   })
 })
 
@@ -634,11 +600,6 @@ describe('settings edits during a disk reload', () => {
       const consoleError = vi
         .spyOn(console, 'error')
         .mockImplementation(() => {})
-      const wasmInstancePromise = Promise.resolve({} as ModuleType)
-      const commandBar = createCommandBar({
-        commands: [],
-        wasmInstancePromise,
-      })
       const actor = createActor(
         settingsMachine.provide({
           actors: {
@@ -648,14 +609,12 @@ describe('settings edits during a disk reload', () => {
               persistedUnits.push(input.context.modeling.defaultUnit.project)
               return undefined
             }),
-            registerCommands: fromCallback(() => () => {}),
             watchSystemTheme: fromCallback(() => () => {}),
           },
         }),
         {
           input: {
             ...createSettings(),
-            commandDispatch: commandBar,
 
             defaultProjectLibraries: [],
             projectLibrarySettingDefaultPolicies: [],
@@ -687,7 +646,6 @@ describe('settings edits during a disk reload', () => {
         expect(consoleError).toHaveBeenCalledTimes(rejectReload ? 1 : 0)
       } finally {
         actor.stop()
-        commandBar.dispose()
         consoleError.mockRestore()
       }
     }

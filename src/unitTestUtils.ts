@@ -136,7 +136,6 @@ export async function buildTheWorldAndConnectToEngine({
   const settingsActor = createActor(settingsMachine, {
     input: {
       fileOperations: testFileOperations,
-      commandDispatch: commandBar,
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
@@ -282,7 +281,6 @@ export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
   const settingsActor = createActor(settingsMachine, {
     input: {
       fileOperations: testFileOperations,
-      commandDispatch: commandBar,
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},

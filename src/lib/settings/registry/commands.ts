@@ -1,3 +1,4 @@
+import type { ResolvedExtensionSettings } from '@src/lib/settings/extensionSettings'
 import { deferOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 
@@ -42,16 +43,18 @@ const levelArgConfig = (
     isProjectAvailable && hideOnLevel !== 'project' ? 'project' : 'user',
   skip: true,
   options:
-    isProjectAvailable && hideOnLevel !== 'project'
-      ? [
-          { name: 'User', value: 'user' },
-          {
-            name: 'Project',
-            value: 'project',
-            isCurrent: true,
-          },
-        ]
-      : [{ name: 'User', value: 'user', isCurrent: true }],
+    hideOnLevel === 'user'
+      ? [{ name: 'Project', value: 'project', isCurrent: true }]
+      : isProjectAvailable && hideOnLevel !== 'project'
+        ? [
+            { name: 'User', value: 'user' },
+            {
+              name: 'Project',
+              value: 'project',
+              isCurrent: true,
+            },
+          ]
+        : [{ name: 'User', value: 'user', isCurrent: true }],
 })
 
 interface CreateSettingsArgs {
@@ -160,4 +163,25 @@ export function createSettingsCommand({
   }
 
   return command
+}
+
+/** Each settings contribution can supply a command while its owner is installed. */
+export function settingsCommands(
+  context: SettingsType,
+  definitions: ResolvedExtensionSettings,
+  isProjectAvailable: boolean,
+  send: CreateSettingsArgs['send']
+) {
+  if (!context.commandBar.includeSettings.currentSignal.value) return []
+  return settingsWithCommandConfigs(context).flatMap((type) => {
+    const [category, name] = type.split('.')
+    if (!definitions[category]?.[name]) return []
+    const command = createSettingsCommand({
+      type,
+      context,
+      isProjectAvailable,
+      send,
+    })
+    return command ? [command] : []
+  })
 }

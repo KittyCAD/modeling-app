@@ -66,7 +66,6 @@ async function palette(
     {
       input: {
         ...settings,
-        commandDispatch: actor,
         defaultProjectLibraries: [],
         projectLibrarySettingDefaultPolicies: [],
         extensionSettings: {},

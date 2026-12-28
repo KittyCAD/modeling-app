@@ -12,8 +12,10 @@ import {
   type SettingsActorType,
   settingsMachine,
 } from '@src/machines/settingsMachine'
-import type { CommandSystemService } from '@src/registry/contracts/commands'
-import { commandsExtension } from '@src/registry/extensions/commands'
+import { commandsFacet } from '@src/registry/contracts/commands'
+import { settingsCommands } from '@src/lib/settings/registry/commands'
+import { signal } from '@preact/signals-core'
+import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { fileOperationsExtension } from '@src/registry/extensions/fileOperations'
 import { observations as projectLibrariesObservations } from '@src/registry/contracts/projectLibraries'
@@ -32,26 +34,24 @@ import {
 } from 'plankton'
 import { createActor } from 'xstate'
 export const createSettingsExtension = ({
-  commands = commandsExtension,
   files = fileOperationsExtension,
 }: {
-  commands?: Factory<CommandSystemService>
   files?: Factory<{ operations: FileOperationsRegistryService }>
 } = {}) =>
   defineFactory({
     dependencies: {
-      commands,
       settings: settingsObservations,
       projectLibraries: projectLibrariesObservations,
       files,
     },
     key: 'settings-extension',
     create: ({
-      commands,
       settings: settingsInputs,
       projectLibraries: projectLibrariesInputs,
       files,
     }) => {
+      const project = signal<ProjectSettingsTarget>()
+      const active = signal<SettingsActorType>()
       let settingsActor: SettingsActorType | undefined
       const ensureActor = () => {
         if (settingsActor) {
@@ -65,7 +65,6 @@ export const createSettingsExtension = ({
         const actor = createActor(settingsMachine, {
           input: {
             ...createSettings(extensionSettings),
-            commandDispatch: commands,
             defaultProjectLibraries,
             projectLibrarySettingDefaultPolicies,
             extensionSettings,
@@ -92,8 +91,36 @@ export const createSettingsExtension = ({
       }
       return {
         exports: serviceImpl,
+        start() {
+          const actor = ensureActor()
+          active.value = actor
+          const subscription = actor.subscribe((snapshot) => {
+            project.value = snapshot.context.currentProject
+          })
+          return () => subscription.unsubscribe()
+        },
         items: [
           contribute(settingsFacet, coreDefinitions),
+          contribute(commandsFacet, () => {
+            const actor = active.value
+            if (!actor) return []
+            const target = project.value
+            return settingsCommands(
+              serviceImpl.current.value,
+              settingsInputs.settingsFacet.value,
+              !!target?.readWriteAccess,
+              (event) => {
+                if (
+                  event.data.level === 'project' &&
+                  (!target?.readWriteAccess ||
+                    target.signal?.aborted ||
+                    project.peek() !== target)
+                )
+                  return
+                actor.send(event)
+              }
+            )
+          }),
           contribute(urlPersistenceFacet, () => settingsPersistence),
           provide(settingsService, serviceImpl),
           provide(projectSettingsService, {

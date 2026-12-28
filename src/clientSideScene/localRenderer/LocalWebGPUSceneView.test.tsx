@@ -1,14 +1,13 @@
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { signal } from '@preact/signals-core'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { Themes } from '@src/lib/theme'
 import { settingsMachine } from '@src/machines/settingsMachine'
-import { createCommandBar } from '@src/lib/commands/commandBar'
 import { createActor } from 'xstate'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createSettings } from '@src/lib/settings/initialSettings'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import fsZds from '@src/lib/fs-zds'
 import { createFileOperationsServices } from '@src/registry/extensions/fileOperations'
 import { cleanup, render } from '@testing-library/react'
@@ -44,18 +43,13 @@ afterEach(() => {
 })
 
 function sceneFixture() {
-  const settings = createSettings()
   const wasm = new Promise<ModuleType>(() => {})
+  const settings = createSettings()
   const files = createFileOperationsServices(fsZds)
-  const commands = createCommandBar({
-    commands: [],
-    wasmInstancePromise: wasm,
-  })
   // Unstarted actors provide typed snapshots without loading persisted settings or WASM.
   const settingsActor = createActor(settingsMachine, {
     input: {
       ...settings,
-      commandDispatch: commands,
 
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
@@ -74,7 +68,6 @@ function sceneFixture() {
     dispose: () => {
       sceneInfra.dispose()
       settingsActor.stop()
-      commands.dispose()
       return files.dispose()
     },
   }

@@ -11,8 +11,6 @@ import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { prepareProjectSettings } from '@src/lib/settings/project'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { createCommandBar } from '@src/lib/commands/commandBar'
 import { settingsMachine } from '@src/machines/settingsMachine'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createActor, fromCallback, fromPromise, waitFor } from 'xstate'
@@ -25,23 +23,16 @@ afterEach(() => {
 
 async function setup() {
   const initial = createSettings()
-  const wasmInstancePromise = new Promise<ModuleType>(() => {})
-  const commands = createCommandBar({
-    commands: [],
-    wasmInstancePromise,
-  })
   const actor = createActor(
     settingsMachine.provide({
       actors: {
         loadUserSettings: fromPromise(async () => initial),
-        registerCommands: fromCallback(() => {}),
         watchSystemTheme: fromCallback(() => {}),
       },
     }),
     {
       input: {
         ...initial,
-        commandDispatch: commands,
 
         fileOperations: testFileOperations,
         defaultProjectLibraries: [],
@@ -50,10 +41,7 @@ async function setup() {
       },
     }
   ).start()
-  stop.push(
-    () => actor.stop(),
-    () => commands.dispose()
-  )
+  stop.push(() => actor.stop())
   await waitFor(actor, (state) => state.matches('idle'))
   vi.spyOn(settingsUtils, 'saveSettings').mockResolvedValue(undefined)
   return actor
