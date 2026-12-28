@@ -1,4 +1,4 @@
-import { modelingDesignRole } from '@src/menu/designRole'
+import { editorDesignRole, modelingDesignRole } from '@src/menu/designRole'
 import {
   editorEditRole,
   modelingEditRole,
@@ -159,16 +159,19 @@ export function buildAndSetMenuForModelingPage(
 export function buildAndSetMenuForProjectPage(
   mainWindow: BrowserWindow,
   actions: FileMenuActions,
-  history: 'native' | 'editor' = 'native'
+  mode: 'native' | 'workspace' | 'editor' = 'native'
 ): Electron.Menu {
   const template = [
     // Expand empty elements for environments that are not Mac
     ...appMenuMacOnly(),
-    projectFileRole(mainWindow, actions),
-    history === 'editor'
+    mode === 'editor'
+      ? modelingFileRole(mainWindow, actions, true)
+      : projectFileRole(mainWindow, actions, mode !== 'native'),
+    mode === 'editor'
       ? editorEditRole(mainWindow)
       : projectEditRole(mainWindow),
-    projectViewRole(mainWindow),
+    projectViewRole(mainWindow, mode !== 'native', mode === 'editor'),
+    ...(mode === 'editor' ? [editorDesignRole(mainWindow)] : []),
     // Help role is the same for all pages
     helpRole(mainWindow),
   ]

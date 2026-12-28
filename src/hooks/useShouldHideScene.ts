@@ -25,7 +25,7 @@ export function useShouldHideScene(): {
     !isCamMoving
   )
     return { hideClient: false, hideRender: false }
-  const hideRender = state.matches('Sketch') || state.matches('sketchSolveMode')
+  const hideRender = state.matches('sketchSolveMode')
 
   return { hideClient: !hideRender, hideRender }
 }

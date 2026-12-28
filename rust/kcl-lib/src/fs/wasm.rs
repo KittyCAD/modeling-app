@@ -1,6 +1,7 @@
 //! Functions for interacting with a file system via wasm.
 
 use anyhow::Result;
+use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::SourceRange;
@@ -50,10 +51,14 @@ impl FileSystem for FileManager {
             .map_err(|e| KclError::new_engine(KclErrorDetails::new(e.to_string().into(), vec![source_range])))?;
 
         let value = JsFuture::from(promise).await.map_err(|e| {
-            KclError::new_engine(KclErrorDetails::new(
-                format!("Failed to wait for promise from engine: {:?}", e),
-                vec![source_range],
-            ))
+            // Debug formatting a JS Error embeds its stack in the KCL diagnostic.
+            let message = e
+                .dyn_ref::<js_sys::Error>()
+                .map(|error| String::from(error.message()))
+                .or_else(|| e.as_string())
+                .filter(|message| !message.is_empty())
+                .unwrap_or_else(|| format!("Failed to read file: {}", path.to_string_lossy()));
+            KclError::new_engine(KclErrorDetails::new(message, vec![source_range]))
         })?;
 
         let array = js_sys::Uint8Array::new(&value);

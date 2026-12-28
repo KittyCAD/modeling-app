@@ -10,14 +10,16 @@ import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { reportRejection } from '@src/lib/trap'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
-import toast from 'react-hot-toast'
+import type { Notifications } from '@src/lib/notifications/registry/contract'
 import type { AnyStateMachine } from 'xstate'
 
 export function createImportProjectCommand({
+  notifications,
   getTargets,
   cloudAccount,
   currentLibraryId,
 }: {
+  notifications: Pick<Notifications, 'loading'>
   getTargets: () => readonly CreateProjectLibraryTarget[]
   cloudAccount: () => string | undefined
   currentLibraryId?: () => string | undefined
@@ -42,9 +44,9 @@ export function createImportProjectCommand({
     args: {
       source: {
         displayName: 'Project source',
-        description:
-          'Browse for a project folder, or drop a folder or ZIP archive here.',
+        description: 'You can also drop a project folder or ZIP archive here.',
         inputType: 'path',
+        hideInputLabel: true,
         picker: 'project',
         filters: [],
         required: ({ argumentsToSubmit }) => !argumentsToSubmit.source,
@@ -89,11 +91,11 @@ export function createImportProjectCommand({
         destination.type === CLOUD_PROJECT_LIBRARY_TYPE
           ? cloudAccount()
           : undefined
-      const toastId = toast.loading('Importing project...')
+      const progress = notifications.loading('Importing project...')
       try {
         const imported = await readProjectImport(data.source)
         if (imported instanceof Error) {
-          toast.error(imported.message, { id: toastId })
+          progress.error(imported.message)
           return
         }
         const target = getTargets().find(
@@ -107,9 +109,7 @@ export function createImportProjectCommand({
           (destination.type === CLOUD_PROJECT_LIBRARY_TYPE &&
             account !== cloudAccount())
         ) {
-          toast.error('The selected project library is no longer available.', {
-            id: toastId,
-          })
+          progress.error('The selected project library is no longer available.')
           return
         }
         const project = await target.createProject.run({
@@ -127,14 +127,11 @@ export function createImportProjectCommand({
             })),
           },
         })
-        toast.success(`Imported "${project?.title ?? imported.title}".`, {
-          id: toastId,
-        })
+        progress.success(`Imported "${project?.title ?? imported.title}".`)
       } catch (error) {
         reportRejection(error)
-        toast.error(
-          error instanceof Error ? error.message : 'Could not import project.',
-          { id: toastId }
+        progress.error(
+          `Could not import "${data.source.name}". Check the project files and try again.`
         )
       }
     },

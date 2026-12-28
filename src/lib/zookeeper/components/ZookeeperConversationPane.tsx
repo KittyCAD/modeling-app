@@ -1,21 +1,27 @@
+import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
-import {
-  LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-  SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
-} from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
+import { routeZookeeperPrompt } from '@src/lib/localModeling/route'
+import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
-import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import {
+  ZookeeperConversation,
+  type ZookeeperConversationProps,
+} from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import {
   getMigrationOriginal,
   getRestorableMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
-import { routeZookeeperPrompt } from '@src/lib/localModeling/route'
-import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import {
+  hasStartedConversation,
+  type ZookeeperSessionController,
+} from '@src/lib/zookeeper/registry/controller'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   hasBeenInterruptedOnLast,
@@ -27,8 +33,6 @@ import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-driven prompt initialization (useSearchParams).
-import { useSearchParams } from 'react-router-dom'
 
 function selectionKey(
   selection: ModelingMachineContext['selectionRanges'] | null
@@ -47,13 +51,13 @@ function selectionKey(
 }
 
 export const ZookeeperConversationPane = (props: {
+  composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
   canMigrateKcl?: boolean
   selectionRanges: ModelingMachineContext['selectionRanges'] | null
-  getCurrentCode: () => string
-  getCurrentFilePath: () => string
+  getCurrentCode?: () => string
+  getCurrentFilePath?: () => string
   zookeeperMode: SettingsType['app']['zookeeperMode']
-  userAvatarSrc?: string
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
 }) => {
   useSignals()
@@ -63,11 +67,14 @@ export const ZookeeperConversationPane = (props: {
   const localModelingRequest = useRef<AbortController | null>(null)
   const latestSelection = useRef(props.selectionRanges)
   latestSelection.current = props.selectionRanges
-  const [searchParams, setSearchParams] = useSearchParams()
+  const launch = useLaunchRequest(promptLaunch)
   const controller = props.controller
   const actor = controller.actor
   const localPilotEnabled =
-    isDesktop() || import.meta.env.VERCEL_ENV === 'preview'
+    !!props.getCurrentCode &&
+    !!props.getCurrentFilePath &&
+    !props.composer?.home &&
+    (isDesktop() || import.meta.env.VERCEL_ENV === 'preview')
   const localModelingReadiness = localModelingReadinessSignal.value
   const hasLocalSelection =
     (props.selectionRanges?.graphSelections.length ?? 0) +
@@ -84,33 +91,57 @@ export const ZookeeperConversationPane = (props: {
       .catch(reportRejection)
   }
 
+  function sendToZookeeper(
+    prompt: string,
+    mode: MlCopilotModeId | undefined,
+    attachments: File[]
+  ): boolean {
+    const first = !hasStartedConversation(controller)
+    const accepted = controller.sendOrQueue(prompt, mode, attachments)
+    if (accepted && first) props.composer?.onFirstPrompt?.()
+    return accepted
+  }
+
   function processPrompt(
     prompt: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[]
-  ) {
+  ): boolean {
+    if (localModelingRequest.current) {
+      toast.error('Finish the current mini command before sending another request.')
+      return false
+    }
     const route = routeZookeeperPrompt(prompt, localPilotEnabled, {
       modelReady: localModelingReadinessSignal.value.status === 'ready',
       hasAttachments: attachments.length > 0,
       hasSelection: hasLocalSelection,
     })
-    localModelingRequest.current?.abort()
-    if (route.route === 'zookeeper') {
-      controller.sendOrQueue(prompt, mode, attachments)
-      return
-    }
-
+    if (route.route === 'zookeeper')
+      return sendToZookeeper(prompt, mode, attachments)
     if (attachments.length > 0) {
       toast.error('Mini accepts text only. Remove attachments and retry.')
-      return
+      return false
     }
-
-    const codeAtRequest = props.getCurrentCode()
-    const fileAtRequest = props.getCurrentFilePath()
+    if (localModelingReadinessSignal.value.status !== 'ready') {
+      toast.error('Mini is still preparing. Retry when Mini ready appears.')
+      return false
+    }
+    if (actor.getSnapshot().context.awaitingResponse) {
+      toast.error('Wait for the current Zookeeper request to finish.')
+      return false
+    }
+    const getCurrentCode = props.getCurrentCode
+    const getCurrentFilePath = props.getCurrentFilePath
+    if (!getCurrentCode || !getCurrentFilePath || !getCurrentFilePath()) {
+      toast.error('Open an editable model before using Mini.')
+      return false
+    }
+    const codeAtRequest = getCurrentCode()
+    const fileAtRequest = getCurrentFilePath()
     const selectionAtRequest = selectionKey(props.selectionRanges)
     const getContextChange = () => {
-      if (props.getCurrentFilePath() !== fileAtRequest) return 'file' as const
-      if (props.getCurrentCode() !== codeAtRequest) return 'code' as const
+      if (getCurrentFilePath() !== fileAtRequest) return 'file' as const
+      if (getCurrentCode() !== codeAtRequest) return 'code' as const
       if (selectionKey(latestSelection.current) !== selectionAtRequest)
         return 'selection' as const
       return undefined
@@ -127,17 +158,15 @@ export const ZookeeperConversationPane = (props: {
           route.prompt,
           request.signal
         )
-        if (
-          !request.signal.aborted &&
-          route.fallbackToZookeeper &&
-          result.status === 'unsupported' &&
-          !getContextChange()
-        ) {
-          controller.sendOrQueue(prompt, mode, attachments)
+        if (request.signal.aborted) return
+        if (result.status === 'unsupported' && route.fallbackToZookeeper) {
+          if (getContextChange())
+            toast.error('The model or selection changed. Send the request again.')
+          else sendToZookeeper(prompt, mode, attachments)
           return
         }
         const application =
-          result.status === 'suggested' && !request.signal.aborted
+          result.status === 'suggested'
             ? await import('@src/lib/localModeling/apply').then(
                 ({ applyLocalModelingSuggestion }) =>
                   applyLocalModelingSuggestion(
@@ -157,13 +186,14 @@ export const ZookeeperConversationPane = (props: {
             toast.error(application.reason)
         }
       } catch {
-        if (!request.signal.aborted) {
-          toast.error(
-            'The local model could not run. Check the connection and retry.'
-          )
-        }
+        if (!request.signal.aborted)
+          toast.error('The local model could not run. Check the connection and retry.')
+      } finally {
+        if (localModelingRequest.current === request)
+          localModelingRequest.current = null
       }
     })()
+    return true
   }
 
   let conversation = useSelector(actor, (snapshot) => {
@@ -276,19 +306,10 @@ export const ZookeeperConversationPane = (props: {
   }, [accessDeniedCode, checkBillingAccess, setupFailed])
 
   useEffect(() => {
-    const promptParam =
-      searchParams.get(SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY) ??
-      searchParams.get(LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
-    if (!promptParam) {
-      return
+    if (launch?.consume()) {
+      setDefaultPrompt(launch.request.prompt)
     }
-
-    setDefaultPrompt(promptParam)
-    const nextSearchParams = new URLSearchParams(searchParams)
-    nextSearchParams.delete(SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
-    nextSearchParams.delete(LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY)
-    setSearchParams(nextSearchParams, { replace: true })
-  }, [searchParams, setSearchParams])
+  }, [launch])
 
   const showManualConnect = controller.showManualConnect.value
   const isClearingChat = controller.isClearingChat.value
@@ -344,6 +365,14 @@ export const ZookeeperConversationPane = (props: {
         </DeleteConfirmationDialog>
       )}
       <ZookeeperConversation
+        composer={props.composer}
+        draftKey={
+          props.composer && !hasStartedConversation(controller)
+            ? firstPromptKey(controller.projectPath)
+            : conversationId
+              ? conversationKey(controller.projectPath, conversationId)
+              : undefined
+        }
         isLoading={conversation === undefined}
         isLoadingAttachments={isLoadingAttachments}
         contexts={
@@ -368,7 +397,6 @@ export const ZookeeperConversationPane = (props: {
         welcomeMessage={<ZookeeperConversationWelcome />}
         onProcess={processPrompt}
         localPilotEnabled={localPilotEnabled}
-        hasLocalSelection={hasLocalSelection}
         localModelingReadiness={localModelingReadiness}
         onRetryLocalModeling={retryLocalModeling}
         onReconnect={() => {
@@ -384,7 +412,8 @@ export const ZookeeperConversationPane = (props: {
           setupFailed && conversationId !== undefined
             ? () => {
                 localModelingRequest.current?.abort()
-                void controller.startConversation().catch(reportRejection)
+                if (props.composer?.onNewChat) props.composer.onNewChat()
+                else void controller.startConversation().catch(reportRejection)
               }
             : undefined
         }
@@ -404,7 +433,10 @@ export const ZookeeperConversationPane = (props: {
               ? 'Reconnecting...'
               : undefined
         }
-        onCancel={() => controller.cancel()}
+        onCancel={() => {
+          localModelingRequest.current?.abort()
+          controller.cancel()
+        }}
         onRestoreMigration={
           restorableOriginal
             ? () => setRestoreRequestId(restorableOriginal.requestId)
@@ -431,7 +463,6 @@ export const ZookeeperConversationPane = (props: {
         queue={[...queue]}
         onRemoveFromQueue={(id) => controller.removeQueued(id)}
         onSteer={(id) => controller.steer(id)}
-        userAvatarSrc={props.userAvatarSrc}
         defaultPrompt={defaultPrompt}
         initialMlCopilotMode={initialMlCopilotMode}
         onMlCopilotModeChange={props.onMlCopilotModeChange}

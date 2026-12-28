@@ -5,25 +5,25 @@ description: Physical properties stylized-dump-truck.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 0.00000160000081450562,
+      "x": 18.0,
       "y": 0.0,
-      "z": 1204.9999998879998
+      "z": 1205.0
     },
     "dimensions": {
-      "x": 5279.999994240001,
+      "x": 4504.0,
       "y": 2081.0,
-      "z": 2550.0000002240004
+      "z": 2550.0
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 86672493.13496712
+    "value": 86672493.10854083
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 14015305.35867399
+    "value": 14015305.311913835
   }
 }

@@ -15,7 +15,7 @@ import { type ResolvedTheme, Themes } from '@src/lib/theme'
 import { isErr } from '@src/lib/trap'
 
 // The engine draws edges in this colour in both themes: see edgeColor in theme.ts.
-const EDGE_COLOR = new Color(0x1c1c1c)
+export const EDGE_COLOR = new Color(0x1c1c1c)
 
 // Sketch lines contrast with the background.
 export function getSketchLineColor(theme: ResolvedTheme) {
@@ -96,7 +96,7 @@ export class EdgeRenderer {
     this.lines.name = 'edges'
     this.lines.renderOrder = 2
     this.group.name = 'edge_batch'
-    this.group.visible = visible
+    this.setVisible(visible)
     this.selectionMaterial.visible = false
   }
 
@@ -104,7 +104,6 @@ export class EdgeRenderer {
     return this.selectionTargets
   }
 
-  // TODO defer building if edges are not visible
   public buildEdges(gltf: KITTYCAD_GLTF, edges: DrawnEdge[]) {
     const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
     if (!brep) {
@@ -219,8 +218,10 @@ export class EdgeRenderer {
     this.selectionTargets = []
   }
 
+  // Hidden edges stay pickable, as in the engine: the picker draws these lines
+  // with its own material, so only this one is hidden.
   setVisible(visible: boolean) {
-    this.group.visible = visible
+    this.material.visible = visible
   }
 
   setColor(color: Color) {

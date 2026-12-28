@@ -11,7 +11,7 @@ Compute the angle (in degrees) of the provided line segment.
 segAng(@tag: TaggedEdge): number(Angle)
 ```
 
-
+For a triangle drawn in three consecutive straight segments, tag the first segment `$first` and the segment returning to the start `$last`. The interior angle at the start is `180deg - acos(cos(segAng(first) - segAng(last)))`.
 
 ### Arguments
 

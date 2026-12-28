@@ -523,8 +523,8 @@ description: Artifact commands ball-bearing.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 1.5874999999949218,
-          "y": 2.7496307084024956,
+          "x": 1.5874999999999997,
+          "y": 2.7496306570155924,
           "z": 0.0
         }
       }
@@ -545,17 +545,17 @@ description: Artifact commands ball-bearing.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.0000000000000001762479051592436,
-            "y": 0.0000000000008505723902985096
+            "x": 0.0000000000000003524958103184872,
+            "y": -0.0
           },
-          "radius": 3.175000044499088,
+          "radius": 3.1749999999999994,
           "start": {
             "unit": "degrees",
-            "value": 60.00000046373352
+            "value": 60.00000000000001
           },
           "end": {
             "unit": "degrees",
-            "value": 119.99999953640028
+            "value": 120.00000000000001
           },
           "relative": false
         }
@@ -570,8 +570,8 @@ description: Artifact commands ball-bearing.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1.5875000000038506,
-            "y": 3.54338070840324,
+            "x": -1.5875000000000004,
+            "y": 3.543380657015592,
             "z": 0.0
           },
           "relative": false
@@ -587,8 +587,8 @@ description: Artifact commands ball-bearing.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1.5874999999956583,
-            "y": 3.5433807084033466,
+            "x": 1.5874999999999997,
+            "y": 3.543380657015592,
             "z": 0.0
           },
           "relative": false
@@ -604,8 +604,8 @@ description: Artifact commands ball-bearing.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1.587499999995167,
-            "y": 2.749630708402815,
+            "x": 1.5874999999999997,
+            "y": 2.7496306570155924,
             "z": 0.0
           },
           "relative": false

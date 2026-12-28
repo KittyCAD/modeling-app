@@ -3,7 +3,7 @@
 // Categories: Industrial & Manufacturing; Mechanical Components; Parametric
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 frameHeight = 8ft
 frameWidth = 3ft
@@ -107,7 +107,7 @@ fn railTslot(railHeight, length) {
 
 // Generate the vertical rails
 railTslot(railHeight, length = frameHeight)
-  |> rotate(roll = 90)
+  |> rotate(roll = 90deg)
   |> patternLinear3d(instances = 2, distance = frameDepth - railHeight, axis = [0, 1, 0])
   |> patternLinear3d(instances = 2, distance = frameWidth - railHeight, axis = [1, 0, 0])
 
@@ -117,7 +117,7 @@ railTslot(railHeight, length = frameDepth - (2 * railHeight))
   |> patternLinear3d(instances = 2, distance = frameHeight - railHeight, axis = [0, 0, 1])
 
 railTslot(railHeight, length = -frameWidth + 2 * railHeight)
-  |> rotate(yaw = 90)
+  |> rotate(yaw = 90deg)
   |> patternLinear3d(instances = 2, distance = frameDepth - railHeight, axis = [0, 1, 0])
   |> patternLinear3d(instances = 2, distance = frameHeight - railHeight, axis = [0, 0, 1])
 
@@ -127,6 +127,6 @@ railTslot(railHeight, length = frameDepth - (2 * railHeight))
   |> patternLinear3d(instances = 2, distance = frameWidth - railHeight, axis = [1, 0, 0])
 
 railTslot(railHeight, length = -frameWidth + 2 * railHeight)
-  |> rotate(yaw = 90)
+  |> rotate(yaw = 90deg)
   |> translate(z = shelfHeight)
   |> patternLinear3d(instances = 2, distance = frameDepth - railHeight, axis = [0, 1, 0])

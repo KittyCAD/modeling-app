@@ -1,0 +1,27 @@
+[package]
+name = "display-tessellation"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+earcutr = "0.4.3"
+libm.workspace = true
+serde.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+serde_json.workspace = true
+wasm-bindgen = "0.2.99"
+js-sys = "0.3.72"
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

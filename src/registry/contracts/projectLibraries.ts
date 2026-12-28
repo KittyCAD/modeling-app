@@ -1,3 +1,4 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { Project } from '@src/lib/project'
@@ -169,6 +170,7 @@ export interface ProjectLibraryCloneProjectToInput
   requestedProjectTitle?: string
 }
 export interface ProjectLibraryCloneProjectResult {
+  address: ProjectAddress
   localProjectPath?: string
   defaultFile?: string
 }
@@ -197,7 +199,7 @@ export interface ProjectLibraryTypeOperations {
   >
   createProject?: ProjectLibraryOperation<
     ProjectLibraryCreateProjectInput,
-    Project | undefined
+    (Project & { address: ProjectAddress }) | undefined
   >
   openProject?: ProjectLibraryOperation<
     ProjectLibraryOpenProjectInput,
