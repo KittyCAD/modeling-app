@@ -46,7 +46,8 @@ export function FeatureTreeRows({
   program?: Program | null
   beforeRows?: (hasRows: boolean) => ReactNode
 }) {
-  const roots = useMemo(() => featureTreeRoots(operations), [operations])
+  const reader = operations.featureTree
+  const roots = useMemo(() => featureTreeRoots(reader), [reader])
   const tree = useMemo(
     () => withFunctionDefinitions(roots, program),
     [roots, program]

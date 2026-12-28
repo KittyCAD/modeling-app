@@ -39,9 +39,9 @@ export function FeatureTreeEditorView({
   return (
     <section
       aria-label="Feature Tree"
+      aria-busy={state?.running}
       className="min-h-0 min-w-0 flex-1 overflow-auto p-3"
     >
-      {parse && <ParseFailureNotice {...parse} />}
       {state?.running && (
         <p role="status" className="mb-2 text-sm">
           Updating feature tree…
@@ -52,6 +52,11 @@ export function FeatureTreeEditorView({
           program={state.program}
           operations={operations}
           code={state.code}
+          beforeRows={(hasReference) =>
+            parse && (
+              <ParseFailureNotice {...parse} hasReference={hasReference} />
+            )
+          }
         />
       )}
       {!context.modelingOpen.value && (
