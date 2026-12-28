@@ -107,14 +107,15 @@ const extension = factory({
           label: version.canOpenWorkingCopy ? 'Open working copy' : undefined,
           onClick: async () => {
             let projectId = id
-            let ifCurrentKey: string | undefined
-            if (!version.canOpenWorkingCopy) {
-              ifCurrentKey = router.selection.peek().key
+            const copying = !version.canOpenWorkingCopy
+            if (copying) {
+              const selection = router.selection.peek()
               const copy = await cloud.copyPublishedProject(
                 project.contents.path,
                 project.metadata.title,
                 project.metadata.defaultFile
               )
+              if (router.selection.peek() !== selection) return
               projectId = copy.id
             }
             if (
@@ -123,7 +124,7 @@ const extension = factory({
             )
               return
             const target = projectRoute({ type: 'cloud', projectId })
-            await router.navigate(target, { ifCurrentKey })
+            await router.navigate(target, { ifIdle: copying })
           },
         })
       }

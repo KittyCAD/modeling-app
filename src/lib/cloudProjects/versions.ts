@@ -56,6 +56,39 @@ export function createCloudVersions(
     })
   }
 
+  async function downloadSaved(
+    session: CloudApiConfig,
+    projectId: string,
+    versionId: string,
+    signal: AbortSignal
+  ) {
+    const version = await getRemoteProjectVersion(
+      session,
+      { id: projectId },
+      versionId,
+      signal
+    )
+    signal.throwIfAborted()
+    if (version.revision !== versionId)
+      return Promise.reject(new Error('The requested version is unavailable.'))
+    const archive = await downloadRemoteProjectArchive(
+      session,
+      projectId,
+      versionId,
+      undefined,
+      signal
+    )
+    signal.throwIfAborted()
+    const files = await parseProjectArchive(archive)
+    return {
+      files,
+      label: `@${cloudRevisionLabel(versionId)}`,
+      title: version.title,
+      defaultFile: version.entrypoint_path,
+      canOpenWorkingCopy: false,
+    }
+  }
+
   async function open(
     projectId: string,
     versionId: string,
@@ -103,39 +136,6 @@ export function createCloudVersions(
       ...metadata,
       path,
       release,
-    }
-  }
-
-  async function downloadSaved(
-    session: CloudApiConfig,
-    projectId: string,
-    versionId: string,
-    signal: AbortSignal
-  ) {
-    const version = await getRemoteProjectVersion(
-      session,
-      { id: projectId },
-      versionId,
-      signal
-    )
-    signal.throwIfAborted()
-    if (version.revision !== versionId)
-      return Promise.reject(new Error('The requested version is unavailable.'))
-    const archive = await downloadRemoteProjectArchive(
-      session,
-      projectId,
-      versionId,
-      undefined,
-      signal
-    )
-    signal.throwIfAborted()
-    const files = await parseProjectArchive(archive)
-    return {
-      files,
-      label: `@${cloudRevisionLabel(versionId)}`,
-      title: version.title,
-      defaultFile: version.entrypoint_path,
-      canOpenWorkingCopy: false,
     }
   }
 

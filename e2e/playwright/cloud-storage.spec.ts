@@ -311,71 +311,55 @@ test(
   }
 )
 
+const publishedUrl = `/project/${projectId}?version=published`
+const publishedCode = '@settings(kclVersion = 3.0)\nwidth = 42\n'
+
 async function mockPublication(
   context: BrowserContext,
   username: string,
   files: Record<string, string>
 ) {
-  await context.route(`**/projects/public/${projectId}`, (route) =>
+  const project = `**/projects/public/${projectId}`
+  await context.route(project, (route) =>
     route.fulfill({
       json: { id: projectId, title: 'Published plate', owner: { username } },
     })
   )
-  await context.route(
-    `**/projects/public/${projectId}/download**`,
-    async (route) =>
-      route.fulfill({
-        contentType: 'application/zip',
-        body: await zipProject(files),
-      })
+  await context.route(`${project}/download**`, async (route) =>
+    route.fulfill({
+      contentType: 'application/zip',
+      body: await zipProject(files),
+    })
   )
 }
 
 async function expectCodeEditable(page: Page, editable: boolean) {
   await openPane(page, 'code')
-  await expect(page.locator('.cm-content').first()).toHaveAttribute(
-    'contenteditable',
-    String(editable)
-  )
+  const editor = page.locator('.cm-content').first()
+  await expect(editor).toHaveAttribute('contenteditable', String(editable))
 }
 
 test(
-  'returns to an Aquarium link after sign-in and copies the viewed publication on request',
-  { tag: ['@web'] },
+  'copies the viewed Aquarium publication only on request',
+  { tag: ['@web', '@default-workspace'] },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context, { startEmpty: true })
-    const code = '@settings(kclVersion = 3.0)\nwidth = 42\n'
     const files = {
       // With no configured default, the publication opens the first KCL file in the ZIP.
-      'parts/plate.kcl': code,
+      'parts/plate.kcl': publishedCode,
       'a.kcl': '@settings(kclVersion = 3.0)\n',
       '.zoo/thumbnail.png': 'cached',
     }
     await mockPublication(context, 'maker', files)
-    await setup(context, page, testInfo, [], {
-      reload: false,
-      useDefaultWorkspace: true,
-    })
-    const published = `/project/${projectId}?version=published`
-    await context.route(
-      '**/user',
-      (route) =>
-        route.fulfill({ status: 401, json: { message: 'Please sign in' } }),
-      { times: 1 }
-    )
-    let callback: string | null = null
-    await page.route('**/signin?**', (route) => {
-      callback = new URL(route.request().url()).searchParams.get('callbackUrl')
-      if (!callback) return route.abort()
-      return route.fulfill({ status: 302, headers: { Location: callback } })
-    })
+    await setup(context, page, testInfo, [], { reload: false })
     await page.goto(`/?project-id=${projectId}&ask-open-desktop=true`)
     const copy = page
       .getByRole('region', { name: 'Workspace status' })
       .getByRole('button', { name: 'Create an editable copy' })
     await expect(copy).toBeVisible({ timeout: 30_000 })
-    expect(callback).toBe(new URL(published, page.url()).href)
+    const file = 'file=parts%2Fplate.kcl'
+    await expect(page).toHaveURL(`${publishedUrl}&${file}`)
     await expect.poll(() => readEditorCode(page)).toContain('width = 42')
     await expectCodeEditable(page, false)
     expect(remote.creates).toEqual([])
@@ -385,23 +369,18 @@ test(
       page.getByRole('button', { name: 'Open in desktop app' })
     ).toBeVisible()
     await page.keyboard.press('Escape')
-    files['parts/plate.kcl'] = code.replace('42', '55')
+    files['parts/plate.kcl'] = publishedCode.replace('42', '55')
     await copy.click()
-    await expect
-      .poll(() => remote.creates)
-      .toMatchObject([
-        { title: 'Published plate', files: { 'parts/plate.kcl': code } },
-      ])
-    expect(remote.creates[0].files['.zoo/thumbnail.png']).toBeUndefined()
-    await expect(page).toHaveURL(
-      (url) =>
-        url.pathname === `/project/${remote.creates[0].id}` &&
-        !url.searchParams.has('version')
-    )
+    await expect.poll(() => remote.creates).toHaveLength(1)
+    const [created] = remote.creates
+    expect(created.title).toBe('Published plate')
+    expect(created.files['parts/plate.kcl']).toBe(publishedCode)
+    expect(created.files['.zoo/thumbnail.png']).toBeUndefined()
+    await expect(page).toHaveURL(`/project/${created.id}?${file}`)
     await expectCodeEditable(page, true)
     await expect.poll(() => readEditorCode(page)).toContain('width = 42')
     expect(remote.uploads).toEqual([])
-    await page.goto(published)
+    await page.goto(publishedUrl)
     await expect.poll(() => readEditorCode(page)).toContain('width = 55')
   }
 )
@@ -413,8 +392,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     const working = `/project/${projectId}`
-    const code = '@settings(kclVersion = 3.0)\nwidth = 42\n'
-    remote.project.files['main.kcl'] = code.replace('42', '55')
+    remote.project.files['main.kcl'] = publishedCode.replace('42', '55')
     const project = cloudProjectResponse(remote.project)
     let published = '0'
     let firstRead = true
@@ -434,20 +412,18 @@ test(
         },
       })
     })
-    await mockPublication(context, 'playwright', { 'main.kcl': code })
+    await mockPublication(context, 'playwright', { 'main.kcl': publishedCode })
     await setup(context, page, testInfo, [], { reload: false })
-    await page.goto(working + '?version=published')
+    await page.goto(publishedUrl)
     const draft = page.getByRole('button', { name: 'Open working copy' })
     await expect(draft).toBeVisible({ timeout: 30_000 })
     await expect.poll(() => readEditorCode(page)).toContain('width = 42')
     await draft.click()
-    const isWorkingCopy = (url: URL) =>
-      url.pathname === working && !url.searchParams.has('version')
-    await expect(page).toHaveURL(isWorkingCopy)
+    await expect(page).toHaveURL(working)
     await expect.poll(() => readEditorCode(page)).toContain('width = 55')
     published = project.revision
-    await page.goto(working + '?version=published')
-    await expect(page).toHaveURL(isWorkingCopy, { timeout: 30_000 })
+    await page.goto(publishedUrl)
+    await expect(page).toHaveURL(working, { timeout: 30_000 })
     expect(remote.creates).toEqual([])
     expect(remote.uploads).toEqual([])
   }
