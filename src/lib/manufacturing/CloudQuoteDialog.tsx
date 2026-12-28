@@ -1,10 +1,12 @@
 import { ActionButton } from '@src/components/ActionButton'
+import { Spinner } from '@src/components/Spinner'
 import { Dialog } from '@headlessui/react'
 import { useId, useRef, useState } from 'react'
 import { UploadPortal } from '@src/lib/manufacturing/Portal'
 import { CustomIcon } from '@src/components/CustomIcon'
 
 export function CloudQuoteDialog({
+  projectName,
   owner,
   org,
   libraries,
@@ -15,6 +17,7 @@ export function CloudQuoteDialog({
   onCancel,
   onConfirm,
 }: {
+  projectName: string
   owner: string
   org: boolean
   libraries: { id: string; name: string }[]
@@ -80,6 +83,7 @@ export function CloudQuoteDialog({
               </ActionButton>
             </header>
 
+            <p className="mb-3 font-semibold">Project: {projectName}</p>
             <Dialog.Description as="p">
               <strong className="font-semibold">Zoo Manufacturing</strong> needs
               a saved version in{' '}
@@ -177,7 +181,11 @@ export function CloudQuoteDialog({
 
             <footer className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t b-3 pt-4">
               {pending && (
-                <p role="status" className="mr-auto text-sm text-2">
+                <p
+                  role="status"
+                  className="mr-auto flex items-center gap-2 text-sm text-2"
+                >
+                  <Spinner className="size-4 shrink-0" aria-hidden="true" />
                   {moving ? 'Moving and submitting…' : 'Saving and submitting…'}
                 </p>
               )}

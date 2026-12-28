@@ -21,6 +21,7 @@ import { isErr, reportRejection } from '@src/lib/trap'
 export interface ModelingBehaviorContext {
   preview?: ReadonlySignal<boolean>
   tools: AreaTools
+  previewTools?: ReadonlySignal<boolean>
   editor: Editor
   view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>
@@ -51,6 +52,7 @@ export interface ModelingBehaviorPresentation {
   modelExportActions?: ModelExportTarget
   offerCommandsInPalette?: () => () => void
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
+  activateCommands?: () => void
   FeatureTree?: ComponentType<ModelingFeatureTreeProps>
   attachCommands: (viewport: HTMLElement) => () => void
 }

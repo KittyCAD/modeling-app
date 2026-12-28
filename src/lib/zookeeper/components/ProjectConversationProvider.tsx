@@ -42,6 +42,7 @@ export function ProjectConversationProvider({
   const chat = useMemo(
     () => ({
       opening,
+      files: inputs.files,
       auth: inputs.auth,
       settings: inputs.settings,
       editableCopy: inputs.editableCopy,

@@ -22,13 +22,13 @@ description: Result of parsing pipe-elbow-90deg.kcl
             "commentStart": 0,
             "end": 0,
             "moduleId": 0,
-            "raw": "90",
+            "raw": "90deg",
             "start": 0,
             "type": "Literal",
             "type": "Literal",
             "value": {
               "value": 90.0,
-              "suffix": "None"
+              "suffix": "Deg"
             }
           },
           "moduleId": 0,
@@ -6410,12 +6410,12 @@ description: Result of parsing pipe-elbow-90deg.kcl
               "commentStart": 0,
               "end": 0,
               "moduleId": 0,
-              "raw": "2.0",
+              "raw": "3.0",
               "start": 0,
               "type": "Literal",
               "type": "Literal",
               "value": {
-                "value": 2.0,
+                "value": 3.0,
                 "suffix": "None"
               }
             }

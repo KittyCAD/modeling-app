@@ -13,8 +13,8 @@ description: Lints circular_pattern3d_chamfered_sketch.kcl
     },
     "description": "chamfer uses 'tags'; prefer edges",
     "pos": [
-      280,
-      333,
+      308,
+      361,
       0
     ],
     "overridden": false,

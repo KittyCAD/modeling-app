@@ -24,15 +24,14 @@ import {
 } from '@src/lib/settings/preferences'
 import {
   usePreferenceInputs,
-  useZookeeperAccountId,
+  useZookeeperAccount,
   usePluginPreferences,
 } from '@src/lib/settings/components/usePreferences'
 import Fuse from 'fuse.js'
 import { useMemo, useRef, useState } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings search publishes tab and hash (useLocation, useNavigate).
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 
-type ExtendedSettingsLevel = SettingsLevel | 'keybindings' | 'plugins'
+import type { SettingsTab } from '@src/lib/settings/navigation'
 
 interface SettingsSearchBarProps {
   keybinding?: string
@@ -44,7 +43,7 @@ export type SettingsSearchItem = {
   displayName: string
   description: string
   category: string
-  level: ExtendedSettingsLevel
+  level: SettingsTab
 }
 
 export function SettingsSearchBar({
@@ -74,10 +73,9 @@ export function SettingsSearchBar({
     lastHandledFocusRequest.current = request
     inputRef.current?.focus()
   })
-  const navigate = useNavigate()
-  const location = useLocation()
+  const { select } = useSettingsNavigation()
   const [query, setQuery] = useState('')
-  const accountId = useZookeeperAccountId()
+  const { accountId } = useZookeeperAccount()
   const inputs = usePreferenceInputs()
   const { context: settingsValues, hasFeature } = inputs
   const pluginPreferences = usePluginPreferences(inputs)
@@ -148,12 +146,7 @@ export function SettingsSearchBar({
   )
 
   function handleSelection({ level, name }: SettingsSearchItem) {
-    const search = new URLSearchParams(location.search)
-    search.set('tab', level)
-    void navigate({
-      search: `?${search}`,
-      hash: `#${encodeURIComponent(name)}`,
-    })
+    select({ tab: level, target: name })
   }
 
   return (

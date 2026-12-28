@@ -1,4 +1,4 @@
-import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
 import { selectProjectLibraries } from '@e2e/playwright/lib/appTestUtils'
 import { playwrightProjectLibraries } from '@e2e/playwright/storageStates'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -55,14 +55,12 @@ test.describe('Design project creation', () => {
         type: 'directory',
       }
       await fs.mkdir(other.path, { recursive: true })
+      await page.goto('/home?workspace=design')
       await selectProjectLibraries(page, [
         ...playwrightProjectLibraries(),
         other,
       ])
-      await page
-        .getByRole('combobox', { name: 'Workspace', exact: true })
-        .press('ArrowDown')
-      await page.getByRole('option', { name: 'Design', exact: true }).click()
+      await openPane(page, 'libraries')
       const libraries = page.getByRole('region', {
         name: 'Libraries',
         exact: true,
@@ -278,24 +276,21 @@ test(
 )
 
 test(
-  'click help/keybindings from home page',
+  'open keyboard shortcuts from Account from home page',
   { tag: '@desktop' },
   async ({ page }, testInfo) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     page.on('console', console.log)
 
-    // click ? button
-    await page.getByTestId('help-button').click()
-    await expect(page.getByTestId('keybindings-button')).toBeVisible()
-    // Click keyboard shortcuts button.
-    await page.getByTestId('keybindings-button').click()
+    await page.getByTestId('user-sidebar-toggle').click()
+    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
     await expectKeybindingsSettingsVisible(page)
   }
 )
 
 test(
-  'click help/keybindings from project page',
+  'open keyboard shortcuts from Account from project page',
   { tag: '@desktop' },
   async ({ scene, cmdBar, context, page, fs, folderSetupFn }, testInfo) => {
     await folderSetupFn(async (dir) => {
@@ -311,11 +306,8 @@ test(
 
     await scene.settled()
 
-    // click ? button
-    await page.getByTestId('help-button').click()
-    await expect(page.getByTestId('keybindings-button')).toBeVisible()
-    // Click keyboard shortcuts button.
-    await page.getByTestId('keybindings-button').click()
+    await page.getByTestId('user-sidebar-toggle').click()
+    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
     await expectKeybindingsSettingsVisible(page)
   }
 )
@@ -1062,10 +1054,19 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       })
     }
   )
-  test(
+  // Keep account projects out of the browser's library scan before Home loads.
+  const localLibraryTest = test.extend({
+    context: async ({ context, tronApp }, provide) => {
+      if (!tronApp) await mockCloudStorage(context, { startEmpty: true })
+      await provide(context)
+    },
+  })
+  localLibraryTest(
     'Rename a project from another library',
     { tag: '@web' },
     async ({ page, homePage, cmdBar, fs, folderSetupFn }) => {
+      const projectTitle = 'Cross-library rename fixture'
+      const updatedTitle = 'Renamed client project fixture'
       const libraries: ProjectLibrarySetting[] = []
       await folderSetupFn(async (dir) => {
         libraries.push(
@@ -1085,7 +1086,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
           )
           await fs.writeFile(
             await fs.join(projectPath, 'project.toml'),
-            new TextEncoder().encode('title = "Bracket"\n')
+            new TextEncoder().encode(`title = "${projectTitle}"\n`)
           )
         }
       })
@@ -1101,41 +1102,41 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
         page.getByRole('heading', { name: 'Project Libraries', exact: true })
       ).toBeVisible()
       await expect(
-        homePage.projectCardTitle.filter({ hasText: 'Bracket' })
+        homePage.projectCardTitle.filter({ hasText: projectTitle })
       ).toHaveCount(2)
 
       await page.getByRole('button', { name: 'Commands' }).click()
       await page.getByRole('option', { name: 'rename project' }).click()
       await expect(
-        page.getByRole('option', { name: 'Bracket Local Projects' })
+        page.getByRole('option', { name: `${projectTitle} Local Projects` })
       ).toBeVisible()
       const clientOption = page.getByRole('option', {
-        name: 'Bracket Client Projects',
+        name: `${projectTitle} Client Projects`,
       })
       await expect(clientOption).toBeVisible()
       await cmdBar.currentArgumentInput.fill('Client Projects')
       await expect(cmdBar.cmdBarElement.getByRole('option')).toHaveCount(1)
       await clientOption.click()
-      await expect(cmdBar.currentArgumentInput).toHaveValue('Bracket')
-      await cmdBar.currentArgumentInput.fill('Updated Client Bracket')
+      await expect(cmdBar.currentArgumentInput).toHaveValue(projectTitle)
+      await cmdBar.currentArgumentInput.fill(updatedTitle)
       await page.getByRole('button', { name: 'Continue' }).click()
       await cmdBar.submit()
 
       await expect(page.getByText('Successfully renamed')).toBeVisible()
       await expect(
         page.getByRole('heading', {
-          name: 'Updated Client Bracket',
+          name: updatedTitle,
           exact: true,
         })
       ).toBeVisible()
       await expect(
-        page.getByRole('heading', { name: 'Bracket', exact: true })
+        page.getByRole('heading', { name: projectTitle, exact: true })
       ).toBeVisible()
       const originalProjectToml = await fs.readFile(
         await fs.join(libraries[0].path, 'bracket', 'project.toml')
       )
       expect(new TextDecoder().decode(originalProjectToml)).toContain(
-        'title = "Bracket"'
+        `title = "${projectTitle}"`
       )
     }
   )
@@ -1389,6 +1390,7 @@ test(
   async (
     {
       scene,
+      homePage,
       cmdBar,
       context,
       page,
@@ -1433,7 +1435,7 @@ test(
     page.on('console', console.log)
 
     await test.step('Open the project', async () => {
-      await page.getByText('router-template-slate').click()
+      await homePage.openProject('router-template-slate')
       await scene.settled()
     })
 
@@ -1780,7 +1782,7 @@ test(
   {
     tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn }, testInfo) => {
+  async ({ page, fs, folderSetupFn, homePage }) => {
     const projectData = [
       ['basic bracket', 'focusrite_scarlett_mounting_bracket.kcl'],
       ['basic-cube', 'basic_fillet_cube_end.kcl'],
@@ -1801,7 +1803,7 @@ test(
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
-    page.on('console', console.log)
+    await homePage.projectsLoaded()
 
     // Our locator constants
     const searchInput = page.getByPlaceholder('Search projects')

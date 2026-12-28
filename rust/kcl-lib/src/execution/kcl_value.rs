@@ -363,7 +363,12 @@ pub struct KclFunctionSourceParams {
 }
 
 impl FunctionSource {
-    pub fn rust(func: crate::std::StdFn, ast: BoxNode<FunctionExpression>, props: StdFnProps, attrs: FnAttrs) -> Self {
+    pub(super) fn builtin(
+        body: FunctionBody,
+        ast: BoxNode<FunctionExpression>,
+        props: StdFnProps,
+        attrs: FnAttrs,
+    ) -> Self {
         let (input_arg, named_args) = Self::args_from_ast(&ast);
 
         FunctionSource {
@@ -377,7 +382,7 @@ impl FunctionSource {
             experimental: attrs.experimental,
             include_in_feature_tree: attrs.include_in_feature_tree,
             std_props: Some(props),
-            body: FunctionBody::Rust(func),
+            body,
             ast,
         }
     }
@@ -543,6 +548,20 @@ impl FunctionSource {
 pub enum FunctionBody {
     Rust(crate::std::StdFn),
     Kcl(EnvironmentRef),
+    /// Requires the caller's continuation stack. Native callbacks have no access to it.
+    MachineOnly(ResumableKind),
+}
+
+/// Selects how the machine runs a builtin on the caller's continuation stack.
+/// Sketch schedules a block value. The other variants resume an iteration
+/// after each callback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResumableKind {
+    Sketch,
+    Map,
+    Reduce,
+    PatternTransform,
+    PatternTransform2d,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -1,19 +1,10 @@
-import { buildDialogReturnUrl } from '@src/lib/routePaths'
 import { Dialog } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { TelemetryExplorer } from '@src/components/TelemetryExplorer'
-import { PATHS } from '@src/lib/paths'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: modal closing derives its parent from pathname (useLocation, useNavigate).
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useCloseTelemetry } from '@src/lib/navigation/routeInputs'
 
 export const Telemetry = () => {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const close = () => {
-    void navigate(
-      buildDialogReturnUrl(location.pathname, PATHS.TELEMETRY, location.search)
-    )
-  }
+  const close = useCloseTelemetry()
   return (
     <Dialog
       as="div"

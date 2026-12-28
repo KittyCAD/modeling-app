@@ -1,3 +1,9 @@
+import {
+  type GlobalAreaProps,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { leaves } from '@src/lib/workspaces/layout'
+import { Request } from '@src/lib/manufacturing/FactoryArea'
 import type { FactoryCustomerJobDetail } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
@@ -13,13 +19,18 @@ import {
   type RecentJob,
   summary,
 } from '@src/lib/manufacturing/account'
-import { submittedModels } from '@src/lib/manufacturing/api'
 import {
   DiscardActions,
-  discardQuestion,
+  discardCopy,
 } from '@src/lib/manufacturing/DiscardActions'
-import { revisionFor } from '@src/lib/manufacturing/draft'
-import { JobStatus, Manufacturing } from '@src/lib/manufacturing/JobsList'
+import { useOpenManufacture } from '@src/lib/manufacturing/openWorkspace'
+import { cloudProjectLabel } from '@src/lib/manufacturing/project'
+import { isPending, revisionFor } from '@src/lib/manufacturing/draft'
+import {
+  JobStatus,
+  jobTimestamp,
+  Manufacturing,
+} from '@src/lib/manufacturing/JobsList'
 import { Portal } from '@src/lib/manufacturing/Portal'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
@@ -30,26 +41,21 @@ import { reportRejection } from '@src/lib/trap'
 import {
   newWorkspaceTabHistory,
   projectWorkspaceHref,
+  selectedProject,
+  selectedTab,
 } from '@src/lib/workspaces/tabs'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
-import { routerService } from '@src/registry/contracts/router'
+import { selectedJob } from '@src/lib/manufacturing/navigation'
 import { Fragment, useEffect, useState } from 'react'
 import { validate } from 'uuid'
 import styles from './Factory.module.css'
+import type { Binding } from '@src/lib/manufacturing/PartPicker'
 
 function JobDate({ value }: { value?: string }) {
   if (!value) return null
-  const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) return null
-  return (
-    <time dateTime={value} title={date.toLocaleString()}>
-      {date.toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })}
-    </time>
-  )
+  const timestamp = jobTimestamp(Date.parse(value))
+  if (!timestamp) return null
+  return <time dateTime={value}>{timestamp.text}</time>
 }
 
 function JobSummary({ job }: { job: RecentJob }) {
@@ -63,11 +69,20 @@ function JobSummary({ job }: { job: RecentJob }) {
   )
 }
 
-function CloudProject({ job }: { job: RecentJob }) {
+function CloudProject({
+  job,
+  details = false,
+}: {
+  job: RecentJob
+  details?: boolean
+}) {
   useSignals()
   const { registry } = useApp()
   const id = job.projectId
   if (!id) return null
+  const tabs = registry.optional(workspaceTabsService)
+  const current = tabs && selectedProject(tabs)
+  const alreadyOpen = current?.storage?.projectId === id && !current.version
   const cloud = registry.optional(cloudStorageService)
   const project = cloud?.projects.value.find((p) => p.id === id)
   const unavailable =
@@ -84,45 +99,33 @@ function CloudProject({ job }: { job: RecentJob }) {
     .value.get(CLOUD_PROJECT_LIBRARY_TYPE)
     ?.libraries?.find((l) => l.id === libraryId && !l.hiddenByDefault)
   const models =
-    job.submitted?.file ??
+    job.submittedFile ??
     (job.partCount
       ? job.partCount + (job.partCount === 1 ? ' part' : ' parts')
       : undefined)
-  const latest = project?.revision?.toString()
-  const versions = job.submitted?.versions
   const label = [library?.title, models].filter(Boolean).join(' · ')
+  if (!details && !label && alreadyOpen) return null
   return (
     <div className={styles.project}>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <CustomIcon
-          name="cloud"
-          aria-hidden
-          className="h-4 w-4 shrink-0 text-2"
-        />
-        <strong className="truncate font-medium" title={project?.title ?? id}>
-          {project?.title || 'Cloud project · ' + id.slice(-8)}
-        </strong>
-      </div>
+      {details && (
+        <div className="flex min-w-0 items-center gap-1.5">
+          <CustomIcon
+            name="cloud"
+            aria-hidden
+            className="h-4 w-4 shrink-0 text-2"
+          />
+          <strong className="truncate font-medium" title={project?.title ?? id}>
+            {cloudProjectLabel(id, project?.title)}
+          </strong>
+        </div>
+      )}
       {label && (
         <span className="truncate text-xs text-2" title={label}>
           {label}
         </span>
       )}
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col text-xs text-2">
-          {!!versions?.length && (
-            <span title={versions.join(', ')}>
-              Submitted{' '}
-              {versions.length === 1
-                ? versions[0].slice(-8)
-                : '· ' + versions.length + ' versions'}
-            </span>
-          )}
-          {latest && (versions?.length !== 1 || latest !== versions[0]) && (
-            <span title={latest}>Latest {latest.slice(-8)}</span>
-          )}
-        </div>
-        {unavailable ? (
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 empty:hidden">
+        {alreadyOpen ? null : unavailable ? (
           <div className="flex items-center gap-1 text-xs text-2">
             {cloud.projectListStatus.value === 'failed'
               ? 'Could not load projects'
@@ -188,20 +191,23 @@ function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
   if (parts?.length && detail.project_id && validate(detail.project_id)) {
     row.projectId = detail.project_id
     row.partCount = parts.length
-    row.submitted = submittedModels(parts)
+    if (parts.length === 1) row.submittedFile = parts[0].path
   }
   return row
 }
 
 function JobDetail({
+  placement,
   id,
   account,
   back,
+  submitted,
 }: {
   id: string
+  submitted?: FactoryDraft
   account: FactoryAccount
   back: () => void
-}) {
+} & GlobalAreaProps) {
   useSignals()
   const [loaded, setLoaded] = useState<{
     detail: FactoryCustomerJobDetail
@@ -213,24 +219,36 @@ function JobDetail({
   useEffect(() => {
     const controller = new AbortController()
     setFailed(false)
-    account
-      .detail(id, controller.signal)
+    const request =
+      (!attempt && submitted?.receipt?.detail) ||
+      account.detail(id, controller.signal)
+    request
       .then((result) => {
         if (controller.signal.aborted || account.lifetime.aborted) return
-        if (result.job?.id !== id) {
+        const expected = submitted?.receipt?.current_version_id
+        if (
+          result?.job?.id !== id ||
+          (expected &&
+            (result.job.current_version_id !== expected ||
+              result.current_version?.id !== expected)) ||
+          (submitted?.jobVersionId &&
+            (!result.current_version ||
+              result.current_version.id === submitted.jobVersionId ||
+              result.current_version.id !== result.job.current_version_id))
+        ) {
           setFailed(true)
           return
         }
         const row = detailSummary(result)
         setLoaded({ detail: result, row })
-        if (row.jobVersionId === result.current_version?.id)
+        if (row.jobVersionId && result.current_version?.id === row.jobVersionId)
           account.rememberSubmission(row)
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true)
       })
     return () => controller.abort()
-  }, [account, id, attempt])
+  }, [account, id, attempt, submitted])
   const version = detail?.current_version
   const projectId = detail?.project_id
   const selected = projectId ? version?.submitted_inputs?.parts : undefined
@@ -238,28 +256,34 @@ function JobDetail({
     detail && detail.job.id === id ? revisionFor(detail) : undefined
   const draft = account.draft.value
   const [replacing, setReplacing] = useState<FactoryDraft>()
-  const confirming = replacing === draft
+  const confirming = replacing === draft ? discardCopy(draft) : undefined
   const blocked =
     account.pending.value ||
     !!account.readingPart.value ||
     account.uncertain.value ||
     draft.copyUncertain
+  const { registry } = useApp()
   function revise() {
     if (!revision || !account.canReplace(draft)) return
-    if (!draft.receipt) {
-      if (draft.jobId === id && draft.jobVersionId === revision.jobVersionId) {
-        back()
-        return
-      }
-      if (hasSubmissionChanges(draft) && !confirming) {
-        setReplacing(draft)
-        return
-      }
+    const resume =
+      !draft.receipt &&
+      draft.jobId === id &&
+      draft.jobVersionId === revision.jobVersionId
+    if (!resume && hasSubmissionChanges(draft) && !confirming) {
+      setReplacing(draft)
+      return
     }
-    account.startRevision(draft, revision)
+    const active = registry.optional(workspaceTabsService)?.selection.peek()
+    if (placement && placement.arrangement !== active?.arrangement) return
+    if (!resume) account.startRevision(draft, revision)
+    if (active)
+      registry
+        .required(factoryService)
+        .peek()
+        .view.open(active.tabId, placement?.id)
     back()
   }
-  return (
+  const content = (
     <div className={styles.stack}>
       <button
         className="m-0 inline-flex items-center gap-1 self-start border-0 bg-transparent p-0 text-sm text-link hover:underline"
@@ -272,43 +296,16 @@ function JobDetail({
       {detail && row ? (
         <>
           <JobSummary job={row} />
-          <CloudProject job={row} />
-          {selected?.map((item) => (
-            <dl className={styles.summary} key={item.path}>
-              <dt>Part</dt>
-              <dd>{item.path}</dd>
-              <dt>Saved version</dt>
-              <dd>{item.project_version_id}</dd>
-              <dt>Material</dt>
-              <dd>{item.material}</dd>
-              <dt>Finish</dt>
-              <dd>{item.finish}</dd>
-              <dt>Quantity</dt>
-              <dd>{item.quantity}</dd>
-              {item.notes && (
-                <>
-                  <dt>Notes</dt>
-                  <dd>{item.notes}</dd>
-                </>
-              )}
-              {item.supporting_files?.map((d) => (
-                <Fragment key={d.path + d.project_version_id}>
-                  <dt>PDF</dt>
-                  <dd>
-                    {d.path} · {d.project_version_id}
-                  </dd>
-                </Fragment>
-              ))}
-            </dl>
-          ))}
           {revision && (
             <div className="flex flex-wrap items-center gap-2">
               {confirming ? (
                 <>
                   <p role="status" className="m-0 w-full">
-                    {discardQuestion}
+                    <strong>{confirming.title}</strong> {confirming.description}{' '}
+                    Discard it to continue with the revision for Job {id}.
                   </p>
                   <DiscardActions
+                    action={confirming.action}
                     disabled={blocked}
                     keep={() => setReplacing(undefined)}
                     discard={revise}
@@ -319,6 +316,7 @@ function JobDetail({
                   Element="button"
                   type="button"
                   variant="primary"
+                  className={styles.revise}
                   disabled={blocked}
                   onClick={revise}
                 >
@@ -327,12 +325,37 @@ function JobDetail({
               )}
             </div>
           )}
+          <CloudProject job={row} details />
+          {selected?.map((item) => (
+            <dl key={item.path} className={styles.summary}>
+              <dt>Part</dt>
+              <dd>{item.path}</dd>
+              <dt>Saved version</dt>
+              <dd>{item.project_version_id}</dd>
+              <dt>Material</dt>
+              <dd>{item.material ?? 'None'}</dd>
+              <dt>Finish</dt>
+              <dd>{item.finish ?? 'None'}</dd>
+              <dt>Quantity</dt>
+              <dd>{item.quantity ?? 'None'}</dd>
+              <dt>Notes</dt>
+              <dd>{item.notes?.trim() ? item.notes : 'None'}</dd>
+              {item.supporting_files?.map((d) => (
+                <Fragment key={d.path + d.project_version_id}>
+                  <dt>PDF</dt>
+                  <dd>
+                    {d.path} · {d.project_version_id}
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
+          ))}
           <dl className={styles.summary}>
-            <dt>Created</dt>
+            <dt>Submitted</dt>
             <dd>
               <JobDate value={detail.job.created_at} />
             </dd>
-            <dt>Updated</dt>
+            <dt>Last edited</dt>
             <dd>
               <JobDate value={detail.job.updated_at} />
             </dd>
@@ -377,19 +400,26 @@ function JobDetail({
       <Portal job={id} />
     </div>
   )
+  return (
+    <div className={styles.area}>
+      <div className={styles.history}>{content}</div>
+    </div>
+  )
 }
 
 function History({
+  placement,
   account,
-  initial,
+  selected,
   inWorkspace,
 }: {
   account: FactoryAccount
-  initial?: string
+  selected?: string | null
   inWorkspace: boolean
-}) {
+} & GlobalAreaProps) {
   useSignals()
-  const [selected, select] = useState(initial)
+  const { registry } = useApp()
+  const open = useOpenManufacture()
   const jobs = account.history.value
   const loading = account.loading.value
   const next = account.nextPage.value
@@ -401,21 +431,35 @@ function History({
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [account])
 
-  if (selected)
+  if (selected === null)
     return (
-      <div className={styles.area}>
-        <div className={styles.history}>
-          <JobDetail
-            id={selected}
-            account={account}
-            back={() => select(undefined)}
-          />
-        </div>
+      <div>
+        <p role="alert">This job link is invalid.</p>
+        <button type="button" onClick={() => open({ action: 'all-jobs' })}>
+          All jobs
+        </button>
       </div>
     )
+  if (selected)
+    return (
+      <JobDetail
+        placement={placement}
+        key={jobs.find((job) => job.id === selected)?.jobVersionId}
+        id={selected}
+        account={account}
+        back={() => open({ action: 'all-jobs' })}
+      />
+    )
 
+  const projects = registry.optional(cloudStorageService)?.projects.value
+  const draft = account.draft.value
+  const canResume =
+    hasSubmissionChanges(draft) || !!draft.parts?.some(isPending)
+  const titles = new Map(projects?.map(({ id, title }) => [id, title]))
   return (
     <Manufacturing
+      placementId={placement?.id}
+      inWorkspace={inWorkspace}
       notice={
         loading
           ? 'Loading Zoo Manufacturing jobs…'
@@ -424,8 +468,21 @@ function History({
             : undefined
       }
       history={{
-        jobs,
-        viewJob: inWorkspace ? select : undefined,
+        resume:
+          inWorkspace && placement && canResume
+            ? () => {
+                const active = registry
+                  .optional(workspaceTabsService)
+                  ?.selection.peek()
+                if (active?.arrangement === placement.arrangement)
+                  open({ action: 'resume', placementId: placement.id })
+              }
+            : undefined,
+        jobs: jobs.map((job) => {
+          const title = job.projectId && titles.get(job.projectId)
+          return title ? { ...job, title } : job
+        }),
+        hasMore: !!next,
         project: (job) => inWorkspace && <CloudProject job={job} />,
         refresh: inWorkspace && (
           <ActionButton
@@ -471,25 +528,132 @@ function History({
   )
 }
 
-export default function ManufacturingJobs() {
+export function JobFormView({
+  binding,
+  onBack,
+  placement,
+}: GlobalAreaProps & { binding?: Binding; onBack?: () => void }) {
   useSignals()
   const { registry } = useApp()
   const state = registry.required(factoryService).value
-  const params = new URLSearchParams(
-    registry.optional(routerService)?.location.value.search
+  if ('account' in state) {
+    const { account, generation } = state
+    const draft = account.draft.value
+    if (draft.receipt)
+      return (
+        <JobDetail
+          key={generation}
+          placement={placement}
+          account={account}
+          id={draft.receipt.id}
+          submitted={draft}
+          back={() => {
+            if (account.draft.peek() !== draft) return
+            account.discard(draft)
+            onBack?.()
+          }}
+        />
+      )
+  }
+  if (binding?.opening.project.value.version)
+    return (
+      <div className={styles.area}>
+        {onBack && (
+          <ActionButton
+            Element="button"
+            type="button"
+            variant="ghost"
+            onClick={onBack}
+          >
+            All jobs
+          </ActionButton>
+        )}
+        <p role="status" className="m-0 p-4">
+          This saved version is read-only. Open the latest version of the
+          project to request a quote or revise a job.
+        </p>
+      </div>
+    )
+  return (
+    <div className={styles.request} data-reading-surface>
+      {'account' in state ? (
+        <Request
+          key={state.generation}
+          onBack={onBack}
+          binding={binding}
+          account={state.account}
+        />
+      ) : (
+        <Request
+          onBack={onBack}
+          key="signed-out"
+          binding={binding}
+          message={state.message}
+        />
+      )}
+    </div>
   )
-  const workspace = params.get('workspace')
-  const inWorkspace = workspace === 'manufacture'
-  const job = inWorkspace && params.get('job')
-  const initial = job && validate(job) ? job : undefined
+}
+
+export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
+  useSignals()
+  const { registry } = useApp()
+  const state = registry.required(factoryService).value
+  const tabs = registry.optional(workspaceTabsService)
+  const selection = tabs?.selection.value
+  const inWorkspace = selection?.workspace.id === 'manufacture'
+  const firstPane =
+    placement && inWorkspace
+      ? leaves(placement.arrangement.get()).find(
+          (item) => item.areaId === 'manufacturing' && !item.collapsed
+        )?.id
+      : undefined
+  const target = state.view.target.value
+  if (
+    target &&
+    tabs &&
+    placement &&
+    inWorkspace &&
+    selection?.tabId === target.tabId &&
+    selection.arrangement === placement.arrangement
+  ) {
+    const pane = target.placementId ?? firstPane
+    if (pane === placement.id) {
+      const tab = selectedTab(tabs)
+      return (
+        <JobFormView
+          placement={placement}
+          onBack={() => {
+            state.view.close()
+          }}
+          binding={
+            tab && tab.scope !== 'global'
+              ? { opening: tab.opening, activePath: tab.file }
+              : undefined
+          }
+        />
+      )
+    }
+  }
+  const ownsJobUrl =
+    inWorkspace &&
+    (!placement ||
+      (placement.id === firstPane &&
+        (!selection || selection.arrangement === placement.arrangement)))
+  const selected = ownsJobUrl && tabs ? selectedJob(tabs) : undefined
   return 'account' in state ? (
     <History
-      key={JSON.stringify([state.generation, initial])}
+      placement={placement}
+      key={JSON.stringify([state.generation, selected])}
       account={state.account}
-      initial={initial}
+      selected={selected}
       inWorkspace={inWorkspace}
     />
   ) : (
-    <Manufacturing notice={state.message} />
+    <Manufacturing
+      placementId={placement?.id}
+      inWorkspace={inWorkspace}
+      notice={state.message}
+    />
   )
 }
