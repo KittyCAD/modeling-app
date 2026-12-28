@@ -587,6 +587,148 @@ st"#
     }
 }
 
+async fn completions_at(
+    server: &crate::KclLspBackend,
+    position: tower_lsp::lsp_types::TextDocumentPositionParams,
+) -> Vec<tower_lsp::lsp_types::CompletionItem> {
+    use tower_lsp::lsp_types::*;
+
+    let response = server
+        .completion(CompletionParams {
+            text_document_position: position,
+            context: None,
+            partial_result_params: Default::default(),
+            work_done_progress_params: Default::default(),
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    let CompletionResponse::Array(items) = response else {
+        panic!("Expected completions in an array");
+    };
+    items
+}
+
+#[tokio::test]
+async fn assembly_completions_and_signatures_follow_version_and_imports() {
+    use tower_lsp::lsp_types::*;
+
+    for (version, source, expected) in [
+        ("3.0", "assembly()", &[][..]),
+        ("\"4.0-preview\"", "assembly() {}", &["assembly"][..]),
+        (
+            "\"4.0-preview\"",
+            "import \"std::assembly\"\nassembly::assembly() {}",
+            &["assembly", "assembly::assembly"][..],
+        ),
+        (
+            "\"4.0-preview\"",
+            "import \"std::assembly\" as parts\nimport \"std::assembly\"\nassembly::assembly() {}",
+            &["assembly", "parts::assembly", "assembly::assembly"][..],
+        ),
+    ] {
+        let server = kcl_lsp_server(false).await.unwrap();
+        let code = format!("@settings(kclVersion = {version}, experimentalFeatures = allow)\n{source}");
+        let open = did_open_params(&code);
+        let position = TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier::new(open.text_document.uri.clone()),
+            position: Position::new(source.lines().count() as u32, 1),
+        };
+        server.did_open(open).await;
+        let items = completions_at(&server, position.clone()).await;
+        for name in ["assembly", "assembly::assembly", "parts::assembly"] {
+            let item = items
+                .iter()
+                .find(|item| item.label == name && item.kind == Some(CompletionItemKind::FUNCTION));
+            assert_eq!(item.is_some(), expected.contains(&name), "{name} in {code}");
+            if let Some(item) = item {
+                let block = "() {\n  ${1}\n}${0}";
+                assert_eq!(item.insert_text, Some(format!("{name}{block}")));
+            }
+        }
+        let signature = server
+            .signature_help(SignatureHelpParams {
+                text_document_position_params: position,
+                context: None,
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap();
+        if let Some(name) = expected.last() {
+            assert_eq!(
+                signature.unwrap().signatures[0].label,
+                format!("{name}(block: Block): AssemblyDefinition")
+            );
+        } else {
+            assert!(signature.is_none());
+        }
+    }
+}
+
+#[tokio::test]
+async fn assembly_completion_after_a_qualifier_inserts_only_the_member() {
+    use tower_lsp::lsp_types::*;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    // With four Greek letters, treating the UTF-16 cursor column as a byte
+    // offset splits the two colons.
+    let code = r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::assembly"
+import "std::assembly" as parts
+import "std::assembly" as αβγδ
+parts::ass
+assembly::ass
+αβγδ::ass"#;
+    let open = did_open_params(code);
+    let text_document = TextDocumentIdentifier::new(open.text_document.uri.clone());
+    server.did_open(open).await;
+    for (line, prefix) in code.lines().enumerate().skip(4) {
+        let cursor = Position::new(line as u32, prefix.encode_utf16().count() as u32);
+        let items = completions_at(&server, TextDocumentPositionParams::new(text_document.clone(), cursor)).await;
+        let snippets: Vec<_> = items
+            .iter()
+            .filter(|item| item.detail.as_deref() == Some("std::assembly::assembly"))
+            .filter_map(|item| item.insert_text.as_deref())
+            .collect();
+        assert_eq!(snippets, ["assembly() {\n  ${1}\n}${0}"], "{prefix}");
+    }
+}
+
+#[tokio::test]
+async fn assembly_type_completion_recognizes_the_alias_after_a_colon() {
+    use tower_lsp::lsp_types::*;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    let code = r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::assembly" as parts
+fn mount(p:parts::Part) { return p }"#;
+    let open = did_open_params(code);
+    let document = TextDocumentIdentifier::new(open.text_document.uri.clone());
+    server.did_open(open).await;
+
+    let cursor = Position::new(2, "fn mount(p:parts::Pa".encode_utf16().count() as u32);
+    let items = completions_at(&server, TextDocumentPositionParams::new(document, cursor)).await;
+    assert!(items.iter().any(|item| item.label == "Part"));
+    assert!(!items.iter().any(|item| item.label == "parts::Part"));
+}
+
+#[tokio::test]
+async fn assembly_alias_does_not_hide_qualified_enum_variant_completions() {
+    use tower_lsp::lsp_types::*;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    let code = r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::assembly" as Orientation
+camera = view::Orientation::To"#;
+    let open = did_open_params(code);
+    let document = TextDocumentIdentifier::new(open.text_document.uri.clone());
+    server.did_open(open).await;
+
+    let cursor = Position::new(2, code.lines().last().unwrap().encode_utf16().count() as u32);
+    let items = completions_at(&server, TextDocumentPositionParams::new(document, cursor)).await;
+    assert!(items.iter().any(|item| item.label == "view::Orientation::Top"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_completions_kw_import() {
     let server = kcl_lsp_server(false).await.unwrap();

@@ -4,7 +4,7 @@ description: Result of unparsing kcl4_assembly_reserved_meta.kcl
 ---
 @settings(kclVersion = "4.0-preview")
 
-assembly::assembly() {
+assembly() {
   fn meta() {
     return 0
   }

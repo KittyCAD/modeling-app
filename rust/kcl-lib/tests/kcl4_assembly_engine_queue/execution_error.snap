@@ -13,9 +13,9 @@ KCL InvalidExpression error
    ·                                                 ╰── tests/kcl4_assembly_engine_queue/input.kcl
  5 │ }
  6 │ 
- 7 │ assembly::assembly() { coil() }
-   ·                        ───┬──
-   ·                           ╰── in assembly::assembly()
+ 7 │ assembly() { coil() }
+   ·              ───┬──
+   ·                 ╰── in assembly()
    ╰────
   ├─▶ KCL InvalidExpression error
   │   
@@ -37,7 +37,7 @@ KCL InvalidExpression error
         │ cannot be used inside an assembly block
          ╭─[7:1]
        6 │
-       7 │ assembly::assembly() { coil() }
-         · ───────────────┬───────────────
-         ·                ╰── tests/kcl4_assembly_engine_queue/input.kcl
+       7 │ assembly() { coil() }
+         · ──────────┬──────────
+         ·           ╰── tests/kcl4_assembly_engine_queue/input.kcl
          ╰────

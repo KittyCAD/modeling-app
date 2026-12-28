@@ -2,4 +2,4 @@
 
 fn save(body: Block) { return body }
 saved = save() {}
-assembly::assembly(block = saved) {}
+assembly(block = saved) {}

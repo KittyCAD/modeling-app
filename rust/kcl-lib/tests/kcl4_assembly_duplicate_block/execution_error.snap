@@ -6,11 +6,11 @@ KCL Argument error
 
   × argument: Argument `block` was supplied twice, including the trailing
   │ block.
-   ╭─[5:36]
+   ╭─[5:26]
  4 │ saved = save() {}
- 5 │ assembly::assembly(block = saved) {}
-   ·                                    ▲
-   ·                                    ╰── tests/kcl4_assembly_duplicate_block/input.kcl
+ 5 │ assembly(block = saved) {}
+   ·                          ▲
+   ·                          ╰── tests/kcl4_assembly_duplicate_block/input.kcl
    ╰────
   ╰─▶ KCL Argument error
       
@@ -18,7 +18,7 @@ KCL Argument error
         │ trailing block.
          ╭─[5:1]
        4 │ saved = save() {}
-       5 │ assembly::assembly(block = saved) {}
-         · ──────────────────┬─────────────────
-         ·                   ╰── tests/kcl4_assembly_duplicate_block/input.kcl
+       5 │ assembly(block = saved) {}
+         · ─────────────┬────────────
+         ·              ╰── tests/kcl4_assembly_duplicate_block/input.kcl
          ╰────
