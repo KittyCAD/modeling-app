@@ -1,0 +1,10 @@
+@settings(kclVersion = "4.0-preview")
+
+create = assembly::assembly
+fn save(body: Block) { return body }
+fn run(body: Block) { return create(block = body) }
+
+saved = save() { fail("The nested body must not run") }
+assembly::assembly() {
+  run(body = saved)
+}

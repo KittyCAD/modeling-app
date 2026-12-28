@@ -97,6 +97,7 @@ pub enum KclValueView {
     Solid {
         value: Box<SolidView>,
     },
+    AssemblyDefinition {},
     Part {
         value: Box<PartView>,
     },

@@ -1,0 +1,13 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_assembly_engine_query.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+profile = sketch(on = XY) {
+  rim = circle(center = [0mm, 0mm], start = [10mm, 0mm])
+}
+disk = extrude(region(segments = [profile.rim]), length = 3mm)
+assembly::assembly() {
+  faceId(disk, index = 0)
+}

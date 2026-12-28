@@ -1,0 +1,37 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_assembly_engine_flush.kcl
+---
+KCL InvalidExpression error
+
+  × invalid expression: Modeling commands communicating with the engine cannot
+  │ be used inside an assembly block
+   ╭─[8:3]
+ 7 │ assembly::assembly() {
+ 8 │   translate(disk, z = 5mm)
+   ·   ────────────┬───────────
+   ·               ╰── tests/kcl4_assembly_engine_flush/input.kcl
+ 9 │ }
+   ╰────
+  ├─▶ KCL InvalidExpression error
+  │   
+  │     × invalid expression: Modeling commands communicating with the engine
+  │     │ cannot be used inside an assembly block
+  │      ╭─[8:3]
+  │    7 │ assembly::assembly() {
+  │    8 │   translate(disk, z = 5mm)
+  │      ·   ────────────┬───────────
+  │      ·               ╰── in assembly::assembly()
+  │    9 │ }
+  │      ╰────
+  ╰─▶ KCL InvalidExpression error
+      
+        × invalid expression: Modeling commands communicating with the engine
+        │ cannot be used inside an assembly block
+         ╭─[7:1]
+       6 │     disk = extrude(region(segments = [profile.rim]), length = 3mm)
+       7 │ ╭─▶ assembly::assembly() {
+       8 │ │     translate(disk, z = 5mm)
+       9 │ ├─▶ }
+         · ╰──── tests/kcl4_assembly_engine_flush/input.kcl
+         ╰────

@@ -1,0 +1,7 @@
+@settings(kclVersion = "4.0-preview")
+
+import make from "lib.kcl"
+
+saved = make()
+later = 7
+assembly::assembly(block = saved)

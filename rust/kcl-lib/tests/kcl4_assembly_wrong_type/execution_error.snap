@@ -1,0 +1,24 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_assembly_wrong_type.kcl
+---
+KCL Argument error
+
+  × argument: block requires a value with type `Block`, but found a value with
+  │ type `string`.
+   ╭─[3:28]
+ 2 │ 
+ 3 │ assembly::assembly(block = "body")
+   ·                            ───┬──
+   ·                               ╰── tests/kcl4_assembly_wrong_type/input.kcl
+   ╰────
+  ╰─▶ KCL Argument error
+      
+        × argument: block requires a value with type `Block`, but found a
+        │ value with type `string`.
+         ╭─[3:1]
+       2 │
+       3 │ assembly::assembly(block = "body")
+         · ─────────────────┬────────────────
+         ·                  ╰── tests/kcl4_assembly_wrong_type/input.kcl
+         ╰────

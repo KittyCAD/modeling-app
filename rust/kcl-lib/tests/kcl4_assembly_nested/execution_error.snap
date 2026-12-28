@@ -1,0 +1,43 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_assembly_nested.kcl
+---
+KCL Semantic error
+
+  × semantic: Cannot execute an assembly block from within another assembly
+  │ block
+    ╭─[5:30]
+  4 │ fn save(body: Block) { return body }
+  5 │ fn run(body: Block) { return create(block = body) }
+    ·                              ──────────┬─────────
+    ·                                        ╰── tests/kcl4_assembly_nested/input.kcl
+  6 │ 
+  7 │ saved = save() { fail("The nested body must not run") }
+  8 │ assembly::assembly() {
+  9 │   run(body = saved)
+    ·   ────────┬────────
+    ·           ╰── in assembly::assembly()
+ 10 │ }
+    ╰────
+  ├─▶ KCL Semantic error
+  │   
+  │     × semantic: Cannot execute an assembly block from within another
+  │     │ assembly block
+  │      ╭─[5:30]
+  │    4 │ fn save(body: Block) { return body }
+  │    5 │ fn run(body: Block) { return create(block = body) }
+  │      ·                              ──────────┬─────────
+  │      ·                                        ╰── in run()
+  │    6 │
+  │      ╰────
+  ╰─▶ KCL Semantic error
+      
+        × semantic: Cannot execute an assembly block from within another
+        │ assembly block
+          ╭─[8:1]
+        7 │     saved = save() { fail("The nested body must not run") }
+        8 │ ╭─▶ assembly::assembly() {
+        9 │ │     run(body = saved)
+       10 │ ├─▶ }
+          · ╰──── tests/kcl4_assembly_nested/input.kcl
+          ╰────

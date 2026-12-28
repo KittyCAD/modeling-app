@@ -7698,6 +7698,102 @@ sketch(on = XY) {
     }
 
     #[tokio::test]
+    async fn open_module_rejects_block_languages_even_when_cached() {
+        let ctx = new_mock_executor_context(None);
+        let range = SourceRange::synthetic();
+        for (version, module, block) in [
+            (KclVersion::V3, "std::solver", "sketch"),
+            (KclVersion::V4Preview, "std::assembly::lang", "assembly"),
+        ] {
+            let mut state = ExecState::new(&ctx);
+            state.global.entry_point_kcl_version = Some(version);
+            let path = module.split("::").map(str::to_owned).collect::<Vec<_>>();
+            let resolved = ModulePath::from_std_import_path(&path).unwrap();
+            let import = ImportPath::Std { path };
+
+            for cached in [false, true] {
+                if cached {
+                    ctx.open_std_module(&resolved, &mut state, range).await.unwrap();
+                }
+                let error = ctx
+                    .open_module(&import, &[], &resolved, &mut state, range)
+                    .await
+                    .unwrap_err();
+                assert_eq!(
+                    error.message(),
+                    format!("The `{module}` module is only available inside {block} blocks.")
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn block_languages_reserve_double_underscore_prefix() {
+        for (call, expected) in [
+            (
+                "sketch(on = XY)",
+                "`__reserved` is a reserved name and cannot be defined in a sketch.",
+            ),
+            (
+                "assembly::assembly()",
+                "`__reserved` is a reserved name and cannot be defined in an assembly.",
+            ),
+        ] {
+            let code = format!(
+                r#"@settings(kclVersion = "4.0-preview")
+{call} {{
+  _local = 1
+  __reserved = 2
+}}"#
+            );
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(error.message(), expected);
+            assert_eq!(error.source_ranges()[0].start(), code.find("__reserved").unwrap());
+        }
+    }
+
+    #[tokio::test]
+    async fn forwarded_assembly_looks_up_locals_then_captures_then_exports_then_prelude() {
+        let ctx = new_mock_executor_context(None);
+        let mut state = ExecState::new(&ctx);
+        // Give just this execution an assembly language with colliding names.
+        let path = block::BlockLanguage::Assembly.module_path();
+        let id = state.next_module_id();
+        let (_, lang, _) = crate::parsing::parse_module_syntax(
+            "@no_std\nexport fixtureOnly = 1\nexport abs = 2\nexport width = 3\nexport height = 4",
+            id,
+            ctx.node_path_format,
+            crate::parsing::VersionedSyntaxPolicy::BundledStdlib(KclVersion::V4Preview),
+        )
+        .unwrap();
+        state.add_path_to_source_id(path.clone(), id);
+        state.add_module(id, path, ModuleRepr::Kcl(Arc::new(lang), None));
+
+        let code = r#"@settings(kclVersion = "4.0-preview")
+fn forward(body: Block) {
+  fixtureOnly = 99
+  width = 99
+  return assembly::assembly(block = body)
+}
+width = 5
+height = 6
+forward() {
+  height = 7
+  assert(height, isEqualTo = 7)
+  assert(width, isEqualTo = 5)
+  assert(abs, isEqualTo = 2)
+  assert(fixtureOnly, isEqualTo = 1)
+}
+assert(height, isEqualTo = 6)
+assert(abs(-8), isEqualTo = 8)
+outside = fixtureOnly"#;
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let error = ctx.run(&program, &mut state).await.unwrap_err().error;
+        assert_eq!(error.message(), "`fixtureOnly` is not defined");
+        assert_eq!(error.source_ranges()[0].start(), code.rfind("fixtureOnly").unwrap());
+    }
+
+    #[tokio::test]
     async fn assembly_lang_is_not_a_prelude_or_assembly_export() {
         for lookup in ["lang", "assembly::lang"] {
             let code = format!("@settings(kclVersion = \"4.0-preview\")\nvalue = {lookup}");

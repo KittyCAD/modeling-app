@@ -150,17 +150,18 @@
 //! and source context when forwarded. The machine rejects a `return` belonging
 //! to the block at capture time. Nested functions can still return.
 //!
-//! The `sketch` builtin runs a direct or forwarded block on the caller's
-//! continuation stack. Its `CallBoundary` counts toward the call depth limit.
-//! KCL 1 through 3 and sketch-mode edits bypass that boundary.
+//! The `sketch` and `assembly` builtins run direct and forwarded blocks on the
+//! caller's continuation stack. Each `CallBoundary` counts toward the call
+//! depth limit. Sketches in KCL 1 through 3 and sketch-mode edits bypass it.
 //!
 //! Read each stack from left to right. `A :: B` means frame `A` sits on top
 //! of `B`, so the machine handles `A` first. `caller` stands for the frames
-//! already on the stack when the sketch began.
+//! already on the stack when the block began.
 //!
 //! ```text
-//! KCL 4 builtin
+//! KCL 4 builtins
 //!   BlockSeq :: BlockScope :: SketchBody :: RestoreBlockContext :: CallBoundary :: caller
+//!   BlockSeq :: BlockScope :: AssemblyBody :: RestoreBlockContext :: CallBoundary :: caller
 //!
 //! KCL 1-3 or a sketch-mode execution edit
 //!   BlockSeq :: BlockScope :: SketchBody :: caller
@@ -170,14 +171,15 @@
 //! expression's value and collects only the names and values defined in the
 //! body ([`Applied::Bindings`]). It restores the previous engine restriction
 //! and, in KCL 4, the caller's pipeline value (`%`). `SketchBody` then solves
-//! the constraints and builds the sketch result.
+//! the constraints and builds the sketch result. `AssemblyBody` returns an
+//! opaque definition without contacting the engine.
 //!
-//! For the KCL 4 builtin, `RestoreBlockContext` switches back to the builtin's
+//! For KCL 4 builtins, `RestoreBlockContext` switches back to the builtin's
 //! source location. `CallBoundary` finishes the call and passes the result
 //! to the caller.
 //!
 //! If `return`, `exit()` or an error interrupts the body, the machine restores
-//! the saved state and skips solving the sketch.
+//! the saved state and skips finalization.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -405,6 +407,20 @@ impl Applied {
             ))),
         }
     }
+
+    fn expect_bindings(
+        self,
+        language: BlockLanguage,
+        range: SourceRange,
+    ) -> Result<IndexMap<String, KclValue>, KclError> {
+        let Applied::Bindings(bindings) = self else {
+            return Err(KclError::new_internal(KclErrorDetails::new(
+                format!("Expected {language} block bindings"),
+                vec![range],
+            )));
+        };
+        Ok(bindings)
+    }
 }
 
 /// Which statement of a block is in flight, with any ambient state to restore
@@ -538,6 +554,7 @@ enum Kont {
     BlockScope(BlockScope),
     SketchArgs(Box<SketchArgsState>),
     SketchBody(Box<SketchBodyState>),
+    AssemblyBody(SourceRange),
 
     // ---- resumable higher-order builtins ----
     /// The reified native-loop state of map/reduce/patternTransform: their
@@ -712,7 +729,8 @@ pub(super) async fn run_block(
             cf.source_ranges(),
         )));
     }
-    if matches!(body_type, BodyType::Root) {
+    // A module initialized inside an assembly must leave the caller's queue alone.
+    if matches!(body_type, BodyType::Root) && !exec_state.in_assembly() {
         // Flush after unwinding so sketch-block state has been restored.
         // Errors return above and skip this flush.
         // Bypass EngineRestriction::Stdlib for this automatic flush. In KCL 2
@@ -1029,6 +1047,7 @@ fn cleanup(kont: Kont, exec_state: &mut ExecState) -> Result<(), KclError> {
         | Kont::PipeFirstDone { .. }
         | Kont::CallArgs(_)
         | Kont::SketchArgs(_)
+        | Kont::AssemblyBody(_)
         // Resumable-builtin loop state holds no ambient state: on unwind it
         // is simply dropped, which is how exit() and errors inside callbacks
         // abandon the rest of the iteration.
@@ -1564,6 +1583,12 @@ async fn step_apply(
             }
             Ok(Control::Apply(Applied::Bindings(scope.finish(exec_state)?)))
         }),
+        Kont::AssemblyBody(range) => apply_sync(|| {
+            applied.expect_bindings(BlockLanguage::Assembly, range)?;
+            Ok(Control::Apply(Applied::Value(KclValue::AssemblyDefinition {
+                meta: vec![range.into()],
+            })))
+        }),
         Kont::SketchArgs(state) => {
             apply_async(|| async move { sketch_args_step(*state, applied, konts, exec_state, ctx).await }).await
         }
@@ -1925,7 +1950,7 @@ async fn start_call(
         && matches!(fn_src.body, FunctionBody::MachineOnly(ResumableKind::Sketch))
     {
         validate_block_returns(&node)?;
-        validate_sketch_bindings(&node, exec_state)?;
+        BlockLanguage::Sketch.validate_bindings(&node, exec_state)?;
         return start_sketch_block(node, konts, exec_state, ctx).await;
     }
     let fn_src = fn_src.clone();
@@ -2198,7 +2223,7 @@ async fn machine_call(
 /// already handles completion and unwinding, including argument errors.
 async fn resumable_entry(
     kind: ResumableKind,
-    args: Args,
+    mut args: Args,
     konts: &mut Vec<Kont>,
     exec_state: &mut ExecState,
     ctx: &ExecutorContext,
@@ -2206,6 +2231,21 @@ async fn resumable_entry(
     let source_range = args.source_range;
     let resume = match kind {
         ResumableKind::Sketch => return start_captured_sketch(args, konts, exec_state, ctx).await,
+        ResumableKind::Assembly => {
+            let block = take_block_arg(&mut args)?;
+            let language = BlockLanguage::Assembly;
+            language.validate_nesting(exec_state, source_range)?;
+            language.validate_bindings(&block.origin, exec_state)?;
+            return start_captured_block(
+                block,
+                language,
+                Kont::AssemblyBody(source_range),
+                konts,
+                exec_state,
+                ctx,
+            )
+            .await;
+        }
         ResumableKind::Map => {
             let (array, f) = crate::std::array::map_parse_args(&args, exec_state)?;
             ResumeState::Map(MapResume {
@@ -2567,77 +2607,7 @@ fn validate_block_returns(call: &Node<CallExpressionKw>) -> Result<(), KclError>
     Ok(())
 }
 
-fn validate_sketch_bindings(call: &Node<CallExpressionKw>, exec_state: &mut ExecState) -> Result<(), KclError> {
-    use crate::walk::Node as AstNode;
-    use crate::walk::Visitable;
-    let Some(block) = &call.block else { return Ok(()) };
-    let mut pending: Vec<_> = block
-        .items
-        .iter()
-        .rev()
-        .map(|item| (AstNode::from(item), true))
-        .collect();
-    while let Some((node, check_bindings)) = pending.pop() {
-        let binding = match node {
-            AstNode::Block(_) => continue,
-            AstNode::SketchVar(n) if n.initial.is_none() => {
-                exec_state.warn_experimental("sketch var without initial value", n.as_source_range())?;
-                None
-            }
-            _ if !check_bindings => None,
-            AstNode::ImportStatement(import) => {
-                use crate::parsing::ast::types::ImportSelector;
-                match &import.selector {
-                    ImportSelector::None { alias: Some(alias) } => {
-                        validate_sketch_binding(&alias.name, alias.as_source_range())?
-                    }
-                    ImportSelector::List { items } => {
-                        for item in items {
-                            let id = item.alias.as_ref().unwrap_or(&item.name);
-                            validate_sketch_binding(&id.name, id.as_source_range())?;
-                        }
-                    }
-                    _ => {}
-                }
-                None
-            }
-            AstNode::VariableDeclarator(n) => Some((&n.id.name, n.id.as_source_range())),
-            AstNode::FunctionExpression(n) => n.name.as_ref().map(|id| (&id.name, id.as_source_range())),
-            AstNode::TypeDeclaration(n) => Some((&n.name.name, n.name.as_source_range())),
-            AstNode::TagDeclarator(n) => Some((&n.name, n.as_source_range())),
-            AstNode::LabelledExpression(n) => Some((&n.label.name, n.label.as_source_range())),
-            _ => None,
-        };
-        if let Some((name, range)) = binding {
-            validate_sketch_binding(name, range)?;
-        }
-        let check_child_bindings = check_bindings && !matches!(node, AstNode::FunctionExpression(_));
-        pending.extend(
-            node.children()
-                .into_iter()
-                .rev()
-                .map(|child| (child, check_child_bindings)),
-        );
-    }
-    Ok(())
-}
-
-fn validate_sketch_binding(name: &str, range: SourceRange) -> Result<(), KclError> {
-    if name.starts_with("__") || crate::parsing::sketch_reserved_names::SKETCH_BLOCK_RESERVED_WORDS.contains(name) {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            format!("`{name}` is a reserved name and cannot be defined in a sketch."),
-            vec![range],
-        )));
-    }
-    Ok(())
-}
-
-async fn start_captured_sketch(
-    mut args: Args,
-    konts: &mut Vec<Kont>,
-    exec_state: &mut ExecState,
-    ctx: &ExecutorContext,
-) -> Result<Control, KclError> {
+fn take_block_arg(args: &mut Args) -> Result<CapturedBlock, KclError> {
     let Some(Arg {
         value: KclValue::Block { value },
         ..
@@ -2648,9 +2618,20 @@ async fn start_captured_sketch(
             vec![args.source_range],
         )));
     };
+    Ok(*value)
+}
+
+async fn start_captured_sketch(
+    mut args: Args,
+    konts: &mut Vec<Kont>,
+    exec_state: &mut ExecState,
+    ctx: &ExecutorContext,
+) -> Result<Control, KclError> {
+    let value = take_block_arg(&mut args)?;
     let origin = &value.origin;
-    check_sketch_nesting(exec_state, args.source_range)?;
-    validate_sketch_bindings(origin, exec_state)?;
+    let language = BlockLanguage::Sketch;
+    language.validate_nesting(exec_state, args.source_range)?;
+    language.validate_bindings(origin, exec_state)?;
     let sketch = match origin.prepare_sketch_surface(&args, exec_state).await {
         Ok(sketch) => sketch,
         Err(crate::execution::EarlyReturn::Value(cf)) => return Ok(unwind_control(cf)),
@@ -2659,14 +2640,14 @@ async fn start_captured_sketch(
 
     let direct = origin.sketch_block().is_some() && origin.as_source_range() == args.source_range;
     let finish = prepare_sketch_body(origin.clone(), sketch, direct, exec_state)?;
-    start_captured_block(*value, &SKETCH_LANGUAGE, finish, konts, exec_state, ctx).await
+    start_captured_block(value, language, finish, konts, exec_state, ctx).await
 }
 
 /// Schedule a captured block on the caller's machine. The consumer receives
 /// the local bindings after the scope and restrictions are restored.
 async fn start_captured_block(
     block: CapturedBlock,
-    language: &BlockLanguage,
+    language: BlockLanguage,
     finish: Kont,
     konts: &mut Vec<Kont>,
     exec_state: &mut ExecState,
@@ -2684,7 +2665,7 @@ async fn start_captured_block(
 async fn start_scoped_block(
     origin: &Node<CallExpressionKw>,
     parent: crate::execution::EnvironmentRef,
-    language: &BlockLanguage,
+    language: BlockLanguage,
     konts: &mut Vec<Kont>,
     exec_state: &mut ExecState,
     ctx: &ExecutorContext,
@@ -2700,21 +2681,6 @@ async fn start_scoped_block(
     step_block_kick(konts, exec_state, ctx).await
 }
 
-const SKETCH_LANGUAGE: BlockLanguage = BlockLanguage {
-    module: &["std", "solver"],
-    engine_restriction: "Modeling commands communicating with the engine cannot be used inside a sketch block",
-};
-
-fn check_sketch_nesting(exec_state: &ExecState, range: SourceRange) -> Result<(), KclError> {
-    if exec_state.mod_local.sketch_block.is_some() {
-        return Err(KclError::new_semantic(KclErrorDetails::new(
-            "Cannot execute a sketch block from within another sketch block".to_owned(),
-            vec![range],
-        )));
-    }
-    Ok(())
-}
-
 /// Check for nested sketches before evaluating arguments or using the sketch-mode cache.
 async fn start_sketch_block(
     node: Arc<Node<CallExpressionKw>>,
@@ -2722,7 +2688,7 @@ async fn start_sketch_block(
     exec_state: &mut ExecState,
     ctx: &ExecutorContext,
 ) -> Result<Control, KclError> {
-    check_sketch_nesting(exec_state, node.as_source_range())?;
+    BlockLanguage::Sketch.validate_nesting(exec_state, node.as_source_range())?;
 
     if exec_state.sketch_mode() {
         let sketch = match node.arguments_from_cache(exec_state) {
@@ -2820,7 +2786,7 @@ async fn start_direct_sketch_body(
 ) -> Result<Control, KclError> {
     let parent = exec_state.mut_stack().snapshot()?;
     konts.push(prepare_sketch_body(node.clone(), sketch, true, exec_state)?);
-    start_scoped_block(&node, parent, &SKETCH_LANGUAGE, konts, exec_state, ctx).await
+    start_scoped_block(&node, parent, BlockLanguage::Sketch, konts, exec_state, ctx).await
 }
 
 fn prepare_sketch_body(
@@ -2859,12 +2825,7 @@ async fn sketch_body_finish(
 ) -> Result<Control, KclError> {
     let sketch_block_state = state.restore(exec_state);
     let node = state.node;
-    let Applied::Bindings(variables) = applied else {
-        return Err(KclError::new_internal(KclErrorDetails::new(
-            "Expected sketch block bindings".to_owned(),
-            vec![node.as_source_range()],
-        )));
-    };
+    let variables = applied.expect_bindings(BlockLanguage::Sketch, node.as_source_range())?;
     let Some(sketch_block_state) = sketch_block_state else {
         return Err(KclError::new_internal(KclErrorDetails::new(
             "Missing sketch state during finalization".to_owned(),
@@ -3025,6 +2986,52 @@ mod tests {
         assert!(result.is_err(), "expected an error");
         assert!(!queue_empty, "an error must leave queued commands unflushed");
         assert_eq!(n_errored, n_completed - 1, "an error must skip exactly the final flush");
+    }
+
+    #[tokio::test]
+    async fn assembly_neither_flushes_the_callers_queue_nor_adds_rejected_commands() {
+        use std::sync::atomic::Ordering;
+
+        use crate::engine::engine_manager::EngineManager;
+
+        let program = crate::Program::parse_no_errs(
+            r#"@settings(kclVersion = "4.0-preview")
+create = assembly::assembly
+fn coil() {
+  return helix(revolutions = 1, angleStart = 0deg, radius = 1mm, axis = Z, length = 5mm)
+}
+before = coil()
+create() { coil() }
+"#,
+        )
+        .unwrap();
+        // Use the real command paths with a mock transport. A full run sweeps the queue.
+        let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
+        let mut state = ExecState::new(&ctx);
+        state.set_entry_point_kcl_version(&program).unwrap();
+        ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
+        state.mut_stack().push_new_root_env(true).unwrap();
+        let error = ctx
+            .exec_block(&program.ast, &mut state, BodyType::Root)
+            .await
+            .unwrap_err();
+        assert!(error.message().contains("inside an assembly block"), "{error:?}");
+        assert_eq!(ctx.engine.stats().commands_batched.load(Ordering::Relaxed), 1);
+        assert!(
+            !ctx.engine_batch.is_empty().await,
+            "the caller's coil should still be queued"
+        );
+
+        let next = crate::Program::parse_no_errs(
+            r#"@settings(kclVersion = "4.0-preview")
+create() {}
+after = coil()
+"#,
+        )
+        .unwrap();
+        ctx.exec_block(&next.ast, &mut state, BodyType::Root).await.unwrap();
+        assert_eq!(ctx.engine.stats().commands_batched.load(Ordering::Relaxed), 2);
+        assert!(ctx.engine_batch.is_empty().await);
     }
 
     #[tokio::test]

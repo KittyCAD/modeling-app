@@ -672,6 +672,7 @@ pub enum PrimitiveType {
     Sheet,
     AnchorOrientation,
     Block,
+    AssemblyDefinition,
     Part,
     PartInstance,
 }
@@ -708,6 +709,7 @@ impl PrimitiveType {
             PrimitiveType::Block => "blocks".to_owned(),
             PrimitiveType::Sheet => "drawing sheets".to_owned(),
             PrimitiveType::AnchorOrientation => "anchor orientations".to_owned(),
+            PrimitiveType::AssemblyDefinition => "assembly definitions".to_owned(),
             PrimitiveType::Part => "part".to_owned(),
             PrimitiveType::PartInstance => "part instance".to_owned(),
         }
@@ -757,6 +759,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::CameraView => write!(f, "CameraView"),
             PrimitiveType::NamedView => write!(f, "NamedView"),
             PrimitiveType::Block => write!(f, "Block"),
+            PrimitiveType::AssemblyDefinition => write!(f, "assembly::AssemblyDefinition"),
             PrimitiveType::Part => write!(f, "Part"),
             PrimitiveType::PartInstance => write!(f, "PartInstance"),
             PrimitiveType::Sheet => write!(f, "Sheet"),
@@ -1693,6 +1696,10 @@ impl KclValue {
                 KclValue::Solid { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
+            PrimitiveType::AssemblyDefinition => match self {
+                KclValue::AssemblyDefinition { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
             PrimitiveType::Part => match self {
                 KclValue::Part { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
@@ -2074,6 +2081,7 @@ impl KclValue {
             KclValue::Plane { .. } => Some(RuntimeType::Primitive(PrimitiveType::Plane)),
             KclValue::Sketch { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sketch)),
             KclValue::Solid { .. } => Some(RuntimeType::Primitive(PrimitiveType::Solid)),
+            KclValue::AssemblyDefinition { .. } => Some(RuntimeType::Primitive(PrimitiveType::AssemblyDefinition)),
             KclValue::Part { .. } => Some(RuntimeType::Primitive(PrimitiveType::Part)),
             KclValue::PartInstance { .. } => Some(RuntimeType::Primitive(PrimitiveType::PartInstance)),
             KclValue::Face { .. } => Some(RuntimeType::Primitive(PrimitiveType::Face)),

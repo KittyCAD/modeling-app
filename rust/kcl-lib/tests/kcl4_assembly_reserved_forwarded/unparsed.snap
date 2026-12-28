@@ -1,0 +1,19 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_assembly_reserved_forwarded.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn forward(body: Block) {
+  return assembly::assembly(block = body)
+}
+
+forward() {
+  fail("The body must not run")
+  result = if false {
+    id = 1
+    id
+  } else {
+    0
+  }
+}
