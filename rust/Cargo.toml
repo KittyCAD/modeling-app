@@ -87,6 +87,7 @@ zip = { version = "9.1.2", default-features = false }
 assertions_on_result_states = "warn"
 dbg_macro = "warn"
 debug_assert_with_mut_call = "warn"
+fallible_impl_from = "warn"
 invalid_upcast_comparisons = "warn"
 iter_over_hash_type = "warn"
 lossy_float_literal = "warn"
