@@ -423,24 +423,29 @@ describe('Zookeeper session controller', () => {
     vi.restoreAllMocks()
   })
 
-  const done = { end_of_stream: { whole_response: 'Done.' } }
-  const question = { end_of_stream: { whole_response: 'Which edge?' } }
-  const failure = { error: { detail: 'Private error' } }
+  const reply = (text: string) => ({
+    responses: [{ end_of_stream: { whole_response: text } }],
+    deltasAggregated: text,
+  })
+  const failure = {
+    responses: [{ error: { detail: 'Private error' } }],
+    deltasAggregated: 'Partial reply',
+  }
 
   it.each([
-    [done, 'Your prompt is complete.'],
-    [question, 'Zookeeper has a question for you.'],
+    [reply('  Updated\n  bracket.kcl. '), 'Updated bracket.kcl.'],
+    [reply('Which edge?'), 'Which edge?'],
+    [reply('a'.repeat(196) + '👍🏽abcd'), 'a'.repeat(196) + '👍🏽...'],
+    [reply('  '), 'Your prompt is complete.'],
     [failure, 'Your prompt failed. Open the chat for details.'],
   ] as const)(
-    'only notifies once for a local result (%j)',
-    (response, body) => {
+    'only notifies once for a local result (#%#)',
+    (exchange, body) => {
       const { actor, controller, notifyDesktop } = createHarness()
       const result: Partial<SnapshotContext> = {
         conversationId: 'chat',
         localTurn: 'current',
-        conversation: {
-          exchanges: [{ responses: [response], deltasAggregated: '' }],
-        },
+        conversation: { exchanges: [exchange] },
       }
       actor.emit('ready', { awaitingResponse: true })
       actor.emit('ready', {

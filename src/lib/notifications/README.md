@@ -46,11 +46,11 @@ uses just `loading`.
 ## Notify a user working in another window
 
 Call `desktop` explicitly for a task that may finish while the user is away.
-Use short, fixed text that is safe to show on a lock screen. Leave out file
-names, prompts, and server responses.
+Give a short preview of the result or question. Keep in mind that the
+notification may appear on the lock screen.
 
 ```ts
-notifications.required().desktop({ title: 'Export', body: 'Your export is ready.' })
+notifications.required().desktop({ title: 'Export', body: 'bracket.step is ready.' })
 ```
 
 The desktop app only shows the system notification when the originating

@@ -261,10 +261,21 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
 
 const runningByBilling = new Map<BillingRegistryService, number>()
-const promptResultMessages = {
-  complete: 'Your prompt is complete.',
-  question: 'Zookeeper has a question for you.',
-  error: 'Your prompt failed. Open the chat for details.',
+
+function promptResultPreview(reply = '') {
+  const text = reply.trim().replace(/\s+/g, ' ')
+  if (!text) return 'Your prompt is complete.'
+  const limit = 200
+  if (text.length <= limit) return text
+
+  const characters: string[] = []
+  for (const { segment } of new Intl.Segmenter().segment(text)) {
+    if (characters.length === limit) {
+      return characters.slice(0, limit - 3).join('') + '...'
+    }
+    characters.push(segment)
+  }
+  return text
 }
 
 class SessionController implements ZookeeperSessionController {
@@ -1540,7 +1551,12 @@ class SessionController implements ZookeeperSessionController {
     ) {
       this.deps.notifyDesktop?.({
         title: 'Zookeeper',
-        body: promptResultMessages[status],
+        body:
+          status === 'error'
+            ? 'Your prompt failed. Open the chat for details.'
+            : promptResultPreview(
+                conversation.exchanges.at(-1)?.deltasAggregated
+              ),
       })
     }
     const prompt = getConversationPromptSummary(conversation)
