@@ -87,7 +87,7 @@ test(
     const tab = tabs.getByRole('link', { name: 'Mascot' })
     await expect(tab).toHaveAttribute('aria-current', 'page')
     const scope = page.getByRole('button', {
-      name: 'Reveal main.kcl in Project Files',
+      name: 'Switch file, main.kcl',
       exact: true,
     })
     const icon = scope.getByLabel('file box', { exact: true })
@@ -137,7 +137,7 @@ test(
       const tab = tabs.getByRole('link', { name: 'tab-icons', exact: true })
       await expect(tab).toHaveAttribute('aria-current', 'page')
       const scope = page.getByRole('button', {
-        name: `Reveal ${name} in Project Files`,
+        name: `Switch file, ${name}`,
         exact: true,
       })
       await expect(page).toHaveURL(
@@ -146,6 +146,90 @@ test(
       await expect(scope).toContainText(name)
       await expect(scope.getByLabel(icon, { exact: true })).toBeVisible()
     }
+  }
+)
+
+test(
+  'The file switcher follows Project Files and switches nested files without expanding a collapsed Area',
+  { tag: ['@web', '@browsers', '@default-workspace'] },
+  async ({ page, fs, folderSetupFn }) => {
+    const { dir } = await folderSetupFn(async (dir) => {
+      const root = await fs.join(dir, 'Assembly')
+      await fs.mkdir(await fs.join(root, 'parts'), { recursive: true })
+      for (const file of [
+        'main.kcl',
+        'base.kcl',
+        'parts/main.kcl',
+        'notes.md',
+      ]) {
+        await fs.writeFile(await fs.join(root, file), new Uint8Array())
+      }
+    })
+    const root = await fs.join(dir, 'Assembly')
+    await page.goto(`/local/${encodeURIComponent(root)}?file=main.kcl`)
+    const status = page.getByRole('region', { name: 'Workspace status' })
+    const trigger = status.getByRole('button', { name: /^Switch file,/ })
+    const search = page.getByRole('combobox', { name: 'Search project files' })
+    const tree = page.getByRole('region', {
+      name: 'Project Files',
+      exact: true,
+    })
+    const base = tree.getByRole('treeitem', { name: 'base.kcl' })
+    await base.click()
+    await expect(trigger).toHaveAttribute('title', 'base.kcl')
+    await trigger.click()
+    await expect(
+      page.getByRole('option', { name: 'base.kcl', selected: true })
+    ).toBeVisible()
+    await expect(search).toBeFocused()
+    await search.fill('nonexistent')
+    await expect(page.getByText('No matching files')).toBeVisible()
+    await search.fill('parts/mai')
+    await search.press('Enter')
+    await expect(trigger).toHaveAttribute('title', 'parts/main.kcl')
+    await expect(
+      tree.getByRole('treeitem', { name: 'main.kcl', selected: true })
+    ).toBeVisible()
+    await expect(base).toHaveAttribute('aria-selected', 'false')
+    await page.getByRole('button', { name: 'Collapse Project Files' }).click()
+    await trigger.click()
+    await expect(
+      page.getByRole('option', { name: 'parts/main.kcl', selected: true })
+    ).toBeVisible()
+    await page.getByRole('option', { name: 'main.kcl', exact: true }).click()
+    await expect(trigger).toHaveAttribute('title', 'main.kcl')
+    await expect(tree).toBeHidden()
+    await trigger.click()
+    await search.fill('base')
+    await search.press('Escape')
+    await expect(trigger).toBeFocused()
+    await expect(trigger).toHaveAttribute('title', 'main.kcl')
+    await trigger.click()
+    await search.fill('base')
+    await search.press('Tab')
+    await expect(
+      page.getByRole('button', { name: 'Reveal in Project Files' })
+    ).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toHaveAttribute('title', 'main.kcl')
+    await trigger.click()
+    await page.getByRole('option', { name: 'notes.md' }).click()
+    await expect(trigger).toHaveAttribute('title', 'notes.md')
+    await expect(
+      page.getByRole('region', { name: 'Text Editor' })
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Expand Project Files' })
+    ).toBeVisible()
+    await expect(tree).toBeHidden()
+    await trigger.click()
+    await page.getByRole('option', { name: 'main.kcl', exact: true }).click()
+    await expect(trigger).toHaveAttribute('title', 'main.kcl')
+    await expect(tree).toBeHidden()
+    await page.getByRole('button', { name: 'Expand Project Files' }).click()
+    await expect(
+      tree.getByRole('treeitem', { name: 'main.kcl', selected: true })
+    ).toBeVisible()
   }
 )
 
@@ -160,16 +244,22 @@ test(
       const parts = await fs.join(dir, project, 'parts')
       await fs.mkdir(parts, { recursive: true })
       await fs.writeFile(await fs.join(parts, file), new Uint8Array())
+      for (let i = 0; i < 12; i++) {
+        await fs.writeFile(
+          await fs.join(dir, project, `bolt-${i}.kcl`),
+          new Uint8Array()
+        )
+      }
     })
     const root = await fs.join(dir, project)
     await page.goto(
       `/local/${encodeURIComponent(root)}?file=${encodeURIComponent(path)}`
     )
     const status = page.getByRole('region', { name: 'Workspace status' })
-    const reveal = status.getByRole('button', {
-      name: `Reveal ${file} in Project Files`,
+    const switcher = status.getByRole('button', {
+      name: `Switch file, ${file}`,
     })
-    await expect(reveal).toHaveAttribute('title', path)
+    await expect(switcher).toHaveAttribute('title', path)
     await page.getByRole('button', { name: 'Collapse Project Files' }).click()
     await page.setViewportSize({ width: 375, height: 800 })
     const label = status.getByText(project, { exact: true })
@@ -181,7 +271,13 @@ test(
     expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true
     )
-    await reveal.click()
+    await switcher.click()
+    const menu = page.getByRole('dialog', { name: 'Switch project file' })
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    await expect(
+      menu.getByRole('option', { name: path, selected: true })
+    ).toBeInViewport({ ratio: 1 })
+    await page.getByRole('button', { name: 'Reveal in Project Files' }).click()
     await expect(
       page.getByRole('treeitem', { name: file, selected: true })
     ).toBeVisible()
@@ -217,7 +313,7 @@ test(
       await expect(status.getByText(project, { exact: true })).toBeVisible()
       await expect(
         status.getByRole('button', {
-          name: `Reveal ${file} in Project Files`,
+          name: `Switch file, ${file}`,
           exact: true,
         })
       ).toBeVisible()

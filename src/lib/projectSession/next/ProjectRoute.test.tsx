@@ -941,6 +941,74 @@ describe('project screen', () => {
     }
   )
 
+  it('keeps the file switcher in sync with visible entries and the active editor', async () => {
+    const entry = (name: string) => ({
+      name,
+      path: '/projects/Bracket/' + name,
+      children: null,
+    })
+    const session = openProject(
+      'Bracket',
+      ['notes.txt', 'other.txt', 'project.toml', '.hidden'].map(entry)
+    )
+    const editors = services.required(editorsService)
+    const original = requireSuccess(
+      editors.openEditor(entry('notes.txt').path, 'draft')
+    )
+    requireSuccess(editors.createAreaGroup(original))
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FBracket?file=notes.txt'
+    )
+    const user = userEvent.setup()
+    const trigger = screen.getByRole('button', {
+      name: 'Switch file, notes.txt',
+    })
+    await user.click(trigger)
+    expect(
+      await screen.findByRole('option', { name: 'notes.txt', selected: true })
+    ).toBeVisible()
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    act(() => {
+      services.required(settingsService).current.value.app.showAllFiles.user =
+        true
+    })
+    for (const name of ['project.toml', '.hidden']) {
+      expect(screen.getByRole('option', { name })).toBeVisible()
+      expect(screen.getByRole('treeitem', { name })).toBeVisible()
+    }
+    const project = session.project.peek()
+    act(() => {
+      services.required(projectSessionService).updateProject(session, {
+        ...project,
+        contents: {
+          ...project.contents,
+          children: ['notes.txt', 'renamed.txt'].map(entry),
+        },
+      })
+    })
+    expect(screen.queryByRole('option', { name: 'other.txt' })).toBeNull()
+    await user.click(screen.getByRole('option', { name: 'renamed.txt' }))
+    expect(
+      await screen.findByRole('treeitem', {
+        name: 'renamed.txt',
+        selected: true,
+      })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Switch file, renamed.txt' })
+    ).toBeVisible()
+    await user.click(screen.getByRole('treeitem', { name: 'notes.txt' }))
+    await user.click(
+      await screen.findByRole('button', { name: 'Switch file, notes.txt' })
+    )
+    expect(
+      await screen.findByRole('option', { name: 'notes.txt', selected: true })
+    ).toBeVisible()
+    expect(original.contents.peek()).toBe('draft')
+  })
+
   it('follows a rename while locked and offers unlock when the file disappears', async () => {
     const root = '/projects/Bracket'
     const entry = (name: string) => ({
@@ -976,23 +1044,26 @@ describe('project screen', () => {
       router.navigate('/local/%2Fprojects%2FBracket?file=other.txt')
     )
     expect(code().getByText('notes.txt')).toBeVisible()
-    const reveal = screen.getByRole('button', {
-      name: 'Reveal other.txt in Project Files',
+    const switcher = screen.getByRole('button', {
+      name: 'Switch file, other.txt',
     })
-    expect(reveal).toHaveAttribute('title', 'other.txt')
+    expect(switcher).toHaveAttribute('title', 'other.txt')
     const bar = screen.getByRole('region', { name: 'Workspace status' })
     expect(within(bar).getByText('Bracket')).toBeVisible()
-    expect(reveal).not.toHaveTextContent('Bracket')
+    expect(switcher).not.toHaveTextContent('Bracket')
     expect(screen.getByTestId('app-header').nextElementSibling).toBe(bar)
     expect(bar.nextElementSibling).toContainElement(
       screen.getByRole('main', { name: 'Editor views' })
     )
-    expect(within(bar).getAllByRole('button')[0]).toBe(reveal)
+    expect(within(bar).getAllByRole('button')[0]).toBe(switcher)
     expect(screen.queryByRole('contentinfo')).toBeNull()
     await userEvent.click(
       screen.getByRole('button', { name: 'Collapse Project Files' })
     )
-    await userEvent.click(reveal)
+    await userEvent.click(switcher)
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Reveal in Project Files' })
+    )
     expect(
       await screen.findByRole('button', { name: 'Collapse Project Files' })
     ).toBeVisible()
@@ -1377,8 +1448,8 @@ describe('project screen', () => {
     }
   )
 
-  it.each(['current', 'new'])(
-    'reveals source and waits for approval before opening a large file in a %s Tab',
+  it.each(['current', 'new', 'switcher'])(
+    'reveals source and waits for approval before opening a large file (%s)',
     async (destination) => {
       const session = openProject('Bracket', [
         {
@@ -1489,6 +1560,13 @@ describe('project screen', () => {
       if (destination === 'new') {
         fireEvent.contextMenu(row)
         fireEvent.click(await screen.findByText('Open in new Tab'))
+      } else if (destination === 'switcher') {
+        await user.click(
+          screen.getByRole('button', { name: 'Switch file, notes.txt' })
+        )
+        await user.click(
+          await screen.findByRole('option', { name: 'large.txt' })
+        )
       } else fireEvent.click(row)
       const approve = await screen.findByRole('button', { name: 'Open anyway' })
       expect(

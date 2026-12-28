@@ -81,6 +81,26 @@ it('keeps the same placements through nested moves and swaps and saves their new
     )
   )
 })
+it('keeps a collapsed Area across presets without saving or undoing a layout edit', () => {
+  const storage = memory()
+  const open = () => createArrangement(initial, undefined, storage)
+  const destination = open()
+  destination.keepCollapsed('a', initial.layout)
+  destination.keepCollapsed('a', area('other', 'global'))
+  expect(destination.get()).toEqual(initial.layout)
+  destination.keepCollapsed('a', area('old', 'global', 'a', true))
+  expect(leaves(destination.get()).map((item) => item.collapsed)).toEqual([
+    true,
+    false,
+  ])
+  expect(destination.canUndo()).toBe(false)
+  expect(open().get()).toEqual(initial.layout)
+  destination.keepCollapsed('b', area('old', 'global', 'b', true))
+  expect(leaves(destination.get()).map((item) => item.collapsed)).toEqual([
+    true,
+    false,
+  ])
+})
 it('removes only the selected placement and refuses to remove the last one', () => {
   const remaining = removeArea(initial.layout, 'b')
   expect(remaining).toEqual(area('a', 'global'))

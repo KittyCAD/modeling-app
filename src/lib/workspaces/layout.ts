@@ -772,6 +772,20 @@ export function createArrangement(
     definition: workspace,
     fileLocks,
     manuallyCollapsed: (id: string) => manualCollapses.has(id),
+    // A file change can select another preset in the same Tab. Carry the fold
+    // without saving a new default or recording a layout edit.
+    keepCollapsed(areaId: string, source: Layout) {
+      if (draft.peek()) return
+      const placements = leaves(source).filter((item) => item.areaId === areaId)
+      if (!placements.length || placements.some((item) => !item.collapsed))
+        return
+      const snapshot = current.peek()
+      const root = collapsePeers(
+        snapshot.root,
+        (item) => item.areaId !== areaId
+      )
+      if (root && root !== snapshot.root) current.value = { ...snapshot, root }
+    },
     automate(
       root: Layout,
       statusBar: StatusLayout,
@@ -1004,11 +1018,19 @@ export function collapseOthers(
 ) {
   if (arrangement.arranging.peek()) return
   const root = arrangement.get()
-  let next = reveal ? revealDefaultArea(arrangement, reveal) : root
-  const open = leaves(next).filter((item) => !item.collapsed)
+  const next = collapsePeers(
+    reveal ? revealDefaultArea(arrangement, reveal) : root,
+    keep
+  )
+  if (next && next !== root) arrangement.set(next)
+}
+
+function collapsePeers(root: Layout, keep: (item: LayoutLeaf) => boolean) {
+  const open = leaves(root).filter((item) => !item.collapsed)
   const others = open.filter((item) => !keep(item))
   if (others.length === open.length) return
+  let next = root
   for (const item of others)
     next = updateLayout(next, item.id, () => ({ ...item, collapsed: true }))
-  if (next !== root) arrangement.set(next)
+  return next
 }

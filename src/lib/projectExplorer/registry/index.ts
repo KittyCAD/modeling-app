@@ -1,3 +1,5 @@
+import type { ProjectFileInputs } from '@src/lib/projectSession/next/ProjectFilesPane'
+import type { StatusContext } from '@src/lib/workspaces/WorkspaceStatus'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { SelectedFileStatus } from '@src/lib/projectExplorer/SelectedFileStatus'
 import { ScopeLabel } from '@src/lib/statusBar/StatusBar'
@@ -54,29 +56,40 @@ export default factory({
     }),
   },
   create: ({ observed }) => {
-    function ProjectFiles({ opening, active, openFile }: ProjectAreaProps) {
-      useSignals()
+    function fileInputs({
+      opening,
+      active,
+      openFile,
+    }: ProjectAreaProps): ProjectFileInputs | undefined {
       const wasm = observed.wasm.value
-      if (!wasm) return null
-      return createElement(Pane, {
+      if (!wasm) return
+      return {
         session: opening,
         openFile,
         active,
         wasm,
         editors: observed.editors.required(),
         projects: observed.projects.required(),
-        commands: observed.commands.required(),
         settings: observed.settings.required(),
         files: observed.files.required(),
-        keymap: observed.keymap.current.value,
-        save: observed.save.current.value,
-        history: observed.history.current.value?.forSession(opening),
         storage: observed.storage.value
           .map((resolve) => resolve(opening.project.value.contents.path))
           .find(Boolean),
-        rowItems: observed.rowItems.value,
         getImportAction: (target) =>
           observed.models.current.value?.value.get(target)?.importFile,
+      }
+    }
+    function ProjectFiles(props: ProjectAreaProps) {
+      useSignals()
+      const inputs = fileInputs(props)
+      if (!inputs) return null
+      return createElement(Pane, {
+        ...inputs,
+        commands: observed.commands.required(),
+        keymap: observed.keymap.current.value,
+        save: observed.save.current.value,
+        history: observed.history.current.value?.forSession(props.opening),
+        rowItems: observed.rowItems.value,
       })
     }
     const filesArea = {
@@ -93,7 +106,7 @@ export default factory({
       icon: 'folder' as const,
       Component: ProjectFiles,
     }
-    function ProjectStatus() {
+    function ProjectStatus({ workspace }: { workspace?: StatusContext }) {
       useSignals()
       const tabs = observed.tabs.current.value
       const opening = observed.projects.current.value?.currentSession.value
@@ -116,7 +129,11 @@ export default factory({
           : null
       return createElement(SelectedFileStatus, {
         tab,
-        wasm: observed.wasm.value,
+        inputs: fileInputs({
+          opening,
+          active: workspace?.active,
+          openFile: selected.openFile,
+        }),
         project: opening.project.value.metadata.title,
         file: tab.file,
         arrangement: selected.arrangement,
@@ -145,7 +162,7 @@ export default factory({
           order: -100,
           scopes: ['project'],
           arrangement: { label: 'Project context', icon: 'file' as const },
-          component: () => createElement(ProjectStatus),
+          component: (props) => createElement(ProjectStatus, props),
         })),
       ],
     }

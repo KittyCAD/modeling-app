@@ -407,45 +407,39 @@ export function createProjectPaneFiles(
   }
 }
 
-export function ProjectFilesPane({
-  session,
-  editors,
-  projects,
-  files,
-  commands,
-  settings,
-  wasm,
-  save,
-  history,
-  storage,
-  keymap,
-  rowItems,
-  getImportAction,
-  openFile,
-  active,
-}: {
+export type ProjectFileInputs = {
   active?: EditorAreaGroup
   session: OpenProjectSession
   editors: EditorsService
   projects: ProjectSessionService
   files: FileOperationsRegistryService
-  commands: CommandSystemService
   settings: SettingsRegistryService
   wasm: Promise<ModuleType>
   save?: EditorSave
   history?: ProjectHistory
   storage?: ProjectStorage
-  keymap?: KeymapService
   getImportAction: (
     target: EditorAreaGroup
   ) => ((path: string) => void) | undefined
   openFile?: OpenWorkspaceFile
-  rowItems: readonly ProjectExplorerRowContextMenuItem[]
-}) {
-  useSignals()
+}
+
+export function useProjectFiles({
+  session,
+  editors,
+  projects,
+  files,
+  settings,
+  wasm,
+  save,
+  history,
+  storage,
+  getImportAction,
+  openFile,
+  active,
+}: ProjectFileInputs) {
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
-  const activeSrc = active?.editor.src.value
   const actions = useMemo(
     () =>
       createProjectPaneFiles(
@@ -461,20 +455,15 @@ export function ProjectFilesPane({
     [session, projects, editors, files, save, history, storage, openFile]
   )
   const readOnly = actions.readOnly.value
-  const visible = useRef(active)
-  visible.current = active
   const showAllFiles =
     settings.current.value.app.showAllFiles.currentSignal.value
-  const { entries, project } = useMemo(() => {
-    const entries = actions.entries.value
-    const project = projectPaneData(snapshot, entries)
-    if (!showAllFiles)
-      project.children = visibleEntries(snapshot.contents.children)
-    return {
-      entries,
-      project: withCreationPlaceholders(project),
-    }
-  }, [actions, snapshot, showAllFiles])
+  const children = useMemo(
+    () =>
+      showAllFiles
+        ? snapshot.contents.children
+        : visibleEntries(snapshot.contents.children),
+    [snapshot.contents.children, showAllFiles]
+  )
   const open = (path: string, intent: FileOpenIntent = 'open') => {
     const preview = filePreview(session.signal)
     preview.value = undefined
@@ -567,6 +556,33 @@ export function ProjectFilesPane({
     }
     load().catch(reportRejection)
   }
+  return { actions, open, children, snapshot, wasmInstance, readOnly }
+}
+
+export function ProjectFilesPane(
+  props: ProjectFileInputs & {
+    commands: CommandSystemService
+    keymap?: KeymapService
+    rowItems: readonly ProjectExplorerRowContextMenuItem[]
+  }
+) {
+  useSignals()
+  const { active, commands, keymap, rowItems, files, settings, openFile } =
+    props
+  const { actions, open, children, snapshot, wasmInstance, readOnly } =
+    useProjectFiles(props)
+  const visible = useRef(active)
+  visible.current = active
+  const activeSrc = active?.editor.src.value
+  const entries = actions.entries.value
+  const project = useMemo(
+    () =>
+      withCreationPlaceholders({
+        ...projectPaneData(snapshot, entries),
+        children,
+      }),
+    [snapshot, entries, children]
+  )
   const openEntry = (entry: FileEntry, intent: FileOpenIntent = 'open') => {
     if (entry.children === null) open(entry.path, intent)
   }
