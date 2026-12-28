@@ -152,6 +152,27 @@ impl FeatureTreeReader {
         self.tree().nodes.get(id.0)?.operation(&self.history)
     }
 
+    /// First operation in raw history whose source or stdlib entry range contains `range`.
+    /// The range's module need not be the module that recorded the operation.
+    pub fn operation_for_source_range(&self, range: SourceRange) -> Option<&Operation> {
+        operations_in_module_order(&self.history)
+            .map(|(_, operation)| operation)
+            .find(|operation| match operation {
+                Operation::StdLibCall {
+                    source_range,
+                    stdlib_entry_source_range,
+                    ..
+                } => {
+                    source_range.contains_range(&range)
+                        || stdlib_entry_source_range.is_some_and(|entry| entry.contains_range(&range))
+                }
+                Operation::VariableDeclaration { source_range, .. }
+                | Operation::GroupBegin { source_range, .. }
+                | Operation::ModuleInstance { source_range, .. } => source_range.contains_range(&range),
+                Operation::GroupEnd => false,
+            })
+    }
+
     /// First matching call in raw history, including hidden groups and imports.
     pub fn hide_operation(&self, id: ArtifactId) -> Option<&Operation> {
         let hides = self.hides.get_or_init(|| {
@@ -685,6 +706,34 @@ mod tests {
             assert_eq!(node.id, FeatureTreeNodeId(index));
         }
         tree
+    }
+
+    #[test]
+    fn operation_for_source_range_matches_both_ranges_in_legacy_order() {
+        let make_call = |name: &str, source, entry| Operation::StdLibCall {
+            name: name.into(),
+            unlabeled_arg: None,
+            labeled_args: Default::default(),
+            node_path: Default::default(),
+            source_range: source,
+            stdlib_entry_source_range: entry,
+            is_error: false,
+        };
+        let root = make_call("root", [10, 80, 0].into(), None);
+        let annotation = make_call("gdt::note", [10, 80, 3].into(), Some([14, 75, 2].into()));
+        let later = make_call("later", [15, 75, 2].into(), None);
+        let reader = FeatureTreeReader::new(history([
+            (10, vec![later.clone()]),
+            (2, vec![Operation::GroupEnd, annotation.clone(), later]),
+            (0, vec![root.clone()]),
+        ]));
+        assert_eq!(reader.operation_for_source_range([15, 75, 0].into()), Some(&root));
+        // The first containing operation wins, even over a later exact match.
+        assert_eq!(reader.operation_for_source_range([15, 75, 2].into()), Some(&annotation));
+        assert_eq!(reader.operation_for_source_range([10, 80, 3].into()), Some(&annotation));
+        assert_eq!(reader.operation_for_source_range([15, 75, 1].into()), None);
+        assert_eq!(reader.operation_for_source_range([13, 75, 2].into()), None);
+        assert!(reader.tree.get().is_none());
     }
 
     #[test]

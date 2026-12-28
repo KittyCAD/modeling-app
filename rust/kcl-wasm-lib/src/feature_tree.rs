@@ -3,6 +3,7 @@ use js_sys::Object;
 use js_sys::Reflect;
 use kcl_lib::KclError;
 use kcl_lib::KclErrorWithOutputs;
+use kcl_lib::SourceRange;
 use kcl_lib::feature_tree::FeatureTreeNodeId;
 use kcl_lib::feature_tree::FeatureTreeReader;
 use kcl_lib::feature_tree::OperationsByModule;
@@ -57,6 +58,12 @@ impl WasmFeatureTreeReader {
     #[wasm_bindgen(js_name = getOperation)]
     pub fn get_operation(&self, id: JsValue) -> Result<JsValue, JsValue> {
         serialize(&node_id(id).and_then(|id| self.0.operation(id)))
+    }
+
+    #[wasm_bindgen(js_name = getOperationForSourceRange)]
+    pub fn get_operation_for_source_range(&self, range: JsValue) -> Result<JsValue, JsValue> {
+        let range: SourceRange = range.into_serde().map_err(|e| JsValue::from_str(&e.to_string()))?;
+        serialize(&self.0.operation_for_source_range(range))
     }
 
     #[wasm_bindgen(js_name = isHidden)]
