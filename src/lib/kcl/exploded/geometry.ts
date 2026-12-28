@@ -112,10 +112,11 @@ export async function installGeometry(
     const byId = new Map<string, Surface[]>()
     for (const surface of surfaces) {
       surface.geometry.computeBoundingBox()
-      if (!surface.id) continue
-      const body = byId.get(surface.id) ?? []
+      // Surfaces with no engine ID still belong to the assembly itself.
+      const id = surface.id ?? ''
+      const body = byId.get(id) ?? []
       body.push(surface)
-      byId.set(surface.id, body)
+      byId.set(id, body)
     }
     const owners = new Map<Surface, Object3D[]>()
     const add = (part: InstalledPart, parts: Surface[]) => {
@@ -124,10 +125,7 @@ export async function installGeometry(
       if (bounds.isEmpty()) return
       const model = place(part, bounds)
       boundsByOwner.set(model, bounds)
-      bodyIds.set(
-        model,
-        part.module.path === graph.root ? undefined : part.bodies
-      )
+      bodyIds.set(model, part === rootPart ? undefined : part.bodies)
       for (const part of parts) {
         const list = owners.get(part) ?? []
         list.push(model)

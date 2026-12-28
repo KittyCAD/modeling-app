@@ -81,7 +81,9 @@ describe('Vertical previews', () => {
     expect(render).not.toHaveBeenCalled()
     const generated = await load('two', signal)
     expect(await load('two', signal)).toBe(generated)
-    expect(render).toHaveBeenCalledExactlyOnceWith('two', signal)
+    expect(render).toHaveBeenCalledExactlyOnceWith('two', signal, undefined)
+    await load('two', signal, '@(lengthUnit = m)')
+    expect(render).toHaveBeenCalledTimes(2)
   })
   it('skips cancelled offscreen renders without blocking subsequent requests', async () => {
     const render = vi.fn(async () => new Uint8Array([22]))

@@ -1,3 +1,4 @@
+import type { PreviewCache } from '@src/lib/kcl/previews/cache'
 import { getKclLanguageVersion } from '@src/lang/kclLanguageVersion'
 import { getResolvedTheme } from '@src/lib/theme'
 import fsZds from '@src/lib/fs-zds'
@@ -85,10 +86,10 @@ export function createThumbnailCapture(
   getToken: () => string | undefined
 ) {
   let queue = Promise.resolve()
-  return async (path: string, signal: AbortSignal) => {
+  return async (path: string, signal: AbortSignal, annotations?: string) => {
     const module = data.graph.modules.get(path)
     if (!module || module.error) return
-    const { src, files, code } = previewSources(data.graph, module)
+    const { src, files, code } = previewSources(data.graph, module, annotations)
     const kclVersion = getKclLanguageVersion(code, data.wasm)
     if (isErr(kclVersion)) return
     const settings = getSettings()
@@ -133,6 +134,11 @@ export function createThumbnailCapture(
 
 export type VerticalResult = {
   graph: AssemblyGraph
+  sceneInputs?: {
+    cache?: PreviewCache
+    wasm: PreviewContext['wasm']
+    execution: string
+  }
   index: Map<string, Metadata>
   load: ReturnType<typeof createImageLoader>
   getSettings: () => SettingsRegistryService
@@ -140,26 +146,65 @@ export type VerticalResult = {
   openPart: OpenPart
 }
 
+type AssemblyScene = Pick<VerticalResult, 'graph' | 'sceneInputs' | 'index'>
+
+export function sameAssemblyScene(a: AssemblyScene, b: AssemblyScene) {
+  if (a === b) return true
+  const first = a.sceneInputs
+  const next = b.sceneInputs
+  if (
+    !first ||
+    !next ||
+    first.cache !== next.cache ||
+    first.wasm !== next.wasm ||
+    first.execution !== next.execution ||
+    a.graph.root !== b.graph.root
+  )
+    return false
+  const files = a.graph.snapshot.files
+  const updated = b.graph.snapshot.files
+  if (files.size !== updated.size) return false
+  for (const [path, bytes] of files) {
+    const other = updated.get(path)
+    if (
+      !other ||
+      bytes.length !== other.length ||
+      a.index.get(path)?.title !== b.index.get(path)?.title
+    )
+      return false
+    if (bytes !== other && !bytes.every((byte, i) => byte === other[i]))
+      return false
+  }
+  return true
+}
+
 export function createImageLoader({
   index,
   render,
 }: {
   index: Map<string, Metadata>
-  render: (path: string, signal: AbortSignal) => Promise<Uint8Array | undefined>
+  render: (
+    path: string,
+    signal: AbortSignal,
+    annotations?: string
+  ) => Promise<Uint8Array | undefined>
 }) {
   const cache = new Map<string, Blob>()
-  return async (path: string, signal: AbortSignal) => {
-    const cached = cache.get(path)
+  return async (path: string, signal: AbortSignal, annotations?: string) => {
+    const key = JSON.stringify([path, annotations])
+    const cached = cache.get(key)
     if (cached) return cached
     const metadata = index.get(path)
     if (metadata?.sourceOnly) return
-    const imageBytes = await metadata?.image?.().catch(() => undefined)
+    const imageBytes = annotations
+      ? undefined
+      : await metadata?.image?.().catch(() => undefined)
     signal.throwIfAborted()
-    const bytes = imageBytes ?? (await render(path, signal))
+    const bytes = imageBytes ?? (await render(path, signal, annotations))
     signal.throwIfAborted()
     if (!bytes?.length) return
     const image = new Blob([bytes.slice()])
-    cache.set(path, image)
+    cache.set(key, image)
     return image
   }
 }
@@ -194,6 +239,9 @@ export function verticalRows(
         {
           path,
           title: assemblyTitle(data, path),
+          annotations: graph.modules
+            .get(branch[rows.length - 1])
+            ?.annotations?.get(path),
           imports,
           cycle,
           name: module.name,

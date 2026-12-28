@@ -87,7 +87,6 @@ import {
 import { defineEditorArea } from '@src/lib/editors/areas'
 import {
   executorCapabilityFacet,
-  type ExecutorRunContext,
   observations as executorInputs,
 } from '@src/lib/executors/registry/contract'
 import { assemblyPane } from '@src/lib/kcl/registry/assemblyPane'
@@ -171,31 +170,25 @@ export const kclEditorsExtension = factory({
     const getWasm = () =>
       wasmInput.wasmPromiseFacet.value ??
       Promise.reject(new Error('Missing WASM promise registry value.'))
-    const captureSources = (
-      contents: string,
-      context: ExecutorRunContext,
-      paths?: ReadonlySet<string>
-    ) => {
+    const execution = createKclExecution((contents, context) => {
       const extensions = readKclFileExtensions(getWasm())
       const captured = sources.capture({
         document: { src: context.src || undefined, contents },
         unnamedPath: 'main.kcl',
         signal: context.signal,
         include: async (path) =>
-          paths
-            ? paths.has(path)
-            : (await extensions).some((extension) =>
-                path.toLowerCase().endsWith(extension)
-              ),
+          (await extensions).some((extension) =>
+            path.toLowerCase().endsWith(extension)
+          ),
       })
       return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
-    }
-    const execution = createKclExecution(captureSources, sources.revision)
+    }, sources.revision)
     const vertical = createVerticalAssembly({
       previewCache,
+      attachRender: render.attach,
       getProjects: () => projectsInput.projectSessionService.current.value,
-      captureSources,
-      revision: sources.revision,
+      sources,
+      getFiles: () => filesInput.fileOperationsService.required(),
       getWasm,
       nativeSettings,
       getExecutors: () => executorsInput.executorsService.required(),
@@ -417,7 +410,9 @@ export const kclEditorsExtension = factory({
           previewTools: computed(() => hasPreviewTools(host.config?.value)),
           scene: session.resource,
           isSceneParked: session.isParked,
-          sourceRunning: computed(() => executor.output.value.running),
+          sourceRunning: computed(
+            () => executor.result(execution.capability).value.running
+          ),
           settings,
           get wasm() {
             return getWasm()

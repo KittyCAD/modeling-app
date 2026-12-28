@@ -18,7 +18,8 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 export async function loadVertical({
   signal,
   cache,
-  captureSources,
+  drafts,
+  read,
   previews,
   wasmPromise,
   nativeSettings,
@@ -27,9 +28,8 @@ export async function loadVertical({
 }: {
   signal: AbortSignal
   cache?: PreviewCache
-  captureSources: (
-    paths?: ReadonlySet<string>
-  ) => Promise<KclSourceSnapshot | Error>
+  drafts: KclSourceSnapshot | Promise<KclSourceSnapshot | Error>
+  read?: (path: string, draft?: Uint8Array) => Promise<Uint8Array>
   previews: Promise<VerticalResult['index']>
   wasmPromise: Promise<ModuleType>
   nativeSettings: SceneExecutionSettings
@@ -37,26 +37,19 @@ export async function loadVertical({
   getToken: () => string | undefined
 }): Promise<VerticalResult | Error> {
   const configuration = nativeSettings.configuration.peek()
+  const execution = nativeSettings.executeRevision.peek()
   const revisions = cache && {
     assets: cache,
-    execution: nativeSettings.executeRevision.peek(),
+    execution,
     streamed: nativeSettings.streamedRevision.peek(),
   }
   const [snapshot, wasm, index] = await Promise.all([
-    captureSources(),
+    drafts,
     wasmPromise,
     previews,
   ])
   if (isErr(snapshot)) return snapshot
-  const graph = await readImportGraph(snapshot, wasm, signal)
-  if (graph.buffers.size) {
-    const buffers = await captureSources(graph.buffers)
-    if (isErr(buffers)) return buffers
-    graph.snapshot = {
-      ...snapshot,
-      files: new Map([...snapshot.files, ...buffers.files]),
-    }
-  }
+  const graph = await readImportGraph(snapshot, wasm, signal, read)
   const data = { graph, wasm, configuration, cache: revisions }
   const loadModel = createModelLoader(
     data,
@@ -66,6 +59,7 @@ export async function loadVertical({
   )
   return {
     graph,
+    sceneInputs: { cache, wasm, execution },
     index,
     getSettings,
     loadModel,

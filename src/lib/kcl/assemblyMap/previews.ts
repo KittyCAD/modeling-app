@@ -13,7 +13,11 @@ export type PreviewContext = {
   cache?: { assets: PreviewCache; execution: string; streamed: string }
 }
 
-export function previewSources(graph: AssemblyGraph, module: AssemblyModule) {
+export function previewSources(
+  graph: AssemblyGraph,
+  module: AssemblyModule,
+  annotations?: string
+) {
   const { path } = module
   const closure = new Set([path])
   const files = new Map<string, Uint8Array>()
@@ -30,7 +34,9 @@ export function previewSources(graph: AssemblyGraph, module: AssemblyModule) {
     code = new TextDecoder().decode(files.get(path))
   } else {
     code =
-      '@settings(kclVersion = 3.0)\nimport ' +
+      '@settings(kclVersion = 3.0)\n' +
+      (annotations ? annotations + '\n' : '') +
+      'import ' +
       JSON.stringify(module.name) +
       ' as part'
     src = fsZds.join(fsZds.dirname(path), '__assembly_preview__.kcl')

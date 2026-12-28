@@ -2,8 +2,10 @@ import type { PreviewCache } from '@src/lib/kcl/previews/cache'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
+import { AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { useApp } from '@src/lib/boot'
-import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
+import { assemblyFileReader } from '@src/lib/kcl/assemblyMap/importGraph'
 import fsZds from '@src/lib/fs-zds'
 import { loadVertical } from '@src/lib/kcl/assemblyMap/loadVertical'
 import { VerticalContent } from '@src/lib/kcl/assemblyMap/VerticalView'
@@ -12,7 +14,6 @@ import {
   type VerticalResult,
   type VerticalState,
 } from '@src/lib/kcl/assemblyMap/vertical'
-import { readKclFileExtensions } from '@src/lib/kcl/execution/nativeInputs'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { AreaTypeComponentProps } from '@src/lib/layout/types'
 import { listProjectFiles } from '@src/lib/projectSession/next/fileTree'
@@ -29,8 +30,14 @@ export default function AssemblyPane({
   previewCache?: ReadonlySignal<PreviewCache | undefined>
 }) {
   useSignals()
-  const project = useApp().projectSignal.value
+  const app = useApp()
+  const project = app.projectSignal.value
   const editor = project?.executingEditor.value
+  const [menu, setMenu] = useState<HTMLDivElement | null>(null)
+  const automatic = getAutomaticallyRenderEnabledFromSettings(
+    app.registry.required(settingsService).current.value,
+    { reactive: true }
+  )
   return (
     <LayoutPanel
       title={layout.label}
@@ -41,6 +48,7 @@ export default function AssemblyPane({
         id={layout.id}
         title={layout.label}
         icon="patternLinear3d"
+        Menu={<div ref={setMenu} className="contents" />}
         onClose={onClose}
         closeButtonProps={{
           'aria-label': 'Close Assembly Explorer',
@@ -48,13 +56,16 @@ export default function AssemblyPane({
         }}
       />
       {project && editor ? (
-        <ProjectAssembly
-          key={editor.path}
-          cache={previewCache?.value}
-          project={project}
-          src={editor.path}
-          contents={editor.codeSignal.value}
-        />
+        <AreaMenuTarget.Provider value={menu}>
+          <ProjectAssembly
+            key={editor.path}
+            paused={!automatic && editor.hasEditsSinceLastExecutionSignal.value}
+            cache={previewCache?.value}
+            project={project}
+            src={editor.path}
+            contents={editor.codeSignal.value}
+          />
+        </AreaMenuTarget.Provider>
       ) : (
         <p className="p-3 text-sm text-2">
           Open a KCL file to see its imports.
@@ -69,7 +80,9 @@ function ProjectAssembly({
   src,
   contents,
   cache,
+  paused,
 }: {
+  paused: boolean
   cache?: PreviewCache
   project: ZDSProject
   src: string
@@ -90,46 +103,33 @@ function ProjectAssembly({
   const [result, setResult] = useState<VerticalResult | Error>()
 
   useEffect(() => {
+    if (paused) return
     const controller = new AbortController()
     const { signal } = controller
     const entries = listProjectFiles(tree.children ?? [])
     const operations = app.fileOperations
-    const read = async (path: string) => {
-      signal.throwIfAborted()
-      await assertProjectPathWithoutSymlinks(operations, tree.path, path)
-      signal.throwIfAborted()
-      return operations.readFile(path)
-    }
+    const read = assemblyFileReader(
+      operations,
+      tree.path,
+      entries,
+      signal,
+      (path) => operations.readFile(path)
+    )
     const editor = project.executingEditor.peek()
-    const captureSources = async (paths?: ReadonlySet<string>) => {
-      const extensions = await readKclFileExtensions(app.wasmPromise)
+    const start = () => {
       const encoder = new TextEncoder()
-      const files = new Map<string, Uint8Array>([
-        [src, encoder.encode(contents)],
-      ])
-      signal.throwIfAborted()
+      const files = new Map([[src, encoder.encode(contents)]])
       for (const { path } of entries) {
         if (path === src) continue
-        if (
-          paths
-            ? !paths.has(path)
-            : !extensions.some((ext) => path.toLowerCase().endsWith(ext))
-        )
-          continue
         const draft =
           editor?.getPendingFileCode(path) ?? project.findEditor(path)?.[1].code
-        files.set(
-          path,
-          draft === undefined ? await read(path) : encoder.encode(draft)
-        )
+        if (draft !== undefined) files.set(path, encoder.encode(draft))
       }
-      return { src, files }
-    }
-    const start = () => {
       void loadVertical({
         cache,
         signal,
-        captureSources,
+        drafts: { src, files },
+        read,
         previews: readPreviewIndex(tree.path, entries, (relative) =>
           read(fsZds.join(tree.path, relative))
         ),
@@ -159,6 +159,7 @@ function ProjectAssembly({
     tree,
     src,
     contents,
+    paused,
     attempt,
     cache,
     revision,
@@ -167,6 +168,12 @@ function ProjectAssembly({
     token,
   ])
 
+  if (paused && !result)
+    return (
+      <p className="p-3 text-sm text-2">
+        Render your changes to see the assembly.
+      </p>
+    )
   return (
     <VerticalContent
       data={isErr(result) ? undefined : result}

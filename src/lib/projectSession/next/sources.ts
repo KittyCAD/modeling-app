@@ -79,6 +79,7 @@ export function createProjectSources(
       document,
       unnamedPath,
       signal,
+      openOnly = false,
       include = () => true,
     }) => {
       const projects = getProjects()
@@ -113,6 +114,7 @@ export function createProjectSources(
           if (cancelled()) return new Error('Source capture was cancelled')
           let data = working.get(path)
           if (data === undefined) {
+            if (openOnly) continue
             data = await session.files.readBytes(
               fsZds.relative(tree.path, path)
             )

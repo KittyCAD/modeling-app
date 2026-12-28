@@ -44,6 +44,7 @@ import toast from 'react-hot-toast'
 import styles from './VerticalView.module.css'
 import {
   verticalLayout,
+  sameAssemblyScene,
   fitVertical,
   type VerticalResult,
   type VerticalState,
@@ -58,6 +59,7 @@ type Navigation = {
 
 export function VerticalView({
   active,
+  automatic,
   executor,
   capability,
   result,
@@ -65,6 +67,7 @@ export function VerticalView({
   scroll,
 }: Navigation & {
   active: boolean
+  automatic?: () => boolean
   executor: Executor
   capability: ExecutorCapability
   result: ReadonlySignal<ExecutionResult<VerticalResult>>
@@ -72,8 +75,12 @@ export function VerticalView({
   useSignals()
   const { data, error } = result.value
   useEffect(() => {
-    if (active) return acquireAutomaticExecution(executor, capability)
-  }, [active, executor, capability])
+    if (!active) return
+    const release = acquireAutomaticExecution(executor, capability, automatic)
+    const initial = executor.result(capability).peek()
+    if (!initial.completed && !initial.running) void executor.run(capability)
+    return release
+  }, [active, automatic, executor, capability])
   if (!active) return null
   return (
     <VerticalContent
@@ -171,7 +178,7 @@ function PartCard({
         if (request) return
         request = new AbortController()
         const { signal } = request
-        load(card.path, signal)
+        load(card.path, signal, card.annotations)
           .then((image) => {
             if (signal.aborted) return
             observer.disconnect()
@@ -191,7 +198,7 @@ function PartCard({
       request?.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [load, card.path, message, viewport])
+  }, [load, card.path, card.annotations, message, viewport])
   const image = !failed && !message ? url : undefined
   const fallback = message ?? (failed ? 'No preview' : undefined)
   return (
@@ -291,8 +298,14 @@ function Inspect({
     const container = viewport.current
     if (!canRender || !container) return
     setStatus('connecting')
-    return data.openPart(card.path, container, setStatus, attempt > 0)
-  }, [data, card.path, canRender, attempt])
+    return data.openPart(
+      card.path,
+      container,
+      setStatus,
+      attempt > 0,
+      card.annotations
+    )
+  }, [data, card.path, card.annotations, canRender, attempt])
   const ready = status === 'ready'
   return (
     <dialog
@@ -384,7 +397,10 @@ function Explorer({
 }: Navigation & { data: VerticalResult }) {
   useSignals()
   const mode = state.value.mode ?? 'tree'
-  const session = useMemo(() => createAssemblySession(data), [data])
+  const [scene, setScene] = useState(data)
+  const unchanged = useMemo(() => sameAssemblyScene(scene, data), [scene, data])
+  if (!unchanged) setScene(data)
+  const session = useMemo(() => createAssemblySession(scene), [scene])
   useLayoutEffect(() => () => session.dispose(), [session])
   return (
     <section className={styles.explorer} aria-label="Assembly Explorer">
@@ -414,6 +430,44 @@ function Explorer({
         <ExplodedView data={data} session={session} />
       )}
     </section>
+  )
+}
+
+function Connectors({
+  offset,
+  count,
+  step,
+  gap,
+}: {
+  offset: number
+  count: number
+  step: number
+  gap: number
+}) {
+  const end = (count - 1) / 2
+  const start = Math.min(-end, offset)
+  const x = (column: number) => 1 + (column - start) * step
+  const right = x(Math.max(end, offset))
+  const middle = gap / 2
+  const stems = Array.from(
+    { length: count },
+    (_, i) => `M${x(i - end)} ${middle}V${gap}`
+  )
+  return (
+    <svg
+      aria-hidden="true"
+      className="absolute bottom-full pointer-events-none stroke-current text-3/30"
+      style={{ left: `calc(50% + ${start * step - 1}px)` }}
+      width={right + 1}
+      height={gap}
+      fill="none"
+      shapeRendering="crispEdges"
+      strokeLinecap="square"
+    >
+      <path
+        d={`M${x(offset)} 0V${middle} M1 ${middle}H${right} ${stems.join(' ')}`}
+      />
+    </svg>
   )
 }
 
@@ -448,7 +502,6 @@ function TreeView({
     padding,
     '--picture-size': `${width}px`,
     '--label-height': `${label}px`,
-    '--half-gap': `${gap / 2}px`,
     '--step': `${step}px`,
   }
   const measured = viewportWidth > 0
@@ -561,6 +614,41 @@ function TreeView({
                 Reset zoom
               </button>
             </Menu.Item>
+            <Menu.Item>
+              <button
+                type="button"
+                className="menuButton"
+                disabled={zoom >= 1.8}
+                onClick={() => zoomTo(zoom * 1.2)}
+              >
+                Zoom in
+              </button>
+            </Menu.Item>
+            <Menu.Item>
+              <button
+                type="button"
+                className="menuButton"
+                disabled={zoom <= minimumZoom}
+                onClick={() => zoomTo(zoom / 1.2)}
+              >
+                Zoom out
+              </button>
+            </Menu.Item>
+            {trail.map(
+              (card, level) =>
+                !card.error &&
+                !card.sourceOnly && (
+                  <Menu.Item key={card.path}>
+                    <button
+                      type="button"
+                      className="menuButton"
+                      onClick={() => setInspect({ path: card.path, level })}
+                    >
+                      Preview {card.title}
+                    </button>
+                  </Menu.Item>
+                )
+            )}
             {hasHelpers && (
               <Menu.Item>
                 <button
@@ -702,8 +790,6 @@ function TreeView({
             const offset = parent
               ? parent.active - (parent.cards.length - 1) / 2
               : 0
-            const end = (cards.length - 1) / 2
-            const start = Math.min(-end, offset)
             return (
               <div
                 key={i}
@@ -711,13 +797,11 @@ function TreeView({
                 style={{ marginTop: i ? gap : 0 }}
               >
                 {parent && (
-                  <div
-                    className={styles.bridge}
-                    style={{
-                      left: `calc(50% + ${start * step}px)`,
-                      width: (Math.max(end, offset) - start) * step,
-                      top: -gap / 2,
-                    }}
+                  <Connectors
+                    count={cards.length}
+                    offset={offset}
+                    step={step}
+                    gap={gap}
                   />
                 )}
                 <ul>

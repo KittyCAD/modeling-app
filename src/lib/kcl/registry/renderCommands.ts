@@ -22,7 +22,7 @@ export function createRenderTargets(
   getViews: () => readonly EditorAreaGroup[],
   paletteOpen: () => boolean
 ) {
-  const targets = new Map<Editor, Set<() => Promise<void>>>()
+  const targets = new Map<Editor, Map<() => Promise<void>, string>>()
   const changed = signal(0)
   const focused = signal<Editor | undefined>(undefined)
   const reconcile = () => {
@@ -38,15 +38,26 @@ export function createRenderTargets(
       void changed.value
       return !!focused.value && targets.has(focused.value)
     }),
-    run: () => targets.get(focused.peek()!)?.values().next().value?.(),
+    async run() {
+      // Multiple Areas may lease the same capability on one editor.
+      const requests = new Map<string, () => Promise<void>>()
+      for (const [run, id] of targets.get(focused.peek()!) ?? []) {
+        if (!requests.has(id)) requests.set(id, run)
+      }
+      await Promise.all([...requests.values()].map((run) => run()))
+    },
     reconcile,
-    attach: (editor: Editor, render: () => Promise<void>) => {
+    attach: (
+      editor: Editor,
+      render: () => Promise<void>,
+      id = 'kcl.execution'
+    ) => {
       let entries = targets.get(editor)
       if (!entries) {
-        entries = new Set()
+        entries = new Map()
         targets.set(editor, entries)
       }
-      entries.add(render)
+      entries.set(render, id)
       changed.value++
       reconcile()
       return () => {
@@ -97,7 +108,7 @@ export const renderCommands = factory({
           get disabled() {
             return !targets.available.value
           },
-          onSubmit: targets.run,
+          onSubmit: () => targets.run(),
         }),
         provideKeymapItem({
           id: KCL_RENDER_COMMAND,

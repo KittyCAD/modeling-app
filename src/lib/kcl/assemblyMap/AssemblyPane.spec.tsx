@@ -3,6 +3,7 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import AssemblyPane from '@src/lib/kcl/assemblyMap/AssemblyPane'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { settingsService } from '@src/registry/contracts/settings'
 import { LayoutType } from '@src/lib/layout/types'
 import { loadWasm } from '@src/unitTestUtils'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
@@ -19,6 +20,7 @@ it('follows the classic editor and its unsaved imports without starting a projec
   const root = '/__zoo_cloud__/example'
   const editor = (name: string, code: string) => ({
     path: root + '/' + name,
+    hasEditsSinceLastExecutionSignal: signal(false),
     codeSignal: signal('@settings(kclVersion = 3.0)\n' + code),
     getPendingFileCode: (path: string) =>
       path.endsWith('/fork.kcl')
@@ -42,7 +44,9 @@ it('follows the classic editor and its unsaved imports without starting a projec
       projectIORefSignal: signal({ path: root, children }),
       findEditor: () => undefined,
     }),
-    registry: { required: () => native },
+    registry: {
+      required: (key: unknown) => (key === settingsService ? settings : native),
+    },
     auth: { useToken: () => undefined },
     fileOperations: { stat: async () => ({ kind: 'file' }), readFile },
     wasmPromise: Promise.resolve(wasm),

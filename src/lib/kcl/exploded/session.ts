@@ -54,7 +54,8 @@ export function createAssemblySession(data: VerticalResult) {
           signal,
           { width: host.clientWidth, height: host.clientHeight },
           (progress) => {
-            if (!signal.aborted) status.value = progress
+            if (controller === execution && !signal.aborted)
+              status.value = progress
           },
           retry
         ),
@@ -106,10 +107,12 @@ export function createAssemblySession(data: VerticalResult) {
         }
       }
     } catch (cause) {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        execution.abort()
         status.value = isErr(cause)
           ? cause
           : new Error('Could not open the assembly.')
+      }
     } finally {
       if (controller === execution) controller = undefined
     }

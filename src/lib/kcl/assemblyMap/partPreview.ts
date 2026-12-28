@@ -21,7 +21,8 @@ export type OpenPart = (
   path: string,
   container: HTMLElement,
   update: (status: PartPreviewStatus) => void,
-  retry?: boolean
+  retry?: boolean,
+  annotations?: string
 ) => () => void
 
 export function createModelLoader(
@@ -35,13 +36,14 @@ export function createModelLoader(
     signal: AbortSignal,
     size: { width: number; height: number },
     onProgress: (progress: LocalRendererProgress) => void,
-    retry = false
+    retry = false,
+    annotations?: string
   ) => {
     const settings = getSettings()
     const module = data.graph.modules.get(path)
     if (!module || module.error)
       return new Error(module?.error ?? 'Part unavailable.')
-    const { src, files, code } = previewSources(data.graph, module)
+    const { src, files, code } = previewSources(data.graph, module, annotations)
     const kclVersion = getKclLanguageVersion(code, data.wasm)
     if (isErr(kclVersion)) return kclVersion
     const produce = (request: AbortSignal) =>
@@ -79,7 +81,7 @@ export function createPartPreview(
   getSettings: () => SettingsRegistryService,
   loadModel: ReturnType<typeof createModelLoader>
 ): OpenPart {
-  return (path, container, update, retry) => {
+  return (path, container, update, retry, annotations) => {
     const controller = new AbortController()
     const { signal } = controller
     const settings = getSettings()
@@ -110,7 +112,8 @@ export function createPartPreview(
           height: container.clientHeight,
         },
         update,
-        retry
+        retry,
+        annotations
       )
       if (signal.aborted) return
       if (isErr(model)) return fail(model)

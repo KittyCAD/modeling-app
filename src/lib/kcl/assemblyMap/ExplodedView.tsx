@@ -36,6 +36,10 @@ export function ExplodedView({
     session.canvas.tabIndex = 0
     session.canvas.setAttribute('role', 'group')
     session.canvas.setAttribute('aria-label', 'Exploded assembly canvas')
+    session.canvas.setAttribute(
+      'aria-description',
+      'Use the arrow keys to rotate a single part. Press Escape to reassemble.'
+    )
     session.attach(host.current, attempt > 0).catch(reportRejection)
     return session.detach
   }, [session, attempt])
@@ -111,7 +115,9 @@ export function ExplodedView({
               <span className={styles.hint}>
                 {canExpand
                   ? 'Click to explode · Drag to rotate'
-                  : 'Drag to rotate'}
+                  : data.graph.modules.get(data.graph.root)?.imports.length
+                    ? 'No separate parts identified. Drag to rotate.'
+                    : 'Drag to rotate'}
               </span>
             )}
             {hover && <div className={styles.inspector}>{hover}</div>}

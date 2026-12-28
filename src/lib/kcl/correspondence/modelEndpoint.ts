@@ -24,8 +24,6 @@ export function modelingCorrespondenceEndpoint(
       view.running ||
       view.stale ||
       view.error ||
-      output.running ||
-      output.errors['kcl.execution'] ||
       scene.runtime.executing.value ||
       scene.runtime.failed.value ||
       executor.editor.contents.value !== output.contents ||

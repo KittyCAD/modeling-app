@@ -166,7 +166,7 @@ export async function createAssemblyViewport(
   }
   function notifyNavigation() {
     onNavigate({
-      trail: explosion.trail.map((n) => n.path),
+      trail: [...new Set(explosion.trail.map((n) => n.path))],
       back: !!explosion.steps.length,
       canExpand: !!childrenByNode.get(graph.modules.get(graph.root)!)?.length,
       parts: [...explosion.poses.keys()].map((n) => n.path),
@@ -249,6 +249,31 @@ export async function createAssemblyViewport(
   host.addEventListener(
     'keydown',
     (event) => {
+      if (
+        !drag &&
+        !explosion.moving &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.ctrlKey
+      ) {
+        const node =
+          hovered ??
+          (explosion.poses.size === 1
+            ? explosion.poses.keys().next().value
+            : undefined)
+        const part = node && explosion.poses.get(node)
+        const x =
+          Number(event.key === 'ArrowRight') - Number(event.key === 'ArrowLeft')
+        const y =
+          Number(event.key === 'ArrowDown') - Number(event.key === 'ArrowUp')
+        if (part && (x || y)) {
+          event.preventDefault()
+          event.stopPropagation()
+          startPartOrbit(part, host)((x * width) / 24, (y * height) / 18)
+          dirty = true
+          return
+        }
+      }
       if (event.key === 'Escape' && explosion.steps.length) {
         event.preventDefault()
         event.stopPropagation()
