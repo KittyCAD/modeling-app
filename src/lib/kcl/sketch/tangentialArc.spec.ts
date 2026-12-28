@@ -1,3 +1,4 @@
+import { scenePicks } from '@src/lib/kcl/sketch/scenePicks'
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import { isPointSegment } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import { SKETCH_SOLVE_SNAPPING_PREVIEW_SPRITE } from '@src/machines/sketchSolve/snappingPreviewSprite'
@@ -11,12 +12,12 @@ import {
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 import {
-  addFirstPointListener,
-  finalizeArcActor,
+  tangentEndpoint,
+  finalizeArc,
   findTangentialArcCenter,
   resolveTangentInfoFromClick,
   resolveTangentialArcDirection,
-} from '@src/machines/sketchSolve/tools/tangentialArcToolImpl'
+} from '@src/lib/kcl/sketch/tangentialArc'
 import { Group, Mesh, Sprite } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -37,7 +38,7 @@ function createSketchApiObject({ id }: { id: number }): ApiObject {
   }
 }
 
-describe('tangentialArcToolImpl', () => {
+describe('Tangential Arc', () => {
   describe('findTangentialArcCenter', () => {
     it('should solve center from tangent-normal and perpendicular bisector intersection', () => {
       const center = findTangentialArcCenter({
@@ -60,7 +61,7 @@ describe('tangentialArcToolImpl', () => {
     })
   })
 
-  describe('addFirstPointListener', () => {
+  describe('tangent endpoint picker', () => {
     it('should resolve point clicks from mouse position without relying on selected mesh ids', () => {
       const sceneInfra = createMockSceneInfra()
       const send = vi.fn()
@@ -79,25 +80,25 @@ describe('tangentialArcToolImpl', () => {
         [0, 1, 2, 3]
       )
 
-      addFirstPointListener({
-        self: {
-          send,
-          _parent: {
-            getSnapshot: () => ({
-              context: {
-                sketchId: 0,
-                sketchExecOutcome: {
-                  sceneGraphDelta,
-                },
-              },
-            }),
-          },
-        } as any,
-        context: {
+      scenePicks(
+        {
           sceneInfra,
-        } as any,
-      } as any)
-
+          rustContext: createMockRustContext(),
+          sketchId: 0,
+          fileSettings: {},
+          report: vi.fn(),
+          publish: vi.fn(),
+          draft: vi.fn(),
+          deleteDraft: vi.fn(),
+          clearDraft: vi.fn(),
+        },
+        {
+          send,
+          getSnapshot: () => ({
+            context: { sketchExecOutcome: { sceneGraphDelta } },
+          }),
+        }
+      )(tangentEndpoint, send, new AbortController().signal)
       const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
       const pointBody = new Mesh()
       pointBody.userData.type = 'POINT_SEGMENT_BODY'
@@ -111,12 +112,9 @@ describe('tangentialArcToolImpl', () => {
       })
 
       expect(send).toHaveBeenCalledWith({
-        type: 'select tangent info',
-        data: {
-          ownerId: 3,
-          tangentStart: { pointId: 1, position: [0, 0] },
-          tangentDirection: [-1, 0],
-        },
+        type: 'picked point',
+        id: 1,
+        sceneGraphDelta,
       })
     })
 
@@ -143,26 +141,25 @@ describe('tangentialArcToolImpl', () => {
         [0, 1, 2, 3]
       )
 
-      addFirstPointListener({
-        self: {
-          send,
-          _parent: {
-            send,
-            getSnapshot: () => ({
-              context: {
-                sketchId: 0,
-                sketchExecOutcome: {
-                  sceneGraphDelta,
-                },
-              },
-            }),
-          },
-        } as any,
-        context: {
+      scenePicks(
+        {
           sceneInfra,
-        } as any,
-      } as any)
-
+          rustContext: createMockRustContext(),
+          sketchId: 0,
+          fileSettings: {},
+          report: vi.fn(),
+          publish: vi.fn(),
+          draft: vi.fn(),
+          deleteDraft: vi.fn(),
+          clearDraft: vi.fn(),
+        },
+        {
+          send,
+          getSnapshot: () => ({
+            context: { sketchExecOutcome: { sceneGraphDelta } },
+          }),
+        }
+      )(tangentEndpoint, send, new AbortController().signal)
       const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
 
       callbacks.onMove({
@@ -352,7 +349,7 @@ describe('tangentialArcToolImpl', () => {
     })
   })
 
-  describe('finalizeArcActor', () => {
+  describe('finalizeArc', () => {
     it('writes CW direction without reversing the tangent and free endpoints', async () => {
       const rustContext = createMockRustContext()
       const kclManager = createMockKclManager()
@@ -376,22 +373,20 @@ describe('tangentialArcToolImpl', () => {
           sceneGraphDelta: createSceneGraphDelta([], [12]),
         })
 
-      await finalizeArcActor({
-        input: {
-          arcId: 4,
-          endPoint: [1, -1],
-          tangentInfo: {
-            ownerId: 5,
-            tangentStart: {
-              pointId: 2,
-              position: [0, 0],
-            },
-            tangentDirection: [1, 0],
+      await finalizeArc({
+        arcId: 4,
+        endPoint: [1, -1],
+        tangentInfo: {
+          ownerId: 5,
+          tangentStart: {
+            pointId: 2,
+            position: [0, 0],
           },
-          rustContext,
-          kclManager,
-          sketchId: 7,
+          tangentDirection: [1, 0],
         },
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
       })
 
       expect(editSegmentsSpy).toHaveBeenCalledWith(
@@ -445,23 +440,21 @@ describe('tangentialArcToolImpl', () => {
           sceneGraphDelta: createSceneGraphDelta([], [12]),
         })
 
-      const result = await finalizeArcActor({
-        input: {
-          arcId: 4,
-          endPoint: [1, 1],
-          endSnapTarget: { type: 'point', id: 99 },
-          tangentInfo: {
-            ownerId: 5,
-            tangentStart: {
-              pointId: 2,
-              position: [0, 0],
-            },
-            tangentDirection: [1, 0],
+      const result = await finalizeArc({
+        arcId: 4,
+        endPoint: [1, 1],
+        endSnapTarget: { type: 'point', id: 99 },
+        tangentInfo: {
+          ownerId: 5,
+          tangentStart: {
+            pointId: 2,
+            position: [0, 0],
           },
-          rustContext,
-          kclManager,
-          sketchId: 7,
+          tangentDirection: [1, 0],
         },
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
       })
 
       expect(editSegmentsSpy).toHaveBeenCalledWith(

@@ -1,3 +1,4 @@
+import { tangentialArc } from '@src/lib/kcl/sketch/tangentialArc'
 import { threePointArc } from '@src/lib/kcl/sketch/threePointArc'
 import { centerArc } from '@src/lib/kcl/sketch/centerArc'
 import { CircleTool } from '@src/lib/kcl/sketch/circleTool'
@@ -9,6 +10,7 @@ import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
 export const builtInSketchTools: readonly SketchTool[] = [
   line,
   CircleTool,
+  tangentialArc,
   threePointArc,
   centerArc,
   ...rectangles,
