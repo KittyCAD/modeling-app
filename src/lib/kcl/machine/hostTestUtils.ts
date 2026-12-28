@@ -20,7 +20,6 @@ import {
 import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { LegacyProjectMetadata } from '@src/lib/project'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
@@ -43,12 +42,11 @@ import {
   buildTheWorldAndNoEngineConnection,
   createSettledUserFeaturesForTest,
 } from '@src/unitTestUtils'
-import { contribute, factory, provide, Registry } from 'plankton'
+import { contribute, provide, Registry } from 'plankton'
 import { assert, vi } from 'vitest'
 
 async function commandEnvironment(
   wasm: ModuleType,
-  manager: MachineManager,
   fileOperations: FileOperationsRegistryService
 ) {
   const registry = new Registry()
@@ -66,9 +64,7 @@ async function commandEnvironment(
         command: 'modeling:Extrude',
       }),
     ],
-    createCommandsExtension(
-      factory({ create: () => ({ exports: { manager } }) })
-    ),
+    createCommandsExtension(),
     [[contribute(wasmPromiseFacet, () => Promise.resolve(wasm))]],
   ])
   return {
@@ -282,11 +278,7 @@ export async function openMachineTestView(
   const invalidated = vi.fn(async () => {})
   const commandEnv =
     sharedCommands ??
-    (await commandEnvironment(
-      world.instance,
-      world.machineManager,
-      world.kclManager.fileOperations
-    ))
+    (await commandEnvironment(world.instance, world.kclManager.fileOperations))
   const deps = {
     commands: commandEnv.commands,
     contextualCommands: commandEnv.contextualCommands,
@@ -328,7 +320,7 @@ export async function openMachineTestView(
       world.kclManager.close()
       world.sceneInfra.dispose()
       world.rustContext.destroy()
-      world.commandBarActor.stop()
+      world.commandBar.dispose()
       world.settingsActor.stop()
     },
   }

@@ -68,15 +68,11 @@ describe('createModelingCodemodReviewValidation', () => {
         wasmInstancePromise,
       },
       {
-        getSnapshot: () => ({
-          context: {
-            engineCommandManager: {
-              connection: { connected: true },
-            } as unknown as ConnectionManager,
-            geometry: kclManager,
-            rustContext: {} as RustContext,
-          },
-        }),
+        engineCommandManager: {
+          connection: { connected: true },
+        } as unknown as ConnectionManager,
+        geometry: kclManager,
+        rustContext: {} as RustContext,
       }
     )
     currentCode = currentCodeAfterWasm

@@ -1,5 +1,4 @@
 import { effect } from '@preact/signals-core'
-import { MachineManager } from '@src/lib/MachineManager'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
@@ -8,7 +7,7 @@ import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import { area } from '@src/lib/workspaces/presets'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import {
   getOnlySettingsFromContext,
   settingsMachine,
@@ -28,13 +27,10 @@ afterEach(() => vi.restoreAllMocks())
 
 function createColorSettingsHarness(initialSettings = createSettings()) {
   const wasmInstancePromise = new Promise<ModuleType>(() => {})
-  const commandBarActor = createActor(commandBarMachine, {
-    input: {
-      commands: [],
-      wasmInstancePromise,
-      machineManager: new MachineManager(),
-    },
-  }).start()
+  const commandBar = createCommandBar({
+    commands: [],
+    wasmInstancePromise,
+  })
   const writes: {
     user: string | undefined
     project: string | undefined
@@ -91,7 +87,7 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
           name: 'first',
           readWriteAccess: true,
         },
-        commandBarActor,
+        commandDispatch: commandBar,
         defaultProjectLibraries: [],
         projectLibrarySettingDefaultPolicies: [],
         extensionSettings: {},
@@ -118,7 +114,7 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
     maximumActiveWrites: () => maximumActiveWrites,
     stop: () => {
       actor.stop()
-      commandBarActor.stop()
+      commandBar.dispose()
     },
   }
 }
@@ -347,13 +343,10 @@ describe('settingsMachine', () => {
       const initialSettings = createSettings()
       initialSettings.modeling.enableSSAO.user = enabled
       const wasmInstancePromise = Promise.resolve({} as ModuleType)
-      const commandBarActor = createActor(commandBarMachine, {
-        input: {
-          commands: [],
-          wasmInstancePromise,
-          machineManager: {} as MachineManager,
-        },
-      }).start()
+      const commandBar = createCommandBar({
+        commands: [],
+        wasmInstancePromise,
+      })
       const persisted: Array<{
         style: string
         ssao: boolean
@@ -378,7 +371,7 @@ describe('settingsMachine', () => {
         {
           input: {
             ...initialSettings,
-            commandBarActor,
+            commandDispatch: commandBar,
             defaultProjectLibraries: [],
             projectLibrarySettingDefaultPolicies: [],
             extensionSettings: {},
@@ -446,7 +439,7 @@ describe('settingsMachine', () => {
         ).toBe(style)
       } finally {
         actor.stop()
-        commandBarActor.stop()
+        commandBar.dispose()
       }
     }
   )
@@ -482,16 +475,13 @@ describe('settingsMachine', () => {
   it('keeps service dependencies out of settings values', () => {
     const settings = createSettings()
     const wasmInstancePromise = Promise.resolve({} as ModuleType)
-    const commandBarActor = createActor(commandBarMachine, {
-      input: {
-        commands: [],
-        wasmInstancePromise,
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const commandBar = createCommandBar({
+      commands: [],
+      wasmInstancePromise,
+    })
     const context: SettingsMachineContext = {
       ...settings,
-      commandBarActor,
+      commandDispatch: commandBar,
       defaultProjectLibraries: [],
       projectLibrarySettingDefaultPolicies: [],
       extensionSettings: {},
@@ -504,7 +494,7 @@ describe('settingsMachine', () => {
 
     expect(getOnlySettingsFromContext(context)).toEqual(settings)
 
-    commandBarActor.stop()
+    commandBar.dispose()
   })
 
   it('serializes settings events received while persistence is pending', async () => {
@@ -518,13 +508,10 @@ describe('settingsMachine', () => {
     const initialSettings = createSettings()
     initialSettings.modeling.defaultUnit.user = 'in'
     const wasmInstancePromise = Promise.resolve({} as ModuleType)
-    const commandBarActor = createActor(commandBarMachine, {
-      input: {
-        commands: [],
-        wasmInstancePromise,
-        machineManager: {} as MachineManager,
-      },
-    }).start()
+    const commandBar = createCommandBar({
+      commands: [],
+      wasmInstancePromise,
+    })
     vi.spyOn(settingsUtils, 'saveSettings').mockImplementation(
       async (
         _fileOperations,
@@ -555,7 +542,7 @@ describe('settingsMachine', () => {
       }),
       {
         input: {
-          commandBarActor,
+          commandDispatch: commandBar,
           currentProject: {
             path: projectPath,
             name: 'bracket',
@@ -636,7 +623,7 @@ describe('settingsMachine', () => {
     expect(maximumActiveWrites).toBe(1)
 
     actor.stop()
-    commandBarActor.stop()
+    commandBar.dispose()
   })
 })
 
@@ -658,13 +645,10 @@ describe('settings edits during a disk reload', () => {
         .spyOn(console, 'error')
         .mockImplementation(() => {})
       const wasmInstancePromise = Promise.resolve({} as ModuleType)
-      const commandBarActor = createActor(commandBarMachine, {
-        input: {
-          commands: [],
-          wasmInstancePromise,
-          machineManager: {} as MachineManager,
-        },
-      }).start()
+      const commandBar = createCommandBar({
+        commands: [],
+        wasmInstancePromise,
+      })
       const actor = createActor(
         settingsMachine.provide({
           actors: {
@@ -681,7 +665,7 @@ describe('settings edits during a disk reload', () => {
         {
           input: {
             ...createSettings(),
-            commandBarActor,
+            commandDispatch: commandBar,
             wasmInstancePromise,
             defaultProjectLibraries: [],
             projectLibrarySettingDefaultPolicies: [],
@@ -713,7 +697,7 @@ describe('settings edits during a disk reload', () => {
         expect(consoleError).toHaveBeenCalledTimes(rejectReload ? 1 : 0)
       } finally {
         actor.stop()
-        commandBarActor.stop()
+        commandBar.dispose()
         consoleError.mockRestore()
       }
     }

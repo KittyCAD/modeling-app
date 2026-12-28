@@ -1,51 +1,27 @@
-import { deferOperation } from '@src/lib/commands/operation'
-import { globalWorkspaceController } from '@src/lib/workspaces/GlobalWorkspaceView'
-import { launchFacet } from '@src/lib/navigation/registry/launch'
-import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
-import { persistentQuery } from '@src/lib/navigation/launch'
-import { companionsFacet } from '@src/lib/workspaces/registry/companions'
-import { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
-import { startupWorkspace } from '@src/lib/workspaces/startup'
-import { userFeaturesService } from '@src/registry/contracts/userFeatures'
-import { onUserSettingsReady } from '@src/lib/settings/registry/ready'
-import { globalScope } from '@src/lib/workspaces/registry/globalScope'
-import { loadGlobal } from '@src/lib/workspaces/registry/loadGlobal'
-import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
-import { globalAddress } from '@src/lib/workspaces/registry/globalAddress'
-import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
-import { selectionEntry } from '@src/lib/navigation/selection'
-import {
-  settingsFacet,
-  settingsService,
-} from '@src/registry/contracts/settings'
-import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
-import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
-import { projectNavigation } from '@src/lib/workspaces/navigation'
-import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
-import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { isDesktop } from '@src/lib/isDesktop'
-import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { observe, observeService } from '@src/registry/inputs'
-import { routerService } from '@src/lib/navigation/registry/contract'
-import { editorsService } from '@src/lib/editors/registry/contract'
-import { editorSaveService } from '@src/lib/save/registry/contract'
-import {
-  commandsFacet,
-  GLOBAL_COMMAND_SCOPES,
-} from '@src/registry/contracts/commands'
-import { provideKeymapItem } from '@src/registry/contracts/keymap'
-import {
-  WorkspaceOptions,
-  WorkspaceSelectionContext,
-} from '@src/lib/workspaces/WorkspacePicker'
-import { contribute, factory, provide } from 'plankton'
 import {
   appHeaderEndItemsFacet,
   appHeaderStartItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
+import { deferOperation, type Operation } from '@src/lib/commands/operation'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { isDesktop } from '@src/lib/isDesktop'
+import { persistentQuery } from '@src/lib/navigation/launch'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { launchFacet } from '@src/lib/navigation/registry/launch'
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import { onUserSettingsReady } from '@src/lib/settings/registry/ready'
+import { globalWorkspaceController } from '@src/lib/workspaces/GlobalWorkspaceView'
+import { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
 import type { Workspace } from '@src/lib/workspaces/layout'
+import {
+  matchesWorkspace,
+  type WorkspaceCandidate,
+} from '@src/lib/workspaces/matching'
+import { projectNavigation } from '@src/lib/workspaces/navigation'
 import {
   area,
   designLayout,
@@ -54,18 +30,47 @@ import {
   libraryView,
   statusBar,
 } from '@src/lib/workspaces/presets'
-import { createElement, lazy, Suspense, useContext } from 'react'
-import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
-import {
-  matchesWorkspace,
-  type WorkspaceCandidate,
-} from '@src/lib/workspaces/matching'
+import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
+import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
+import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import {
   navigationFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
+import { globalAddress } from '@src/lib/workspaces/registry/globalAddress'
+import { globalScope } from '@src/lib/workspaces/registry/globalScope'
+import { loadGlobal } from '@src/lib/workspaces/registry/loadGlobal'
+import { scopeAddressFacet } from '@src/lib/workspaces/registry/scopeAddresses'
+import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
+import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
+import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
+import { startupWorkspace } from '@src/lib/workspaces/startup'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import {
+  WorkspaceOptions,
+  WorkspaceSelectionContext,
+} from '@src/lib/workspaces/WorkspacePicker'
+import {
+  commandsFacet,
+  GLOBAL_COMMAND_SCOPES,
+} from '@src/registry/contracts/commands'
+import { provideKeymapItem } from '@src/registry/contracts/keymap'
+import {
+  settingsFacet,
+  settingsService,
+} from '@src/registry/contracts/settings'
+import { userFeaturesService } from '@src/registry/contracts/userFeatures'
+import { observe, observeService } from '@src/registry/inputs'
+import { Effect, Schema } from 'effect'
+import { contribute, factory, provide } from 'plankton'
+import { createElement, lazy, Suspense, useContext } from 'react'
+
+const decodeTabInput = Schema.decodeUnknown(
+  Schema.Record({ key: Schema.String, value: Schema.Never })
+)
 
 const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
@@ -292,6 +297,7 @@ export default [
       const tabs = Object.assign(store, actions, {
         projectProblem: shared.problem,
       })
+      let disposed = false
       const commands = (
         [
           ['newTab', 'New Tab', 'mod+t'],
@@ -300,6 +306,33 @@ export default [
         ] as const
       ).flatMap(([action, title, chord]) => {
         const id = 'workspaces.' + action
+        // A tab ID survives rebinding. Capture the actual destination for Close
+        // and the whole set for Close All. Navigation can still prompt for saves,
+        // so these actions do not opt into sequence playback.
+        function target() {
+          if (disposed) return
+          const owner = router.current.value
+          if (!owner || !actions.visible.value) return
+          if (action === 'newTab') return owner
+          const items = tabs.items.value
+          if (action === 'closeAll') return items.length ? items : undefined
+          return items.find((tab) => tab.id === tabs.activeId.value)
+        }
+        const operation: Operation = {
+          prepare: (raw) =>
+            Effect.gen(function* () {
+              yield* decodeTabInput(raw)
+              const captured = target()
+              const unavailable = new Error(title + ' is no longer available.')
+              if (!captured) return yield* Effect.fail(unavailable)
+              const owner = router.current.peek()
+              return yield* deferOperation(() => {
+                if (target() !== captured || router.current.peek() !== owner)
+                  return unavailable
+                return actions[action]()
+              }).prepare(undefined)
+            }),
+        }
         const command = contribute(commandsFacet, () => {
           if (!actions.visible.value) return undefined
           return {
@@ -310,8 +343,10 @@ export default [
             description: title,
             scopes: GLOBAL_COMMAND_SCOPES,
             needsReview: false,
-            disabled: action !== 'newTab' && !tabs.items.value.length,
-            operation: deferOperation(() => actions[action]()),
+            get disabled() {
+              return !target()
+            },
+            operation,
           }
         })
         // Browsers reserve these chords for their own tabs and windows.
@@ -423,7 +458,10 @@ export default [
             stopShared()
           }
         },
-        dispose: tabs.dispose,
+        dispose: () => {
+          disposed = true
+          tabs.dispose()
+        },
       }
     },
   }),

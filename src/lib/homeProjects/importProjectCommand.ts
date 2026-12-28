@@ -12,7 +12,7 @@ import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { reportRejection } from '@src/lib/trap'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type { Notifications } from '@src/lib/notifications/registry/contract'
-import type { AnyStateMachine } from 'xstate'
+import type { CommandSource } from '@src/lib/commandTypes'
 
 export function createImportProjectCommand({
   notifications,
@@ -25,7 +25,7 @@ export function createImportProjectCommand({
   cloudAccount: () => string | undefined
   currentLibraryId?: () => string | undefined
 }): Command<
-  AnyStateMachine,
+  CommandSource,
   typeof IMPORT_PROJECT_COMMAND.name,
   { source?: ProjectImportSource; libraryId?: string }
 > {

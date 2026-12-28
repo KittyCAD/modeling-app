@@ -1,4 +1,5 @@
-import { runCommand } from '@src/lib/commands/operation'
+import { Effect } from 'effect'
+import { runCommand, runOperation } from '@src/lib/commands/operation'
 import { diagnosticCount } from '@codemirror/lint'
 import { useMemo } from 'react'
 import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
@@ -2252,6 +2253,87 @@ describe('project screen', () => {
     expect(write).not.toHaveBeenCalled()
     expect(readFile).not.toHaveBeenCalled()
   })
+  it('rejects invalid, disabled and retargeted tab operations outside the palette', async () => {
+    const router = services.required(routerService)
+    router.commit({
+      ...selectionEntry(router.selection.peek()),
+      pathname: '/home',
+    })
+    const tabs = services.required(workspaceTabsService)
+    for (const item of tabs.items.peek()) tabs.close(item.id)
+    const find = (name: string) => {
+      const command = services
+        .get(commandsFacet)
+        .find((c) => c.id === 'workspaces.' + name)
+      if (!command) throw new Error(name)
+      return command
+    }
+    const close = find('closeTab')
+    const all = find('closeAll')
+    const open = find('newTab')
+    expect(close.disabled).toBe(true)
+    expect(await runCommand(close)).toBeInstanceOf(Error)
+    expect(await runCommand(all)).toBeInstanceOf(Error)
+    tabs.visitHome('/home', 'home')
+    expect(close.disabled).toBe(false)
+    for (const command of [close, all, open]) {
+      expect(command.operation.sequenceTarget).toBeUndefined()
+      expect(await runCommand(command, { id: 'unexpected' })).toBeInstanceOf(
+        Error
+      )
+    }
+    const one = await Effect.runPromise(close.operation.prepare({}))
+    const both = await Effect.runPromise(all.operation.prepare({}))
+    expect(tabs.items.peek()).toHaveLength(1)
+    tabs.visitHome('/home', 'home:second')
+    expect(await runOperation(one)).toBeInstanceOf(Error)
+    expect(await runOperation(both)).toBeInstanceOf(Error)
+    expect(tabs.items.peek()).toHaveLength(2)
+    router.commit({
+      ...selectionEntry(router.selection.peek()),
+      pathname: '/settings',
+    })
+    expect(await runCommand(open)).toBeInstanceOf(Error)
+    router.commit({
+      ...selectionEntry(router.selection.peek()),
+      pathname: '/home',
+    })
+    const pending = await Effect.runPromise(open.operation.prepare({}))
+    await services.replace(tabRegistration, [])
+    expect(await runOperation(pending)).toBeInstanceOf(Error)
+    expect(await runCommand(open)).toBeInstanceOf(Error)
+  })
+
+  it.each(['throw', 'reject'])(
+    'propagates tab navigation failure (%s) without closing the tab',
+    async (mode) => {
+      const router = services.required(routerService)
+      router.commit({
+        ...selectionEntry(router.selection.peek()),
+        pathname: '/home',
+      })
+      const tabs = services.required(workspaceTabsService)
+      tabs.visitHome('/home')
+      const failed = new Error('Navigation failed')
+      const restore = router.connect(
+        vi.fn(() => {
+          if (mode === 'throw') throw failed
+          return Promise.reject(failed)
+        })
+      )
+      try {
+        const command = services
+          .get(commandsFacet)
+          .find((c) => c.id === 'workspaces.closeTab')
+        if (!command) throw new Error('Missing Close Tab')
+        expect(await runCommand(command)).toBe(failed)
+        expect(tabs.items.peek()).toHaveLength(1)
+      } finally {
+        restore()
+      }
+    }
+  )
+
   it('keeps tab commands available without claiming browser shortcuts', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(false)
     services.required(routerService).commit({
@@ -4300,6 +4382,7 @@ describe('project screen', () => {
   it.each([
     'rebind',
     'replace save provider',
+    'save failure',
     'finish normally',
     'open project',
     'switch project',
@@ -4308,7 +4391,7 @@ describe('project screen', () => {
   ])(
     'checks the tab target after an asynchronous save (%s)',
     async (change) => {
-      const pending = Promise.withResolvers<undefined>()
+      const pending = Promise.withResolvers<undefined | Error>()
       const state = signal({ dirty: true, saving: false })
       const save = vi.fn(() => pending.promise)
       const provider = {
@@ -4321,7 +4404,15 @@ describe('project screen', () => {
       const saving = slot([provide(editorSaveService, provider)])
       await services.replace(menuEntries, [saving])
       const navigate = vi.fn<Navigate>((_, options) => options?.onCommit?.())
-      services.required(routerService).connect(navigate)
+      const router = services.required(routerService)
+      router.commit({
+        pathname: '/local/%2Fprojects%2FBracket',
+        search: '',
+        hash: '',
+        state: null,
+        key: 'bracket',
+      })
+      router.connect(navigate)
       const opening = openProject('Bracket')
       const editors = services.required(editorsService)
       const editor = requireSuccess(
@@ -4344,6 +4435,10 @@ describe('project screen', () => {
       }
       visit('main.kcl')
       const id = tabs.activeId.peek()
+      const command = services
+        .get(commandsFacet)
+        .find((c) => c.id === 'workspaces.closeTab')
+      if (!command) throw new Error('Missing Close Tab')
       const workspace = {
         id: 'manufacture',
         label: 'Manufacture',
@@ -4361,7 +4456,7 @@ describe('project screen', () => {
       const navigation =
         change === 'open project' || change.startsWith('switch')
           ? tabs.selectProject({ localProjectPath: '/projects/Plate' })
-          : tabs.closeTab()
+          : runCommand(command)
       expect(save).toHaveBeenCalledWith(editor)
       expect(navigate).not.toHaveBeenCalled()
       if (change === 'switch project') tabs.visitHome('/home')
@@ -4372,9 +4467,14 @@ describe('project screen', () => {
           provide(editorSaveService, { ...provider }),
         ])
       state.value = { dirty: change === 'switch with new edits', saving: false }
-      pending.resolve(undefined)
-      await navigation
+      const failure = new Error('Cannot save')
+      pending.resolve(change === 'save failure' ? failure : undefined)
+      const result = await navigation
       disconnect()
+      if (change === 'finish normally') expect(result).toBeUndefined()
+      else if (change === 'save failure') expect(result).toBe(failure)
+      else if (!change.includes('project') && !change.startsWith('switch'))
+        expect(result).toBeInstanceOf(Error)
       expect(navigate).toHaveBeenCalledTimes(
         change === 'finish normally' || change === 'open project' ? 1 : 0
       )

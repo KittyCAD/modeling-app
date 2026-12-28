@@ -13,7 +13,7 @@ import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import toast from 'react-hot-toast'
-import type { AnyStateMachine } from 'xstate'
+import type { CommandSource } from '@src/lib/commandTypes'
 
 export const CREATE_CLOUD_LIBRARY_COMMAND = 'Create cloud library'
 export const RENAME_CLOUD_LIBRARY_COMMAND = 'Rename cloud library'
@@ -28,7 +28,7 @@ export function createCloudLibraryCommand({
   organization: () => Pick<UserOrgInfo, 'name'> | undefined
   createLibrary: (name: string, scope: ProjectLibraryScope) => Promise<unknown>
 }): Command<
-  AnyStateMachine,
+  CommandSource,
   typeof CREATE_CLOUD_LIBRARY_COMMAND,
   { name?: string; scope?: ProjectLibraryScope }
 > {
@@ -136,7 +136,7 @@ export function createCloudLibraryRenameCommand({
   libraries,
   updateLibrary,
 }: CloudLibraryEditOptions): Command<
-  AnyStateMachine,
+  CommandSource,
   typeof RENAME_CLOUD_LIBRARY_COMMAND,
   { library?: string; name?: string }
 > {
@@ -191,7 +191,7 @@ export function createCloudLibraryDescriptionCommand({
   libraries,
   updateLibrary,
 }: CloudLibraryEditOptions): Command<
-  AnyStateMachine,
+  CommandSource,
   typeof SET_LIBRARY_DESCRIPTION_COMMAND,
   { library?: string; description?: string }
 > {

@@ -103,7 +103,7 @@ export default function Welcome() {
               popupUserId={
                 navigation.dashboard &&
                 !query &&
-                commands.actor.getSnapshot().matches('Closed')
+                commands.phase.value === 'Closed'
                   ? userId
                   : undefined
               }

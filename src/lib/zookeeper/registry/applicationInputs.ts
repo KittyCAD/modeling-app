@@ -1,3 +1,4 @@
+import { disabled } from '@src/lib/commands/disabled'
 import { areaLookupsFacet } from '@src/lib/zookeeper/registry/contract'
 import type { Registry } from 'plankton'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
@@ -29,10 +30,7 @@ import { routerService } from '@src/lib/navigation/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 
 export function canRunCommand(command: Command) {
-  return (
-    !command.disabled &&
-    (command.machineActor?.getSnapshot().can({ type: command.name }) ?? true)
-  )
+  return !disabled(command)
 }
 
 export function paletteContext(registry: Registry) {
@@ -78,7 +76,7 @@ export function applicationInputs(registry: Registry) {
     scopes: () =>
       registry.optional(commandScopeService)?.getCurrentScopes() ?? [],
     palette: (system: CommandSystemService) =>
-      paletteCommands(registry, system.actor.getSnapshot().context.commands),
+      paletteCommands(registry, system.commands.peek()),
     settings: () => registry.optional(settingsService),
     router: () => registry.optional(routerService),
     modelingView: (group: EditorAreaGroup) =>

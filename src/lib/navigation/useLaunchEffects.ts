@@ -5,6 +5,7 @@ import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import { selectCommand } from '@src/lib/commandUtils'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 
 import type { App } from '@src/lib/app'
@@ -59,10 +60,25 @@ async function createFreshWebLayoutProject(app: App) {
   return project.address
 }
 
+// A launch can navigate again. Dispatch only after the consumed URL commits,
+// and never replay a late registration against a different visit.
+function selectLaunchCommand(
+  app: App,
+  data: Parameters<typeof selectCommand>[1]
+) {
+  const router = app.registry.required(routerService)
+  const visit = router.selection.peek()
+  selectCommand(app.commands, {
+    ...data,
+    isCurrent: () =>
+      app.registry.optional(routerService)?.selection.peek() === visit,
+  })
+}
+
 // Wait for authentication and the desktop chooser before dispatching a launch instruction.
 export function useLaunchEffects() {
   const app = useApp()
-  const { auth, commands } = app
+  const { auth } = app
   const loggedIn = auth.useAuthState().matches('loggedIn')
   const file = useLaunchRequest(fileLaunch)
   const projectRequest = useLaunchRequest(projectLaunch)
@@ -86,7 +102,7 @@ export function useLaunchEffects() {
         if (cancelled) return
         await app.projectLibraries.refreshProjects()
       }
-      if (cancelled || !file?.consume()) return
+      if (cancelled || !file) return
       const argDefaultValues: CreateFileSchemaMethodOptional = {
         name: PROJECT_ENTRYPOINT,
         code,
@@ -96,11 +112,13 @@ export function useLaunchEffects() {
         argDefaultValues.projectName =
           app.settings.actor.getSnapshot().context.currentProject?.name ??
           DEFAULT_WEB_PROJECT_NAME
-      selectCommand(commands, {
-        groupId: 'projects',
-        name: 'Import file from URL',
-        argDefaultValues,
-      })
+      file.consume(() =>
+        selectLaunchCommand(app, {
+          groupId: 'projects',
+          name: 'Import file from URL',
+          argDefaultValues,
+        })
+      )
     }
     void openImport(request.code).catch(() => {
       if (!cancelled && file.consume())
@@ -109,7 +127,7 @@ export function useLaunchEffects() {
     return () => {
       cancelled = true
     }
-  }, [app, commands, file, loggedIn])
+  }, [app, file, loggedIn])
 
   useEffect(() => {
     if (!loggedIn || !projectRequest) return
@@ -314,7 +332,7 @@ export function useLaunchEffects() {
     }
 
     const sendCommand = () => {
-      if (launch.consume()) selectCommand(commands, commandData)
+      launch.consume(() => selectLaunchCommand(app, commandData))
     }
 
     // Web-only: wait for folders to load before sending the command
@@ -358,5 +376,5 @@ export function useLaunchEffects() {
     }
 
     sendCommand()
-  }, [app, commands, launch, loggedIn])
+  }, [app, launch, loggedIn])
 }

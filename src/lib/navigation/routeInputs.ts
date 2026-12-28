@@ -89,12 +89,12 @@ export function useLaunchRequest<T>(owner: LaunchInstruction<T>) {
     const claim = () => current.current === entry && launch.claim()
     return {
       request,
-      consume() {
+      consume(onCommit?: () => void) {
         if (!claim()) return false
         void Promise.resolve(
           navigate(
             { ...entry, search: launch.rest },
-            { state: entry.state, replace: true }
+            { state: entry.state, replace: true, onCommit }
           )
         ).catch(reportRejection)
         return true

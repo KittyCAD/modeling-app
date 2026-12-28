@@ -1,4 +1,4 @@
-import { getActorNextEvents } from '@src/lib/utils'
+import { disabled as optionIsDisabled } from '@src/lib/commands/disabled'
 import { Combobox } from '@headlessui/react'
 import Fuse from 'fuse.js'
 import { useMemo, useState } from 'react'
@@ -157,16 +157,3 @@ function CommandComboBox({
 }
 
 export default CommandComboBox
-
-function optionIsDisabled(option: Command): boolean {
-  if (option.disabled) return true
-  const snapshot = option.machineActor?.getSnapshot()
-  if (!snapshot) return false
-  // Exclude wildcard-only transitions on existing statecharts.
-  if (
-    '_nodes' in snapshot &&
-    !getActorNextEvents(snapshot).includes(option.name)
-  )
-    return true
-  return !snapshot.can({ type: option.name })
-}

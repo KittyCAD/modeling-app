@@ -8,7 +8,7 @@ import {
 } from '@src/lib/projectLibraries'
 import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import toast from 'react-hot-toast'
-import type { AnyStateMachine } from 'xstate'
+import type { CommandSource } from '@src/lib/commandTypes'
 
 export const MOVE_PROJECT_COMMAND = 'Move project'
 export const UNASSIGNED_ORG_LIBRARY_ID = 'cloud-org-unassigned'
@@ -86,7 +86,7 @@ export function createCloudProjectLibraryChangeCommand({
     transfer?: ProjectOwnershipTransfer
   ) => Promise<void>
 }): Command<
-  AnyStateMachine,
+  CommandSource,
   typeof MOVE_PROJECT_COMMAND,
   { project?: string; destination?: string }
 > {

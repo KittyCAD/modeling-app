@@ -31,7 +31,6 @@ import {
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { commandsExtension } from '@src/registry/extensions/commands'
 import keymapExtension from '@src/registry/extensions/keymap'
-import { machineManagerExtension } from '@src/registry/extensions/machineManager'
 
 const persistence = vi.hoisted(() => ({
   readUserKeymapFile: vi.fn(),
@@ -56,7 +55,6 @@ async function setup() {
   await registry.configure([
     provide(fileOperationsService, testFileOperations),
     provideWasmPromise(() => new Promise<ModuleType>(() => {})),
-    machineManagerExtension,
     commandsExtension,
     keymapExtension,
     factory({
@@ -164,6 +162,7 @@ it.each(['streamed', 'local'] as const)(
     const center = registry
       .get(commandsFacet)
       .find((command) => command.id === 'kcl.camera.center')
+    expect(center?.operation.sequenceTarget?.()).toBe(replacement.resource)
     expect(center?.disabled).toBe(true)
     press(secondElement, 'c')
     expect(replacement.center).not.toHaveBeenCalled()
@@ -173,10 +172,12 @@ it.each(['streamed', 'local'] as const)(
     expect(replacement.center).toHaveBeenCalledOnce()
 
     firstElement.focus()
+    expect(center?.operation.sequenceTarget?.()).toBe(first.resource)
     press(firstElement, 'x')
     expect(first.reset).toHaveBeenCalledOnce()
     expect(replacement.reset).not.toHaveBeenCalled()
     detachFirst()
+    expect(center?.operation.sequenceTarget?.()).toBeUndefined()
     expect(keymap.getCurrentScopes()).not.toContain(MODELING_VIEW_FOCUSED_SCOPE)
     press(firstElement, 'x')
     expect(first.reset).toHaveBeenCalledOnce()

@@ -12,7 +12,6 @@ import { signal } from '@preact/signals-core'
 import type { AppCommandTarget } from '@src/registry/extensions/commands/appCommands'
 import type { ToolbarTarget } from '@src/registry/extensions/commands/toolbarCommands'
 import type { Command } from '@src/lib/commandTypes'
-import { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { UserFeaturesService } from '@src/machines/userFeaturesMachine'
 import {
@@ -32,7 +31,6 @@ import {
   SKETCH_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
 import { getKeymapItemWhen } from '@src/registry/contracts/keymap'
-import { machineManagerService } from '@src/registry/contracts/machineManager'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
 import { factory as defineFactory, provide, Registry, slot } from 'plankton'
@@ -40,14 +38,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { createCommandsExtension, toolbarCommandsItem } from '.'
 import { APP_COMMAND_IDS, createAppCommands } from './appCommands'
 import { createToolbarCommands, TOOLBAR_COMMAND_IDS } from './toolbarCommands'
-
-function commandsForTest(manager = new MachineManager()) {
-  return createCommandsExtension(
-    defineFactory({
-      create: () => ({ exports: { manager } }),
-    })
-  )
-}
 
 const appCommands = createAppCommands(() => undefined)
 const toolbarCommands = createToolbarCommands(() => undefined)
@@ -94,25 +84,6 @@ describe('commands extension', () => {
       await registry.dispose()
     }
   })
-  it('constructs its actor with the injected machine manager', async () => {
-    const registry = new Registry()
-    const injected = new MachineManager()
-    const published = new MachineManager()
-    await registry.configure([
-      provideWasmPromise(() => Promise.resolve({} as ModuleType)),
-      provide(machineManagerService, { manager: published }),
-      commandsForTest(injected),
-    ])
-    try {
-      expect(
-        registry.required(commandSystemService).actor.getSnapshot().context
-          .machineManager
-      ).toBe(injected)
-      expect(registry.required(machineManagerService).manager).toBe(published)
-    } finally {
-      await registry.dispose()
-    }
-  })
   it('syncs registry command contributions into the command system service', async () => {
     const commandsSlot = slot([], Symbol())
     const command: Command = {
@@ -126,7 +97,7 @@ describe('commands extension', () => {
     const registry = new Registry()
     await registry.configure([
       [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
-      commandsForTest(),
+      createCommandsExtension(),
       defineFactory({
         ...commandsSlot,
         create: () => ({
@@ -135,11 +106,9 @@ describe('commands extension', () => {
       }),
     ])
     const commandSystem = registry.required(commandSystemService)
-    expect(commandSystem.actor.getSnapshot().context.commands).toEqual([
-      command,
-    ])
+    expect(commandSystem.commands.peek()).toEqual([command])
     await registry.replace(commandsSlot, [])
-    expect(commandSystem.actor.getSnapshot().context.commands).toEqual([])
+    expect(commandSystem.commands.peek()).toEqual([])
     await registry.dispose()
   })
   it('runs a command selection sent before that command is registered', async () => {
@@ -156,7 +125,7 @@ describe('commands extension', () => {
     const registry = new Registry()
     await registry.configure([
       [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
-      commandsForTest(),
+      createCommandsExtension(),
       defineFactory({
         ...commandsSlot,
         create: () => ({
@@ -199,11 +168,7 @@ describe('commands extension', () => {
     })
     const activeScopes = signal<readonly string[]>([])
     await registry.configure([
-      createCommandsExtension(
-        defineFactory({
-          create: () => ({ exports: { manager: new MachineManager() } }),
-        })
-      ),
+      createCommandsExtension(),
       provideWasmPromise(() => Promise.resolve({} as ModuleType)),
       provideCommand(command('default')),
       provide(commandScopeService, {
@@ -258,13 +223,13 @@ describe('commands extension', () => {
         'second',
         'default',
       ])
-      expect(service.actor.getSnapshot().status).toBe('active')
+      expect(service.phase.peek()).toBe('Closed')
     } finally {
       await registry.dispose()
     }
   })
 
-  it('syncs the command palette scope with command machine state', async () => {
+  it('syncs the command palette scope with command visibility', async () => {
     const activeScopes = signal<readonly string[]>([])
     const applyScope = (scope: string) => {
       if (!activeScopes.value.includes(scope)) {
@@ -291,7 +256,7 @@ describe('commands extension', () => {
           }),
         }),
       ],
-      commandsForTest(),
+      createCommandsExtension(),
       [
         provideCommand({
           scopes: GLOBAL_COMMAND_SCOPES,
@@ -545,7 +510,7 @@ describe('commands extension', () => {
     const registry = new Registry()
     await registry.configure([
       [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
-      commandsForTest(),
+      createCommandsExtension(),
       [provideCommand(command)],
     ])
     const commandSystem = registry.required(commandSystemService)

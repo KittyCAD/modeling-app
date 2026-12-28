@@ -1,32 +1,32 @@
 import styles from './AreaHeader.module.css'
 import './WorkspaceTabs.module.css'
-import { useGesture } from '@src/lib/dragging/useGesture'
-import { tabCandidates, type TabDrop } from '@src/lib/workspaces/tabDrag'
-import {
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type PointerEvent,
-} from 'react'
-import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
-import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
-import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { useApp } from '@src/lib/boot'
+import { useGesture } from '@src/lib/dragging/useGesture'
 import { Link } from '@src/lib/navigation/NavigationView'
-import { reportRejection } from '@src/lib/trap'
+import { projectLabels } from '@src/lib/projectDisplayName'
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
+import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
+import { reportRejection, trap } from '@src/lib/trap'
 import { supportsScope } from '@src/lib/workspaces/matching'
-import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { type TabDrop, tabCandidates } from '@src/lib/workspaces/tabDrag'
 import {
   isHomePreview,
   isIndependentProjectTab,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
-import { cloudProjectId } from '@src/lib/projectSession/next/types'
-import { projectLabels } from '@src/lib/projectDisplayName'
-import { useApp } from '@src/lib/boot'
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
+import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
+import {
+  type PointerEvent,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 function tabLabel(tab: WorkspaceTab) {
   if (isHomePreview(tab)) return 'Home'
@@ -234,7 +234,7 @@ export function WorkspaceTabs() {
                 aria-label={`Close ${label} tab`}
                 className="m-0 grid h-5 w-5 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
                 onClick={() =>
-                  void store.closeTab(tab.id).catch(reportRejection)
+                  void store.closeTab(tab.id).then(trap).catch(reportRejection)
                 }
               >
                 <CustomIcon name="close" aria-hidden className="h-4 w-4" />
@@ -248,7 +248,7 @@ export function WorkspaceTabs() {
         aria-label="New Home tab"
         title="New Home tab"
         className="m-0 grid h-7 w-7 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
-        onClick={() => void store.newTab().catch(reportRejection)}
+        onClick={() => void store.newTab().then(trap).catch(reportRejection)}
       >
         <CustomIcon name="plus" aria-hidden className="h-5 w-5" />
       </button>

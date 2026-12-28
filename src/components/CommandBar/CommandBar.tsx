@@ -32,8 +32,8 @@ export const CommandBar = () => {
   const { commands: cmd, registry } = useApp()
   const tab = registry.optional(workspaceTabsService)?.activeId.value
   const commandScopes = registry.optional(commandScopeService)
-  const commandBarState = cmd.useState()
-  const isCommandBarOpen = !commandBarState.matches('Closed')
+  const commandContext = cmd.context.value
+  const isCommandBarOpen = cmd.phase.value !== 'Closed'
   const [modalCommandBarHost, setModalCommandBarHost] =
     useState<HTMLElement | null>(null)
   const [commandPaletteSession, setCommandPaletteSession] = useState(() => ({
@@ -58,14 +58,8 @@ export const CommandBar = () => {
     commandPaletteScopes,
     registry.observe(commandScopesFacet).value
   )
-  const {
-    context: {
-      selectedCommand,
-      currentArgument,
-      commands,
-      reviewValidationDetails,
-    },
-  } = commandBarState
+  const { selectedCommand, currentArgument, reviewValidationDetails } =
+    commandContext
   const isPaletteVisible =
     isCommandBarOpen && !isModelingDialogCommand(selectedCommand)
   const anchor = selectedCommand?.commandBarAnchor
@@ -90,8 +84,7 @@ export const CommandBar = () => {
   }, [cmd, isCommandBarOpen, isPaletteVisible, selectedCommand])
 
   const showsCodemodReview =
-    commandBarState.matches('Review') &&
-    reviewValidationDetails?.type === 'codemod'
+    cmd.phase.value === 'Review' && reviewValidationDetails?.type === 'codemod'
 
   // The command palette used to have light dismiss behavior, but we've decided
   // it's not a great fit for workflows where the user may want to review other
@@ -117,8 +110,8 @@ export const CommandBar = () => {
   // Do not close when a command is selected (e.g. edit flow from feature tree)
   // so that programmatic "Find and select command" is not immediately closed.
   useEffect(() => {
-    if (commandBarState.matches('Closed')) return
-    if (commandBarState.context.selectedCommand) return
+    if (cmd.phase.value === 'Closed') return
+    if (commandContext.selectedCommand) return
     cmd.send({ type: 'Close' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [tab, dialog])
@@ -141,13 +134,13 @@ export const CommandBar = () => {
       const { value, isRequired, isHidden } = evaluateCommandBarArg(
         argName,
         arg,
-        commandBarState.context
+        commandContext
       )
       return !isHidden && (value !== undefined || isRequired)
     })
 
     if (!currentArgument) {
-      if (commandBarState.matches('Review')) {
+      if (cmd.phase.value === 'Review') {
         const currentArgName = entries[entries.length - 1][0]
         const currentArg = {
           name: currentArgName,
@@ -189,10 +182,7 @@ export const CommandBar = () => {
 
   const commandBar = (
     <WrapperComponent
-      open={
-        !commandBarState.matches('Closed') ||
-        isArgumentThatShouldBeHardToDismiss
-      }
+      open={isCommandBarOpen || isArgumentThatShouldBeHardToDismiss}
       onClose={() => {
         cmd.send({ type: 'Close' })
       }}
@@ -204,7 +194,7 @@ export const CommandBar = () => {
     >
       <WrapperComponent.Panel
         ref={anchor ? setPanel : undefined}
-        // The command actor owns visibility, not Popover's toggle state.
+        // The command phase controls visibility.
         {...(isArgumentThatShouldBeHardToDismiss ? { static: true } : {})}
         className={`relative z-50 pointer-events-auto w-full ${
           anchor ? '' : showsCodemodReview ? 'max-w-3xl' : 'max-w-xl'
@@ -212,22 +202,23 @@ export const CommandBar = () => {
         as="div"
         data-testid="command-bar"
       >
-        {commandBarState.matches('Selecting command') ? (
+        {cmd.phase.value === 'Selecting command' ? (
           <CommandComboBox
-            options={commands.filter(
+            options={cmd.commands.value.filter(
               (command: Command) =>
                 isCommandVisibleInSearch(command) &&
                 isCommandSearchable(command, effectiveCommandScopes)
             )}
           />
-        ) : commandBarState.matches('Gathering arguments') ? (
+        ) : cmd.phase.value === 'Gathering arguments' ||
+          cmd.phase.value === 'Validating' ? (
           <CommandBarArgument stepBack={stepBack} />
         ) : (
           <>
-            {commandBarState.matches('Review') && (
+            {cmd.phase.value === 'Review' && (
               <CommandBarReview stepBack={stepBack} />
             )}
-            {commandBarState.matches('Checking Arguments') && (
+            {cmd.phase.value === 'Checking Arguments' && (
               <div
                 className="py-4"
                 data-testid="command-bar-loading-checking-arguments"

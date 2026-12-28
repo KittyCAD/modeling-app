@@ -1,3 +1,4 @@
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import { signal } from '@preact/signals-core'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -90,13 +91,11 @@ describe('project explorer extension', () => {
           items: [
             provideWasmPromise(() => wasmPromise.value),
             provide(commandSystemService, {
+              ...createCommandBar({
+                commands: [],
+                wasmInstancePromise: new Promise(() => {}),
+              }),
               send,
-              get actor(): never {
-                throw new Error('Unexpected command actor access')
-              },
-              useState(): never {
-                throw new Error('Unexpected command hook access')
-              },
             }),
           ],
         }),

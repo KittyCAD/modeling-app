@@ -807,11 +807,17 @@ export function createModelingController(
 export type ModelingDialogContext = Pick<
   ModelingMachineInput,
   'fields' | 'results' | 'wasmInstance' | 'canExportSolidWorks'
-> & { store: Store; selectionRanges: Selections }
+> & {
+  store: Store
+  selectionRanges: Selections
+  machineManager: Pick<ModelingMachineInput['machineManager'], 'machines'>
+}
 export type ModelingCommands = {
   id: string
-  transition: (
-    state: never,
-    event: ModelingMachineEvent
-  ) => { context: ModelingDialogContext; can(event: { type: string }): boolean }
+  event: ModelingMachineEvent
+  review: Pick<
+    ModelingMachineInput,
+    'geometry' | 'rustContext' | 'engineCommandManager'
+  >
+  context: ModelingDialogContext
 }

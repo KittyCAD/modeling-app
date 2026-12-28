@@ -166,11 +166,7 @@ async function setup(
     settings,
     project: { path: '/project', executingPath: '/project/main.kcl' },
     layout: { openPane: vi.fn() },
-    commands: {
-      actor: input.commandBarActor,
-      send: (event: Parameters<typeof input.commandBarActor.send>[0]) =>
-        input.commandBarActor.send(event),
-    },
+    commands: input.commandBar,
     userFeatures: { useHas: () => false },
     registry: {
       required: () => keymap,

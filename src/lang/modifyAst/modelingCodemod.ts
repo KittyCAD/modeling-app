@@ -82,25 +82,17 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
       argumentsToSubmit: Record<string, unknown>
       wasmInstancePromise: Promise<ModuleType>
     },
-    modelingActor?: {
-      getSnapshot: () => {
-        context: {
-          engineCommandManager: ConnectionManager
-          geometry: CodemodInteraction
-          rustContext: RustContext
-        }
-      }
+    inputs?: {
+      engineCommandManager: ConnectionManager
+      geometry: CodemodInteraction
+      rustContext: RustContext
     }
   ): Promise<undefined | CommandReviewValidationError> => {
-    if (!modelingActor) {
-      return new Error('modelingMachine not found')
+    if (!inputs) {
+      return new Error('Missing modeling inputs')
     }
 
-    const {
-      engineCommandManager,
-      geometry: kclManager,
-      rustContext,
-    } = modelingActor.getSnapshot().context
+    const { engineCommandManager, geometry: kclManager, rustContext } = inputs
     const hasConnectionRes = hasEngineConnection(engineCommandManager)
     if (err(hasConnectionRes)) {
       return hasConnectionRes

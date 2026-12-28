@@ -1,12 +1,13 @@
-import type {
-  CommandBarActorType,
-  CommandBarMachineEvent,
-} from '@src/machines/commandBarMachine'
+import type { CommandBar, CommandBarEvent } from '@src/lib/commands/commandBar'
 // Some command argument payloads are objects with a value field that is a KCL expression.
 // That object also contains some metadata about what to do with the KCL expression,
 // such as whether we need to create a new variable for it.
 // This function extracts the value field from those arg payloads and returns
-import type { Command, KclCommandValue } from '@src/lib/commandTypes'
+import type {
+  Command,
+  CommandArgument,
+  KclCommandValue,
+} from '@src/lib/commandTypes'
 
 // The arg object with all its field as natural values that the command to be executed will expect.
 export function getCommandArgumentKclValuesOnly(args: Record<string, unknown>) {
@@ -17,17 +18,6 @@ export function getCommandArgumentKclValuesOnly(args: Record<string, unknown>) {
       }
       return [key, value]
     })
-  )
-}
-
-export function isCommandSubmitPromise(
-  result: unknown
-): result is PromiseLike<unknown> {
-  return (
-    typeof result === 'object' &&
-    result !== null &&
-    'then' in result &&
-    typeof result.then === 'function'
   )
 }
 
@@ -95,11 +85,28 @@ export function isKclCommandValue(value: unknown): value is KclCommandValue {
 
 /** Select a command with optional initial arguments. */
 export function selectCommand(
-  actor: Pick<CommandBarActorType, 'send'>,
-  data: Extract<
-    CommandBarMachineEvent,
-    { type: 'Find and select command' }
-  >['data']
+  commands: Pick<CommandBar, 'send'>,
+  data: Extract<CommandBarEvent, { type: 'Find and select command' }>['data']
 ): void {
-  actor.send({ type: 'Find and select command', data })
+  commands.send({ type: 'Find and select command', data })
+}
+
+export function evaluateCommandArgumentFlags(
+  arg: CommandArgument<unknown>,
+  context: {
+    argumentsToSubmit: Record<string, unknown>
+    selectedCommand?: Command
+  }
+) {
+  const machineContext = (arg.target ?? context.selectedCommand?.target)?.peek()
+  const isHidden =
+    typeof arg.hidden === 'function'
+      ? arg.hidden(context, machineContext)
+      : arg.hidden
+  const isRequired =
+    typeof arg.required === 'function'
+      ? arg.required(context, machineContext)
+      : arg.required
+
+  return { isHidden, isRequired }
 }

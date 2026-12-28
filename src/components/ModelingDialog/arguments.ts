@@ -1,5 +1,5 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import { evaluateCommandArgumentFlags } from '@src/components/CommandBar/utils'
+import { evaluateCommandArgumentFlags } from '@src/lib/commandUtils'
 import type { ArtifactGraph, Program } from '@src/lang/wasm'
 import { coerceSelectionsForBodyOnlySelectionTypes } from '@src/lang/std/selectionCoercion'
 import type { CommandArgument } from '@src/lib/commandTypes'
@@ -12,7 +12,7 @@ import {
   isSelections,
 } from '@src/lib/selections'
 import { isErr } from '@src/lib/trap'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 export type DialogField = {
@@ -83,7 +83,7 @@ export async function initializeArguments(
     context.selectedCommand?.args ?? {}
   )) {
     const current = { ...context, argumentsToSubmit: values }
-    const machineContext = arg.machineActor?.getSnapshot().context
+    const machineContext = arg.target?.peek()
     const { isRequired } = evaluateCommandArgumentFlags(arg, current)
     let value = values[name]
     if (typeof value === 'function')

@@ -1,14 +1,15 @@
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import { deferOperation } from '@src/lib/commands/operation'
-import { selectionEntry } from '@src/lib/navigation/selection'
-import { routerService } from '@src/lib/navigation/registry/contract'
-import { createNavigationService } from '@src/lib/navigation/registry/service'
 import type { Command } from '@src/lib/commandTypes'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { kclCommands } from '@src/lib/kclCommands'
 import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
+import { kclCommands } from '@src/lib/kclCommands'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
 import {
   type CommandSystemService,
@@ -31,11 +32,11 @@ import {
   CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
   EDITABLE_FOCUSED_KEYMAP_SCOPE,
   KEYMAP_SCHEMA_VERSION,
-  MODE_MODELING_KEYMAP_SCOPE,
   keymapContract,
   keymapEventOwnersFacet,
   keymapScopesFacet,
   keymapService,
+  MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
   type PersistedKeymap,
   provideKeymapDocument,
@@ -43,15 +44,16 @@ import {
 } from '@src/registry/contracts/keymap'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
 import {
-  factory as defineFactory,
   contribute,
   slot as createSlot,
+  factory as defineFactory,
   type InputOf,
   provide,
   Registry,
 } from 'plankton'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import keymapExtension from '.'
+
 const persistenceMocks = vi.hoisted(() => ({
   readUserKeymapFile: vi.fn(),
   writeUserKeymapFile: vi.fn(),
@@ -1430,16 +1432,12 @@ function createTestCommandSystemItem(
 ) {
   return [
     provide(commandSystemService, {
-      actor: {
-        getSnapshot: () => ({
-          context: {
-            commands,
-          },
-        }),
-      },
+      ...createCommandBar({
+        commands,
+        wasmInstancePromise: new Promise(() => {}),
+      }),
       send,
-      useState: vi.fn(),
-    } as unknown as CommandSystemService),
+    }),
   ]
 }
 function createTestCommand(

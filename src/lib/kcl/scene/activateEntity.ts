@@ -8,7 +8,7 @@ import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
+import type { CommandBar } from '@src/lib/commands/commandBar'
 import { findOperationForArtifact } from '@src/lang/queryAst'
 import {
   getArtifactOfTypes,
@@ -41,7 +41,7 @@ export async function activateSceneEntityAtPoint(
   {
     kclManager,
     engineCommandManager,
-    commandBarActor,
+    commandBar,
     wasmInstance,
     send,
     acceptsInput,
@@ -52,7 +52,7 @@ export async function activateSceneEntityAtPoint(
         'artifactGraph' | 'ast' | 'code' | 'operationsByModule'
       >
     engineCommandManager: ConnectionManager
-    commandBarActor: CommandBarActorType
+    commandBar: Pick<CommandBar, 'send'>
     wasmInstance: ModuleType
     send: (event: ModelingMachineEvent) => void
     acceptsInput: () => boolean
@@ -128,7 +128,7 @@ export async function activateSceneEntityAtPoint(
     await prepareEditCommand({
       artifactGraph: kclManager.artifactGraph,
       code: kclManager.code,
-      commandBarActor: commandBarActor,
+      commandBar: commandBar,
       operation,
       rustContext: kclManager.rustContext,
       artifact: directArtifact,
@@ -222,12 +222,12 @@ export async function tryEnterSketchOnDoubleClickFromScene(
   await activateSceneEntityAtPoint(args.mouseEvent, elementForRect, {
     kclManager: manager,
     engineCommandManager: deps.engineCommandManager,
-    commandBarActor: manager.commandBar,
+    commandBar: manager.commandBar,
     wasmInstance: await manager.wasmInstancePromise,
     send: controller.input,
     acceptsInput: () =>
       manager.controller === controller &&
       manager.controller?.idle.value === true &&
-      manager.commandBar.getSnapshot().matches('Closed'),
+      manager.commandBar.phase.peek() === 'Closed',
   })
 }
