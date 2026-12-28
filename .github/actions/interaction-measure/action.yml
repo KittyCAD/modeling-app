@@ -14,7 +14,7 @@ inputs:
     description: Immutable selected harness commit.
     required: true
   harness-source:
-    description: Harness selection, base or bootstrap-candidate.
+    description: Source of the shared harness from the tested candidate commit.
     required: true
   harness-variant:
     description: Application containing the harness, base or candidate.

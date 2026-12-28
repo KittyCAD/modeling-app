@@ -134,19 +134,36 @@ and includes injected delays.
 CI resolves immutable baseline, candidate merge, PR-head, and harness commits.
 The baseline is the tested merge's first parent, with its second parent required
 to match the event PR head. The event's base SHA is retained and must be an
-ancestor of that baseline; main may have advanced before GitHub created the merge.
+ancestor of that baseline. Main may have advanced before GitHub created the merge.
 Each app uses its own locked dependencies, Wasm, generated bindings, and Electron
-runtime. Both receive the same six-file test-instrumentation overlay. Workload,
-selectors, collector, schedule, and comparison policy come from the base revision.
-The initial rollout explicitly uses the candidate harness when the base has no
-comparison entrypoint. An incompatible existing base harness fails rather than
-silently switching policy.
+runtime.
+
+The tested candidate supplies **one harness for both builds**. On a PR this is
+the merge commit. On a push it is the pushed commit. This keeps Playwright,
+fixtures, selectors, workload, six-file click overlay and scoring code together.
+A PR updating a fixture exercises the fix immediately. A selector change still
+needs to handle both UIs. An incompatible harness fails collection, with no
+retry using another revision.
 
 The automatic `interaction-performance-regression.yml` workflow runs only for PRs
 and pushes. The existing `interaction-performance.yml` workflow accepts manual
 dispatches only: every source checkout uses the dispatched `github.sha`, and
 baseline override inputs are rejected. Automatic comparisons retain distinct
 baseline and candidate commits.
+
+For same-repository PRs, the automatic workflow updates one comment on the
+current PR head. The comment links to the run and shows up to three regressed
+or unavailable control checks. The project table shows PR medians in milliseconds
+with the median of the paired changes in parentheses. For example, `165 (+12)`
+means the PR took 165 ms at the median and the median pair was 12 ms slower.
+The number of complete pairs is shown for each journey. Navigation timings and
+the count of measurements missing the 150 ms target are diagnostic.
+
+Only the comment job has permission to write to PRs. It receives display text
+from the read-only measurement job and checks out no application code. If
+collection fails before producing a report, the comment links to the failed run.
+Publication failures leave the measurement result unchanged. Forks, Dependabot,
+pushes and manual calibrations skip publication.
 
 Source selection stays explicit in each workflow. Three local composite actions
 share the post-checkout Wasm build, application build, and native measurement
@@ -168,11 +185,10 @@ Manual calibration is retained in GitHub artifacts and never published to TAB,
 whose result identity does not distinguish calibration runs from PR comparisons.
 This prevents either a passing control or an injected failure replacing PR health.
 
-This prevents ordinary test edits in a feature PR from weakening that PR's
-comparison. It is not a security boundary against a malicious PR that rewrites the
-workflow or app to recognize a benchmark. Workflow/harness changes require review,
-and the final check must be required by repository protection before claiming that
-GitHub prevents merging a regression. The PR itself cannot enable repository rules.
+Review workload, threshold and coverage changes alongside the application.
+They affect both sides of the PR's comparison. Matching hashes establish which
+suite ran and whether both builds used it. They cannot establish that a changed
+workload is still representative.
 
 ## Running measurements
 

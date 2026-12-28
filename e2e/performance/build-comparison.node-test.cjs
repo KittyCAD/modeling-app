@@ -84,11 +84,11 @@ function artifacts(root) {
   })
 }
 
-test('bootstrap is allowed only while the immutable base lacks the harness', (t) => {
+test('one candidate harness drives both apps even when the base has an older suite', (t) => {
   const { root, base, candidate } = fixture(t)
   const bootstrap = resolvePlan(root, 'push', { before: base }, candidate)
   assert.equal(bootstrap.harnessCommit, candidate)
-  assert.equal(bootstrap.harnessSource, 'bootstrap-candidate')
+  assert.equal(bootstrap.harnessSource, 'candidate')
 
   write(
     root,
@@ -99,8 +99,9 @@ test('bootstrap is allowed only while the immutable base lacks the harness', (t)
   git(root, 'commit', '-qm', 'Change candidate harness')
   const next = git(root, 'rev-parse', 'HEAD')
   const normal = resolvePlan(root, 'push', { before: candidate }, next)
-  assert.equal(normal.harnessCommit, candidate)
-  assert.equal(normal.harnessSource, 'base')
+  assert.equal(normal.harnessCommit, next)
+  assert.equal(normal.harnessSource, 'candidate')
+  assert.equal(normal.harnessVariant, 'candidate')
   assert.equal(
     resolvePlan(root, 'workflow_dispatch', {}, next).calibration,
     'manual-aa'
@@ -140,11 +141,20 @@ test('PR comparison uses the tested baseline when the event base is behind', (t)
   assert.equal(plan.baseCommit, mergeBase)
   assert.equal(plan.eventBaseCommit, base)
   assert.equal(plan.candidateCommit, merge)
+  assert.equal(plan.harnessCommit, merge)
+  assert.equal(plan.harnessVariant, 'candidate')
   assert.equal(plan.prHeadCommit, candidate)
   const file = path.join(root, 'plan.json')
   fs.writeFileSync(file, JSON.stringify(plan))
   assert.deepEqual(readPlan(file), plan)
   for (const invalid of [
+    {
+      ...plan,
+      harnessCommit: mergeBase,
+      harnessSource: 'base',
+      harnessVariant: 'base',
+    },
+    { ...plan, harnessCommit: candidate },
     { ...plan, eventBaseCommit: null },
     { ...plan, eventBaseCommit: 'not-a-commit' },
     { ...plan, prHeadCommit: null },
@@ -424,5 +434,5 @@ test('manual A/A rejects independently valid builds with different bytes', (t) =
   // The measuring checkout must also match the dispatched commit, even if its
   // downloaded artifact and manifest came from the correct calibration build.
   git(root, 'checkout', '--detach', base)
-  assert.throws(() => verifyPair(baseRoot, root, plan), /Application commit/)
+  assert.throws(() => verifyPair(baseRoot, root, plan), /Harness commit/)
 })
