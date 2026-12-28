@@ -1015,8 +1015,6 @@ function buildPreviewOutcomeWithPreservedGeometry({
 }
 
 type CreateOnDragStartCallbackArgs = {
-  // Seeds the drag anchor used to compute relative drag vectors.
-  setLastSuccessfulDragFromPoint: (point: Vector2) => void
   // Clears any previously cached valid preview from an earlier drag session.
   setLastGoodPreview: (preview: DragCommitCandidate | null) => void
   // Stores the frontend sketch outcome at drag start for preview fallback.
@@ -1040,10 +1038,8 @@ type CreateOnDragStartCallbackArgs = {
  * Captures the drag baseline used by preview and recovery logic:
  * - the current frontend sketch outcome
  * - the current committed Rust checkpoint
- * - the drag anchor point
  */
 export function createOnDragStartCallback({
-  setLastSuccessfulDragFromPoint,
   setLastGoodPreview,
   setDragStartOutcome,
   setPreDragCheckpointId,
@@ -1053,13 +1049,8 @@ export function createOnDragStartCallback({
   dismissConstraintHoverPopup,
   getDraggedEntityId,
   onUpdateHoveredId,
-}: CreateOnDragStartCallbackArgs): (arg: {
-  intersectionPoint: { twoD: Vector2; threeD: Vector3 }
-  selected?: Object3D
-  mouseEvent: MouseEvent
-  intersects: Array<any>
-}) => void | Promise<void> {
-  return ({ intersectionPoint }) => {
+}: CreateOnDragStartCallbackArgs): () => void {
+  return () => {
     dismissConstraintHoverPopup()
     beginDragSession()
     const currentSketchOutcome = getCurrentSketchOutcome()
@@ -1070,7 +1061,6 @@ export function createOnDragStartCallback({
     if (draggedConstraintLabelId !== null) {
       onUpdateHoveredId(draggedConstraintLabelId)
     }
-    setLastSuccessfulDragFromPoint(intersectionPoint.twoD.clone())
     setLastGoodPreview(null)
     setDragStartOutcome(currentSketchOutcome)
     setPreDragCheckpointId(getCurrentCommittedCheckpointId())
@@ -1675,8 +1665,15 @@ export function createOnDragCallback({
 
       // Build ctors for each segment with drag applied
       const units = baseUnitToNumericSuffix(getDefaultLengthUnit())
+      // The dragged segment moves with the selection even when it is not
+      // selected itself.
+      const movedSegmentIds = new Set(
+        [entityUnderCursorId, ...selectedIds].filter(
+          (id) => id !== null && objects[id]?.kind.type === 'Segment'
+        )
+      )
       const dragAnchors = buildSegmentDragAnchors({
-        draggedEntityId: entityUnderCursorId,
+        draggedEntityId: movedSegmentIds.size > 1 ? null : entityUnderCursorId,
         objects,
         target: dragTarget,
         units,
@@ -2041,7 +2038,6 @@ export function setUpOnDragAndSelectionClickCallbacks({
     // onMove owns dismissal using the source-to-badge corridor.
     onMouseLeave: () => {},
     onDragStart: createOnDragStartCallback({
-      setLastSuccessfulDragFromPoint,
       setLastGoodPreview,
       setDragStartOutcome,
       setPreDragCheckpointId,
@@ -2650,6 +2646,8 @@ export function setUpOnDragAndSelectionClickCallbacks({
         hasCoincidentConstraintWithOrigin(targetId, objects)
       )
       if (canDrag) {
+        // Drag start fires after the pointer has already crossed the threshold.
+        setLastSuccessfulDragFromPoint(planeIntersectPoint.twoD.clone())
         setDraggedEntityId(targetId)
       }
       return canDrag

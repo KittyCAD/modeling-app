@@ -1,4 +1,5 @@
 import { runCommand } from '@src/lib/commands/operation'
+import { shellAddress } from '@src/lib/navigation/selection'
 import {
   homeProjectActionsService,
   type HomeProjectActionsService,
@@ -53,8 +54,8 @@ import { MOVE_PROJECT_COMMAND } from '@src/lib/cloudProjects/projectLibraryChang
 import {
   routerService,
   type RouterRegistryService,
-} from '@src/registry/contracts/router'
-import { PATHS } from '@src/lib/paths'
+} from '@src/lib/navigation/registry/contract'
+import { PATHS } from '@src/lib/navigation/paths'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { MachineManager } from '@src/lib/MachineManager'
@@ -223,7 +224,10 @@ it.each(['success', 'failure', 'superseded success'] as const)(
         current: signal({ apiBaseUrl: 'https://api.test' }),
       } as unknown as RuntimeRegistryService),
       provide(routerService, {
-        location: signal({ pathname: `${PATHS.LIBRARY}/cloud-library-empty` }),
+        selection: signal({
+          options: [['library', 'cloud-library-empty']],
+          shell: shellAddress(PATHS.HOME),
+        }),
         navigate,
       } as unknown as RouterRegistryService),
       provide(cloudStorageService, {

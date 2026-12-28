@@ -1,13 +1,7 @@
-import type { ModelingServices } from '@src/lib/kcl/modeling/controller'
-import { execStateFromRust } from '@src/lang/wasm'
-import { testPrograms } from '@src/lang/testHelpers/program'
-import type { ParseResult } from '@src/lang/wasm'
-import { compilationIssuesToDiagnostics } from '@src/lang/errors'
 import type { Diagnostic } from '@codemirror/lint'
-import { onTestFinished } from 'vitest'
-import type { ModelingSessionInput } from '@src/lib/kcl/modeling/sessionController'
-import { getSettingsFromActorContext } from '@src/lib/settings/settingsUtils'
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
+import { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import { createEmptyAst } from '@src/editor/plugins/ast'
 import env from '@src/env'
 import {
   ARG_ANGLE,
@@ -18,34 +12,43 @@ import {
   ARG_LENGTH_Y,
 } from '@src/lang/constants'
 import { createArrayExpression } from '@src/lang/create'
-import type { ExecuteCode } from '@src/lib/kcl/execution/results'
-import type { SketchDocument } from '@src/lib/kcl/sketch/document'
-import type { ModelingController } from '@src/lib/kcl/modeling/interaction'
-import { planeVisibility } from '@src/lib/kcl/scene/planes'
-import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
-import { readModelingResults } from '@src/lib/kcl/execution/results'
-import { bindModelingSource } from '@src/lib/kcl/modeling/source'
-import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
-import { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { createEmptyAst } from '@src/editor/plugins/ast'
-import { emptyExecState, parse, resultIsOk } from '@src/lang/wasm'
-import { createEditorDocument } from '@src/lib/editors/document'
-import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
-import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
+import { compilationIssuesToDiagnostics } from '@src/lang/errors'
 import { executeAst } from '@src/lang/langHelpers'
+import { getSettingsAnnotation } from '@src/lang/queryAst'
+import { testPrograms } from '@src/lang/testHelpers/program'
 import { findKwArg, findKwArgAny } from '@src/lang/util'
-import type { CallExpressionKw, Expr } from '@src/lang/wasm'
+import type { CallExpressionKw, Expr, ParseResult } from '@src/lang/wasm'
+import {
+  emptyExecState,
+  execStateFromRust,
+  parse,
+  resultIsOk,
+} from '@src/lang/wasm'
 import {
   initialiseWasmNode,
   loadAndInitialiseWasmInstance,
 } from '@src/lang/wasmUtilsNode'
+import { createEditorDocument } from '@src/lib/editors/document'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { EngineConnectionManagerEvents } from '@src/lib/engineConnection/utils'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import type { ExecuteCode } from '@src/lib/kcl/execution/results'
+import { readModelingResults } from '@src/lib/kcl/execution/results'
+import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
+import type { ModelingServices } from '@src/lib/kcl/modeling/controller'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingController } from '@src/lib/kcl/modeling/interaction'
+import type { ModelingSessionInput } from '@src/lib/kcl/modeling/sessionController'
+import { bindModelingSource } from '@src/lib/kcl/modeling/source'
+import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
+import { planeVisibility } from '@src/lib/kcl/scene/planes'
+import type { SketchDocument } from '@src/lib/kcl/sketch/document'
 import { MachineManager } from '@src/lib/MachineManager'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { createRustContext } from '@src/lib/rustContext'
+import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { createSettings } from '@src/lib/settings/initialSettings'
+import { getSettingsFromActorContext } from '@src/lib/settings/settingsUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createCommandBar } from '@src/lib/commands/commandBar'
 import { settingsMachine } from '@src/machines/settingsMachine'
@@ -55,6 +58,7 @@ import {
 } from '@src/machines/userFeaturesMachine'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { join } from 'path'
+import { onTestFinished } from 'vitest'
 import { createActor } from 'xstate'
 
 export { createProjectForTest } from '@src/lib/projectTestUtils'
@@ -370,7 +374,8 @@ export function createTestInteraction(deps: InteractionInputs, initial = '') {
   const document = createModelingDocumentAdapter(
     editor,
     (text) => {
-      if (wasm) publish(text, wasm)
+      const instance = wasm.peek()
+      if (instance) publish(text, instance)
     },
     () => undefined
   )
@@ -382,9 +387,9 @@ export function createTestInteraction(deps: InteractionInputs, initial = '') {
   const entities = sceneInfra.acquireSketchEntities()
   const state = signal(emptyExecState())
   const executing = signal(false)
-  let wasm: ModuleType | undefined
+  const wasm = signal<ModuleType>()
   void deps.wasmInstancePromise.then((instance) => {
-    wasm = instance
+    wasm.value = instance
   })
   const executedSource = signal(initial)
   const ast = signal(createEmptyAst())
@@ -413,7 +418,11 @@ export function createTestInteraction(deps: InteractionInputs, initial = '') {
       logs: signal([]),
       executing,
       state,
-      fileSettings: signal({}),
+      fileSettings: computed(() => {
+        if (!wasm.value) return {}
+        const settings = getSettingsAnnotation(ast.value, wasm.value)
+        return settings instanceof Error ? {} : settings
+      }),
       executedSource,
     },
     ast

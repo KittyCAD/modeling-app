@@ -329,3 +329,40 @@ it('binds a pane mode alongside the selected mode and releases both with the vie
   expect(release).toHaveBeenCalledOnce()
   expect(view.codeView.peek()).toBeUndefined()
 })
+
+it('retains placement settings through provider replacement and isolates other views of the same editor', async () => {
+  const slot = createSlot([], Symbol())
+  const observed = new Map<symbol, () => unknown>()
+  const release = vi.fn()
+  function provider() {
+    const area = defineEditorArea(({ instance, config, onDispose }) => {
+      observed.set(instance.id, () => config?.value)
+      onDispose(() => release(instance.id))
+    })({
+      id: 'inspector',
+      label: 'Inspector',
+      matches: '*',
+      Component: () => null,
+    })
+    return contribute(workspaceAreasFacet, () => area)
+  }
+  registry = new Registry()
+  await registry.configure([editorsExtension, slot])
+  await registry.replace(slot, [provider()])
+  const editors = registry.required(editorsService)
+  const editor = requireSuccess(editors.createEditor('model'))
+  const a = requireSuccess(editors.createAreaGroup(editor))
+  const b = requireSuccess(editors.createAreaGroup(editor))
+  const detach = editors.bindArea?.(a, 'inspector', { preview: true })
+  editors.bindArea?.(b, 'inspector')
+  expect(observed.get(a.id)?.()).toEqual({ preview: true })
+  expect(observed.get(b.id)?.()).toBeUndefined()
+  const first = observed.get(a.id)
+  await registry.replace(slot, [provider()])
+  await vi.waitFor(() => expect(release).toHaveBeenCalledWith(a.id))
+  expect(observed.get(a.id)).not.toBe(first)
+  expect(observed.get(a.id)?.()).toEqual({ preview: true })
+  detach?.()
+  expect(observed.get(a.id)?.()).toBeUndefined()
+  expect(editor.signal.aborted).toBe(false)
+})

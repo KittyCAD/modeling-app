@@ -1,13 +1,9 @@
-import { deferOperation } from '@src/lib/commands/operation'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
-import { projectRoute } from '@src/lib/routePaths'
-import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import env, {
-  getBrowserApiOverrideDomain,
   getApiSubdomainOverride,
+  getBrowserApiOverrideDomain,
 } from '@src/env'
 import type { App } from '@src/lib/app'
+import { deferOperation } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import {
   EXPORT_PROJECT_ARCHIVE_COMMAND,
@@ -15,8 +11,8 @@ import {
   EXPORT_PROJECT_ARCHIVE_LABEL,
 } from '@src/lib/constants'
 import {
-  isPathNotFoundError,
   applyApiSubdomainOverride,
+  isPathNotFoundError,
   writeEnvironmentConfigurationKittycadWebSocketUrl,
   writeEnvironmentConfigurationZookeeperWebSocketUrl,
   writeEnvironmentFile,
@@ -24,6 +20,7 @@ import {
 import { exportProjectZip } from '@src/lib/exportProjectZip'
 import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
+import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   downloadKclSample,
@@ -31,9 +28,13 @@ import {
   findKclSample,
 } from '@src/lib/kclSamples'
 import { isUserLoadableLayoutKey, userLoadableLayouts } from '@src/lib/layout'
+import { projectRoute } from '@src/lib/navigation/paths'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { getStringAfterLastSeparator, joinOSPaths } from '@src/lib/paths'
 import { getProjectDirectoryOptions } from '@src/lib/projectDisplayName'
 import { getUniqueProjectNameFromNames } from '@src/lib/projectName'
+import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, returnSelfOrGetHostNameFromURL } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -42,7 +43,6 @@ import {
   GLOBAL_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
 import toast from 'react-hot-toast'
 
 // A missing library folder counts as empty; creating the project creates it.

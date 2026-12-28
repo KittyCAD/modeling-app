@@ -1,7 +1,7 @@
 // Washer
 // Washer for the screws in the pipe flange assembly
 
-@settings(defaultLengthUnit = in, kclVersion = 2.0, experimentalFeatures = allow)
+@settings(defaultLengthUnit = in, kclVersion = 3.0, experimentalFeatures = allow)
 
 import washerInnerDia, washerOuterDia, washerThickness from "parameters.kcl"
 

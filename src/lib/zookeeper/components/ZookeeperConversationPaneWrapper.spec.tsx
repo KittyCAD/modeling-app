@@ -4,19 +4,19 @@ import {
   ZookeeperPane,
 } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
 import {
-  commandSystemService,
   type CommandSystemService,
+  commandSystemService,
 } from '@src/registry/contracts/commands'
 import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
   type HomeProjectActionsService,
   type HomeProjectEntryContribution,
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 let registry: Registry | undefined
 
@@ -31,7 +31,6 @@ const mocks = vi.hoisted(() => ({
     app: { zookeeperMode: { project: undefined, user: undefined } },
   },
   settingsSend: vi.fn(),
-  user: { id: 'user-id', image: 'avatar.png' },
 }))
 
 vi.mock('@headlessui/react', () => ({
@@ -100,9 +99,7 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperConversationPane', () => ({
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
-    auth: {
-      useUser: () => mocks.user,
-    },
+
     settings: {
       actor: { send: mocks.settingsSend },
       useSettings: () => mocks.settings,
@@ -194,7 +191,6 @@ describe('ZookeeperConversationPaneWrapper', () => {
       controller,
       selectionRanges: mocks.selectionRanges,
       zookeeperMode: mocks.settings.app.zookeeperMode,
-      userAvatarSrc: mocks.user.image,
     })
 
     const changeMode = mocks.paneProps?.onMlCopilotModeChange as (

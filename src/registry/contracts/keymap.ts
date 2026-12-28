@@ -218,6 +218,13 @@ export function keymapKeystrokesDisplay(
   return display || undefined
 }
 
+function splitKeymapChord(chord: string) {
+  const parts = chord.split('+')
+  return parts.at(-2)?.trim() === '' && parts.at(-1)?.trim() === ''
+    ? [...parts.slice(0, -2), '+']
+    : parts
+}
+
 export function keymapChordDisplay(
   chord: string | undefined,
   platform: Platform
@@ -231,8 +238,7 @@ export function keymapChordDisplay(
   const meta = isWindows ? 'Win' : 'Super'
   const outputSeparator = isMac ? '' : '+'
 
-  return chord
-    .split('+')
+  return splitKeymapChord(chord)
     .map((word) => word.trim().toLocaleLowerCase())
     .map((word) => {
       if (word === 'escape' || word === 'esc') {
@@ -253,8 +259,7 @@ export function keymapChordDisplay(
 }
 
 export function normalizeKeymapChord(chord: string) {
-  return chord
-    .split('+')
+  return splitKeymapChord(chord)
     .map((part) => part.trim().toLowerCase())
     .filter(Boolean)
     .join('+')
@@ -382,7 +387,9 @@ const nonTextKeymapKeyNames = new Set([
 ])
 
 export function keymapChordProducesText(chord: string) {
-  const chordParts = normalizeKeymapChord(chord).split('+').filter(Boolean)
+  const chordParts = splitKeymapChord(normalizeKeymapChord(chord)).filter(
+    Boolean
+  )
 
   if (chordParts.some((part) => nonTextKeymapModifiers.has(part))) {
     return false

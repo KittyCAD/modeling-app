@@ -1,19 +1,21 @@
+import { signal } from '@preact/signals-core'
 import { runCommand } from '@src/lib/commands/operation'
 import {
-  editorsService,
   type EditorsService,
+  editorsService,
 } from '@src/lib/editors/registry/contract'
 import {
-  modelingTestContext,
   modelingBehaviorTestContext,
+  modelingTestContext,
 } from '@src/lib/kcl/modeling/testContext'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
-import { onTestFinished } from 'vitest'
-import { signal } from '@preact/signals-core'
 import type { ZDSProject } from '@src/lib/projectSession'
 import {
+  statusBarGlobalItemsFacet,
+  statusBarLocalItemsFacet,
+} from '@src/lib/statusBar/registry/contract'
+import {
   commandsFacet,
-  FILE_COMMAND_SCOPES,
   MODE_MODELING_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
 import {
@@ -28,13 +30,10 @@ import { keymapFacet } from '@src/registry/contracts/keymap'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { settingsFacet } from '@src/registry/contracts/settings'
-import {
-  statusBarGlobalItemsFacet,
-  statusBarLocalItemsFacet,
-} from '@src/lib/statusBar/registry/contract'
 import { plugins, provide, Registry } from 'plankton'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import engineSceneExtension, { ENGINE_SCENE_COMMAND_IDS } from '.'
+
 async function panelFixture() {
   const first = modelingTestContext()
   const second = modelingTestContext()
@@ -156,12 +155,7 @@ describe('engineScene extension', () => {
     ])
 
     expect(registry.get(statusBarLocalItemsFacet)).toEqual([])
-    expect(registry.get(statusBarGlobalItemsFacet)).toMatchObject([
-      {
-        id: 'capture-screenshot',
-        scopes: ['file'],
-      },
-    ])
+    expect(registry.get(statusBarGlobalItemsFacet)).toEqual([])
   })
   it('contributes a command and modeling keybinding to open the measure tool', async () => {
     const { registry, first, second, views, focusFirst } = await panelFixture()
@@ -235,26 +229,6 @@ describe('engineScene extension', () => {
     expect(physicalAnalysisService.isOpen.value).toBe(true)
 
     expect(first.physicalAnalysis.isOpen.value).toBe(false)
-  })
-  it('contributes the capture screenshot command', async () => {
-    const registry = new Registry()
-    await registry.configure([engineSceneExtension])
-    const command = registry
-      .get(commandsFacet)
-      .find(
-        (candidate) =>
-          candidate.id === ENGINE_SCENE_COMMAND_IDS.captureScreenshot
-      )
-
-    expect(command).toMatchObject({
-      displayName: 'Capture screenshot',
-      description: 'Save the current modeling viewport as a PNG image.',
-      icon: 'camera',
-      needsReview: false,
-      scopes: FILE_COMMAND_SCOPES,
-      operation: expect.objectContaining({ prepare: expect.any(Function) }),
-    })
-    expect(command?.hideFromSearch).not.toBe(true)
   })
   it('contributes engine scene view extensions by zone', async () => {
     const registry = new Registry()

@@ -1,25 +1,32 @@
-import { EditorDialogsHost } from '@src/lib/editorDialogs/EditorDialogsHost'
+import { useSignal } from '@preact/signals-react'
+import { useSignals } from '@preact/signals-react/runtime'
+import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
+import type { SelectionArgument } from '@src/components/ModelingDialog/arguments'
+import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
+import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
 import { useMenuListener } from '@src/hooks/useMenu'
+import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
+import usePlatform from '@src/hooks/usePlatform'
 import { shouldDisableModelingForUnrenderedChanges } from '@src/lib/automaticRendering'
-import { findKeymapItemForCommand } from '@src/registry/contracts/keymap'
+import { commandKey } from '@src/lib/commandUtils'
+import { EditorDialogsHost } from '@src/lib/editorDialogs/EditorDialogsHost'
+import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
+import { machineDialogPicking } from '@src/lib/kcl/machine/dialogPicking'
+import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
+import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
+import { ShowToolbarButton } from '@src/lib/kcl/modeling/ShowToolbarButton'
+import {
+  ModelingToolbarContext,
+  type ToolbarMode,
+} from '@src/lib/kcl/modeling/toolbarMode'
 import {
   KCL_RENDER_COMMAND,
   KCL_RENDER_SCOPE,
 } from '@src/lib/kcl/registry/renderCommands'
-import { machineDialogPicking } from '@src/lib/kcl/machine/dialogPicking'
-import type { SelectionArgument } from '@src/components/ModelingDialog/arguments'
-import { useSignals } from '@preact/signals-react/runtime'
-import { useState, useRef, useCallback } from 'react'
-import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
-import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
-import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
-import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
-import usePlatform from '@src/hooks/usePlatform'
-import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
-import { commandKey } from '@src/lib/commandUtils'
-import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
-import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
+import { findKeymapItemForCommand } from '@src/registry/contracts/keymap'
+import { useCallback, useContext, useRef } from 'react'
+import styles from './View.module.css'
 
 /** Bind the editor's scene, commands and execution to its React controls. */
 export function MachineModelingView({
@@ -30,14 +37,16 @@ export function MachineModelingView({
   context: ModelingBehaviorContext
 }) {
   useSignals()
+  const placementToolbar = useContext(ModelingToolbarContext)
   useMenuListener(({ menuLabel }) => {
-    if (menuLabel === 'Design.Start sketch') {
+    if (!placementToolbar && menuLabel === 'Design.Start sketch') {
       owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
     }
   })
   const { model, fields, actor } = owner
   const container = useRef<HTMLDivElement>(null)
-  const [toolbarExpanded, setToolbarExpanded] = useState(false)
+  const localToolbar = useSignal<ToolbarMode>('compact')
+  const toolbar = placementToolbar ?? localToolbar
   const platform = usePlatform()
   const current = owner.activeDialog.value
   const dialog = owner.commands.dialog.value
@@ -55,6 +64,10 @@ export function MachineModelingView({
   )
   const readOnly = context.editor.readOnly.value
   const preview = owner.preview.value
+  // Always leave Cancel Sketch available while the user is choosing a plane.
+  const collapsible = placementToolbar && !actor.pickingPlane.value
+  const hidden = collapsible && toolbar.value === 'hidden'
+  const disabledReason = preview ? owner.sketchDisabledReason() : undefined
   return (
     <>
       <ClientSideSceneView
@@ -74,8 +87,18 @@ export function MachineModelingView({
         cameraControls={settings.modeling.mouseControls.current}
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
-      {(!preview || !owner.sketchDisabledReason()) && (
-        <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
+      {hidden && (
+        <ShowToolbarButton
+          show={() => {
+            toolbar.value = 'compact'
+          }}
+          disabledReason={disabledReason}
+        />
+      )}
+      {!hidden && !disabledReason && (
+        <div
+          className={`toolbar-container ${styles.toolbarHost} pointer-events-none absolute inset-x-0 top-0 z-[19]`}
+        >
           <ModelingMachineToolbar
             {...owner.toolbar.value}
             isExecuting={
@@ -97,16 +120,25 @@ export function MachineModelingView({
             isStreamReady={owner.scene.isConnected()}
             isStreamAcceptingInput={owner.scene.isConnected()}
             host={{
-              previewToolbar: preview
-                ? {
-                    selection: actor.selection.value,
-                    ast: owner.model.ast,
-                    artifactGraph: owner.model.artifactGraph,
-                    expanded: toolbarExpanded,
-                    toggle: () => setToolbarExpanded((expanded) => !expanded),
-                    openCommand: owner.openPreviewCommand,
-                  }
-                : undefined,
+              previewToolbar:
+                preview || collapsible
+                  ? {
+                      selection: actor.selection.value,
+                      ast: model.ast,
+                      artifactGraph: model.artifactGraph,
+                      expanded: toolbar.value === 'expanded',
+                      toggle: () => {
+                        toolbar.value =
+                          toolbar.value === 'expanded' ? 'compact' : 'expanded'
+                      },
+                      hide: collapsible
+                        ? () => {
+                            toolbar.value = 'hidden'
+                          }
+                        : undefined,
+                      openCommand: owner.openPreviewCommand,
+                    }
+                  : undefined,
               toolbarConfig: owner.toolbarConfig,
               registeredCommands: owner.toolbarCommands.value,
               activeDialogCommandKey: current ? commandKey(current) : undefined,

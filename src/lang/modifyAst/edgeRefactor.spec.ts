@@ -1,4 +1,28 @@
+import {
+  findBoundedEdgeCallsToFix,
+  findExtrudeEdgeCallsToFix,
+  findExtrudeToCallsToFix,
+  findGdtDistanceEndpointCallsToFix,
+  findGdtEdgesCallsToFix,
+  findRevolveHelixCallsToFix,
+  refactorZ0006Unified,
+} from '@src/lang/modifyAst/edges'
+import {
+  codeRefFromRange,
+  defaultArtifactGraph,
+} from '@src/lang/std/artifactGraph'
+import type {
+  Artifact,
+  ArtifactGraph,
+  DirectTagFilletMeta,
+  EdgeRefactorMeta,
+} from '@src/lang/wasm'
+import { assertParse, recast } from '@src/lang/wasm'
+import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import { runTestAst } from '@src/lib/testHelpers'
+import { err } from '@src/lib/trap'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 /**
  * Tests for refactoring fillet/chamfer from deprecated tags to edgeRefs (with face tags).
@@ -31,30 +55,6 @@ import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
  *     |> fillet(radius = 1, edges = [{ sideFaces = [e1, capEnd001] }])
  */
 import { join } from 'path'
-import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
-import {
-  findBoundedEdgeCallsToFix,
-  findExtrudeEdgeCallsToFix,
-  findExtrudeToCallsToFix,
-  findGdtDistanceEndpointCallsToFix,
-  findGdtEdgesCallsToFix,
-  findRevolveHelixCallsToFix,
-  refactorZ0006Unified,
-} from '@src/lang/modifyAst/edges'
-import {
-  codeRefFromRange,
-  defaultArtifactGraph,
-} from '@src/lang/std/artifactGraph'
-import { assertParse, recast } from '@src/lang/wasm'
-import type {
-  Artifact,
-  ArtifactGraph,
-  DirectTagFilletMeta,
-  EdgeRefactorMeta,
-} from '@src/lang/wasm'
-import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
-import { err } from '@src/lib/trap'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 const WASM_PATH = join(process.cwd(), 'public', 'kcl_wasm_lib_bg.wasm')
@@ -687,7 +687,7 @@ const KCL_EDGE_ID = `body = startSketchOn(XY)
   |> line(endAbsolute = [0, 0])
   |> close()
   |> extrude(length = 5)
-  |> fillet(radius = 1, tags = [edgeId(body, 0)])
+fillet(body, radius = 1, tags = [edgeId(body, index = 0)])
 `
 
 const KCL_SKETCH_BLOCK_EDGE_ID_VARIABLE = `startX = 2
@@ -2135,12 +2135,7 @@ surface001 = extrude(
       const ast = assertParse(KCL_EDGE_ID, instanceInThisFile)
       await runTestAst(kclManagerInThisFile, ast)
       const execState = kclManagerInThisFile.execState
-      if ((execState.edgeRefactorMetadata?.length ?? 0) < 1) {
-        // edgeId(solid, index) does not yet produce edgeRefactorMetadata from the engine;
-        // when it does, the refactor assertions below will run.
-        expect(execState.artifactGraph.size).toBeGreaterThan(0)
-        return
-      }
+      expect(execState.edgeRefactorMetadata?.length).toBeGreaterThan(0)
       const refactored = refactorZ0006Unified(
         ast,
         execState.edgeRefactorMetadata ?? [],
@@ -2152,9 +2147,8 @@ surface001 = extrude(
       if (err(refactored)) throw refactored
       expect(refactored).not.toMatch(UUID_IN_FACES_REGEX)
       const n = norm(refactored)
-      expect(n).toContain('fillet(radius = 1, edges = [')
+      expect(n).toMatch(/fillet\(\s*body, radius = 1, edges = \[/)
       expect(n).toContain('sideFaces = [')
-      // When edgeId metadata exists, extrude may get tagEnd added; fillet has edges with sideFaces tags.
     })
 
     const sketchBlockEdgeIdCases = [

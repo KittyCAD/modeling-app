@@ -1,21 +1,22 @@
-import { selectCommand } from '@src/lib/commandUtils'
-import type { SourceRange } from '@src/lang/wasm'
-import { selectionFromCodeRanges } from '@src/lib/selections'
-import { isPlaywright } from '@src/lib/isPlaywright'
-import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { computed } from '@preact/signals-core'
-import type {
-  ModelingBehavior,
-  ModelingBehaviorContext,
-} from '@src/lib/kcl/modeling/behavior'
+import { useSignals } from '@preact/signals-react/runtime'
+import type { SourceRange } from '@src/lang/wasm'
+import { selectCommand } from '@src/lib/commandUtils'
+import { isPlaywright } from '@src/lib/isPlaywright'
 import {
   createMachineModelingHost,
   type MachineModelingHost,
   type MachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
-import { lazy, Suspense } from 'react'
+import type {
+  ModelingBehavior,
+  ModelingBehaviorContext,
+} from '@src/lib/kcl/modeling/behavior'
+import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
-import { useSignals } from '@preact/signals-react/runtime'
+import { selectionFromCodeRanges } from '@src/lib/selections'
+import { lazy, Suspense } from 'react'
+
 const MachineModelingView = lazy(() =>
   import('@src/lib/kcl/machine/View').then(({ MachineModelingView }) => ({
     default: MachineModelingView,
@@ -28,7 +29,9 @@ const ModelingFeatureTree = lazy(() =>
     })
   )
 )
+
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
+
 const BodiesContents = lazy(() =>
   import('@src/lib/kcl/featureTree/BodiesPane').then(({ BodiesContents }) => ({
     default: BodiesContents,
@@ -92,6 +95,7 @@ export function machinePresentation(
           playwrightRefreshSource: owner.refreshSource,
         }
       : {}),
+    activateCommands: owner.commandSource.activate,
     FeatureTree: revealSource
       ? (props: ModelingFeatureTreeProps) => (
           <Suspense fallback={null}>

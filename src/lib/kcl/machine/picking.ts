@@ -1,43 +1,77 @@
-import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
-import type { ModelingMachineInput } from '@src/machines/modelingSharedTypes'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
+import type { EntityReference } from '@kittycad/lib'
+import {
+  computed,
+  effect,
+  type ReadonlySignal,
+  signal,
+} from '@preact/signals-core'
 import { attachSelectionBox } from '@src/lib/areaSelection/gesture'
 import {
   createSelectionQueries,
   type SelectionQuery,
   uniqueByKey,
 } from '@src/lib/areaSelection/picking'
-import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
-import { resolveBulkSelection } from '@src/lib/kcl/machine/bulkSelection'
-import { setSelectionFilter } from '@src/lib/selectionFilterUtils'
-import type { ViewPointQuery } from '@src/lib/kcl/scene/modelingMachineSubscriptions'
-import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
-import { MODE_MODELING_KEYMAP_SCOPE } from '@src/registry/contracts/keymap'
-import type { EntityReference } from '@kittycad/lib'
-import {
-  computed,
-  effect,
-  signal,
-  type ReadonlySignal,
-} from '@preact/signals-core'
-import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import type { SceneInput } from '@src/lib/kcl/scene/controls'
-import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
-import type { PickingArgument } from '@src/lib/kcl/scene/selection'
+import { resolveBulkSelection } from '@src/lib/kcl/machine/bulkSelection'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import type {
-  SelectionSource,
   ActiveSelectionItem,
+  SelectionSource,
 } from '@src/lib/kcl/modeling/selection'
+import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
+import type { ViewPointQuery } from '@src/lib/kcl/scene/modelingMachineSubscriptions'
+import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
+import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
+import type { PickingArgument } from '@src/lib/kcl/scene/selection'
+import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
+import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
+import { setSelectionFilter } from '@src/lib/selectionFilterUtils'
 import {
-  isEngineRegionSelection,
   isDefaultPlaneSelection,
   isEnginePrimitiveSelection,
+  isEngineRegionSelection,
 } from '@src/lib/selections'
-import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
-import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import { reportRejection } from '@src/lib/trap'
+import type {
+  ModelingMachineInput,
+  Selections,
+} from '@src/machines/modelingSharedTypes'
+import { MODE_MODELING_KEYMAP_SCOPE } from '@src/registry/contracts/keymap'
+
+export function observedReferences(ranges: Selections): EntityReference[] {
+  return [
+    ...ranges.graphSelections.flatMap<EntityReference>(
+      ({ entityRef, engineTopologyFallback }) => {
+        if (!entityRef) return []
+        // Point picks store topology separately. Measure needs the body and
+        // primitive index, not the index among edges sharing the same faces.
+        if (entityRef.type === 'edge' && engineTopologyFallback) {
+          return [
+            {
+              ...entityRef,
+              topology_fallback: {
+                parent_id: engineTopologyFallback.parentId,
+                primitive_index: engineTopologyFallback.primitiveIndex,
+              },
+            },
+          ]
+        }
+        return [entityRef]
+      }
+    ),
+    ...ranges.otherSelections.flatMap<EntityReference>((item) =>
+      isEngineRegionSelection(item)
+        ? [{ type: 'region', region_id: item.id }]
+        : isDefaultPlaneSelection(item)
+          ? [{ type: 'plane', plane_id: item.id }]
+          : []
+    ),
+  ]
+}
 
 /** Hand input to one machine while exposing selection through the existing mode-independent facade. Dialogs borrow picking without changing ordinary machine selection. */
 export function bindMachinePicking({
@@ -129,21 +163,7 @@ export function bindMachinePicking({
     const selection = actor.selection.value
     const filter = model.selectionFilter.value
     void scene.selection.model.value
-    picking.observe(
-      [
-        ...selection.graphSelections.flatMap((item) =>
-          item.entityRef ? [item.entityRef] : []
-        ),
-        ...selection.otherSelections.flatMap<EntityReference>((item) =>
-          isEngineRegionSelection(item)
-            ? [{ type: 'region', region_id: item.id }]
-            : isDefaultPlaneSelection(item)
-              ? [{ type: 'plane', plane_id: item.id }]
-              : []
-        ),
-      ],
-      filter
-    )
+    picking.observe(observedReferences(selection), filter)
   })
   const canvas = scene.sceneInfra.renderer.domElement
   function captureBulkPick() {

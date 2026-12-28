@@ -1,22 +1,22 @@
 import type { ModelingEdit } from '@src/lang/modelingWorkflows'
-import type { FeatureTreeActions } from '@src/lib/kcl/featureTree/actions'
-import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import { refactorZ0006Unified } from '@src/lang/modifyAst/edges'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { FeatureTreeActions } from '@src/lib/kcl/featureTree/actions'
 import {
   FeatureTreeRows,
-  OperationItemWrapper,
   getFeatureTreeValueDetail,
+  OperationItemWrapper,
   OperationRow,
   type OpValueProps,
 } from '@src/lib/kcl/featureTree/FeatureTreeRows'
+
 export {
-  OperationItemWrapper,
   getFeatureTreeValueDetail,
+  OperationItemWrapper,
 } from '@src/lib/kcl/featureTree/FeatureTreeRows'
-import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
-import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
+
 import type { EditorSelection } from '@codemirror/state'
+import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { PlaneName } from '@rust/kcl-lib/bindings/PlaneName'
 import { ContextMenuItem } from '@src/components/ContextMenu'
@@ -32,9 +32,9 @@ import { topLevelRange } from '@src/lang/util'
 import {
   base64Decode,
   getAllOperations,
+  type OperationsByModule,
   ROOT_MODULE_ID,
   type SourceRange,
-  type OperationsByModule,
 } from '@src/lang/wasm'
 import { selectCommand } from '@src/lib/commandUtils'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
@@ -43,17 +43,19 @@ import {
   findSameVisibleStdLibOperationAfterSourceChange,
   getOperationKey,
 } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
+import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
 import {
+  getHideOperations,
   getOperationCalculatedDisplay,
   getOperationLabel,
   getOperationVariableName,
-  getHideOperations,
   onUnhide,
   stdLibMap,
 } from '@src/lib/operations'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isOverlap, uuidv4 } from '@src/lib/utils'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { use, useCallback, useMemo } from 'react'
 import toast from 'react-hot-toast'
 
@@ -518,12 +520,11 @@ export const OperationItem = ({
   const isNamedView = item.type === 'StdLibCall' && item.name === 'view::named'
 
   const variableName = useMemo(() => {
-    // Module-owned ModuleInstance operations have a nodePath relative to their
-    // own module's AST, not the currently open file.  Looking up the import
-    // alias in the wrong AST would return a bogus result (e.g. the parent
-    // module's alias).  Other operation types (VariableDeclaration, etc.)
-    // derive their name from the operation data directly, so they're safe.
-    if (isModuleOwned && item.type === 'ModuleInstance') return undefined
+    // Imported paths belong to a different AST. Only declarations carry
+    // their variable name directly on the operation.
+    if (isModuleOwned && item.type !== 'VariableDeclaration') {
+      return undefined
+    }
     return getOperationVariableName(item, ast, wasmInstance)
   }, [item, ast, wasmInstance, isModuleOwned])
 
@@ -1090,21 +1091,29 @@ const DefaultPlanes = ({
       id: defaultPlanes.xz,
       key: 'xz',
       customSuffix: (
-        <div className="text-blue-500/50 font-bold text-xs">XZ</div>
+        <div className="text-[color:var(--plane-label-xz)] font-bold text-xs">
+          XZ
+        </div>
       ),
     },
     {
       name: 'Top plane',
       id: defaultPlanes.xy,
       key: 'xy',
-      customSuffix: <div className="text-red-500/50 font-bold text-xs">XY</div>,
+      customSuffix: (
+        <div className="text-[color:var(--plane-label-xy)] font-bold text-xs">
+          XY
+        </div>
+      ),
     },
     {
       name: 'Side plane',
       id: defaultPlanes.yz,
       key: 'yz',
       customSuffix: (
-        <div className="text-green-500/50 font-bold text-xs">YZ</div>
+        <div className="text-[color:var(--plane-label-yz)] font-bold text-xs">
+          YZ
+        </div>
       ),
     },
   ] as const

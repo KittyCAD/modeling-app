@@ -58,6 +58,7 @@ function createCommandDependencies(folders: Project[] = []) {
       deleteProject: vi.fn(async () => undefined),
       writeFiles: vi.fn(async () => ['/projects/demo/main.kcl']),
     },
+    navigateToProject: vi.fn(),
     projectSession: { openFile: vi.fn(async () => {}) },
   }
 }
@@ -263,6 +264,53 @@ describe('project command config', () => {
     expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
   })
 
+  it.each([
+    {
+      library: createLibrary('local', 'Local'),
+      project: createProject({ name: 'bracket-2' }),
+      href: '/local/%2Fprojects%2Fbracket-2',
+    },
+    {
+      library: personalDesigns,
+      project: {
+        ...createProject({ name: 'mounted' }),
+        cloudProjectId: 'remote-id',
+      },
+      href: '/project/remote-id',
+    },
+  ])(
+    'opens a new $library.type project through the workspace router',
+    async ({ library, project, href }) => {
+      const navigate = vi.fn()
+      const commands = createProjectCommands({
+        ...createCommandDependencies(),
+        getCreateProjectLibraryTargets: () => [
+          {
+            library,
+            createProject: {
+              run: async () => ({
+                ...project,
+                address: project.cloudProjectId
+                  ? {
+                      type: 'cloud' as const,
+                      projectId: project.cloudProjectId,
+                    }
+                  : { type: 'local' as const, path: project.path },
+              }),
+            },
+          },
+        ],
+        workspaceNavigation: () => navigate,
+      })
+      const create = commands.find(
+        (command) => command.name === 'Create project'
+      )
+      if (!create) throw new Error('Missing create project command')
+      await runCommand(create, { name: 'Bracket', libraryId: library.id })
+      expect(navigate).toHaveBeenCalledWith(href)
+    }
+  )
+
   it('offers optional project units using the latest user default', () => {
     const getDefaultProjectUnits = vi.fn<() => BaseUnit>(() => 'cm')
     const commands = createProjectCommands({
@@ -450,6 +498,27 @@ describe('project command config', () => {
         isCurrent: false,
       },
     ])
+  })
+
+  it('rejects a blank project title on rename and accepts a correction', async () => {
+    const commands = createProjectCommands(
+      createCommandDependencies([createProject({ name: 'pinion' })])
+    )
+    const arg = commands.find((command) => command.name === 'Rename project')
+      ?.args?.newName
+    if (arg?.inputType !== 'string' || !arg.validation) {
+      throw new Error('Missing project title validation')
+    }
+    const context = {
+      argumentsToSubmit: { oldName: 'pinion' },
+    } as unknown as CommandBarContext
+
+    expect(await arg.validation({ context, data: { newName: '   ' } })).toBe(
+      'Enter a project name.'
+    )
+    expect(
+      await arg.validation({ context, data: { newName: 'Pinion 2' } })
+    ).toBe(true)
   })
 
   it('renames project titles without replacing the project directory identifier', async () => {
@@ -687,32 +756,28 @@ describe('project command config', () => {
       (command) => command.name === 'Rename project'
     )
 
-    window.location.hash = '#/home'
-    try {
-      await runCommand(openCommand!, {
-        name: homeProject.id,
-      })
-      await runCommand(renameCommand!, {
-        oldName: homeProject.id,
-        newName: 'Updated Client Bracket',
-      })
-      await runCommand(deleteCommand!, {
-        name: homeProject.id,
-      })
+    await runCommand(openCommand!, {
+      name: homeProject.id,
+    })
+    await runCommand(renameCommand!, {
+      oldName: homeProject.id,
+      newName: 'Updated Client Bracket',
+    })
+    await runCommand(deleteCommand!, {
+      name: homeProject.id,
+    })
 
-      expect(homeProjectActions.open).toHaveBeenCalledWith(homeProject)
-      expect(window.location.hash).toBe('#/local/%2Fclient-projects%2Fbracket')
-      expect(homeProjectActions.rename).toHaveBeenCalledWith(
-        homeProject,
-        'Updated Client Bracket'
-      )
-      expect(homeProjectActions.delete).toHaveBeenCalledWith(homeProject)
-      expect(
-        dependencies.projectOperations.createProject
-      ).not.toHaveBeenCalled()
-    } finally {
-      window.location.hash = ''
-    }
+    expect(homeProjectActions.open).toHaveBeenCalledWith(homeProject)
+    expect(dependencies.navigateToProject).toHaveBeenCalledWith({
+      type: 'local',
+      path: '/client-projects/bracket',
+    })
+    expect(homeProjectActions.rename).toHaveBeenCalledWith(
+      homeProject,
+      'Updated Client Bracket'
+    )
+    expect(homeProjectActions.delete).toHaveBeenCalledWith(homeProject)
+    expect(dependencies.projectOperations.createProject).not.toHaveBeenCalled()
   })
 
   it('clarifies command-bar deletion for cloud-backed non-cloud library projects', () => {
@@ -935,8 +1000,9 @@ describe('project command config', () => {
         defaultFile: '/memory/second/main.kcl',
       }),
     })
+    const dependencies = createCommandDependencies()
     const commands = createProjectCommands({
-      ...createCommandDependencies(),
+      ...dependencies,
       getCurrentProjectPath: () => project.projectPath,
       getProjectLibraries: () => [sourceLibrary, targetLibrary],
       getHomeProjectActions: () => actions,
@@ -946,17 +1012,15 @@ describe('project command config', () => {
       (command) => command.name === 'Duplicate project'
     )
     if (!duplicate) throw new Error('Duplicate project command is missing')
-    const previousHash = window.location.hash
-    window.location.hash = '#/project/model'
-    try {
-      await runCommand(duplicate, {
-        project: project.id,
-        library: targetLibrary.id,
-      })
-      expect(window.location.hash).toBe('#/project/copy')
-    } finally {
-      window.location.hash = previousHash
-    }
+
+    await runCommand(duplicate, {
+      project: project.id,
+      library: targetLibrary.id,
+    })
+    expect(dependencies.navigateToProject).toHaveBeenCalledWith({
+      type: 'cloud',
+      projectId: 'copy',
+    })
   })
 
   it('defaults home project rename titles from the selected entry', () => {

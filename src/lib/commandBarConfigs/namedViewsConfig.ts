@@ -109,7 +109,7 @@ export function createNamedViewsCommand(
     description:
       'Saves a named view based on your current view to load again later',
     groupId: 'namedViews',
-    icon: 'settings',
+    icon: 'namedView',
     needsReview: false,
     operation: deferOperation((data) => {
       const invokeAndForgetCreateNamedView = async () => {
@@ -170,7 +170,7 @@ export function createNamedViewsCommand(
     displayName: `Delete named view (Legacy)`,
     description: 'Deletes the named view from settings',
     groupId: 'namedViews',
-    icon: 'settings',
+    icon: 'namedView',
     needsReview: false,
     operation: deferOperation((data) => {
       if (!isCurrent()) return
@@ -236,7 +236,7 @@ export function createNamedViewsCommand(
     displayName: `Load named view (Legacy)`,
     description: 'Loads your camera to the named view',
     groupId: 'namedViews',
-    icon: 'settings',
+    icon: 'namedView',
     needsReview: false,
     operation: deferOperation((data) => {
       const invokeAndForgetLoadNamedView = async () => {

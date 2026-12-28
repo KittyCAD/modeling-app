@@ -1,13 +1,16 @@
-import { deferOperation } from '@src/lib/commands/operation'
 import { createCommandBar } from '@src/lib/commands/commandBar'
-import { MachineManager } from '@src/lib/MachineManager'
+import { deferOperation } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { kclCommands } from '@src/lib/kclCommands'
 import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
+import { kclCommands } from '@src/lib/kclCommands'
+import { MachineManager } from '@src/lib/MachineManager'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
 import {
   type CommandSystemService,
@@ -30,11 +33,11 @@ import {
   CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
   EDITABLE_FOCUSED_KEYMAP_SCOPE,
   KEYMAP_SCHEMA_VERSION,
-  MODE_MODELING_KEYMAP_SCOPE,
   keymapContract,
   keymapEventOwnersFacet,
   keymapScopesFacet,
   keymapService,
+  MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
   type PersistedKeymap,
   provideKeymapDocument,
@@ -42,15 +45,16 @@ import {
 } from '@src/registry/contracts/keymap'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
 import {
-  factory as defineFactory,
   contribute,
   slot as createSlot,
+  factory as defineFactory,
   type InputOf,
   provide,
   Registry,
 } from 'plankton'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import keymapExtension from '.'
+
 const persistenceMocks = vi.hoisted(() => ({
   readUserKeymapFile: vi.fn(),
   writeUserKeymapFile: vi.fn(),
@@ -575,10 +579,10 @@ describe('keymap extension', () => {
     await registry.dispose()
   })
   it.each([
-    '/project/cloud-id/telemetry',
-    '/local/%2Fprojects%2Fpart/telemetry',
-    '/project/cloud-id/telemetry?pool=existing',
-    '/local/%2Fprojects%2Fpart/telemetry?pool=existing',
+    '/project/cloud-id?telemetry=',
+    '/local/%2Fprojects%2Fpart?telemetry=',
+    '/project/cloud-id?telemetry=&pool=existing',
+    '/local/%2Fprojects%2Fpart?telemetry=&pool=existing',
   ])('opens Settings from %s using its project root', async (pathname) => {
     window.history.replaceState(null, '', pathname)
     const registry = await createRegistryWithKeymapItems([
@@ -601,27 +605,27 @@ describe('keymap extension', () => {
         }),
         { source: 'global' }
       )
-      expect(window.location.pathname).toBe(
-        new URL(pathname, window.location.origin).pathname.replace(
-          '/telemetry',
-          '/settings'
-        )
-      )
-      expect(new URLSearchParams(window.location.search).get('pool')).toBe(
-        new URL(pathname, window.location.origin).searchParams.get('pool')
-      )
+      expect(
+        selectionEntry(registry.required(routerService).selection.peek())
+          .pathname
+      ).toBe(new URL(pathname, window.location.origin).pathname)
+      expect(
+        new URLSearchParams(
+          selectionEntry(registry.required(routerService).selection.peek())
+            .search
+        ).get('pool')
+      ).toBe(new URL(pathname, window.location.origin).searchParams.get('pool'))
     } finally {
       await registry.dispose()
     }
   })
   it.each([
-    '/local/%2Fprojects%2Fpart/settings?pool=existing',
-    '/project/cloud-id/settings?pool=existing',
+    '/local/%2Fprojects%2Fpart?pool=existing&settings=',
+    '/project/cloud-id?pool=existing&settings=',
   ])(
     'does not navigate again when the Settings shortcut is used at %s',
     async (url) => {
       window.history.replaceState(null, '', url)
-      const navigate = vi.spyOn(window.history, 'pushState')
       const registry = await createRegistryWithKeymapItems([
         {
           id: 'test.open-settings',
@@ -632,6 +636,8 @@ describe('keymap extension', () => {
           when: ['base'],
         },
       ])
+      const navigate = vi.fn()
+      const reset = registry.required(routerService).connect(navigate)
       try {
         registry.required(keymapService).handleKeyDown(
           new KeyboardEvent('keydown', {
@@ -643,15 +649,20 @@ describe('keymap extension', () => {
           { source: 'global' }
         )
         expect(navigate).not.toHaveBeenCalled()
-        expect(window.location.pathname + window.location.search).toBe(url)
+        expect(
+          selectionEntry(registry.required(routerService).selection.peek())
+            .pathname +
+            selectionEntry(registry.required(routerService).selection.peek())
+              .search
+        ).toBe(url)
       } finally {
-        navigate.mockRestore()
+        reset()
         await registry.dispose()
       }
     }
   )
   it('uses keybindings as a settings tab argument', async () => {
-    window.history.replaceState(null, '', '/settings?tab=user')
+    window.history.replaceState(null, '', '/?settings=user')
     const registry = await createRegistryWithKeymapItems([
       {
         id: 'test.keybindings-tab',
@@ -675,13 +686,15 @@ describe('keymap extension', () => {
         source: 'global',
       })
     ).toBe(true)
-    expect(new URL(window.location.href).searchParams.get('tab')).toBe(
-      'keybindings'
-    )
+    expect(
+      new URLSearchParams(
+        selectionEntry(registry.required(routerService).selection.peek()).search
+      ).get('settings')
+    ).toBe('keybindings')
     await registry.dispose()
   })
   it('does not let a user binding broaden a built-in action context', async () => {
-    window.history.replaceState(null, '', '/settings?tab=user')
+    window.history.replaceState(null, '', '/?settings=user')
     const registry = await createRegistryWithKeymapItems([
       {
         id: 'test.user-settings-tab',
@@ -976,6 +989,32 @@ describe('keymap extension', () => {
       })
     ).toBe(true)
     target.remove()
+    await registry.dispose()
+  })
+  it('leaves Escape to an open sketch menu before canceling the sketch action', async () => {
+    const send = vi.fn()
+    const scope = MODE_SKETCH_SOLVE_KEYMAP_SCOPE
+    const registry = await createRegistryWithKeymapItems([], {
+      commands: [createTestCommand('zds.toolbar.sketch.cancel', [scope])],
+      send,
+    })
+    const keymap = registry.required(keymapService)
+    keymap.applyScope(scope)
+    const toolbar = document.createElement('div')
+    toolbar.dataset.currentMode = 'sketchSolve'
+    const trigger = document.createElement('button')
+    trigger.setAttribute('aria-controls', 'constraints')
+    toolbar.append(trigger)
+    const escape = () =>
+      createKeyboardEventWithTarget('Escape', trigger, { cancelable: true })
+    trigger.setAttribute('aria-expanded', 'true')
+    const first = escape()
+    expect(keymap.handleKeyDown(first, { source: 'global' })).toBe(false)
+    expect(first.defaultPrevented).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+    trigger.setAttribute('aria-expanded', 'false')
+    expect(keymap.handleKeyDown(escape(), { source: 'global' })).toBe(true)
+    expect(send).toHaveBeenCalledOnce()
     await registry.dispose()
   })
   it('ignores unmodified global shortcuts from input targets', async () => {
@@ -1363,6 +1402,16 @@ async function createRegistryWithKeymapItems(
   const registry = new Registry()
   await registry.configure([
     [provide(fileOperationsService, testFileOperations)],
+    provide(
+      routerService,
+      createNavigationService({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        hash: window.location.hash,
+        state: null,
+        key: 'test',
+      })
+    ),
     keymapExtension,
     selectionBindingsExtension,
     ...(commands.length > 0

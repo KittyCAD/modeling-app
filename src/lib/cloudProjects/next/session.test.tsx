@@ -1,3 +1,4 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import workspaces from '@src/lib/workspaces/registry'
@@ -11,8 +12,8 @@ import { editorTabIndicatorsFacet } from '@src/lib/editors/registry/contract'
 import { LayoutType } from '@src/lib/layout/types'
 import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
 import nextSessionExtension from '@src/lib/cloudProjects/registry/nextSession'
-import routerExtension from '@src/registry/extensions/router'
-import { routerService } from '@src/registry/contracts/router'
+import routerExtension from '@src/lib/navigation/registry'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorAutosavePoliciesFacet } from '@src/lib/save/registry/contract'
 import { posix } from '@chainner/node-path'
@@ -313,7 +314,7 @@ it('checks on open and tab return and stays idle across prompts, typing and reco
 
 function navigate(pathname: string) {
   const router = registry.required(routerService)
-  router.setLocation({ ...router.getLocation(), pathname })
+  router.commit({ ...selectionEntry(router.selection.peek()), pathname })
 }
 
 it('checks a retained project when returning from Home or another Tab, once per activation', async () => {
@@ -328,19 +329,19 @@ it('checks a retained project when returning from Home or another Tab, once per 
       session,
       () => () => {},
       undefined,
-      'file-tab:' + id
+      'independent-tab:' + id
     )
   visit('first')
   navigate('/project/one')
   await vi.advanceTimersByTimeAsync(1)
   expect(get).toHaveBeenCalledOnce()
-  tabs.reorder('file-tab:first', 0)
+  tabs.reorder('independent-tab:first', 0)
   await vi.advanceTimersByTimeAsync(1)
   expect(get).toHaveBeenCalledOnce()
   visit('second')
   await vi.advanceTimersByTimeAsync(1)
   expect(get).toHaveBeenCalledTimes(2)
-  tabs.close('file-tab:second')
+  tabs.close('independent-tab:second')
   visit('first')
   await vi.advanceTimersByTimeAsync(1)
   expect(get).toHaveBeenCalledTimes(3)
@@ -583,11 +584,32 @@ it('drops its snapshot veto and subscriptions when the project closes', async ()
   expect(editor.contents.peek()).toBe('dirty original')
   expect(projects.currentSession.peek()).toBeUndefined()
 })
+it('keeps a retained cloud editor read-only offline while a local project is selected', async () => {
+  const { projects, session, editor } = await setup(true)
+  const release = projects.retain(session)
+  if (release instanceof Error) throw release
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    projects.openProject({
+      contents: { name: 'Local', path: '/local', children: [] },
+      metadata: { title: 'Local', readWriteAccess: true },
+    })
+    window.dispatchEvent(new Event('offline'))
+    expect(editor.readOnly.peek()).toBe(true)
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    expect(editor.readOnly.peek()).toBe(false)
+  } finally {
+    online.mockRestore()
+    release()
+  }
+})
+
 it('withdraws cloud policies and the snapshot veto outside the new cloud route', async () => {
   const { cloud, editor } = await setup(true)
   const router = registry.required(routerService)
   const navigate = (pathname: string) =>
-    router.setLocation({
+    router.commit({
       pathname,
       search: '',
       hash: '',
@@ -630,7 +652,7 @@ it('withdraws cloud policies and the snapshot veto outside the new cloud route',
 })
 async function openCloudShell() {
   const opened = await setup(true)
-  registry.required(routerService).setLocation({
+  registry.required(routerService).commit({
     pathname: '/project/one',
     search: '',
     hash: '',

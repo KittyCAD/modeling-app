@@ -1,32 +1,32 @@
-import { inputs, observeService } from '@src/registry/inputs'
-import { projectSessionService as nextProjectSessionService } from '@src/lib/projectSession/next/contract'
-import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
-import { createContextualCommands } from '@src/lib/commands/contextual'
 import { effect, signal, untracked } from '@preact/signals-core'
-import type { Command } from '@src/lib/commandTypes'
 import {
   type CommandBarEvent,
   createCommandBar,
 } from '@src/lib/commands/commandBar'
+import { createContextualCommands } from '@src/lib/commands/contextual'
+import type { Command } from '@src/lib/commandTypes'
+import type { MachineManager } from '@src/lib/MachineManager'
+import { projectSessionService as nextProjectSessionService } from '@src/lib/projectSession/next/contract'
+import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import {
-  observations as commandsObservations,
   COMMAND_PALETTE_OPEN_COMMAND_SCOPE,
   type CommandScopeService,
   type CommandSystemService,
   commandKey,
   commandSystemService,
   commandsFacet,
+  observations as commandsObservations,
   contextualCommandsService,
 } from '@src/registry/contracts/commands'
-import type { MachineManager } from '@src/lib/MachineManager'
-import { machineManagerExtension } from '@src/registry/extensions/machineManager'
 import { observations as userFeaturesObservations } from '@src/registry/contracts/userFeatures'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
+import { machineManagerExtension } from '@src/registry/extensions/machineManager'
+import { inputs, observeService } from '@src/registry/inputs'
 import {
-  factory as defineFactory,
   contribute,
-  provide,
+  factory as defineFactory,
   type Factory,
+  provide,
 } from 'plankton'
 import { createAppCommands } from './appCommands'
 import { createToolbarCommands } from './toolbarCommands'
@@ -100,8 +100,14 @@ export const createCommandsExtension = (
         })
 
         const syncCommandPaletteScope = () => {
-          paletteOpen.value = bar?.phase.value !== 'Closed'
+          const open = !!bar && bar.phase.value !== 'Closed'
           const commandScopes = commandsInputs.commandScopeService.current.value
+          if (
+            commandPaletteScopeOwner === commandScopes &&
+            paletteOpen.peek() === open
+          )
+            return
+          paletteOpen.value = open
           if (!commandScopes || !bar) {
             return
           }

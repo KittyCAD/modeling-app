@@ -4,7 +4,11 @@ import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { AxisNames, EXPORT_PROJECT_ARCHIVE_COMMAND } from '@src/lib/constants'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
-import { PATHS } from '@src/lib/paths'
+import {
+  openSettingsFromMenu,
+  settingsMenuSections,
+} from '@src/lib/settings/menu'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { Project } from '@src/lib/project'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
@@ -14,13 +18,11 @@ import type { authMachine } from '@src/machines/authMachine'
 import type { CommandBar } from '@src/lib/commands/commandBar'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { WebContentSendPayload } from '@src/menu/channels'
-import type { NavigateFunction } from 'react-router-dom'
 import type { ActorRefFrom } from 'xstate'
 
 export function modelingMenuCallbackMostActions({
   settings,
-  navigate,
-  filePath,
+  router,
   authActor,
   commandBar,
   currentProject,
@@ -29,8 +31,7 @@ export function modelingMenuCallbackMostActions({
   getHomeProjectEntries,
 }: {
   settings: SettingsType
-  navigate: NavigateFunction
-  filePath: string | undefined
+  router: RouterRegistryService
   authActor: ActorRefFrom<typeof authMachine>
   commandBar: Pick<CommandBar, 'send'>
   currentProject?: Project
@@ -42,6 +43,8 @@ export function modelingMenuCallbackMostActions({
 }) {
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
+    const section = settingsMenuSections[data.menuLabel]
+    if (section) return openSettingsFromMenu(router, section)
     if (data.menuLabel === 'File.Create project') {
       selectCommand(commandBar, {
         groupId: 'projects',
@@ -88,30 +91,6 @@ export function modelingMenuCallbackMostActions({
           name: currentProject?.name,
         },
       })
-    } else if (data.menuLabel === 'File.Preferences.User settings') {
-      if (!filePath) {
-        console.warn('filePath is undefined')
-        return
-      }
-      void navigate(filePath + PATHS.SETTINGS_USER)
-    } else if (data.menuLabel === 'File.Preferences.Keybindings') {
-      if (!filePath) {
-        console.warn('filePath is undefined')
-        return
-      }
-      void navigate(filePath + PATHS.SETTINGS_KEYBINDINGS)
-    } else if (data.menuLabel === 'Edit.Change project directory') {
-      if (!filePath) {
-        console.warn('filePath is undefined')
-        return
-      }
-      void navigate(filePath + PATHS.SETTINGS_USER + '#libraries')
-    } else if (data.menuLabel === 'File.Preferences.Project settings') {
-      if (!filePath) {
-        console.warn('filePath is undefined')
-        return
-      }
-      void navigate(filePath + PATHS.SETTINGS_PROJECT)
     } else if (data.menuLabel === 'File.Sign out') {
       authActor.send({ type: 'Log out' })
     } else if (
@@ -124,12 +103,6 @@ export function modelingMenuCallbackMostActions({
         groupId: 'settings',
         name: 'app.theme',
       })
-    } else if (data.menuLabel === 'File.Preferences.User default units') {
-      if (!filePath) {
-        console.warn('filePath is undefined')
-        return
-      }
-      void navigate(filePath + PATHS.SETTINGS_USER + '#defaultUnit')
     } else if (data.menuLabel === 'File.Add file to project') {
       const currentProject = settingsActor.getSnapshot().context.currentProject
       selectCommand(commandBar, {

@@ -1,23 +1,23 @@
-import type { DeletionModel } from '@src/lang/modifyAst/deleteSelection'
-import type { SceneInput } from '@src/lib/kcl/scene/controls'
-import type { ReadClickBindings } from '@src/registry/contracts/keymap'
-import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type {
-  EntityReference as SdkEntityReference,
   EntityType,
   Point2d,
   RegionGetResolvableIntersectionInfo,
+  EntityReference as SdkEntityReference,
 } from '@kittycad/lib'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
-import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
-import type { SketchModel } from '@src/lib/kcl/modeling/sketchLifecycle'
-import type { CodemodInteraction } from '@src/lang/modifyAst/modelingCodemod'
 import type { SelectionFieldScene } from '@src/hooks/useSelectionLifecycle'
-import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
-import type { ModelingSource } from '@src/lib/kcl/modeling/source'
+import type { DeletionModel } from '@src/lang/modifyAst/deleteSelection'
+import type { CodemodInteraction } from '@src/lang/modifyAst/modelingCodemod'
 import type { Artifact, ArtifactId, CodeRef } from '@src/lang/std/artifactGraph'
 import type { PathToNode } from '@src/lang/wasm'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
+import type { SketchModel } from '@src/lib/kcl/modeling/sketchLifecycle'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { DefaultPlaneStr } from '@src/lib/planes'
 import type { LegacyProjectMetadata } from '@src/lib/project'
@@ -25,7 +25,7 @@ import type RustContext from '@src/lib/rustContext'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type { ReadClickBindings } from '@src/registry/contracts/keymap'
 
 export type Axis = 'y-axis' | 'x-axis' | 'z-axis'
 

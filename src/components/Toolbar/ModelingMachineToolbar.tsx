@@ -235,7 +235,10 @@ export function ModelingMachineToolbar(
     activeDialogCommandKey,
   ])
 
-  const previewToolbar = host.previewToolbar
+  const expansion = host.previewToolbar
+  // Sketch tools send events to the active sketch, not modeling commands.
+  const previewToolbar =
+    toolbarConfigurationName === 'modeling' ? expansion : undefined
   const previewCommands =
     previewToolbar &&
     new Map(registeredCommands.map((command) => [commandKey(command), command]))
@@ -263,9 +266,16 @@ export function ModelingMachineToolbar(
       onClick: () => previewToolbar.openCommand(id),
     }
   }
-  let items: ToolbarViewEntry[]
-  if (previewToolbar && !previewToolbar.expanded) {
-    items = []
+  const flatTools = () =>
+    currentModeItems.flatMap((item) =>
+      item === 'break'
+        ? []
+        : isToolbarItemResolvedDropdown(item)
+          ? item.array
+          : [item]
+    )
+  const compact: (ToolbarViewItem | 'break')[] = []
+  if (previewToolbar) {
     const contextualTools: ToolbarViewItem[] = []
     const selection = previewToolbar.selection
     const selectionCounts = getSelectionCountByType(
@@ -273,16 +283,9 @@ export function ModelingMachineToolbar(
       selection,
       previewToolbar.artifactGraph
     )
-    const tools = currentModeItems.flatMap((item) =>
-      item === 'break'
-        ? []
-        : isToolbarItemResolvedDropdown(item)
-          ? item.array
-          : [item]
-    )
-    for (const item of tools) {
+    for (const item of flatTools()) {
       if (item.id === 'sketch') {
-        items.push(adaptItem(item), 'break')
+        compact.push(adaptItem(item), 'break')
         continue
       }
       const id = item.command
@@ -314,8 +317,27 @@ export function ModelingMachineToolbar(
         }
       }
     }
-    items.push(...contextualTools)
-  } else {
+    compact.push(...contextualTools)
+  } else if (expansion && toolbarConfigurationName === 'sketchSolve') {
+    const shortcuts = [
+      'sketch-exit',
+      'line',
+      'corner-rectangle',
+      'circle-center',
+    ]
+    const tools = flatTools()
+    for (const id of shortcuts) {
+      const tool = tools.find((item) => item.id === id)
+      if (tool) compact.push(adaptItem(tool))
+      if (id === 'sketch-exit') compact.push('break')
+    }
+    for (const tool of tools) {
+      if (tool.isActive && !shortcuts.includes(tool.id))
+        compact.push(adaptItem(tool))
+    }
+  }
+  let items: ToolbarViewEntry[] = []
+  if (!expansion || expansion.expanded) {
     items = currentModeItems.map((item) =>
       item === 'break'
         ? item
@@ -327,7 +349,7 @@ export function ModelingMachineToolbar(
   return (
     <ToolbarView
       items={items}
-      expansion={previewToolbar}
+      expansion={expansion && { ...expansion, compact }}
       mode={toolbarConfigurationName}
       platform={platform}
       disabled={disableSketchToolbar}

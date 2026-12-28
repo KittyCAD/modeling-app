@@ -1,28 +1,5 @@
-import { runCommand } from '@src/lib/commands/operation'
 import { StateEffect } from '@codemirror/state'
-import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
-import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
-import { createProjectForTest } from '@src/unitTestUtils'
-import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
 import { EditorView } from '@codemirror/view'
-import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
-import type {
-  EditorAreaGroup,
-  EditorsService,
-} from '@src/lib/editors/registry/contract'
-import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
-import { browserSaveFile } from '@src/lib/browserSaveFile'
-import { testCorrespondenceBridge } from '@src/lib/kcl/correspondence/testBridge'
-import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
-import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
-import { MachineModelingView } from '@src/lib/kcl/machine/View'
-import {
-  KCL_RENDER_COMMAND,
-  KCL_RENDER_SCOPE,
-} from '@src/lib/kcl/registry/renderCommands'
-import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { Suspense } from 'react'
-
 import type { EntityReference, WebSocketResponse } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import {
@@ -30,6 +7,17 @@ import {
   SKETCH_SOLVE_GROUP,
 } from '@src/clientSideScene/sceneUtils'
 import { useApp } from '@src/lib/boot'
+import { browserSaveFile } from '@src/lib/browserSaveFile'
+import { runCommand } from '@src/lib/commands/operation'
+import type {
+  EditorAreaGroup,
+  EditorsService,
+} from '@src/lib/editors/registry/contract'
+import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
+import { testCorrespondenceBridge } from '@src/lib/kcl/correspondence/testBridge'
+import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
+import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
+import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import {
   machineBehavior,
   machinePresentation,
@@ -39,13 +27,24 @@ import {
   type MachineModelingOwner,
   openMachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
+import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
+import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
+import { MachineModelingView } from '@src/lib/kcl/machine/View'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import {
+  KCL_RENDER_COMMAND,
+  KCL_RENDER_SCOPE,
+} from '@src/lib/kcl/registry/renderCommands'
+import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { Themes } from '@src/lib/theme'
 import { SKETCH_SOLVE_ORIGIN_SPRITE } from '@src/machines/sketchSolve/originSprite'
 import {
-  KEYMAP_SCHEMA_VERSION,
   findKeymapItemForCommand,
+  KEYMAP_SCHEMA_VERSION,
 } from '@src/registry/contracts/keymap'
+import { createProjectForTest } from '@src/unitTestUtils'
 import {
   act,
   cleanup as cleanupReact,
@@ -54,8 +53,10 @@ import {
   screen,
   within,
 } from '@testing-library/react'
+import { Suspense } from 'react'
 import { Sprite, Vector2, Vector3 } from 'three'
 import { assert, expect, it, vi } from 'vitest'
+
 vi.mock('@src/lib/browserSaveFile', () => ({
   browserSaveFile: vi.fn(async () => {}),
 }))
@@ -234,9 +235,8 @@ it.each(['standalone', 'project'])(
       await failedRun(kcl('partial = 18\nbroken = missingValue'))
       expect(screen.getByRole('button', { name: /partial/ })).toBeVisible()
       expect(screen.queryByText('lastGood')).not.toBeInTheDocument()
-      expect(
-        screen.queryByRole('button', { name: 'View error' })
-      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'View error' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /Execute/ })).toBeNull()
       expect(execution.state.value.readOnly).toBe(true)
     } finally {
       projects.closeProject()
@@ -2629,3 +2629,86 @@ it('selects model geometry from the focused local viewport and rejects stale rec
     await view.dispose()
   }
 })
+
+it('edits an existing sketch on a private native context and returns to the original local model', async () => {
+  const view = await openMachineTestView(
+    'local',
+    `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0, 0], start = [10, 0])
+}`,
+    { linked: true }
+  )
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const initial = host.owner.peek()!
+    const context = await view.native.nativeContextHost.create()
+    const sketch = [...initial.model.artifactGraph.values()].find(
+      (artifact) => artifact.type === 'sketchBlock'
+    )
+    assert(sketch)
+    initial.actor.send({
+      type: 'Edit sketch solve',
+      data: { artifactId: sketch.id },
+    })
+    await vi.waitFor(() => expect(initial.actor.sketching.peek()).toBe(true))
+    expect(await view.native.nativeContextHost.create()).not.toBe(context)
+    initial.actor.send({ type: 'Exit sketch' })
+    await vi.waitFor(() => {
+      expect(host.error.peek()).toBeUndefined()
+      expect(host.owner.peek()?.actor.idle.peek()).toBe(true)
+      expect(host.owner.peek()).not.toBe(initial)
+    })
+    expect(await view.native.nativeContextHost.create()).toBe(context)
+  } finally {
+    await host.dispose()
+    await view.dispose()
+  }
+})
+
+it.each(['streamed', 'local'] as const)(
+  'reports a failed %s Modeling command against the edited source until recovery',
+  async (presentation) => {
+    const opened = await openMachineTestView(presentation, undefined, {
+      linked: presentation === 'local',
+    })
+    const { owner, native } = opened
+    try {
+      owner.scene.machineInput.manager.started = true
+      const run = async (value: string) => {
+        owner.model.source.updateCodeEditor(
+          '@settings(kclVersion = 3.0)\nanswer = ' + value,
+          { shouldExecute: false, shouldWriteToDisk: false }
+        )
+        await owner.model.executeCode()
+      }
+      await run('missingValue')
+      const failure = native.machineFailure.peek()
+      expect(owner.model.errors[0]?.msg).toContain('missingValue')
+      expect(failure?.error).toBe(owner.model.errors[0])
+      assert(failure)
+      expect(
+        new TextDecoder().decode(
+          failure.failedSources.files.get(failure.failedSources.src)
+        )
+      ).toBe(opened.view.editor.contents.peek())
+      const source = opened.view.editor.contents.peek()
+      const failed = { ...failure, running: false, stale: true }
+      expect(executionDiagnostics(failed, source)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            severity: 'error',
+            from: source.indexOf('missingValue'),
+          }),
+        ])
+      )
+      await run('42')
+      expect(native.machineFailure.peek()).toBeUndefined()
+      expect(native.failed.peek()).toBe(false)
+    } finally {
+      await opened.dispose()
+    }
+  }
+)

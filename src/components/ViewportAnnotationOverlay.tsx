@@ -1,3 +1,4 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   ZOODLE_BRUSH_SIZE_MAX_PX,
@@ -71,18 +72,6 @@ const getDrawToolStrokeStyle = (
 const getDrawToolColorClassName = (tool: ZoodleDrawToolDefinition) =>
   tool.colorClassName || ''
 
-const toolButtonClassName = (tool: ZoodleToolDefinition, isActive: boolean) =>
-  `m-0 flex h-7 items-center justify-center rounded-sm border p-0 text-xs ${
-    tool.type === 'erase' ? 'w-auto px-2' : 'w-7'
-  } ${
-    isActive
-      ? 'border-chalkboard-50 bg-chalkboard-20 dark:border-chalkboard-60 dark:bg-chalkboard-80'
-      : 'border-transparent bg-transparent hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80'
-  }`
-
-const toolbarButtonClassName =
-  'm-0 h-7 whitespace-nowrap rounded-sm border-none bg-transparent px-2 text-xs hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80'
-
 interface ZoodleToolbarProps {
   activeToolKey: ZoodleToolKey
   activeTool: ZoodleToolDefinition
@@ -95,10 +84,12 @@ interface ZoodleToolbarProps {
 }
 
 const ZoodleToolbar = (props: ZoodleToolbarProps) => (
-  <div className="pointer-events-none absolute top-2 left-2 right-2 flex justify-center">
+  <div className="pointer-events-none absolute inset-x-1 top-2 flex justify-center">
     <div
       data-testid="viewport-annotation-toolbar"
-      className="pointer-events-auto flex w-full max-w-max flex-wrap items-center justify-center gap-2 rounded-sm border border-chalkboard-30 bg-chalkboard-10/95 p-1 shadow-sm dark:border-chalkboard-70 dark:bg-chalkboard-90/95"
+      role="group"
+      aria-label="Screenshot annotation tools"
+      className="pointer-events-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border b-4 bg-2 p-1.5 text-default shadow-sm"
     >
       <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1">
         {zoodleToolKeys.map((toolKey: ZoodleToolKey) => {
@@ -106,18 +97,25 @@ const ZoodleToolbar = (props: ZoodleToolbarProps) => (
           const isActive = props.activeToolKey === toolKey
 
           return (
-            <button
+            <ActionButton
               key={toolKey}
+              Element="button"
+              variant={isActive ? 'primary' : 'ghost'}
+              size="sm"
+              iconOnly={tool.type === 'draw'}
               type="button"
               data-testid={`viewport-annotation-tool-${toolKey}`}
               aria-label={tool.label}
               aria-pressed={isActive}
-              className={toolButtonClassName(tool, isActive)}
+              className={
+                isActive ? 'ring-1 ring-inset ring-current' : undefined
+              }
               onClick={() => props.zoodle.equipTool(toolKey)}
             >
               {tool.type === 'draw' ? (
                 <span
-                  className={`h-4 w-4 rounded-full border border-chalkboard-100/40 dark:border-chalkboard-10/40 ${getDrawToolColorClassName(
+                  aria-hidden="true"
+                  className={`h-4 w-4 rounded-full border b-4 ${getDrawToolColorClassName(
                     tool
                   )}`}
                   style={{ backgroundColor: tool.color }}
@@ -125,7 +123,7 @@ const ZoodleToolbar = (props: ZoodleToolbarProps) => (
               ) : (
                 tool.label
               )}
-            </button>
+            </ActionButton>
           )
         })}
       </div>
@@ -136,7 +134,7 @@ const ZoodleToolbar = (props: ZoodleToolbarProps) => (
         >
           <span
             data-testid="viewport-annotation-brush-size-dot"
-            className={`rounded-full border border-chalkboard-100/40 dark:border-chalkboard-10/40 ${
+            className={`rounded-full border b-4 ${
               props.activeTool.type === 'draw'
                 ? getDrawToolColorClassName(props.activeTool)
                 : 'text-default'
@@ -159,35 +157,42 @@ const ZoodleToolbar = (props: ZoodleToolbarProps) => (
           value={props.brushSize}
           aria-label="Brush size"
           data-testid="viewport-annotation-brush-size-slider"
-          className="h-7 w-24 cursor-pointer accent-ml-green"
+          className="h-7 w-20 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           onChange={(event) => {
             props.zoodle.setBrushSize(Number(event.target.value))
           }}
         />
       </div>
       <div className="flex shrink-0 items-center justify-center gap-1">
-        <button
+        <ActionButton
+          Element="button"
           type="button"
-          className={toolbarButtonClassName}
+          variant="ghost"
+          size="sm"
           onClick={props.onClear}
         >
           Clear
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton
+          Element="button"
           type="button"
-          className={toolbarButtonClassName}
+          variant="ghost"
+          size="sm"
           onClick={props.onCancel}
         >
           Cancel
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton
+          Element="button"
           type="button"
+          variant="zookeeper"
+          size="sm"
           disabled={props.disabledAttach}
-          className="m-0 h-7 whitespace-nowrap rounded-sm border-none bg-ml-green px-2 text-xs text-chalkboard-100 hover:bg-ml-green disabled:opacity-60"
+          className="whitespace-nowrap"
           onClick={props.onAttach}
         >
           Attach to chat
-        </button>
+        </ActionButton>
       </div>
     </div>
   </div>

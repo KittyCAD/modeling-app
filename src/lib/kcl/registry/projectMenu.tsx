@@ -21,6 +21,7 @@ import { getRelativePathIfContained } from '@src/lib/paths'
 import {
   type ProjectMenuItem,
   type ProjectMenuItemProps,
+  openProjectMenuCommand,
   projectMenuItemsFacet,
 } from '@src/lib/projectSession/next/projectMenu'
 import { observeService } from '@src/registry/inputs'
@@ -207,7 +208,7 @@ export const modelingViewActions = factory({
               className={className}
               disabled={!!disabledReason}
               onClick={() => {
-                if (!open()) close()
+                openProjectMenuCommand({ session, close }, open)
               }}
             >
               {label}

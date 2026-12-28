@@ -1,5 +1,10 @@
 import { Popover } from '@headlessui/react'
-import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
+import { type Signal, signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  getActionButtonClasses,
+  getProjectHeaderButtonClasses,
+} from '@src/components/actionButtonStyles'
 import { getAquariumStatusBadge } from '@src/components/AquariumStatusBadge'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import {
@@ -18,6 +23,8 @@ import { err } from '@src/lib/trap'
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
+export type PublishDrafts = Signal<Record<string, PublishDraft>>
+
 /** Publication UI receives account state and a source-bound workflow, without legacy services. */
 export interface PublishControlProps {
   workflow: PublicationWorkflow
@@ -27,7 +34,8 @@ export interface PublishControlProps {
   username?: string
   isCheckingUser: boolean
   willCloneProjectToCloud: boolean
-  accountUrl: string
+  onOpenAccount: () => void
+  drafts?: PublishDrafts
   projectStatus: ProjectStatus | null
   markdownEditorKeymap?: PublishDialogMarkdownEditorKeymap
 }
@@ -48,12 +56,15 @@ function PublishPopoverContent({
   username,
   isCheckingUser,
   willCloneProjectToCloud,
-  accountUrl,
+  onOpenAccount,
+  drafts: savedDrafts,
   projectStatus: fetchedProjectStatus,
   markdownEditorKeymap,
   open,
 }: PublishControlProps & { open: boolean }) {
-  const [drafts, setDrafts] = useState<Record<string, PublishDraft>>({})
+  useSignals()
+  const [localDrafts] = useState<PublishDrafts>(() => signal({}))
+  const drafts = savedDrafts ?? localDrafts
   const [publicationDetails, setPublicationDetails] =
     useState<CurrentProjectPublicationDetails | null>(null)
   const [isLoadingPublicationDetails, setIsLoadingPublicationDetails] =
@@ -155,17 +166,23 @@ function PublishPopoverContent({
       })
     return true
   }
+  const buttonClasses = buttonPresentation.highlight
+    ? getProjectHeaderButtonClasses(true)
+    : getActionButtonClasses({
+        variant: 'ghost',
+        size: 'sm',
+        className: 'disabled:!bg-transparent',
+      })
   return (
     <>
       <Popover.Button
         type="button"
         disabled={disabled}
-        className={`${getProjectHeaderButtonClasses(buttonPresentation.highlight)} disabled:cursor-wait disabled:opacity-70`}
+        className={`${buttonClasses} shrink-0 disabled:cursor-wait`}
         data-testid="publish-button"
       >
         <CustomIcon
           name={buttonPresentation.icon}
-          className="h-5 w-5"
           aria-hidden="true"
           data-testid="publish-button-icon"
           data-icon={buttonPresentation.icon}
@@ -175,22 +192,23 @@ function PublishPopoverContent({
       {open && (
         <PublishDialog
           key={draftKey}
-          draft={drafts[draftKey] ?? {}}
-          onDraftChange={(update) =>
-            setDrafts((current) => ({
+          draft={drafts.value[draftKey] ?? {}}
+          onDraftChange={(update) => {
+            const current = drafts.peek()
+            drafts.value = {
               ...current,
               [draftKey]:
                 typeof update === 'function'
                   ? update(current[draftKey] ?? {})
                   : update,
-            }))
-          }
+            }
+          }}
           onSubmit={handlePublish}
           initialTitle={''}
           publishDisabled={isCheckingUser || publishRequiresUsername}
           publishRequiresUsername={publishRequiresUsername}
           willCloneProjectToCloud={willCloneProjectToCloud}
-          accountUrl={accountUrl}
+          onOpenAccount={onOpenAccount}
           publicationDetails={publicationDetails}
           isLoadingPublicationDetails={isLoadingPublicationDetails}
           markdownEditorKeymap={markdownEditorKeymap}

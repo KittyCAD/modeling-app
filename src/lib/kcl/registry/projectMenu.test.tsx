@@ -1,9 +1,7 @@
-import { deferOperation, runCommand } from '@src/lib/commands/operation'
 import { EditorView } from '@codemirror/view'
-import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { computed, signal } from '@preact/signals-core'
+import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
+import { deferOperation, runCommand } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import type {
   EditorAreaGroup,
@@ -11,22 +9,24 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
-import { modelingViewActions } from '@src/lib/kcl/registry/projectMenu'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { ModelingBehaviorPresentation } from '@src/lib/kcl/modeling/behavior'
-import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
+import { modelingViewActions } from '@src/lib/kcl/registry/projectMenu'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { MachineManager } from '@src/lib/MachineManager'
+import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   commandSystemService,
   contextualCommandsService,
   MODE_MODELING_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
-import { MachineManager } from '@src/lib/MachineManager'
 import { settingsService } from '@src/registry/contracts/settings'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { createCommandsExtension } from '@src/registry/extensions/commands'
-import { provide, Registry, factory } from 'plankton'
-import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { factory, provide, Registry } from 'plankton'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({
@@ -44,6 +44,14 @@ afterEach(async () => {
   for (const dispose of disposers.splice(0)) await dispose()
   vi.restoreAllMocks()
 })
+
+async function chooseMenuCommand(button: HTMLElement) {
+  fireEvent.click(button)
+  // Command focus moves on the first frame after menu dismissal.
+  await act(async () => {
+    await new Promise(requestAnimationFrame)
+  })
+}
 
 async function setup() {
   const projects = createProjectSessionService({
@@ -233,7 +241,9 @@ it('uses the current project opening even when an earlier opening has the same p
   previous.focus()
   addView('/part/loading.kcl').ready.value = false
   show()
-  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+  await chooseMenuCommand(
+    screen.getByRole('button', { name: 'Export 3D model' })
+  )
   expect(matching.prepare).toHaveBeenCalledWith('Export')
   expect(previous.prepare).not.toHaveBeenCalled()
   expect(close).toHaveBeenCalledOnce()
@@ -247,7 +257,7 @@ it('exports the chosen view without changing which same-file view has command fo
   show()
   const button = screen.getByRole('button', { name: 'Export 3D model' })
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-  fireEvent.click(button)
+  await chooseMenuCommand(button)
   expect(commands.context.peek().currentArgument?.name).toBe('view')
   const codeView = new EditorView()
   disposers.push(async () => codeView.destroy())
@@ -291,7 +301,7 @@ it.each(['Export', 'Make'] as const)(
       name: action === 'Export' ? 'Export 3D model' : 'Make current part',
     })
     button.focus()
-    fireEvent.click(button)
+    await chooseMenuCommand(button)
     expect(commands.context.peek().selectedCommand?.args).not.toHaveProperty(
       'view'
     )
@@ -312,7 +322,9 @@ it.each(['shortcut', 'palette', 'project menu'] as const)(
     first.focus()
     if (entry === 'project menu') {
       show()
-      fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+      await chooseMenuCommand(
+        screen.getByRole('button', { name: 'Export 3D model' })
+      )
       expect(commands.context.peek().selectedCommand?.args).not.toHaveProperty(
         'view'
       )
@@ -416,7 +428,9 @@ it('keeps a closed view from redirecting Export to a different model', async () 
   const first = addView('/part/main.kcl')
   const second = addView('/part/main.kcl')
   show()
-  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+  await chooseMenuCommand(
+    screen.getByRole('button', { name: 'Export 3D model' })
+  )
   act(() => second.dispose())
   commands.send({ type: 'Submit argument', data: { view: 1 } })
   await vi.waitFor(() =>
@@ -431,7 +445,9 @@ it('labels same-file views separately and preserves the chosen Make target', asy
   const first = addView('/part/main.kcl')
   const second = addView('/part/main.kcl')
   show('make')
-  fireEvent.click(screen.getByRole('button', { name: 'Make current part' }))
+  await chooseMenuCommand(
+    screen.getByRole('button', { name: 'Make current part' })
+  )
   expect(close).toHaveBeenCalledOnce()
   const context = commands.context.peek()
   const arg = context.currentArgument
