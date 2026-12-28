@@ -450,6 +450,24 @@ class RustContext {
     })
   }
 
+  async validateProgram(node: Node<Program>): Promise<Error | undefined> {
+    try {
+      const { issues } = await this.executeMock(
+        node,
+        jsAppSettings(this.settingsActor),
+        undefined,
+        false
+      )
+      await this.waitForAllEngineModelingCommands()
+      const issue = issues.find((issue) => issue.severity !== 'Warning')
+      if (issue) return new Error(issue.message)
+    } catch (error) {
+      return error instanceof Error && error.message
+        ? error
+        : new Error('Unable to validate this edit. Try again.')
+    }
+  }
+
   /** Parse the active entry point. Rust owns scene/cache behavior for invalid files. */
   async parseForExecution(
     code: string,

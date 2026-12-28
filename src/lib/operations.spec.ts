@@ -4,7 +4,6 @@ import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
-import * as modelingWorkflows from '@src/lang/modelingWorkflows'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -278,14 +277,23 @@ levels = [0..<floorCount(n = 5)]
       const values = {
         [key]: await getKclCommandValue('10', instance, rustContext),
       }
+      const review = () =>
+        command.reviewValidation?.({
+          ...world.commandBarActor.getSnapshot().context,
+          argumentsToSubmit: values,
+        })
+      const wait = vi.spyOn(rustContext, 'waitForAllEngineModelingCommands')
+      wait.mockRejectedValueOnce(new DOMException('Interrupted', 'AbortError'))
+      expect(await review()).toBeInstanceOf(Error)
+      wait.mockRejectedValueOnce(new Error('Engine disconnected'))
+      expect(await review()).toBeInstanceOf(Error)
+      wait.mockRestore()
+      expect(update).not.toHaveBeenCalled()
       const pending = Promise.withResolvers<undefined>()
       const validate = vi
-        .spyOn(modelingWorkflows, 'mockExecAstAndReportErrors')
+        .spyOn(rustContext, 'validateProgram')
         .mockReturnValue(pending.promise)
-      const validation = command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: values,
-      })
+      const validation = review()
       expect(validate).toHaveBeenCalledOnce()
       kclManager.path = 'another-file.kcl'
       pending.resolve(undefined)

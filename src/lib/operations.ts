@@ -14,10 +14,7 @@ import {
   editFunctionCall,
   type FunctionCallArgumentEdit,
 } from '@src/lang/modifyAst/functions'
-import {
-  updateModelingState,
-  mockExecAstAndReportErrors,
-} from '@src/lang/modelingWorkflows'
+import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
   deleteTermFromUnlabeledArgumentArray,
   deleteTopLevelStatement,
@@ -271,10 +268,8 @@ export async function prepareToEditFunctionCall({
     reviewValidation: async ({ argumentsToSubmit }) => {
       const edit = buildEdit(argumentsToSubmit)
       if (!edit || isErr(edit)) return edit
-      const error = await mockExecAstAndReportErrors(
-        edit.modifiedAst,
-        kclManager.rustContext,
-        { validateFullProgram: true }
+      const error = await kclManager.rustContext.validateProgram(
+        edit.modifiedAst
       )
       if (!isCurrent()) return staleError()
       return error
