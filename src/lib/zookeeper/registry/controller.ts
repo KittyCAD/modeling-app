@@ -37,6 +37,7 @@ import { ZookeeperFileRequestProcessor } from '@src/lib/zookeeper/registry/legac
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
   createZookeeperManagerActor,
+  type Exchange,
   hasBeenInterruptedOnLast,
   isMlCopilotUserRequest,
   type MlCopilotModeId,
@@ -260,9 +261,9 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
 
-function promptCorrelationId(snapshot: ZookeeperSnapshot) {
-  const request = snapshot.context.conversation?.exchanges.at(-1)?.request
-  if (isMlCopilotUserRequest(request)) return request.correlation_id
+function promptCorrelationId(exchange?: Exchange) {
+  if (isMlCopilotUserRequest(exchange?.request))
+    return exchange.request.correlation_id
 }
 
 const runningByBilling = new Map<BillingRegistryService, number>()
@@ -390,7 +391,7 @@ class SessionController implements ZookeeperSessionController {
   private readonly fileWriteToastId =
     `zookeeper-file-write:${crypto.randomUUID()}`
   private readonly promptRunning = signal(false)
-  private localPromptId?: string
+  private localPrompt?: string | { resumedFrom: Exchange['responses'][number] }
   private restoringMigration = false
 
   private thumbnailEditPending = false
@@ -1100,7 +1101,10 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     this.userStoppedTurn = false
-    this.localPromptId = promptCorrelationId(snapshot)
+    const exchange = snapshot.context.conversation?.exchanges.at(-1)
+    const resumedFrom = exchange?.responses.at(-1)
+    this.localPrompt =
+      promptCorrelationId(exchange) ?? (resumedFrom && { resumedFrom })
     this.resumeInterruptedTurnPending = true
     this.isResumingInterruptedTurnSignal.value = true
     this.continueCheck(snapshot, true)
@@ -1143,7 +1147,7 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.thumbnailEditPending = false
-    this.localPromptId = undefined
+    this.localPrompt = undefined
     this.isClearingChatSignal.value = true
     this.activeSubmission = undefined
     this.continueCheckGeneration += 1
@@ -1508,6 +1512,7 @@ class SessionController implements ZookeeperSessionController {
     } = snapshot.context
     this.currentConversationIdSignal.value =
       id ?? ('projectHost' in this.deps ? this.savedConversationId : undefined)
+    const exchange = conversation?.exchanges.at(-1)
     const pending = this.pendingTurn.peek()
     if (pending) {
       const sending = snapshot.matches({
@@ -1519,7 +1524,7 @@ class SessionController implements ZookeeperSessionController {
       // History pagination grows the transcript without starting a new turn.
       const finishedSending = pending.sending && !sending
       if (finishedSending && awaitingResponse && !abruptlyClosed) {
-        this.localPromptId = promptCorrelationId(snapshot)
+        this.localPrompt = promptCorrelationId(exchange)
       }
       if (
         id !== pending.conversationId ||
@@ -1533,12 +1538,16 @@ class SessionController implements ZookeeperSessionController {
         this.pendingTurn.value = { ...pending, sending: true }
       }
     }
-    if (
-      !id ||
-      setupFailed ||
-      (awaitingResponse && this.localPromptId !== promptCorrelationId(snapshot))
-    ) {
-      this.localPromptId = undefined
+    if (!id || setupFailed) this.localPrompt = undefined
+    // A replay can start mid-turn. Loading the request later preserves
+    // the resumed response, while a new prompt starts its own exchange.
+    if (this.localPrompt && awaitingResponse && exchange?.request) {
+      const promptId = promptCorrelationId(exchange)
+      const samePrompt =
+        typeof this.localPrompt === 'string'
+          ? this.localPrompt === promptId
+          : exchange.responses.includes(this.localPrompt.resumedFrom)
+      this.localPrompt = samePrompt ? promptId : undefined
     }
     if (!id || !conversation) return
 
@@ -1549,11 +1558,11 @@ class SessionController implements ZookeeperSessionController {
       conversation
     )
     if (
-      this.localPromptId &&
+      this.localPrompt &&
       !awaitingResponse &&
       snapshot.matches(ZookeeperManagerStates.Ready)
     ) {
-      this.localPromptId = undefined
+      this.localPrompt = undefined
       if (
         this.promptRunning.peek() &&
         !this.userStoppedTurn &&

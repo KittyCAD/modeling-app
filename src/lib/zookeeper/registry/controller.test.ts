@@ -217,8 +217,8 @@ class TestActor {
 const projectId = '24d8709c-8d07-4855-9357-f20d7d35a499'
 const projectPath = '/projects/bracket'
 
-function turn(id: string, ...responses: unknown[]): Partial<SnapshotContext> {
-  const request = {
+function turn(id?: string, ...responses: unknown[]): Partial<SnapshotContext> {
+  const request = id && {
     type: 'user',
     content: 'finish the bracket',
     correlation_id: id,
@@ -484,21 +484,36 @@ describe('Zookeeper session controller', () => {
     expect(notifyDesktop).not.toHaveBeenCalled()
   })
 
-  it.each(['local', 'peer'])(
-    'checks ownership on reconnect (%s)',
+  const reasoning = { reasoning: { type: 'markdown', content: 'Working' } }
+  const partial = { ...turn(undefined, reasoning), replayNextCursor: 'older' }
+
+  it.each(['local', 'peer', undefined])(
+    'checks ownership on reconnect (request ID %s)',
     async (id) => {
       const { actor, notifyDesktop } = await sendPrompt()
+      const replay = id ? turn(id, reasoning) : partial
       actor.emit('await', { ...turn('local'), abruptlyClosed: true })
-      actor.emit('wait-for-continue-check', {
-        ...turn(id),
-        awaitingResponse: false,
-      })
+      actor.emit('wait-for-continue-check', replay)
       await flushPromises()
-      actor.emit('ready-await', turn(id))
-      actor.emit('ready-await', turn(id, done))
-      expect(notifyDesktop).toHaveBeenCalledTimes(id === 'local' ? 1 : 0)
+      actor.emit('ready-await', { ...replay, awaitingResponse: true })
+      actor.emit('ready-await', turn(id, reasoning, done))
+      expect(notifyDesktop).toHaveBeenCalledTimes(id === 'peer' ? 0 : 1)
     }
   )
+
+  it('keeps a manual resume local when history reveals its request', async () => {
+    const { actor, controller, notifyDesktop } = createHarness()
+    actor.emit('wait-for-continue-check', partial)
+    controller.resumeInterruptedTurn()
+    await flushPromises()
+    actor.emit('ready-await', { ...partial, awaitingResponse: true })
+    actor.emit('ready-await', {
+      ...turn('local', reasoning),
+      awaitingResponse: true,
+    })
+    actor.emit('ready-await', turn('local', reasoning, done))
+    expect(notifyDesktop).toHaveBeenCalledOnce()
+  })
 
   it('finishes a detached edit against its own project before binding the reopened editor', async () => {
     const h = createHarness({ scoped: true })
