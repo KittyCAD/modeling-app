@@ -122,6 +122,7 @@ export function createTestKclScene(
     runtime: createTestKclRuntime(),
     isConnected: () => true,
     resize: vi.fn<KclSceneResource['resize']>(async () => {}),
+    suspend: vi.fn<KclSceneResource['suspend']>(),
     resume: vi.fn<KclSceneResource['resume']>(),
     applySettings: vi.fn<KclSceneResource['applySettings']>(async () => {}),
     frameModel: vi.fn<KclSceneResource['frameModel']>(async () => {}),

@@ -221,6 +221,8 @@ export function createKclSession<
       clearTimeout(owner.timer)
       if (opened.presentation !== 'geometry-only')
         element.appendChild(opened.element)
+      if (opened.presentation === 'local' && !element.parentElement)
+        opened.suspend()
       resource.value = opened
       state.value = { type: 'ready' }
       lastInput = Date.now()
@@ -241,7 +243,7 @@ export function createKclSession<
         )
       })
       await opened.resize(size)
-      if (current(owner)) opened.resume()
+      if (current(owner) && element.parentElement) opened.resume()
     } catch (cause) {
       fail(
         isErr(cause) ? cause : new Error('Unable to open the scene', { cause }),
@@ -477,6 +479,8 @@ export function createKclSession<
         observers.delete(observer)
         if (element.parentElement !== container) return
         element.remove()
+        const scene = resource.peek()
+        if (scene?.presentation === 'local') scene.suspend()
         if (!policy || disposed || !started) return
         const park = () => {
           rememberCamera('snapshot')
@@ -485,11 +489,7 @@ export function createKclSession<
           retryCount = 0
         }
         const lifetime = documentTab?.lifetime
-        if (
-          lifetime &&
-          !lifetime.aborted &&
-          resource.peek()?.presentation === 'local'
-        ) {
+        if (lifetime && !lifetime.aborted && scene?.presentation === 'local') {
           lifetime.addEventListener('abort', park, { once: true })
           stopRetaining = () => lifetime.removeEventListener('abort', park)
           return

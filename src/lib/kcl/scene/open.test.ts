@@ -60,6 +60,7 @@ const owned = vi.hoisted(() => {
       infra.push(this)
     }
     animate = vi.fn()
+    stop = vi.fn()
     onCanvasResized = vi.fn()
     dispose = disposeInfra
   }
@@ -119,6 +120,25 @@ function setup() {
     },
   }
 }
+it('pauses the detached overlay and starts just one loop on return', async () => {
+  const { options, preferences } = setup()
+  const scene = await openKclScene({ ...options, presentation: 'local' })
+  if (scene instanceof Error) return expect.fail(scene.message)
+  const [infra] = owned.infra
+  scene.resume()
+  expect(infra.animate).toHaveBeenCalledOnce()
+  scene.suspend()
+  expect(infra.stop).toHaveBeenCalledOnce()
+  scene.resume()
+  scene.resume()
+  expect(infra.animate).toHaveBeenCalledTimes(2)
+  scene.suspend()
+  await scene.dispose()
+  scene.resume()
+  expect(infra.animate).toHaveBeenCalledTimes(2)
+  preferences.dispose()
+})
+
 it('projects sketch handles in the document unit even when new files use inches', async () => {
   const { model, preferences, options } = setup()
   options.settings.current.value.modeling.defaultUnit.user = 'in'

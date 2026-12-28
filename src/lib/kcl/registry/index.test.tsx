@@ -271,6 +271,7 @@ it('resumes local tab A after B executes without running A again', async () => {
     await vi.waitFor(() =>
       expect(scenes[1]?.runtime.execute).toHaveBeenCalledOnce()
     )
+    expect(scenes[0].suspend).toHaveBeenCalledOnce()
     expect(scenes[0].dispose).not.toHaveBeenCalled()
     expect(scenes[0].element).not.toBeInTheDocument()
     mounted.rerender(a())
@@ -279,6 +280,7 @@ it('resumes local tab A after B executes without running A again', async () => {
       expect(options.presentation).toBe('local')
       expect(options.connectionPolicy).toBeUndefined()
     }
+    expect(scenes[0].resume).toHaveBeenCalledTimes(2)
     expect(scenes).toHaveLength(2)
     expect(scenes[0].runtime.execute).toHaveBeenCalledOnce()
     mounted.rerender(b())
