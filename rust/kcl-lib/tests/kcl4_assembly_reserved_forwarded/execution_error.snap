@@ -7,9 +7,9 @@ KCL Semantic error
   × semantic: `id` is a reserved name and cannot be defined in an assembly.
    ╭─[3:34]
  2 │ 
- 3 │ fn forward(body: Block) { return assembly::assembly(block = body) }
-   ·                                  ────────────────┬───────────────
-   ·                                                  ╰── in forward()
+ 3 │ fn forward(body: Block) { return assembly(block = body) }
+   ·                                  ───────────┬──────────
+   ·                                             ╰── in forward()
  4 │ 
    ╰────
    ╭─[8:5]

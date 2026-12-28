@@ -9,5 +9,5 @@ fn save(body: Block) {
 }
 saved = save() {
 }
-assembly::assembly(block = saved) {
+assembly(block = saved) {
 }

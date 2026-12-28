@@ -15,13 +15,13 @@ fn make(width) {
     abs(-on)
   }
 }
-fn forward(body: Block): assembly::AssemblyDefinition {
+fn forward(body: Block): AssemblyDefinition {
   width = 99
-  return assembly::assembly(block = body)
+  return assembly(block = body)
 }
 
 saved = make(width = 5)
 first = forward(body = saved)
-second = assembly::assembly(block = saved)
+second = assembly(block = saved)
 on = 10
 assert(on, isEqualTo = 10)

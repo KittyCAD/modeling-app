@@ -31,16 +31,7 @@ description: Result of parsing kcl4_assembly_nested.kcl
               "start": 0,
               "type": "Identifier"
             },
-            "path": [
-              {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "name": "assembly",
-                "start": 0,
-                "type": "Identifier"
-              }
-            ],
+            "path": [],
             "start": 0,
             "type": "Name",
             "type": "Name"
@@ -515,16 +506,7 @@ description: Result of parsing kcl4_assembly_nested.kcl
               "start": 0,
               "type": "Identifier"
             },
-            "path": [
-              {
-                "commentStart": 0,
-                "end": 0,
-                "moduleId": 0,
-                "name": "assembly",
-                "start": 0,
-                "type": "Identifier"
-              }
-            ],
+            "path": [],
             "start": 0,
             "type": "Name"
           },

@@ -1,5 +1,5 @@
 ---
-title: "assembly::AssemblyDefinition"
+title: "AssemblyDefinition"
 subtitle: "Type in std::assembly"
 excerpt: "A reusable description of an assembly created by `assembly()`."
 layout: manual
