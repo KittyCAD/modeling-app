@@ -50,12 +50,21 @@ export async function getCalculatedKclExpressionValue(
     allowStringArrays?: boolean
   }
 ) {
-  // Create a one-line program that assigns the value to a variable
+  // Assign the expression to a variable so we can read its value.
   const dummyProgramCode = `${DUMMY_VARIABLE_NAME} = ${value}`
   const wasmInstance = await rustContext.wasmInstancePromise
   const pResult = parse(dummyProgramCode, wasmInstance)
   if (err(pResult) || !resultIsOk(pResult)) return pResult
   const ast = pResult.program
+  const [result] = ast.body
+  if (
+    ast.body.length !== 1 ||
+    result.type !== 'VariableDeclaration' ||
+    result.declaration.id.name !== DUMMY_VARIABLE_NAME
+  ) {
+    return new Error('Enter a single KCL expression.')
+  }
+  const variableDeclaratorAstNode = result.declaration.init
 
   // Evaluate the input using the current model's settings and variables.
   const { execState } = await evaluateExpression({
@@ -63,15 +72,6 @@ export async function getCalculatedKclExpressionValue(
     rustContext,
   })
 
-  // Find the variable declaration for the result
-  const resultDeclaration = ast.body.find(
-    (a) =>
-      a.type === 'VariableDeclaration' &&
-      a.declaration.id?.name === DUMMY_VARIABLE_NAME
-  )
-  const variableDeclaratorAstNode =
-    resultDeclaration?.type === 'VariableDeclaration' &&
-    resultDeclaration?.declaration.init
   const varValue = execState.variables[DUMMY_VARIABLE_NAME]
 
   // Handle array values when allowArrays is true

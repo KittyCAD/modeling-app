@@ -40,6 +40,15 @@ describe('KCL expression calculations', () => {
     })
   })
 
+  it('rejects a second statement pasted into an expression field', async () => {
+    const { rustContext } = await buildTheWorldAndNoEngineConnection()
+    const result = await getCalculatedKclExpressionValue(
+      '20mm\nother = 30mm',
+      rustContext
+    )
+    expect(result).toBeInstanceOf(Error)
+  })
+
   it('returns NAN for an invalid expression', async () => {
     const { rustContext } = await buildTheWorldAndNoEngineConnection()
     const actual = await getCalculatedKclExpressionValue('1 + x', rustContext)
