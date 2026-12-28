@@ -35,6 +35,7 @@ import {
   deleteSelectionPromise,
   deletionErrorMessage,
 } from '@src/lang/modifyAst/deleteSelection'
+import { getPrimitiveEdgeSelections } from '@src/lang/modifyAst/edges'
 import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
 import {
   createModelingCodemodActor,
@@ -85,6 +86,7 @@ import {
   getEngineTopologyFallbackNormalized,
   isEnginePrimitiveSelection,
   isEngineRegionSelection,
+  removeEnginePrimitiveSelectionFromSelections,
   selectionBodyFace,
 } from '@src/lib/selections'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
@@ -529,7 +531,11 @@ function clearConsumedEdges(
       pick.entityRef?.type !== 'edge' ||
       !used.graphSelections.some((edge) => selectionV2Equals(pick, edge))
   )
-  return { selectionRanges: { ...before, graphSelections } }
+  const selectionRanges = getPrimitiveEdgeSelections(used).reduce(
+    removeEnginePrimitiveSelectionFromSelections,
+    { ...before, graphSelections }
+  )
+  return { selectionRanges }
 }
 
 export const modelingMachine = setup({
