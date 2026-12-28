@@ -59,6 +59,7 @@ export function geometryTool<Name extends keyof Commands>(name: Name) {
     title: name,
     area: 'kcl.modeling',
     needsExecution: true,
+    selectionSource: 'input',
     refactoring: 'kcl.refactor.' + name,
     collect(snapshot, input) {
       if (!accepts(input)) return new Error('Missing input for ' + name)

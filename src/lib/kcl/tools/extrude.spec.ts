@@ -12,7 +12,12 @@ profile = sketch(on = XY) {
 }
 region001 = region(segments = [profile.circle1])`
 
-it.each(['apply', 'replace before submission', 'replace model'] as const)(
+it.each([
+  'apply',
+  'clear selection',
+  'replace before submission',
+  'replace model',
+] as const)(
   'guards the Extrude edit against the initiating execution (%s)',
   async (change) => {
     const view = await openMachineTestView('streamed', source)
@@ -38,6 +43,21 @@ it.each(['apply', 'replace before submission', 'replace model'] as const)(
           executionId: Symbol(),
         })
       }
+      if (change === 'clear selection') {
+        view.owner.actor.send({
+          type: 'Set selection',
+          data: {
+            selectionType: 'enginePrimitiveSelection',
+            selection: {
+              type: 'enginePrimitive',
+              entityId: 'native-edge',
+              primitiveIndex: 0,
+              primitiveType: 'edge',
+            },
+          },
+        })
+        expect(view.view.context.selection.items.peek()).toHaveLength(1)
+      }
       const result = runCommand(command, {
         sketches: createSelectionFromArtifacts([region], graph),
         length,
@@ -47,6 +67,11 @@ it.each(['apply', 'replace before submission', 'replace model'] as const)(
         expect(run).not.toHaveBeenCalled()
         expect(view.view.editor.contents.peek()).toBe(source)
         return
+      }
+      if (change === 'clear selection') {
+        // Closing the dialog releases the live selection while Extrude is planning.
+        view.view.context.selection.clear()
+        expect(view.view.context.selection.items.peek()).toHaveLength(0)
       }
       if (change === 'replace model') {
         view.scene.selection.setModel({
