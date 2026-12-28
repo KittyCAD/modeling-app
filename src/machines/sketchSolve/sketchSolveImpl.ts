@@ -73,7 +73,6 @@ import {
   toastSketchSolveExecOutcomeErrors,
 } from '@src/machines/sketchSolve/sketchSolveErrors'
 import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
-import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 import {
   fromCallback,
@@ -257,7 +256,7 @@ export const equipTools = Object.freeze({
   angledRectTool: workflowActor,
   centerRectTool: workflowActor,
   cornerRectTool: workflowActor,
-  dimensionTool,
+  dimensionTool: workflowActor,
   pointTool: workflowActor,
   lineTool: workflowActor,
   splineTool: workflowActor,

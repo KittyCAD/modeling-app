@@ -1,3 +1,4 @@
+import { dimension } from '@src/lib/kcl/sketch/dimension'
 import { trim } from '@src/lib/kcl/sketch/trim'
 import { spline } from '@src/lib/kcl/sketch/spline'
 import { tangentialArc } from '@src/lib/kcl/sketch/tangentialArc'
@@ -19,6 +20,7 @@ export const builtInSketchTools: readonly SketchTool[] = [
   centerArc,
   ...rectangles,
   trim,
+  dimension,
   spline,
 ]
 

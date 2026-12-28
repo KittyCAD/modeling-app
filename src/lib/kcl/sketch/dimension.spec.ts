@@ -1,3 +1,4 @@
+import { sketchWorkflow } from '@src/lib/kcl/machine/sketchWorkflow'
 import type {
   ApiConstraint,
   ApiObject,
@@ -13,10 +14,9 @@ import {
   buildDimensionDistanceConstraint,
   type DimensionAngleDraftContext,
   type DimensionDistanceDraftContext,
-  machine as dimensionTool,
   getDimensionAngleSelection,
   getDimensionDistanceType,
-} from '@src/machines/sketchSolve/tools/dimensionTool'
+} from '@src/lib/kcl/sketch/dimension'
 import {
   createLineApiObject,
   createMockKclManager,
@@ -26,7 +26,7 @@ import {
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 import { describe, expect, it, vi } from 'vitest'
-import { assign, createActor, setup, waitFor } from 'xstate'
+import { afterEach } from 'vitest'
 
 function createSketchApiObject({ id }: { id: number }): ApiObject {
   return {
@@ -79,6 +79,11 @@ function createMouseEvent(point: Coords2d) {
     },
   }
 }
+
+const afterEachSession: Array<{ dispose(): Promise<unknown> }> = []
+afterEach(async () => {
+  for (const session of afterEachSession.splice(0)) await session.dispose()
+})
 
 function createParentHarness(
   objects: ApiObject[],
@@ -154,74 +159,28 @@ function createParentHarness(
   ) as typeof rustContext.deleteObjects
 
   const sceneGraphDelta = createSceneGraphDelta(objects)
-  const parentMachine = setup({
-    types: {
-      context: {} as {
-        sceneGraphDelta: typeof sceneGraphDelta
+  const session = sketchWorkflow(
+    {
+      input: {
+        toolId: 'dimensionTool',
+        sceneInfra,
+        rustContext,
+        kclManager,
+        sketchId: 0,
+        initialSelectionIds: options.initialSelectionIds,
+        initialSelectionCoordinates: options.initialSelectionCoordinates,
+        initialObjects: sceneGraphDelta.new_graph.objects,
+        keepSelection: options.keepSelection,
       },
-      events: {} as
-        | { type: 'update selected ids'; data: unknown }
-        | { type: 'update hovered id'; data: unknown }
-        | {
-            type: 'update sketch outcome'
-            data: { sceneGraphDelta: typeof sceneGraphDelta }
-          }
-        | { type: 'set draft entities'; data: unknown }
-        | { type: 'clear draft entities' }
-        | { type: 'delete draft entities' },
-      input: {},
+      snapping: {},
+      read: () => ({ selectedIds: [], objects: currentObjects, sketchId: 0 }),
+      deleteDraft: vi.fn(),
+      publish: (event) => events.push(event),
     },
-    actors: {
-      childTool: dimensionTool,
-    },
-    actions: {
-      'record event': assign(({ context, event }) => {
-        events.push(event)
-        if (event.type !== 'update sketch outcome') {
-          return {}
-        }
-
-        return {
-          sceneGraphDelta: event.data.sceneGraphDelta,
-        }
-      }),
-    },
-  }).createMachine({
-    context: {
-      sceneGraphDelta,
-    },
-    initial: 'running',
-    on: {
-      'update selected ids': { actions: 'record event' },
-      'update hovered id': { actions: 'record event' },
-      'update sketch outcome': { actions: 'record event' },
-      'set draft entities': { actions: 'record event' },
-      'clear draft entities': { actions: 'record event' },
-      'delete draft entities': { actions: 'record event' },
-    },
-    states: {
-      running: {
-        invoke: {
-          id: 'childTool',
-          src: 'childTool',
-          input: {
-            sceneInfra,
-            rustContext,
-            kclManager,
-            sketchId: 0,
-            initialSelectionIds: options.initialSelectionIds,
-            initialSelectionCoordinates: options.initialSelectionCoordinates,
-            initialObjects: sceneGraphDelta.new_graph.objects,
-            keepSelection: options.keepSelection,
-          },
-        },
-      },
-    },
-  })
-
-  const actor = createActor(parentMachine, { input: {} }).start()
+    () => {}
+  )
+  if (session) afterEachSession.push(session)
   return {
-    actor,
     sceneInfra,
     rustContext,
     events,
@@ -472,17 +431,13 @@ describe('dimensionTool', () => {
   it('creates a distance draft after selecting the origin and a point', async () => {
     const sketch = createSketchApiObject({ id: 0 })
     const point = createPointApiObject({ id: 2, x: 4, y: 3 })
-    const { actor, sceneInfra, rustContext } = createParentHarness([
-      sketch,
-      point,
-    ])
+    const { sceneInfra, rustContext } = createParentHarness([sketch, point])
     const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
 
     callbacks.onClick(createMouseEvent([0, 0]))
     callbacks.onClick(createMouseEvent([4, 3]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
     expect((rustContext.addConstraint as any).mock.calls[0][2]).toMatchObject({
@@ -496,7 +451,7 @@ describe('dimensionTool', () => {
     const sketch = createSketchApiObject({ id: 0 })
     const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
     const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
-    const { actor, sceneInfra, rustContext } = createParentHarness([
+    const { sceneInfra, rustContext } = createParentHarness([
       sketch,
       point0,
       point1,
@@ -506,8 +461,7 @@ describe('dimensionTool', () => {
     callbacks.onClick(createMouseEvent([0, 0]))
     callbacks.onClick(createMouseEvent([4, 3]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
     expect((rustContext.addConstraint as any).mock.calls[0][2]).toEqual({
@@ -522,8 +476,7 @@ describe('dimensionTool', () => {
     })
 
     callbacks.onMove(createMouseEvent([2, 5]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.editDistanceConstraint as any).mock.calls.length === 1
     )
     expect(
@@ -540,8 +493,7 @@ describe('dimensionTool', () => {
     })
 
     callbacks.onClick(createMouseEvent([6, 1]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.editDistanceConstraint as any).mock.calls.length === 2
     )
     expect(
@@ -564,7 +516,7 @@ describe('dimensionTool', () => {
     const sketch = createSketchApiObject({ id: 0 })
     const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
     const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
-    const { actor, sceneInfra, rustContext } = createParentHarness([
+    const { sceneInfra, rustContext } = createParentHarness([
       sketch,
       point0,
       point1,
@@ -574,8 +526,7 @@ describe('dimensionTool', () => {
     callbacks.onClick(createMouseEvent([4, 3]))
     callbacks.onClick(createMouseEvent([0, 0]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
     expect((rustContext.addConstraint as any).mock.calls[0][2]).toMatchObject({
@@ -585,8 +536,7 @@ describe('dimensionTool', () => {
     })
 
     callbacks.onMove(createMouseEvent([2, 5]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.editDistanceConstraint as any).mock.calls.length === 1
     )
     expect(
@@ -599,8 +549,7 @@ describe('dimensionTool', () => {
     })
 
     callbacks.onClick(createMouseEvent([6, 1]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.editDistanceConstraint as any).mock.calls.length === 2
     )
     expect(
@@ -619,7 +568,7 @@ describe('dimensionTool', () => {
     const lineEnd = createPointApiObject({ id: 2, x: 10, y: 0 })
     const point = createPointApiObject({ id: 3, x: 5, y: 4 })
     const line = createLineApiObject({ id: 10, start: 1, end: 2 })
-    const { actor, sceneInfra, rustContext } = createParentHarness([
+    const { sceneInfra, rustContext } = createParentHarness([
       sketch,
       lineStart,
       lineEnd,
@@ -631,8 +580,7 @@ describe('dimensionTool', () => {
     callbacks.onClick(createMouseEvent(clicks[0]))
     callbacks.onClick(createMouseEvent(clicks[1]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
     expect((rustContext.addConstraint as any).mock.calls[0][2]).toMatchObject({
@@ -664,7 +612,7 @@ describe('dimensionTool', () => {
     const line1End = createPointApiObject({ id: 4, x: 10, y: 4 })
     const line0 = createLineApiObject({ id: 10, start: 1, end: 2 })
     const line1 = createLineApiObject({ id: 11, start: 3, end: 4 })
-    const { actor, sceneInfra, rustContext } = createParentHarness([
+    const { sceneInfra, rustContext } = createParentHarness([
       sketch,
       line0Start,
       line0End,
@@ -678,8 +626,7 @@ describe('dimensionTool', () => {
     callbacks.onClick(createMouseEvent([5, 0]))
     callbacks.onClick(createMouseEvent([5, 4]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
     expect((rustContext.addConstraint as any).mock.calls[0][2]).toMatchObject({
@@ -718,7 +665,7 @@ describe('dimensionTool', () => {
       })
       const line0 = createLineApiObject({ id: 10, start: 1, end: 2 })
       const line1 = createLineApiObject({ id: 11, start: 3, end: 4 })
-      const { actor, sceneInfra, rustContext } = createParentHarness([
+      const { sceneInfra, rustContext } = createParentHarness([
         sketch,
         line0Start,
         line0End,
@@ -732,8 +679,7 @@ describe('dimensionTool', () => {
       callbacks.onClick(createMouseEvent(clicks[0]))
       callbacks.onClick(createMouseEvent(clicks[1]))
 
-      await waitFor(
-        actor,
+      await vi.waitUntil(
         () => (rustContext.addConstraint as any).mock.calls.length === 1
       )
       expect((rustContext.addConstraint as any).mock.calls[0][2]).toMatchObject(
@@ -750,15 +696,14 @@ describe('dimensionTool', () => {
     const sketch = createSketchApiObject({ id: 0 })
     const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
     const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
-    const { actor, sceneInfra, rustContext } = createParentHarness(
+    const { sceneInfra, rustContext } = createParentHarness(
       [sketch, point0, point1],
       { initialSelectionIds: [1, 2] }
     )
     const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
 
     callbacks.onMove(createMouseEvent([2, 5]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
 
@@ -771,7 +716,7 @@ describe('dimensionTool', () => {
     const sketch = createSketchApiObject({ id: 0 })
     const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
     const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
-    const { actor, sceneInfra, rustContext, events } = createParentHarness(
+    const { sceneInfra, rustContext, events } = createParentHarness(
       [sketch, point0, point1],
       { keepSelection: true }
     )
@@ -779,14 +724,12 @@ describe('dimensionTool', () => {
 
     callbacks.onClick(createMouseEvent([0, 0]))
     callbacks.onClick(createMouseEvent([4, 3]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
 
     callbacks.onClick(createMouseEvent([2, 5]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () =>
         events.filter((event) => event.type === 'update selected ids')
           .length === 3
@@ -806,15 +749,13 @@ describe('dimensionTool', () => {
   it('starts distance placement with a preselected origin and point', async () => {
     const sketch = createSketchApiObject({ id: 0 })
     const point = createPointApiObject({ id: 2, x: 4, y: 3 })
-    const { actor, sceneInfra, rustContext } = createParentHarness(
-      [sketch, point],
-      { initialSelectionIds: [ORIGIN_TARGET, 2] }
-    )
+    const { sceneInfra, rustContext } = createParentHarness([sketch, point], {
+      initialSelectionIds: [ORIGIN_TARGET, 2],
+    })
     const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
 
     callbacks.onMove(createMouseEvent([2, 5]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
 
@@ -831,7 +772,7 @@ describe('dimensionTool', () => {
     const lineEnd = createPointApiObject({ id: 2, x: 10, y: 0 })
     const point = createPointApiObject({ id: 3, x: 5, y: 4 })
     const line = createLineApiObject({ id: 10, start: 1, end: 2 })
-    const { actor, sceneInfra, rustContext } = createParentHarness(
+    const { sceneInfra, rustContext } = createParentHarness(
       [sketch, lineStart, lineEnd, point, line],
       {
         initialSelectionIds: [10, 3],
@@ -841,8 +782,7 @@ describe('dimensionTool', () => {
     const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
 
     callbacks.onMove(createMouseEvent([8, 6]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
 
@@ -865,7 +805,7 @@ describe('dimensionTool', () => {
     const line1End = createPointApiObject({ id: 4, x: 10, y: 4 })
     const line0 = createLineApiObject({ id: 10, start: 1, end: 2 })
     const line1 = createLineApiObject({ id: 11, start: 3, end: 4 })
-    const { actor, sceneInfra, rustContext } = createParentHarness(
+    const { sceneInfra, rustContext } = createParentHarness(
       [sketch, line0Start, line0End, line1Start, line1End, line0, line1],
       {
         initialSelectionIds: [10, 11],
@@ -875,8 +815,7 @@ describe('dimensionTool', () => {
     const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
 
     callbacks.onMove(createMouseEvent([5, 7]))
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
 
@@ -903,15 +842,13 @@ describe('dimensionTool', () => {
     const line0 = createLineApiObject({ id: 10, start: 1, end: 2 })
     const line1 = createLineApiObject({ id: 11, start: 1, end: 3 })
     const objects = [sketch, origin, line0End, line1End, line0, line1]
-    const { actor, sceneInfra, rustContext, events } =
-      createParentHarness(objects)
+    const { sceneInfra, rustContext, events } = createParentHarness(objects)
     const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
 
     callbacks.onClick(createMouseEvent([8, 0]))
     callbacks.onClick(createMouseEvent([2.5, 4.330127018922193]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
 
@@ -939,11 +876,10 @@ describe('dimensionTool', () => {
     })
     callbacks.onClick(createMouseEvent([4, 3]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.editAngleConstraint as any).mock.calls.length === 1
     )
-    await waitFor(actor, () =>
+    await vi.waitUntil(() =>
       events.some(
         (event) =>
           event.type === 'update hovered id' &&
@@ -1000,21 +936,19 @@ describe('dimensionTool', () => {
     const line0 = createLineApiObject({ id: 10, start: 1, end: 2 })
     const line1 = createLineApiObject({ id: 11, start: 1, end: 3 })
     const objects = [sketch, origin, line0End, line1End, line0, line1]
-    const { actor, sceneInfra, rustContext } = createParentHarness(objects)
+    const { sceneInfra, rustContext } = createParentHarness(objects)
     const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
 
     callbacks.onClick(createMouseEvent([8, 0]))
     callbacks.onClick(createMouseEvent([2.5, 4.330127018922193]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
 
     callbacks.onMove(createMouseEvent([0, 10]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.editAngleConstraint as any).mock.calls.length === 1
     )
 
@@ -1053,18 +987,14 @@ describe('dimensionTool', () => {
     const line0 = createLineApiObject({ id: 10, start: 1, end: 2 })
     const line1 = createLineApiObject({ id: 11, start: 1, end: 3 })
     const objects = [sketch, origin, line0End, line1End, line0, line1]
-    const { actor, sceneInfra, rustContext, events } = createParentHarness(
-      objects,
-      {
-        initialSelectionIds: [10, 11],
-      }
-    )
+    const { sceneInfra, rustContext, events } = createParentHarness(objects, {
+      initialSelectionIds: [10, 11],
+    })
     const callbacks = (sceneInfra.setCallbacks as any).mock.calls[0][0]
 
     callbacks.onMove(createMouseEvent([-1, -0.6]))
 
-    await waitFor(
-      actor,
+    await vi.waitUntil(
       () => (rustContext.addConstraint as any).mock.calls.length === 1
     )
 
