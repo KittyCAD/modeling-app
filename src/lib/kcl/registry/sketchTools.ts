@@ -1,3 +1,4 @@
+import { constraintTools } from '@src/lib/kcl/sketch/constraints'
 import { dimension } from '@src/lib/kcl/sketch/dimension'
 import { trim } from '@src/lib/kcl/sketch/trim'
 import { spline } from '@src/lib/kcl/sketch/spline'
@@ -20,6 +21,7 @@ export const builtInSketchTools: readonly SketchTool[] = [
   centerArc,
   ...rectangles,
   trim,
+  ...constraintTools,
   dimension,
   spline,
 ]

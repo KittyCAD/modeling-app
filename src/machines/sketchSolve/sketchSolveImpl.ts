@@ -72,7 +72,6 @@ import {
   toastSketchSolveError,
   toastSketchSolveExecOutcomeErrors,
 } from '@src/machines/sketchSolve/sketchSolveErrors'
-import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 import {
   fromCallback,
@@ -265,7 +264,16 @@ export const equipTools = Object.freeze({
   circleTool: workflowActor,
   tangentialArcTool: workflowActor,
   threePointArcTool: workflowActor,
-  ...constraintToolMachines,
+  coincidentConstraintTool: workflowActor,
+  midpointConstraintTool: workflowActor,
+  tangentConstraintTool: workflowActor,
+  symmetricConstraintTool: workflowActor,
+  parallelConstraintTool: workflowActor,
+  equalLengthConstraintTool: workflowActor,
+  horizontalConstraintTool: workflowActor,
+  verticalConstraintTool: workflowActor,
+  perpendicularConstraintTool: workflowActor,
+  fixedConstraintTool: workflowActor,
 })
 
 type ToolActorRef = ActorRefFrom<(typeof equipTools)[EquipTool]>
