@@ -498,6 +498,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn remote_history_supplies_hide_calls_to_the_reader() {
+        let (_, project) = project().await;
+        let mut response = response();
+        let id = kcl_api::ArtifactId::placeholder();
+        let module_id = ModuleId::from_usize(1);
+        let source_range = [0, 10, 1].into();
+        let hide = kcl_api::Operation::StdLibCall {
+            name: "hide".into(),
+            unlabeled_arg: Some(kcl_api::OpArg::new(
+                kcl_api::OpKclValue::Plane { artifact_id: id },
+                source_range,
+            )),
+            labeled_args: Default::default(),
+            node_path: Default::default(),
+            source_range,
+            stdlib_entry_source_range: None,
+            is_error: false,
+        };
+        response.operations.insert(module_id, vec![hide.clone()]);
+        let outcome = project.outcome(Ok(response), 1).unwrap();
+        let reader = crate::feature_tree::FeatureTreeReader::new(outcome.operations);
+        assert!(reader.is_hidden(id));
+        assert_eq!(reader.hide_operation(id), Some(&hide));
+    }
+
+    #[tokio::test]
     async fn diagnostics_keep_the_client_entrypoint_name() {
         let ctx = ExecutorContext::new_mock(None).await;
         let program = Program::parse_no_errs("@settings(kclVersion = 3.0)\nvalue = 1").unwrap();

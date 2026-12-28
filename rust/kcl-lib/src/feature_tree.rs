@@ -41,22 +41,30 @@ fn operations_in_module_order(history: &OperationsByModule) -> impl Iterator<Ite
     })
 }
 
-/// Own one execution's finalized history and build each index on demand.
+/// Index hides immediately and build the remaining indexes on demand.
 pub struct FeatureTreeReader {
     history: OperationsByModule,
     numeric_declarations: OnceCell<Vec<OperationRef>>,
     tree: OnceCell<FeatureTree>,
-    hides: OnceCell<HashMap<ArtifactId, OperationRef>>,
+    hides: HashMap<ArtifactId, OperationRef>,
     source_ranges: OnceCell<OperationRangeIndex>,
 }
 
 impl FeatureTreeReader {
     pub fn new(history: OperationsByModule) -> Self {
+        // Index the finalized history once: remote execution and cache replay
+        // can supply operations without going through push_op.
+        let mut hides = HashMap::new();
+        for (position, operation) in operations_in_module_order(&history) {
+            crate::execution::visit_hide_ids(operation, |id| {
+                hides.entry(id).or_insert(position);
+            });
+        }
         Self {
             history,
             numeric_declarations: OnceCell::new(),
             tree: OnceCell::new(),
-            hides: OnceCell::new(),
+            hides,
             source_ranges: OnceCell::new(),
         }
     }
@@ -164,18 +172,13 @@ impl FeatureTreeReader {
             .resolve(&self.history)
     }
 
+    pub fn is_hidden(&self, id: ArtifactId) -> bool {
+        self.hides.contains_key(&id)
+    }
+
     /// First matching call in raw history, including hidden groups and imports.
     pub fn hide_operation(&self, id: ArtifactId) -> Option<&Operation> {
-        let hides = self.hides.get_or_init(|| {
-            let mut hides = HashMap::new();
-            for (position, operation) in operations_in_module_order(&self.history) {
-                crate::execution::visit_hide_ids(operation, |id| {
-                    hides.entry(id).or_insert(position);
-                });
-            }
-            hides
-        });
-        hides.get(&id)?.resolve(&self.history)
+        self.hides.get(&id)?.resolve(&self.history)
     }
 }
 
@@ -851,7 +854,7 @@ mod tests {
     }
 
     #[test]
-    fn count_includes_hidden_calls_and_group_boundaries_without_building_indexes() {
+    fn count_includes_hidden_calls_and_group_boundaries_without_building_tree() {
         let reader = FeatureTreeReader::new(history([
             (0, vec![call("hide")]),
             (1, vec![function(), Operation::GroupEnd]),
@@ -859,7 +862,7 @@ mod tests {
         assert_eq!(reader.operation_count(), 3);
         assert!(reader.numeric_declarations.get().is_none());
         assert!(reader.tree.get().is_none());
-        assert!(reader.hides.get().is_none());
+        assert!(reader.hides.is_empty());
         assert_eq!(FeatureTreeReader::new(history([])).operation_count(), 0);
     }
 
@@ -912,7 +915,7 @@ mod tests {
         );
         assert_eq!(reader.numeric_variables(), expected);
         assert!(reader.tree.get().is_none());
-        assert!(reader.hides.get().is_none());
+        assert!(reader.hides.is_empty());
     }
 
     #[test]
@@ -932,22 +935,29 @@ mod tests {
     }
 
     #[test]
-    fn hide_lookup_uses_first_call_in_numeric_module_order_without_building_rows() {
+    fn hide_index_is_eager_and_keeps_the_first_grouped_call_in_numeric_module_order() {
         let id = ArtifactId::placeholder();
-        let hide = |offset| {
+        let other_id = uuid::Uuid::from_u128(1).into();
+        let missing_id = uuid::Uuid::from_u128(2).into();
+        let hide = |offset, is_error| {
             let mut op = call("hide");
             if let Operation::StdLibCall {
                 unlabeled_arg,
                 source_range,
+                is_error: op_is_error,
                 ..
             } = &mut op
             {
+                *op_is_error = is_error;
                 *source_range = [offset, offset + 1, 0].into();
                 *unlabeled_arg = Some(kcl_api::OpArg::new(
                     OpKclValue::Array {
-                        value: vec![OpKclValue::Helix {
-                            value: Box::new(kcl_api::OpHelix::new(id)),
-                        }],
+                        value: vec![
+                            OpKclValue::Helix {
+                                value: Box::new(kcl_api::OpHelix::new(id)),
+                            },
+                            OpKclValue::Plane { artifact_id: other_id },
+                        ],
                     },
                     *source_range,
                 ));
@@ -955,12 +965,21 @@ mod tests {
             op
         };
         let reader = FeatureTreeReader::new(history([
-            (2, vec![hide(2)]),
-            (1, vec![function(), hide(1), Operation::GroupEnd, hide(3)]),
+            (2, vec![hide(2, false)]),
+            (1, vec![function(), hide(1, true), Operation::GroupEnd, hide(3, false)]),
         ]));
-        assert_eq!(reader.hide_operation(id), Some(&hide(1)));
+        assert_eq!(reader.hides.len(), 2);
+        for _ in 0..2 {
+            assert!(reader.is_hidden(id));
+            assert!(reader.is_hidden(other_id));
+            assert!(!reader.is_hidden(missing_id));
+            assert_eq!(reader.hide_operation(id), Some(&hide(1, true)));
+            assert_eq!(reader.hide_operation(other_id), Some(&hide(1, true)));
+            assert_eq!(reader.hide_operation(missing_id), None);
+        }
         assert!(reader.numeric_declarations.get().is_none());
         assert!(reader.tree.get().is_none());
+        assert!(reader.source_ranges.get().is_none());
     }
 
     #[test]
