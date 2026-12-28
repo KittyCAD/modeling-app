@@ -1,9 +1,8 @@
 import {
-  usePreferenceInputs,
+  useSettingsPages,
   useZookeeperAccount,
 } from '@src/lib/settings/components/usePreferences'
 import {
-  availableCategories,
   zookeeperPreferences,
   modelingGroups,
 } from '@src/lib/settings/preferences'
@@ -62,7 +61,9 @@ export const AllSettingsFields = forwardRef(
     const { accountId, token } = useZookeeperAccount()
     const { settings, layout } = app
     const { section, select } = useSettingsNavigation()
-    const { context, hasFeature } = usePreferenceInputs()
+    const { categories: visibleCategories } = useSettingsPages(
+      projectPath !== undefined
+    )
     const canRevealSettingsFolder =
       level === 'project'
         ? canRevealPathInFileExplorer(
@@ -71,13 +72,10 @@ export const AllSettingsFields = forwardRef(
           )
         : canRevealInFileExplorer()
 
-    const visibleCategories = availableCategories(
-      context,
-      projectPath !== undefined,
-      hasFeature
-    )
-    const categories = [
-      ...visibleCategories.map(({ name }) => name),
+    const general = [
+      ...visibleCategories
+        .filter((item) => !item.group)
+        .map(({ name }) => name),
       'zookeeper',
       'keybindings',
       'plugins',
@@ -85,6 +83,25 @@ export const AllSettingsFields = forwardRef(
       'resets',
       'about',
     ]
+    const groups = [
+      { label: '', items: general },
+      {
+        label: 'Core plugin settings',
+        items: visibleCategories
+          .filter((item) => item.group === 'plugins')
+          .map((item) => item.name),
+      },
+      {
+        label: 'Community plugin settings',
+        items: visibleCategories
+          .filter((item) => item.group === 'community')
+          .map((item) => item.name),
+      },
+    ]
+    const categories = groups.flatMap((group) => group.items)
+    const label = (name: string) =>
+      visibleCategories.find((item) => item.name === name)?.title ??
+      categoryLabel(name)
     const target =
       section.target === 'workspaces' ? 'category-layout' : section.target
     const selected =
@@ -92,8 +109,10 @@ export const AllSettingsFields = forwardRef(
         ? 'zookeeper'
         : undefined) ??
       categories.find((name) => target === sectionId(name)) ??
-      visibleCategories.find(({ fields }) =>
-        fields.some(([name]) => name === target)
+      visibleCategories.find(({ name: category, fields }) =>
+        fields.some(
+          ([name]) => name === target || category + '.' + name === target
+        )
       )?.name ??
       (categories.includes('app') ? 'app' : categories[0])
 
@@ -131,7 +150,8 @@ export const AllSettingsFields = forwardRef(
       <>
         <SettingsSectionsList
           search={search}
-          categories={categories}
+          groups={groups}
+          label={label}
           selected={activeLevel ? selected : (section.tab ?? selected)}
           onSelect={(category) => {
             if (
@@ -150,9 +170,7 @@ export const AllSettingsFields = forwardRef(
           <div ref={scrollRef}>
             <fieldset className="flex min-w-0 flex-col px-6 py-5">
               <h2 id={sectionId(selected)} className="text-lg font-bold">
-                {selected === 'about'
-                  ? 'About Design Studio'
-                  : categoryLabel(selected)}
+                {selected === 'about' ? 'About Design Studio' : label(selected)}
               </h2>
               {visitedInstructions && (
                 <div className={styles.subsection} hidden={!showInstructions}>
@@ -214,13 +232,13 @@ export const AllSettingsFields = forwardRef(
                       <SettingsSection
                         stacked
                         title="Reset settings"
-                        description={`Restore settings to their default values. Your settings are saved in
-                    ${
-                      isDesktop()
-                        ? ' a file in the app data folder for your OS.'
-                        : " your browser's local storage."
-                    }
-                  `}
+                        description={
+                          level === 'project'
+                            ? 'Remove overrides for this project and use your user preferences.'
+                            : isDesktop()
+                              ? 'Restore user defaults in the app data folder. Project overrides stay in place.'
+                              : 'Restore user defaults in this browser. Project overrides stay in place.'
+                        }
                       >
                         <div className="flex flex-col items-start gap-4">
                           {canRevealSettingsFolder && (
@@ -353,6 +371,8 @@ function ScopedField({
   const { settings } = useApp()
   const { section } = useSettingsNavigation()
   const [level, setLevel] = useState(preferred)
+  const target =
+    section.target === category + '.' + name ? section.target : name
   const title = setting.title ?? formatSettingsLabel(name)
   const shared = projectPath !== undefined && !setting.hideOnLevel
   const locked = level === 'project' && projectReadOnly
@@ -360,8 +380,8 @@ function ScopedField({
   const legacyOverride = overridden && setting.hideOnLevel === 'project'
   return (
     <SettingsSection
-      id={name}
-      className={section.target === name ? 'bg-primary/5' : ''}
+      id={target}
+      className={section.target === target ? 'bg-primary/5' : ''}
       scopeControl={
         projectPath !== undefined && (
           <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-2">
@@ -380,15 +400,13 @@ function ScopedField({
                 <option value="project">This project</option>
               </select>
             ) : (
-              projectPath !== undefined && (
-                <span>
-                  {legacyOverride
-                    ? 'User default'
-                    : level === 'user'
-                      ? 'User only'
-                      : 'Project only'}
-                </span>
-              )
+              <span>
+                {legacyOverride
+                  ? 'User default'
+                  : level === 'user'
+                    ? 'User only'
+                    : 'Project only'}
+              </span>
             )}
             {legacyOverride && (
               <>

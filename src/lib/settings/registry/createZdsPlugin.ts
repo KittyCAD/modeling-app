@@ -39,6 +39,8 @@ export type ZdsPluginFeatureActivationPolicy = {
 export type ZdsPluginActivationSetting = {
   /** A bundled plugin can also default to off. Origin determines its management page. */
   origin?: 'bundled' | 'local'
+  /** Categories presented while the plugin is active. Stored fields may outlive its UI. */
+  settingsCategories?: readonly string[]
   pluginId: string
   category: ZdsPluginActivationSettingCategory
   settingName: string
@@ -87,6 +89,7 @@ type ZdsPluginSpec = {
   description: string
   items: readonly Extension[]
   origin?: ZdsPluginActivationSetting['origin']
+  settingsCategories?: readonly string[]
   defaultSetting?: ZdsPluginDefault
   activationSetting?: ZdsPluginActivationSettingSpec
 }
@@ -101,6 +104,7 @@ type ZdsPluginSpec = {
  */
 export function createZdsPlugin({
   origin = 'bundled',
+  settingsCategories,
   defaultSetting = 'core',
   ...spec
 }: ZdsPluginSpec): readonly Extension[] {
@@ -147,6 +151,7 @@ export function createZdsPlugin({
         ({
           pluginId: spec.id,
           origin,
+          settingsCategories,
           category: activationSetting.category,
           settingName: activationSetting.settingName,
           featurePolicy: activationSetting.featurePolicy,

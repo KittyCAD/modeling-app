@@ -18,6 +18,7 @@ function domainDefaults() {
   return {
     app: {
       ...appearancePreferences.app,
+      ...autosavePreferences,
       ...engineConnectionPreferences.app,
       ...kclPreferences.app,
       ...projectLibrariesPreferences.app,
@@ -43,8 +44,7 @@ export type SettingsType = CoreSettingsType & {
     startupWorkspace: Setting<string | undefined>
     workspaces: Setting<readonly Workspace[]>
   }
-  textEditor: ReturnType<typeof instantiateSettings<typeof editorPreferences>> &
-    ReturnType<typeof instantiateSettings<typeof autosavePreferences>>
+  textEditor: ReturnType<typeof instantiateSettings<typeof editorPreferences>>
   app: CoreSettingsType['app'] & {
     libraries: Setting<ProjectLibrarySetting[]>
   }
@@ -58,7 +58,7 @@ export function withDomainDefaults(
   // the same definitions there, and instantiate each field exactly once.
   const definitions: ResolvedExtensionSettings = {
     ...domainDefaults(),
-    textEditor: { ...editorPreferences, ...autosavePreferences },
+    textEditor: editorPreferences,
     plugins: {},
   }
   for (const [category, fields] of Object.entries(extensionSettings)) {

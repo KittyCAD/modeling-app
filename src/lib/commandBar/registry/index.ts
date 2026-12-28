@@ -61,6 +61,7 @@ const commandBar = createZdsPlugin({
   description: 'Command bar controls.',
   items: [commandBarHeaderItem, contribute(launchFacet, () => commandLaunch)],
   defaultSetting: 'core',
+  settingsCategories: ['commandBar'],
 })
 export default [
   contribute(settingsFacet, () => commandBarPreferences),

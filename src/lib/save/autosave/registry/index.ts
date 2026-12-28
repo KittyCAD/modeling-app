@@ -26,7 +26,7 @@ const extension = factory({
                   matchesEditor(policy.matches, editorMatchContext(editor))
               )
               const setting =
-                settings.settingsService.current.value?.current.value.textEditor
+                settings.settingsService.current.value?.current.value.app
                   .autosave?.currentSignal.value
               return required || setting === true
             }
@@ -41,6 +41,6 @@ const extension = factory({
 export default [
   extension,
   contribute(settingsFacet, () => ({
-    textEditor: autosavePreferences,
+    app: autosavePreferences,
   })),
 ]

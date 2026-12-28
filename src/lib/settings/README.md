@@ -35,3 +35,21 @@ project settings.
 Closing a project session prevents another project settings write from being
 submitted. A filesystem write already submitted may still finish against its
 captured project path.
+
+## Sidebar and plugin settings
+
+The sidebar and search use the same [visible pages](components/usePreferences.ts).
+A shared preference has one editor. Changing its scope switches between the
+user and project values without writing either value. Existing links with
+`settings=user` or `settings=project` choose the initial editing scope.
+
+Bundled plugins appear in Core plugins even when disabled by default. Set
+`origin: 'local'` on a local registration to place it in Community plugins.
+Declare `settingsCategories` on [createZdsPlugin](registry/createZdsPlugin.ts)
+to associate categories with the plugin. Choose a category the plugin owns
+exclusively. For example, Save contributes Autosave to App so it remains accessible
+when Code editor is off. Keep any definitions needed while the
+plugin is disabled outside its toggleable items. The [code editor](../codeEditor/registry/index.ts)
+uses this pattern. Plugin-only fields can be contributed inside the items.
+Only active plugins with visible editors get pages. A failed activation keeps
+its saved toggle and retry notice on the management page.

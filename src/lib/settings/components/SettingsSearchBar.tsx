@@ -19,13 +19,11 @@ import {
 } from '@src/registry/contracts/keymap'
 import {
   pluginPages,
-  availableCategories,
   zookeeperPreferences,
 } from '@src/lib/settings/preferences'
 import {
-  usePreferenceInputs,
   useZookeeperAccount,
-  usePluginPreferences,
+  useSettingsPages,
 } from '@src/lib/settings/components/usePreferences'
 import Fuse from 'fuse.js'
 import { useMemo, useRef, useState } from 'react'
@@ -63,8 +61,67 @@ export function SettingsSearchBar({
     [contributedKeymap.items, persistedKeymap.bindings]
   )
   const commandScopes = registry.observe(commandScopesFacet).value
+  const { accountId } = useZookeeperAccount()
+  const { categories, preferences: pluginPreferences } =
+    useSettingsPages(hasOpenProject)
+  const settingsAsSearchable: SettingsSearchItem[] = [
+    ...categories.flatMap(({ name: category, fields, title, group }) =>
+      fields.map(
+        ([name, setting]): SettingsSearchItem => ({
+          category: title ?? formatSettingsLabel(category),
+          name: group ? `${category}.${name}` : name,
+          description: setting.description ?? '',
+          displayName: setting.title ?? formatSettingsLabel(name),
+          level:
+            hasOpenProject && setting.hideOnLevel !== 'project'
+              ? 'project'
+              : 'user',
+        })
+      )
+    ),
+    ...pluginPreferences.map(
+      ({ id, page, plugin: { title, description } }) => ({
+        category: pluginPages[page],
+        name: id,
+        description,
+        displayName: title,
+        level: page,
+      })
+    ),
+    ...(accountId ? zookeeperPreferences : []),
+    ...keybindingRows.map(
+      (keybinding) =>
+        ({
+          name: keybinding.id,
+          displayName: keybinding.title,
+          description:
+            keybinding.state === 'unbound'
+              ? `Unbound - ${keybinding.command}`
+              : keybinding.command,
+          category: formatKeymapSearchCategory(keybinding, commandScopes),
+          level: 'keybindings',
+        }) satisfies SettingsSearchItem
+    ),
+  ]
+  return (
+    <SettingsCombobox
+      keybinding={keybinding}
+      settingsAsSearchable={settingsAsSearchable}
+    />
+  )
+}
+
+// Keep the Fuse index stable while typing. A new catalog arrives when a
+// plugin changes, a preference changes visibility or keybindings are edited.
+function SettingsCombobox({
+  keybinding,
+  settingsAsSearchable,
+}: {
+  keybinding?: string
+  settingsAsSearchable: SettingsSearchItem[]
+}) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const lastHandledFocusRequest = useRef(settingsSearchFocusRequest.value)
+  const lastHandledFocusRequest = useRef(settingsSearchFocusRequest.peek())
   useSignalEffect(() => {
     const request = settingsSearchFocusRequest.value
     if (request === lastHandledFocusRequest.current) {
@@ -75,64 +132,6 @@ export function SettingsSearchBar({
   })
   const { select } = useSettingsNavigation()
   const [query, setQuery] = useState('')
-  const { accountId } = useZookeeperAccount()
-  const inputs = usePreferenceInputs()
-  const { context: settingsValues, hasFeature } = inputs
-  const pluginPreferences = usePluginPreferences(inputs)
-  const settingsAsSearchable: SettingsSearchItem[] = useMemo(
-    () => [
-      ...availableCategories(
-        settingsValues,
-        hasOpenProject,
-        hasFeature
-      ).flatMap(({ name: category, fields }) =>
-        fields.map(
-          ([name, setting]): SettingsSearchItem => ({
-            category: formatSettingsLabel(category),
-            name,
-            description: setting.description ?? '',
-            displayName: setting.title ?? formatSettingsLabel(name),
-            level:
-              hasOpenProject && setting.hideOnLevel !== 'project'
-                ? 'project'
-                : 'user',
-          })
-        )
-      ),
-      ...pluginPreferences.map(
-        ({ id, page, plugin: { title, description } }) => ({
-          category: pluginPages[page],
-          name: id,
-          description,
-          displayName: title,
-          level: page,
-        })
-      ),
-      ...(accountId ? zookeeperPreferences : []),
-      ...keybindingRows.map(
-        (keybinding) =>
-          ({
-            name: keybinding.id,
-            displayName: keybinding.title,
-            description:
-              keybinding.state === 'unbound'
-                ? `Unbound - ${keybinding.command}`
-                : keybinding.command,
-            category: formatKeymapSearchCategory(keybinding, commandScopes),
-            level: 'keybindings',
-          }) satisfies SettingsSearchItem
-      ),
-    ],
-    [
-      settingsValues,
-      keybindingRows,
-      commandScopes,
-      hasOpenProject,
-      hasFeature,
-      pluginPreferences,
-      accountId,
-    ]
-  )
   const fuse = useMemo(
     () =>
       new Fuse(settingsAsSearchable, {
@@ -172,7 +171,12 @@ export function SettingsSearchBar({
           <CustomIcon name="search" className="w-5 h-5 shrink-0 text-2" />
         </div>
         <Combobox.Options className="studio-menu absolute top-full mt-2 left-0 w-[min(25rem,85vw)] overflow-y-auto z-50 max-h-[min(24rem,55vh)] cursor-pointer">
-          {searchResults?.map((option) => (
+          {query && searchResults.length === 0 && (
+            <p className="p-3 text-sm text-2" role="status">
+              No matching settings
+            </p>
+          )}
+          {searchResults.map((option) => (
             <Combobox.Option
               key={`${option.category}-${option.name}-${option.level}`}
               value={option}

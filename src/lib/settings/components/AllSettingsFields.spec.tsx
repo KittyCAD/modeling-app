@@ -20,7 +20,11 @@ vi.mock('@src/lib/boot', () => ({
         context: { user: { id: 'test' } },
       }),
     },
-    registry: { optional: () => undefined, get: () => [] },
+    registry: {
+      observe: () => ({ value: [] }),
+      optional: () => undefined,
+      get: () => [],
+    },
     settings: {
       edit,
       useSettings: () => ({

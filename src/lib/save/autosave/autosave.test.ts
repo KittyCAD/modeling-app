@@ -68,7 +68,7 @@ beforeEach(async () => {
     ],
   ])
   settings = createSettings(registry.get(settingsFacet))
-  settings.textEditor.autosave.user = false
+  settings.app.autosave.user = false
   currentSettings = signal(settings)
   await registry.replace(extra, [
     [
@@ -233,7 +233,7 @@ it('does not autosave unnamed buffers', async () => {
   expect(writeFile).not.toHaveBeenCalled()
 })
 it('saves on the original deadline while sketch grid settings change', async () => {
-  settings.textEditor.autosave.user = true
+  settings.app.autosave.user = true
   const editor = open()
   change(editor, 'sketch001 = sketch(on = XY) {}')
 
@@ -251,19 +251,19 @@ it('saves on the original deadline while sketch grid settings change', async () 
 it('reacts to the user Autosave setting without reopening the buffer', async () => {
   const editor = open()
   change(editor, 'local work')
-  settings.textEditor.autosave.user = true
+  settings.app.autosave.user = true
   await vi.advanceTimersByTimeAsync(1500)
   expect(writeFile).toHaveBeenCalledExactlyOnceWith(
     '/project/main.kcl',
     'local work'
   )
   change(editor, 'manual work')
-  settings.textEditor.autosave.user = false
+  settings.app.autosave.user = false
   await vi.advanceTimersByTimeAsync(1500)
   expect(writeFile).toHaveBeenCalledTimes(1)
 })
 it('automatically saves local documents by default', async () => {
-  settings.textEditor.autosave.user = undefined
+  settings.app.autosave.user = undefined
   const editor = open()
   change(editor, 'default autosave')
   await vi.advanceTimersByTimeAsync(1500)
@@ -273,6 +273,6 @@ it('automatically saves local documents by default', async () => {
   )
 })
 it('shows Autosave without a feature grant', () => {
-  const autosave = settings.textEditor.autosave as Setting<unknown>
+  const autosave = settings.app.autosave as Setting<unknown>
   expect(hiddenOnPlatform(autosave, false, () => false)).toBe(false)
 })

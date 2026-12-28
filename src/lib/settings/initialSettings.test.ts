@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 
 it('supplies independent autosave defaults without a registry', () => {
   const first = createSettings()
-  first.textEditor.autosave.user = false
-  expect(createSettings().textEditor.autosave.current).toBe(true)
+  first.app.autosave.user = false
+  expect(createSettings().app.autosave.current).toBe(true)
 })
 
 it('rejects unparsed idle flags at the numeric setting boundary', () => {

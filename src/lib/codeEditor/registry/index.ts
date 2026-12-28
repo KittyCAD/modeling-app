@@ -187,6 +187,7 @@ const codeEditor = createZdsPlugin({
   description: 'Code editor settings and behavior.',
   items: [codeEditorSettingsItem, renderHeaderItem],
   defaultSetting: 'core',
+  settingsCategories: ['textEditor'],
 })
 export default [
   contribute(settingsFacet, () => ({ textEditor: editorPreferences })),

@@ -1,3 +1,6 @@
+import { settingsFacet } from '@src/lib/settings/registry/contract'
+import { defineSetting } from '@src/lib/settings/extensionSettings'
+import { contribute } from 'plankton'
 import { App } from '@src/lib/app'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createZdsPlugin } from '@src/lib/settings/registry/createZdsPlugin'
@@ -88,7 +91,18 @@ it('separates local plugins from bundled plugins and saves a local toggle', asyn
     origin: 'local',
     description: 'A local plugin',
     defaultSetting: 'off',
-    items: [],
+    settingsCategories: ['sampleTools'],
+    items: [
+      contribute(settingsFacet, () => ({
+        sampleTools: {
+          showGuides: defineSetting({
+            defaultValue: true,
+            title: 'Show local guides',
+            validate: (value) => typeof value === 'boolean',
+          }),
+        },
+      })),
+    ],
   })
   app = App.fromProvided({
     registryOverrides: [createTestWasmRegistryItem(loadWasm()), example],
@@ -102,11 +116,35 @@ it('separates local plugins from bundled plugins and saves a local toggle', asyn
       </TestNavigation>
     )
     const user = userEvent.setup()
-    expect(screen.getByRole('checkbox', { name: 'Code editor' })).toBeVisible()
+    const editor = screen.getByRole('checkbox', { name: 'Code editor' })
+    const editorPage = () =>
+      screen.queryByRole('button', { name: 'Code editor' })
+    expect(editorPage()).toBeVisible()
+    await user.click(editor)
+    await act(async () => {
+      await app.settings.store.whenIdle()
+      await app.registryReady
+    })
+    expect(editorPage()).toBeNull()
+    const searchAutosave = screen.getByRole('combobox', {
+      name: 'Search settings',
+    })
+    await user.type(searchAutosave, 'Autosave')
+    await user.click(await screen.findByRole('option', { name: /Autosave/i }))
+    expect(screen.getByRole('heading', { name: 'Autosave' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Core plugins' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Code editor' }))
+    await act(async () => {
+      await app.settings.store.whenIdle()
+      await app.registryReady
+    })
+    expect(editorPage()).toBeVisible()
     expect(screen.queryByRole('checkbox', { name: 'Local example' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Community plugins' }))
     expect(screen.queryByRole('checkbox', { name: 'Code editor' })).toBeNull()
     const toggle = screen.getByRole('checkbox', { name: 'Local example' })
+    const page = () => screen.queryByRole('button', { name: 'Local example' })
+    expect(page()).toBeNull()
     expect(toggle).not.toBeChecked()
     await user.click(toggle)
     await act(async () => {
@@ -115,6 +153,31 @@ it('separates local plugins from bundled plugins and saves a local toggle', asyn
     })
     expect(toggle).toBeChecked()
     expect(app.settings.get().plugins['local-example'].user).toBe(true)
+    expect(
+      await screen.findByRole('button', { name: 'Local example' })
+    ).toBeVisible()
+    const search = screen.getByRole('combobox', { name: 'Search settings' })
+    expect(
+      screen.getByRole('navigation', { name: 'Settings categories' })
+    ).toContainElement(search)
+    await user.type(search, 'Show local guides')
+    await user.click(
+      await screen.findByRole('option', { name: /Show local guides/i })
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Show local guides' })
+    ).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Community plugins' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Local example' }))
+    await act(async () => {
+      await app.settings.store.whenIdle()
+      await app.registryReady
+    })
+    expect(page()).toBeNull()
+    await user.type(search, 'Show local guides')
+    expect(
+      screen.queryByRole('option', { name: /Show local guides/i })
+    ).toBeNull()
     view.unmount()
   } finally {
     await app.dispose()
