@@ -1,8 +1,8 @@
-import { DiscoverProjects } from '@src/lib/homeProjects/DiscoverProjects'
+import { DiscoverProjects } from '@src/lib/home/DiscoverProjects'
 import {
   activeProjectEntry,
   getHomeProjectOpenState,
-} from '@src/lib/homeProjects/projectRowState'
+} from '@src/lib/home/projectRowState'
 import {
   projectDetails,
   editedLabel,
@@ -27,18 +27,18 @@ import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { WorkspaceIntro } from '@src/lib/workspaces/WorkspaceIntro'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/projectLibraries/commands/importProject'
-import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
-import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
+import { useProjectSearchFocus } from '@src/lib/home/useProjectSearchFocus'
+import { ProjectDeleteDialog } from '@src/lib/home/ProjectDeleteDialog'
 import {
   RefreshProjectsButton,
   refreshProjectLibraries,
-} from '@src/lib/homeProjects/RefreshProjectsButton'
+} from '@src/lib/home/RefreshProjectsButton'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import { LibraryFilter } from '@src/lib/designAreas/LibraryFilter'
 import {
   projectsInLibraries,
   visibleHomeProjects,
-} from '@src/lib/homeProjects/visibility'
+} from '@src/lib/home/projectVisibility'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import {
@@ -52,7 +52,7 @@ import {
   settledProjectLibraryIdsFacet,
 } from '@src/lib/projectLibraries/registry/catalog'
 import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
-import turbofan from '@src/lib/homeProjects/turbofan.png'
+import turbofan from '@src/lib/designAreas/turbofan.png'
 import styles from './DesignAreas.module.css'
 
 const createFromSample = {

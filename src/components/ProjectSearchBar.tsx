@@ -1,6 +1,6 @@
 import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
-import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
+import { useProjectSearchFocus } from '@src/lib/home/useProjectSearchFocus'
 import Fuse from 'fuse.js'
 import { useMemo } from 'react'
 

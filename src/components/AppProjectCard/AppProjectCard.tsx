@@ -32,11 +32,11 @@ import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgre
 import {
   activeProjectEntry,
   getHomeProjectOpenState,
-} from '@src/lib/homeProjects/projectRowState'
+} from '@src/lib/home/projectRowState'
 import { useApp } from '@src/lib/boot'
 import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
-import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
+import { ProjectDeleteDialog } from '@src/lib/home/ProjectDeleteDialog'
 import { reportRejection, trap } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'

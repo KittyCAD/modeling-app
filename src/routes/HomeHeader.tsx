@@ -6,7 +6,7 @@ import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
-import { RefreshProjectsButton } from '@src/lib/homeProjects/RefreshProjectsButton'
+import { RefreshProjectsButton } from '@src/lib/home/RefreshProjectsButton'
 import { isDesktop } from '@src/lib/isDesktop'
 import { PATHS } from '@src/lib/navigation/paths'
 import {

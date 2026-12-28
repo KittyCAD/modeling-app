@@ -1,13 +1,13 @@
-import { DiscoverProjects } from '@src/lib/homeProjects/DiscoverProjects'
+import { DiscoverProjects } from '@src/lib/home/DiscoverProjects'
 import type { settingsLink } from '@src/lib/settings/navigation'
 import styles from './LibrariesArea.module.css'
 import { libraryView } from '@src/lib/workspaces/presets'
-import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
+import { refreshProjectLibraries } from '@src/lib/home/RefreshProjectsButton'
 import {
   homeLibraries as filterVisibleLibraries,
   projectsInLibraries,
   projectsByLibrary,
-} from '@src/lib/homeProjects/visibility'
+} from '@src/lib/home/projectVisibility'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
