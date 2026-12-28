@@ -40,7 +40,6 @@ import { toWebSafePath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { err, reportRejection } from '@src/lib/trap'
-import type { IndexLoaderData } from '@src/lib/types'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
@@ -54,7 +53,6 @@ interface KclCommandConfig {
   }
   kclManager: KclManager
   wasmInstance: ModuleType
-  projectData: IndexLoaderData
   settings: {
     defaultUnit: UnitLength
   }

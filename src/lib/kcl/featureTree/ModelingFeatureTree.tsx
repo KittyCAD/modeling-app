@@ -147,11 +147,6 @@ export function ModelingFeatureTree({
       ref={element}
       className="relative flex min-h-0 min-w-0 flex-1 flex-col [&>div]:flex-1"
     >
-      {state.error && !parse && (
-        <p role="status" className="p-2 text-sm">
-          {state.error.message}
-        </p>
-      )}
       <FeatureTreeContents
         model={{ operations, code: state.code, readOnly: state.readOnly }}
         operations={operations}

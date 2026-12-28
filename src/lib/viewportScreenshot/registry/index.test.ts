@@ -24,7 +24,8 @@ it('contributes the capture screenshot command', async () => {
 
   expect(command).toMatchObject({
     displayName: 'Capture screenshot',
-    description: 'Save the current modeling viewport as a PNG image.',
+    description:
+      'Save a snapshot of the current modeling viewport as a PNG image.',
     icon: 'camera',
     needsReview: false,
     scopes: FILE_COMMAND_SCOPES,

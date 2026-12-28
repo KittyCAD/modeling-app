@@ -56,6 +56,31 @@ const order: Order = {
   expedited: false,
 }
 
+it.each([
+  { phone: 'invalid', state: 'CA' },
+  { phone: '2025550100', state: 'ZZ' },
+  { phone: '2025550100', state: 'PR' },
+  { phone: '123', state: 'CA' },
+])(
+  'rejects a one-time address with $phone and $state before any write',
+  async ({ phone, state }) => {
+    const request = vi.fn<typeof fetch>()
+    const delivery = {
+      contact: { ...order.delivery!.contact, phone },
+      postal: { ...order.delivery!.postal, state },
+    }
+    expect(
+      await submitJob(
+        new Client({ fetch: request }),
+        false,
+        { ...order, delivery },
+        new AbortController().signal
+      )
+    ).toMatchObject({ kind: 'rejected' })
+    expect(request).not.toHaveBeenCalled()
+  }
+)
+
 async function readBody(init?: RequestInit) {
   const data = init?.body
   if (!(data instanceof FormData)) throw new Error('Expected multipart body')
@@ -88,7 +113,7 @@ it('sends the reviewed project pins, exact catalog choices and saved address in 
     kind: 'submitted',
     id: 'job-1',
     status: 'new',
-    submitted: { file: 'main.kcl', versions: ['one'] },
+    submittedFile: 'main.kcl',
   })
   expect(request).toHaveBeenCalledTimes(1)
   const [url, init] = request.mock.calls[0]
@@ -149,8 +174,8 @@ it.each([
     parts: [platePart, rawPart('shaft.kcl')],
   },
   {
-    name: 'a STEP entry inside a cloud project',
-    parts: [withPart({ entry: 'plate.step' })],
+    name: 'a mesh inside a cloud project',
+    parts: [withPart({ entry: 'plate.stl' })],
   },
   {
     name: 'an unsaved local project',
@@ -404,7 +429,7 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
     project: { root: '/example', id: 'assembly', version, pdfs: [] },
   })
   const plate = source('plate.kcl', 'one')
-  const shaft = source('shaft.kcl', 'one')
+  const shaft = source('shaft.STP', 'one')
   const pins = [{ path: 'plate.pdf', version: 'one' }]
   const changed = { ...source('plate.kcl', 'two'), drawings: pins }
   await submitJob(client, true, { ...order, parts: [changed, shaft] }, signal)
@@ -422,7 +447,7 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
     shipping_address_revision_id: 'saved-revision',
     parts: [
       { path: 'plate.kcl', project_version_id: 'one' },
-      { path: 'shaft.kcl', project_version_id: 'one' },
+      { path: 'shaft.STP', project_version_id: 'one' },
     ],
   })
   expect(request.mock.calls[1][0]).toBe(
@@ -438,7 +463,56 @@ it('sends only versioned model and drawing paths for a Studio job and its comple
         project_version_id: 'two',
         supporting_files: [{ path: 'plate.pdf', project_version_id: 'one' }],
       },
-      { path: 'shaft.kcl', project_version_id: 'one' },
+      { path: 'shaft.STP', project_version_id: 'one' },
     ],
   })
+})
+
+it('retains the loaded search range on refresh up to one bounded request', async () => {
+  const first = Array.from({ length: 30 }, (_, i) => ({
+    id: String(i),
+    status: 'new',
+  }))
+  const extra = { id: 'older-id', status: 'new' }
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ items: first, next_page: 'more' }))
+    .mockResolvedValueOnce(Response.json({ items: [extra] }))
+    .mockImplementation(async (input) => {
+      const limit = Number(new URL(String(input)).searchParams.get('limit'))
+      return Response.json({ items: [...first, extra].slice(0, limit) })
+    })
+  vi.stubGlobal('fetch', request)
+  const account = createFactoryAccount('test', false, 'Personal')
+  await account.refresh()
+  await account.refresh(account.nextPage.peek())
+  await account.refresh()
+  expect(account.history.peek().at(-1)?.id).toBe(extra.id)
+  expect(request).toHaveBeenCalledTimes(3)
+  account.dispose()
+})
+
+it('fills in job dates from the server after an undated receipt', async () => {
+  const receipt = { id: 'new-job', status: 'new', current_version_id: 'save' }
+  const job = {
+    ...receipt,
+    created_at: '2026-12-19T12:00:00Z',
+    updated_at: '2026-12-20T12:00:00Z',
+  }
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(receipt, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ job }))
+  vi.stubGlobal('fetch', request)
+  const account = createFactoryAccount('test', false, 'Personal')
+  expect((await account.submit(order)).kind).toBe('submitted')
+  await vi.waitFor(() =>
+    expect(account.history.peek()[0]).toMatchObject({
+      createdAt: job.created_at,
+      updatedAt: job.updated_at,
+      submittedFile: 'main.kcl',
+    })
+  )
+  expect(request).toHaveBeenCalledTimes(2)
+  account.dispose()
 })

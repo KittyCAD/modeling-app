@@ -370,6 +370,9 @@ pub(super) struct ModuleState {
     /// Live call depth of the machine executor within this module, for its
     /// runaway-recursion guard. The machine's analog of `call_stack_size`.
     pub(crate) machine_call_depth: usize,
+    /// Count machine roots separately for each module, including lazy imports.
+    #[cfg(test)]
+    pub(super) machine_roots_started: usize,
     /// The current value of the pipe operator returned from the previous
     /// expression.  If we're not currently in a pipeline, this will be None.
     pub pipe_value: Option<KclValue>,
@@ -1987,6 +1990,8 @@ impl ModuleState {
             stack: memory.new_stack(),
             call_stack_size: 0,
             machine_call_depth: 0,
+            #[cfg(test)]
+            machine_roots_started: 0,
             pipe_value: Default::default(),
             being_declared: Default::default(),
             sketch_block: Default::default(),

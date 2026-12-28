@@ -5,25 +5,25 @@ description: Physical properties scrub-daddy-holder.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 0.0,
+      "x": -0.000000000000021316282072803006,
       "y": 0.0,
-      "z": 20.75
+      "z": 20.525000014800554
     },
     "dimensions": {
-      "x": 60.0,
-      "y": 21.0,
-      "z": 41.5
+      "x": 60.000000217626365,
+      "y": 21.000000217599844,
+      "z": 41.950000029601114
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 7073.501950423555
+    "value": 7074.008216479299
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 16.70028696797744
+    "value": 16.703945233302655
   }
 }

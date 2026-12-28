@@ -15,7 +15,7 @@ export interface LanguageProject {
 /** Imports resolve against the opening that started this worker, including unsaved text. */
 export function projectReads(
   opening: LanguageProject,
-  editors: ReadonlySet<Pick<Editor, 'src' | 'contents'>>
+  editors: ReadonlySet<Pick<Editor, 'src' | 'contents' | 'binary'>>
 ): FileReadOperations {
   const relativeTo = (root: string, path: string) =>
     getContainedRelativePath(
@@ -74,7 +74,10 @@ export function projectReads(
       for (const editor of editors) {
         const src = editor.src.peek()
         if (src && matches(root, relative, src)) {
-          return new TextEncoder().encode(editor.contents.peek())
+          return (
+            editor.binary?.peek().slice() ??
+            new TextEncoder().encode(editor.contents.peek())
+          )
         }
       }
       return opening.readBytes(relative)

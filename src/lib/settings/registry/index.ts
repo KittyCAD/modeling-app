@@ -1,3 +1,5 @@
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
+import { settingsPersistence } from '@src/lib/settings/navigation'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { prepareProjectSettings } from '@src/lib/settings/project'
 import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
@@ -21,7 +23,12 @@ import {
 } from '@src/registry/contracts/settings'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { useSelector } from '@xstate/react'
-import { factory as defineFactory, provide, type Factory } from 'plankton'
+import {
+  factory as defineFactory,
+  provide,
+  contribute,
+  type Factory,
+} from 'plankton'
 import { createActor } from 'xstate'
 export const createSettingsExtension = ({
   commands = commandsExtension,
@@ -107,6 +114,7 @@ export const createSettingsExtension = ({
       return {
         exports: serviceImpl,
         items: [
+          contribute(urlPersistenceFacet, () => settingsPersistence),
           provide(settingsService, serviceImpl),
           provide(projectSettingsService, {
             prepare: (target, signal) =>

@@ -9092,10 +9092,10 @@ description: Operations executed stylized-cybertruck.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -9106,10 +9106,10 @@ description: Operations executed stylized-cybertruck.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -9120,10 +9120,10 @@ description: Operations executed stylized-cybertruck.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -9280,10 +9280,10 @@ description: Operations executed stylized-cybertruck.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -9294,10 +9294,10 @@ description: Operations executed stylized-cybertruck.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -9308,10 +9308,10 @@ description: Operations executed stylized-cybertruck.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "m",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },

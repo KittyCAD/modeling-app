@@ -535,10 +535,9 @@ async fn kcl_test_cache_contract_imported_model_kernel_error_is_the_appended_fil
     let fixture = tokio::fs::read_to_string(repository.join("rust/kcl-lib/tests/named_views_hide_extrude/input.kcl"))
         .await
         .unwrap();
-    // Match the app's existing unannotated entry point and legacy imports.
-    // Adding a 3.0 header would reject this workload before any geometry runs.
+    // Match the imported CPU cooler so execution reaches the deliberate fillet failure.
     let code = format!(
-        "{}\n\nimport \"large-model/main.kcl\" as performanceModel\nperformanceModel\n",
+        "@settings(kclVersion = 3.0)\n{}\n\nimport \"large-model/main.kcl\" as performanceModel\nperformanceModel\n",
         fixture.trim_end()
     );
     let tail = "\n// Intentional trailing kernel failure for the performance profile.\nperformanceInvalid = fillet(boxVisible, edges = [{ sideFaces = [boxVisible.sketch.tags.line1, boxVisible.sketch.tags.line2] }], radius = 100000mm)\n";
@@ -582,10 +581,10 @@ async fn kcl_test_cache_contract_imported_model_kernel_error_is_the_appended_fil
         let KclError::Engine { details } = failure.error else {
             panic!("expected the appended engine fillet failure, got {failure:?}");
         };
+        let expected = "Fillet creation failed. This can happen when the radius is too large \
+                        compared to the surrounding geometry.";
         assert!(
-            details
-                .message
-                .contains("Fillet blend creation encountered an internal error."),
+            details.message.contains(expected),
             "wrong kernel failure: {}\nranges: {:?}\nappend commands: {append_commands}\nsource ({} bytes):\n{failing}",
             details.message,
             details.source_ranges,

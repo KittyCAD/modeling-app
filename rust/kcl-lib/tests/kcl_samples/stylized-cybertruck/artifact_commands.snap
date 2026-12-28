@@ -68,8 +68,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -1849.9999959999993,
-          "y": 399.9999993999999,
+          "x": -1850.0,
+          "y": 400.0,
           "z": 0.0
         }
       }
@@ -90,24 +90,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1850.0000006000005,
-            "y": 399.9999985999999,
+            "x": 1850.0,
+            "y": 400.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1849.99999805,
-          "y": 399.9999981999999,
-          "z": 0.0
         }
       }
     },
@@ -120,24 +107,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1849.9999963499997,
-            "y": 750.0000019000001,
+            "x": 1850.0,
+            "y": 750.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1849.9999954999996,
-          "y": 750.0000016500002,
-          "z": 0.0
         }
       }
     },
@@ -150,24 +124,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1849.9999848999985,
-            "y": 750.0000011500001,
+            "x": -1850.0,
+            "y": 750.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -1849.9999867499985,
-          "y": 750.0000004000001,
-          "z": 0.0
         }
       }
     },
@@ -180,8 +141,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1849.999990449999,
-            "y": 399.9999989999999,
+            "x": -1850.0,
+            "y": 400.0,
             "z": 0.0
           },
           "relative": false
@@ -353,8 +314,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -525.0000000003397,
-          "y": 350.0000000000106,
+          "x": -524.9999999999999,
+          "y": 349.9999999999999,
           "z": 0.0
         }
       }
@@ -375,8 +336,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -262.5000000002049,
-            "y": 804.6633388240975,
+            "x": -262.49999999999994,
+            "y": 804.6633369868301,
             "z": 0.0
           },
           "relative": false
@@ -392,8 +353,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 262.5000000000789,
-            "y": 804.6633388241028,
+            "x": 262.4999999999999,
+            "y": 804.6633369868301,
             "z": 0.0
           },
           "relative": false
@@ -409,8 +370,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 525.0000000001713,
-            "y": 350.0000000000027,
+            "x": 524.9999999999999,
+            "y": 350.0,
             "z": 0.0
           },
           "relative": false
@@ -426,8 +387,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 262.5000000000521,
-            "y": -104.66333882410355,
+            "x": 262.50000000000006,
+            "y": -104.66333698683025,
             "z": 0.0
           },
           "relative": false
@@ -443,8 +404,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -262.5000000002379,
-            "y": -104.66333882409188,
+            "x": -262.49999999999983,
+            "y": -104.66333698683022,
             "z": 0.0
           },
           "relative": false
@@ -460,8 +421,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -525.0000000003412,
-            "y": 350.00000000000784,
+            "x": -524.9999999999999,
+            "y": 349.9999999999999,
             "z": 0.0
           },
           "relative": false
@@ -920,8 +881,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -1749.9999959999993,
-          "y": 749.9999963999996,
+          "x": -1750.0,
+          "y": 750.0,
           "z": 0.0
         }
       }
@@ -942,24 +903,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1750.000001000001,
-            "y": 749.9999948999996,
+            "x": 1750.0,
+            "y": 750.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1749.9999987500003,
-          "y": 749.9999941499996,
-          "z": 0.0
         }
       }
     },
@@ -972,24 +920,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1749.9999972500002,
-            "y": 1149.9999948999996,
+            "x": 1750.0,
+            "y": 1150.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 1749.9999965000002,
-          "y": 1149.9999950499996,
-          "z": 0.0
         }
       }
     },
@@ -1002,24 +937,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1749.9999854999983,
-            "y": 1149.9999953499996,
+            "x": -1750.0,
+            "y": 1150.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -1749.9999872499984,
-          "y": 1149.9999957999996,
-          "z": 0.0
         }
       }
     },
@@ -1032,8 +954,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1749.9999907499987,
-            "y": 749.9999956499995,
+            "x": -1750.0,
+            "y": 750.0,
             "z": 0.0
           },
           "relative": false
@@ -1676,8 +1598,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 349.99999977499994,
-          "y": 349.99999959999997,
+          "x": 350.0,
+          "y": 350.0,
           "z": 0.0
         }
       }
@@ -1698,17 +1620,17 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.0000001950000057260315,
-            "y": 349.99999973999996
+            "x": -0.00000000000000028699998119868217,
+            "y": 350.0
           },
-          "radius": 349.99999997,
+          "radius": 350.0,
           "start": {
             "unit": "radians",
-            "value": -0.00000000040000003313043416
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 6.283185306779586
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -1721,8 +1643,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 174.99999984999997,
-          "y": 349.99999998,
+          "x": 175.0,
+          "y": 350.0,
           "z": 0.0
         }
       }
@@ -1736,17 +1658,17 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.00000015500000415114012,
-            "y": 349.99999987999996
+            "x": -0.00000000000000024499998899387875,
+            "y": 350.0
           },
-          "radius": 175.00000000499998,
+          "radius": 175.0,
           "start": {
             "unit": "radians",
-            "value": 0.0000000005714286186924569
+            "value": 0.0
           },
           "end": {
             "unit": "radians",
-            "value": 6.2831853077510145
+            "value": 6.283185307179586
           },
           "relative": false
         }
@@ -2651,8 +2573,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -899.9999959999998,
-          "y": 1069.9999951199995,
+          "x": -900.0,
+          "y": 1069.9999999999998,
           "z": 0.0
         }
       }
@@ -2673,24 +2595,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 900.0000044000003,
-            "y": 1069.9999929799992,
+            "x": 900.0,
+            "y": 1069.9999999999998,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 900.0000047000003,
-          "y": 1069.9999919099992,
-          "z": 0.0
         }
       }
     },
@@ -2703,24 +2612,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 900.0000049000004,
-            "y": 1149.9999936199995,
+            "x": 900.0,
+            "y": 1150.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 900.0000050000003,
-          "y": 1149.9999937699995,
-          "z": 0.0
         }
       }
     },
@@ -2733,24 +2629,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -899.9999905999994,
-            "y": 1149.9999940699995,
+            "x": -900.0,
+            "y": 1150.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -899.9999914999994,
-          "y": 1149.9999945199995,
-          "z": 0.0
         }
       }
     },
@@ -2763,8 +2646,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -899.9999932999996,
-            "y": 1069.9999940499993,
+            "x": -900.0,
+            "y": 1069.9999999999998,
             "z": 0.0
           },
           "relative": false
@@ -2936,8 +2819,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": -899.9999959999998,
-          "y": 1069.9999951199995,
+          "x": -900.0,
+          "y": 1069.9999999999998,
           "z": 0.0
         }
       }
@@ -2958,24 +2841,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 900.0000044000003,
-            "y": 1069.9999929799992,
+            "x": 900.0,
+            "y": 1069.9999999999998,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 900.0000047000003,
-          "y": 1069.9999919099992,
-          "z": 0.0
         }
       }
     },
@@ -2988,24 +2858,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 900.0000049000004,
-            "y": 1149.9999936199995,
+            "x": 900.0,
+            "y": 1150.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 900.0000050000003,
-          "y": 1149.9999937699995,
-          "z": 0.0
         }
       }
     },
@@ -3018,24 +2875,11 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -899.9999905999994,
-            "y": 1149.9999940699995,
+            "x": -900.0,
+            "y": 1150.0,
             "z": 0.0
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": -899.9999914999994,
-          "y": 1149.9999945199995,
-          "z": 0.0
         }
       }
     },
@@ -3048,8 +2892,8 @@ description: Artifact commands stylized-cybertruck.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -899.9999932999996,
-            "y": 1069.9999940499993,
+            "x": -900.0,
+            "y": 1069.9999999999998,
             "z": 0.0
           },
           "relative": false

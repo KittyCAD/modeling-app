@@ -1,3 +1,7 @@
+import {
+  simulationChoices,
+  type SimulationDecision,
+} from '@src/lib/zookeeper/simulationConsent'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useContext, useLayoutEffect, useRef, type RefObject } from 'react'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
@@ -25,7 +29,7 @@ export function ApplicationActivity({
   return <ActivityGroup turn={turn} follow={follow} />
 }
 
-function ActivityGroup({
+export function ActivityGroup({
   turn,
   follow,
 }: {
@@ -36,22 +40,38 @@ function ActivityGroup({
   const actions = turn.actions.value
   const pending = turn.pending.value
   const notice = turn.notice.value
-  const previous = useRef({ length: actions.length, pending, notice })
+  const simulation = turn.simulation.value
+  const previous = useRef({
+    length: actions.length,
+    pending,
+    notice,
+    simulation,
+  })
   useLayoutEffect(() => {
     const last = previous.current
-    previous.current = { length: actions.length, pending, notice }
+    previous.current = { length: actions.length, pending, notice, simulation }
     const scroll = follow?.scroll.current
     if (
       scroll &&
       follow.enabled.current &&
       (actions.length > last.length ||
+        (simulation && simulation !== last.simulation) ||
         (pending && pending !== last.pending) ||
         (notice && notice !== last.notice))
     ) {
       follow.follow(scroll)
     }
-  }, [actions.length, pending, notice, follow])
-  if (!actions.length && !pending && !notice) return null
+  }, [actions.length, pending, notice, simulation, follow])
+  if (!actions.length && !pending && !notice && !simulation) return null
+  const choice = (decision: SimulationDecision) => (
+    <button
+      type="button"
+      className="m-0 rounded-md border b-4 bg-default px-2 py-1.5 text-xs font-medium text-default hover:bg-3"
+      onClick={() => simulation?.choose(decision)}
+    >
+      {simulationChoices[decision]}
+    </button>
+  )
   const control =
     'm-0 shrink-0 rounded border-0 bg-transparent px-2 py-1 text-xs font-medium text-default underline-offset-2 hover:bg-3 hover:underline disabled:opacity-50'
   const canUndo = (action: ApplicationAction) =>
@@ -112,6 +132,35 @@ function ActivityGroup({
             Continue
           </button>
         </div>
+      )}
+      {simulation && (
+        <fieldset className="min-w-0 border-none p-0">
+          <legend className="text-sm font-medium text-default">
+            Run this simulation?
+          </legend>
+          {simulation.summary && (
+            <p className="my-2 max-h-64 overflow-y-auto whitespace-pre-line break-words text-default">
+              {simulation.summary}
+            </p>
+          )}
+          <p>This run uses credits. The total cost is unknown.</p>
+          <div className="my-2 flex flex-wrap gap-1.5">
+            {choice('allow_once')}
+            {choice('always_allow')}
+            {choice('never')}
+            <button
+              type="button"
+              className={control}
+              onClick={simulation.cancel}
+            >
+              Cancel
+            </button>
+          </div>
+          <p>
+            Always Allow and Never apply to all projects. Change them in
+            Settings &gt; Zookeeper.
+          </p>
+        </fieldset>
       )}
       {notice && <span role="status">{notice}</span>}
     </div>

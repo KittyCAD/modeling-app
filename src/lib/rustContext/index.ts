@@ -725,6 +725,21 @@ class RustContext {
     })
   }
 
+  /** The wrapper stays with the machine while its native execution changes. */
+  async forkForSketch() {
+    if (!this.nativeHost?.forkForSketch) return
+    const result = await this.nativeHost.forkForSketch()
+    if (this.destroyed)
+      return Promise.reject(new Error('The modeling area closed'))
+    if (!result) return
+    this.#ctxInstance = await this.nativeHost.create()
+    await this.adoptExecutedProject(
+      result.defaultPlanes,
+      result.engineSceneGeneration
+    )
+    return result
+  }
+
   /** Call once before a tool first generates source, never between draft mutations. */
   async prepareForSketchInsertion() {
     await this.beforeSketchInsertion?.()
