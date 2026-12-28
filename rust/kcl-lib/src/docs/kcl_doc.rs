@@ -715,7 +715,8 @@ impl FnData {
             preselect: None,
             sort_text: None,
             filter_text: None,
-            insert_text: Some(self.to_autocomplete_snippet()),
+            // A final tab stop lets users leave the call after filling its last argument.
+            insert_text: Some(self.to_autocomplete_snippet() + "${0}"),
             insert_text_format: Some(InsertTextFormat::SNIPPET),
             insert_text_mode: None,
             text_edit: None,
@@ -1777,7 +1778,11 @@ mod test {
         assert_eq!(lang.name(), "lang");
         assert_eq!(lang.module_name(), "assembly");
         assert_eq!(lang.file_name(), "modules/std-assembly-lang");
-        assert!(matches!(lang, DocData::Mod(m) if m.children.is_empty()));
+        let DocData::Mod(module) = lang else {
+            panic!("expected an assembly language module");
+        };
+        assert!(matches!(module.find_by_name("PartInstance"), Some(DocData::Ty(_))));
+        assert!(matches!(module.find_by_name("partInstance"), Some(DocData::Fn(_))));
     }
 
     #[test]
@@ -1951,6 +1956,7 @@ export FOO = 1
             eprintln!("Testing example {NAME} for {owner_name} in {}", source_path.display());
             eprintln!("KCL program:\n---\n{}\n---", eg.0.trim_end());
 
+            // Examples marked `gpu` retain their Engine appearance checks on the CPU pool.
             let graphics =
                 crate::test_server::TestGraphicsParams::from_kcl_sample_spec(eg.1.no3d, eg.1.norun, eg.1.gpu);
             let result = match crate::test_server::kcl_doc_execute_and_snapshot(&eg.0, None, graphics).await {

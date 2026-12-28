@@ -40,7 +40,7 @@ it('routes renderer, camera, and unit changes to their own consumers', () => {
     preferences.dispose()
   }
 })
-it('lets native-only grid visibility refresh execution without updating presentation consumers', () => {
+it('updates the scale grid without executing or changing camera and renderer preferences', () => {
   const settings = createSettings()
   const preferences = createScenePresentationPreferences(() => settings)
   const native = createTestKclExecutionSettings(() => settings)
@@ -55,7 +55,7 @@ it('lets native-only grid visibility refresh execution without updating presenta
     changed.mockClear()
     settings.modeling.showScaleGrid.user =
       !settings.modeling.showScaleGrid.current
-    expect(native.executeRevision.value).not.toBe(before)
+    expect(native.executeRevision.value).toBe(before)
     expect(changed).not.toHaveBeenCalled()
   } finally {
     stops.forEach((stop) => stop())

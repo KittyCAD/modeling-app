@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   initialize: vi.fn(),
   readRhinoPreview: vi.fn(),
   tessellate: vi.fn(),
+  newTessellator: vi.fn(),
 }))
 vi.mock(
   '@src/clientSideScene/localRenderer/nativeBrep/readRhinoPreview',
@@ -14,7 +15,13 @@ vi.mock(
 )
 vi.mock('@rust/display-tessellation/pkg/display_tessellation.js', () => ({
   default: mocks.initialize,
-  tessellate_snapshot: mocks.tessellate,
+  PreviewTessellator: class {
+    constructor(...args: unknown[]) {
+      mocks.newTessellator(...args)
+    }
+    tessellate = mocks.tessellate
+    free() {}
+  },
 }))
 vi.mock(
   '@rust/display-tessellation/pkg/display_tessellation_bg.wasm?url',
@@ -36,6 +43,7 @@ describe('native B-rep worker', () => {
     mocks.initialize.mockResolvedValue(undefined)
     mocks.readRhinoPreview.mockReset()
     mocks.tessellate.mockReset()
+    mocks.newTessellator.mockClear()
     free = vi.fn()
     mocks.tessellate.mockImplementation(() => ({
       positions: () => new Float32Array([1, 2, 3]),
@@ -175,8 +183,9 @@ describe('native B-rep worker', () => {
     const calls = mocks.tessellate.mock.calls
     expect(calls).toHaveLength(3)
     expect(calls[2][0]).toBe(calls[0][0])
-    expect(calls[0][2]).toBe(2)
-    expect(calls[2][2]).toBe(1)
+    expect(
+      mocks.newTessellator.mock.calls.map(([, bodyCount]) => bodyCount)
+    ).toEqual([2, 1])
     expect(free).toHaveBeenCalledTimes(3)
   })
 
@@ -269,7 +278,39 @@ describe('native B-rep worker', () => {
     expect(mocks.tessellate).toHaveBeenCalledTimes(1)
   })
 
-  it('reports a bounded partial scene when the body meshes exceed the combined budget', async () => {
+  it('remeshes a repeated body when its cached triangles exceed the remaining budget', async () => {
+    mocks.tessellate.mockImplementation(
+      (_snapshot: string, remaining: number) => {
+        const triangles = Math.min(110_000, remaining)
+        return {
+          positions: () => new Float32Array(triangles * 9),
+          normals: () => new Float32Array(triangles * 9),
+          face_count: () => 1,
+          free,
+        }
+      }
+    )
+    scope.onmessage?.({
+      data: {
+        id: 1,
+        refinement: 0,
+        snapshot: JSON.stringify({
+          version: 1,
+          coordinateSystem: 'z-up',
+          bodies: [
+            { id: 'first', brep },
+            { id: 'copy', brep },
+          ],
+        }),
+      },
+    } as MessageEvent)
+    await vi.waitFor(() => expect(scope.postMessage).toHaveBeenCalledOnce())
+    const [result] = scope.postMessage.mock.calls[0]
+    expect(result.faceCount).toBe(2)
+    expect(result.positions).toHaveLength(200_000 * 9)
+  })
+
+  it('returns a partial scene and stops tessellating when the triangle budget is full', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const makeMesh = (triangles: number) => ({
       positions: () => new Float32Array(triangles * 9),
@@ -281,7 +322,7 @@ describe('native B-rep worker', () => {
       mocks.tessellate
         .mockReturnValueOnce(makeMesh(110_000))
         .mockReturnValueOnce(makeMesh(110_000))
-        .mockReturnValueOnce(makeMesh(20_000))
+        .mockReturnValueOnce(makeMesh(90_000))
       scope.onmessage?.({
         data: {
           id: 1,
@@ -293,17 +334,22 @@ describe('native B-rep worker', () => {
               { id: 'one', brep },
               { id: 'two', brep: { ...brep, loops: [{}] } },
               { id: 'three', brep: { ...brep, loops: [{}, {}] } },
+              { id: 'four', brep: { ...brep, loops: [{}, {}, {}] } },
             ],
           }),
         },
       } as MessageEvent)
       await vi.waitFor(() => expect(scope.postMessage).toHaveBeenCalledOnce())
       const response = scope.postMessage.mock.calls[0][0]
-      expect(response.positions).toHaveLength(130_000 * 9)
+      expect(response.positions).toHaveLength(200_000 * 9)
       expect(response).toMatchObject({
         faceCount: 2,
-        omittedBodies: ['two: Scene preview triangle budget exceeded'],
+        omittedBodies: [
+          'two: Scene preview triangle budget exceeded',
+          'four: Scene preview triangle budget exceeded',
+        ],
       })
+      expect(mocks.tessellate).toHaveBeenCalledTimes(3)
       expect(free).toHaveBeenCalledTimes(3)
     } finally {
       warn.mockRestore()

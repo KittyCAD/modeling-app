@@ -6,10 +6,6 @@ import { editorMatchContext, matchesEditor } from '@src/lib/editors/matching'
 import { attachAutosave } from '@src/lib/save/autosave/autosave'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
 import { settingsFacet } from '@src/registry/contracts/settings'
-import {
-  withProjectShellFeature,
-  PROJECT_SHELL_FEATURE,
-} from '@src/lib/projectSession/next/feature'
 
 const extension = factory({
   key: 'save.autosave',
@@ -43,14 +39,13 @@ const extension = factory({
 })
 
 export default [
-  withProjectShellFeature(extension, 'save.autosave'),
+  extension,
   contribute(settingsFacet, () => ({
     textEditor: {
       autosave: defineBooleanExtensionSetting({
         defaultValue: true,
         title: 'Autosave',
         commandConfig: { inputType: 'boolean' },
-        hideWithoutFeature: PROJECT_SHELL_FEATURE,
         description:
           'Automatically save named editor buffers after 1.5 seconds without changes. Always enabled for cloud projects.',
         hideOnLevel: 'project',

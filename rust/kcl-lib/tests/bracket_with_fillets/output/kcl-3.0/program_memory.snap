@@ -39,10 +39,10 @@ description: Variables in memory after executing bracket_with_fillets.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 961,
-            "end": 971,
+            "commentStart": 989,
+            "end": 999,
             "moduleId": 0,
-            "start": 961,
+            "start": 989,
             "type": "TagDeclarator",
             "value": "outerEdge"
           },
@@ -67,10 +67,10 @@ description: Variables in memory after executing bracket_with_fillets.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 1093,
-            "end": 1103,
+            "commentStart": 1121,
+            "end": 1131,
             "moduleId": 0,
-            "start": 1093,
+            "start": 1121,
             "type": "TagDeclarator",
             "value": "innerEdge"
           },
@@ -106,10 +106,10 @@ description: Variables in memory after executing bracket_with_fillets.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 961,
-              "end": 971,
+              "commentStart": 989,
+              "end": 999,
               "moduleId": 0,
-              "start": 961,
+              "start": 989,
               "type": "TagDeclarator",
               "value": "outerEdge"
             },
@@ -164,10 +164,10 @@ description: Variables in memory after executing bracket_with_fillets.kcl
               7.679286509705091
             ],
             "tag": {
-              "commentStart": 1093,
-              "end": 1103,
+              "commentStart": 1121,
+              "end": 1131,
               "moduleId": 0,
-              "start": 1093,
+              "start": 1121,
               "type": "TagDeclarator",
               "value": "innerEdge"
             },

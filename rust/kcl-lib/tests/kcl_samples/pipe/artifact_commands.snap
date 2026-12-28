@@ -68,7 +68,7 @@ description: Artifact commands pipe.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 30.162499975870002,
+          "x": 30.162499999999998,
           "y": 0.0,
           "z": 0.0
         }
@@ -90,10 +90,10 @@ description: Artifact commands pipe.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": -0.0000000060324991355172166,
+            "x": -0.0000000000000000030162512379480614,
             "y": 0.0
           },
-          "radius": 30.162499981902503,
+          "radius": 30.162499999999998,
           "start": {
             "unit": "radians",
             "value": 0.0
@@ -113,8 +113,8 @@ description: Artifact commands pipe.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 24.795151399189695,
-          "y": 5.510033663333129,
+          "x": 24.795151324634315,
+          "y": 5.510033646765248,
           "z": 0.0
         }
       }
@@ -128,17 +128,17 @@ description: Artifact commands pipe.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 0.00000001863884593738533,
-            "y": 0.000000004141966330344756
+            "x": 0.000000000000000009319438415660143,
+            "y": 0.000000000000000002070984053056371
           },
-          "radius": 25.400000057280558,
+          "radius": 25.399999999999995,
           "start": {
             "unit": "radians",
-            "value": 0.21866894660680294
+            "value": 0.21866894660680225
           },
           "end": {
             "unit": "radians",
-            "value": 6.501854253786389
+            "value": 6.501854253786388
           },
           "relative": false
         }

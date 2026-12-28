@@ -1,4 +1,4 @@
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 outerSketch = sketch(on = XY) {
   outer = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])

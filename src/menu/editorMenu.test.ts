@@ -1,3 +1,4 @@
+import { closeWindowItem } from '@src/menu/fileRole'
 import type { BrowserWindow, MenuItem } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { editorEditRole } from '@src/menu/editRole'
@@ -30,3 +31,14 @@ it.each([
     expect(isAppMenuPage('editor')).toBe(true)
   }
 )
+
+it('leaves the close shortcut to the tabbed renderer and keeps the window menu action', () => {
+  const close = vi.fn()
+  const owner = { close }
+  const item = closeWindowItem(owner, true)
+  expect(item.role).toBeUndefined()
+  expect(item).not.toHaveProperty('accelerator')
+  item.click?.()
+  expect(close).toHaveBeenCalledOnce()
+  expect(closeWindowItem(owner, false).role).toBe('close')
+})

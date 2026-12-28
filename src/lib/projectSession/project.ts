@@ -42,7 +42,9 @@ import {
 // can easily become cyclic. Each will have its own Singletons type.
 export interface ProjectSystemDeps {
   /** Live metadata for the editor owning cloud saves and thumbnails. */
-  project: ReadonlySignal<LegacyProjectMetadata | undefined>
+  project: ReadonlySignal<
+    (LegacyProjectMetadata & Pick<Project, 'cloudProjectId'>) | undefined
+  >
   /** Storage access for editor-owned export and thumbnail workflows. */
   fileOperations: FileOperationsRegistryService
   textFileIO: TextFileIO
@@ -311,6 +313,7 @@ export class ZDSProject {
             await resetCameraAfterExecution({
               sceneInfra: newEditor.sceneInfra,
               settingsActor: this.app.settings.actor,
+              respectManualInteraction: true,
             })
           },
         })

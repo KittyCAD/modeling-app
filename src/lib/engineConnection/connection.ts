@@ -683,6 +683,10 @@ export class Connection extends EventTarget {
     return this.peerConnection
   }
 
+  get isReconnectRequested() {
+    return this.reconnectRequested
+  }
+
   requestReconnect(initiatedBy: 'api' | 'client' = 'client') {
     if (
       this.reconnectRequested ||
@@ -1138,13 +1142,23 @@ export class Connection extends EventTarget {
       ) {
         this.rejectPendingCommand({ cmdId: message.cmd_id })
       }
+      if (message.type === 'preview_export') {
+        this.rejectPendingCommand({ cmdId: message.request_id })
+      }
       return
     }
 
     // TODO(paultag): Add in logic to determine the connection state and
     // take actions if needed?
-    this.websocket?.send(
-      typeof message === 'string' ? message : JSON.stringify(message)
+    // Older engines only echo cmd_id when rejecting an unknown request type.
+    const wireMessage =
+      message.type === 'preview_export'
+        ? { ...message, cmd_id: message.request_id }
+        : message
+    this.websocket.send(
+      typeof wireMessage === 'string'
+        ? wireMessage
+        : JSON.stringify(wireMessage)
     )
   }
 }
