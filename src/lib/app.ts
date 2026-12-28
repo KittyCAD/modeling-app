@@ -486,6 +486,7 @@ export class App implements AppSubsystems {
       settings.app.libraries.current,
       libraryTypes
     )
+    const isCurrentOwner = this.projectLibraries.captureOwner()
     const targets = libraries.flatMap((library) => {
       const createProject = getProjectLibraryCreateProjectOperation(
         libraryTypes.get(library.type),
@@ -495,6 +496,7 @@ export class App implements AppSubsystems {
         ? [
             {
               library,
+              isCurrentOwner,
               createProject,
             },
           ]
@@ -525,10 +527,6 @@ export class App implements AppSubsystems {
                   this.registry.required(notificationsService).loading(message),
               },
               getTargets: this.getCreateProjectLibraryTargets,
-              cloudAccount: () =>
-                this.auth.isLoggedIn.peek()
-                  ? (this.auth.user.peek()?.id ?? this.auth.token.peek())
-                  : undefined,
               currentLibraryId: () => this.currentProjectLibraryIdSignal.value,
             })
           ),
@@ -540,10 +538,7 @@ export class App implements AppSubsystems {
             projectOperations: this.projectOperations,
             projectSession: this.projectSession,
             projectLibraries: this.projectLibraries,
-            getCurrentProjectDirectoryName: () =>
-              this.settings.actor.getSnapshot().context.currentProject?.name,
-            getCurrentProjectPath: () =>
-              this.settings.actor.getSnapshot().context.currentProject?.path,
+            getCurrentProjectPath: () => this.project?.path,
             getCurrentProjectLibraryId: () =>
               this.currentProjectLibraryIdSignal.value,
             getDefaultProjectUnits: () =>

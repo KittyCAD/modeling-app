@@ -21,9 +21,8 @@ import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 export function GlobalWorkspaceEffects() {
   useSignals()
   const app = useApp()
-  const { auth, commands, settings, registry } = app
+  const { auth, commands, registry } = app
   const keymap = registry.optional(keymapService)
-  const settingsActor = settings.actor
   useEffect(() => {
     if (!keymap) {
       return
@@ -102,13 +101,9 @@ export function GlobalWorkspaceEffects() {
         name: 'Rename project',
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
       selectCommand(commands, {
         groupId: 'projects',
         name: 'Delete project',
-        argDefaultValues: {
-          name: currentProject?.name,
-        },
       })
     } else if (data.menuLabel === 'File.Import file from URL') {
       selectCommand(commands, {

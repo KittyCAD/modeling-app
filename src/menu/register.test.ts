@@ -52,7 +52,7 @@ describe('native File menu project duplication', () => {
   })
 })
 
-test('native Rename selects the cloud project without overriding its title', () => {
+test('native project commands select the mounted cloud ID even when a local folder shares its name', () => {
   const send = vi.fn()
   const currentProject = { path: '/__zoo_cloud__/cloud-id', name: 'cloud-id' }
   const callback = modelingMenuCallbackMostActions({
@@ -81,6 +81,28 @@ test('native Rename selects the cloud project without overriding its title', () 
       groupId: 'projects',
       name: 'Rename project',
       argDefaultValues: { oldName: 'cloud:cloud-id' },
+    },
+  })
+
+  callback({ menuLabel: 'Edit.Delete project' })
+  expect(send).toHaveBeenLastCalledWith({
+    type: 'Find and select command',
+    data: {
+      groupId: 'projects',
+      name: 'Delete project',
+      argDefaultValues: { name: 'cloud:cloud-id' },
+    },
+  })
+  callback({ menuLabel: 'File.Add file to project' })
+  expect(send).toHaveBeenLastCalledWith({
+    type: 'Find and select command',
+    data: {
+      groupId: 'application',
+      name: 'add-kcl-file-to-project',
+      argDefaultValues: {
+        method: 'existingProject',
+        projectName: 'cloud:cloud-id',
+      },
     },
   })
 })

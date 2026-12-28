@@ -1,5 +1,6 @@
-import { runCommand } from '@src/lib/commands/operation'
 import { posix } from '@chainner/node-path'
+import { captureLaunchDestination } from '@src/lib/projectLibraries/commands/createProject'
+import { runCommand } from '@src/lib/commands/operation'
 import { readProjectImport } from '@src/lib/projectLibraries/commands/importProject'
 import { createImportProjectCommand } from '@src/lib/projectLibraries/commands/importProjectCommand'
 import JSZip from 'jszip'
@@ -135,7 +136,6 @@ test('imports to a library using its create project operation', async () => {
   }
   const command = createImportProjectCommand({
     notifications: { loading: () => progress },
-    cloudAccount: () => undefined,
     getTargets: () => [{ library, createProject: { run: createProject } }],
   })
 
@@ -154,4 +154,57 @@ test('imports to a library using its create project operation', async () => {
   expect(createProject).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ library })
   )
+})
+
+test('a local ZIP import and a pending URL launch cannot follow a library into another account', async () => {
+  const library = {
+    id: 'local',
+    type: 'directory',
+    title: 'Local',
+    path: '/local',
+  }
+  const run = vi.fn(async () => undefined)
+  let owner = 'alex'
+  const getTargets = () => {
+    const captured = owner
+    return [
+      {
+        library,
+        createProject: { run },
+        isCurrentOwner: () => owner === captured,
+      },
+    ]
+  }
+  const progress = {
+    success: vi.fn(),
+    error: vi.fn(),
+    update: vi.fn(),
+    dismiss: vi.fn(),
+  }
+  const command = createImportProjectCommand({
+    notifications: { loading: () => progress },
+    getTargets,
+  })
+  const launch = captureLaunchDestination(getTargets)
+  if (launch instanceof Error) throw launch
+  const zip = new JSZip()
+  zip.file('main.kcl', 'x = 1')
+  const file = new File(
+    [await zip.generateAsync({ type: 'arraybuffer' })],
+    'part.zip'
+  )
+  const read = file.arrayBuffer.bind(file)
+  vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
+    owner = 'sam'
+    return read()
+  })
+  await runCommand(command, {
+    libraryId: library.id,
+    source: { kind: 'zip', name: file.name, file },
+  })
+  expect(progress.error).toHaveBeenCalledWith(
+    'The selected project library is no longer available.'
+  )
+  expect(launch()).toBeInstanceOf(Error)
+  expect(run).not.toHaveBeenCalled()
 })

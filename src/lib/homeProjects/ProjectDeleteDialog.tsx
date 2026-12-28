@@ -26,9 +26,7 @@ export function ProjectDeleteDialog({
     project,
     deleteProjectDisplayName
   )
-  const deleteConfirmationMessage = shouldPreserveRemoteOnProjectDelete(
-    project
-  )
+  const deleteConfirmationMessage = shouldPreserveRemoteOnProjectDelete(project)
     ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`
     : `Are you sure you want to delete "${deleteProjectDisplayName}"? This action cannot be undone.`
   return (

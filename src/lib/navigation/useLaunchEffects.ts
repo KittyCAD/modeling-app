@@ -1,18 +1,19 @@
-import { commandLaunch } from '@src/lib/commandBar/registry/launch'
-import { fileLaunch } from '@src/lib/projectSession/registry/launch'
-import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
-import { selectCommand } from '@src/lib/commandUtils'
-
 import type { App } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
-import type { ProjectsCommandSchema } from '@src/lib/projectLibraries/commands'
+import { commandLaunch } from '@src/lib/commandBar/registry/launch'
+import { selectCommand } from '@src/lib/commandUtils'
 import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
-import fsZds from '@src/lib/fs-zds'
 import { isDesktop } from '@src/lib/isDesktop'
 import { downloadKclSample } from '@src/lib/kclSamples'
+import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
+import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
+import type { ProjectsCommandSchema } from '@src/lib/projectLibraries/commands'
+import { captureLaunchDestination } from '@src/lib/projectLibraries/commands/createProject'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
+import type { ProjectAddress } from '@src/lib/projectSession/address'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { fileLaunch } from '@src/lib/projectSession/registry/launch'
 import { err } from '@src/lib/trap'
 import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
@@ -28,6 +29,16 @@ export type CreateFileSchemaMethodOptional = Omit<
 }
 
 const DEFAULT_WEB_PROJECT_NAME = 'demo-project'
+
+function activeCatalogProject(app: App) {
+  const path = app.project?.path
+  return path
+    ? findCatalogProjectByPath(
+        app.registry.get(projectCatalogEntriesFacet),
+        path
+      )
+    : undefined
+}
 
 async function createFreshWebLayoutProject(app: App) {
   await waitFor(app.settings.actor, (state) => state.matches('idle'))
@@ -81,15 +92,17 @@ export function useLaunchEffects() {
         await app.projectLibraries.whenLocalProjectsReady()
       }
       if (cancelled || !file?.consume()) return
+      const current = !isDesktop() ? activeCatalogProject(app) : undefined
       const argDefaultValues: CreateFileSchemaMethodOptional = {
         name: PROJECT_ENTRYPOINT,
         code,
-        method: isDesktop() ? undefined : 'existingProject',
+        method: isDesktop()
+          ? undefined
+          : current?.readWriteAccess
+            ? 'existingProject'
+            : 'newProject',
+        projectName: current?.readWriteAccess ? current.id : undefined,
       }
-      if (!isDesktop())
-        argDefaultValues.projectName =
-          app.settings.actor.getSnapshot().context.currentProject?.name ??
-          DEFAULT_WEB_PROJECT_NAME
       selectCommand(commands, {
         groupId: 'projects',
         name: 'Import file from URL',
@@ -143,7 +156,6 @@ export function useLaunchEffects() {
       }
     }
 
-    let shouldCreateDefaultWebProject = false
     const samplePath = commandData.argDefaultValues?.sample
     const requestedProjectName = commandData.argDefaultValues?.projectName
     const shouldCreateWebSampleProject =
@@ -164,18 +176,19 @@ export function useLaunchEffects() {
           return
         }
 
-        const projectLibraryTarget = app.getCreateProjectLibraryTargets()[0]
-        if (!projectLibraryTarget) {
-          return Promise.reject(
-            new Error('No writable project library is available.')
-          )
-        }
+        const destination = captureLaunchDestination(
+          app.getCreateProjectLibraryTargets
+        )
+        if (destination instanceof Error) return Promise.reject(destination)
 
         const downloadedSample = await downloadKclSample(samplePath)
         if (cancelled) {
           return
         }
 
+        const projectLibraryTarget = destination()
+        if (projectLibraryTarget instanceof Error)
+          return Promise.reject(projectLibraryTarget)
         const importedProject = await projectLibraryTarget.createProject.run({
           library: projectLibraryTarget.library,
           requestedProjectName: downloadedSample.requestedProjectName,
@@ -208,71 +221,30 @@ export function useLaunchEffects() {
       }
     }
 
-    // Web-only: prefill command data to automatically add to the demo project
-    if (!isDesktop() && commandData.name === 'add-kcl-file-to-project') {
-      const currentProjectName =
-        app.settings.actor.getSnapshot().context.currentProject?.name
-      const requestedBrowserProject =
-        commandData.argDefaultValues?.projectName === 'browser' ||
-        commandData.argDefaultValues?.projectName === DEFAULT_WEB_PROJECT_NAME
-      if (requestedBrowserProject) {
-        shouldCreateDefaultWebProject = !currentProjectName
-        commandData.argDefaultValues.projectName =
-          currentProjectName ?? DEFAULT_WEB_PROJECT_NAME
-      }
-      if (commandData.argDefaultValues?.projectName) {
-        commandData.argDefaultValues.method = 'existingProject'
-      }
-    }
-
-    const sendCommand = () => {
-      if (launch.consume()) selectCommand(commands, commandData)
-    }
-
-    // Web-only: wait for folders to load before sending the command
+    // Legacy browser links name a role, never a filesystem directory.
     if (
       !isDesktop() &&
       commandData.name === 'add-kcl-file-to-project' &&
-      commandData.argDefaultValues?.projectName
+      requestedProjectName
     ) {
-      const projectNameArg = String(commandData.argDefaultValues.projectName)
-      const projectFolderName = fsZds.basename(projectNameArg)
-
-      let cancelled = false
-      void (async () => {
-        await app.projectLibraries.whenLocalProjectsReady()
-        if (cancelled) return
-        if (
-          shouldCreateDefaultWebProject &&
-          projectFolderName === DEFAULT_WEB_PROJECT_NAME &&
-          !(await app.fileOperations.exists(
-            fsZds.join(
-              app.projectLibraries.projectDirectoryPath,
-              projectFolderName
-            )
-          )) &&
-          !cancelled
-        ) {
-          await app.projectOperations.createProject({
-            directory: app.projectLibraries.projectDirectoryPath,
-            name: DEFAULT_WEB_PROJECT_NAME,
-          })
-          await app.projectLibraries.refreshProjects()
+      const args = commandData.argDefaultValues
+      if (
+        requestedProjectName === 'browser' ||
+        requestedProjectName === DEFAULT_WEB_PROJECT_NAME
+      ) {
+        const current = activeCatalogProject(app)
+        if (current?.readWriteAccess) {
+          args.projectName = current.id
+          args.method = 'existingProject'
+        } else {
+          delete args.projectName
+          args.method = 'newProject'
+          args.newProjectName = DEFAULT_WEB_PROJECT_NAME
         }
-        if (!cancelled) sendCommand()
-      })().catch((error) => {
-        if (!cancelled)
-          toast.error(
-            error instanceof Error
-              ? error.message
-              : 'Could not prepare the project.'
-          )
-      })
-      return () => {
-        cancelled = true
+      } else {
+        args.method = 'existingProject'
       }
     }
-
-    sendCommand()
+    if (launch.consume()) selectCommand(commands, commandData)
   }, [app, commands, launch, loggedIn])
 }

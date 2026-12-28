@@ -22,7 +22,6 @@ function setup() {
       { title: 'Projects', type: 'directory', path: '/configured' },
     ],
     getDefaultProjectName: () => 'untitled',
-    getEntries: () => [],
     waitForDirectoryProjects: vi.fn(async (_directory: string) => undefined),
     refreshProject: vi.fn(async () => undefined),
     navigateHome: vi.fn(async () => {}),
@@ -57,44 +56,6 @@ describe('project library selection and refresh', () => {
     expect(service.projectDirectoryPath).toBe('/owner')
     setProject(undefined)
     expect(service.projectDirectoryPath).toBe('/configured')
-  })
-
-  it('queries the active directory and keeps nested destinations distinct', () => {
-    const { dependencies, project } = setup()
-    const rows = [
-      '/parts/plate',
-      '/parts/shop/plate',
-      '/parts-other/plate',
-      '/parts/locked',
-      '/parts/cloud-mount',
-    ].map((localProjectPath) => ({
-      source: localProjectPath.endsWith('cloud-mount')
-        ? ('remote' as const)
-        : ('local' as const),
-      localProjectPath,
-      title: 'Plate',
-      readWriteAccess: !localProjectPath.endsWith('locked'),
-    }))
-    const service = createDirectoryProjectSelection({
-      ...dependencies,
-      getEntries: () => rows,
-    })
-    project.projectIORefSignal.value = {
-      path: '/parts/plate',
-      libraryPath: '/parts',
-    }
-    expect(service.localProjects.map((row) => row.name)).toEqual([
-      'plate',
-      'shop/plate',
-    ])
-    project.projectIORefSignal.value = {
-      path: '/parts/shop/plate',
-      libraryPath: '/parts/shop',
-    }
-    expect(service.localProjects).toEqual([
-      { name: 'plate', path: '/parts/shop/plate', title: 'Plate' },
-    ])
-    expect(dependencies.waitForDirectoryProjects).not.toHaveBeenCalled()
   })
 
   it('refreshes the selected library listing and current project tree', async () => {

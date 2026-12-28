@@ -1,3 +1,6 @@
+import { observeService } from '@src/registry/inputs'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { selectedProject } from '@src/lib/workspaces/tabs'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import { rememberVisits } from '@src/lib/projectLibraries/registry/visits'
 import { knownProjects } from '@src/lib/knownProjects/registry'
@@ -155,12 +158,14 @@ async function readConfiguredProjectLibraryRealizations({
  */
 const configuredProjectLibraryRealizations: Factory = defineFactory({
   dependencies: {
+    tabs: observeService(workspaceTabsService),
     known: knownProjects,
     settings: settingsObservations,
     projectLibraries: projectLibrariesObservations,
   },
   key: 'project-libraries.configured-realizations',
   create: ({
+    tabs,
     known,
     settings: settingsInputs,
     projectLibraries: projectLibrariesInputs,
@@ -352,7 +357,22 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
         ),
         contribute(
           projectCatalogEntriesFacet,
-          () => localCatalogEntries(directoryListings.value),
+          () => {
+            const workspace = tabs.current.value
+            const active =
+              workspace?.selection.value?.entryKey && selectedProject(workspace)
+            return localCatalogEntries(
+              directoryListings.value,
+              active && !active.storage && !active.version
+                ? {
+                    path: active.contents.path,
+                    name: active.contents.name,
+                    title: active.metadata.title,
+                    readWriteAccess: active.metadata.readWriteAccess,
+                  }
+                : undefined
+            )
+          },
           {
             key: 'project-libraries.configured-realizations',
           }

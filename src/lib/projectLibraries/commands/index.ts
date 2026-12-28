@@ -1,45 +1,38 @@
-import { deferOperation } from '@src/lib/commands/operation'
-import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { projectRoute } from '@src/lib/navigation/paths'
-import { projectOpenTarget } from '@src/lib/projectLibraries/commands/openTarget'
-import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
-import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
-import fsZds from '@src/lib/fs-zds'
-import { reportRejection } from '@src/lib/trap'
 import { CommandBarOverwriteWarning } from '@src/components/CommandBarOverwriteWarning'
+import { deferOperation } from '@src/lib/commands/operation'
 import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
+import { isDesktop } from '@src/lib/isDesktop'
+import { projectRoute } from '@src/lib/navigation/paths'
+import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import {
+  catalogProjectDisplayNameExists,
   findCatalogProjectByPath,
   getCatalogProjectDisplayName,
-  catalogProjectDisplayNameExists,
 } from '@src/lib/projectLibraries/catalog'
-import { getProjectDeleteWarningMessage } from '@src/lib/projectLibraries/commands/deletion'
-import { isDesktop } from '@src/lib/isDesktop'
 import {
-  getProjectDirectoryOptions,
-  getProjectDisplayName,
-  getProjectOptionNameFromDirectoryName,
-} from '@src/lib/projectDisplayName'
-import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import type { BaseUnit } from '@src/lib/settings/settingsTypes'
-import {
+  type CreateProjectLibraryTarget,
   createProjectForm,
   createProjectInLibrary,
+  createProjectLibraryArgument,
+  createTarget,
   getLibraryDestinationLabel,
-  newProjectInput,
-  type CreateProjectLibraryTarget,
   type ProjectDetails,
 } from '@src/lib/projectLibraries/commands/createProject'
-export {
-  createProjectLibraryArgument,
-  type CreateProjectLibraryTarget,
-} from '@src/lib/projectLibraries/commands/createProject'
-import type { commandBarMachine } from '@src/machines/commandBarMachine'
+import { getProjectDeleteWarningMessage } from '@src/lib/projectLibraries/commands/deletion'
+import {
+  fileDestinationOptions,
+  fileDestinations,
+} from '@src/lib/projectLibraries/commands/fileDestinations'
+import { projectOpenTarget } from '@src/lib/projectLibraries/commands/openTarget'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
+import type { ProjectAddress } from '@src/lib/projectSession/address'
+import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
+import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type { ProjectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
+import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import toast from 'react-hot-toast'
-import type { ContextFrom } from 'xstate'
+
 export type ProjectsCommandSchema = {
   'Create project': ProjectDetails
   'Duplicate project': {
@@ -51,6 +44,7 @@ export type ProjectsCommandSchema = {
     code?: string
     method: 'newProject' | 'existingProject'
     projectName?: string
+    libraryId?: string
   }
 }
 
@@ -60,7 +54,6 @@ export function createProjectCommands({
   projectOperations,
   projectSession,
   projectLibraries,
-  getCurrentProjectDirectoryName,
   getCurrentProjectPath,
   getCurrentProjectLibraryId,
   getDefaultProjectUnits,
@@ -70,43 +63,38 @@ export function createProjectCommands({
   workspaceNavigation,
   getProjectCatalogEntries,
 }: {
-  projectOperations: Pick<
-    ProjectOperationsService,
-    'createProject' | 'renameProject' | 'deleteProject' | 'writeFiles'
-  >
+  projectOperations: Pick<ProjectOperationsService, 'writeFiles'>
   projectSession: Pick<ProjectSessionService, 'openFile'>
   projectLibraries: ProjectLibrariesService
-  getCurrentProjectDirectoryName?: () => string | undefined
   getCurrentProjectPath?: () => string | undefined
   getCurrentProjectLibraryId?: () => string | undefined
   getDefaultProjectUnits: () => BaseUnit
   getProjectLibraries?: () => readonly ProjectLibrary[]
-  getCreateProjectLibraryTargets?: () => readonly CreateProjectLibraryTarget[]
+  getCreateProjectLibraryTargets: () => readonly CreateProjectLibraryTarget[]
   navigateToProject: (address: ProjectAddress) => void | Promise<void>
   workspaceNavigation?: () =>
     | ((href: string) => void | Promise<void>)
     | undefined
-  getProjectCatalogEntries?: () => readonly ProjectCatalogEntry[] | undefined
+  getProjectCatalogEntries: () => readonly ProjectCatalogEntry[]
 }) {
   const defaultProjectFolderNameSnapshot = () =>
     projectLibraries.defaultProjectName
 
-  const currentProjectDirectoryNameSnapshot = () =>
-    getCurrentProjectDirectoryName?.()
-  const projectCatalogEntriesSnapshot = () => getProjectCatalogEntries?.()
-
   const isCurrentProject = (project: ProjectCatalogEntry) => {
-    const currentProjectPath = getCurrentProjectPath?.()
-    if (currentProjectPath) {
-      return Boolean(findCatalogProjectByPath([project], currentProjectPath))
-    }
-
-    const currentProjectDirectoryName = currentProjectDirectoryNameSnapshot()
-    return Boolean(
-      currentProjectDirectoryName &&
-        (project.localProjectName === currentProjectDirectoryName ||
-          project.name === currentProjectDirectoryName)
+    const path = getCurrentProjectPath?.()
+    return !!path && !!findCatalogProjectByPath([project], path)
+  }
+  const destinations = () =>
+    fileDestinations(
+      projectLibraries.projectDirectoryPath,
+      getProjectCatalogEntries(),
+      getCurrentProjectPath?.()
     )
+  const openCreatedProject = (address: ProjectAddress) => {
+    const navigate = workspaceNavigation?.()
+    return navigate
+      ? navigate(projectRoute(address))
+      : navigateToProject(address)
   }
 
   const canUseProject = (
@@ -130,18 +118,18 @@ export function createProjectCommands({
   }
 
   const selectedProject = (value: unknown, action: ProjectCommandAction) => {
-    const project = projectCatalogEntriesSnapshot()?.find(
+    const project = getProjectCatalogEntries().find(
       (entry) => entry.id === value
     )
     return project && canUseProject(action, project) ? project : undefined
   }
 
-  const catalogOptions = (
+  const projectOptions = (
     action: ProjectCommandAction
-  ): CommandArgumentOption<string>[] | undefined => {
+  ): CommandArgumentOption<string>[] => {
     const libraries = getProjectLibraries?.() ?? []
-    return projectCatalogEntriesSnapshot()
-      ?.filter((project) => canUseProject(action, project))
+    return getProjectCatalogEntries()
+      .filter((project) => canUseProject(action, project))
       .map((project) => ({
         name: getCatalogProjectDisplayName(project),
         description:
@@ -154,19 +142,6 @@ export function createProjectCommands({
       }))
   }
 
-  const projectOptions = (action: ProjectCommandAction) => {
-    if (action === 'duplicateToLibrary') {
-      return catalogOptions(action) ?? []
-    }
-
-    return (
-      catalogOptions(action) ??
-      getProjectDirectoryOptions(projectLibraries.localProjects, {
-        defaultValue: currentProjectDirectoryNameSnapshot(),
-      })
-    )
-  }
-
   const projectDisplayNameFromCommandValue = (
     value: unknown,
     action: ProjectCommandAction
@@ -176,10 +151,7 @@ export function createProjectCommands({
       return getCatalogProjectDisplayName(target)
     }
 
-    return getProjectOptionNameFromDirectoryName({
-      projects: projectLibraries.localProjects,
-      directoryName: String(value ?? ''),
-    })
+    return 'Unavailable project'
   }
 
   const duplicateToLibraryTargets = (projectId: unknown) => {
@@ -212,11 +184,8 @@ export function createProjectCommands({
     )
   }
 
-  const duplicateToLibraryOptions = ({
-    argumentsToSubmit,
-  }: {
-    argumentsToSubmit: Record<string, unknown>
-  }) =>
+  type DuplicateInput = { argumentsToSubmit: { project?: unknown } }
+  const duplicateToLibraryOptions = ({ argumentsToSubmit }: DuplicateInput) =>
     duplicateToLibraryTargets(argumentsToSubmit.project).map(
       ({ duplicateTarget }) => ({
         name: getLibraryDestinationLabel(duplicateTarget.library),
@@ -225,9 +194,7 @@ export function createProjectCommands({
       })
     )
 
-  const defaultDuplicateToLibraryId = (
-    context: ContextFrom<typeof commandBarMachine>
-  ) => {
+  const defaultDuplicateToLibraryId = (context: DuplicateInput) => {
     const targets = duplicateToLibraryTargets(context.argumentsToSubmit.project)
     const sourceTarget = targets.find(
       ({ duplicateTarget }) =>
@@ -269,28 +236,18 @@ export function createProjectCommands({
     needsReview: false,
     operation: deferOperation((record) => {
       if (record) {
-        if (getProjectCatalogEntries) {
-          const target = selectedProject(record.name, 'open')
-          if (!target) return
-          const destination = projectOpenTarget(
-            target,
-            projectLibraries,
-            workspaceNavigation?.()
-          )
-          if (!destination) return
-          if (destination.kind === 'workspace') return destination.open()
-          return projectLibraries.open(target).then((result) => {
-            if (result?.defaultFile) {
-              return navigateToProject(result.address)
-            }
-          })
-        }
-
-        projectSession
-          .openFile(
-            fsZds.join(projectLibraries.projectDirectoryPath, record.name)
-          )
-          .catch(reportRejection)
+        const target = selectedProject(record.name, 'open')
+        if (!target)
+          return new Error('This project is no longer available to open.')
+        const destination = projectOpenTarget(
+          target,
+          projectLibraries,
+          workspaceNavigation?.()
+        )
+        if (destination?.kind === 'workspace') return destination.open()
+        return projectLibraries.open(target).then((result) => {
+          if (result?.defaultFile) return navigateToProject(result.address)
+        })
       }
     }),
     args: {
@@ -308,44 +265,17 @@ export function createProjectCommands({
     getDefaultUnits: getDefaultProjectUnits,
     defaultTitle: defaultProjectFolderNameSnapshot,
     async onSubmit(details) {
-      const defaultName = defaultProjectFolderNameSnapshot()
-      const defaultUnits = getDefaultProjectUnits()
-      if (getCreateProjectLibraryTargets) {
-        const project = await createProjectInLibrary(
-          details,
-          getCreateProjectLibraryTargets(),
-          defaultName,
-          defaultUnits
-        )
-        if (project instanceof Error) {
-          toast.error(project.message)
-          return
-        }
-        if (!project) return
-        const navigate = workspaceNavigation?.()
-        if (navigate) return navigate(projectRoute(project.address))
-        if (project.default_file) return navigateToProject(project.address)
+      const project = await createProjectInLibrary(
+        details,
+        getCreateProjectLibraryTargets(),
+        defaultProjectFolderNameSnapshot(),
+        getDefaultProjectUnits()
+      )
+      if (project instanceof Error) {
+        toast.error(project.message)
         return
       }
-
-      const input = newProjectInput(details, defaultName, defaultUnits)
-      if (input instanceof Error) {
-        toast.error(input.message)
-        return
-      }
-      return projectOperations
-        .createProject({
-          directory: projectLibraries.projectDirectoryPath,
-          name: input.requestedProjectName,
-          title: input.requestedProjectTitle,
-          initialProject: input.initialProject,
-        })
-        .then((project) =>
-          projectSession.openFile(project.default_file, {
-            projectPath: project.path,
-          })
-        )
-        .catch(reportRejection)
+      if (project) return openCreatedProject(project.address)
     },
   })
 
@@ -443,15 +373,7 @@ export function createProjectCommands({
           return projectLibraries.delete(target)
         }
 
-        if (getProjectCatalogEntries) {
-          return new Error('This project is no longer available to delete.')
-        }
-        projectOperations
-          .deleteProject(
-            fsZds.join(projectLibraries.projectDirectoryPath, record.name)
-          )
-          .then(() => projectLibraries.refreshProjects())
-          .catch(reportRejection)
+        return new Error('This project is no longer available to delete.')
       }
     }),
     reviewMessage: ({ argumentsToSubmit }) => {
@@ -491,22 +413,7 @@ export function createProjectCommands({
         if (target) {
           return projectLibraries.rename(target, record.newName)
         }
-        if (getProjectCatalogEntries) {
-          return new Error('This project is no longer available to rename.')
-        }
-
-        const path = fsZds.join(
-          projectLibraries.projectDirectoryPath,
-          record.oldName
-        )
-        projectOperations
-          .renameProject(path, record.newName)
-          .then(async () => {
-            await projectLibraries.refreshProjects()
-            if (getCurrentProjectPath?.() === path)
-              await projectSession.openFile(path, { projectPath: path })
-          })
-          .catch(reportRejection)
+        return new Error('This project is no longer available to rename.')
       }
     }),
     args: {
@@ -530,37 +437,25 @@ export function createProjectCommands({
             return 'Enter a project name.'
           }
           const target = selectedProject(projectName, 'rename')
-          const titleExists = target
-            ? catalogProjectDisplayNameExists({
-                entries: projectCatalogEntriesSnapshot(),
-                requestedName,
-                projectId: target.id,
-              })
-            : projectLibraries.localProjects.some(
-                (project) =>
-                  project.name !== projectName &&
-                  getProjectDisplayName(project) === requestedName
-              )
+          if (!target) return 'This project is no longer available to rename.'
+          const titleExists = catalogProjectDisplayNameExists({
+            entries: getProjectCatalogEntries(),
+            requestedName,
+            projectId: target.id,
+          })
 
           return titleExists
             ? `Project with title "${requestedName}" already exists`
             : true
         },
-        defaultValue: (context: ContextFrom<typeof commandBarMachine>) => {
-          const projectDirectoryName = context.argumentsToSubmit.oldName as
-            | string
-            | undefined
-          const target = selectedProject(projectDirectoryName, 'rename')
-          if (target) {
-            return getCatalogProjectDisplayName(target)
-          }
-
-          const folder = projectLibraries.localProjects.find(
-            (item) => item.name === projectDirectoryName
+        defaultValue: (context: {
+          argumentsToSubmit: { oldName?: unknown }
+        }) => {
+          const target = selectedProject(
+            context.argumentsToSubmit.oldName,
+            'rename'
           )
-          return folder
-            ? getProjectDisplayName(folder)
-            : projectDirectoryName || defaultProjectFolderNameSnapshot()
+          return target ? getCatalogProjectDisplayName(target) : ''
         },
       },
     },
@@ -574,55 +469,79 @@ export function createProjectCommands({
     icon: 'file',
     description: 'Create a file',
     needsReview: true,
-    operation: deferOperation((record) => {
-      if (record) {
-        const root = fsZds.join(
-          projectLibraries.projectDirectoryPath,
-          record.projectName || projectLibraries.defaultProjectName
+    operation: deferOperation(async (record) => {
+      if (!record) return
+      if (record.method === 'newProject') {
+        const target = createTarget(
+          getCreateProjectLibraryTargets(),
+          record.libraryId
         )
-        projectOperations
-          .writeFiles(root, [
-            { path: record.name, contents: record.code ?? '' },
-          ])
-          .then(async (paths) => {
-            await projectLibraries.refreshProjects()
-            await projectSession.openFile(paths[0], { projectPath: root })
-          })
-          .catch(reportRejection)
+        if (!target) return new Error('Choose an available project library.')
+        const name = projectLibraries.defaultProjectName
+        const project = await target.createProject.run({
+          library: target.library,
+          requestedProjectName: name,
+          requestedProjectTitle: name,
+          initialKclFile: { fileName: record.name, code: record.code ?? '' },
+        })
+        if (project) return openCreatedProject(project.address)
+        return
       }
+      const destination = destinations().find(
+        (entry) => entry.id === record.projectName
+      )
+      if (record.method !== 'existingProject' || !destination)
+        return new Error('This project is no longer available for import.')
+      const [path] = await projectOperations.writeFiles(destination.path, [
+        { path: record.name, contents: record.code ?? '' },
+      ])
+      await projectLibraries.refreshProjects()
+      await projectSession.openFile(path, { projectPath: destination.path })
     }),
     args: {
       method: {
         inputType: 'options',
         required: true,
         skip: true,
-        options: isDesktop()
-          ? [
-              { name: 'New project', value: 'newProject' },
-              { name: 'Existing project', value: 'existingProject' },
-            ]
-          : [{ name: 'Overwrite', value: 'existingProject' }],
-        valueSummary(value) {
-          return isDesktop()
-            ? value === 'newProject'
-              ? 'New project'
-              : 'Existing project'
-            : 'Overwrite'
-        },
+        options: [
+          { name: 'New project', value: 'newProject' },
+          { name: 'Existing project', value: 'existingProject' },
+        ],
+        valueSummary: (value) =>
+          value === 'newProject' ? 'New project' : 'Existing project',
       },
-      // TODO: We can't get the currently-opened project to auto-populate here because
-      // it's not available on projectMachine, but lower in fileMachine. Unify these.
+      libraryId: {
+        ...createProjectLibraryArgument(
+          () =>
+            getCreateProjectLibraryTargets().map(({ library }) => ({
+              name: getLibraryDestinationLabel(library),
+              value: library.id,
+            })),
+          () =>
+            createTarget(
+              getCreateProjectLibraryTargets(),
+              getCurrentProjectLibraryId?.()
+            )?.library.id ??
+            getCreateProjectLibraryTargets()[0]?.library.id ??
+            ''
+        ),
+        hidden: (context) =>
+          context.argumentsToSubmit.method !== 'newProject' ||
+          getCreateProjectLibraryTargets().length <= 1,
+        required: (context) =>
+          context.argumentsToSubmit.method === 'newProject' &&
+          getCreateProjectLibraryTargets().length > 1,
+      },
       projectName: {
         inputType: 'options',
-        required: (commandsContext) =>
-          isDesktop() &&
-          commandsContext.argumentsToSubmit.method === 'existingProject',
+        required: (context) =>
+          context.argumentsToSubmit.method === 'existingProject',
         skip: true,
-        options: (_, _context) => {
-          return getProjectDirectoryOptions(projectLibraries.localProjects, {
-            defaultValue: currentProjectDirectoryNameSnapshot(),
-          })
-        },
+        options: () =>
+          fileDestinationOptions(destinations(), getCurrentProjectPath?.()),
+        valueSummary: (value) =>
+          destinations().find((entry) => entry.id === value)?.title ??
+          'Unavailable project',
       },
       name: {
         inputType: 'string',
@@ -640,17 +559,18 @@ export function createProjectCommands({
       },
     },
     reviewMessage(commandBarContext) {
-      return isDesktop()
-        ? `Will add the contents from URL to a new ${
-            commandBarContext.argumentsToSubmit.method === 'newProject'
-              ? 'project with file main.kcl'
-              : `file within the project "${commandBarContext.argumentsToSubmit.projectName}"`
-          } named "${
-            commandBarContext.argumentsToSubmit.name
-          }", and set default units to "${
-            commandBarContext.argumentsToSubmit.units
-          }".`
-        : `Will overwrite the contents of the current file with the contents from the URL.`
+      const { method, projectName, name, libraryId } =
+        commandBarContext.argumentsToSubmit
+      if (method === 'newProject') {
+        const target = createTarget(getCreateProjectLibraryTargets(), libraryId)
+        return target
+          ? `Create a new project in "${getLibraryDestinationLabel(target.library)}" with "${name}" from the URL?`
+          : 'Choose an available project library.'
+      }
+      const project = destinations().find((entry) => entry.id === projectName)
+      return project
+        ? `Add "${name}" from the URL to "${project.title}"?`
+        : 'Choose an available project.'
     },
   }
 

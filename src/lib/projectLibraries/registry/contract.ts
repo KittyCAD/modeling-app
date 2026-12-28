@@ -299,19 +299,16 @@ export function resolveProjectLibrarySettingDefaults(
 /** Directory selection and refresh behavior shared by project-library consumers. */
 export interface DirectoryProjectSelection {
   readonly projectDirectoryPath: string
-  /** Command destinations in the active directory, keyed by relative path. */
-  readonly localProjects: readonly {
-    name: string
-    title?: string
-    path: string
-  }[]
   /** Wait for the current catalog read before a launch snapshots its options. */
   whenLocalProjectsReady: () => Promise<void>
   readonly defaultProjectName: string
   refreshProjects: () => Promise<void>
 }
 export type ProjectLibrariesService = DirectoryProjectSelection &
-  LibraryProjectOperations
+  LibraryProjectOperations & {
+    /** Capture account and environment before awaiting an external import. */
+    captureOwner: () => () => boolean
+  }
 
 export const projectLibrariesContract = contract({
   projectLibrariesService:

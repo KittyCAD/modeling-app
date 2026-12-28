@@ -38,6 +38,9 @@ export function modelingMenuCallbackMostActions({
   settingsActor: SettingsActorType
   getProjectCatalogEntries: () => readonly ProjectCatalogEntry[]
 }) {
+  const currentEntry = () =>
+    currentProject &&
+    findCatalogProjectByPath(getProjectCatalogEntries(), currentProject.path)
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
     const section = settingsMenuSections[data.menuLabel]
@@ -56,10 +59,7 @@ export function modelingMenuCallbackMostActions({
       if (!currentProject) {
         return
       }
-      const project = findCatalogProjectByPath(
-        getProjectCatalogEntries(),
-        currentProject.path
-      )
+      const project = currentEntry()
       selectCommand(commandBarActor, {
         groupId: 'projects',
         name: 'Duplicate project',
@@ -71,25 +71,18 @@ export function modelingMenuCallbackMostActions({
         name: 'Open project',
       })
     } else if (data.menuLabel === 'Edit.Rename project') {
-      const project = currentProject
-        ? findCatalogProjectByPath(
-            getProjectCatalogEntries(),
-            currentProject.path
-          )
-        : undefined
+      const project = currentEntry()
       selectCommand(commandBarActor, {
         groupId: 'projects',
         name: 'Rename project',
         argDefaultValues: project ? { oldName: project.id } : undefined,
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
+      const project = currentEntry()
       selectCommand(commandBarActor, {
         groupId: 'projects',
         name: 'Delete project',
-        argDefaultValues: {
-          name: currentProject?.name,
-        },
+        argDefaultValues: project ? { name: project.id } : undefined,
       })
     } else if (data.menuLabel === 'File.Sign out') {
       authActor.send({ type: 'Log out' })
@@ -104,13 +97,13 @@ export function modelingMenuCallbackMostActions({
         name: 'app.theme',
       })
     } else if (data.menuLabel === 'File.Add file to project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
+      const project = currentEntry()
       selectCommand(commandBarActor, {
         name: 'add-kcl-file-to-project',
         groupId: 'application',
         argDefaultValues: {
           method: 'existingProject',
-          projectName: currentProject?.name,
+          projectName: project?.id,
         },
       })
     } else if (data.menuLabel === 'File.Export current part') {

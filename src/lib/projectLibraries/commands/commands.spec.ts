@@ -1,18 +1,19 @@
-import { Effect } from 'effect'
-import { runCommand, runOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
-import { createProjectCommands } from '@src/lib/projectLibraries/commands'
-import { commandKey } from '@src/lib/commandUtils'
+import type { commandBarMachine } from '@src/machines/commandBarMachine'
+import { runCommand, runOperation } from '@src/lib/commands/operation'
 import type { CommandArgumentOption } from '@src/lib/commandTypes'
+import { commandKey } from '@src/lib/commandUtils'
 import type { Project } from '@src/lib/project'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import type { BaseUnit } from '@src/lib/settings/settingsTypes'
-import type { commandBarMachine } from '@src/machines/commandBarMachine'
-import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
+import { createProjectCommands } from '@src/lib/projectLibraries/commands'
+import { createFileCommands } from '@src/lib/projectLibraries/commands/fileCommands'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
+import type { BaseUnit } from '@src/lib/settings/settingsTypes'
 import { render, screen } from '@testing-library/react'
+import { Effect } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import type { ContextFrom } from 'xstate'
 
@@ -41,11 +42,30 @@ function createProject({
 }
 
 function createCommandDependencies(folders: Project[] = []) {
+  const library = createLibrary('local', 'Local')
+  const create = vi.fn(async () => ({
+    ...createProject({ name: 'created' }),
+    address: { type: 'local' as const, path: '/projects/created' },
+  }))
   return {
+    create,
+    getCreateProjectLibraryTargets: () => [
+      { library, createProject: { run: create } },
+    ],
+    getProjectCatalogEntries: () =>
+      folders.map((folder) =>
+        createCatalogEntry({
+          id: `local:${folder.path}`,
+          title: folder.title ?? folder.name,
+          localProjectName: folder.name,
+          localProjectPath: folder.path,
+          libraryIds: ['local'],
+        })
+      ),
     getDefaultProjectUnits: (): BaseUnit => 'mm',
     projectLibraries: {
       ...createLibraryOperations(),
-      localProjects: folders,
+      captureOwner: () => () => true,
       whenLocalProjectsReady: vi.fn(async () => {}),
       projectDirectoryPath: '/projects',
       defaultProjectName: 'untitled',
@@ -83,7 +103,7 @@ const [personalDesigns, organizationDesigns] = apiProjectLibraries([
   { id: 'shared', name: 'Designs', org_id: 'org', source: 'zds' },
 ])
 
-function createHomeProject({
+function createCatalogEntry({
   id,
   title,
   localProjectName,
@@ -205,10 +225,10 @@ describe('project command config', () => {
       name: ' My Cool Project! ',
     })
 
-    expect(dependencies.projectOperations.createProject).toHaveBeenCalledWith({
-      directory: '/projects',
-      name: 'my-cool-project',
-      title: 'My Cool Project!',
+    expect(dependencies.create).toHaveBeenCalledWith({
+      library: createLibrary('local', 'Local'),
+      requestedProjectName: 'my-cool-project',
+      requestedProjectTitle: 'My Cool Project!',
       initialProject: {
         entrypointFilePath: 'main.kcl',
         files: [
@@ -486,7 +506,7 @@ describe('project command config', () => {
     ])
   })
 
-  it('labels existing project options by title while submitting directory names', () => {
+  it('labels existing project options by title while submitting catalog IDs', () => {
     const dependencies = createCommandDependencies([
       createProject({
         name: 'bracket-directory',
@@ -510,21 +530,21 @@ describe('project command config', () => {
     expect(openCommand && projectOptions(openCommand, 'name')).toEqual([
       {
         name: 'Display Bracket',
-        value: 'bracket-directory',
+        value: 'local:/projects/bracket-directory',
         isCurrent: false,
       },
     ])
     expect(deleteCommand && projectOptions(deleteCommand, 'name')).toEqual([
       {
         name: 'Display Bracket',
-        value: 'bracket-directory',
+        value: 'local:/projects/bracket-directory',
         isCurrent: false,
       },
     ])
     expect(renameCommand && projectOptions(renameCommand, 'oldName')).toEqual([
       {
         name: 'Display Bracket',
-        value: 'bracket-directory',
+        value: 'local:/projects/bracket-directory',
         isCurrent: false,
       },
     ])
@@ -540,7 +560,7 @@ describe('project command config', () => {
       throw new Error('Missing project title validation')
     }
     const context = {
-      argumentsToSubmit: { oldName: 'pinion' },
+      argumentsToSubmit: { oldName: 'local:/projects/pinion' },
     } as unknown as ContextFrom<typeof commandBarMachine>
 
     expect(await arg.validation({ context, data: { newName: '   ' } })).toBe(
@@ -574,24 +594,24 @@ describe('project command config', () => {
     expect(
       newTitleArg.defaultValue({
         argumentsToSubmit: {
-          oldName: 'bracket-directory',
+          oldName: 'local:/projects/bracket-directory',
         },
       } as unknown as ContextFrom<typeof commandBarMachine>)
     ).toBe('Display Bracket')
 
     await runCommand(renameCommand!, {
-      oldName: 'bracket-directory',
+      oldName: 'local:/projects/bracket-directory',
       newName: 'Retitled Bracket',
     })
 
-    expect(dependencies.projectOperations.renameProject).toHaveBeenCalledWith(
-      '/projects/bracket-directory',
+    expect(dependencies.projectLibraries.rename).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'local:/projects/bracket-directory' }),
       'Retitled Bracket'
     )
   })
 
-  it('uses home project entries for project command options', () => {
-    const homeProject = createHomeProject({
+  it('uses catalog entries for project command options', () => {
+    const homeProject = createCatalogEntry({
       id: 'local:/client-projects/bracket',
       title: 'Client Bracket',
       localProjectName: 'bracket',
@@ -605,7 +625,7 @@ describe('project command config', () => {
           title: 'Default Project',
         }),
       ]),
-      getCurrentProjectDirectoryName: () => 'bracket',
+      getCurrentProjectPath: () => homeProject.localProjectPath,
       getProjectCatalogEntries: () => [homeProject],
     })
     const openCommand = commands.find(
@@ -655,14 +675,14 @@ describe('project command config', () => {
         createLibrary('shared', 'Shared Projects'),
         createLibrary('cloud', 'Personal Cloud', 'cloud'),
       ]
-      const localProject = createHomeProject({
+      const localProject = createCatalogEntry({
         id: 'local:/projects/bracket',
         title: 'Bracket',
         localProjectName: 'bracket',
         localProjectPath: '/projects/bracket',
         libraryIds: ['local'],
       })
-      const clientProject = createHomeProject({
+      const clientProject = createCatalogEntry({
         id: 'local:/client-projects/bracket',
         title: 'Bracket',
         localProjectName: 'bracket',
@@ -681,7 +701,6 @@ describe('project command config', () => {
       }
       const commands = createProjectCommands({
         ...createCommandDependencies(),
-        getCurrentProjectDirectoryName: () => 'bracket',
         getCurrentProjectPath: () => clientProject.localProjectPath,
         getProjectLibraries: () => libraries,
         projectLibraries: {
@@ -727,7 +746,7 @@ describe('project command config', () => {
 
   it('opens a project without a default file through the workspace router', async () => {
     const project = {
-      ...createHomeProject({
+      ...createCatalogEntry({
         id: 'local:/projects/empty',
         title: 'Empty',
         localProjectName: 'empty',
@@ -762,9 +781,9 @@ describe('project command config', () => {
     expect(navigate).toHaveBeenCalledOnce()
     expect(actions.open).not.toHaveBeenCalled()
   })
-  it('opens, renames, and deletes home project entries through project actions', async () => {
+  it('opens, renames, and deletes catalog entries through library operations', async () => {
     const dependencies = createCommandDependencies()
-    const homeProject = createHomeProject({
+    const homeProject = createCatalogEntry({
       id: 'local:/client-projects/bracket',
       title: 'Client Bracket',
       localProjectName: 'bracket',
@@ -816,7 +835,7 @@ describe('project command config', () => {
 
   it('clarifies command-bar deletion for cloud-backed non-cloud library projects', () => {
     const homeProject = {
-      ...createHomeProject({
+      ...createCatalogEntry({
         id: 'remote:remote-123',
         title: 'Client Bracket',
         localProjectName: 'bracket',
@@ -856,11 +875,11 @@ describe('project command config', () => {
     ).toBeInTheDocument()
   })
 
-  it('duplicates home project entries to a selected library through project actions', async () => {
+  it('duplicates catalog entries to a selected library through library operations', async () => {
     const dependencies = createCommandDependencies()
     const sourceLibrary = createLibrary('client-projects', 'Client Projects')
     const targetLibrary = organizationDesigns
-    const homeProject = createHomeProject({
+    const homeProject = createCatalogEntry({
       id: 'local:/client-projects/bracket',
       title: 'Client Bracket',
       localProjectName: 'bracket',
@@ -978,7 +997,7 @@ describe('project command config', () => {
   it('defaults duplication to the source library even when another destination is listed first', () => {
     const sourceLibrary = createLibrary('source', 'Source')
     const otherLibrary = createLibrary('other', 'Other')
-    const project = createHomeProject({
+    const project = createCatalogEntry({
       id: 'project',
       title: 'Bracket',
       localProjectName: 'bracket',
@@ -1064,8 +1083,8 @@ describe('project command config', () => {
     })
   })
 
-  it('defaults home project rename titles from the selected entry', () => {
-    const homeProject = createHomeProject({
+  it('defaults project rename titles from the selected entry', () => {
+    const homeProject = createCatalogEntry({
       id: 'local:/client-projects/bracket',
       title: 'Client Bracket',
       localProjectName: 'bracket',
@@ -1107,7 +1126,7 @@ describe('project command config', () => {
     ])
     const commands = createProjectCommands({
       ...dependencies,
-      getCurrentProjectDirectoryName: () => 'bracket-directory',
+      getCurrentProjectPath: () => '/projects/bracket-directory',
     })
     const renameCommand = commands.find(
       (command) => command.name === 'Rename project'
@@ -1116,12 +1135,12 @@ describe('project command config', () => {
     expect(renameCommand && projectOptions(renameCommand, 'oldName')).toEqual([
       {
         name: 'Display Bracket',
-        value: 'bracket-directory',
+        value: 'local:/projects/bracket-directory',
         isCurrent: true,
       },
       {
         name: 'Other Project',
-        value: 'other-directory',
+        value: 'local:/projects/other-directory',
         isCurrent: false,
       },
     ])
@@ -1182,5 +1201,145 @@ describe('project command config', () => {
     expect(result).toEqual(
       new Error('This project is no longer available to rename.')
     )
+  })
+})
+
+describe('catalog command destinations', () => {
+  it('rejects a directory name even when it matches a known project', async () => {
+    const deps = createCommandDependencies([createProject({ name: 'plate' })])
+    const commands = createProjectCommands(deps)
+    const open = commands.find((c) => c.name === 'Open project')!
+    const add = commands.find((c) => c.name === 'Import file from URL')!
+    expect(await runCommand(open, { name: 'plate' })).toBeInstanceOf(Error)
+    expect(
+      await runCommand(add, {
+        method: 'existingProject',
+        projectName: 'plate',
+        name: 'part.kcl',
+      })
+    ).toBeInstanceOf(Error)
+    expect(deps.projectLibraries.open).not.toHaveBeenCalled()
+    expect(deps.projectOperations.writeFiles).not.toHaveBeenCalled()
+    expect(deps.navigateToProject).not.toHaveBeenCalled()
+  })
+
+  it('writes to the exact nested destination and opens the unique path returned by the writer', async () => {
+    const deps = createCommandDependencies(
+      ['plate', 'shop/plate', '../outside', 'locked'].map((name) =>
+        createProject({ name, title: 'Plate' })
+      )
+    )
+    const entries = deps
+      .getProjectCatalogEntries()
+      .map((entry) => ({ ...entry, readWriteAccess: entry.name !== 'locked' }))
+    const command = createProjectCommands({
+      ...deps,
+      getProjectCatalogEntries: () => entries,
+    }).find((c) => c.name === 'Import file from URL')!
+    expect(
+      projectOptions(command, 'projectName').map((option) => option.value)
+    ).toEqual(['local:/projects/plate', 'local:/projects/shop/plate'])
+    expect(
+      projectOptions(command, 'projectName').map((option) => option.name)
+    ).toEqual(['Plate (/projects/plate)', 'Plate (/projects/shop/plate)'])
+    const root = '/projects/shop/plate'
+    deps.projectOperations.writeFiles.mockResolvedValue([root + '/part-1.kcl'])
+    const input = {
+      method: 'existingProject',
+      projectName: 'local:' + root,
+      name: 'part.kcl',
+      code: 'x = 2',
+    }
+    await runCommand(command, input)
+    expect(deps.projectOperations.writeFiles).toHaveBeenCalledWith(root, [
+      { path: 'part.kcl', contents: 'x = 2' },
+    ])
+    expect(deps.projectSession.openFile).toHaveBeenCalledWith(
+      root + '/part-1.kcl',
+      { projectPath: root }
+    )
+    entries[1].readWriteAccess = false
+    expect(await runCommand(command, input)).toBeInstanceOf(Error)
+    expect(deps.projectOperations.writeFiles).toHaveBeenCalledTimes(1)
+  })
+
+  it('creates URL imports through the chosen provider and rejects a stale library', async () => {
+    const deps = createCommandDependencies()
+    const command = createProjectCommands(deps).find(
+      (c) => c.name === 'Import file from URL'
+    )!
+    const input = { method: 'newProject', name: 'main.kcl', code: 'x = 3' }
+    expect(
+      await runCommand(command, { ...input, libraryId: 'removed' })
+    ).toBeInstanceOf(Error)
+    await runCommand(command, { ...input, libraryId: 'local' })
+    expect(deps.create).toHaveBeenCalledTimes(1)
+    expect(deps.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        library: expect.objectContaining({ id: 'local' }),
+        initialKclFile: { fileName: 'main.kcl', code: 'x = 3' },
+      })
+    )
+    expect(deps.projectOperations.createProject).not.toHaveBeenCalled()
+  })
+
+  it('does not write when the selected project disappears while reading a file', async () => {
+    const folders = [createProject({ name: 'plate' })]
+    const deps = createCommandDependencies(folders)
+    const readFile = vi.fn(async () => {
+      folders.pop()
+      return new Uint8Array([1])
+    })
+    const { addKCLFileToProject } = createFileCommands({
+      ...deps,
+      usesProjectSession: () => false,
+      getProject: () => undefined,
+      getCurrentProjectLibraryId: () => undefined,
+      fileOperations: { readFile, createUniqueDirectory: vi.fn() },
+    })
+    const result = await runCommand(addKCLFileToProject, {
+      method: 'existingProject',
+      projectName: 'local:/projects/plate',
+      source: 'local',
+      files: ['/downloads/part.kcl'],
+    })
+    expect(readFile).toHaveBeenCalledOnce()
+    expect(result).toBeInstanceOf(Error)
+    expect(deps.projectOperations.writeFiles).not.toHaveBeenCalled()
+    expect(deps.projectSession.openFile).not.toHaveBeenCalled()
+  })
+
+  it('creates a project with a KCL entrypoint alongside an imported model', async () => {
+    const deps = createCommandDependencies()
+    const bytes = new Uint8Array([1, 2, 3])
+    const { addKCLFileToProject } = createFileCommands({
+      ...deps,
+      usesProjectSession: () => false,
+      getProject: () => undefined,
+      getCurrentProjectLibraryId: () => 'local',
+      fileOperations: {
+        readFile: async () => bytes,
+        createUniqueDirectory: vi.fn(),
+      },
+    })
+    await runCommand(addKCLFileToProject, {
+      method: 'newProject',
+      newProjectName: 'Plate',
+      source: 'local',
+      files: ['/downloads/plate.stl'],
+    })
+    expect(deps.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestedProjectTitle: 'Plate',
+        initialProject: {
+          entrypointFilePath: 'main.kcl',
+          files: [
+            { requestedFileName: 'main.kcl', requestedData: new Uint8Array() },
+            { requestedFileName: 'plate.stl', requestedData: bytes },
+          ],
+        },
+      })
+    )
+    expect(deps.projectOperations.writeFiles).not.toHaveBeenCalled()
   })
 })
