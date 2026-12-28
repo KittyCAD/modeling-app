@@ -1,6 +1,6 @@
+import { configureBillingFixture } from '@e2e/playwright/lib/billingFixture'
 import type { BrowserContext } from '@playwright/test'
 import { expect, it, vi } from 'vitest'
-import { configureBillingFixture } from './billingFixture'
 
 it('isolates billing reads and removes only its own handler for a live test in the same context', async () => {
   const context = {
