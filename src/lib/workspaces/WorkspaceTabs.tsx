@@ -32,7 +32,7 @@ function tabLabel(tab: WorkspaceTab) {
   if (isHomePreview(tab)) return 'Home'
   if (tab.scope === 'global') return tab.label
   const { metadata, version } = tab.opening.project.value
-  const prefix = version ? `${version.label} ` : ''
+  const prefix = version ? `@${version.label} ` : ''
   if (isIndependentProjectTab(tab.id) && tab.file)
     return prefix + metadata.title + ' / ' + tab.file
   return prefix + metadata.title

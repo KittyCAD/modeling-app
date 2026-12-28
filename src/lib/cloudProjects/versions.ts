@@ -73,7 +73,7 @@ export function createCloudVersions(
     const files = await parseProjectArchive(archive)
     return {
       files,
-      label: `@${cloudRevisionLabel(versionId)}`,
+      label: cloudRevisionLabel(versionId),
       title: version.title,
       defaultFile: version.entrypoint_path,
     }
@@ -142,7 +142,7 @@ export function createCloudVersions(
     }))
     return {
       files,
-      label: 'Published',
+      label: PUBLISHED_VERSION,
       title,
       defaultFile: download.entrypointFilePath,
     }
