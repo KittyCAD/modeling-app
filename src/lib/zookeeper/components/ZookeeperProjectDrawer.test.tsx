@@ -205,6 +205,62 @@ it('opens saved chats from the sidebar without an active project', () => {
   expect(openProject).toHaveBeenCalledExactlyOnceWith(historyProject, 'saved')
 })
 
+it('focuses the first hidden chat after More when a question is pinned', () => {
+  registry.required.mockReturnValue({})
+  registry.observe.mockReturnValue(signal([historyProject]))
+  const home = drawerHome(() => [
+    summary('chat-1', 'First chat'),
+    summary('chat-2', 'Second chat'),
+    summary('chat-3', 'Third chat'),
+    {
+      ...summary('chat-4', 'Fourth chat'),
+      status: 'question',
+      question: 'Which face?',
+    },
+  ])
+
+  render(
+    <ZookeeperProjectDrawer
+      paneToggle={null}
+      activeId={signal(undefined)}
+      currentProject={signal(undefined)}
+      projectModificationTimes={signal(new Map())}
+      history={{
+        hasMore: signal(false),
+        loading: signal(false),
+        loadMore: vi.fn(),
+      }}
+      home={home}
+      open={signal(false)}
+      openProject={vi.fn()}
+      selectedKey={signal(undefined)}
+    />
+  )
+
+  // Happy DOM needs hex escapes for quotes in the preview's attribute selector.
+  const css = CSS
+  vi.stubGlobal('CSS', {
+    escape: (key: string) => css.escape(key).replaceAll('\\"', '\\22 '),
+  })
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Open History' }))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+
+  expect(screen.getByText('First chat')).toBeVisible()
+  expect(screen.getByText('Second chat')).toBeVisible()
+  expect(screen.queryByText('Third chat')).toBeNull()
+  expect(screen.getByText('Fourth chat')).toBeVisible()
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'More conversations in History' })
+  )
+  expect(
+    screen.getByRole('button', { name: /History: Third chat/ })
+  ).toHaveFocus()
+})
+
 it('expands only the loaded chats with the project row’s More button', () => {
   registry.required.mockReturnValue({})
   registry.observe.mockReturnValue(signal([entry, historyProject]))
@@ -261,62 +317,6 @@ it('expands only the loaded chats with the project row’s More button', () => {
       name: 'More conversations in History',
     })
   ).toBeNull()
-})
-
-it('focuses the first hidden chat after More when a question is pinned', () => {
-  registry.required.mockReturnValue({})
-  registry.observe.mockReturnValue(signal([historyProject]))
-  const home = drawerHome(() => [
-    summary('chat-1', 'First chat'),
-    summary('chat-2', 'Second chat'),
-    summary('chat-3', 'Third chat'),
-    {
-      ...summary('chat-4', 'Fourth chat'),
-      status: 'question',
-      question: 'Which face?',
-    },
-  ])
-
-  render(
-    <ZookeeperProjectDrawer
-      paneToggle={null}
-      activeId={signal(undefined)}
-      currentProject={signal(undefined)}
-      projectModificationTimes={signal(new Map())}
-      history={{
-        hasMore: signal(false),
-        loading: signal(false),
-        loadMore: vi.fn(),
-      }}
-      home={home}
-      open={signal(false)}
-      openProject={vi.fn()}
-      selectedKey={signal(undefined)}
-    />
-  )
-
-  // Happy DOM needs hex escapes for quotes in the preview's attribute selector.
-  const css = CSS
-  vi.stubGlobal('CSS', {
-    escape: (key: string) => css.escape(key).replaceAll('\\"', '\\22 '),
-  })
-  try {
-    fireEvent.click(screen.getByRole('button', { name: 'Open History' }))
-  } finally {
-    vi.unstubAllGlobals()
-  }
-
-  expect(screen.getByText('First chat')).toBeVisible()
-  expect(screen.getByText('Second chat')).toBeVisible()
-  expect(screen.queryByText('Third chat')).toBeNull()
-  expect(screen.getByText('Fourth chat')).toBeVisible()
-
-  fireEvent.click(
-    screen.getByRole('button', { name: 'More conversations in History' })
-  )
-  expect(
-    screen.getByRole('button', { name: /History: Third chat/ })
-  ).toHaveFocus()
 })
 
 it('shows project More at the bottom only when another project has conversations', () => {
