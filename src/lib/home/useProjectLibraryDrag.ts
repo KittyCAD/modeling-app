@@ -2,7 +2,7 @@ import { useCallback, useMemo, useId, useEffect, useState } from 'react'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type {
   ProjectCardDragProps,
@@ -49,7 +49,7 @@ function readHomeProjectCardDragData(
 interface UseProjectLibraryDragOptions {
   projects: ProjectCatalogEntry[]
   projectActions: Pick<
-    HomeProjectActionsService,
+    LibraryProjectOperations,
     'canDuplicateToLibrary' | 'getDuplicateToLibraryTargets'
   >
   onDuplicateToLibrary: (

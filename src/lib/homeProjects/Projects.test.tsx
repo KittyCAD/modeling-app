@@ -19,7 +19,7 @@ import {
 } from '@testing-library/react'
 import { contribute, provide, Registry } from 'plankton'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
+import { withProjectProgress } from '@src/lib/projectLibraries/progress'
 import Projects from '@src/lib/designAreas/Design'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -33,7 +33,7 @@ import {
   projectCatalogEntriesFacet,
   settledProjectLibraryIdsFacet,
 } from '@src/lib/projectLibraries/registry/catalog'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import {
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
@@ -134,9 +134,13 @@ beforeEach(async () => {
         { openProject, selectProject }
       )
     ),
-    provide(
-      homeProjectActionsService,
-      withHomeProjectActionStatus({
+    provide(projectLibrariesService, {
+      projectDirectoryPath: '',
+      defaultProjectName: 'untitled',
+      localProjects: [],
+      whenLocalProjectsReady: vi.fn(),
+      refreshProjects: vi.fn(),
+      ...withProjectProgress({
         canOpen,
         canRename: vi.fn(),
         canDelete: vi.fn(),
@@ -148,8 +152,8 @@ beforeEach(async () => {
         getDuplicateToLibraryTargets: vi.fn(() => []),
         duplicateToLibrary: vi.fn(),
         separateProjectCopies: vi.fn(),
-      })
-    ),
+      }),
+    }),
   ])
 })
 afterEach(async () => {

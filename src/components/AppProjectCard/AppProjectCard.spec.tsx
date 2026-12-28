@@ -8,11 +8,11 @@ import { App } from '@src/lib/app'
 import { AppContext } from '@src/lib/boot'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
-import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
+import { withProjectProgress } from '@src/lib/projectLibraries/progress'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/navigation/paths'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import {
   ProjectCardList,
@@ -125,11 +125,11 @@ function createProjectActions({
   rename = vi.fn().mockResolvedValue(undefined),
   delete: deleteProject = vi.fn().mockResolvedValue(undefined),
 }: {
-  canOpen?: HomeProjectActionsService['canOpen']
-  rename?: HomeProjectActionsService['rename']
-  delete?: HomeProjectActionsService['delete']
-} = {}): HomeProjectActionsService {
-  const actions = withHomeProjectActionStatus({
+  canOpen?: LibraryProjectOperations['canOpen']
+  rename?: LibraryProjectOperations['rename']
+  delete?: LibraryProjectOperations['delete']
+} = {}): LibraryProjectOperations {
+  const actions = withProjectProgress({
     canOpen,
     canRename: () => true,
     canDelete: () => true,
@@ -169,7 +169,7 @@ function renderProjectCard({
 }: {
   density?: 'default' | 'compact'
   project?: ProjectCatalogEntry
-  projectActions?: HomeProjectActionsService
+  projectActions?: LibraryProjectOperations
   projectStatus?: ProjectStatus
 } = {}) {
   const router = testNavigation(
@@ -255,7 +255,7 @@ describe('ProjectCard', () => {
       vi.useFakeTimers()
       const opening =
         Promise.withResolvers<
-          Awaited<ReturnType<HomeProjectActionsService['open']>>
+          Awaited<ReturnType<LibraryProjectOperations['open']>>
         >()
       const navigation = Promise.withResolvers<undefined>()
       const projectActions = createProjectActions()
@@ -390,7 +390,7 @@ describe('ProjectCard', () => {
       const projectActions = createProjectActions()
       const opening =
         Promise.withResolvers<
-          Awaited<ReturnType<HomeProjectActionsService['open']>>
+          Awaited<ReturnType<LibraryProjectOperations['open']>>
         >()
       vi.mocked(projectActions.open)
         .mockReturnValueOnce(opening.promise)
@@ -850,9 +850,6 @@ describe('ProjectCard', () => {
     expect(
       screen.getByRole('group', { name: 'Move project' })
     ).toHaveAccessibleDescription('Only available for Cloud projects.')
-    expect(
-      screen.queryByTestId('project-card-context-review-duplicate-copies')
-    ).not.toBeInTheDocument()
   })
 
   test('opens the destination pickers from Duplicate and Move', () => {
@@ -997,13 +994,13 @@ describe('ProjectCard', () => {
     const gate = Promise.withResolvers<undefined>()
     const actions = createProjectActions()
     // Drive the same action service used by the command palette.
-    const service = withHomeProjectActionStatus({
+    const service = withProjectProgress({
       ...actions,
       duplicateToLibrary: () => gate.promise,
     })
     renderProjectCard({ projectActions: service })
     let pending:
-      | ReturnType<HomeProjectActionsService['duplicateToLibrary']>
+      | ReturnType<LibraryProjectOperations['duplicateToLibrary']>
       | undefined
     try {
       const duplicationStatus = { name: 'Duplicating project Old cloud title' }

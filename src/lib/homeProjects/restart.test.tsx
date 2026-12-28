@@ -4,7 +4,6 @@ import {
   isProjectLibrarySettings,
   type ProjectLibrarySetting,
 } from '@src/lib/projectLibraries'
-import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { createActor } from 'xstate'
 import { authMachine } from '@src/machines/authMachine'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -34,7 +33,10 @@ import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
-import { settledProjectLibraryIdsFacet } from '@src/lib/projectLibraries/registry/catalog'
+import {
+  projectCatalogEntriesFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
 import {
   projectLibrariesService,
@@ -43,7 +45,6 @@ import {
 } from '@src/lib/projectLibraries/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 import { createFileOperationsExtension } from '@src/registry/extensions/fileOperations'
-import homeProjects from '@src/lib/homeProjects/registry'
 
 vi.mock('@src/lib/desktop', async (original) => ({
   ...(await original<object>()),
@@ -135,7 +136,6 @@ async function setup() {
       ),
       createFileOperationsExtension(disk),
       projectLibraries,
-      homeProjects,
     ])
     await waitFor(() =>
       expect(registry.get(settledProjectLibraryIdsFacet)).toHaveLength(
@@ -378,6 +378,71 @@ it('updates both library memberships when a nested project is discovered, rename
     await operations.deleteProject.run({ library, project: entries()[0] })
     await waitFor(() => expect(entries()).toHaveLength(0))
   } finally {
+    cleanup()
+    await registry?.dispose()
+  }
+})
+it('persists a provider rename and forgets a deleted project across restart', async () => {
+  const { start, add, disk, readdir } = await setup()
+  await add('Bracket')
+  try {
+    const first = await start()
+    fireEvent.click(screen.getByRole('button', { name: 'Find Projects' }))
+    await screen.findByRole('button', { name: /Bracket/ })
+    const libraries = registry.required(projectLibrariesService)
+    const [entry] = registry.get(projectCatalogEntriesFacet)
+    await act(async () => {
+      await libraries.rename(entry, 'Fixture', { notify: false })
+      await libraries.whenLocalProjectsReady()
+    })
+    expect(disk.peekText('/Parts/Bracket/project.toml')).toContain('Fixture')
+    expect(libraries.localProjects).toMatchObject([{ title: 'Fixture' }])
+    await screen.findByRole('button', { name: /Fixture/ })
+    await act(async () => {
+      await libraries.delete(registry.get(projectCatalogEntriesFacet)[0])
+      await libraries.whenLocalProjectsReady()
+    })
+    await waitFor(() => expect(libraries.localProjects).toEqual([]))
+    first.unmount()
+    await registry.dispose()
+    // Reusing the old path must not resurrect a forgotten entry.
+    await add('Bracket')
+    readdir.mockClear()
+    await start()
+    expect(registry.get(projectCatalogEntriesFacet)).toEqual([])
+    expect(readdir).not.toHaveBeenCalled()
+  } finally {
+    cleanup()
+    await registry?.dispose()
+  }
+})
+
+it('cancels a copy when the account changes during source collection', async () => {
+  const { start, add, user, readdir } = await setup()
+  await add('Bracket')
+  const gate = Promise.withResolvers<void>()
+  try {
+    await start()
+    fireEvent.click(screen.getByRole('button', { name: 'Find Projects' }))
+    await screen.findByRole('button', { name: /Bracket/ })
+    const library = registry.required(projectLibrariesService)
+    const [entry] = registry.get(projectCatalogEntriesFacet)
+    const started = Promise.withResolvers<void>()
+    readdir.mockImplementationOnce(async () => {
+      started.resolve()
+      await gate.promise
+      return []
+    })
+    const copy = library.duplicateToLibrary(entry, entry.libraryIds[0])
+    await started.promise
+    act(() => {
+      user.value = { ...user.value, id: 'sam' }
+    })
+    gate.resolve()
+    await expect(copy).rejects.toThrow('Account changed during duplication')
+    expect(library.pendingActions.value.size).toBe(0)
+  } finally {
+    gate.resolve()
     cleanup()
     await registry?.dispose()
   }

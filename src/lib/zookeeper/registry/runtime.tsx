@@ -64,10 +64,8 @@ import { getRelativePathIfContained } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { getProjectIdFromProjectTomlContents } from '@src/lib/projectTomlMetadata'
-import {
-  observations as homeProjectObservations,
-  type HomeProjectActionsService,
-} from '@src/lib/homeProjects/registry/contract'
+import { observations as libraryObservations } from '@src/lib/projectLibraries/registry/contract'
+import { type LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import {
   observations as catalogObservations,
   type ProjectCatalogEntry,
@@ -649,7 +647,7 @@ export function createZookeeperRuntime(
     conversationId: string,
     kclManager: ZookeeperSessionEditor,
     action: ConversationAction,
-    projectActions: Pick<HomeProjectActionsService, 'open'> | undefined
+    projectActions: Pick<LibraryProjectOperations, 'open'> | undefined
   ): Promise<Error | undefined> {
     const path = conversationProjectPath(entry)
     if (!path) return new Error('Could not load this project.')
@@ -911,7 +909,7 @@ const conversationDirectory = defineFactory({
 
     billing: billingObservations,
     projectCatalog: catalogObservations,
-    homeProjects: homeProjectObservations,
+    libraries: libraryObservations,
     fileOperations: fileOperationsObservations,
     projectSession: projectSessionObservations,
     settings: settingsObservations,
@@ -929,7 +927,7 @@ const conversationDirectory = defineFactory({
     notifications,
     billing: billingInputs,
     projectCatalog,
-    homeProjects: homeProjectInputs,
+    libraries: libraryInputs,
     fileOperations: fileOperationsInputs,
     projectSession: projectSessionInputs,
     settings: settingsInputs,
@@ -1083,7 +1081,7 @@ const conversationDirectory = defineFactory({
           id,
           getEditor(),
           action,
-          homeProjectInputs.homeProjectActionsService.current.value
+          libraryInputs.projectLibrariesService.current.value
         )
       },
       selectConversation(projectPath, conversationId) {
@@ -1211,7 +1209,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     directory: conversationDirectory,
     drafts: observeService(composerDraftService),
     router: routerObservations,
-    homeProjects: homeProjectObservations,
+    libraries: libraryObservations,
     fileOperations: fileOperationsObservations,
     projectSession: projectSessionObservations,
     settings: settingsObservations,
@@ -1220,7 +1218,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     directory,
     drafts,
     router: routerInputs,
-    homeProjects: homeProjectInputs,
+    libraries: libraryInputs,
     fileOperations: fileOperationsInputs,
     projectSession: projectSessionInputs,
     settings: settingsInputs,
@@ -1262,7 +1260,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       }
       const router = routerInputs.routerService.required()
       const origin = router.selection.peek().key
-      const result = await homeProjectInputs.homeProjectActionsService
+      const result = await libraryInputs.projectLibrariesService
         .required()
         .open(project)
       if (
@@ -1305,7 +1303,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         const stoppingOutgoingExecution = outgoingEditor
           ?.stopExecutionForProjectSwitch()
           .catch(reportRejection)
-        const actions = homeProjectInputs.homeProjectActionsService.required()
+        const actions = libraryInputs.projectLibrariesService.required()
         const result = await actions.open(project)
         if (!result?.defaultFile) return
         if (projectSwitch.peek() !== request) return

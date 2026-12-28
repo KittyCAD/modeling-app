@@ -29,15 +29,17 @@ import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
-import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
-import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
+import {
+  activeProjectEntry,
+  getHomeProjectOpenState,
+} from '@src/lib/homeProjects/projectRowState'
 import { useApp } from '@src/lib/boot'
 import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import { reportRejection, trap } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -48,7 +50,7 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   list?: boolean
   projectWorkspace?: string
   project: ProjectCatalogEntry
-  projectActions: HomeProjectActionsService
+  projectActions: LibraryProjectOperations
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'

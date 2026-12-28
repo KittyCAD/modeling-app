@@ -19,7 +19,10 @@ type CloudProjectRelationship = {
 }
 
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
-import type { HomeProjectOpenResult } from '@src/lib/homeProjects/registry/contract'
+import type {
+  ProjectLibraryOpenResult,
+  LibraryProjectOperations,
+} from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ComponentType } from 'react'
 export type ProjectLibrarySettingDefaultContribution =
   | ProjectLibrarySetting
@@ -134,10 +137,13 @@ export interface ProjectLibraryTypeOperations {
   >
   openProject?: ProjectLibraryOperation<
     ProjectLibraryOpenProjectInput,
-    HomeProjectOpenResult | undefined
+    ProjectLibraryOpenResult | undefined
   >
   renameProject?: ProjectLibraryOperation<ProjectLibraryRenameProjectInput>
   deleteProject?: ProjectLibraryOperation<ProjectLibraryDeleteProjectInput>
+  separateProjectCopies?: ProjectLibraryOperation<
+    ProjectLibraryProjectInput & { keepProjectPath?: string }
+  >
   cloneProjectFrom?: ProjectLibraryCloneProjectFromOperation
   cloneProjectTo?: ProjectLibraryCloneProjectToOperation
 }
@@ -291,7 +297,7 @@ export function resolveProjectLibrarySettingDefaults(
   return []
 }
 /** Directory selection and refresh behavior shared by project-library consumers. */
-export interface ProjectLibrariesService {
+export interface DirectoryProjectSelection {
   readonly projectDirectoryPath: string
   /** Command destinations in the active directory, keyed by relative path. */
   readonly localProjects: readonly {
@@ -304,6 +310,9 @@ export interface ProjectLibrariesService {
   readonly defaultProjectName: string
   refreshProjects: () => Promise<void>
 }
+export type ProjectLibrariesService = DirectoryProjectSelection &
+  LibraryProjectOperations
+
 export const projectLibrariesContract = contract({
   projectLibrariesService:
     service<ProjectLibrariesService>('project-libraries'),

@@ -7,7 +7,7 @@ import {
 } from '@src/lib/projectLibraries'
 import type { Project } from '@src/lib/project'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import type { ProjectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
+import type { DirectoryProjectSelection } from '@src/lib/projectLibraries/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
 
 /** The session identity guards missing-path navigation after asynchronous refreshes. */
@@ -17,7 +17,7 @@ interface LibraryProject {
   >
 }
 
-export function createProjectLibraries({
+export function createDirectoryProjectSelection({
   getProject,
   getLibraries,
   getDefaultProjectName,
@@ -39,8 +39,8 @@ export function createProjectLibraries({
   ) => Promise<void>
   refreshProject: () => Promise<unknown>
   navigateHome: () => void | Promise<void>
-}): ProjectLibrariesService {
-  const service: ProjectLibrariesService = {
+}): DirectoryProjectSelection {
+  const service: DirectoryProjectSelection = {
     get projectDirectoryPath() {
       const project = getProject()?.projectIORefSignal.value
       return (

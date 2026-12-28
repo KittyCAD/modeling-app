@@ -1,5 +1,5 @@
-import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { withProjectProgress } from '@src/lib/projectLibraries/progress'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -16,33 +16,33 @@ const cases = [
     label: 'Opening',
     method: 'open',
     args: [project],
-    start: (actions: HomeProjectActionsService) => actions.open(project),
+    start: (actions: LibraryProjectOperations) => actions.open(project),
   },
   {
     label: 'Renaming',
     method: 'rename',
     args: [project, 'New title', { notify: false }],
-    start: (actions: HomeProjectActionsService) =>
+    start: (actions: LibraryProjectOperations) =>
       actions.rename(project, 'New title', { notify: false }),
   },
   {
     label: 'Deleting',
     method: 'delete',
     args: [project],
-    start: (actions: HomeProjectActionsService) => actions.delete(project),
+    start: (actions: LibraryProjectOperations) => actions.delete(project),
   },
   {
     label: 'Duplicating',
     method: 'duplicateToLibrary',
     args: [project, 'library', { title: 'Copy' }],
-    start: (actions: HomeProjectActionsService) =>
+    start: (actions: LibraryProjectOperations) =>
       actions.duplicateToLibrary(project, 'library', { title: 'Copy' }),
   },
   {
     label: 'Separating',
     method: 'separateProjectCopies',
     args: [project, '/keep'],
-    start: (actions: HomeProjectActionsService) =>
+    start: (actions: LibraryProjectOperations) =>
       actions.separateProjectCopies(project, '/keep'),
   },
 ] as const
@@ -67,7 +67,7 @@ describe('Home project action progress', () => {
         duplicateToLibrary: vi.fn(() => work()),
         separateProjectCopies: vi.fn(() => work()),
       }
-      const actions = withHomeProjectActionStatus(underlying)
+      const actions = withProjectProgress(underlying)
       const pending = start(actions)
       const failed = expect(pending).rejects.toThrow('Disconnected')
       try {

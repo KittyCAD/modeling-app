@@ -20,7 +20,7 @@ import {
   projectCatalogEntriesFacet,
   settledProjectLibraryIdsFacet,
 } from '@src/lib/projectLibraries/registry/catalog'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import {
   projectLibraryRealizationsService,
@@ -159,7 +159,7 @@ vi.mock('@src/lib/boot', () => ({
       required: (service: unknown) => {
         if (service === workspaceTabsService) return workspaceTabs() ?? tabStore
         if (service === projectOperationsService) return { pending }
-        if (service === homeProjectActionsService) return actions
+        if (service === projectLibrariesService) return actions
         if (service === settingsService) return settings
         if (service === cloudStorageService) return {}
         if (service === routerService)

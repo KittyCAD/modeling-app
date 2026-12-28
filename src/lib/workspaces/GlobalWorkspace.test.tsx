@@ -42,7 +42,7 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
-import homeProjects from '@src/lib/homeProjects/registry'
+import projectLibrariesRegistryService from '@src/lib/projectLibraries/registry/service'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let registry: Registry
@@ -84,7 +84,7 @@ async function setup() {
   await registry.configure([
     workspaces,
     home,
-    homeProjects,
+    projectLibrariesRegistryService(async () => {}),
     contribute(navigationFacet, () => jobNavigation),
     viewer,
     projectAreas,

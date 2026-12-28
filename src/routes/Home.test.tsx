@@ -3,7 +3,7 @@ import { signal } from '@preact/signals-core'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import { ProjectLibraryPreviewRow } from '@src/routes/HomeProjectCards'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -47,7 +47,7 @@ const projectActions = {
   getDuplicateToLibraryTargets: vi.fn(() => []),
   duplicateToLibrary: vi.fn(async () => undefined),
   separateProjectCopies: vi.fn(async () => undefined),
-} satisfies HomeProjectActionsService
+} satisfies LibraryProjectOperations
 
 function renderHomeHeader({
   library = cloudLibrary,

@@ -1,30 +1,29 @@
-import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { inputs, observeService } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
-import { service } from 'plankton'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
-export type HomeProjectOpenResult = {
+import type { ProjectAddress } from '@src/lib/projectSession/address'
+export type ProjectLibraryOpenResult = {
   address: ProjectAddress
   defaultFile: string
   localProjectPath?: string
 }
-export type HomeProjectRenameOptions = {
+export type ProjectRenameOptions = {
   notify?: boolean
 }
-export interface HomeProjectDuplicateToLibraryTarget {
+export interface ProjectCopyTarget {
   library: ProjectLibrary
   sourceLibrary: ProjectLibrary
 }
-export type HomeProjectAction =
+export type PendingProjectAction =
   | 'Opening'
   | 'Renaming'
   | 'Deleting'
   | 'Duplicating'
   | 'Separating'
-export interface HomeProjectActionsService {
+/** The project-facing subset of Project Libraries used by cards and commands. */
+export interface LibraryProjectOperations {
   readonly pendingActions: ReadonlySignal<
-    ReadonlyMap<string, HomeProjectAction>
+    ReadonlyMap<string, PendingProjectAction>
   >
   canOpen: (project: ProjectCatalogEntry) => boolean
   canRename: (project: ProjectCatalogEntry) => boolean
@@ -33,31 +32,25 @@ export interface HomeProjectActionsService {
   canSeparateProjectCopies: (project: ProjectCatalogEntry) => boolean
   open: (
     project: ProjectCatalogEntry
-  ) => Promise<HomeProjectOpenResult | undefined>
+  ) => Promise<ProjectLibraryOpenResult | undefined>
   rename: (
     project: ProjectCatalogEntry,
     requestedName: string,
-    options?: HomeProjectRenameOptions
+    options?: ProjectRenameOptions
   ) => Promise<void>
   delete: (project: ProjectCatalogEntry) => Promise<void>
   getDuplicateToLibraryTargets: (
     project: ProjectCatalogEntry
-  ) => readonly HomeProjectDuplicateToLibraryTarget[]
+  ) => readonly ProjectCopyTarget[]
   duplicateToLibrary: (
     project: ProjectCatalogEntry,
     targetLibraryId: string,
     options?: {
       title?: string
     }
-  ) => Promise<HomeProjectOpenResult | undefined>
+  ) => Promise<ProjectLibraryOpenResult | undefined>
   separateProjectCopies: (
     project: ProjectCatalogEntry,
     keepProjectPath?: string
   ) => Promise<void>
 }
-export const homeProjectActionsService = service<HomeProjectActionsService>(
-  'home-project-actions'
-)
-export const observations = inputs({
-  homeProjectActionsService: observeService(homeProjectActionsService),
-})

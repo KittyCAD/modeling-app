@@ -10,7 +10,7 @@ import {
   type PublishControlProps,
 } from '@src/lib/publishing/PublishControl'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import {
@@ -47,7 +47,7 @@ export interface PublishButtonProps
   >
   fileOperations: FileOperationsRegistryService
   homeActions?: Pick<
-    HomeProjectActionsService,
+    LibraryProjectOperations,
     | 'getDuplicateToLibraryTargets'
     | 'duplicateToLibrary'
     | 'canRename'

@@ -11,7 +11,7 @@ import {
   PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
 } from '@src/lib/projectLibraries'
 import { type ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 import {
   type SettingsRegistryService,
@@ -21,9 +21,9 @@ import {
   projectSession,
   type ProjectSessionService,
 } from '@src/registry/contracts/projectSession'
-import homeProjectsExtension from '@src/lib/homeProjects/registry'
+import projectLibrariesRegistryService from '@src/lib/projectLibraries/registry/service'
 import { createFileOperationsExtension } from '@src/registry/extensions/fileOperations'
-import { contribute, provide, Registry } from 'plankton'
+import { contribute, provide, Registry, slot } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
 vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
@@ -43,7 +43,48 @@ const project = {
   remoteProjectId: 'remote-project-123',
   readWriteAccess: true,
 } satisfies ProjectCatalogEntry
-describe('home project actions', () => {
+describe('library project operations', () => {
+  it('keeps progress while a provider is replaced and dispatches subsequent work to the replacement', async () => {
+    const registry = new Registry()
+    const gate = Promise.withResolvers<undefined>()
+    const first = vi.fn(() => gate.promise)
+    const replacement = vi.fn(async () => undefined)
+    const provider = (run: typeof first) =>
+      contribute(projectLibraryTypesFacet, () => ({
+        type: library.type,
+        title: library.title,
+        operations: { openProject: { run } },
+      }))
+    const source = slot([provider(first)])
+    await registry.configure([
+      projectLibrariesRegistryService(async () => {}),
+      provide(settingsService, {
+        current: signal({ app: { libraries: { current: [library] } } }),
+      } as unknown as SettingsRegistryService),
+      source,
+    ])
+    const libraries = registry.required(projectLibrariesService)
+    const opening = libraries.open(project)
+    try {
+      expect(first).toHaveBeenCalledOnce()
+      await registry.replace(source, [provider(replacement)])
+      expect(registry.required(projectLibrariesService)).toBe(libraries)
+      expect(libraries.pendingActions.value.get(project.id)).toBe('Opening')
+      await expect(libraries.open(project)).rejects.toThrow(
+        'Wait for the current project action'
+      )
+      expect(replacement).not.toHaveBeenCalled()
+      gate.resolve(undefined)
+      await opening
+      await libraries.open(project)
+      expect(replacement).toHaveBeenCalledOnce()
+      expect(libraries.pendingActions.value.size).toBe(0)
+    } finally {
+      gate.resolve(undefined)
+      await opening
+      await registry.dispose()
+    }
+  })
   it('offers the source library alongside other compatible destinations', async () => {
     const destination = projectLibraryFromSetting({
       ...library,
@@ -67,7 +108,7 @@ describe('home project actions', () => {
       defaultFile: '/source/copy/main.kcl',
     }))
     await registry.configure([
-      homeProjectsExtension,
+      projectLibrariesRegistryService(async () => {}),
       createFileOperationsExtension(memory),
       contribute(projectLibraryTypesFacet, () => ({
         type: library.type,
@@ -83,7 +124,7 @@ describe('home project actions', () => {
       } as unknown as SettingsRegistryService),
     ])
     try {
-      const actions = registry.required(homeProjectActionsService)
+      const actions = registry.required(projectLibrariesService)
       expect(
         actions
           .getDuplicateToLibraryTargets(project)
@@ -135,7 +176,7 @@ describe('home project actions', () => {
         editors: new Map(),
       }
       await registry.configure([
-        homeProjectsExtension,
+        projectLibrariesRegistryService(async () => {}),
         createFileOperationsExtension(memory),
         contribute(projectLibraryTypesFacet, () => ({
           type: library.type,
@@ -169,7 +210,7 @@ describe('home project actions', () => {
       ])
       try {
         const copying = registry
-          .required(homeProjectActionsService)
+          .required(projectLibrariesService)
           .duplicateToLibrary(entry, library.id)
         expect(copiedCode).toBeUndefined()
         expect(flushWriteToFile).toHaveBeenCalledOnce()

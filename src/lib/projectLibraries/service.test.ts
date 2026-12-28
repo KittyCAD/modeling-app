@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals-core'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
-import { createProjectLibraries } from '@src/lib/projectLibraries/service'
+import { createDirectoryProjectSelection } from '@src/lib/projectLibraries/service'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
@@ -33,7 +33,7 @@ function setup() {
       current = next
     },
     dependencies,
-    service: createProjectLibraries(dependencies),
+    service: createDirectoryProjectSelection(dependencies),
   }
 }
 
@@ -75,7 +75,7 @@ describe('project library selection and refresh', () => {
       title: 'Plate',
       readWriteAccess: !localProjectPath.endsWith('locked'),
     }))
-    const service = createProjectLibraries({
+    const service = createDirectoryProjectSelection({
       ...dependencies,
       getEntries: () => rows,
     })
@@ -110,7 +110,7 @@ describe('project library selection and refresh', () => {
   it('still refreshes the session when there is no directory library', async () => {
     const { dependencies, setProject } = setup()
     setProject(undefined)
-    const service = createProjectLibraries({
+    const service = createDirectoryProjectSelection({
       ...dependencies,
       getLibraries: () => [],
     })
