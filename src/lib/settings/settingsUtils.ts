@@ -1280,15 +1280,10 @@ export function getChangedSettingsAtLevel(
       if (!(settingValue instanceof Setting)) {
         continue
       }
-      // If setting is different its ancestors' non-undefined values,
-      // then it has been changed from the default
+      // An explicit project override pins the value even when it matches the user.
       if (
         settingValue[level] !== undefined &&
-        ((level === 'project' &&
-          (settingValue.user !== undefined
-            ? settingValue.project !== settingValue.user
-            : settingValue.project !== settingValue.default)) ||
-          (level === 'user' && settingValue.user !== settingValue.default))
+        (level === 'project' || settingValue.user !== settingValue.default)
       ) {
         if (!changedSettings[category]) {
           changedSettings[category] = {}
@@ -1461,12 +1456,7 @@ export function getSettingInputType(setting: Setting) {
 export function getSettingsFromActorContext(
   s: SettingsActorType
 ): SettingsType {
-  const {
-    currentProject: _,
-    commandDispatch: _cmd,
-    ...settings
-  } = s.getSnapshot().context
-  return settings
+  return s.getSnapshot().context.values.current.peek()
 }
 
 export function jsAppSettings(

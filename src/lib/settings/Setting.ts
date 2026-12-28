@@ -37,8 +37,26 @@ export class Setting<T = unknown> {
     const user = this.user
     return user !== undefined ? user : this.default
   })
+  /** Equal-valued overrides still pin their scope if an ancestor changes. */
+  public readonly source = computed(() =>
+    this.project !== undefined
+      ? 'project'
+      : this.user !== undefined
+        ? 'user'
+        : 'default'
+  )
   get current(): T {
     return this.currentSignal.peek()
+  }
+
+  snapshot() {
+    const copy = new Setting({
+      defaultValue: this._default.peek(),
+      validate: this.validate,
+    })
+    copy.user = this._user.peek()
+    copy.project = this._project.peek()
+    return copy
   }
 
   constructor(props: SettingProps<T>) {

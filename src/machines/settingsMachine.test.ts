@@ -1,3 +1,4 @@
+import { SettingsValues } from '@src/lib/settings/values'
 import { effect } from '@preact/signals-core'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
@@ -485,8 +486,7 @@ describe('settingsMachine', () => {
       extensionSettings: {},
       fileOperations: testFileOperations,
       deferredEvents: [],
-      backfaceColorToPersist: { user: undefined, project: undefined },
-      pendingBackfaceColors: {},
+      values: new SettingsValues(settings),
     }
 
     expect(getOnlySettingsFromContext(context)).toEqual(settings)

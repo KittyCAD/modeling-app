@@ -1,6 +1,19 @@
 # Settings
 
-The [settings extension](registry/index.ts) owns the settings actor, the current setting values, and their persistence. It provides two services backed by the same actor: `settingsService` for reading and changing settings, and [`projectSettingsService`](registry/contract.ts) for preparing and applying settings when changing projects.
+Domains contribute definitions through the [settings facet](registry/contract.ts).
+The category and field name identify a setting. Each definition constructs a
+fresh Setting and describes the TOML keys it owns. See [editor preferences](../codeEditor/registry/settings.ts)
+and [Autosave](../save/autosave/registry/settings.ts).
+
+[SettingsValues](values.ts) owns the current signals, previews and serialized
+writes. Each write captures its project and accepted values before waiting.
+The settings actor still orders legacy events, loads, commands and effects.
+The [extension](registry/index.ts) exposes the same signals to other domains.
+
+Studio reads and writes TOML without initializing WASM. Saving replaces owned
+keys and retains unrelated CLI fields and inactive plugin data. Removing a
+project override restores inheritance. An explicit project value equal to
+the user preference stays pinned when that preference changes.
 
 ## Why no `projectSession` dependency?
 

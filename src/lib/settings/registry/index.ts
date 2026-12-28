@@ -3,8 +3,6 @@ import { settingsPersistence } from '@src/lib/settings/navigation'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { prepareProjectSettings } from '@src/lib/settings/project'
 import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
-import { signal } from '@preact/signals-core'
-import type { SettingsType } from '@src/lib/settings/initialSettings'
 import {
   coreDefinitions,
   createSettings,
@@ -54,13 +52,7 @@ export const createSettingsExtension = ({
       projectLibraries: projectLibrariesInputs,
       files,
     }) => {
-      const settingsSignal = signal<SettingsType>(createSettings())
       let settingsActor: SettingsActorType | undefined
-      let settingsSubscription:
-        | {
-            unsubscribe: () => void
-          }
-        | undefined
       const ensureActor = () => {
         if (settingsActor) {
           return settingsActor
@@ -80,12 +72,6 @@ export const createSettingsExtension = ({
             fileOperations: files.operations,
           },
         }).start()
-        settingsSignal.value = getOnlySettingsFromContext(
-          actor.getSnapshot().context
-        )
-        settingsSubscription = actor.subscribe((snapshot) => {
-          settingsSignal.value = getOnlySettingsFromContext(snapshot.context)
-        })
         settingsActor = actor
         return settingsActor
       }
@@ -94,13 +80,9 @@ export const createSettingsExtension = ({
           return ensureActor()
         },
         get current() {
-          ensureActor()
-          return settingsSignal
+          return ensureActor().getSnapshot().context.values.current
         },
-        get: () => {
-          ensureActor()
-          return settingsSignal.value
-        },
+        get: () => ensureActor().getSnapshot().context.values.current.value,
         send: (...args: Parameters<SettingsActorType['send']>) =>
           ensureActor().send(...args),
         useSettings: () =>
@@ -139,7 +121,6 @@ export const createSettingsExtension = ({
           }),
         ],
         dispose: () => {
-          settingsSubscription?.unsubscribe()
           settingsActor?.stop()
         },
       }

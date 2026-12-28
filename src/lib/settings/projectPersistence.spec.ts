@@ -202,3 +202,18 @@ it.each(['metadata read', 'directory creation'] as const)(
     expect(writeFile).not.toHaveBeenCalled()
   }
 )
+
+it('pins a project unit equal to the user unit across save and reopen', async () => {
+  vi.spyOn(desktop, 'readStoredUserSettings').mockResolvedValue({})
+  vi.spyOn(desktop, 'writeAppSettingsFile').mockResolvedValue(undefined)
+  vi.spyOn(desktop, 'readProjectSettingsFile').mockResolvedValue({})
+  const write = vi
+    .spyOn(desktop, 'overwriteProjectTomlWithNewSettings')
+    .mockResolvedValue(undefined)
+  const settings = createSettings()
+  settings.modeling.defaultUnit.user = 'cm'
+  settings.modeling.defaultUnit.project = 'cm'
+  await saveSettings(testFileOperations, settings, {}, '/projects/part')
+  const saved = parseProjectSettings(write.mock.calls[0][2], wasm)
+  expect(saved).toMatchObject({ settings: { modeling: { base_unit: 'cm' } } })
+})

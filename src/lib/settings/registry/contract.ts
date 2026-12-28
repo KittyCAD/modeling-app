@@ -24,10 +24,8 @@ export type SettingsRegistryService = {
 /**
  * App-owned settings extension point.
  *
- * Today the settings actor remains the in-memory source of truth. The service
- * exposes that actor's current settings to registry extensions, while the value
- * spec contributes extra setting definitions into the actor model during
- * startup.
+ * The facet combines domain definitions. The service exposes the live value
+ * signals and adapts legacy commands and project events through the actor.
  */
 export const settingsContract = contract({
   settingsService: service<SettingsRegistryService>('settings.service'),
