@@ -31,7 +31,7 @@ import projectLibraries from '@src/lib/projectLibraries/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { createProjectCommands } from '@src/lib/homeProjects/commands'
+import { createProjectCommands } from '@src/lib/projectLibraries/commands'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import {
   projectCatalogEntriesFacet,

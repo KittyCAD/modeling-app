@@ -40,7 +40,7 @@ export const importFeedback = factory({
 Use `info` for a change the user should know about, `success` for a completed
 task, and `error` for a failure. If the caller already has a Registry, use
 `registry.required(notificationsService)`. Pass the methods the operation needs
-into its implementation. The [project import command](../homeProjects/importProjectCommand.ts)
+into its implementation. The [project import command](../projectLibraries/commands/importProjectCommand.ts)
 uses just `loading`.
 
 ## Notify a user working in another window

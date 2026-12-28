@@ -1,12 +1,12 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import { MAX_PROJECT_NAME_LENGTH } from '@src/lib/constants'
-import type { CreateProjectLibraryTarget } from '@src/lib/homeProjects/commands'
+import type { CreateProjectLibraryTarget } from '@src/lib/projectLibraries/commands/createProject'
 import {
   IMPORT_PROJECT_COMMAND,
   type ProjectImportSource,
   readProjectImport,
-} from '@src/lib/homeProjects/importProject'
+} from '@src/lib/projectLibraries/commands/importProject'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { reportRejection } from '@src/lib/trap'

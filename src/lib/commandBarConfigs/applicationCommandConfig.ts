@@ -3,7 +3,6 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { selectCommand } from '@src/lib/commandUtils'
-import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import env, {
   getBrowserApiOverrideDomain,
   getApiSubdomainOverride,
@@ -25,6 +24,7 @@ import {
 import { exportProjectZip } from '@src/lib/exportProjectZip'
 import { FileAlreadyExists } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
+import { createProjectLibraryArgument } from '@src/lib/projectLibraries/commands/createProject'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   downloadKclSample,

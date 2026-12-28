@@ -7,7 +7,7 @@ import { selectCommand } from '@src/lib/commandUtils'
 
 import type { App } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
-import type { ProjectsCommandSchema } from '@src/lib/homeProjects/commands'
+import type { ProjectsCommandSchema } from '@src/lib/projectLibraries/commands'
 import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import { isDesktop } from '@src/lib/isDesktop'

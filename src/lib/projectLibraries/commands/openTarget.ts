@@ -5,7 +5,7 @@ import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/cat
 
 /** A Workspace can show an empty local project. The library handoff needs
  * an entry file, or a remote project the library can materialize first. */
-export function homeProjectOpenTarget(
+export function projectOpenTarget(
   project: ProjectCatalogEntry,
   actions: Pick<LibraryProjectOperations, 'canOpen'>,
   navigate?: (href: string, newTab?: boolean) => void | Promise<void>

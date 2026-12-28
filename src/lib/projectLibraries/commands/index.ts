@@ -1,7 +1,7 @@
 import { deferOperation } from '@src/lib/commands/operation'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { projectRoute } from '@src/lib/navigation/paths'
-import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
+import { projectOpenTarget } from '@src/lib/projectLibraries/commands/openTarget'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import fsZds from '@src/lib/fs-zds'
@@ -13,7 +13,7 @@ import {
   getCatalogProjectDisplayName,
   catalogProjectDisplayNameExists,
 } from '@src/lib/projectLibraries/catalog'
-import { getHomeProjectDeleteWarningMessage } from '@src/lib/homeProjects/deletion'
+import { getProjectDeleteWarningMessage } from '@src/lib/projectLibraries/commands/deletion'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   getProjectDirectoryOptions,
@@ -29,11 +29,11 @@ import {
   newProjectInput,
   type CreateProjectLibraryTarget,
   type ProjectDetails,
-} from '@src/lib/homeProjects/createProject'
+} from '@src/lib/projectLibraries/commands/createProject'
 export {
   createProjectLibraryArgument,
   type CreateProjectLibraryTarget,
-} from '@src/lib/homeProjects/createProject'
+} from '@src/lib/projectLibraries/commands/createProject'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -115,7 +115,7 @@ export function createProjectCommands({
   ) => {
     switch (action) {
       case 'open':
-        return !!homeProjectOpenTarget(
+        return !!projectOpenTarget(
           project,
           projectLibraries,
           workspaceNavigation?.()
@@ -272,7 +272,7 @@ export function createProjectCommands({
         if (getProjectCatalogEntries) {
           const target = selectedProject(record.name, 'open')
           if (!target) return
-          const destination = homeProjectOpenTarget(
+          const destination = projectOpenTarget(
             target,
             projectLibraries,
             workspaceNavigation?.()
@@ -464,7 +464,7 @@ export function createProjectCommands({
       return CommandBarOverwriteWarning({
         heading: 'Are you sure you want to delete?',
         message: target
-          ? getHomeProjectDeleteWarningMessage(target, projectDisplayName)
+          ? getProjectDeleteWarningMessage(target, projectDisplayName)
           : `This will permanently delete the project "${projectDisplayName}" and all its contents.`,
       })
     },

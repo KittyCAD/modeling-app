@@ -2,7 +2,7 @@ import { selectCommand } from '@src/lib/commandUtils'
 import type { KclManager } from '@src/lang/KclManager'
 import { AxisNames, EXPORT_PROJECT_ARCHIVE_COMMAND } from '@src/lib/constants'
 import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
-import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
+import { IMPORT_PROJECT_COMMAND } from '@src/lib/projectLibraries/commands/importProject'
 import {
   openSettingsFromMenu,
   settingsMenuSections,

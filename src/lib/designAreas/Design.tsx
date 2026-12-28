@@ -26,7 +26,7 @@ import { reportRejection, trap } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { WorkspaceIntro } from '@src/lib/workspaces/WorkspaceIntro'
-import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
+import { IMPORT_PROJECT_COMMAND } from '@src/lib/projectLibraries/commands/importProject'
 import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import {

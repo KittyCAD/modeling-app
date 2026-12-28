@@ -1,13 +1,13 @@
 import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
-export function shouldDeleteRemoteOnHomeProjectDelete(
+export function shouldDeleteRemoteOnProjectDelete(
   project: Pick<ProjectCatalogEntry, 'deleteRemoteOnDelete' | 'remoteProjectId'>
 ) {
   return Boolean(project.remoteProjectId && project.deleteRemoteOnDelete)
 }
 
-export function shouldPreserveRemoteOnHomeProjectDelete(
+export function shouldPreserveRemoteOnProjectDelete(
   project: Pick<
     ProjectCatalogEntry,
     'deleteRemoteOnDelete' | 'localProjectPath' | 'remoteProjectId'
@@ -16,15 +16,15 @@ export function shouldPreserveRemoteOnHomeProjectDelete(
   return Boolean(
     project.localProjectPath &&
       project.remoteProjectId &&
-      !shouldDeleteRemoteOnHomeProjectDelete(project)
+      !shouldDeleteRemoteOnProjectDelete(project)
   )
 }
 
-export function getHomeProjectDeleteWarningMessage(
+export function getProjectDeleteWarningMessage(
   project: ProjectCatalogEntry,
   projectDisplayName = getCatalogProjectDisplayName(project)
 ) {
-  if (shouldPreserveRemoteOnHomeProjectDelete(project)) {
+  if (shouldPreserveRemoteOnProjectDelete(project)) {
     return `This will delete the local copy of "${projectDisplayName}". The cloud version will not be deleted.`
   }
 

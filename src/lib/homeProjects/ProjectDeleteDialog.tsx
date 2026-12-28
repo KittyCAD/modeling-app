@@ -1,8 +1,8 @@
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import {
-  getHomeProjectDeleteWarningMessage,
-  shouldPreserveRemoteOnHomeProjectDelete,
-} from '@src/lib/homeProjects/deletion'
+  getProjectDeleteWarningMessage,
+  shouldPreserveRemoteOnProjectDelete,
+} from '@src/lib/projectLibraries/commands/deletion'
 import { trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
 import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
@@ -22,11 +22,11 @@ export function ProjectDeleteDialog({
   onDismiss: () => void
 }) {
   const deleteProjectDisplayName = projectName || 'this file'
-  const deleteWarningMessage = getHomeProjectDeleteWarningMessage(
+  const deleteWarningMessage = getProjectDeleteWarningMessage(
     project,
     deleteProjectDisplayName
   )
-  const deleteConfirmationMessage = shouldPreserveRemoteOnHomeProjectDelete(
+  const deleteConfirmationMessage = shouldPreserveRemoteOnProjectDelete(
     project
   )
     ? `Are you sure you want to delete the local copy of "${deleteProjectDisplayName}"? This action cannot be undone.`

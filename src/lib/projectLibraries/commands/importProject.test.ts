@@ -1,7 +1,7 @@
 import { runCommand } from '@src/lib/commands/operation'
 import { posix } from '@chainner/node-path'
-import { readProjectImport } from '@src/lib/homeProjects/importProject'
-import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
+import { readProjectImport } from '@src/lib/projectLibraries/commands/importProject'
+import { createImportProjectCommand } from '@src/lib/projectLibraries/commands/importProjectCommand'
 import JSZip from 'jszip'
 import { expect, test, vi } from 'vitest'
 

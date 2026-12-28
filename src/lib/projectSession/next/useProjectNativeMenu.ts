@@ -2,7 +2,7 @@ import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { selectCommand } from '@src/lib/commandUtils'
 import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
-import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
+import { IMPORT_PROJECT_COMMAND } from '@src/lib/projectLibraries/commands/importProject'
 import toast from 'react-hot-toast'
 import {
   PROJECT_IMPORT_COMMAND,
