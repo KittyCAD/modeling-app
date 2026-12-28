@@ -1,9 +1,11 @@
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
+import * as interactionHelpers from '@src/machines/sketchSolve/interaction/interactionHelpers'
 import type { SketchSolveSelectionId } from '@src/machines/sketchSolve/sketchSolveSelection'
 import {
   equalLengthConstraintTool,
   fixedConstraintTool,
   horizontalConstraintTool,
+  mirrorConstraintTool,
   parallelConstraintTool,
   tangentConstraintTool,
 } from '@src/machines/sketchSolve/tools/constraintToolMachine'
@@ -16,7 +18,9 @@ import {
   createPointApiObject,
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
+import { loadWasm } from '@src/unitTestUtils'
 import { describe, expect, it, vi } from 'vitest'
+import { Vector2, Vector3 } from 'three'
 import { assign, createActor, setup, waitFor } from 'xstate'
 
 type ParentContext = {
@@ -57,14 +61,17 @@ function createHarness({
   childMachine,
   selectedIds = [],
   objects = [],
+  shiftHeld = false,
 }: {
   childMachine: ConstraintToolActorLogic
   selectedIds?: SketchSolveSelectionId[]
   objects?: ApiObject[]
+  shiftHeld?: boolean
 }) {
   const sceneInfra = createMockSceneInfra()
   const rustContext = createMockRustContext()
   const kclManager = createMockKclManager()
+  Object.defineProperty(kclManager, 'isShiftDown', { value: shiftHeld })
   const events: Array<{ type: string; data?: Record<string, unknown> }> = []
   const sceneGraphDelta = createSceneGraphDelta(objects)
 
@@ -158,6 +165,180 @@ function createHarness({
 }
 
 describe('constraintToolMachine', () => {
+  it('collects Shift-clicked Mirror source lines through the scene callback before choosing an axis', async () => {
+    const lines = [10, 20, 30].map((id) =>
+      createLineApiObject({ id, start: id + 1, end: id + 2 })
+    )
+    const { actor, child, sceneInfra, rustContext } = createHarness({
+      childMachine: mirrorConstraintTool,
+      objects: lines,
+    })
+    const closest = vi.spyOn(interactionHelpers, 'findClosestApiObjects')
+    try {
+      const wasmInstance = await loadWasm()
+      const mirror = vi
+        .fn<typeof rustContext.mirrorSegments>()
+        .mockResolvedValue({
+          kclSource: { text: 'mirrored' },
+          sceneGraphDelta: createSceneGraphDelta(lines),
+          checkpointId: 1,
+        })
+      rustContext.mirrorSegments = mirror
+      const onClick = vi.mocked(sceneInfra.setCallbacks).mock.calls[0]?.[0]
+        .onClick
+      if (!onClick) {
+        throw new Error('Expected the tool to register a scene click callback')
+      }
+      const click = async (line: ApiObject, shiftKey: boolean) => {
+        closest.mockReturnValue([{ apiObject: line, distance: 0 }])
+        const mouseEvent = new MouseEvent('click', { button: 0, shiftKey })
+        Object.defineProperty(mouseEvent, 'which', { value: 1 })
+        await onClick({
+          mouseEvent,
+          intersects: [],
+          wasmInstance,
+          intersectionPoint: {
+            twoD: new Vector2(100, 100),
+            threeD: new Vector3(100, 100, 0),
+          },
+        })
+      }
+
+      await click(lines[0], true)
+      expect(actor.getSnapshot().context.selectedIds).toEqual([10])
+      await click(lines[1], true)
+      expect(mirror).not.toHaveBeenCalled()
+      expect(actor.getSnapshot().context.selectedIds).toEqual([10, 20])
+
+      window.dispatchEvent(
+        new KeyboardEvent('keyup', { key: 'Shift', shiftKey: false })
+      )
+      expect(mirror).not.toHaveBeenCalled()
+      await click(lines[2], false)
+      await waitFor(child, (snapshot) => snapshot.matches('active'))
+      expect(mirror).toHaveBeenCalledExactlyOnceWith(
+        0,
+        0,
+        [10, 20],
+        30,
+        expect.anything(),
+        true
+      )
+    } finally {
+      actor.stop()
+      closest.mockRestore()
+    }
+  })
+
+  it('keeps Mirror source selection through Shift held before equip and resets it on blur', async () => {
+    const lines = [10, 20, 30, 40].map((id) =>
+      createLineApiObject({ id, start: id + 1, end: id + 2 })
+    )
+    const { actor, child, rustContext } = createHarness({
+      childMachine: mirrorConstraintTool,
+      objects: lines,
+      shiftHeld: true,
+    })
+    try {
+      const mirror = vi
+        .fn<typeof rustContext.mirrorSegments>()
+        .mockResolvedValue({
+          kclSource: { text: 'mirrored' },
+          sceneGraphDelta: createSceneGraphDelta(lines),
+          checkpointId: 1,
+        })
+      rustContext.mirrorSegments = mirror
+      const click = (id: number) =>
+        child.send({
+          type: 'click selection',
+          currentSelectionIds: actor.getSnapshot().context.selectedIds,
+          clickedSelectionId: id,
+          objects: createSceneGraphDelta(lines).new_graph.objects,
+          modifierKeepSelection: false,
+        })
+
+      expect(child.getSnapshot().context.shiftHeld).toBe(true)
+      click(10)
+      click(20)
+      expect(actor.getSnapshot().context.selectedIds).toEqual([10, 20])
+      expect(mirror).not.toHaveBeenCalled()
+      window.dispatchEvent(
+        new KeyboardEvent('keyup', { key: 'Shift', shiftKey: false })
+      )
+      expect(child.getSnapshot().context.shiftHeld).toBe(false)
+      expect(mirror).not.toHaveBeenCalled()
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true })
+      )
+      click(30)
+      expect(actor.getSnapshot().context.selectedIds).toEqual([10, 20, 30])
+      expect(mirror).not.toHaveBeenCalled()
+      window.dispatchEvent(new Event('blur'))
+      expect(child.getSnapshot().context.shiftHeld).toBe(false)
+      click(40)
+      await waitFor(child, (snapshot) => snapshot.matches('active'))
+      expect(mirror).toHaveBeenCalledExactlyOnceWith(
+        0,
+        0,
+        [10, 20, 30],
+        40,
+        expect.anything(),
+        true
+      )
+    } finally {
+      actor.stop()
+    }
+  })
+
+  it('preserves ordinary constraint behavior for Shift scene clicks', async () => {
+    const lines = [10, 20].map((id) =>
+      createLineApiObject({ id, start: id + 1, end: id + 2 })
+    )
+    const { actor, child, sceneInfra, rustContext } = createHarness({
+      childMachine: parallelConstraintTool,
+      selectedIds: [10],
+      objects: lines,
+    })
+    const closest = vi.spyOn(interactionHelpers, 'findClosestApiObjects')
+    try {
+      const wasmInstance = await loadWasm()
+      const add = vi.spyOn(rustContext, 'addConstraint').mockResolvedValue({
+        kclSource: { text: 'parallel' },
+        sceneGraphDelta: createSceneGraphDelta(lines),
+        checkpointId: 1,
+      })
+      const onClick = vi.mocked(sceneInfra.setCallbacks).mock.calls[0]?.[0]
+        .onClick
+      if (!onClick) {
+        throw new Error('Expected the tool to register a scene click callback')
+      }
+      closest.mockReturnValue([{ apiObject: lines[1], distance: 0 }])
+      const mouseEvent = new MouseEvent('click', { button: 0, shiftKey: true })
+      Object.defineProperty(mouseEvent, 'which', { value: 1 })
+      await onClick({
+        mouseEvent,
+        intersects: [],
+        wasmInstance,
+        intersectionPoint: {
+          twoD: new Vector2(100, 100),
+          threeD: new Vector3(100, 100, 0),
+        },
+      })
+      await waitFor(child, (snapshot) => snapshot.matches('active'))
+      expect(add).toHaveBeenCalledExactlyOnceWith(
+        0,
+        0,
+        { type: 'Parallel', lines: [10, 20] },
+        expect.anything(),
+        true
+      )
+      expect(actor.getSnapshot().context.selectedIds).toEqual([])
+    } finally {
+      actor.stop()
+      closest.mockRestore()
+    }
+  })
+
   it('normalizes the inherited selection when a tool is equipped', async () => {
     const point1 = createPointApiObject({ id: 1 })
     const dimension = {

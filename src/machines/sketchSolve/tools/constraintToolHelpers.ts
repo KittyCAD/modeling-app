@@ -8,6 +8,7 @@ import {
   buildSymmetricConstraintInput,
   buildSymmetricConstraintInputWithExplicitAxis,
   buildTangentConstraintInput,
+  isLineSegment,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import {
   ORIGIN_TARGET,
@@ -44,9 +45,18 @@ export type ConstraintToolPreparedApply = {
   mode: ConstraintToolSelectionMatch['mode']
   selectionIds: SketchSolveSelectionId[]
   resultingConstraintType: ApiConstraint['type']
-  payloads: ConstraintToolPayload[]
-  payload: ConstraintToolPayload
-}
+} & (
+  | {
+      mirror: { segments: number[]; axis: number }
+      payloads: []
+      payload: null
+    }
+  | {
+      mirror?: never
+      payloads: ConstraintToolPayload[]
+      payload: ConstraintToolPayload
+    }
+)
 
 export type ConstraintToolSelectionAction =
   | {
@@ -164,6 +174,34 @@ function buildExplicitSymmetricPreparedApply(
   }
 }
 
+function buildExplicitMirrorPreparedApply(
+  currentSelectionIds: readonly SketchSolveSelectionId[],
+  axisId: SketchSolveSelectionId,
+  objects: readonly ApiObject[]
+): ConstraintToolPreparedApply | null {
+  if (typeof axisId !== 'number' || !isLineSegment(objects[axisId])) {
+    return null
+  }
+  const normalized = normalizeConstraintToolSelection(
+    'mirrorConstraintTool',
+    currentSelectionIds,
+    objects
+  )
+  const segments = getSelectionObjectIds(normalized.selectionIds)
+  if (!segments.length || segments.includes(axisId) || !normalized.match) {
+    return null
+  }
+  return {
+    toolName: 'mirrorConstraintTool',
+    mode: normalized.match.mode,
+    selectionIds: [...segments, axisId],
+    resultingConstraintType: 'Mirror',
+    mirror: { segments, axis: axisId },
+    payloads: [],
+    payload: null,
+  }
+}
+
 function collectSelectionsForMode(
   match: ConstraintToolSelectionMatch,
   selectionIds: readonly SketchSolveSelectionId[],
@@ -232,6 +270,8 @@ function buildConstraintToolPayloads(
   const objectSelectionIds = getSelectionObjectIds(selectionIds)
 
   switch (toolName) {
+    case 'mirrorConstraintTool':
+      return null
     case 'coincidentConstraintTool':
       return [
         {
@@ -404,6 +444,19 @@ export function normalizeConstraintToolSelection(
   selectionIds: readonly SketchSolveSelectionId[],
   objects: readonly ApiObject[]
 ): NormalizeConstraintToolSelectionResult {
+  if (toolName === 'mirrorConstraintTool') {
+    selectionIds = uniqueSelectionIds(selectionIds).filter((id) => {
+      if (typeof id !== 'number') return false
+      const object = objects[id]
+      if (object?.kind.type !== 'Segment') return false
+      const segment = object.kind.segment
+      return !(
+        (segment.type === 'Point' || segment.type === 'Line') &&
+        segment.owner != null &&
+        selectionIds.includes(segment.owner)
+      )
+    })
+  }
   const config = getConstraintToolConfig(toolName)
   const initial: NormalizeConstraintToolSelectionResult = {
     selectionIds: [],
@@ -478,7 +531,8 @@ export function resolveConstraintToolClickAction(
   toolName: ConstraintToolName,
   currentSelectionIds: readonly SketchSolveSelectionId[],
   clickedSelectionId: SketchSolveSelectionId | null,
-  objects: readonly ApiObject[]
+  objects: readonly ApiObject[],
+  modifierKeepSelection = false
 ): ConstraintToolClickAction {
   if (clickedSelectionId === null) {
     return {
@@ -499,6 +553,17 @@ export function resolveConstraintToolClickAction(
         nextSelectionIds: [],
         apply: explicitApply,
       }
+    }
+  }
+
+  if (toolName === 'mirrorConstraintTool' && !modifierKeepSelection) {
+    const explicitApply = buildExplicitMirrorPreparedApply(
+      currentSelectionIds,
+      clickedSelectionId,
+      objects
+    )
+    if (explicitApply) {
+      return { type: 'apply', nextSelectionIds: [], apply: explicitApply }
     }
   }
 
@@ -537,6 +602,17 @@ export function resolveConstraintToolSelectionAction(
   )
   const normalizedCombinedSelectionIds =
     normalizedCombinedSelection.selectionIds
+  if (
+    toolName === 'mirrorConstraintTool' &&
+    normalizedCombinedSelectionIds.length > 0 &&
+    normalizedCombinedSelection.match
+  ) {
+    return {
+      type: 'select',
+      nextSelectionIds: normalizedCombinedSelectionIds,
+      match: normalizedCombinedSelection.match,
+    }
+  }
   const currentSelectionWasExtended =
     uniqueCurrentSelectionIds.length === 0
       ? normalizedCombinedSelectionIds.length > 0

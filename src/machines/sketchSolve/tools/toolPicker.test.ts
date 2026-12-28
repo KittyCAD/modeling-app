@@ -33,6 +33,7 @@ const expectedConstraintTools = {
   Perpendicular: 'perpendicularConstraintTool',
   Radius: 'dimensionTool',
   Symmetric: 'symmetricConstraintTool',
+  Mirror: 'mirrorConstraintTool',
   Tangent: 'tangentConstraintTool',
   Vertical: 'verticalConstraintTool',
 } satisfies Record<ApiConstraint['type'], DirectlyPickableTool | null>

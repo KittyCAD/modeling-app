@@ -352,6 +352,60 @@ describe('keymap extension', () => {
     expect(construction?.keystrokes).toEqual(['q'])
     expect(construction?.command).toBe('zds.toolbar.sketch.construction')
   })
+  it('scopes the Mirror shortcut to sketches and supports remapping', async () => {
+    const command = 'zds.toolbar.sketch.mirror'
+    const scope = MODE_SKETCH_SOLVE_KEYMAP_SCOPE
+    const send = vi.fn()
+    const registry = await createRegistryWithKeymapItems([], {
+      commands: [createTestCommand(command, [scope])],
+      send,
+    })
+    const keymap = registry.required(keymapService)
+    const press = (
+      key = 'M',
+      modifiers: KeyboardEventInit = { shiftKey: true }
+    ) =>
+      keymap.handleKeyDown(
+        new KeyboardEvent('keydown', { key, ...modifiers }),
+        { source: 'global' }
+      )
+    try {
+      expect(
+        defaultKeymap.bindings.find((binding) => binding.command === command)
+      ).toMatchObject({ when: [scope], keystrokes: ['shift+m'] })
+      keymap.applyScope(MODE_MODELING_COMMAND_SCOPE)
+      expect(press()).toBe(false)
+      expect(send).not.toHaveBeenCalled()
+      keymap.removeScope(MODE_MODELING_COMMAND_SCOPE)
+      keymap.applyScope(scope)
+      expect(press()).toBe(true)
+      expect(send).toHaveBeenCalledOnce()
+      expect(send).toHaveBeenCalledWith({
+        type: 'Find and select command',
+        data: { groupId: 'test', name: command, argDefaultValues: undefined },
+      })
+      expect(
+        keymap.handleKeyDown(
+          createKeyboardEventWithTarget('M', document.createElement('input'), {
+            shiftKey: true,
+          }),
+          { source: 'global' }
+        )
+      ).toBe(false)
+      expect(send).toHaveBeenCalledOnce()
+      await keymap.savePersistedKeymap({
+        version: KEYMAP_SCHEMA_VERSION,
+        bindings: [{ command, keystrokes: ['alt+m'], when: [scope] }],
+      })
+      expect(press()).toBe(false)
+      expect(press('m', { altKey: true })).toBe(true)
+      expect(send).toHaveBeenCalledTimes(2)
+      keymap.removeScope(scope)
+      expect(press('m', { altKey: true })).toBe(false)
+    } finally {
+      await registry.dispose()
+    }
+  })
   it('marks a partial match and awaits more input', async () => {
     const registry = await createRegistryWithKeymapItems([
       {

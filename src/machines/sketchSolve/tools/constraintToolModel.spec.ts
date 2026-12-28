@@ -64,6 +64,7 @@ describe('constraintToolModel', () => {
       'coincidentConstraintTool',
       'midpointConstraintTool',
       'symmetricConstraintTool',
+      'mirrorConstraintTool',
       'tangentConstraintTool',
       'parallelConstraintTool',
       'equalLengthConstraintTool',
