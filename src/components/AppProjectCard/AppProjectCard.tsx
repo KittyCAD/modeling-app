@@ -714,6 +714,12 @@ function AppProjectCard({
       renameForm={
         <ProjectCardRenameForm
           onSubmit={handleSave}
+          onInput={() => {
+            const input = inputRef.current
+            input?.setCustomValidity(
+              input.value.trim() ? '' : 'Enter a project name.'
+            )
+          }}
           className={
             list ? libraryListStyles.rename : 'flex items-center gap-2 p-2'
           }

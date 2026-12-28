@@ -1095,6 +1095,25 @@ describe('ProjectCard', () => {
     expect(input.selectionEnd).toBe(input.value.length)
   })
 
+  test('rejects a whitespace-only project name until it is corrected', async () => {
+    const project = cardProject('local')
+    const { projectActions } = renderProjectCard({ project })
+    clickRenameProject()
+    const input = screen.getByRole('textbox', { name: 'Project name' })
+    const save = screen.getByRole('button', { name: 'Rename project' })
+
+    fireEvent.input(input, { target: { value: '   ' } })
+    fireEvent.click(save)
+    expect(projectActions.rename).not.toHaveBeenCalled()
+    expect(input).toBeInvalid()
+
+    fireEvent.input(input, { target: { value: 'Pinion 2' } })
+    fireEvent.click(save)
+    await waitFor(() =>
+      expect(projectActions.rename).toHaveBeenCalledWith(project, 'Pinion 2')
+    )
+  })
+
   test('shows cloud sync blocked badge for upload permission failures', () => {
     renderProjectCard({
       project: {
