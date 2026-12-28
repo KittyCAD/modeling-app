@@ -1,7 +1,72 @@
 import { executeAstMock } from '@src/lang/executeAstMock'
-import { assertParse, countOperations } from '@src/lang/wasm'
+import { projectFsManager } from '@src/lang/std/fileSystemManager'
+import { assertParse, countOperations, getAllOperations } from '@src/lang/wasm'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
-import { assert, expect, it, vi } from 'vitest'
+import { assert, expect, it, onTestFinished, vi } from 'vitest'
+
+it('returns only names and paths in legacy order across modules and reused memory', async () => {
+  const { rustContext, wasmInstance } = await buildModelingMachineInput()
+  const path = '/numeric-variables/main.kcl'
+  const importedPath = '/numeric-variables/part.kcl'
+  const importedCode = 'export width = 3\n'
+  const fileSystem: { readFile(path: string): Promise<Buffer> } =
+    projectFsManager
+  const read = vi
+    .spyOn(fileSystem, 'readFile')
+    .mockImplementation(async (path) => {
+      expect(path).toBe(importedPath)
+      return Buffer.from(importedCode)
+    })
+  onTestFinished(() => {
+    read.mockRestore()
+  })
+  const source = `@settings(kclVersion = 3.0)
+import width as importedWidth from "part.kcl"
+width = 10mm
+label = "part"
+height = width * 2
+`
+  await rustContext.sendOpenProject(path, [
+    { id: 0, path, text: source },
+    { id: 1, path: importedPath, text: importedCode },
+  ])
+  const run = async (code: string, usePrevMemory: boolean) => {
+    const { execState, errors } = await executeAstMock({
+      ast: assertParse(code, wasmInstance),
+      rustContext,
+      path,
+      usePrevMemory,
+    })
+    expect(errors).toEqual([])
+    const expected = getAllOperations(execState.operations).flatMap((op) =>
+      op.type === 'VariableDeclaration' && op.value.type === 'Number'
+        ? [{ name: op.name, nodePath: op.nodePath }]
+        : []
+    )
+    const reader = execState.operations.featureTree
+    assert(reader)
+    expect(reader.getNumericVariables()).toStrictEqual(expected)
+    return reader
+  }
+
+  const first = await run(source, false)
+  const original = first.getNumericVariables()
+  const projectNames = (variables: typeof original) =>
+    variables
+      .map(({ name }) => name)
+      .filter((name) => ['width', 'height', 'depth', 'label'].includes(name))
+  expect(projectNames(original)).toEqual(['width', 'height', 'width'])
+  const replay = await run(source, true)
+  expect(replay.getNumericVariables()).toStrictEqual(original)
+  const rerun = await run(source.replace('label = "part"', 'depth = 7'), true)
+  expect(projectNames(rerun.getNumericVariables())).toEqual([
+    'width',
+    'depth',
+    'height',
+    'width',
+  ])
+  expect(first.getNumericVariables()).toStrictEqual(original)
+})
 
 it('keeps the previous reader while executing without operation callbacks', async () => {
   const { kclManager, rustContext, wasmInstance } =
@@ -89,6 +154,9 @@ it('keeps WASM queries scoped to their original operations snapshot', async () =
   saved.map = {}
   partial.map = {}
   expect(partial.featureTree?.getOperationCount()).toBe(partialCount)
+  expect(partial.featureTree?.getNumericVariables()[0]).toMatchObject({
+    name: 'other',
+  })
   expect(reader.getOperationCount()).toBe(previousCount)
   expect(reader.getOperation(leaf)).toMatchObject({ name: 'a' })
 })
