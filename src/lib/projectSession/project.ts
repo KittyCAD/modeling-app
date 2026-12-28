@@ -13,6 +13,10 @@ import type { App } from '@src/lib/app'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { getProjectInfo, isPathNotFoundError } from '@src/lib/desktop'
 import type { ConnectionManager } from '@src/lib/engineConnection'
+import {
+  type Notifications,
+  notificationsService,
+} from '@src/lib/notifications/registry/contract'
 import { getStringAfterLastSeparator } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
 import type {
@@ -47,6 +51,7 @@ export interface ProjectSystemDeps {
   >
   /** Storage access for editor-owned export and thumbnail workflows. */
   fileOperations: FileOperationsRegistryService
+  notifications?: () => Pick<Notifications, 'info' | 'error'> | undefined
   textFileIO: TextFileIO
   modelingReady?: () => Promise<void>
   projectSession?: Pick<
@@ -200,6 +205,7 @@ export class ZDSProject {
     const systemDeps: ProjectSystemDeps = {
       project: this.projectIORefSignal,
       fileOperations: this.app.fileOperations,
+      notifications: () => this.app.registry.optional(notificationsService),
       textFileIO: this.textFileIO,
       modelingReady: () => this.modelingPreparation,
       projectSession: this.app.projectSession,

@@ -7,10 +7,16 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import JSZip from 'jszip'
 import toast from 'react-hot-toast'
 
+interface ExportFeedback {
+  onReadyToSave?: (name: string) => void
+  onError?: (message: string) => void
+}
+
 const save_ = async (
   fileOperations: FileOperationsRegistryService,
   file: ModelingAppFile,
-  toastId: string
+  toastId: string,
+  { onReadyToSave, onError }: ExportFeedback
 ) => {
   try {
     if (window.electron) {
@@ -43,6 +49,7 @@ const save_ = async (
 
       // Open a dialog to save the file.
       toast.loading(EXPORT_TOAST_MESSAGES.CHOOSE_LOCATION, { id: toastId })
+      onReadyToSave?.(file.name)
       const filePathMeta = await window.electron.save({
         defaultPath: file.name,
         filters: [
@@ -74,9 +81,9 @@ const save_ = async (
       await browserSaveFile(blob, file.name, toastId)
     }
   } catch (e) {
-    // TODO: do something real with the error.
     console.error('export error', e)
-    toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
+    if (onError) onError(EXPORT_TOAST_MESSAGES.FAILED)
+    else toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
   }
 }
 
@@ -87,12 +94,13 @@ export async function exportSave({
   files,
   fileName,
   toastId,
+  ...feedback
 }: {
   fileOperations: FileOperationsRegistryService
   files: ModelingAppFile[]
   fileName: string
   toastId: string
-}) {
+} & ExportFeedback) {
   if (files.length > 1) {
     let zip = new JSZip()
     for (const file of files) {
@@ -105,11 +113,12 @@ export async function exportSave({
           name: `${fileName || 'output'}.zip`,
           contents: new Uint8Array(buffer),
         },
-        toastId
+        toastId,
+        feedback
       )
     })
   } else {
     files[0].name = fileName || files[0].name
-    return save_(fileOperations, files[0], toastId)
+    return save_(fileOperations, files[0], toastId, feedback)
   }
 }

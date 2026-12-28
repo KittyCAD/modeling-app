@@ -57,6 +57,7 @@ import {
 } from '@testing-library/react'
 import { Sprite, Vector2, Vector3 } from 'three'
 import { assert, expect, it, vi } from 'vitest'
+import { waitFor } from 'xstate'
 vi.mock('@src/lib/browserSaveFile', () => ({
   browserSaveFile: vi.fn(async () => {}),
 }))
@@ -693,6 +694,42 @@ it.each([
     }
   }
 )
+
+it('notifies before the save dialog, stays quiet on cancel and reports export errors', async () => {
+  const view = await openMachineTestView('streamed', undefined, {
+    sourcePath: '/bracket.kcl',
+  })
+  const { actor, rust, model } = view.owner
+  const notifications = { info: vi.fn(), error: vi.fn() }
+  model.systemDeps.notifications = () => notifications
+  const save = vi.fn().mockResolvedValue({ canceled: true })
+  vi.stubGlobal('electron', { path: { sep: '/' }, process: { env: {} }, save })
+  try {
+    vi.spyOn(rust, 'export')
+      .mockResolvedValueOnce([{ name: 'out.step', contents: new Uint8Array() }])
+      .mockRejectedValueOnce(new Error('Engine disconnected'))
+    const command = { type: 'Export', data: { type: 'step' } } as const
+    actor.send(command)
+    await waitFor(actor, (state) => state.matches('idle'))
+    expect(notifications.info).toHaveBeenCalledBefore(save)
+    expect(notifications.info).toHaveBeenCalledExactlyOnceWith(
+      'bracket.step is ready to save.',
+      { toast: false, push: { desktop: true } }
+    )
+    expect(notifications.error).not.toHaveBeenCalled()
+    actor.send(command)
+    await waitFor(actor, (state) => state.matches('idle'))
+    expect(save).toHaveBeenCalledOnce()
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith(
+      'Engine disconnected',
+      { push: { desktop: { title: 'Export failed', body: 'bracket.step' } } }
+    )
+  } finally {
+    vi.unstubAllGlobals()
+    await view.dispose()
+  }
+})
+
 it('includes only reachable KCL imports when exporting an executor-owned project', async () => {
   const source =
     '@settings(kclVersion = 3.0)\nimport depth from "depth.kcl"\nanswer = depth\n'
