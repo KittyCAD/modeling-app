@@ -1,7 +1,7 @@
 # Project libraries
 
 A library is a named place to store projects. Both `directory` and `cloud` use
-the same [registry contract](../../registry/contracts/projectLibraries.ts).
+the same [registry contract](registry/contract.ts).
 `projectLibraryTypesFacet` maps each type to its provider's operations and Home
 presentation.
 
@@ -22,6 +22,9 @@ presentation.
 The directory provider reads [known local projects](../knownProjects/knownProjects.ts)
 and contributes to the same [catalog](registry/catalog.ts) as Cloud Projects.
 Overlapping directory libraries share one entry per normalized folder path.
+Discovery and mutations refresh each configured root containing a changed path.
+Recent uses the directory modification time as a cheap approximation. Editing
+an existing file in place may leave the directory timestamp unchanged.
 Separate folders with a matching project ID stay distinct for copy warnings.
 Home, menus, chat and [project commands](commands/index.ts) query
 `projectCatalogEntriesFacet`. Existing project arguments carry catalog IDs,
@@ -31,7 +34,9 @@ accepts an explicit unlisted path. Creation goes through a writable library prov
 
 [File destinations](commands/fileDestinations.ts) include writable local projects
 under the active directory and the writable open project. Writes use the exact
-catalog path, so nested projects with the same name stay distinct.
+catalog path, and duplicate titles include the path in the picker and review.
+An open local folder outside configured roots contributes a temporary entry
+without library membership while its workspace is selected.
 Entering Home, searching and opening a picker never list
 the library folder. The [directory scanner](directoryScanner.ts) checks known
 paths for availability, title and entrypoint hints. Missing paths stay in the
@@ -44,7 +49,8 @@ readable, non-hidden folders containing `project.toml` or `main.kcl`. On desktop
 [Personal storage](../resources/registry/personal.ts) keeps one local index per
 account and environment under `known-projects`. Signed-out sessions use memory
 only. Operations capture their index before awaiting filesystem work, and Home
-discards cached rows on account changes.
+discards cached rows on account changes. Copies and imports recheck ownership
+after reading the source and before handing files to a destination provider.
 
 The index stores one address per normalized path. Successful creates,
 imports, duplicates and clones add addresses. Deleting a project removes its
@@ -82,7 +88,9 @@ operations through the registry. Provider-specific discovery and
 management belong in that provider's extension.
 
 **Refresh** next to Search reloads the visible libraries on the overview or the
-selected library on its detail page.
+selected library on its detail page. For local projects it checks known paths.
+After renaming a folder outside Studio, use **Find Projects** to discover its
+new address or **Open Folder** to select it directly.
 
 **Browser default.** Personal Cloud is the default library for new browser profiles. The settings entry and the
 registry contribution share `cloud-personal`, so Home shows one library.
