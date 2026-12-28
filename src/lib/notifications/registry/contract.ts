@@ -18,12 +18,16 @@ export interface DesktopNotification {
   body: string
 }
 
+export interface NotificationOptions {
+  toast?: boolean
+  desktop?: boolean | DesktopNotification
+}
+
 export interface Notifications {
-  desktop(notification: DesktopNotification): void
-  info(message: string): void
-  success(message: string): void
-  error(message: string): void
-  loading(message: string): Progress
+  info(message: string, options?: NotificationOptions): void
+  success(message: string, options?: NotificationOptions): void
+  error(message: string, options?: NotificationOptions): void
+  loading(message: string, options?: { desktop?: boolean }): Progress
 }
 
 export const notificationsService = service<Notifications>('notifications')

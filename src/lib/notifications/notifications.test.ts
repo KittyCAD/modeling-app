@@ -2,27 +2,41 @@ import { expect, it, vi } from 'vitest'
 import { createNotifications } from '@src/lib/notifications/notifications'
 import { createHistory } from '@src/lib/notifications/history'
 
-it('delivers desktop alerts without a toast or Activity entry', () => {
+it('adds a desktop alert to the same toast and Activity entry when requested', () => {
   const presenter = { show: vi.fn(), dismiss: vi.fn() }
   const desktop = vi.fn()
   const publisher = createNotifications(presenter, desktop)
   const history = createHistory()
   publisher.connect(history)
-  const message = { title: 'Export', body: 'Your export is ready.' }
-  publisher.notifications.desktop(message)
+  const message = 'Your export is ready.'
+  publisher.notifications.info(message, { desktop: true })
+  expect(presenter.show).toHaveBeenCalledExactlyOnceWith(
+    history.entries.value[0].id,
+    'info',
+    message
+  )
+  publisher.notifications.success('Saved')
   publisher.dispose()
-  publisher.notifications.desktop(message)
-  expect(desktop).toHaveBeenCalledExactlyOnceWith(message)
-  expect(presenter.show).not.toHaveBeenCalled()
-  expect(history.entries.value).toEqual([])
+  publisher.notifications.error('Disposed', { desktop: true })
+  expect(desktop).toHaveBeenCalledExactlyOnceWith({
+    title: 'Design Studio',
+    body: message,
+  })
+  expect(history.entries.value.map((e) => e.message)).toEqual([
+    'Saved',
+    message,
+  ])
 })
 
 it('updates one presentation and records only the first outcome', () => {
   const presenter = { show: vi.fn(), dismiss: vi.fn() }
-  const publisher = createNotifications(presenter)
+  const desktop = vi.fn()
+  const publisher = createNotifications(presenter, desktop)
   const history = createHistory()
   publisher.connect(history)
-  const progress = publisher.notifications.loading('Importing')
+  const progress = publisher.notifications.loading('Importing', {
+    desktop: true,
+  })
   progress.update('Reading files')
   expect(history.entries.value).toEqual([])
   progress.error('Import failed')
@@ -35,6 +49,10 @@ it('updates one presentation and records only the first outcome', () => {
     [id, 'error', 'Import failed'],
   ])
   expect(history.entries.value.map((e) => e.message)).toEqual(['Import failed'])
+  expect(desktop).toHaveBeenCalledExactlyOnceWith({
+    title: 'Design Studio',
+    body: 'Import failed',
+  })
 })
 
 it('dismisses pending operations on teardown and ignores later callbacks', () => {

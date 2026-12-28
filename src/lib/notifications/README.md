@@ -45,17 +45,18 @@ uses just `loading`.
 
 ## Notify a user working in another window
 
-Call `desktop` explicitly for a task that may finish while the user is away.
-Give a short preview of the result or question. Keep in mind that the
-notification may appear on the lock screen.
+Pass `{ desktop: true }` to also send the result as a system notification.
+If the result is already visible in the app, add `toast: false` to `info`,
+`success`, or `error` to skip the toast and keep the Activity entry.
 
 ```ts
-notifications.required().desktop({ title: 'Export', body: 'bracket.step is ready.' })
+notifications.required().success('bracket.step is ready.', { desktop: true })
 ```
 
 The desktop app only shows the system notification when the originating
-window is in the background. Clicking it returns to that window. This call
-does nothing on the web and adds no toast or Activity entry.
+window is in the background. Clicking it returns to that window. For a
+different system preview, pass `{ desktop: { title, body } }`. Only the
+original message enters Activity. The preview may appear on the lock screen.
 
 ## Report progress
 
@@ -76,8 +77,10 @@ try {
 }
 ```
 
-Only the first completion enters history. Progress and cancellation stay out
-of the feed. A handle stops accepting updates when its history is replaced,
+Pass `{ desktop: true }` to `loading` to notify on the first success or error.
+The final message replaces the progress toast and supplies the system preview.
+Updates and cancellation stay out of Activity and system notifications.
+A handle stops accepting updates when its history is replaced,
 including when the user switches accounts or environments.
 
 ## Where messages go

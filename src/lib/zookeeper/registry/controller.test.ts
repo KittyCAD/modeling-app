@@ -1,6 +1,8 @@
 import type { KclManager } from '@src/lang/KclManager'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createHistory } from '@src/lib/notifications/history'
+import { createNotifications } from '@src/lib/notifications/notifications'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
@@ -255,6 +257,13 @@ function createHarness({
 
   const billingSend = vi.fn()
   const notifyDesktop = vi.fn()
+  const showToast = vi.fn()
+  const history = createHistory()
+  const publisher = createNotifications(
+    { show: showToast, dismiss: vi.fn() },
+    notifyDesktop
+  )
+  publisher.connect(history)
   const conversationStore: ZookeeperConversationStore = {
     readHistory: vi.fn(() =>
       storeGet.then((ids) => (typeof ids === 'string' ? [ids] : (ids ?? [])))
@@ -323,7 +332,7 @@ function createHarness({
   const dependencies = {
     apiToken,
     billing: { send: billingSend },
-    notifyDesktop,
+    notifications: signal(publisher.notifications),
     conversationStore,
     fileOperations: {
       readFile,
@@ -379,6 +388,8 @@ function createHarness({
     reloadFiles,
     billingSend,
     notifyDesktop,
+    showToast,
+    history,
     controller,
     conversationStore,
     executingEditor,
@@ -432,16 +443,37 @@ describe('Zookeeper session controller', () => {
     deltasAggregated: 'Partial reply',
   }
 
+  const complete = {
+    kind: 'success',
+    message: 'Zookeeper finished a prompt in bracket.',
+  }
   it.each([
-    [reply('  Updated\n  bracket.kcl. '), 'Updated bracket.kcl.'],
-    [reply('Which edge?'), 'Which edge?'],
-    [reply('a'.repeat(196) + '👍🏽abcd'), 'a'.repeat(196) + '👍🏽...'],
-    [reply('  '), 'Your prompt is complete.'],
-    [failure, 'Your prompt failed. Open the chat for details.'],
+    [reply('  Updated\n  bracket.kcl. '), 'Updated bracket.kcl.', complete],
+    [
+      reply('Which edge?'),
+      'Which edge?',
+      { kind: 'info', message: 'Zookeeper requested input in bracket.' },
+    ],
+    [
+      reply('a'.repeat(196) + '👍🏽abcd'),
+      'a'.repeat(196) + '👍🏽...',
+      complete,
+    ],
+    [reply('  '), 'Your prompt is complete.', complete],
+    [
+      failure,
+      'Your prompt failed. Open the chat for details.',
+      {
+        kind: 'error',
+        message:
+          'Zookeeper prompt failed in bracket. Open the chat for details.',
+      },
+    ],
   ] as const)(
     'notifies once when a running prompt finishes (#%#)',
-    (exchange, body) => {
-      const { actor, controller, notifyDesktop } = createHarness()
+    (exchange, body, entry) => {
+      const { actor, controller, notifyDesktop, showToast, history } =
+        createHarness()
       const result: Partial<SnapshotContext> = {
         conversationId: 'chat',
         conversation: { exchanges: [exchange] },
@@ -459,6 +491,8 @@ describe('Zookeeper session controller', () => {
         title: 'Zookeeper',
         body,
       })
+      expect(showToast).not.toHaveBeenCalled()
+      expect(history.entries.value).toMatchObject([entry])
     }
   )
 

@@ -1,8 +1,13 @@
+import { APP_NAME } from '@src/lib/constants'
 import type {
   NotificationEntry,
   NotificationHistory,
 } from '@src/lib/notifications/history'
-import type { Notifications } from '@src/lib/notifications/registry/contract'
+import type {
+  DesktopNotification,
+  NotificationOptions,
+  Notifications,
+} from '@src/lib/notifications/registry/contract'
 
 type Outcome = NotificationEntry['kind']
 export interface Presenter {
@@ -14,7 +19,7 @@ export interface Presenter {
  * belongs to the account and environment where it began. */
 export function createNotifications(
   presenter: Presenter,
-  showDesktop?: Notifications['desktop']
+  showDesktop?: (notification: DesktopNotification) => void
 ) {
   let history: NotificationHistory | undefined
   const pending = new Set<string>()
@@ -22,27 +27,31 @@ export function createNotifications(
   function publish(
     kind: Outcome,
     message: string,
+    options?: NotificationOptions,
     id: string = crypto.randomUUID()
   ) {
     if (disposed) return
     history?.add({ kind, message, id, time: Date.now() })
-    presenter.show(id, kind, message)
+    if (options?.toast !== false) presenter.show(id, kind, message)
+    const desktop = options?.desktop
+    if (desktop) {
+      showDesktop?.(
+        desktop === true ? { title: APP_NAME, body: message } : desktop
+      )
+    }
   }
   const notifications: Notifications = {
-    desktop(notification) {
-      if (!disposed) showDesktop?.(notification)
-    },
-    info: (message) => publish('info', message),
-    success: (message) => publish('success', message),
-    error: (message) => publish('error', message),
-    loading(message) {
+    info: (message, options) => publish('info', message, options),
+    success: (message, options) => publish('success', message, options),
+    error: (message, options) => publish('error', message, options),
+    loading(message, { desktop } = {}) {
       const id: string = crypto.randomUUID()
       if (!disposed) {
         pending.add(id)
         presenter.show(id, 'loading', message)
       }
       function finish(kind: Outcome, text: string) {
-        if (pending.delete(id)) publish(kind, text, id)
+        if (pending.delete(id)) publish(kind, text, { desktop }, id)
       }
       return {
         update(text) {
