@@ -61,7 +61,6 @@ it('selects from metadata and gets edit arguments only from the displayed execut
   const props = {
     running: false,
     hasUnrenderedChanges: false,
-    liveLatestOperationKey: null,
     systemDeps: {
       rustContext: { defaultPlanes: null },
       kclManager: {
@@ -190,7 +189,6 @@ describe('imported feature tree menus', () => {
           onSelect={vi.fn()}
           getVisibilityOperations={() => []}
           editorSelection={EditorSelection.single(0)}
-          liveLatestOperationKey={null}
         />
       )
     })

@@ -1,5 +1,4 @@
 import type { FeatureTreeRow } from '@rust/kcl-lib/bindings/FeatureTreeRow'
-import type { OperationsByModule } from '@src/lang/wasm'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -85,40 +84,6 @@ it('queries open module branches, leaves sketches closed and scrolls references 
   expect(getRoots).toHaveBeenCalledOnce()
   expect(getChildren.mock.calls).toEqual([[0], [2]])
   expect(getOperation).not.toHaveBeenCalled()
-})
-
-it('uses the live module tree when the snapshot has no reader', () => {
-  const operations: OperationsByModule = {
-    map: {
-      0: [
-        {
-          type: 'ModuleInstance',
-          name: 'part',
-          moduleId: 1,
-          nodePath: { steps: [] },
-          sourceRange: [0, 4, 0],
-        },
-      ],
-      1: [
-        {
-          type: 'StdLibCall',
-          name: 'extrude',
-          nodePath: { steps: [] },
-          sourceRange: [0, 5, 1],
-          labeledArgs: {},
-          unlabeledArg: null,
-        },
-      ],
-    },
-  }
-  const { rerender } = render(
-    <FeatureTreeRows operations={operations} liveActiveModuleId={0} code="" />
-  )
-  expect(screen.queryByText('Extrude')).toBeNull()
-  rerender(
-    <FeatureTreeRows operations={operations} liveActiveModuleId={1} code="" />
-  )
-  expect(screen.getByText('Extrude')).toBeVisible()
 })
 
 /** The recorded value a row shows after its variable name. */

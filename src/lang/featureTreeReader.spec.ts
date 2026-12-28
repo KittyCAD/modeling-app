@@ -1,7 +1,41 @@
 import { executeAstMock } from '@src/lang/executeAstMock'
 import { assertParse } from '@src/lang/wasm'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
-import { assert, expect, it } from 'vitest'
+import { assert, expect, it, vi } from 'vitest'
+
+it('keeps the previous reader while executing without operation callbacks', async () => {
+  const { kclManager, rustContext, wasmInstance } =
+    await buildModelingMachineInput()
+  const parse = (name: string) =>
+    assertParse(`@settings(kclVersion = 3.0)\n${name} = 1`, wasmInstance)
+  const first = parse('previous')
+  const next = parse('current')
+  const previous = await rustContext.executeMock(first, {}, undefined, false)
+  const current = await rustContext.executeMock(next, {}, undefined, false)
+  kclManager.engineCommandManager.started = true
+  const pending = Promise.withResolvers<typeof current>()
+  const execute = vi
+    .spyOn(rustContext, 'execute')
+    .mockResolvedValueOnce(previous)
+    .mockReturnValueOnce(pending.promise)
+  await kclManager.executeAst({ ast: first })
+  const run = kclManager.executeAst({ ast: next })
+  try {
+    expect(execute).toHaveBeenCalledTimes(2)
+    expect(execute.mock.calls[1][3]).toBeUndefined()
+    expect(kclManager.isExecuting).toBe(true)
+    expect(kclManager.operationsByModule).toBe(previous.operations)
+  } finally {
+    pending.resolve(current)
+    await run
+    execute.mockRestore()
+  }
+  expect(kclManager.operationsByModule).toBe(current.operations)
+  expect(kclManager.lastSuccessfulOperations).toBe(current.operations)
+  expect(previous.operations.featureTree?.getRoots()[0].metadata).toMatchObject(
+    { name: 'previous' }
+  )
+})
 
 it('keeps WASM queries scoped to their original operations snapshot', async () => {
   const { rustContext, wasmInstance } = await buildModelingMachineInput()

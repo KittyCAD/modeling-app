@@ -6,7 +6,7 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import { KCLError } from '@src/lang/errors'
-import type { ExecCallbacks, ExecState, Program } from '@src/lang/wasm'
+import type { ExecState, Program } from '@src/lang/wasm'
 import { emptyExecState } from '@src/lang/wasm'
 import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type RustContext from '@src/lib/rustContext'
@@ -49,13 +49,11 @@ export async function executeAstMock({
   rustContext,
   path,
   usePrevMemory,
-  callbacks,
 }: {
   ast: Node<Program>
   rustContext: RustContext
   path?: string
   usePrevMemory?: boolean
-  callbacks?: ExecCallbacks
 }): Promise<ExecutionResultMock> {
   try {
     const settings = jsAppSettings(rustContext.settingsActor)
@@ -63,8 +61,7 @@ export async function executeAstMock({
       ast,
       settings,
       path,
-      usePrevMemory,
-      callbacks
+      usePrevMemory
     )
 
     await rustContext.waitForAllEngineModelingCommands()
