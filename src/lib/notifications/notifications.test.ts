@@ -1,28 +1,41 @@
 import { expect, it, vi } from 'vitest'
 import { createNotifications } from '@src/lib/notifications/notifications'
 import { createHistory } from '@src/lib/notifications/history'
+import { notificationPresenter } from '@src/lib/notifications/notificationPresenter'
+import { toastPresenter } from '@src/lib/notifications/toastPresenter'
 
-it('adds a desktop alert to the same toast and Activity entry when requested', () => {
-  const presenter = { show: vi.fn(), dismiss: vi.fn(), showDesktop: vi.fn() }
-  const publisher = createNotifications(presenter)
+it('routes desktop alerts with or without a toast and records each result once', ({
+  onTestFinished,
+}) => {
+  using showToast = vi.spyOn(toastPresenter, 'show').mockReturnValue(undefined)
+  const showDesktopNotification = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('electron', { showDesktopNotification })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const publisher = createNotifications(notificationPresenter)
   const history = createHistory()
   publisher.connect(history)
   const message = 'Your export is ready.'
+  const preview = { title: 'Zookeeper', body: 'Added a hole.' }
   publisher.notifications.info(message, { desktop: true })
-  expect(presenter.show).toHaveBeenCalledExactlyOnceWith(
-    history.entries.value[0].id,
+  publisher.notifications.success('Finished', {
+    toast: false,
+    desktop: preview,
+  })
+  publisher.dispose()
+  publisher.notifications.error('Disposed', { desktop: true })
+  expect(showToast).toHaveBeenCalledExactlyOnceWith(
+    history.entries.value[1].id,
     'info',
     message
   )
-  publisher.notifications.success('Saved')
-  publisher.dispose()
-  publisher.notifications.error('Disposed', { desktop: true })
-  expect(presenter.showDesktop).toHaveBeenCalledExactlyOnceWith({
-    title: 'Design Studio',
-    body: message,
-  })
+  expect(showDesktopNotification.mock.calls).toEqual([
+    [{ title: 'Design Studio', body: message }],
+    [preview],
+  ])
   expect(history.entries.value.map((e) => e.message)).toEqual([
-    'Saved',
+    'Finished',
     message,
   ])
 })
@@ -42,7 +55,7 @@ it('updates one presentation and records only the first outcome', () => {
   expect(presenter.show.mock.calls).toEqual([
     [id, 'loading', 'Importing'],
     [id, 'loading', 'Reading files'],
-    [id, 'error', 'Import failed'],
+    [id, 'error', 'Import failed', {}],
   ])
   expect(history.entries.value.map((e) => e.message)).toEqual(['Import failed'])
 })

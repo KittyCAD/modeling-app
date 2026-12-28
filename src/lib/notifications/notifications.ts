@@ -1,19 +1,21 @@
-import { APP_NAME } from '@src/lib/constants'
 import type {
   NotificationEntry,
   NotificationHistory,
 } from '@src/lib/notifications/history'
 import type {
-  DesktopNotification,
   NotificationOptions,
   Notifications,
 } from '@src/lib/notifications/registry/contract'
 
 type Outcome = NotificationEntry['kind']
 export interface Presenter {
-  show(id: string, kind: Outcome | 'loading', message: string): void
+  show(
+    id: string,
+    kind: Outcome | 'loading',
+    message: string,
+    options?: NotificationOptions
+  ): void
   dismiss(id: string): void
-  showDesktop?(notification: DesktopNotification): void
 }
 
 /** Publish results directly, even when no React view is mounted. An operation
@@ -25,17 +27,12 @@ export function createNotifications(presenter: Presenter) {
   function publish(
     kind: Outcome,
     message: string,
-    { toast = true, desktop }: NotificationOptions = {},
+    options: NotificationOptions = {},
     id: string = crypto.randomUUID()
   ) {
     if (disposed) return
     history?.add({ kind, message, id, time: Date.now() })
-    if (toast) presenter.show(id, kind, message)
-    if (desktop) {
-      presenter.showDesktop?.(
-        desktop === true ? { title: APP_NAME, body: message } : desktop
-      )
-    }
+    presenter.show(id, kind, message, options)
   }
   const notifications: Notifications = {
     info: (message, options) => publish('info', message, options),

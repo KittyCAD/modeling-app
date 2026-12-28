@@ -83,9 +83,10 @@ including when the user switches accounts or environments.
 
 ## Where messages go
 
-The [publisher](notifications.ts) sends outcomes to history directly. The
-[toast adapter](toastPresenter.ts) displays them. Existing callers that still
-use the toast library reach history through [a separate observer](LegacyToastCapture.tsx).
+The [publisher](notifications.ts) records outcomes in history. The
+[presenter](notificationPresenter.ts) handles [toasts](toastPresenter.ts)
+and desktop notifications. Existing callers that still use the toast library
+reach history through [a separate observer](LegacyToastCapture.tsx).
 Use one publishing path per operation.
 
 [Activity](../activity/registry/index.ts) displays the same history in an Area

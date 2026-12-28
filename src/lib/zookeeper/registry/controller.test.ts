@@ -1,7 +1,6 @@
 import type { KclManager } from '@src/lang/KclManager'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import { createHistory } from '@src/lib/notifications/history'
 import { createNotifications } from '@src/lib/notifications/notifications'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -256,15 +255,11 @@ function createHarness({
   managerMocks.create.mockReturnValue(actor)
 
   const billingSend = vi.fn()
-  const notifyDesktop = vi.fn()
-  const showToast = vi.fn()
-  const history = createHistory()
-  const publisher = createNotifications({
-    show: showToast,
+  const showNotification = vi.fn()
+  const { notifications } = createNotifications({
+    show: showNotification,
     dismiss: vi.fn(),
-    showDesktop: notifyDesktop,
   })
-  publisher.connect(history)
   const conversationStore: ZookeeperConversationStore = {
     readHistory: vi.fn(() =>
       storeGet.then((ids) => (typeof ids === 'string' ? [ids] : (ids ?? [])))
@@ -333,7 +328,7 @@ function createHarness({
   const dependencies = {
     apiToken,
     billing: { send: billingSend },
-    notifications: signal(publisher.notifications),
+    notifications: signal(notifications),
     conversationStore,
     fileOperations: {
       readFile,
@@ -388,9 +383,7 @@ function createHarness({
     applyEdits: dependencies.projectOperations.applyEdits,
     reloadFiles,
     billingSend,
-    notifyDesktop,
-    showToast,
-    history,
+    showNotification,
     controller,
     conversationStore,
     executingEditor,
@@ -479,14 +472,13 @@ describe('Zookeeper session controller', () => {
   ] as const)(
     'notifies once when a running prompt finishes (#%#)',
     (exchange, body, entry) => {
-      const { actor, controller, notifyDesktop, showToast, history } =
-        createHarness()
+      const { actor, controller, showNotification } = createHarness()
       const result: Partial<SnapshotContext> = {
         conversationId: 'chat',
         conversation: { exchanges: [exchange] },
       }
       actor.emit('ready', result)
-      expect(notifyDesktop).not.toHaveBeenCalled()
+      expect(showNotification).not.toHaveBeenCalled()
 
       actor.emit('ready', { awaitingResponse: true })
       actor.emit('ready', result)
@@ -494,12 +486,12 @@ describe('Zookeeper session controller', () => {
       actor.emit('ready', { awaitingResponse: true })
       controller.cancel()
       actor.emit('ready', result)
-      expect(notifyDesktop).toHaveBeenCalledExactlyOnceWith({
-        title: 'Zookeeper',
-        body,
-      })
-      expect(showToast).not.toHaveBeenCalled()
-      expect(history.entries.value).toMatchObject([entry])
+      expect(showNotification).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        entry.kind,
+        entry.message,
+        { toast: false, desktop: { title: 'Zookeeper', body } }
+      )
     }
   )
 
