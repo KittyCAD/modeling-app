@@ -59,6 +59,11 @@ pub(crate) enum ExecutionMode {
     Mock,
 }
 
+enum MockMode {
+    Shared { use_prev_memory: bool },
+    Validate,
+}
+
 #[wasm_bindgen]
 impl Context {
     #[wasm_bindgen(constructor)]
@@ -256,7 +261,7 @@ impl Context {
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
-        self.execute_mock_typed(program_ast_json, path, settings, use_prev_memory)
+        self.execute_mock_typed(program_ast_json, path, settings, MockMode::Shared { use_prev_memory })
             .await
             .and_then(|outcome| {
                 JsValue::from_serde(&outcome).map_err(|e| {
@@ -270,12 +275,25 @@ impl Context {
             .map_err(|e: KclErrorWithOutputs| JsValue::from_serde(&e).unwrap())
     }
 
+    /// Validate a draft without publishing its variables to the active model.
+    #[wasm_bindgen(js_name = validateProgram)]
+    pub async fn validate_program(&self, program_ast_json: &str, settings: &str) -> Result<(), JsError> {
+        let outcome = self
+            .execute_mock_typed(program_ast_json, None, settings, MockMode::Validate)
+            .await
+            .map_err(|err| JsError::new(&err.error.get_message()))?;
+        if let Some(issue) = outcome.errors().next() {
+            return Err(JsError::new(&issue.message));
+        }
+        Ok(())
+    }
+
     async fn execute_mock_typed(
         &self,
         program_ast_json: &str,
         path: Option<String>,
         settings: &str,
-        use_prev_memory: bool,
+        mode: MockMode,
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
         let program: Program = serde_json::from_str(program_ast_json).map_err(|e| {
             let err = KclError::internal(format!("Could not deserialize KCL AST. {TRUE_BUG} Details: {e}"));
@@ -285,6 +303,10 @@ impl Context {
         let (_owner, ctx) = self
             .executor_for_operation(settings, path.as_deref(), ExecutionMode::Mock)
             .await?;
+        let (ctx, use_prev_memory) = match mode {
+            MockMode::Shared { use_prev_memory } => (ctx, use_prev_memory),
+            MockMode::Validate => (ctx.with_cache(kcl_lib::Cache::default()), false),
+        };
         let mock_config = MockConfig {
             use_prev_memory,
             ..Default::default()

@@ -9,6 +9,40 @@ import {
 import { parse as parseUuid } from 'uuid'
 import { describe, expect, it, vi } from 'vitest'
 
+it('keeps cached model variables after a rejected draft', async () => {
+  const { rustContext, instance, engineCommandManager } =
+    await buildTheWorldAndNoEngineConnection()
+  const program = (height: string) =>
+    assertParse(
+      `@settings(kclVersion = 3.0)
+fn helper(size) { return size }
+fn post(height) { return height * 2 }
+pillar = post(height = ${height})`,
+      instance
+    )
+  const readPillar = async () => {
+    const result = await rustContext.executeMock(
+      assertParse('@settings(kclVersion = 3.0)\ncurrent = pillar', instance),
+      {}
+    )
+    return result.variables.current
+  }
+  try {
+    await rustContext.executeMock(program('10mm'), {}, undefined, false)
+    expect(await readPillar()).toMatchObject({ value: 20 })
+    const error = await rustContext.validateProgram(
+      program('helper(size = 20mm, typo = 1)')
+    )
+    expect(error?.message).toContain('`typo` is not an argument')
+    expect(await readPillar()).toMatchObject({ value: 20 })
+  } finally {
+    engineCommandManager.tearDown({
+      route: 'user-requested',
+      initiatedBy: 'client',
+    })
+  }
+})
+
 it.each(['success', 'denial'])(
   'preserves SolidWorks %s through the modeling socket and Wasm',
   async (outcome) => {

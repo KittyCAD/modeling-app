@@ -452,15 +452,13 @@ class RustContext {
 
   async validateProgram(node: Node<Program>): Promise<Error | undefined> {
     try {
-      const { issues } = await this.executeMock(
-        node,
-        jsAppSettings(this.settingsActor),
-        undefined,
-        false
+      await this.withContext((instance) =>
+        instance.validateProgram(
+          JSON.stringify(node),
+          JSON.stringify(jsAppSettings(this.settingsActor))
+        )
       )
       await this.waitForAllEngineModelingCommands()
-      const issue = issues.find((issue) => issue.severity !== 'Warning')
-      if (issue) return new Error(issue.message)
     } catch (error) {
       return error instanceof Error && error.message
         ? error
