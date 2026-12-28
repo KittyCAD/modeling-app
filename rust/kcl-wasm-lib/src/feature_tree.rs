@@ -1,4 +1,5 @@
 use gloo_utils::format::JsValueSerdeExt;
+use js_sys::Array;
 use js_sys::Object;
 use js_sys::Reflect;
 use kcl_lib::KclError;
@@ -68,7 +69,15 @@ impl WasmFeatureTreeReader {
 
     #[wasm_bindgen(js_name = isHidden)]
     pub fn is_hidden(&self, id: &str) -> bool {
-        uuid::Uuid::parse_str(id).is_ok_and(|id| self.0.hide_operation(id.into()).is_some())
+        uuid::Uuid::parse_str(id).is_ok_and(|id| self.0.is_hidden(id.into()))
+    }
+
+    /// One byte per candidate, in input order. Invalid IDs are misses.
+    #[wasm_bindgen(js_name = getHiddenMask)]
+    pub fn get_hidden_mask(&self, ids: Array) -> Vec<u8> {
+        ids.iter()
+            .map(|id| u8::from(id.as_string().is_some_and(|id| self.is_hidden(&id))))
+            .collect()
     }
 
     #[wasm_bindgen(js_name = getHideOperation)]

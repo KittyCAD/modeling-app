@@ -12,18 +12,12 @@ import {
   type Artifact,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
-import type { ArtifactGraph } from '@src/lang/wasm'
+import type { ArtifactGraph, ArtifactVisibilityReader } from '@src/lang/wasm'
 import { useSingletons } from '@src/lib/boot'
 import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
 import { buildFeatureTreeBodies } from '@src/lib/kcl/featureTree/model'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
-import {
-  type HideOperation,
-  indexHideOperations,
-  onDelete,
-  onHide,
-  onUnhide,
-} from '@src/lib/operations'
+import { onDelete, onHide, onUnhide } from '@src/lib/operations'
 import { err } from '@src/lib/trap'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 import { useMemo } from 'react'
@@ -60,17 +54,17 @@ export function BodiesPane(props: AreaTypeComponentProps) {
 
 export function BodiesContents({ host }: { host: BodiesHost }) {
   useSignals()
-  const execState = host.kclManager.execStateSignal.value
-  const hideOperations = useMemo(
-    () => indexHideOperations(execState.operations),
-    [execState.operations]
+  const { artifactGraph, operations } = host.kclManager.execStateSignal.value
+  const reader = operations.featureTree
+  const bodies = useMemo(
+    () => buildFeatureTreeBodies(artifactGraph, reader),
+    [artifactGraph, reader]
   )
-  const bodies = buildFeatureTreeBodies(execState.artifactGraph, hideOperations)
   return (
     <section className="overflow-auto mr-1 pb-8">
       <ul>
         {bodies.map(({ id, ...props }, i) => (
-          <BodyItem key={id || i} {...props} host={host} />
+          <BodyItem key={id || i} {...props} reader={reader} host={host} />
         ))}
       </ul>
     </section>
@@ -81,7 +75,8 @@ function BodyItem({
   label,
   artifact,
   artifactGraph,
-  hideOperation,
+  hideId,
+  reader,
   engineEntityId,
   patternIndex,
   host,
@@ -89,7 +84,8 @@ function BodyItem({
   label: string
   artifact: SolidArtifact
   artifactGraph: ArtifactGraph
-  hideOperation?: HideOperation
+  hideId?: string
+  reader?: ArtifactVisibilityReader
   engineEntityId?: string
   patternIndex?: number
   host: BodiesHost
@@ -176,9 +172,16 @@ function BodyItem({
         Toggle={
           !readOnly && (
             <VisibilityToggle
-              visible={hideOperation === undefined}
+              visible={hideId === undefined}
               onVisibilityChange={() => {
-                if (hideOperation === undefined) {
+                const current = kclManager.execStateSignal.peek()
+                if (
+                  current.artifactGraph !== artifactGraph ||
+                  current.operations.featureTree !== reader
+                ) {
+                  return
+                }
+                if (hideId === undefined) {
                   onHide({
                     ast: kclManager.ast,
                     artifactGraph: kclManager.artifactGraph,
@@ -186,6 +189,8 @@ function BodyItem({
                     objects: selections,
                   })
                 } else {
+                  const hideOperation = reader?.getHideOperation(hideId)
+                  if (!hideOperation) return
                   onUnhide({
                     hideOperation,
                     targetArtifact: artifact,

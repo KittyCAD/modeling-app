@@ -48,6 +48,7 @@ export function countedExecution(count: number) {
       getChildren: vi.fn(() => []),
       getOperation: vi.fn(() => null),
       isHidden: vi.fn(() => false),
+      getHiddenMask: vi.fn(() => new Uint8Array()),
       getHideOperation: vi.fn(() => null),
     },
   } satisfies OperationsByModule

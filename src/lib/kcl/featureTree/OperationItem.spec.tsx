@@ -41,6 +41,7 @@ it('selects from metadata and gets edit arguments only from the displayed execut
       getNumericVariables: vi.fn(),
       getOperationForSourceRange: vi.fn(),
       isHidden: vi.fn(),
+      getHiddenMask: vi.fn(),
       getHideOperation: vi.fn(),
       getRoots: vi.fn((): FeatureTreeRow[] => [
         {

@@ -1,6 +1,9 @@
 import { executeAstMock } from '@src/lang/executeAstMock'
+import * as modelingWorkflows from '@src/lang/modelingWorkflows'
 import { projectFsManager } from '@src/lang/std/fileSystemManager'
 import { assertParse, countOperations, getAllOperations } from '@src/lang/wasm'
+import { buildFeatureTreeBodies } from '@src/lib/kcl/featureTree/model'
+import { onUnhide } from '@src/lib/operations'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 import { assert, expect, it, onTestFinished, vi } from 'vitest'
 
@@ -159,4 +162,84 @@ it('keeps WASM queries scoped to their original operations snapshot', async () =
   })
   expect(reader.getOperationCount()).toBe(previousCount)
   expect(reader.getOperation(leaf)).toMatchObject({ name: 'a' })
+})
+
+it('reads Bodies visibility and the editable hide call with no JS operation history', async () => {
+  const { kclManager, rustContext, wasmInstance } =
+    await buildModelingMachineInput()
+  const source = `@settings(kclVersion = 3.0)
+profile = sketch(on = XZ) {
+  bottom = line(start = [-4mm, -4mm], end = [4mm, -4mm])
+  right = line(start = [4mm, -4mm], end = [4mm, 4mm])
+  top = line(start = [4mm, 4mm], end = [-4mm, 4mm])
+  left = line(start = [-4mm, 4mm], end = [-4mm, -4mm])
+}
+profileRegion = region(segments = [profile.bottom, profile.right, profile.top, profile.left])
+blank = extrude(profileRegion, length = 4mm)
+`
+  const hiddenSource = source + 'hide(blank)\n'
+  const run = (code: string, usePrevMemory: boolean) =>
+    executeAstMock({
+      ast: assertParse(code, wasmInstance),
+      rustContext,
+      usePrevMemory,
+    })
+  const read = (result: Awaited<ReturnType<typeof run>>) => {
+    const { operations, artifactGraph } = result.execState
+    const reader = operations.featureTree
+    assert(reader)
+    operations.map = {}
+    const bodies = buildFeatureTreeBodies(artifactGraph, reader)
+    expect(bodies).toHaveLength(1)
+    return { reader, body: bodies[0] }
+  }
+
+  const first = await run(hiddenSource, false)
+  expect(first.errors).toEqual([])
+  const { reader, body } = read(first)
+  expect(body.hideId).toBe(body.id)
+  expect(reader.getHiddenMask([body.id, 'invalid', body.id])).toEqual(
+    Uint8Array.of(1, 0, 1)
+  )
+  const hideOperation = reader.getHideOperation(body.id)
+  assert(hideOperation)
+  expect(hideOperation).toMatchObject({
+    type: 'StdLibCall',
+    name: 'hide',
+    nodePath: { steps: expect.any(Array) },
+  })
+
+  const replay = await run(hiddenSource, true)
+  expect(replay.errors).toEqual([])
+  const replayed = read(replay)
+  expect(replayed.body.hideId).toBe(replayed.body.id)
+
+  const failed = await run(hiddenSource + 'bad = missingName\n', false)
+  expect(failed.errors).toHaveLength(1)
+  expect(failed.execState.operations).toBe(failed.errors[0].operations)
+  const partialReader = failed.execState.operations.featureTree
+  assert(partialReader)
+  const failedBody = Array.from(failed.execState.artifactGraph.values()).find(
+    (artifact) => artifact.type === 'sweep'
+  )
+  assert(failedBody)
+  failed.execState.operations.map = {}
+  expect(partialReader.getHiddenMask([failedBody.id])).toEqual(Uint8Array.of(1))
+
+  kclManager.ast = assertParse(hiddenSource, wasmInstance)
+  const update = vi
+    .spyOn(modelingWorkflows, 'updateModelingState')
+    .mockResolvedValue(undefined)
+  onTestFinished(() => {
+    update.mockRestore()
+  })
+  await onUnhide({ hideOperation, targetArtifact: body.artifact, kclManager })
+  expect(update).toHaveBeenCalledOnce()
+  const [editedAst] = update.mock.calls[0]
+  const shown = await executeAstMock({ ast: editedAst, rustContext })
+  expect(shown.errors).toEqual([])
+  const visible = read(shown)
+  expect(visible.body.hideId).toBeUndefined()
+  expect(visible.reader.getHideOperation(visible.body.id)).toBeNull()
+  expect(reader.isHidden(body.id)).toBe(true)
 })

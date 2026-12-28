@@ -1,7 +1,10 @@
 import { getBodiesFromArtifactGraph } from '@src/lang/std/artifactGraph'
-import type { ArtifactGraph, OperationsByModule } from '@src/lang/wasm'
+import type {
+  ArtifactGraph,
+  FeatureTreeReader,
+  OperationsByModule,
+} from '@src/lang/wasm'
 import { featureTreeOperationCount } from '@src/lib/kcl/featureTree/rows'
-import type { HideOperation } from '@src/lib/operations'
 
 interface FeatureTreeExecution {
   operations: OperationsByModule
@@ -48,9 +51,9 @@ export function buildFeatureTreeModel({
 /** Each pattern copy has its own row and visibility even when it shares an artifact. */
 export function buildFeatureTreeBodies(
   artifactGraph: ArtifactGraph,
-  hideOperations: ReadonlyMap<string, HideOperation>
+  reader?: Pick<FeatureTreeReader, 'getHiddenMask'>
 ) {
-  return Array.from(
+  const bodies = Array.from(
     getBodiesFromArtifactGraph(artifactGraph),
     ([id, artifact], index) => {
       const patternIndex =
@@ -62,14 +65,40 @@ export function buildFeatureTreeBodies(
         artifact,
         artifactGraph,
         label: `Body ${index + 1}`,
-        hideOperation:
-          hideOperations.get(id) ??
-          (artifact.type === 'pattern' && patternIndex === 0
-            ? hideOperations.get(artifact.sourceId)
-            : undefined),
         engineEntityId: artifact.type === 'pattern' ? id : undefined,
         patternIndex,
       }
     }
   )
+  const hiddenIds = new Set<string>()
+  if (reader && bodies.length) {
+    const candidates = new Set<string>()
+    for (const { id, artifact, patternIndex } of bodies) {
+      candidates.add(id)
+      if (artifact.type === 'pattern' && patternIndex === 0) {
+        candidates.add(artifact.sourceId)
+      }
+    }
+    const ids = Array.from(candidates)
+    const mask = reader.getHiddenMask(ids)
+    ids.forEach((id, index) => {
+      if (mask[index]) hiddenIds.add(id)
+    })
+  }
+
+  return bodies.map((body) => {
+    const { id, artifact, patternIndex } = body
+    const fallbackId =
+      artifact.type === 'pattern' && patternIndex === 0
+        ? artifact.sourceId
+        : undefined
+    return {
+      ...body,
+      hideId: hiddenIds.has(id)
+        ? id
+        : fallbackId !== undefined && hiddenIds.has(fallbackId)
+          ? fallbackId
+          : undefined,
+    }
+  })
 }

@@ -1,11 +1,10 @@
 import { countedExecution } from '@src/lib/kcl/featureTree/testFixtures'
-import type { HideOperation } from '@src/lib/operations'
 import type { Artifact } from '@src/lang/wasm'
 import {
   buildFeatureTreeBodies,
   buildFeatureTreeModel,
 } from '@src/lib/kcl/featureTree/model'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 it('pairs read-only rows with their successful source and shows partial results after execution', () => {
   const longest = countedExecution(2)
@@ -43,7 +42,7 @@ it('pairs read-only rows with their successful source and shows partial results 
   }
 })
 
-it('identifies and hides individual pattern copies without hiding their siblings', () => {
+it('batches visibility for pattern rows and prefers a direct hide over a source hide', () => {
   const pattern: Artifact = {
     type: 'pattern',
     id: 'pattern',
@@ -54,31 +53,52 @@ it('identifies and hides individual pattern copies without hiding their siblings
     copyEdgeIds: [],
     codeRef: { range: [0, 10, 0], pathToNode: [], nodePath: { steps: [] } },
   }
-  const hide: HideOperation = {
-    type: 'StdLibCall',
-    name: 'hide',
-    unlabeledArg: {
-      value: { type: 'ImportedGeometry', artifact_id: 'copy-2' },
-      sourceRange: [0, 10, 0],
-    },
-    labeledArgs: {},
-    nodePath: { steps: [] },
-    sourceRange: [0, 10, 0],
-    isError: false,
+  const body: Artifact = {
+    type: 'compositeSolid',
+    subType: 'subtract',
+    id: 'body',
+    solidIds: [],
+    toolIds: [],
+    patternIds: ['pattern'],
+    consumed: false,
+    codeRef: pattern.codeRef,
   }
-  const bodies = buildFeatureTreeBodies(
-    new Map([[pattern.id, pattern]]),
-    new Map([['copy-2', hide]])
-  )
+  const graph = new Map<string, Artifact>([
+    [body.id, body],
+    [pattern.id, pattern],
+  ])
+  const hidden = new Set(['body', 'source', 'copy-2'])
+  const reader = {
+    getHiddenMask: vi.fn((ids: string[]) =>
+      Uint8Array.from(ids, (id) => Number(hidden.has(id)))
+    ),
+    getHideOperation: vi.fn(),
+  }
+  const bodies = buildFeatureTreeBodies(graph, reader)
+  expect(reader.getHiddenMask).toHaveBeenCalledExactlyOnceWith([
+    'body',
+    'source',
+    'copy-1',
+    'copy-2',
+  ])
   expect(
-    bodies.map(({ id, engineEntityId, patternIndex, hideOperation }) => [
+    bodies.map(({ id, engineEntityId, patternIndex, hideId }) => [
       id,
       engineEntityId,
       patternIndex,
-      hideOperation,
+      hideId,
     ])
   ).toEqual([
+    ['body', 'body', 0, 'body'],
     ['copy-1', 'copy-1', 1, undefined],
-    ['copy-2', 'copy-2', 2, hide],
+    ['copy-2', 'copy-2', 2, 'copy-2'],
   ])
+  hidden.delete('body')
+  expect(
+    buildFeatureTreeBodies(graph, reader).map(({ hideId }) => hideId)
+  ).toEqual(['source', undefined, 'copy-2'])
+  expect(buildFeatureTreeBodies(graph).every(({ hideId }) => !hideId)).toBe(
+    true
+  )
+  expect(reader.getHideOperation).not.toHaveBeenCalled()
 })

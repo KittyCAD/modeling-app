@@ -330,6 +330,8 @@ export interface NumericVariable {
 
 /** IDs belong to this reader only. The snapshot owns the shared WASM handle. */
 export interface FeatureTreeReader extends ArtifactVisibilityReader {
+  /** One hide-membership byte per input ID, in input order. */
+  getHiddenMask(artifactIds: string[]): Uint8Array
   getOperationCount(): number
   getNumericVariables(): NumericVariable[]
   getRoots(): FeatureTreeRow[]

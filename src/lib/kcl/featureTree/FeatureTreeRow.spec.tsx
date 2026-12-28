@@ -127,6 +127,7 @@ it('queries open module branches, leaves sketches closed and scrolls references 
       getNumericVariables: vi.fn(),
       getOperationForSourceRange: vi.fn(),
       isHidden: vi.fn(),
+      getHiddenMask: vi.fn(),
       getHideOperation: vi.fn(),
       getRoots,
       getChildren,

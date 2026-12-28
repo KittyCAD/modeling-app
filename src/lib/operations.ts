@@ -51,7 +51,6 @@ import { findKwArg, isTopLevelModule } from '@src/lang/util'
 import {
   type ArtifactGraph,
   type CallExpressionKw,
-  type OperationsByModule,
   type Program,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
@@ -4373,19 +4372,6 @@ export function getHideOpByArtifactId(
   )
 
   return found as HideOperation | undefined
-}
-
-export function indexHideOperations(operations: OperationsByModule) {
-  const byArtifactId = new Map<string, HideOperation>()
-  for (const rows of Object.values(operations.map)) {
-    for (const op of rows) {
-      if (!isHideOperation(op) || !op.unlabeledArg) continue
-      for (const id of artifactIdsInOpValue(op.unlabeledArg.value)) {
-        if (!byArtifactId.has(id)) byArtifactId.set(id, op)
-      }
-    }
-  }
-  return byArtifactId
 }
 
 type ArtifactCodeRef = Extract<Artifact, { codeRef: unknown }>['codeRef']

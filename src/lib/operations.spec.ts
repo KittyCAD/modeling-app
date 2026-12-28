@@ -29,7 +29,6 @@ import {
   getOperationLabel,
   getOperationVariableName,
   groupOperationTypeStreaks,
-  indexHideOperations,
 } from '@src/lib/operations'
 import { withFunctionDefinitions } from '@src/lib/kcl/featureTree/functionDefinitions'
 import { featureTreeRoots } from '@src/lib/kcl/featureTree/rows'
@@ -342,21 +341,6 @@ fn unused(value) { return value }
 
       expect(result).toBeUndefined()
     })
-  })
-
-  it('keeps the first hide for each body across modules', () => {
-    const first = hideOperation('body-a')
-    const grouped = hideOperationOf({
-      type: 'Array',
-      value: [
-        { type: 'Solid', value: { artifactId: 'body-a' } },
-        { type: 'Solid', value: { artifactId: 'body-b' } },
-      ],
-    })
-    const hides = indexHideOperations({ map: { 0: [first], 1: [grouped] } })
-
-    expect(hides.get('body-a')).toBe(first)
-    expect(hides.get('body-b')).toBe(grouped)
   })
 
   // The fixtures have the following sources and purposes:

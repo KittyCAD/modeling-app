@@ -382,8 +382,17 @@ ${body} = extrude(disk, length = 5mm)`
       await scene.waitForExecutionDoneAfter(() => bodyToggles.first().click())
     })
 
-    await test.step('Verify extrude001 is still hidden via KCL', async () => {
+    await test.step('Verify only extrude001 is still hidden after execution', async () => {
       await editor.expectEditor.toContain(/hide\(\s*\[\s*extrude001\s*\]\s*\)/)
+      const bodyToggles = bodiesPane.getByTestId(
+        'feature-tree-visibility-toggle'
+      )
+      await expect(
+        bodyToggles.first().locator('svg[aria-label="eye crossed out"]')
+      ).toHaveCount(0)
+      await expect(
+        bodyToggles.nth(1).locator('svg[aria-label="eye crossed out"]')
+      ).toBeVisible()
     })
 
     await test.step('Hide helix001 from the Feature Tree', async () => {
