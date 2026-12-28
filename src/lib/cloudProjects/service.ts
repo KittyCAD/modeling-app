@@ -16,6 +16,7 @@ import { reportRejection } from '@src/lib/trap'
 import { subscribeToSet } from '@src/lib/utils'
 
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
+import type { Project } from '@src/lib/projectSession/next/types'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import type { ProjectPublishSubmission } from '@src/lib/publishing/publication'
 import { getProjectTitleFromProjectTomlContents } from '@src/lib/projectTomlMetadata'
@@ -178,15 +179,12 @@ export function createCloudProjectsServices(
   const cloud = {
     ...fileSystem,
     versions: history.versions,
-    copyPublishedProject: async (
-      projectRoot: string,
-      title: string,
-      defaultFile?: string
-    ) => {
+    copyPublishedProject: async (project: Project) => {
       const account = config().accountId
+      const { title, defaultFile } = project.metadata
       const files = await collectProjectFilesForUpload({
         fileOperations: history.mount.operations,
-        projectRoot,
+        projectRoot: project.contents.path,
         includeIgnored: true,
       })
       if (config().accountId !== account)

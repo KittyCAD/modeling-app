@@ -45,12 +45,9 @@ export function EditableCopyButton({
       disabled={busy}
       onClick={() => {
         const pending = onClick()
-        if (pending) {
-          setBusy(true)
-          void pending
-            .catch((error) => trap(error))
-            .finally(() => setBusy(false))
-        }
+        if (!pending) return
+        setBusy(true)
+        void pending.catch(trap).finally(() => setBusy(false))
       }}
     >
       {label}

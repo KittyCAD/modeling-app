@@ -108,10 +108,8 @@ const extension = factory({
           label: needsCopy ? undefined : 'Open working copy',
           onClick: async () => {
             const selection = router.selection.peek()
-            const { title, defaultFile } = project.metadata
-            const path = project.contents.path
             const projectId = needsCopy
-              ? (await cloud.copyPublishedProject(path, title, defaultFile)).id
+              ? (await cloud.copyPublishedProject(project)).id
               : id
             const current = observed.projects.current
               .peek()
