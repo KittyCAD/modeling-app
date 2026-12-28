@@ -1,5 +1,6 @@
 // The read-only tree first renders when the scene disconnects, often offline.
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import { featureTreeOperationCount } from '@src/lib/kcl/featureTree/rows'
 import { FeatureTreeRows } from '@src/lib/kcl/featureTree/FeatureTreeRows'
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
@@ -47,16 +48,17 @@ export function FeatureTreeEditorView({
           Updating feature tree…
         </p>
       )}
+      {parse && operations && (
+        <ParseFailureNotice
+          {...parse}
+          hasReference={featureTreeOperationCount(operations) > 0}
+        />
+      )}
       {operations && (
         <FeatureTreeRows
           program={state.program}
           operations={operations}
           code={state.code}
-          beforeRows={(hasReference) =>
-            parse && (
-              <ParseFailureNotice {...parse} hasReference={hasReference} />
-            )
-          }
         />
       )}
       {!context.modelingOpen.value && (

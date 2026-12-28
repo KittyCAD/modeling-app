@@ -1,4 +1,4 @@
-import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { countedExecution } from '@src/lib/kcl/featureTree/testFixtures'
 import type { HideOperation } from '@src/lib/operations'
 import type { Artifact } from '@src/lang/wasm'
 import {
@@ -7,29 +7,12 @@ import {
 } from '@src/lib/kcl/featureTree/model'
 import { expect, it } from 'vitest'
 
-function parameter(name: string): Operation {
-  return {
-    type: 'VariableDeclaration',
-    name,
-    value: { type: 'String', value: name },
-    visibility: 'default',
-    nodePath: { steps: [] },
-    sourceRange: [0, 10, 0],
-  }
-}
-
 it('pairs read-only rows with their successful source and shows partial results after execution', () => {
-  const current = parameter('current')
-  const first = parameter('partial')
-  const second = parameter('second')
-  const completed = parameter('last good')
+  const longest = countedExecution(2)
   const input = {
-    operations: { map: { 0: [current] } },
-    failedOperations: [
-      { map: { 0: [first, second] } },
-      { map: { 0: [first] } },
-    ],
-    lastSuccessfulOperations: { map: { 0: [completed] } },
+    operations: countedExecution(1),
+    failedOperations: [countedExecution(1), longest, countedExecution(2)],
+    lastSuccessfulOperations: countedExecution(3),
     code: 'current code',
     lastSuccessfulCode: 'executed code',
     running: false,
@@ -43,10 +26,11 @@ it('pairs read-only rows with their successful source and shows partial results 
     readOnly: false,
   })
   expect(buildFeatureTreeModel(input)).toEqual({
-    operations: { map: { 0: [first, second] } },
+    operations: longest,
     code: 'current code',
     readOnly: false,
   })
+  expect(longest.featureTree.getRoots).not.toHaveBeenCalled()
   for (const state of [
     { running: true },
     { hasParseErrors: true },

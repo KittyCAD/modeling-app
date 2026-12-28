@@ -1,9 +1,6 @@
 import { getBodiesFromArtifactGraph } from '@src/lang/std/artifactGraph'
-import {
-  countOperations,
-  type ArtifactGraph,
-  type OperationsByModule,
-} from '@src/lang/wasm'
+import type { ArtifactGraph, OperationsByModule } from '@src/lang/wasm'
+import { featureTreeOperationCount } from '@src/lib/kcl/featureTree/rows'
 import type { HideOperation } from '@src/lib/operations'
 
 interface FeatureTreeExecution {
@@ -38,7 +35,8 @@ export function buildFeatureTreeModel({
 
   const displayedOperations = failedOperations.length
     ? failedOperations.reduce((longest, candidate) =>
-        countOperations(candidate) > countOperations(longest)
+        featureTreeOperationCount(candidate) >
+        featureTreeOperationCount(longest)
           ? candidate
           : longest
       )

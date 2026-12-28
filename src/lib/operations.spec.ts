@@ -31,7 +31,8 @@ import {
   groupOperationTypeStreaks,
   indexHideOperations,
 } from '@src/lib/operations'
-import { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
+import { withFunctionDefinitions } from '@src/lib/kcl/featureTree/functionDefinitions'
+import { featureTreeRoots } from '@src/lib/kcl/featureTree/rows'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
@@ -261,7 +262,10 @@ fn unused(value) { return value }
 `
     const program = assertParse(code, instance)
     const { operations } = await enginelessExecutor(program, rustContext)
-    const rows = buildOperationTree(operations, 0, program)
+    const rows = withFunctionDefinitions(
+      featureTreeRoots(operations.featureTree),
+      program
+    ).map((node) => node.definition ?? node.row?.item)
     const call = {
       type: 'GroupBegin',
       group: { type: 'FunctionCall', name: 'makePlane' },

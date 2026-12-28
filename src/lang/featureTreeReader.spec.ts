@@ -1,5 +1,5 @@
 import { executeAstMock } from '@src/lang/executeAstMock'
-import { assertParse } from '@src/lang/wasm'
+import { assertParse, countOperations } from '@src/lang/wasm'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 import { assert, expect, it, vi } from 'vitest'
 
@@ -82,5 +82,13 @@ it('keeps WASM queries scoped to their original operations snapshot', async () =
   expect(partial.featureTree?.getOperation(leaf)).toMatchObject({
     name: 'other',
   })
+  // The raw count also includes operations outside the root module.
+  const previousCount = countOperations(saved)
+  const partialCount = countOperations(partial)
+  expect(previousCount).toBeGreaterThan(partialCount)
+  saved.map = {}
+  partial.map = {}
+  expect(partial.featureTree?.getOperationCount()).toBe(partialCount)
+  expect(reader.getOperationCount()).toBe(previousCount)
   expect(reader.getOperation(leaf)).toMatchObject({ name: 'a' })
 })

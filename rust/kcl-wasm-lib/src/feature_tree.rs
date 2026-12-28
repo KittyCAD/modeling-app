@@ -21,6 +21,11 @@ fn node_id(value: JsValue) -> Option<FeatureTreeNodeId> {
 
 #[wasm_bindgen]
 impl WasmFeatureTreeReader {
+    #[wasm_bindgen(js_name = getOperationCount)]
+    pub fn get_operation_count(&self) -> usize {
+        self.0.operation_count()
+    }
+
     #[wasm_bindgen(js_name = getRoots)]
     pub fn get_roots(&self) -> Result<JsValue, JsValue> {
         serialize(&self.0.roots())

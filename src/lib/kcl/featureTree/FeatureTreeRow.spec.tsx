@@ -27,10 +27,8 @@ it('clears rows when a serialized snapshot has raw operations but no reader', as
     <FeatureTreeRows
       operations={structuredClone(result.operations)}
       code={code}
-      beforeRows={(hasRows) => !hasRows && <p>No reference</p>}
     />
   )
-  expect(screen.getByText('No reference')).toBeVisible()
   expect(screen.queryByText('bracket')).toBeNull()
 })
 
@@ -85,6 +83,7 @@ it('queries open module branches, leaves sketches closed and scrolls references 
   const operations = {
     map: {},
     featureTree: {
+      getOperationCount: vi.fn(),
       isHidden: vi.fn(),
       getHideOperation: vi.fn(),
       getRoots,
