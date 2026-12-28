@@ -1,4 +1,4 @@
-import { isolateHistory } from '@codemirror/commands'
+import { Transaction } from '@codemirror/state'
 import { batch } from '@preact/signals-core'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
@@ -65,7 +65,7 @@ export function openingEdits(
               if (update)
                 editor.dispatch({
                   changes: update,
-                  annotations: isolateHistory.of('full'),
+                  annotations: Transaction.addToHistory.of(false),
                 })
               saving.adopt(editor, text)
             }

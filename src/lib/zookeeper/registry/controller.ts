@@ -500,7 +500,32 @@ class SessionController implements ZookeeperSessionController {
 
   private createEditHistory() {
     const editor = this.editor
-    if (!editor || !isHistoryEditor(editor)) return
+    if (!editor || !isHistoryEditor(editor)) {
+      if (!('projectHost' in this.deps)) return
+      const host = this.deps.projectHost
+      return new ZookeeperEditPatchHistory(
+        {
+          findEditor: (path) => {
+            const documents = host.documents?.()
+            const current = documents?.editors.find(
+              (item) => item.src.peek() === path
+            )
+            if (
+              !documents ||
+              !current ||
+              current.binary ||
+              current.signal.aborted ||
+              current.readOnly.peek()
+            )
+              return
+            const state = documents.saving.state(current).peek()
+            if (!state.dirty && !state.saving) return current
+          },
+        },
+        this.deps.fileOperations,
+        (path) => !!host.identity() && host.project()?.path === path
+      )
+    }
     return new ZookeeperEditPatchHistory(
       editor,
       this.deps.fileOperations,
@@ -516,6 +541,9 @@ class SessionController implements ZookeeperSessionController {
 
   private createFileRequestProcessor(initialLastMessageId?: number) {
     const deps = this.deps
+    // Document-backed edits belong to the opening even when its Modeling view closes.
+    const fileEditor =
+      this.editor && isFileEditEditor(this.editor) ? this.editor : undefined
     return new ZookeeperFileRequestProcessor({
       initialLastMessageId,
       getProject: () => this.getProject(),
@@ -523,7 +551,7 @@ class SessionController implements ZookeeperSessionController {
       isEditorCurrent: () => {
         if ('projectHost' in deps)
           return (
-            (!this.editor || deps.projectHost.activeEditor() === this.editor) &&
+            (!fileEditor || deps.projectHost.activeEditor() === fileEditor) &&
             !!deps.projectHost.identity()
           )
         const project = this.getZdsProject()
@@ -539,8 +567,7 @@ class SessionController implements ZookeeperSessionController {
           ? !!deps.projectHost.isDetached?.()
           : this.getReadyZdsProject() === undefined,
       isSessionCurrent: () => this.active,
-      kclManager:
-        this.editor && isFileEditEditor(this.editor) ? this.editor : undefined,
+      kclManager: fileEditor,
       session: 'projectHost' in deps ? undefined : deps.session,
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
