@@ -17,6 +17,9 @@ The mini model does not write KCL or choose geometry IDs.
 | `Change the colour of this to blue` | Selection accepted by Appearance, such as a solid or its face | Appearance, `color = #0000FF` | Colors the owning solid |
 | `Change the colour of this model to green` | At least one visible, non-pattern solid; selection optional | Appearance, `color = #00FF00`, model scope | Colors the visible solids |
 
+A selected face can identify its owning solid for Appearance. Face-only color
+requests are outside this pilot and go to Zookeeper.
+
 An unprefixed request enters Mini only when all of these criteria hold:
 
 - Studio is editing a project in Desktop or a Vercel branch preview, and the
@@ -45,7 +48,7 @@ only `this` stays on the current
 selection even if the model proposes whole-model scope.
 
 This draft does not create a new sketch or model, identify an unselected
-"outer edge," color a named face, perform multiple actions, or handle holes,
+"outer edge," color only one face, perform multiple actions, or handle holes,
 chamfers, transforms, dimensions, patterns, and parameter edits. Those requests
 continue through Zookeeper. Adding a command requires a held-out evaluation of
 command, value, target, and resulting KCL, then selection and validation coverage
