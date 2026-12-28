@@ -4,4 +4,4 @@ description: Result of unparsing kcl4_assembly_wrong_type.kcl
 ---
 @settings(kclVersion = "4.0-preview")
 
-assembly::assembly(block = "body")
+assembly(block = "body")

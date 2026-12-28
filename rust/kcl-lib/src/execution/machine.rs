@@ -2996,7 +2996,7 @@ mod tests {
 
         let program = crate::Program::parse_no_errs(
             r#"@settings(kclVersion = "4.0-preview")
-create = assembly::assembly
+create = assembly
 fn coil() {
   return helix(revolutions = 1, angleStart = 0deg, radius = 1mm, axis = Z, length = 5mm)
 }
