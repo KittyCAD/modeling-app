@@ -420,16 +420,16 @@ it('persists a provider rename and forgets a deleted project across restart', as
 it('cancels a copy when the account changes during source collection', async () => {
   const { start, add, user, readdir } = await setup()
   await add('Bracket')
-  const gate = Promise.withResolvers<void>()
+  const gate = Promise.withResolvers<undefined>()
   try {
     await start()
     fireEvent.click(screen.getByRole('button', { name: 'Find Projects' }))
     await screen.findByRole('button', { name: /Bracket/ })
     const library = registry.required(projectLibrariesService)
     const [entry] = registry.get(projectCatalogEntriesFacet)
-    const started = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<undefined>()
     readdir.mockImplementationOnce(async () => {
-      started.resolve()
+      started.resolve(undefined)
       await gate.promise
       return []
     })
@@ -442,11 +442,11 @@ it('cancels a copy when the account changes during source collection', async () 
     act(() => {
       user.value = { ...user.value, id: 'sam' }
     })
-    gate.resolve()
+    gate.resolve(undefined)
     await expect(copy).rejects.toThrow('Account changed during duplication')
     expect(library.pendingActions.value.size).toBe(0)
   } finally {
-    gate.resolve()
+    gate.resolve(undefined)
     cleanup()
     await registry?.dispose()
   }
