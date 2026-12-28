@@ -32,7 +32,7 @@ export function useConversationPreview<T>(onDismiss?: () => void) {
 function questionChoices(question: string) {
   const choices: string[] = []
   const prompt: string[] = []
-  for (const line of question.split('\n')) {
+  for (const line of question.split(/\r?\n/)) {
     const match = /^\s*(?:[-*]|\d+[.)])\s+(.+)$/.exec(line)
     if (match && choices.length < 4) {
       choices.push(match[1].trim())
