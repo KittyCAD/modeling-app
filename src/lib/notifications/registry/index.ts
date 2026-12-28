@@ -6,6 +6,7 @@ import { observeService } from '@src/registry/inputs'
 import { createHistory } from '@src/lib/notifications/history'
 import { createNotifications } from '@src/lib/notifications/notifications'
 import { toastPresenter } from '@src/lib/notifications/toastPresenter'
+import { reportRejection } from '@src/lib/trap'
 import {
   notificationsService,
   notificationHistoryService,
@@ -48,7 +49,11 @@ export const notificationHistory = factory({
 export const notificationPublisher = factory({
   dependencies: { history: observeService(notificationHistoryService) },
   create: ({ history }) => {
-    const publisher = createNotifications(toastPresenter)
+    const publisher = createNotifications(toastPresenter, (notification) => {
+      void globalThis.window?.electron
+        ?.showDesktopNotification(notification)
+        .catch(reportRejection)
+    })
     return {
       items: [provide(notificationsService, publisher.notifications)],
       start: () =>

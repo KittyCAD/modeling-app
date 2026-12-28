@@ -13,7 +13,13 @@ export interface Progress {
   dismiss(): void
 }
 
+export interface DesktopNotification {
+  title: string
+  body: string
+}
+
 export interface Notifications {
+  desktop(notification: DesktopNotification): void
   info(message: string): void
   success(message: string): void
   error(message: string): void

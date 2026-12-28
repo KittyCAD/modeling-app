@@ -14,6 +14,10 @@ import { observeService } from '@src/registry/inputs'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  type Notifications,
+  notificationsService,
+} from '@src/lib/notifications/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import {
   type OpenProjectSession,
@@ -171,6 +175,7 @@ function ProjectSwitchThumbnail({
 type ZookeeperRuntime = ReturnType<typeof createZookeeperRuntime>
 type ZookeeperRuntimeServices = {
   shellPath?: ReadonlySignal<string | undefined>
+  notifyDesktop?: Notifications['desktop']
   auth: ReadonlySignal<AuthRegistryService | undefined>
   billing: ReadonlySignal<BillingRegistryService | undefined>
   fileOperations: ReadonlySignal<FileOperationsRegistryService | undefined>
@@ -557,6 +562,7 @@ export function createZookeeperRuntime(
         const controller = createZookeeperSessionController({
           accountId,
           reasoningModes: reasoningModes.peek(),
+          notifyDesktop: services.notifyDesktop,
           apiToken: next.apiToken,
           renderBackgroundThumbnail: async (projectPath, token, signal) => {
             const settings = services.settings.peek()
@@ -896,6 +902,7 @@ const conversationDirectory = defineFactory({
     editors: observeService(editorsService),
     saving: observeService(editorSaveService),
     visibility: observeService(workspaceVisibilityService),
+    notifications: observeService(notificationsService),
 
     billing: billingObservations,
     homeProjects: homeProjectObservations,
@@ -912,6 +919,7 @@ const conversationDirectory = defineFactory({
     editors,
     saving,
     visibility,
+    notifications,
     billing: billingInputs,
     homeProjects: homeProjectInputs,
     fileOperations: fileOperationsInputs,
@@ -934,7 +942,10 @@ const conversationDirectory = defineFactory({
           project.libraryIds?.some((id) => directoryLibraryIds.has(id))
       )
     })
+    const notifyDesktop: Notifications['desktop'] = (message) =>
+      notifications.current.peek()?.desktop(message)
     const runtime = createZookeeperRuntime({
+      notifyDesktop,
       shellPath: computed(
         () =>
           shell.projectSessionService.current.value?.currentProject.value
@@ -970,7 +981,8 @@ const conversationDirectory = defineFactory({
     })
     const connections = createProjectConnections(
       projectWriteLocks,
-      runtime.reasoningModes
+      runtime.reasoningModes,
+      notifyDesktop
     )
     const shellProject = computed(() => {
       const projects = shell.projectSessionService.current.value

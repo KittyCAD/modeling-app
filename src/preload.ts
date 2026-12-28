@@ -30,8 +30,9 @@ const typeSafeIpcRendererOn = (
   listener: (event: IpcRendererEvent, ...args: any[]) => void
 ) => ipcRenderer.on(channel, listener)
 
-const notifyZookeeperResult: IElectronAPI['notifyZookeeperResult'] = (result) =>
-  ipcRenderer.invoke('zookeeper.promptResult', result)
+const showDesktopNotification: IElectronAPI['showDesktopNotification'] = (
+  notification
+) => ipcRenderer.invoke('app.showDesktopNotification', notification)
 const resizeWindow = (width: number, height: number) =>
   ipcRenderer.invoke('app.resizeWindow', [width, height])
 const open = (args: any) => ipcRenderer.invoke('dialog.showOpenDialog', args)
@@ -354,7 +355,7 @@ const menuOn = (callback: (payload: WebContentSendPayload) => void) => {
 }
 
 contextBridge.exposeInMainWorld('electron', {
-  notifyZookeeperResult,
+  showDesktopNotification,
   drainElectronLifecycleReports,
   onElectronLifecycleReportAvailable,
   startDeviceFlow,

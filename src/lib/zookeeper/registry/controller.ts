@@ -18,6 +18,7 @@ import type {
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import type { Notifications } from '@src/lib/notifications/registry/contract'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds from '@src/lib/fs-zds'
 import { getParentAbsolutePath } from '@src/lib/paths'
@@ -37,6 +38,7 @@ import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperCon
 import {
   createZookeeperManagerActor,
   hasBeenInterruptedOnLast,
+  isMlCopilotUserRequest,
   type MlCopilotModeId,
   stopZookeeperManagerActor,
   type ZookeeperManagerActor,
@@ -87,13 +89,13 @@ interface ConversationDetails {
 
 interface PendingTurn extends QuickPromptPreview {
   messageId: string
-  exchangeCount: number
   sending?: boolean
 }
 
 export interface LegacyZookeeperSessionControllerDependencies {
   accountId?: ReadonlySignal<string | undefined>
   reasoningModes?: ReasoningModes
+  notifyDesktop?: Notifications['desktop']
   apiToken: string
   renderBackgroundThumbnail?: (
     projectPath: string,
@@ -257,7 +259,18 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 }
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
+
+function promptCorrelationId(snapshot: ZookeeperSnapshot) {
+  const request = snapshot.context.conversation?.exchanges.at(-1)?.request
+  if (isMlCopilotUserRequest(request)) return request.correlation_id
+}
+
 const runningByBilling = new Map<BillingRegistryService, number>()
+const promptResultMessages = {
+  complete: 'Your prompt is complete.',
+  question: 'Zookeeper has a question for you.',
+  error: 'Your prompt failed. Open the chat for details.',
+}
 
 class SessionController implements ZookeeperSessionController {
   readonly actor: ZookeeperManagerActor
@@ -377,7 +390,7 @@ class SessionController implements ZookeeperSessionController {
   private readonly fileWriteToastId =
     `zookeeper-file-write:${crypto.randomUUID()}`
   private readonly promptRunning = signal(false)
-  private localPromptConversation?: string
+  private localPromptId?: string
   private restoringMigration = false
 
   private thumbnailEditPending = false
@@ -1087,6 +1100,7 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     this.userStoppedTurn = false
+    this.localPromptId = promptCorrelationId(snapshot)
     this.resumeInterruptedTurnPending = true
     this.isResumingInterruptedTurnSignal.value = true
     this.continueCheck(snapshot, true)
@@ -1129,7 +1143,7 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.thumbnailEditPending = false
-    this.localPromptConversation = undefined
+    this.localPromptId = undefined
     this.isClearingChatSignal.value = true
     this.activeSubmission = undefined
     this.continueCheckGeneration += 1
@@ -1477,7 +1491,6 @@ class SessionController implements ZookeeperSessionController {
     this.pendingTurn.value = {
       messageId: message.id,
       conversationId,
-      exchangeCount: conversation.exchanges.length,
       summary: summarizePrompt(message.text),
     }
     this.updateConversationSignals(snapshot)
@@ -1503,21 +1516,29 @@ class SessionController implements ZookeeperSessionController {
             ZookeeperManagerTransitions.MessageSend,
         },
       })
+      // History pagination grows the transcript without starting a new turn.
+      const finishedSending = pending.sending && !sending
+      if (finishedSending && awaitingResponse && !abruptlyClosed) {
+        this.localPromptId = promptCorrelationId(snapshot)
+      }
       if (
         id !== pending.conversationId ||
-        (conversation &&
-          conversation.exchanges.length > pending.exchangeCount) ||
+        awaitingResponse ||
         setupFailed ||
         abruptlyClosed ||
-        (pending.sending && !sending)
+        finishedSending
       ) {
         this.pendingTurn.value = undefined
       } else if (sending && !pending.sending) {
         this.pendingTurn.value = { ...pending, sending: true }
       }
     }
-    if (!id || setupFailed || abruptlyClosed) {
-      this.localPromptConversation = undefined
+    if (
+      !id ||
+      setupFailed ||
+      (awaitingResponse && this.localPromptId !== promptCorrelationId(snapshot))
+    ) {
+      this.localPromptId = undefined
     }
     if (!id || !conversation) return
 
@@ -1527,24 +1548,21 @@ class SessionController implements ZookeeperSessionController {
       snapshot,
       conversation
     )
-    // Other clients' prompts also arrive over this socket.
-    if (pending?.conversationId === id && awaitingResponse) {
-      this.localPromptConversation = id
-    }
     if (
-      this.localPromptConversation === id &&
-      this.promptRunning.peek() &&
-      !awaitingResponse
+      this.localPromptId &&
+      !awaitingResponse &&
+      snapshot.matches(ZookeeperManagerStates.Ready)
     ) {
-      this.localPromptConversation = undefined
+      this.localPromptId = undefined
       if (
+        this.promptRunning.peek() &&
         !this.userStoppedTurn &&
-        snapshot.matches(ZookeeperManagerStates.Ready) &&
         (status === 'complete' || status === 'question' || status === 'error')
       ) {
-        void globalThis.window?.electron
-          ?.notifyZookeeperResult(status)
-          .catch(reportRejection)
+        this.deps.notifyDesktop?.({
+          title: 'Zookeeper',
+          body: promptResultMessages[status],
+        })
       }
     }
     const prompt = getConversationPromptSummary(conversation)
@@ -1926,7 +1944,6 @@ class SessionController implements ZookeeperSessionController {
           return
         }
         this.resumeInterruptedTurnPending = false
-        this.localPromptConversation = snapshot.context.conversationId
         this.actor.send({
           type: ZookeeperManagerStates.ContinueCheck,
           projectName: project.name,

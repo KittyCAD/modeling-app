@@ -58,10 +58,10 @@ import {
 import { getAllowedExternalURL } from '@src/lib/externalUrls'
 import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
 import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
+import { showDesktopNotification } from '@src/lib/notifications/desktopNotification'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { showZookeeperNotification } from '@src/lib/zookeeper/desktopNotification'
 import { WindowMenuManager, isAppMenuPage } from '@src/menu/windowMenus'
 import {
   type ElectronPluginContext,
@@ -698,9 +698,15 @@ ipcMain.handle('machine-api.set-state', (_event, signal: MachineApiSignal) => {
   return getMachineApiState() === 'on'
 })
 
-ipcMain.handle('zookeeper.promptResult', (event, result: unknown) => {
-  showZookeeperNotification(BrowserWindow.fromWebContents(event.sender), result)
-})
+ipcMain.handle(
+  'app.showDesktopNotification',
+  (event, notification: unknown) => {
+    showDesktopNotification(
+      BrowserWindow.fromWebContents(event.sender),
+      notification
+    )
+  }
+)
 
 ipcMain.handle('app.resizeWindow', (event, data) => {
   const targetWindow = BrowserWindow.fromWebContents(event.sender)

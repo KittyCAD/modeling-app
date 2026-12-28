@@ -1,9 +1,9 @@
 # Send a notification from an extension or plugin
 
 Use [`notificationsService`](registry/contract.ts) when a user needs to know
-the outcome of an operation. The service displays a toast and records the
-result when history is available. Activity can be closed when the operation
-finishes.
+the outcome of an operation. By default, the service displays a toast and
+records the result when history is available. Activity can be closed when
+the operation finishes.
 
 ## Write for someone reading later
 
@@ -42,6 +42,20 @@ task, and `error` for a failure. If the caller already has a Registry, use
 `registry.required(notificationsService)`. Pass the methods the operation needs
 into its implementation. The [project import command](../homeProjects/importProjectCommand.ts)
 uses just `loading`.
+
+## Notify a user working in another window
+
+Call `desktop` explicitly for a task that may finish while the user is away.
+Use short, fixed text that is safe to show on a lock screen. Leave out file
+names, prompts, and server responses.
+
+```ts
+notifications.required().desktop({ title: 'Export', body: 'Your export is ready.' })
+```
+
+The desktop app only shows the system notification when the originating
+window is in the background. Clicking it returns to that window. This call
+does nothing on the web and adds no toast or Activity entry.
 
 ## Report progress
 

@@ -12,7 +12,10 @@ export interface Presenter {
 
 /** Publish results directly, even when no React view is mounted. An operation
  * belongs to the account and environment where it began. */
-export function createNotifications(presenter: Presenter) {
+export function createNotifications(
+  presenter: Presenter,
+  showDesktop?: Notifications['desktop']
+) {
   let history: NotificationHistory | undefined
   const pending = new Set<string>()
   let disposed = false
@@ -26,6 +29,9 @@ export function createNotifications(presenter: Presenter) {
     presenter.show(id, kind, message)
   }
   const notifications: Notifications = {
+    desktop(notification) {
+      if (!disposed) showDesktop?.(notification)
+    },
     info: (message) => publish('info', message),
     success: (message) => publish('success', message),
     error: (message) => publish('error', message),
