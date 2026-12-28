@@ -98,37 +98,41 @@ const extension = factory({
       if (!session || !project || !cloud) return null
       const id = cloudProjectId(project)
       if (!id) return null
-      const { version } = project
-      if (version?.versionId === PUBLISHED_VERSION) {
+      const { version, contents } = project
+      let copyPublished: (() => Promise<void>) | undefined
+      if (version) {
+        if (version.versionId !== PUBLISHED_VERSION) return null
         const router = observed.router.current.value
         if (!router || cloud.projectListStatus.value === 'unloaded') return null
         const canEdit = cloud.projects.value.some(
           (entry) => entry.id === id && entry.access?.can_edit
         )
-        return createElement(EditableCopyButton, {
-          className,
-          label: canEdit ? 'Open working copy' : undefined,
-          onClick: async () => {
-            const selection = router.selection.peek()
-            const projectId = canEdit
-              ? id
-              : (await cloud.copyPublishedProject(project)).id
-            const current = observed.projects.current
-              .peek()
-              ?.currentSession.peek()
-            if (current !== session || router.selection.peek() !== selection)
-              return
-            await router.navigate(projectRoute({ type: 'cloud', projectId }))
-          },
-        })
+        if (canEdit) {
+          return createElement(EditableCopyButton, {
+            className,
+            label: 'Open working copy',
+            onClick: () => router.navigate(projectRoute(version.origin)),
+          })
+        }
+        copyPublished = async () => {
+          const selection = router.selection.peek()
+          const { id: projectId } = await cloud.copyPublishedProject(project)
+          const current = observed.projects.current
+            .peek()
+            ?.currentSession.peek()
+          if (current !== session || router.selection.peek() !== selection)
+            return
+          await router.navigate(projectRoute({ type: 'cloud', projectId }))
+        }
       }
-      if (!project.storage) return null
       if (!project.metadata.readWriteAccess) {
-        const onClick = getEditableCopyAction(
-          findHomeProjectByPath(observed.entries.value, project.contents.path),
-          observed.commands.current.value,
-          observed.actions.current.value
-        )
+        const onClick =
+          copyPublished ??
+          getEditableCopyAction(
+            findHomeProjectByPath(observed.entries.value, contents.path),
+            observed.commands.current.value,
+            observed.actions.current.value
+          )
         if (onClick)
           return createElement(EditableCopyButton, { onClick, className })
       }
