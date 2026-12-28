@@ -76,7 +76,7 @@ inseparable behavior together.
 For example, the [cloud library adapter](../../../src/lib/cloudProjects/registry/library.ts)
 supplies entries, loading state, and operations through the
 [project catalog](../../../src/lib/projectLibraries/registry/catalog.ts) and
-[project-library](../../../src/registry/contracts/projectLibraries.ts) contracts.
+[project-library](../../../src/lib/projectLibraries/registry/contract.ts) contracts.
 Neither consumer needs to orchestrate the cloud backend.
 
 ## Choose the wiring from the behavior
