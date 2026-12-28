@@ -11,7 +11,10 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import {
+  type ChatActivity,
+  useChatProject,
+} from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
@@ -77,6 +80,7 @@ const selection = computed(() => ({
   arrangement: active.value,
 }))
 const navigate = vi.fn()
+const forPath = vi.fn<(path: string) => ChatActivity | undefined>()
 const router = createNavigationService()
 router.connect(navigate)
 const actions = createTabActions(
@@ -104,8 +108,7 @@ vi.mock('@src/lib/boot', () => ({
             activeId: store.activeId,
             requestArea: vi.fn(),
           }
-        if (service === projectConnectionsService)
-          return { forPath: () => undefined }
+        if (service === projectConnectionsService) return { forPath }
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
         if (service === routerService) return router
@@ -126,6 +129,7 @@ beforeEach(() => {
   history.loading.value = false
   history.discovering.value = false
   sessions.reset()
+  forPath.mockReset()
   navigate.mockReset()
   active.value = arrangement(home)
   tabs.value = []
@@ -634,10 +638,10 @@ it('does not count a typed first prompt as a loaded conversation', () => {
   expect(screen.getByText(draft.label)).toBeVisible()
 })
 
-it.each(['draft', 'other project'])(
-  'checks the current chat before following a %s row',
+it.each(['draft', 'chat in the same project'])(
+  'checks the current chat before opening another %s',
   async (destination) => {
-    const { queue, hasPendingWork } = gearChat()
+    const { path, queue, hasPendingWork } = gearChat()
     const row =
       destination === 'draft'
         ? {
@@ -647,10 +651,10 @@ it.each(['draft', 'other project'])(
           }
         : {
             key: 'other',
-            projectName: 'Other',
+            projectName: 'Gear',
             label: 'Start fresh',
             id: 'other',
-            project: { localProjectPath: '/Other' },
+            project: { localProjectPath: path },
           }
     rows.value = [row]
     render(<RecentChats />)
@@ -667,3 +671,73 @@ it.each(['draft', 'other project'])(
     await waitFor(() => expect(navigate).toHaveBeenCalledOnce())
   }
 )
+
+it.each([
+  {
+    workspace: 'Home',
+    project: { projectPath: '/Plate', remoteProjectId: 'plate-id' },
+    href: '/project/plate-id?workspace=home.preview',
+  },
+  {
+    workspace: 'Design',
+    project: { localProjectPath: '/Plate' },
+    href: '/local/%2FPlate?workspace=modeling',
+  },
+])(
+  'opens a saved chat in another project while Zookeeper replies in $workspace',
+  async ({ workspace, project, href }) => {
+    const { queue, hasPendingWork } = gearChat()
+    hasPendingWork.value = true
+    const row = {
+      key: conversationKey('/Plate', 'holes'),
+      projectName: 'Plate',
+      label: 'Check holes',
+      id: 'holes',
+      project,
+    }
+    rows.value = [row]
+    render(
+      <AreaPresentationContext.Provider
+        value={{
+          config: workspace === 'Home' ? { conversation: 'home' } : undefined,
+        }}
+      >
+        <RecentChats />
+      </AreaPresentationContext.Provider>
+    )
+    const select = () => fireEvent.click(screen.getByText(row.label))
+    select()
+    expect(navigate).not.toHaveBeenCalled()
+    queue.value = []
+    select()
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(href, expect.anything())
+    )
+    expect(sessions.selection.peek()?.conversationId).toBe('holes')
+    expect(hasPendingWork.peek()).toBe(true)
+  }
+)
+
+it('only opens the running chat when the destination project is busy', () => {
+  const project = { localProjectPath: '/Plate' }
+  forPath.mockReturnValue({
+    projectPath: project.localProjectPath,
+    currentConversationId: signal('holes'),
+    hasPendingWork: signal(true),
+    queue: signal([]),
+  })
+  rows.value = ['holes', 'corners'].map((id) => ({
+    key: conversationKey(project.localProjectPath, id),
+    projectName: 'Plate',
+    label: id,
+    id,
+    project,
+  }))
+  render(<RecentChats />)
+  fireEvent.click(screen.getByText('corners'))
+  expect(sessions.selection.peek()).toBeUndefined()
+  expect(navigate).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('holes'))
+  expect(sessions.selection.peek()?.conversationId).toBe('holes')
+  expect(navigate).toHaveBeenCalledOnce()
+})

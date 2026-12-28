@@ -47,9 +47,11 @@ type ChatRequest =
   | { kind: 'draft' }
   | { kind: 'conversation'; conversationId: string }
 
-function blocker(controller?: ChatActivity) {
+function blocker(controller?: ChatActivity, savedChatProjectPath?: string) {
   if (controller?.queue.peek().length)
     return 'Finish or remove queued messages before starting a new chat.'
+  if (savedChatProjectPath && savedChatProjectPath !== controller?.projectPath)
+    return
   if (controller?.hasPendingWork.peek())
     return 'Wait for Zookeeper to finish or stop the current response first.'
 }
@@ -159,7 +161,10 @@ export function useRecentChatNavigation() {
       action.kind === 'conversation' &&
       controller.projectPath === path &&
       controller.currentConversationId.peek() === action.conversationId
-    const reason = source && !sameChat(source) && blocker(source)
+    const reason =
+      source &&
+      !sameChat(source) &&
+      blocker(source, action.kind === 'conversation' ? path : undefined)
     if (reason) return explain(reason)
     if (!project) {
       if (action.kind === 'draft' && (draftTab || !home))
