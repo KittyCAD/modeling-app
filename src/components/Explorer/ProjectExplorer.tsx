@@ -6,6 +6,7 @@ import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
 import { useSignals } from '@preact/signals-react/runtime'
+import { ImportStatus } from '@src/lib/projectExplorer/ImportStatus'
 import { projectFileIcon } from '@src/lib/projectExplorer/fileIcon'
 import {
   FileExplorer,
@@ -39,9 +40,12 @@ import { useApp, useSingletons } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
 import { DEFAULT_DEFAULT_LENGTH_UNIT, FILE_EXT } from '@src/lib/constants'
 import { isPathNotFoundError } from '@src/lib/desktop'
-import { getNextFileName, sortFilesAndDirectories } from '@src/lib/desktopFS'
-import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
-import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
+import { sortFilesAndDirectories } from '@src/lib/desktopFS'
+import {
+  type ImportProgress,
+  importDroppedFiles,
+} from '@src/lib/projectExplorer/importDroppedFiles'
+import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import fsZds from '@src/lib/fs-zds'
 import {
   desktopSafePathJoin,
@@ -112,44 +116,6 @@ const rowPathMatchesTreeParent = (
   const expectedParentPath = joinOSPaths(project.path, ...relativeParentParts)
   return getParentAbsolutePath(row.path) === expectedParentPath
 }
-const collectDroppedFiles = async (
-  entry: FileSystemEntry,
-  basePath: string
-): Promise<{
-  supported: {
-    file: File
-    relativePath: string
-  }[]
-}> => {
-  const supported: {
-    file: File
-    relativePath: string
-  }[] = []
-  if (entry.isFile) {
-    const fileEntry = entry as FileSystemFileEntry
-    const file = await new Promise<File>((resolve, reject) =>
-      fileEntry.file(resolve, reject)
-    )
-    supported.push({
-      file,
-      relativePath: basePath,
-    })
-  } else if (entry.isDirectory) {
-    const entries = readDroppedDirectoryEntries(
-      entry as FileSystemDirectoryEntry
-    )
-    const newBasePath = basePath
-      ? joinOSPaths(basePath, entry.name)
-      : entry.name
-    for await (const childEntry of entries) {
-      const result = await collectDroppedFiles(childEntry, newBasePath)
-      supported.push(...result.supported)
-    }
-  }
-  return {
-    supported,
-  }
-}
 
 // Go Home if the open project's folder is gone. Not every project has a
 // watcher that would notice, e.g. browser-local projects on web.
@@ -191,6 +157,10 @@ type ProjectExplorerProps = {
 export interface ProjectExplorerHost {
   commands: CommandSystemService
   fileOperations: FileOperationsRegistryService
+  storage?: Pick<
+    ProjectStorage,
+    'batch' | 'saveState' | 'writeAvailability' | 'validateImport'
+  >
   keymap?: KeymapService
   rowContextMenuItems: readonly ProjectExplorerRowContextMenuItem[]
   errors: KCLError[]
@@ -217,6 +187,7 @@ export function ProjectExplorer(props: ProjectExplorerProps) {
   const host: ProjectExplorerHost = {
     commands,
     fileOperations,
+    storage: app.projectSession.storageFor(props.project.path),
     keymap: registry.optional(keymapService),
     rowContextMenuItems: registry.observe(
       projectExplorerRowContextMenuItemsFacet
@@ -226,7 +197,9 @@ export function ProjectExplorer(props: ProjectExplorerProps) {
       app.settings.get().modeling.defaultUnit.current ??
       DEFAULT_DEFAULT_LENGTH_UNIT,
     isCurrent: () => app.project === project,
-    refresh: () => refreshOpenProject(app),
+    refresh: async () => {
+      if (app.project === project) await refreshOpenProject(app)
+    },
     rename: (from, to) => app.projectSession.rename(from, to),
     reopenAfterMove: true,
     open: (path) =>
@@ -324,6 +297,7 @@ export function ProjectExplorerTree({
   // Store a path to copy and paste! Works for folders and files
   const copyToClipBoard = useRef<FileEntry | null>(null)
 
+  const [importProgress, setImportProgress] = useState<ImportProgress>()
   const [isRootDragOver, setIsRootDragOver] = useState(false)
   // External file drag and drop state
   const [isExternalDragOver, setIsExternalDragOver] = useState<boolean>(false)
@@ -363,18 +337,32 @@ export function ProjectExplorerTree({
     setIsFileTreeMutationPending(isPending)
   }, [])
   const canWrite = () =>
-    !readOnly && host.isCurrent() && (host.canWrite?.() ?? true)
-  async function runFileTreeMutation(run: () => Promise<unknown>) {
-    if (!canWrite()) return
+    !readOnly &&
+    (host.canWrite?.() ?? host.isCurrent()) &&
+    (host.storage?.writeAvailability.peek().writable ?? true)
+  async function withBusyTree(run: () => Promise<void>) {
+    if (
+      !host.isCurrent() ||
+      !canWrite() ||
+      isFileTreeInteractionDisabledRef.current
+    )
+      return
     setFileTreeMutationPending(true)
     try {
       await run()
-      await host.refresh()
     } catch (error) {
       trap(error)
     } finally {
+      setImportProgress(undefined)
       setFileTreeMutationPending(false)
     }
+  }
+
+  function runFileTreeMutation(run: () => Promise<unknown>) {
+    return withBusyTree(async () => {
+      await run()
+      await host.refresh()
+    })
   }
 
   function moveEntryToTarget(
@@ -869,110 +857,39 @@ export function ProjectExplorerTree({
     dataTransfer: DataTransfer,
     target: FileExplorerEntry | null
   ) {
-    if (readOnly || isFileTreeInteractionDisabledRef.current) {
-      return
-    }
-    const supportedFiles: {
-      file: File
-      relativePath: string
-    }[] = []
-    // Collect all entries/files synchronously first
-    // DataTransferItemList becomes invalid after async operations
-    const entries: FileSystemEntry[] = []
-    const fallbackFiles: File[] = []
-    const failedEntryNames: string[] = []
-    const items = Array.from(dataTransfer.items)
-    for (const item of items) {
-      if (item.kind !== 'file') {
-        continue
+    await withBusyTree(async () => {
+      setImportProgress({ stage: 'Scanning' })
+      const outcome = await importDroppedFiles({
+        items: dataTransfer.items,
+        root: project.path,
+        target: getDropTargetPath(target, project.path),
+        fileOperations,
+        storage: host.storage,
+        canWrite,
+        onProgress: setImportProgress,
+      }).catch(
+        (error: unknown) =>
+          new Error(
+            `Import failed. ${error instanceof Error ? error.message : 'Please try again.'}`
+          )
+      )
+      setImportProgress({ stage: 'Refreshing' })
+      const refreshed = await host.refresh().then(() => true, reportRejection)
+      if (!host.isCurrent() || trap(outcome)) return
+      const { imported, failed } = outcome
+      if (imported && target?.children)
+        setOpenedRows((rows) => ({ ...rows, [target.key]: true }))
+      const summary = `Imported ${imported} file${imported === 1 ? '' : 's'}.`
+      const issues = []
+      if (failed.length) {
+        const more = failed.length > 3 ? ` and ${failed.length - 3} more` : ''
+        issues.push(`Failed to import ${failed.slice(0, 3).join(', ')}${more}.`)
       }
-      const entry = item.webkitGetAsEntry?.()
-      if (entry) {
-        entries.push(entry)
-      } else {
-        const file = item.getAsFile()
-        if (file) {
-          fallbackFiles.push(file)
-        }
-      }
-    }
-
-    // Now process entries asynchronously
-    for (const entry of entries) {
-      try {
-        const result = await collectDroppedFiles(entry, '')
-        supportedFiles.push(...result.supported)
-      } catch (e) {
-        console.error('Failed to collect dropped files:', entry?.name, e)
-        failedEntryNames.push(entry?.name || 'dropped item')
-      }
-    }
-    if (failedEntryNames.length > 0) {
-      const maxToShow = 3
-      const shown = failedEntryNames.slice(0, maxToShow).join(', ')
-      const remaining = failedEntryNames.length - maxToShow
-      const message =
-        remaining > 0
-          ? `Failed to import ${failedEntryNames.length} items (${shown}, and ${remaining} more).`
-          : `Failed to import ${failedEntryNames.length} items (${shown}).`
-      toast.error(message)
-    }
-
-    // Process fallback files (browsers without webkitGetAsEntry support)
-    for (const file of fallbackFiles) {
-      supportedFiles.push({
-        file,
-        relativePath: '',
-      })
-    }
-
-    // Copy supported files to the target directory
-    if (supportedFiles.length > 0) {
-      await runFileTreeMutation(async () => {
-        const targetPath = getDropTargetPath(target, project.path)
-        const createdDirs = new Set<string>()
-        for (const { file, relativePath } of supportedFiles) {
-          if (!canWrite()) return
-          try {
-            const destinationDirPath = relativePath
-              ? joinOSPaths(targetPath, relativePath)
-              : targetPath
-            if (relativePath && !createdDirs.has(destinationDirPath)) {
-              await ensureDirectory(fileOperations, destinationDirPath)
-              createdDirs.add(destinationDirPath)
-            }
-            const { path: destinationPath } = await getNextFileName({
-              fileOperations,
-              entryName: file.name,
-              baseDir: destinationDirPath,
-              wasmInstance,
-              preserveUnknownExtension: true,
-            })
-            const arrayBuffer = await file.arrayBuffer()
-            if (!canWrite()) return
-            await fileOperations.writeFile(
-              destinationPath,
-              new Uint8Array(arrayBuffer)
-            )
-          } catch (e) {
-            console.error('Failed to copy file:', file.name, e)
-            toast.error(`Failed to import ${file.name}.`)
-          }
-        }
-
-        // Open the target folder so the user can see the imported files
-        if (target?.children) {
-          const newOpenedRows = {
-            ...openedRowsRef.current,
-          }
-          newOpenedRows[target.key] = true
-          setOpenedRows(newOpenedRows)
-        }
-        toast.success(
-          `Imported ${supportedFiles.length} file${supportedFiles.length > 1 ? 's' : ''}.`
-        )
-      })
-    }
+      if (!refreshed) issues.push('Refresh Project Files to see the changes.')
+      if (issues.length) toast.error([summary, ...issues].join(' '))
+      else if (imported) toast.success(summary)
+      else toast.error('No files found to import.')
+    })
   }
   const handleDragOverTarget = useCallback(
     (entry: FileExplorerEntry | null) => {
@@ -1526,15 +1443,16 @@ export function ProjectExplorerTree({
   )
   return (
     <div
-      className="h-full relative overflow-y-auto overflow-x-hidden mr-[6px]"
+      className="relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto] overflow-hidden"
       ref={projectExplorerRef}
     >
       <div
-        className={`group/files overflow-auto absolute pb-12 inset-0 ${activeIndex === -1 ? 'border-primary' : ''} ${isRootDragOver ? 'ring-2 ring-inset ring-primary bg-primary/10' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-primary bg-primary/5' : ''}`}
+        className={`group/files relative min-h-0 overflow-auto ${importProgress ? '' : 'pb-12'} ${activeIndex === -1 ? 'border-primary' : ''} ${isRootDragOver ? 'ring-2 ring-inset ring-primary bg-primary/10' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-primary bg-primary/5' : ''}`}
         data-testid="file-pane-scroll-container"
         tabIndex={0}
         role="tree"
         aria-label="Files Explorer"
+        aria-busy={isFileTreeInteractionDisabled}
         aria-describedby={
           isFileTreeInteractionDisabled ? pendingFileOperationId : undefined
         }
@@ -1562,6 +1480,7 @@ export function ProjectExplorerTree({
         }}
         onDragOver={(e) => {
           if (isFileTreeInteractionDisabled) {
+            if (handleExternalDragEvent(e)) e.dataTransfer.dropEffect = 'none'
             return
           }
           if (handleExternalDragEvent(e)) {
@@ -1602,6 +1521,7 @@ export function ProjectExplorerTree({
         onDrop={(e) => {
           setIsRootDragOver(false)
           if (isFileTreeInteractionDisabled) {
+            handleExternalDragEvent(e)
             return
           }
           if (handleExternalDragEvent(e)) {
@@ -1653,6 +1573,7 @@ export function ProjectExplorerTree({
           />
         )}
       </div>
+      <ImportStatus progress={importProgress} />
     </div>
   )
 }

@@ -1,3 +1,7 @@
+import { droppedKclFolders } from '@src/lib/projectExplorer/dropTestFixtures'
+import { importDroppedFiles } from '@src/lib/projectExplorer/importDroppedFiles'
+import { createCloudProjectStorageProvider } from '@src/lib/cloudProjects/storage'
+import toast from 'react-hot-toast'
 import { diagnosticCount } from '@codemirror/lint'
 import { useMemo } from 'react'
 import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
@@ -1535,6 +1539,7 @@ describe('project screen', () => {
       provideWasmPromise(() =>
         Promise.resolve({
           change_kcl_version: () => starterKcl,
+          relevant_file_extensions: () => ['kcl'],
           import_file_extensions: () => [],
         } as unknown as ModuleType)
       ),
@@ -2012,6 +2017,214 @@ describe('project screen', () => {
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     localStorage.removeItem('zds.workspace.project')
   })
+
+  it.for(['retained', 'closed'])(
+    'keeps a drop bound to the %s project when switching tabs during a read',
+    async (state, { onTestFinished }) => {
+      const root = await mkdtemp(join(tmpdir(), 'sidebar-switch-'))
+      onTestFinished(() => rm(root, { recursive: true, force: true }))
+      await writeFile(join(root, 'main.kcl'), starterKcl)
+      const projects = services.required(projectSessionService)
+      const first = projects.openProject({
+        contents: await getProjectContents(testFileOperations, root),
+        metadata: { title: 'Folder drop', readWriteAccess: true },
+      })
+      const release = projects.retain(first)
+      if (release instanceof Error) throw release
+      const pane = createProjectPaneFiles(
+        first,
+        projects,
+        services.required(editorsService),
+        testFileOperations
+      )
+      const file = new File(['sample'], 'part.kcl')
+      vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
+        openProject('Other')
+        if (state === 'closed') release()
+        return new TextEncoder().encode('sample').buffer
+      })
+      const result = importDroppedFiles({
+        root,
+        target: root,
+        fileOperations: testFileOperations,
+        canWrite: pane.canWrite,
+        onProgress: vi.fn(),
+        items: [
+          { kind: 'file', webkitGetAsEntry: () => null, getAsFile: () => file },
+        ],
+      })
+      if (state === 'retained') {
+        await expect(result).resolves.toEqual({ imported: 1, failed: [] })
+        expect(await readDisk(join(root, file.name), 'utf8')).toBe('sample')
+        release()
+      } else {
+        await expect(result).rejects.toThrow('canceled')
+        expect(await testFileOperations.exists(join(root, file.name))).toBe(
+          false
+        )
+      }
+      expect(pane.isCurrent()).toBe(false)
+    }
+  )
+
+  it.for([3, 225] as const)(
+    'saves a 1.8 MB folder drop of %i files in one cloud round trip',
+    async (count, { onTestFinished }) => {
+      const latency = 2_500
+      const uploads: number[] = []
+      const project = { id: 'fixture', description: '', category_ids: [] }
+      const request: typeof fetch = async (_url, init) => {
+        if (init?.method === 'POST')
+          return Response.json({ ...project, revision: '1' })
+        if (init?.method !== 'PUT' || !(init.body instanceof FormData))
+          throw new Error('Unexpected cloud request')
+        let bytes = 0
+        for (const [path, part] of init.body) {
+          if (path.includes('/') && part instanceof Blob) bytes += part.size
+        }
+        uploads.push(bytes)
+        await new Promise((resolve) => setTimeout(resolve, latency))
+        return Response.json({
+          ...project,
+          revision: String(uploads.length + 1),
+        })
+      }
+      vi.stubGlobal('fetch', request)
+      const { cloud, mount, dispose } = createCloudProjectsServices(
+        fsZds,
+        () => ({
+          enabled: true,
+          baseUrl: 'https://cloud.example.test',
+        })
+      )
+      onTestFinished(dispose)
+      Object.assign(operations, mount.operations)
+      const { path, id } = await cloud.createProject('Folder drop', [
+        {
+          relativePath: 'main.kcl',
+          data: new TextEncoder().encode(starterKcl),
+        },
+      ])
+      const storage = createCloudProjectStorageProvider(
+        cloud,
+        fsZds,
+        signal(false)
+      )(path)
+      const session = services.required(projectSessionService).openProject({
+        contents: await getProjectContents(operations, path),
+        metadata: { title: 'Folder drop', readWriteAccess: true },
+        storage: { type: 'cloud', projectId: id },
+      })
+      await renderFilesPane(session, storage)
+      const tree = await screen.findByRole('tree', { name: 'Files Explorer' })
+      const { items } = droppedKclFolders(count)
+
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      const start = Date.now()
+      let elapsed = 0
+      const saved = vi.spyOn(toast, 'success').mockImplementation(() => {
+        elapsed = Date.now() - start
+        return 'imported'
+      })
+      fireEvent.drop(tree, { dataTransfer: { types: ['Files'], items } })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(latency - 1)
+      })
+      expect(saved).not.toHaveBeenCalled()
+      await act(async () => {
+        await vi.runAllTimersAsync()
+      })
+      expect({
+        saves: uploads.length,
+        bytes: uploads.reduce((sum, size) => sum + size, 0),
+        elapsed,
+      }).toEqual({ saves: 1, bytes: 1_800_000, elapsed: latency })
+      expect(saved).toHaveBeenCalledExactlyOnceWith(`Imported ${count} files.`)
+      expect(
+        within(tree).getByRole('treeitem', { name: 'Parts' })
+      ).toBeVisible()
+    }
+  )
+
+  it.for(['success', 'failure'])(
+    'keeps the explorer busy through acknowledgement and refresh (%s)',
+    async (refresh) => {
+      const root = await mkdtemp(join(tmpdir(), 'sidebar-drop-'))
+      try {
+        await writeFile(join(root, 'main.kcl'), starterKcl)
+        const session = services.required(projectSessionService).openProject({
+          contents: await getProjectContents(testFileOperations, root),
+          metadata: { title: 'Folder drop', readWriteAccess: true },
+        })
+        const ack = Promise.withResolvers<undefined>()
+        const saved = vi.spyOn(toast, 'success')
+        const error = vi.spyOn(toast, 'error')
+        const storage: ProjectStorage = {
+          root,
+          writeAvailability: signal({ writable: true }),
+          externalChanges: 'snapshot',
+          createMissingEntrypoint: false,
+          watch: vi.fn(),
+          saveState: signal({ state: 'saving' }),
+          batch: async (path, run) => {
+            expect(path).toBe(root)
+            const result = await run(testFileOperations)
+            await ack.promise
+            return result
+          },
+          refresh: vi.fn(),
+          retry: vi.fn(),
+          editorChanged: vi.fn(),
+          removeWithHistory: vi.fn(),
+          writeThumbnail: vi.fn(),
+        }
+        await renderFilesPane(session, storage)
+        const pane = within(
+          await screen.findByRole('region', { name: 'Project Files' })
+        )
+        const tree = await pane.findByRole('tree')
+        const transfer = {
+          types: ['Files'],
+          items: [
+            {
+              kind: 'file',
+              getAsFile: () => new File(['fixture'], 'notes.txt'),
+            },
+          ],
+        }
+        fireEvent.drop(tree, { dataTransfer: transfer })
+        expect(tree).toHaveAttribute('aria-busy', 'true')
+        expect(
+          await pane.findByText('Saving to cloud...', { selector: 'div' })
+        ).toBeVisible()
+        expect(saved).not.toHaveBeenCalled()
+        fireEvent.drop(tree, { dataTransfer: transfer })
+        if (refresh === 'failure')
+          vi.spyOn(operations, 'readDirectory').mockRejectedValueOnce(
+            new Error('Read failed')
+          )
+        ack.resolve(undefined)
+        await waitFor(() => expect(tree).toHaveAttribute('aria-busy', 'false'))
+        if (refresh === 'failure') {
+          expect(error).toHaveBeenCalledWith(
+            'Imported 1 file. Refresh Project Files to see the changes.'
+          )
+          expect(saved).not.toHaveBeenCalled()
+        } else {
+          expect(
+            await pane.findByRole('treeitem', { name: 'notes.txt' })
+          ).toBeVisible()
+          expect(saved).toHaveBeenCalledExactlyOnceWith('Imported 1 file.')
+        }
+        expect(await readDisk(join(root, 'notes.txt'), 'utf8')).toBe('fixture')
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('disables sidebar writes while offline and restores them on reconnect', async () => {
     const session = services.required(projectSessionService).openProject({

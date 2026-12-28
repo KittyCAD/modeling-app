@@ -58,7 +58,8 @@ export function createCloudProjectStorageProvider(
             )
               onEvent(change.eventType, change.path)
         }),
-      batch: (path, run) => cloud.batch(path, run),
+      validateImport: (files) => cloud.validateImport(id, files),
+      batch: cloud.batch,
       refresh: (isCurrent) => cloud.checkForUpdates(id, isCurrent),
       retry: () => cloud.retry(id),
       editorChanged: (path) => cloud.editorChanged(path),

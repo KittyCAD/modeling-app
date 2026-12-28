@@ -594,6 +594,7 @@ export function ProjectFilesPane({
               commands,
               keymap,
               fileOperations: files,
+              storage,
               rowContextMenuItems: [
                 ...rowItems.filter(({ id }) => id !== 'import-in-current-file'),
                 ...(openFile && window.electron?.openInNewWindow

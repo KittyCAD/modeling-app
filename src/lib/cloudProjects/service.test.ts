@@ -1,3 +1,10 @@
+import {
+  droppedDirectory,
+  droppedFile,
+  dropItem,
+  droppedKclFolders,
+} from '@src/lib/projectExplorer/dropTestFixtures'
+import { importDroppedFiles } from '@src/lib/projectExplorer/importDroppedFiles'
 import { signal } from '@preact/signals-core'
 import { createCloudProjectStorageProvider } from '@src/lib/cloudProjects/storage'
 import {
@@ -97,13 +104,14 @@ afterEach(async () => {
   vi.clearAllMocks()
   vi.useRealTimers()
 })
-const setup = (accountId?: () => string) => {
+const setup = (accountId?: () => string, baseUrl?: string) => {
   const diskWrite = vi.fn()
   const paths = { ...nodefs.impl, ...posix, writeFile: diskWrite }
   const services = createCloudProjectsServices(paths, () => ({
     enabled: true,
     token: 'token',
     accountId: accountId?.(),
+    baseUrl,
   }))
   const files = createFileOperationsServices(paths, undefined, () => [
     services.mount,
@@ -937,4 +945,324 @@ it('does not publish an invalid or retitled snapshot', async () => {
     })
   ).resolves.toBeInstanceOf(Error)
   expect(publishProjectFiles).not.toHaveBeenCalled()
+})
+
+async function setupDrop(baseUrl?: string) {
+  const { storage, storageFor } = setup(undefined, baseUrl)
+  const root = await storage.openProject('one')
+  const binding = storageFor(root)
+  if (!binding) throw new Error('Missing project storage')
+  return {
+    storage,
+    drop: {
+      root,
+      target: root,
+      fileOperations: storage.operations,
+      storage: binding,
+      canWrite: () => true,
+      onProgress: vi.fn(),
+    },
+  }
+}
+
+describe('Project Files drops', () => {
+  it('imports all pages of three folders in one acknowledged project update', async () => {
+    const { storage, drop } = await setupDrop()
+    const gate = Promise.withResolvers<typeof remote>()
+    vi.mocked(api.updateRemoteProject).mockReturnValueOnce(gate.promise)
+    const { items, source } = droppedKclFolders(225)
+    let finished = false
+    const result = importDroppedFiles({ ...drop, items }).then((value) => {
+      finished = true
+      return value
+    })
+    items.length = 0
+    await vi.waitFor(() =>
+      expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+    )
+    expect(finished).toBe(false)
+    expect(drop.onProgress).toHaveBeenLastCalledWith({ stage: 'Saving' })
+    expect(drop.storage.savedRevision?.()).toBeUndefined()
+    const part = posix.join(drop.root, 'Parts/part149.kcl')
+    expect(await storage.operations.exists(part)).toBe(false)
+    const [update] = vi.mocked(api.updateRemoteProject).mock.calls[0]
+    expect(update.expectedRevision).toBe('1')
+    expect(update.deletedPaths).toEqual([])
+    expect(update.files).toHaveLength(227)
+    const contents = new Map(
+      update.files.map((file) => [
+        file.relativePath,
+        new TextDecoder().decode(file.data),
+      ])
+    )
+    expect(contents.get('main.kcl')).toBe('original')
+    expect(contents.get('project.toml')).toBe('[project]\ntitle = "Test"')
+    expect(contents.get('Parts/part149.kcl')).toBe(source)
+    expect(contents.get('Parts/sizes.kcl')).toContain('export size')
+    expect(contents.get('Assemblies/nested/part59.kcl')).toBe(source)
+    expect(contents.get('Shared/part14.kcl')).toBe(source)
+    gate.resolve({ ...remote, revision: '2' })
+    await expect(result).resolves.toEqual({ imported: 225, failed: [] })
+    expect(await readTextFile(storage.operations, part)).toBe(source)
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+    expect(storage.savedRevision('one')).toBe('2')
+  })
+
+  it('checks the complete hosted upload before reading file contents or starting a save', async () => {
+    const { drop, storage } = await setupDrop('https://api.dev.zoo.dev')
+    const file = new File([], 'large.bin')
+    // The drop alone fits, but the project's original files add another 32 bytes.
+    Object.defineProperty(file, 'size', { value: 100 * 1024 * 1024 - 20 })
+    const read = vi.spyOn(file, 'arrayBuffer')
+    const items = [
+      { kind: 'file', webkitGetAsEntry: () => null, getAsFile: () => file },
+    ]
+    await expect(importDroppedFiles({ ...drop, items })).rejects.toThrow(
+      '100 MiB'
+    )
+    expect(read).not.toHaveBeenCalled()
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+    expect(storage.pending()).toBe(0)
+    expect(
+      await readTextFile(storage.operations, posix.join(drop.root, 'main.kcl'))
+    ).toBe('original')
+  })
+
+  it('does not impose the hosted gateway limit on custom API endpoints', async () => {
+    const { drop } = await setupDrop('https://cloud.example.test')
+    expect(
+      drop.storage.validateImport?.([
+        { relativePath: 'part.bin', size: 232_900_000 },
+      ])
+    ).toBeUndefined()
+    expect(
+      drop.storage.validateImport?.([
+        { relativePath: 'part.bin', size: 1024 ** 3 },
+      ])?.message
+    ).toContain('size limit')
+    expect(
+      drop.storage.validateImport?.(
+        Array.from({ length: 9999 }, (_, i) => ({
+          relativePath: String(i),
+          size: 0,
+        }))
+      )?.message
+    ).toContain('file count limit')
+  })
+
+  it('rejects the reserved cloud folder index before counting it as imported', async () => {
+    const { drop } = await setupDrop()
+    await expect(
+      importDroppedFiles({
+        ...drop,
+        items: [dropItem(droppedFile(CLOUD_DIRECTORIES_FILE, 'user data'))],
+      })
+    ).rejects.toThrow('reserved')
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+  })
+
+  it('identifies which of two identically named files could not be read', async () => {
+    const { drop } = await setupDrop()
+    const failed = droppedFile('sizes.kcl', '')
+    failed.file = (_, reject) => reject?.(new DOMException('Unreadable'))
+    const items = [
+      dropItem(droppedDirectory('Parts', [failed])),
+      dropItem(
+        droppedDirectory('Shared', [droppedFile('sizes.kcl', 'size = 1')])
+      ),
+    ]
+    await expect(importDroppedFiles({ ...drop, items })).resolves.toEqual({
+      imported: 1,
+      failed: ['Parts/sizes.kcl'],
+    })
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+  })
+
+  it.for(['metadata', 'contents'])(
+    'keeps reading a 3,395-file drop while earlier %s reads are slow',
+    async (stage) => {
+      const { drop } = await setupDrop()
+      const source = '@settings(kclVersion = 3.0)\n'.padEnd(8000)
+      let active = 0
+      let peak = 0
+      function delay(read: () => void) {
+        peak = Math.max(peak, ++active)
+        setTimeout(() => {
+          active--
+          read()
+        }, 1000)
+      }
+      const files = Array.from({ length: 3395 }, (_, i) => {
+        const entry = droppedFile(`part${i}.kcl`, source)
+        if (i % 16 !== 0) return entry
+        const file = new File([source], entry.name)
+        if (stage === 'metadata') {
+          entry.file = (resolve) => delay(() => resolve(file))
+        } else {
+          const read = file.arrayBuffer.bind(file)
+          vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
+            await new Promise<void>((resolve) => delay(resolve))
+            return read()
+          })
+          entry.file = (resolve) => resolve(file)
+        }
+        return entry
+      })
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+      const start = Date.now()
+      const result = importDroppedFiles({
+        ...drop,
+        items: [dropItem(droppedDirectory('Parts', files))],
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.runAllTimersAsync()
+      await expect(result).resolves.toEqual({
+        imported: files.length,
+        failed: [],
+      })
+      // 213 slow sources can overlap. Waiting on each group of 16 costs 213 seconds.
+      expect(Date.now() - start).toBeLessThanOrEqual(15_000)
+      expect(peak).toBeLessThanOrEqual(16)
+      expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+    }
+  )
+
+  it('preserves collisions, file extensions and successful counts when a read fails', async () => {
+    const { storage, drop } = await setupDrop()
+    const broken = new File([], 'broken.bin')
+    vi.spyOn(broken, 'arrayBuffer').mockRejectedValue(new Error('Read failed'))
+    const items = [
+      dropItem(droppedFile('main.kcl', 'copy')),
+      dropItem(droppedFile('main.kcl', 'another copy')),
+      dropItem(droppedFile('main-2.kcl', 'numbered copy')),
+      dropItem(droppedFile('README', 'no extension')),
+      ...['first', 'second'].map((text) =>
+        dropItem(droppedDirectory('parts', [droppedFile('a.prt.2', text)]))
+      ),
+      { kind: 'file', webkitGetAsEntry: () => null, getAsFile: () => broken },
+    ]
+    await expect(importDroppedFiles({ ...drop, items })).resolves.toEqual({
+      imported: 6,
+      failed: ['broken.bin'],
+    })
+    const read = (file: string) =>
+      readTextFile(storage.operations, posix.join(drop.root, file))
+    expect(await read('main.kcl')).toBe('original')
+    expect(await read('main-1.kcl')).toBe('copy')
+    expect(await read('main-2.kcl')).toBe('another copy')
+    expect(await read('main-3.kcl')).toBe('numbered copy')
+    expect(await read('README')).toBe('no extension')
+    expect(await read('parts/a-1.prt.2')).toBe('second')
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+  })
+
+  it('merges into the target directory without changing existing contents or escaping the project', async () => {
+    const { storage, drop } = await setupDrop()
+    const target = posix.join(drop.root, 'existing')
+    const original = posix.join(target, 'parts', 'part.kcl')
+    await storage.batch(drop.root, async (operations) => {
+      await operations.createDirectory(posix.dirname(original))
+      await operations.createFile(original, 'original')
+    })
+    vi.mocked(api.updateRemoteProject).mockClear()
+    const items = [
+      dropItem(droppedDirectory('parts', [droppedFile('part.kcl', 'copy')])),
+      dropItem(droppedDirectory('..', [droppedFile('outside.kcl', 'outside')])),
+    ]
+    await expect(
+      importDroppedFiles({ ...drop, items, target })
+    ).resolves.toEqual({
+      imported: 1,
+      failed: ['..'],
+    })
+    expect(await readTextFile(storage.operations, original)).toBe('original')
+    expect(
+      await readTextFile(
+        storage.operations,
+        posix.join(target, 'parts', 'part-1.kcl')
+      )
+    ).toBe('copy')
+    expect(
+      await storage.operations.exists(posix.join(drop.root, 'outside.kcl'))
+    ).toBe(false)
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+  })
+
+  it('rolls back a rejected drop queued behind a successful editor save', async () => {
+    const { storage, drop } = await setupDrop()
+    const gate = Promise.withResolvers<typeof remote>()
+    vi.mocked(api.updateRemoteProject)
+      .mockReturnValueOnce(gate.promise)
+      .mockRejectedValueOnce(new api.CloudApiError(409, 'Conflict'))
+    const main = posix.join(drop.root, 'main.kcl')
+    const edit = storage.operations.writeFile(main, 'edited')
+    await vi.waitFor(() =>
+      expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+    )
+    const result = importDroppedFiles({
+      ...drop,
+      items: [dropItem(droppedFile('new.kcl', 'new'))],
+    })
+    await vi.waitFor(() => expect(storage.pending()).toBe(2))
+    gate.resolve({ ...remote, revision: '2' })
+    await edit
+    await expect(result).rejects.toThrow('Conflict')
+    expect(
+      vi.mocked(api.updateRemoteProject).mock.calls[1][0].expectedRevision
+    ).toBe('2')
+    expect(await readTextFile(storage.operations, main)).toBe('edited')
+    expect(
+      await storage.operations.exists(posix.join(drop.root, 'new.kcl'))
+    ).toBe(false)
+    expect(storage.saves.peek().get('one')?.state).toBe('saved')
+    await storage.retry('one')
+    expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves a failed edit for retry when an import also fails', async () => {
+    const { storage, drop } = await setupDrop()
+    vi.mocked(api.updateRemoteProject)
+      .mockRejectedValueOnce(new Error('Edit failed'))
+      .mockRejectedValueOnce(new Error('Import failed'))
+    const main = posix.join(drop.root, 'main.kcl')
+    await expect(
+      storage.operations.writeFile(main, 'edited')
+    ).rejects.toBeDefined()
+    const failed = storage.saves.peek().get('one')
+    expect(failed?.state).toBe('failed')
+    await expect(
+      importDroppedFiles({
+        ...drop,
+        items: [dropItem(droppedFile('new.kcl', 'new'))],
+      })
+    ).rejects.toThrow('Import failed')
+    expect(storage.saves.peek().get('one')).toBe(failed)
+    await storage.retry('one')
+    expect(await readTextFile(storage.operations, main)).toBe('edited')
+    expect(
+      vi
+        .mocked(api.updateRemoteProject)
+        .mock.lastCall?.[0].files.map((file) => file.relativePath)
+    ).not.toContain('new.kcl')
+  })
+
+  it('stops when the project becomes read-only during a file read', async () => {
+    const { storage, drop } = await setupDrop()
+    const file = new File(['new'], 'new.kcl')
+    let writable = true
+    vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
+      writable = false
+      return new ArrayBuffer(0)
+    })
+    const items = [
+      { kind: 'file', webkitGetAsEntry: () => null, getAsFile: () => file },
+    ]
+    await expect(
+      importDroppedFiles({ ...drop, items, canWrite: () => writable })
+    ).rejects.toThrow('canceled')
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+    expect(
+      await storage.operations.exists(posix.join(drop.root, file.name))
+    ).toBe(false)
+  })
 })
