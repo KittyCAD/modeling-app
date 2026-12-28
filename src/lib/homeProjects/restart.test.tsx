@@ -210,10 +210,10 @@ it('browses, searches and refreshes after restart without listing even the libra
     const ready = registry
       .required(projectLibrariesService)
       .whenLocalProjectsReady()
-    const replacement = Promise.withResolvers<void>()
-    const started = Promise.withResolvers<void>()
+    const replacement = Promise.withResolvers<undefined>()
+    const started = Promise.withResolvers<undefined>()
     read.mockImplementationOnce(async (path) => {
-      started.resolve()
+      started.resolve(undefined)
       await replacement.promise
       return readFile(path)
     })
@@ -226,7 +226,7 @@ it('browses, searches and refreshes after restart without listing even the libra
     await started.promise
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(finished).toBe(false)
-    replacement.resolve()
+    replacement.resolve(undefined)
     await ready
     expect(
       read.mock.calls.filter(([path]) => path.endsWith('projects-v1.json'))
