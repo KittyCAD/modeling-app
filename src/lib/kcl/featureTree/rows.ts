@@ -1,10 +1,14 @@
 import type { FunctionDefinition } from '@src/lib/kcl/featureTree/functionDefinitions'
 import type { FeatureTreeRow } from '@rust/kcl-lib/bindings/FeatureTreeRow'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
-import type { FeatureTreeReader } from '@src/lang/wasm'
+import type {
+  ArtifactVisibilityReader,
+  FeatureTreeReader,
+} from '@src/lang/wasm'
 import type { DisplayOperation } from '@src/lib/operations'
 
 export interface TreeRow {
+  reader: ArtifactVisibilityReader
   item: DisplayOperation
   getOperation: () => Operation | null
   size?: 'default' | 'sm'
@@ -62,6 +66,7 @@ function queryRows(
       key: `${node.type}-${getOperationKey(item)}-${index}`,
       moduleId: node.type === 'ModuleInstance' ? moduleId : undefined,
       row: {
+        reader,
         item,
         getOperation: () => reader.getOperation(node.id),
         referenceModuleId:
