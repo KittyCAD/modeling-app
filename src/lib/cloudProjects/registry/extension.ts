@@ -1,15 +1,13 @@
 import { versionHistorySourcesFacet } from '@src/lib/versionControl/registry/contract'
 import { cloudVersionHistory } from '@src/lib/cloudProjects/registry/versionHistory'
-import { computed, effect } from '@preact/signals-core'
+import { effect, signal } from '@preact/signals-core'
 import { observations as authObservations } from '@src/lib/auth/registry/contract'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
-import { connectProjectEvents } from '@src/lib/cloudProjects/userEvents'
 import fsZds from '@src/lib/fs-zds'
+import { userEventsService } from '@src/lib/userEvents/registry/contract'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
 import { editorReadOnlyPoliciesFacet } from '@src/lib/editors/registry/contract'
-import { signal } from '@preact/signals-core'
-import { runtimeService } from '@src/registry/contracts/runtime'
 import { observeService } from '@src/registry/inputs'
 import {
   factory as defineFactory,
@@ -20,14 +18,11 @@ import {
 export const cloudProjectsExtension: Factory = defineFactory({
   dependencies: {
     auth: authObservations,
-    runtime: observeService(runtimeService),
+    userEvents: observeService(userEventsService),
   },
   key: 'cloud-projects-storage',
-  create: ({ auth: authInputs, runtime }) => {
+  create: ({ auth: authInputs, userEvents }) => {
     const auth = authInputs.authService.current
-    const apiBaseUrl = computed(
-      () => runtime.current.value?.current.value.apiBaseUrl
-    )
     const services = createCloudProjectsServices(fsZds, () => ({
       enabled: true,
       token: auth.value?.token.value,
@@ -35,16 +30,12 @@ export const cloudProjectsExtension: Factory = defineFactory({
     }))
     return {
       start: () =>
-        effect(() => {
-          const session = auth.value
-          const baseUrl = apiBaseUrl.value
-          if (!session?.isLoggedIn.value || !baseUrl) return
-          return connectProjectEvents({
-            baseUrl,
-            token: session.token.value,
-            onInvalidate: services.notifyRemoteChange,
+        effect(() =>
+          userEvents.current.value?.subscribe((event) => {
+            if ('project_id' in event)
+              services.notifyRemoteChange(event.project_id)
           })
-        }),
+        ),
       items: [
         contribute(versionHistorySourcesFacet, () =>
           cloudVersionHistory(services.cloud.versions)

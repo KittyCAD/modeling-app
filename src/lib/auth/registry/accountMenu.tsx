@@ -1,11 +1,10 @@
-import { routerService } from '@src/registry/contracts/router'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
-import { PATHS } from '@src/lib/routePaths'
 import { useSignals } from '@preact/signals-react/runtime'
 import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
 import { isDesktop } from '@src/lib/isDesktop'
+import openWindow from '@src/lib/openWindow'
 import { reportRejection } from '@src/lib/trap'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
   accountSettingsNavigation,
@@ -25,7 +24,7 @@ function AccountMenu({
   onOpenAccount,
 }: {
   auth: AuthRegistryService
-  onOpenAccount?: () => void
+  onOpenAccount: () => void
   onOpenSettings: (section: AccountSettingsSection) => void
 }) {
   const user = auth.useUser()
@@ -62,31 +61,18 @@ export default factory({
   dependencies: {
     auth: observeService(authService),
     settings: accountSettingsNavigation,
-    router: observeService(routerService),
     tabs: observeService(workspaceTabsService),
   },
-  create: ({ auth, settings, tabs, router }) => {
+  create: ({ auth, settings, tabs }) => {
+    const openAccount = () => {
+      void tabs
+        .required()
+        .openGlobal('account', 'account.profile')
+        .catch(reportRejection)
+    }
     function AccountMenuItem() {
       useSignals()
       const account = auth.current.value
-      const store = tabs.current.value
-      const navigation = router.current.value
-      const openAccount =
-        store && navigation
-          ? () => {
-              const href = PATHS.HOME + '?workspace=account'
-              const existing = store.items
-                .peek()
-                .find((tab) => tab.scope === 'global' && tab.href === href)
-              void Promise.resolve(
-                navigation.navigate(href, {
-                  state: existing
-                    ? workspaceTabHistory(existing.id)
-                    : workspaceTabHistory('home:' + crypto.randomUUID()),
-                })
-              ).catch(reportRejection)
-            }
-          : undefined
       return account ? (
         <AccountMenu
           auth={account}
@@ -103,6 +89,12 @@ export default factory({
           Component: AccountMenuItem,
         })),
       ],
+      start: () =>
+        window.electron?.menuOn(({ menuLabel }) => {
+          if (menuLabel !== 'Help.Manage account') return
+          if (auth.current.peek()?.isLoggedIn.peek()) openAccount()
+          else openWindow(withSiteBaseURL('/account')).catch(reportRejection)
+        }),
     }
   },
 })

@@ -1,4 +1,4 @@
-import { homePreview } from '@src/lib/projectSession/registry/homePreview'
+import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
 import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { factory, contribute, provide } from 'plankton'
 import { observations as savingObservations } from '@src/lib/save/registry/contract'
@@ -42,14 +42,14 @@ export const RENAME_EDITOR_COMMAND = {
 const extension = factory({
   key: 'save',
   dependencies: {
-    homePreview,
+    projectCommandsHidden,
     saving: savingObservations,
     editors: editorsObservations,
     project: projectObservations,
     files: fileObservations,
   },
   create: ({
-    homePreview,
+    projectCommandsHidden,
     saving: savingInputs,
     editors: editorsInputs,
     project,
@@ -96,11 +96,13 @@ const extension = factory({
       if (editor) saving.focus(editor)
     }
     const currentEditor = () => {
-      const candidate =
-        areaGroupForTarget(
-          editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
-          document.activeElement
-        )?.editor ?? saving.service.lastFocusedEditor.peek()
+      const focused = areaGroupForTarget(
+        editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
+        document.activeElement
+      )?.editor
+      // A focused pin is an explicit target. A remembered focus can be stale.
+      if (focused) return focused
+      const candidate = saving.service.lastFocusedEditor.peek()
       const owner =
         candidate &&
         editorsInputs.editorsService.current.value?.openingFor(candidate)
@@ -159,7 +161,7 @@ const extension = factory({
         provideCommand({
           ...RENAME_EDITOR_COMMAND,
           get disabled() {
-            return homePreview.value
+            return projectCommandsHidden.value
           },
           hideFromSearch: true,
           displayName: 'Rename editor',
@@ -167,7 +169,8 @@ const extension = factory({
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
           onSubmit: () => {
-            if (homePreview.peek()) return new Error('Project is read-only')
+            if (projectCommandsHidden.peek())
+              return new Error('Project is read-only')
             const editor = currentEditor()
             if (!editor) return new Error('Focus an editor to rename it')
             return naming.service.rename(editor)
@@ -176,7 +179,7 @@ const extension = factory({
         provideCommand({
           ...SAVE_EDITOR_COMMAND,
           get disabled() {
-            return homePreview.value
+            return projectCommandsHidden.value
           },
           hideFromSearch: true,
           displayName: 'Save editor',
@@ -184,7 +187,8 @@ const extension = factory({
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
           onSubmit: async () => {
-            if (homePreview.peek()) return new Error('Project is read-only')
+            if (projectCommandsHidden.peek())
+              return new Error('Project is read-only')
             const editor = currentEditor()
             if (!editor) return new Error('Focus an editor to save it')
             const result = await saving.service.save(editor)

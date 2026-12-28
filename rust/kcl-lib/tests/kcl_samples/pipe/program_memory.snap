@@ -93,14 +93,14 @@ description: Variables in memory after executing pipe.kcl
             },
             "ccw": true,
             "center": [
-              -0.00000000023749996596524477,
+              -0.00000000000000000011875004873811265,
               0.0
             ],
             "from": [
-              1.1874999990500001,
+              1.1875,
               0.0
             ],
-            "radius": 1.1874999992875002,
+            "radius": 1.1875,
             "tag": {
               "commentStart": 361,
               "end": 368,
@@ -110,7 +110,7 @@ description: Variables in memory after executing pipe.kcl
               "value": "circle1"
             },
             "to": [
-              1.1874999990500001,
+              1.1875,
               0.0
             ],
             "type": "Circle",
@@ -123,14 +123,14 @@ description: Variables in memory after executing pipe.kcl
             },
             "ccw": true,
             "center": [
-              0.0000000007338128321805248,
-              0.00000000016306954056475418
+              0.0000000000000000003669070242385883,
+              0.0000000000000000000815348052384398
             ],
             "from": [
-              0.9761870629602243,
-              0.21693045918634368
+              0.976187060024973,
+              0.2169304585340649
             ],
-            "radius": 1.00000000225514,
+            "radius": 0.9999999999999999,
             "tag": {
               "commentStart": 483,
               "end": 490,
@@ -140,8 +140,8 @@ description: Variables in memory after executing pipe.kcl
               "value": "circle2"
             },
             "to": [
-              0.9761870629602243,
-              0.21693045918634368
+              0.976187060024973,
+              0.2169304585340649
             ],
             "type": "Circle",
             "units": "in"
@@ -180,11 +180,11 @@ description: Variables in memory after executing pipe.kcl
         },
         "start": {
           "from": [
-            1.1874999990500001,
+            1.1875,
             0.0
           ],
           "to": [
-            1.1874999990500001,
+            1.1875,
             0.0
           ],
           "units": "in",
@@ -263,7 +263,7 @@ description: Variables in memory after executing pipe.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 1.1874999990500001,
+                        "n": 1.1875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -285,7 +285,7 @@ description: Variables in memory after executing pipe.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.00000000023749996596524477,
+                        "n": -0.00000000000000000011875004873811265,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -391,7 +391,7 @@ description: Variables in memory after executing pipe.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.9761870629602243,
+                        "n": 0.976187060024973,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -401,7 +401,7 @@ description: Variables in memory after executing pipe.kcl
                         }
                       },
                       {
-                        "n": 0.21693045918634368,
+                        "n": 0.2169304585340649,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -413,7 +413,7 @@ description: Variables in memory after executing pipe.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.0000000007338128321805248,
+                        "n": 0.0000000000000000003669070242385883,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -423,7 +423,7 @@ description: Variables in memory after executing pipe.kcl
                         }
                       },
                       {
-                        "n": 0.00000000016306954056475418,
+                        "n": 0.0000000000000000000815348052384398,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -523,14 +523,14 @@ description: Variables in memory after executing pipe.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.00000000023749996596524477,
+                    -0.00000000000000000011875004873811265,
                     0.0
                   ],
                   "from": [
-                    1.1874999990500001,
+                    1.1875,
                     0.0
                   ],
-                  "radius": 1.1874999992875002,
+                  "radius": 1.1875,
                   "tag": {
                     "commentStart": 361,
                     "end": 368,
@@ -540,7 +540,7 @@ description: Variables in memory after executing pipe.kcl
                     "value": "circle1"
                   },
                   "to": [
-                    1.1874999990500001,
+                    1.1875,
                     0.0
                   ],
                   "type": "Circle",
@@ -552,13 +552,13 @@ description: Variables in memory after executing pipe.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.1874999990500001,
+                    1.1875,
                     0.0
                   ],
                   "tag": null,
                   "to": [
-                    0.9761870629602243,
-                    0.21693045918634368
+                    0.976187060024973,
+                    0.2169304585340649
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -570,14 +570,14 @@ description: Variables in memory after executing pipe.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.0000000007338128321805248,
-                    0.00000000016306954056475418
+                    0.0000000000000000003669070242385883,
+                    0.0000000000000000000815348052384398
                   ],
                   "from": [
-                    0.9761870629602243,
-                    0.21693045918634368
+                    0.976187060024973,
+                    0.2169304585340649
                   ],
-                  "radius": 1.00000000225514,
+                  "radius": 0.9999999999999999,
                   "tag": {
                     "commentStart": 483,
                     "end": 490,
@@ -587,8 +587,8 @@ description: Variables in memory after executing pipe.kcl
                     "value": "circle2"
                   },
                   "to": [
-                    0.9761870629602243,
-                    0.21693045918634368
+                    0.976187060024973,
+                    0.2169304585340649
                   ],
                   "type": "Circle",
                   "units": "in"
@@ -627,11 +627,11 @@ description: Variables in memory after executing pipe.kcl
               },
               "start": {
                 "from": [
-                  1.1874999990500001,
+                  1.1875,
                   0.0
                 ],
                 "to": [
-                  1.1874999990500001,
+                  1.1875,
                   0.0
                 ],
                 "units": "in",
@@ -687,14 +687,14 @@ description: Variables in memory after executing pipe.kcl
           },
           "ccw": true,
           "center": [
-            -0.00000000023749996596524477,
+            -0.00000000000000000011875004873811265,
             0.0
           ],
           "from": [
-            1.1874999990500001,
+            1.1875,
             0.0
           ],
-          "radius": 1.1874999992875002,
+          "radius": 1.1875,
           "tag": {
             "commentStart": 361,
             "end": 368,
@@ -704,7 +704,7 @@ description: Variables in memory after executing pipe.kcl
             "value": "circle1"
           },
           "to": [
-            1.1874999990500001,
+            1.1875,
             0.0
           ],
           "type": "Circle",
@@ -717,14 +717,14 @@ description: Variables in memory after executing pipe.kcl
           },
           "ccw": true,
           "center": [
-            0.0000000007338128321805248,
-            0.00000000016306954056475418
+            0.0000000000000000003669070242385883,
+            0.0000000000000000000815348052384398
           ],
           "from": [
-            0.9761870629602243,
-            0.21693045918634368
+            0.976187060024973,
+            0.2169304585340649
           ],
-          "radius": 1.00000000225514,
+          "radius": 0.9999999999999999,
           "tag": {
             "commentStart": 483,
             "end": 490,
@@ -734,8 +734,8 @@ description: Variables in memory after executing pipe.kcl
             "value": "circle2"
           },
           "to": [
-            0.9761870629602243,
-            0.21693045918634368
+            0.976187060024973,
+            0.2169304585340649
           ],
           "type": "Circle",
           "units": "in"
@@ -774,11 +774,11 @@ description: Variables in memory after executing pipe.kcl
       },
       "start": {
         "from": [
-          1.1874999990500001,
+          1.1875,
           0.0
         ],
         "to": [
-          1.1874999990500001,
+          1.1875,
           0.0
         ],
         "units": "in",

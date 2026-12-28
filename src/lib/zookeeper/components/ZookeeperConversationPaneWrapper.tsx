@@ -19,10 +19,7 @@ import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { LayoutPanelProps } from '@src/components/layout/Panel'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
-import {
-  ZookeeperNotice,
-  zookeeperNoticeActionClassName,
-} from '@src/lib/zookeeper/components/ZookeeperNotice'
+import { ZookeeperNotice } from '@src/lib/zookeeper/components/ZookeeperNotice'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import {
   ZookeeperConversationToMarkdown,
@@ -40,13 +37,12 @@ export function ZookeeperConversationPaneWrapper(
   )
 ) {
   useSignals()
-  const { auth, settings, registry, projectSignal } = useApp()
+  const { settings, registry, projectSignal } = useApp()
   const canMigrateKcl =
     projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
       .value === '2.0'
   const { context: contextModeling } = useModelingContext()
   const settingsValues = settings.useSettings()
-  const user = auth.useUser()
   const renderFrame = (menu: React.ReactNode, content: React.ReactNode) => (
     <LayoutPanel
       title={props.layout.label}
@@ -82,7 +78,6 @@ export function ZookeeperConversationPaneWrapper(
       canMigrateKcl={canMigrateKcl}
       selectionRanges={contextModeling.selectionRanges}
       zookeeperMode={settingsValues.app.zookeeperMode}
-      userAvatarSrc={user?.image}
       onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>
         settings.actor.send({
           type: 'set.app.zookeeperMode',
@@ -107,7 +102,6 @@ export function ZookeeperPane(
         | 'canMigrateKcl'
         | 'selectionRanges'
         | 'zookeeperMode'
-        | 'userAvatarSrc'
         | 'onMlCopilotModeChange'
       >)
     | { controller?: undefined; onCopy?: () => void }
@@ -124,7 +118,6 @@ export function ZookeeperPane(
       canMigrateKcl={props.canMigrateKcl}
       selectionRanges={props.selectionRanges}
       zookeeperMode={props.zookeeperMode}
-      userAvatarSrc={props.userAvatarSrc}
       onMlCopilotModeChange={props.onMlCopilotModeChange}
     />
   ) : (
@@ -138,7 +131,9 @@ export function ZookeeperPane(
           <EditableCopyButton
             onClick={props.onCopy}
             className={getActionButtonClasses({
-              className: zookeeperNoticeActionClassName,
+              variant: 'zookeeper',
+              size: 'sm',
+              className: 'w-fit',
             })}
           />
         )}

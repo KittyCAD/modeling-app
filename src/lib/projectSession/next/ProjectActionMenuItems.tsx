@@ -8,13 +8,16 @@ import {
   PROJECT_ARCHIVE_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import { EXPORT_PROJECT_ARCHIVE_LABEL } from '@src/lib/constants'
-import type { ProjectMenuItemProps } from '@src/lib/projectSession/next/projectMenu'
-import { getProjectShellBasePath } from '@src/lib/projectSession/next/routePaths'
+import {
+  openProjectMenuCommand,
+  type ProjectMenuItemProps,
+} from '@src/lib/projectSession/next/projectMenu'
+import { selectedShell } from '@src/lib/navigation/selection'
 import { revealInFileExplorer } from '@src/lib/revealInFileExplorer'
-import { buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import { openSettingsFromMenu } from '@src/lib/settings/menu'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { keymapKeystrokesDisplay } from '@src/registry/contracts/keymap'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import {
   GetDesktopAppLink,
   OpenInDesktopAppLink,
@@ -44,12 +47,8 @@ export function ProjectSettingsMenuItem({
         onClick={() => {
           if (session.signal.aborted) return
           const navigation = router()
-          const location = navigation.location.peek()
-          const base = getProjectShellBasePath(location.pathname)
-          if (!base) return
-          void navigation.navigate(
-            buildDialogUrl(base, PATHS.SETTINGS, location.search, 'project')
-          )
+          if (!selectedShell(navigation)?.project) return
+          openSettingsFromMenu(navigation, { tab: 'project' })
           close()
         }}
       >
@@ -88,9 +87,9 @@ function SessionCommandMenuItem({
         className={className}
         disabled={disabled}
         onClick={() => {
-          if (session.signal.aborted) return
-          selectCommand(commands(), command)
-          close()
+          openProjectMenuCommand({ session, close }, () =>
+            selectCommand(commands(), command)
+          )
         }}
       >
         {label}

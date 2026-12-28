@@ -85,12 +85,44 @@ function createCoreSettings() {
             Object.values(Themes).map((v) => ({
               name: v,
               value: v,
-              isCurrent:
-                v ===
-                settingsContext.app.theme[
-                  cmdContext.argumentsToSubmit.level as SettingsLevel
-                ],
+              isCurrent: settingsContext.app.theme.shouldShowCurrentLabel(
+                cmdContext.argumentsToSubmit.level as SettingsLevel,
+                v
+              ),
             })),
+        },
+      }),
+      shininess: new Setting<'flat' | 'subtle' | 'polished'>({
+        hideOnLevel: 'project',
+        defaultValue: 'subtle',
+        description: 'How shiny the appearance of the app is.',
+        validate: (value) =>
+          value === 'flat' || value === 'subtle' || value === 'polished',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) => context.app.shininess.current,
+          options: [
+            { name: 'Flat', value: 'flat' },
+            { name: 'Subtle', value: 'subtle' },
+            { name: 'Polished', value: 'polished' },
+          ],
+        },
+      }),
+      chatColorScheme: new Setting<'blue' | 'green'>({
+        title: 'Chat color scheme',
+        hideOnLevel: 'project',
+        defaultValue: 'green',
+        description:
+          'Choose the accent color for Zookeeper messages and controls.',
+        validate: (value) => value === 'blue' || value === 'green',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.app.chatColorScheme.current,
+          options: [
+            { name: 'Zoo blue', value: 'blue' },
+            { name: 'Zookeeper Green', value: 'green' },
+          ],
         },
       }),
       reduceMotion: new Setting<boolean>({
@@ -765,6 +797,7 @@ type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
   layout: CoreSettingsType['layout'] & {
+    startupWorkspace: Setting<string | undefined>
     workspaces: Setting<readonly Workspace[]>
   }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }

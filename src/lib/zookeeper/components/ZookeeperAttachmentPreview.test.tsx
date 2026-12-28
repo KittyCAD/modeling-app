@@ -15,6 +15,20 @@ test('shows text excerpts for pastes and filenames for uploads', async () => {
   expect(await screen.findByText(contents)).toBeInTheDocument()
 })
 
+test.each([
+  [255, '±', 'Tolerance'],
+  [254, '±', 'Tolerance ±'],
+  [253, '\uFFFD', 'Tolerance \uFFFD'],
+])(
+  'respects the 256-byte paste limit with %i bytes before %s',
+  async (offset, symbol, expected) => {
+    const text = `${'Tolerance'.padEnd(offset)}${symbol} 0.1 mm`
+    const file = new File([text], 'paste.txt', { type: 'text/plain' })
+    render(<ZookeeperAttachmentPreview file={file} isPastedText={true} />)
+    expect(await screen.findByText(expected)).toBeInTheDocument()
+  }
+)
+
 afterEach(() => vi.restoreAllMocks())
 
 test('previews images, handles decode errors, and releases object URLs', () => {
