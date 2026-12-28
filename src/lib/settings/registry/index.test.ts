@@ -1,3 +1,6 @@
+import { commandBarPreferences } from '@src/lib/commandBar/registry/preferences'
+import { kclPreferences } from '@src/lib/kcl/registry/preferences'
+import { contribute } from 'plankton'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { openAccountSettings } from '@src/lib/settings/registry/accountSettings'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
@@ -28,7 +31,10 @@ describe('settings extension', () => {
   it('publishes built-in fields as independent definitions before starting the actor', async () => {
     const registry = new Registry()
     try {
-      await registry.configure([settingsRegistryItem])
+      await registry.configure([
+        settingsRegistryItem,
+        contribute(settingsFacet, () => kclPreferences),
+      ])
       const unit = registry.get(settingsFacet).modeling.defaultUnit
       const first = unit.createSetting()
       first.project = 'cm'
@@ -39,7 +45,10 @@ describe('settings extension', () => {
   })
   it('leaves the status bar free of Settings controls', async () => {
     const registry = new Registry()
-    await registry.configure([settingsRegistryItem])
+    await registry.configure([
+      settingsRegistryItem,
+      contribute(settingsFacet, () => kclPreferences),
+    ])
     expect(registry.get(statusBarGlobalItemsFacet)).toEqual([])
     await registry.dispose()
   })
@@ -66,7 +75,11 @@ describe('settings extension', () => {
       }),
     })
     try {
-      await registry.configure([owner])
+      await registry.configure([
+        owner,
+        contribute(settingsFacet, () => commandBarPreferences),
+        contribute(settingsFacet, () => kclPreferences),
+      ])
       const context = registry
         .required(settingsService)
         .actor.getSnapshot().context

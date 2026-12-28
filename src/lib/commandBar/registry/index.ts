@@ -1,3 +1,5 @@
+import { commandBarPreferences } from '@src/lib/commandBar/registry/preferences'
+import { settingsFacet } from '@src/lib/settings/registry/contract'
 import { launchFacet } from '@src/lib/navigation/registry/launch'
 import { commandLaunch } from '@src/lib/commandBar/registry/launch'
 import { CommandBarOpenButton } from '@src/lib/commandBar/CommandBarOpenButton'
@@ -60,4 +62,7 @@ const commandBar = createZdsPlugin({
   items: [commandBarHeaderItem, contribute(launchFacet, () => commandLaunch)],
   defaultSetting: 'core',
 })
-export default commandBar
+export default [
+  contribute(settingsFacet, () => commandBarPreferences),
+  commandBar,
+]

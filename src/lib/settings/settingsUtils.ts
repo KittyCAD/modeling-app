@@ -1,5 +1,4 @@
 import { readIdleTimeout } from '@src/lib/engineConnection/idleTimeout'
-import { editorPreferences } from '@src/lib/codeEditor/registry/settings'
 import type { Feature } from '@kittycad/lib'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
@@ -7,10 +6,6 @@ import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfigu
 import type { JsonValue } from '@rust/kcl-lib/bindings/serde_json/JsonValue'
 import { stringify } from 'smol-toml'
 import { updateSettingsToml } from '@src/lib/settings/toml'
-import {
-  cameraSystemToMouseControl,
-  mouseControlsToCameraSystem,
-} from '@src/lib/cameraControls'
 import {
   getInitialDefaultDir,
   overwriteProjectTomlWithNewSettings,
@@ -20,15 +15,6 @@ import {
   writeAppSettingsFile,
 } from '@src/lib/desktop'
 import { isDesktop } from '@src/lib/isDesktop'
-import type {
-  LayoutsWithMetadata,
-  LayoutWithMetadata,
-} from '@src/lib/layout/types'
-import {
-  createLayoutWithMetadata,
-  parseLayoutJsonWithMigrations,
-  parseLayoutWithMigrations,
-} from '@src/lib/layout/utils'
 import {
   getDefaultDirectoryProjectLibraryPath,
   isProjectLibrarySettings,
@@ -37,7 +23,8 @@ import {
 } from '@src/lib/projectLibraries'
 import type { ResolvedExtensionSettings } from '@src/lib/settings/extensionSettings'
 import {
-  createSettings,
+  createCatalogSettings,
+  withDomainDefaults,
   type SettingsType,
 } from '@src/lib/settings/initialSettings'
 import { Setting } from '@src/lib/settings/Setting'
@@ -53,11 +40,7 @@ import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
 import { resolveProjectLibrarySettingDefaults } from '@src/registry/contracts/projectLibraries'
-import {
-  getViewportPostEffect,
-  isViewportRendering,
-  viewportRenderingFromStoredValue,
-} from '@src/lib/settings/viewportRendering'
+import { getViewportPostEffect } from '@src/lib/settings/viewportRendering'
 import decamelize from 'decamelize'
 import { NIL as uuidNIL, v4 } from 'uuid'
 
@@ -110,227 +93,6 @@ function getTomlSettingsSection(
   return asTomlJsonObject(settingsObject?.[key])
 }
 
-type AppOnlySettingsFieldSelector = {
-  category: keyof SaveSettingsPayload
-  field: string
-}
-
-type AppOnlySettingCodec = {
-  fromToml: (value: JsonValue | undefined) => unknown
-  toToml: (value: unknown) => JsonValue | undefined
-}
-
-type AppOnlySettingsFieldDefinition = {
-  selector: AppOnlySettingsFieldSelector
-  tomlKey: string
-  codec: AppOnlySettingCodec
-}
-
-type AppOnlySettingsSectionDefinition = {
-  sectionKey: string
-  fields: readonly AppOnlySettingsFieldDefinition[]
-}
-
-function getSettingsPayloadFieldValue(
-  payload: DeepPartial<SaveSettingsPayload>,
-  selector: AppOnlySettingsFieldSelector
-): unknown {
-  const payloadRecord = payload as Record<string, Record<string, unknown>>
-  return payloadRecord[selector.category]?.[selector.field]
-}
-
-function setSettingsPayloadFieldValue(
-  payload: DeepPartial<SaveSettingsPayload>,
-  selector: AppOnlySettingsFieldSelector,
-  value: unknown
-) {
-  const payloadRecord = payload as Record<string, Record<string, unknown>>
-  payloadRecord[selector.category] = {
-    ...(payloadRecord[selector.category] ?? {}),
-    [selector.field]: value,
-  }
-}
-
-function defineAppOnlySection(
-  sectionKey: string,
-  fields: readonly AppOnlySettingsFieldDefinition[]
-): AppOnlySettingsSectionDefinition {
-  return { sectionKey, fields }
-}
-
-function defineAppOnlyField(
-  selector: AppOnlySettingsFieldSelector,
-  tomlKey: string,
-  codec: AppOnlySettingCodec
-): AppOnlySettingsFieldDefinition {
-  return { selector, tomlKey, codec }
-}
-
-function defineBooleanAppOnlyField(
-  selector: AppOnlySettingsFieldSelector,
-  tomlKey: string
-): AppOnlySettingsFieldDefinition {
-  return defineAppOnlyField(selector, tomlKey, {
-    fromToml: (value) => (typeof value === 'boolean' ? value : undefined),
-    toToml: (value) => (typeof value === 'boolean' ? value : undefined),
-  })
-}
-
-function defineNumberAppOnlyField(
-  selector: AppOnlySettingsFieldSelector,
-  tomlKey: string
-): AppOnlySettingsFieldDefinition {
-  return defineAppOnlyField(selector, tomlKey, {
-    fromToml: (value) => (typeof value === 'number' ? value : undefined),
-    toToml: (value) => (typeof value === 'number' ? value : undefined),
-  })
-}
-
-function defineStringAppOnlyField(
-  selector: AppOnlySettingsFieldSelector,
-  tomlKey: string
-): AppOnlySettingsFieldDefinition {
-  return defineAppOnlyField(selector, tomlKey, {
-    fromToml: (value) => (typeof value === 'string' ? value : undefined),
-    toToml: (value) => (typeof value === 'string' ? value : undefined),
-  })
-}
-
-function defineMappedAppOnlyField(
-  selector: AppOnlySettingsFieldSelector,
-  tomlKey: string,
-  codec: AppOnlySettingCodec
-): AppOnlySettingsFieldDefinition {
-  return defineAppOnlyField(selector, tomlKey, codec)
-}
-
-function parseLayoutSettingValue(value: unknown): LayoutWithMetadata | Error {
-  if (typeof value === 'string') {
-    return parseLayoutJsonWithMigrations(value)
-  }
-
-  return parseLayoutWithMigrations(value)
-}
-
-function defineLayoutsAppOnlyField(
-  selector: AppOnlySettingsFieldSelector,
-  tomlKey: string
-): AppOnlySettingsFieldDefinition {
-  return defineAppOnlyField(selector, tomlKey, {
-    fromToml: (value) => {
-      const layoutsValue =
-        typeof value === 'string'
-          ? (() => {
-              try {
-                return JSON.parse(value)
-              } catch {
-                return undefined
-              }
-            })()
-          : value
-      if (!layoutsValue || typeof layoutsValue !== 'object') {
-        return undefined
-      }
-
-      const layouts = Object.entries(layoutsValue).reduce<LayoutsWithMetadata>(
-        (parsedLayouts, [name, layoutValue]) => {
-          const parsed = parseLayoutSettingValue(layoutValue)
-          if (!err(parsed)) {
-            parsedLayouts[name] = parsed
-          }
-          return parsedLayouts
-        },
-        {}
-      )
-
-      return Object.keys(layouts).length > 0 ? layouts : undefined
-    },
-    toToml: (value) => {
-      if (!value || typeof value !== 'object') {
-        return undefined
-      }
-
-      const layouts = Object.entries(value).reduce<Record<string, string>>(
-        (serializedLayouts, [name, layoutValue]) => {
-          if (
-            !layoutValue ||
-            typeof layoutValue !== 'object' ||
-            !('layout' in layoutValue) ||
-            !layoutValue.layout
-          ) {
-            return serializedLayouts
-          }
-
-          const layoutWithMetadata =
-            'version' in layoutValue && typeof layoutValue.version === 'string'
-              ? (layoutValue as LayoutWithMetadata)
-              : createLayoutWithMetadata(
-                  layoutValue.layout as LayoutWithMetadata['layout']
-                )
-          serializedLayouts[name] = JSON.stringify(layoutWithMetadata)
-          return serializedLayouts
-        },
-        {}
-      )
-
-      return Object.keys(layouts).length > 0 ? layouts : undefined
-    },
-  })
-}
-
-function readAppOnlySettingsPayload(
-  settings: unknown,
-  sections: readonly AppOnlySettingsSectionDefinition[]
-): DeepPartial<SaveSettingsPayload> {
-  const payload = {} as DeepPartial<SaveSettingsPayload>
-
-  for (const sectionDef of sections) {
-    const section = getTomlSettingsSection(settings, sectionDef.sectionKey)
-
-    for (const fieldDef of sectionDef.fields) {
-      const value = fieldDef.codec.fromToml(section?.[fieldDef.tomlKey])
-      if (value !== undefined) {
-        setSettingsPayloadFieldValue(payload, fieldDef.selector, value)
-      }
-    }
-  }
-
-  return payload
-}
-
-function writeAppOnlySettingsSections(
-  payload: DeepPartial<SaveSettingsPayload>,
-  sections: readonly AppOnlySettingsSectionDefinition[]
-): Partial<Record<string, TomlJsonObject>> {
-  return Object.fromEntries(
-    sections
-      .map((sectionDef) => {
-        const section = compactRecord(
-          Object.fromEntries(
-            sectionDef.fields.map((fieldDef) => [
-              fieldDef.tomlKey,
-              fieldDef.codec.toToml(
-                getSettingsPayloadFieldValue(payload, fieldDef.selector)
-              ),
-            ])
-          )
-        ) as TomlJsonObject | undefined
-
-        return section ? [sectionDef.sectionKey, section] : undefined
-      })
-      .filter((entry) => entry !== undefined)
-      .map((entry) => entry as [string, TomlJsonObject])
-  )
-}
-
-// Configuration helpers also run outside an assembled application registry.
-function withEditorDefaults(settings: ResolvedExtensionSettings) {
-  return {
-    ...settings,
-    textEditor: { ...editorPreferences, ...settings.textEditor },
-  }
-}
-
 function readExtensionSettingsPayload(
   settings: unknown,
   extensionSettings: ResolvedExtensionSettings,
@@ -339,9 +101,7 @@ function readExtensionSettingsPayload(
   const payload = {} as DeepPartial<SaveSettingsPayload>
   const payloadRecord = payload as Record<string, Record<string, unknown>>
 
-  for (const [category, settingDefs] of Object.entries(
-    withEditorDefaults(extensionSettings)
-  )) {
+  for (const [category, settingDefs] of Object.entries(extensionSettings)) {
     for (const [settingName, definition] of Object.entries(settingDefs)) {
       const binding =
         level === 'user' ? definition.userToml : definition.projectToml
@@ -374,9 +134,7 @@ function writeExtensionSettingsSections(
   const groupedSections = new Map<string, TomlJsonObject>()
   const payloadRecord = payload as Record<string, Record<string, unknown>>
 
-  for (const [category, settingDefs] of Object.entries(
-    withEditorDefaults(extensionSettings)
-  )) {
+  for (const [category, settingDefs] of Object.entries(extensionSettings)) {
     for (const [settingName, definition] of Object.entries(settingDefs)) {
       const binding =
         level === 'user' ? definition.userToml : definition.projectToml
@@ -451,209 +209,9 @@ function mergeTomlSections(
   )
 }
 
-function mergeSettingsSectionMaps(
-  ...sectionMaps: Partial<Record<string, TomlJsonObject>>[]
-): Partial<Record<string, TomlJsonObject>> {
-  const merged = new Map<string, TomlJsonObject>()
-
-  for (const sectionMap of sectionMaps) {
-    for (const [sectionKey, sectionValue] of Object.entries(sectionMap)) {
-      merged.set(sectionKey, {
-        ...(merged.get(sectionKey) ?? {}),
-        ...sectionValue,
-      })
-    }
-  }
-
-  return Object.fromEntries(merged.entries())
-}
-
-// App-owned settings sections are serialized through Rust as opaque TOML
-// sections or flattened fields so the app can evolve them without expanding
-// the CLI/KCL schema. This registry is the migration path for future
-// plugin-owned settings bundles as well.
-const USER_APP_ONLY_SETTINGS_SECTIONS = [
-  defineAppOnlySection('app', [
-    defineStringAppOnlyField(
-      { category: 'app', field: 'shininess' },
-      'shininess'
-    ),
-    defineStringAppOnlyField(
-      { category: 'app', field: 'chatColorScheme' },
-      'chat_color_scheme'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'app', field: 'reduceMotion' },
-      'reduce_motion'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'app', field: 'allowOrbitInSketchMode' },
-      'allow_orbit_in_sketch_mode'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'app', field: 'machineApi' },
-      'machine_api'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'app', field: 'showAllFiles' },
-      'show_all_files'
-    ),
-  ]),
-  defineAppOnlySection('debug', [
-    defineBooleanAppOnlyField(
-      { category: 'debug', field: 'showPanel' },
-      'show_panel'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'debug', field: 'showModelingMachineState' },
-      'show_modeling_machine_state'
-    ),
-  ]),
-  defineAppOnlySection('modeling', [
-    defineMappedAppOnlyField(
-      { category: 'modeling', field: 'viewportRendering' },
-      'viewport_rendering',
-      {
-        fromToml: viewportRenderingFromStoredValue,
-        toToml: (value) => (isViewportRendering(value) ? value : 'default'),
-      }
-    ),
-    defineMappedAppOnlyField(
-      { category: 'modeling', field: 'mouseControls' },
-      'mouse_controls',
-      {
-        fromToml: (value) =>
-          typeof value === 'string'
-            ? mouseControlsToCameraSystem(value as never)
-            : undefined,
-        toToml: (value) =>
-          typeof value === 'string'
-            ? cameraSystemToMouseControl(value as never)
-            : undefined,
-      }
-    ),
-    defineStringAppOnlyField(
-      { category: 'modeling', field: 'gizmoType' },
-      'gizmo_type'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'modeling', field: 'enableTouchControls' },
-      'enable_touch_controls'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'modeling', field: 'useLocalRenderer' },
-      'use_local_renderer'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'modeling', field: 'showSketchGrid' },
-      'show_sketch_grid'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'modeling', field: 'snapToGrid' },
-      'snap_to_grid'
-    ),
-    defineNumberAppOnlyField(
-      { category: 'modeling', field: 'majorGridSpacing' },
-      'major_grid_spacing'
-    ),
-    defineNumberAppOnlyField(
-      { category: 'modeling', field: 'minorGridsPerMajor' },
-      'minor_grids_per_major'
-    ),
-    defineNumberAppOnlyField(
-      { category: 'modeling', field: 'snapsPerMinor' },
-      'snaps_per_minor'
-    ),
-  ]),
-  defineAppOnlySection('project', [
-    defineStringAppOnlyField(
-      { category: 'app', field: 'projectDirectory' },
-      'directory'
-    ),
-    defineStringAppOnlyField(
-      { category: 'projects', field: 'defaultProjectName' },
-      'default_project_name'
-    ),
-  ]),
-  defineAppOnlySection('command_bar', [
-    defineBooleanAppOnlyField(
-      { category: 'commandBar', field: 'includeSettings' },
-      'include_settings'
-    ),
-  ]),
-  defineAppOnlySection('layout', [
-    defineMappedAppOnlyField(
-      { category: 'layout', field: 'paneOpenBehavior' },
-      'tab_open_behavior',
-      {
-        fromToml: (value) =>
-          value === 'multiple' || value === 'single' ? value : undefined,
-        toToml: (value) =>
-          value === 'multiple' || value === 'single' ? value : undefined,
-      }
-    ),
-    defineLayoutsAppOnlyField(
-      { category: 'layout', field: 'configs' },
-      'configs'
-    ),
-  ]),
-] as const
-
-const PROJECT_APP_ONLY_SETTINGS_SECTIONS = [
-  defineAppOnlySection('app', [
-    defineBooleanAppOnlyField(
-      { category: 'app', field: 'allowOrbitInSketchMode' },
-      'allow_orbit_in_sketch_mode'
-    ),
-  ]),
-  defineAppOnlySection('debug', [
-    defineBooleanAppOnlyField(
-      { category: 'debug', field: 'showPanel' },
-      'show_panel'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'debug', field: 'showModelingMachineState' },
-      'show_modeling_machine_state'
-    ),
-  ]),
-  defineAppOnlySection('modeling', [
-    defineBooleanAppOnlyField(
-      { category: 'modeling', field: 'showSketchGrid' },
-      'show_sketch_grid'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'modeling', field: 'snapToGrid' },
-      'snap_to_grid'
-    ),
-    defineNumberAppOnlyField(
-      { category: 'modeling', field: 'majorGridSpacing' },
-      'major_grid_spacing'
-    ),
-    defineNumberAppOnlyField(
-      { category: 'modeling', field: 'minorGridsPerMajor' },
-      'minor_grids_per_major'
-    ),
-    defineNumberAppOnlyField(
-      { category: 'modeling', field: 'snapsPerMinor' },
-      'snaps_per_minor'
-    ),
-  ]),
-  defineAppOnlySection('command_bar', [
-    defineBooleanAppOnlyField(
-      { category: 'commandBar', field: 'includeSettings' },
-      'include_settings'
-    ),
-  ]),
-] as const
-
-/**
- * Convert from a rust settings struct into the JS settings struct.
- * We do this because the JS settings type has all the fancy shit
- * for hiding and showing settings.
- **/
 export function configurationToSettingsPayload(
   configuration: DeepPartial<Configuration>,
-  extensionSettings: ResolvedExtensionSettings = {}
+  extensionSettings: ResolvedExtensionSettings = withDomainDefaults()
 ): DeepPartial<SaveSettingsPayload> {
   const storedStyle = getTomlSettingsSection(
     configuration?.settings,
@@ -702,10 +260,6 @@ export function configurationToSettingsPayload(
         ),
       },
     },
-    readAppOnlySettingsPayload(
-      configuration?.settings,
-      USER_APP_ONLY_SETTINGS_SECTIONS
-    ),
     readExtensionSettingsPayload(
       configuration?.settings,
       extensionSettings,
@@ -718,7 +272,7 @@ export function configurationToSettingsPayload(
 
 export function settingsPayloadToConfiguration(
   configuration: DeepPartial<SaveSettingsPayload>,
-  extensionSettings: ResolvedExtensionSettings = {}
+  extensionSettings: ResolvedExtensionSettings = withDomainDefaults()
 ): DeepPartial<Configuration> {
   const configurationWithLegacyProjectDirectory =
     withLegacyProjectDirectoryMirroredFromLibraries(configuration)
@@ -762,16 +316,10 @@ export function settingsPayloadToConfiguration(
     ),
   })
 
-  const appOnlySections = mergeSettingsSectionMaps(
-    writeAppOnlySettingsSections(
-      configurationWithLegacyProjectDirectory,
-      USER_APP_ONLY_SETTINGS_SECTIONS
-    ),
-    writeExtensionSettingsSections(
-      configurationWithLegacyProjectDirectory,
-      extensionSettings,
-      'user'
-    )
+  const appOnlySections = writeExtensionSettingsSections(
+    configurationWithLegacyProjectDirectory,
+    extensionSettings,
+    'user'
   )
 
   const settings = compactRecord({
@@ -829,7 +377,7 @@ function deepPartialNamedViewsToNamedViews(
 
 export function projectConfigurationToSettingsPayload(
   configuration: DeepPartial<ProjectConfiguration>,
-  extensionSettings: ResolvedExtensionSettings = {}
+  extensionSettings: ResolvedExtensionSettings = withDomainDefaults()
 ): DeepPartial<SaveSettingsPayload> {
   return mergeSettingsPayloads(
     {
@@ -853,10 +401,6 @@ export function projectConfigurationToSettingsPayload(
         ),
       },
     },
-    readAppOnlySettingsPayload(
-      configuration?.settings,
-      PROJECT_APP_ONLY_SETTINGS_SECTIONS
-    ),
     readExtensionSettingsPayload(
       configuration?.settings,
       extensionSettings,
@@ -867,7 +411,7 @@ export function projectConfigurationToSettingsPayload(
 
 export function settingsPayloadToProjectConfiguration(
   configuration: DeepPartial<SaveSettingsPayload>,
-  extensionSettings: ResolvedExtensionSettings = {}
+  extensionSettings: ResolvedExtensionSettings = withDomainDefaults()
 ): DeepPartial<ProjectConfiguration> {
   const namedViews = deepPartialNamedViewsToNamedViews(
     configuration?.app?.namedViews
@@ -888,12 +432,10 @@ export function settingsPayloadToProjectConfiguration(
     fixed_size_grid: configuration?.modeling?.fixedSizeGrid,
   })
 
-  const appOnlySections = mergeSettingsSectionMaps(
-    writeAppOnlySettingsSections(
-      configuration,
-      PROJECT_APP_ONLY_SETTINGS_SECTIONS
-    ),
-    writeExtensionSettingsSections(configuration, extensionSettings, 'project')
+  const appOnlySections = writeExtensionSettingsSections(
+    configuration,
+    extensionSettings,
+    'project'
   )
 
   const settings = compactRecord({
@@ -1004,7 +546,7 @@ export async function readAndValidateSettings(
   const {
     defaultProjectLibraries = [],
     projectLibrarySettingDefaultPolicies = [],
-    extensionSettings = {},
+    extensionSettings = withDomainDefaults(),
     projectPath,
     projectSignal,
   } = options
@@ -1035,9 +577,10 @@ export async function readAndValidateSettings(
     }
   )
 
-  let settingsNext = createSettings(extensionSettings)
-  settingsNext.app.projectDirectory.default = initialDefaultDir
-  if (settingsNext.app.libraries) {
+  let settingsNext = createCatalogSettings(extensionSettings)
+  if (settingsNext.app?.projectDirectory)
+    settingsNext.app.projectDirectory.default = initialDefaultDir
+  if (settingsNext.app?.libraries) {
     settingsNext.app.libraries.default = mergeProjectLibrarySettings(
       policyDefaultProjectLibraries,
       defaultProjectLibraries
@@ -1175,35 +718,33 @@ function ownedSettingsKeys(
   definitions: ResolvedExtensionSettings
 ) {
   const user = level === 'user'
-  const sections = user
-    ? USER_APP_ONLY_SETTINGS_SECTIONS
-    : PROJECT_APP_ONLY_SETTINGS_SECTIONS
-  const keys = sections.flatMap((section) =>
-    section.fields.map(({ tomlKey }) => ({
-      sectionKey: section.sectionKey,
-      tomlKey,
-    }))
-  )
-  for (const group of Object.values(withEditorDefaults(definitions))) {
+  const keys: { sectionKey: string; tomlKey: string }[] = []
+  for (const group of Object.values(definitions)) {
     for (const definition of Object.values(group)) {
       const binding = user ? definition.userToml : definition.projectToml
       if (binding) keys.push(binding)
     }
   }
-  const modeling = ['base_unit', 'highlight_edges', 'fixed_size_grid']
-  if (user)
-    modeling.push(
-      'camera_projection',
-      'camera_orbit',
-      'enable_ssao',
-      'backface_color',
-      'show_scale_grid'
-    )
-  for (const tomlKey of modeling) keys.push({ sectionKey: 'modeling', tomlKey })
-  for (const tomlKey of user
-    ? ['stream_idle_mode', 'streamIdleMode']
-    : ['zookeeper_mode', 'named_views'])
-    keys.push({ sectionKey: 'app', tomlKey })
+  // Typed Studio sections have nested or legacy keys outside the flat codecs.
+  const modeling = definitions.modeling
+  const app = definitions.app
+  function own(owner: unknown, sectionKey: string, ...names: string[]) {
+    if (owner) for (const tomlKey of names) keys.push({ sectionKey, tomlKey })
+  }
+  own(modeling?.defaultUnit, 'modeling', 'base_unit')
+  own(modeling?.highlightEdges, 'modeling', 'highlight_edges')
+  own(modeling?.fixedSizeGrid, 'modeling', 'fixed_size_grid')
+  if (user) {
+    own(modeling?.cameraProjection, 'modeling', 'camera_projection')
+    own(modeling?.cameraOrbit, 'modeling', 'camera_orbit')
+    own(modeling?.enableSSAO, 'modeling', 'enable_ssao')
+    own(modeling?.backfaceColor, 'modeling', 'backface_color')
+    own(modeling?.showScaleGrid, 'modeling', 'show_scale_grid')
+    own(app?.streamIdleMode, 'app', 'stream_idle_mode', 'streamIdleMode')
+  } else {
+    own(app?.zookeeperMode, 'app', 'zookeeper_mode')
+    own(app?.namedViews, 'app', 'named_views')
+  }
   return keys
 }
 
@@ -1214,14 +755,14 @@ function ownedSettingsKeys(
 export async function saveSettings(
   fileOperations: FileOperationsRegistryService,
   allSettings: SettingsType,
-  extensionSettings: ResolvedExtensionSettings = {},
+  extensionSettings: ResolvedExtensionSettings = withDomainDefaults(),
   projectPath?: string,
   projectSignal?: AbortSignal
 ) {
   if (!projectPath) {
     // Get the user settings.
     const userSettingsChanges = getChangedSettingsAtLevel(allSettings, 'user')
-    const defaultDirectoryLibraryPath = allSettings.app.libraries
+    const defaultDirectoryLibraryPath = allSettings.app?.libraries
       ? getDefaultDirectoryProjectLibraryPath(allSettings.app.libraries.current)
       : undefined
     const jsAppSettings = defaultDirectoryLibraryPath
@@ -1235,7 +776,8 @@ export async function saveSettings(
       await readStoredUserSettings(fileOperations),
       settingsPayloadToConfiguration(jsAppSettings, extensionSettings),
       ownedSettingsKeys('user', extensionSettings),
-      'user'
+      'user',
+      Boolean(extensionSettings.app?.theme)
     )
 
     // Write the app settings.

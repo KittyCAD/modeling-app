@@ -1,3 +1,4 @@
+import { createCatalogSettings } from '@src/lib/settings/initialSettings'
 import { describe, expect, it } from 'vitest'
 import { contribute, Registry, slot } from 'plankton'
 import { editorPreferences } from '@src/lib/codeEditor/registry/settings'
@@ -27,6 +28,8 @@ describe('settings contributions', () => {
       expect(registry.get(settingsFacet).textEditor).toEqual(
         autosavePreferences
       )
+      const current = createCatalogSettings(registry.get(settingsFacet))
+      expect(Object.keys(current.textEditor)).toEqual(['autosave'])
       await registry.configure([])
       expect(registry.get(settingsFacet)).toEqual({})
     } finally {

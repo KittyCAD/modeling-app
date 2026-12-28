@@ -98,3 +98,30 @@ export function defineBooleanExtensionSetting({
     }
   )
 }
+
+/** TOML ownership is separate from visibility. Some user-only editors still
+ * read and preserve values written by older projects. */
+export function stored(
+  sectionKey: string,
+  tomlKey: string,
+  codec:
+    | 'string'
+    | 'number'
+    | 'boolean'
+    | Pick<ExtensionSettingTomlBinding, 'fromToml' | 'toToml'>,
+  project = false
+) {
+  const binding: ExtensionSettingTomlBinding =
+    typeof codec === 'string'
+      ? {
+          sectionKey,
+          tomlKey,
+          fromToml: (value) => (typeof value === codec ? value : undefined),
+          toToml: (value) =>
+            typeof value === codec
+              ? (value as string | number | boolean)
+              : undefined,
+        }
+      : { sectionKey, tomlKey, ...codec }
+  return { userToml: binding, projectToml: project ? binding : undefined }
+}

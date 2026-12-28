@@ -4,7 +4,11 @@ import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
 import * as desktop from '@src/lib/desktop'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
-import { createSettings } from '@src/lib/settings/initialSettings'
+import { parseSettingsToml } from '@src/lib/settings/toml'
+import {
+  createCatalogSettings,
+  createSettings,
+} from '@src/lib/settings/initialSettings'
 import {
   loadAndValidateSettings,
   readAndValidateSettings,
@@ -20,6 +24,22 @@ beforeAll(async () => {
   wasm = await loadWasm()
 })
 afterEach(() => vi.restoreAllMocks())
+
+it('preserves typed and contributed TOML keys after their owners leave the catalog', async () => {
+  const stored = {
+    settings: {
+      app: { stream_idle_mode: 60000, appearance: { theme: 'dark' as const } },
+      modeling: { base_unit: 'cm' as const },
+      text_editor: { blinking_cursor: false },
+    },
+  }
+  vi.spyOn(desktop, 'readStoredUserSettings').mockResolvedValue(stored)
+  const write = vi
+    .spyOn(desktop, 'writeAppSettingsFile')
+    .mockResolvedValue(undefined)
+  await saveSettings(testFileOperations, createCatalogSettings({}), {})
+  expect(parseSettingsToml(write.mock.calls[0][1])).toEqual(stored)
+})
 
 it('inherits later user unit changes after saving and reloading a project reset', async () => {
   const path = '/projects/first'
@@ -46,7 +66,7 @@ it('inherits later user unit changes after saving and reloading a project reset'
   expect(unit.user).toBe('in')
   expect(unit.project).toBe('in')
   unit.project = undefined
-  await saveSettings(testFileOperations, settings, {}, path)
+  await saveSettings(testFileOperations, settings, undefined, path)
   expect(userRead).not.toHaveBeenCalled()
   expect(userWrite).not.toHaveBeenCalled()
   const saved = parseProjectSettings(write.mock.calls[0][2], wasm)

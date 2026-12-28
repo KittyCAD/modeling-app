@@ -3,10 +3,7 @@ import { settingsPersistence } from '@src/lib/settings/navigation'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { prepareProjectSettings } from '@src/lib/settings/project'
 import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
-import {
-  coreDefinitions,
-  createSettings,
-} from '@src/lib/settings/initialSettings'
+import { createCatalogSettings } from '@src/lib/settings/initialSettings'
 import {
   getOnlySettingsFromContext,
   type SettingsActorType,
@@ -21,7 +18,6 @@ import { fileOperationsExtension } from '@src/registry/extensions/fileOperations
 import { observations as projectLibrariesObservations } from '@src/registry/contracts/projectLibraries'
 import {
   observations as settingsObservations,
-  settingsFacet,
   type SettingsRegistryService,
   settingsService,
 } from '@src/lib/settings/registry/contract'
@@ -64,7 +60,7 @@ export const createSettingsExtension = ({
           projectLibrariesInputs.projectLibrarySettingDefaultPoliciesFacet.value
         const actor = createActor(settingsMachine, {
           input: {
-            ...createSettings(extensionSettings),
+            ...createCatalogSettings(extensionSettings),
             defaultProjectLibraries,
             projectLibrarySettingDefaultPolicies,
             extensionSettings,
@@ -100,7 +96,6 @@ export const createSettingsExtension = ({
           return () => subscription.unsubscribe()
         },
         items: [
-          contribute(settingsFacet, coreDefinitions),
           contribute(commandsFacet, () => {
             const actor = active.value
             if (!actor) return []

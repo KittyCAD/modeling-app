@@ -1,3 +1,5 @@
+import { zookeeperPreferences } from '@src/lib/zookeeper/registry/preferences'
+import { settingsFacet } from '@src/lib/settings/registry/contract'
 import { launchFacet } from '@src/lib/navigation/registry/launch'
 import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
 import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
@@ -69,4 +71,7 @@ const zookeeper = [
   homeComposerHandoff,
 ] satisfies Extension
 
-export default zookeeper
+export default [
+  contribute(settingsFacet, () => zookeeperPreferences),
+  zookeeper,
+]

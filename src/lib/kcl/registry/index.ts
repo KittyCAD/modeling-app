@@ -1,3 +1,5 @@
+import { kclPreferences } from '@src/lib/kcl/registry/preferences'
+import { settingsFacet } from '@src/lib/settings/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { selectCommand } from '@src/lib/commandUtils'
 import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
@@ -647,6 +649,7 @@ export const kclEditorsExtension = factory({
 })
 
 export default [
+  contribute(settingsFacet, () => kclPreferences),
   selectionBindingsExtension,
   kclExecutionSettingsExtension,
   [

@@ -1,3 +1,4 @@
+import { projectLibrariesPreferences } from '@src/lib/projectLibraries/registry/preferences'
 import { computed, effect, signal } from '@preact/signals-core'
 import { writeProjectTitleToProjectToml } from '@src/lib/desktop'
 import {
@@ -847,4 +848,7 @@ export {
   invalidateProjectLibraryRealizations,
   readProjectLibraryRealizationsInvalidation,
 }
-export default projectLibrariesExtension
+export default [
+  contribute(settingsFacet, () => projectLibrariesPreferences),
+  projectLibrariesExtension,
+]

@@ -10,6 +10,13 @@ it('supplies independent autosave defaults without a registry', () => {
   expect(createSettings().textEditor.autosave.current).toBe(true)
 })
 
+it('rejects unparsed idle flags at the numeric setting boundary', () => {
+  const timeout = createSettings().app.streamIdleMode
+  expect(timeout.accepts(true)).toBe(false)
+  expect(timeout.accepts('60000')).toBe(false)
+  expect(timeout.accepts(60000)).toBe(true)
+})
+
 describe('renderer settings', () => {
   it('shows the same controls for both renderers and keeps both preferences', () => {
     const settings = createSettings()

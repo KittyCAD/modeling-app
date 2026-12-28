@@ -22,6 +22,9 @@ export class Setting<T = unknown> {
   public restartRequired: SettingProps<T>['restartRequired']
   public description?: string
   public title?: string
+  accepts(value: unknown) {
+    return value === undefined || this.validate(value as T)
+  }
   public readonly feedback?: string | false
   private validate: (v: T) => boolean
   public readonly isEnabled: (c: SettingsType) => boolean

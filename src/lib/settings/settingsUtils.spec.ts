@@ -23,7 +23,10 @@ import {
 } from '@src/lib/projectLibraries'
 import { projectLibrariesSettingsContribution } from '@src/lib/projectLibraries/settings/setting'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
-import { createSettings } from '@src/lib/settings/initialSettings'
+import {
+  createSettings,
+  withDomainDefaults,
+} from '@src/lib/settings/initialSettings'
 import type { Setting } from '@src/lib/settings/Setting'
 import {
   clearSettingsAtLevel,
@@ -57,7 +60,9 @@ const pluginExtensionSettings = {
   },
 }
 
-const projectLibrariesExtensionSettings = projectLibrariesSettingsContribution
+const projectLibrariesExtensionSettings = withDomainDefaults(
+  projectLibrariesSettingsContribution
+)
 
 const createSettingsWithProjectLibraries = () =>
   createSettings(projectLibrariesExtensionSettings)

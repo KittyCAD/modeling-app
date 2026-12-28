@@ -1,3 +1,4 @@
+import { workspacesPreferences } from '@src/lib/workspaces/registry/preferences'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import {
   appHeaderEndItemsFacet,
@@ -197,6 +198,7 @@ export const presets: WorkspaceCandidate[] = [
   interfaceWorkspace('project'),
 ]
 export default [
+  contribute(settingsFacet, () => workspacesPreferences),
   contribute(scopeAddressFacet, () => globalAddress),
   workspaceVisibility,
   contribute(settingsFacet, () => workspaceSettings),

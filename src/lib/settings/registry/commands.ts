@@ -172,7 +172,7 @@ export function settingsCommands(
   isProjectAvailable: boolean,
   send: CreateSettingsArgs['send']
 ) {
-  if (!context.commandBar.includeSettings.currentSignal.value) return []
+  if (!context.commandBar?.includeSettings.currentSignal.value) return []
   return settingsWithCommandConfigs(context).flatMap((type) => {
     const [category, name] = type.split('.')
     if (!definitions[category]?.[name]) return []

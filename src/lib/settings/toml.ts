@@ -54,7 +54,8 @@ export function updateSettingsToml(
   existing: { settings?: unknown },
   next: { settings?: unknown },
   owned: readonly { sectionKey: string; tomlKey: string }[],
-  level: 'user' | 'project'
+  level: 'user' | 'project',
+  ownsTheme = level === 'user'
 ) {
   const settings: Record<string, unknown> = Object.create(null)
   if (table(existing.settings)) {
@@ -69,7 +70,7 @@ export function updateSettingsToml(
     if (!Object.keys(section).length) delete settings[sectionKey]
   }
   const app = settings.app
-  if (table(app) && table(app.appearance) && level === 'user') {
+  if (table(app) && table(app.appearance) && ownsTheme) {
     const appearance = { ...app.appearance }
     delete appearance.theme
     if (Object.keys(appearance).length) app.appearance = appearance
