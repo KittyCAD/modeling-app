@@ -28,6 +28,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { lazy, Suspense, type ReactElement } from 'react'
 import toast from 'react-hot-toast'
 import {
@@ -573,6 +574,32 @@ describe('ProjectCard', () => {
       'src',
       'https://example.test/updated.png'
     )
+  })
+
+  test('pressing Enter without edits preserves a newer project title', async () => {
+    const user = userEvent.setup()
+    const projectActions = createProjectActions()
+    const card = (title: string) => (
+      <TestNavigation>
+        <AppProjectCard
+          project={{ ...cloudProject, title }}
+          projectActions={projectActions}
+          fileOperations={fileOperations}
+        />
+      </TestNavigation>
+    )
+    const { rerender } = render(card('Gear.kcl'))
+    clickRenameProject()
+    const input = screen.getByRole('textbox', { name: 'Project name' })
+    await waitFor(() => expect(input).toHaveFocus())
+
+    rerender(card('Flange 2'))
+    expect(input).toHaveValue('Gear')
+    await user.keyboard('{Enter}')
+
+    expect(projectActions.rename).not.toHaveBeenCalled()
+    expect(input).not.toBeInTheDocument()
+    expect(screen.getByTestId('project-title')).toHaveTextContent('Flange 2')
   })
 
   test('eagerly shows cloud project renames while sync continues', async () => {
