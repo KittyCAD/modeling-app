@@ -433,7 +433,11 @@ it('cancels a copy when the account changes during source collection', async () 
       await gate.promise
       return []
     })
-    const copy = library.duplicateToLibrary(entry, entry.libraryIds[0])
+    const copy = library.duplicateToLibrary(
+      entry,
+      entry.libraryIds?.[0] ??
+        library.getDuplicateToLibraryTargets(entry)[0].library.id
+    )
     await started.promise
     act(() => {
       user.value = { ...user.value, id: 'sam' }
