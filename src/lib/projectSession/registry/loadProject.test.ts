@@ -904,7 +904,7 @@ describe('cloud project loader', () => {
         },
       })
       const url =
-        'https://app.zoo.dev/project/remote-123?version=published&source=shared%2Blink%26notes'
+        'https://app.zoo.dev/project/remote-123?version=aquarium&source=shared%2Blink%26notes'
       const result = await loadProject(
         app,
         { type: 'cloud', projectId: 'remote-123' },

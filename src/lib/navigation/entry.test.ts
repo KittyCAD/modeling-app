@@ -74,7 +74,7 @@ it.each(['/', '/home'])('opens a legacy Aquarium link from %s', (pathname) => {
   const search = '?project-id=123&ask-open-desktop=true&file=plate.kcl'
   expect(readBookmark({ pathname, search })).toEqual({
     pathname: '/project/123',
-    search: '?file=plate.kcl&version=published',
+    search: '?file=plate.kcl&version=aquarium',
   })
 })
 

@@ -314,7 +314,7 @@ test(
   }
 )
 
-const publishedUrl = `/project/${projectId}?version=published`
+const aquariumUrl = `/project/${projectId}?version=aquarium`
 const publishedCode = '@settings(kclVersion = 3.0)\nwidth = 42\n'
 
 async function mockPublication(
@@ -360,7 +360,7 @@ test(
       .getByRole('button', { name: 'Create an editable copy' })
     await expect(copy).toBeVisible({ timeout: 30_000 })
     const file = 'file=parts%2Fplate.kcl'
-    await expect(page).toHaveURL(`${publishedUrl}&${file}`)
+    await expect(page).toHaveURL(`${aquariumUrl}&${file}`)
     await expectCode(page, 42, false)
     expect(remote.creates).toEqual([])
     expect(remote.downloads).toEqual([])
@@ -379,7 +379,7 @@ test(
     await expect(page).toHaveURL(`/project/${created.id}?${file}`)
     await expectCode(page, 42, true)
     expect(remote.uploads).toEqual([])
-    await page.goto(publishedUrl)
+    await page.goto(aquariumUrl)
     await expectCode(page, 55, false)
   }
 )
@@ -401,7 +401,7 @@ test(
     )
     await mockPublication(context, 'maker', { 'main.kcl': publishedCode })
     await setup(context, page, testInfo, [], { reload: false })
-    await page.goto(publishedUrl)
+    await page.goto(aquariumUrl)
     const draft = page.getByRole('button', { name: 'Open working copy' })
     await expect(draft).toBeVisible({ timeout: 30_000 })
     await expectCode(page, 42, false)

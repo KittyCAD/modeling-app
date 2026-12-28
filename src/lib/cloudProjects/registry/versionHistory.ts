@@ -1,4 +1,4 @@
-import { PUBLISHED_VERSION } from '@src/lib/constants'
+import { AQUARIUM_VERSION } from '@src/lib/constants'
 import { cloudRevisionLabel } from '@src/lib/cloudProjects/revisionLabel'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { VersionHistoryContribution } from '@src/lib/versionControl/registry/contract'
@@ -13,7 +13,7 @@ export function cloudVersionHistory(
     bind(opening) {
       const project = opening.project.peek()
       const id = cloudProjectId(project)
-      if (!id || project.version?.versionId === PUBLISHED_VERSION) return
+      if (!id || project.version?.versionId === AQUARIUM_VERSION) return
       return {
         owner: versions.accountId.value,
         viewing: project.version?.versionId,

@@ -1,6 +1,6 @@
 import { cloudRevisionLabel } from '@src/lib/cloudProjects/revisionLabel'
 import { computed, effect } from '@preact/signals-core'
-import { PUBLISHED_VERSION } from '@src/lib/constants'
+import { AQUARIUM_VERSION } from '@src/lib/constants'
 import { hydrateCloudProject } from '@src/lib/cloudProjects/runtime'
 import {
   downloadRemoteProjectArchive,
@@ -90,7 +90,7 @@ export function createCloudVersions(
     signal = AbortSignal.any([signal, lifetime])
     signal.throwIfAborted()
     const { files, ...metadata } =
-      versionId === PUBLISHED_VERSION
+      versionId === AQUARIUM_VERSION
         ? await downloadPublished(projectId, signal)
         : await downloadSaved(session, projectId, versionId, signal)
     signal.throwIfAborted()
@@ -142,7 +142,7 @@ export function createCloudVersions(
     }))
     return {
       files,
-      label: PUBLISHED_VERSION,
+      label: AQUARIUM_VERSION,
       title,
       defaultFile: download.entrypointFilePath,
     }

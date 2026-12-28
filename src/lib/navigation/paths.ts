@@ -1,4 +1,4 @@
-import { PROJECT_ID_QUERY_PARAM, PUBLISHED_VERSION } from '@src/lib/constants'
+import { AQUARIUM_VERSION, PROJECT_ID_QUERY_PARAM } from '@src/lib/constants'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 const HOME = '/home'
 
@@ -56,7 +56,7 @@ export function readBookmark<T extends { pathname: string; search: string }>(
   const projectId = params.get(PROJECT_ID_QUERY_PARAM)
   if (projectId && (pathname === '/' || pathname === HOME)) {
     params.delete(PROJECT_ID_QUERY_PARAM)
-    params.set('version', PUBLISHED_VERSION)
+    params.set('version', AQUARIUM_VERSION)
     return {
       ...input,
       pathname: projectRoute({ type: 'cloud', projectId }),

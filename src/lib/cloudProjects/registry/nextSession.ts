@@ -41,7 +41,7 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { selectedShell } from '@src/lib/navigation/selection'
 import { projectRoute } from '@src/lib/navigation/paths'
-import { PUBLISHED_VERSION } from '@src/lib/constants'
+import { AQUARIUM_VERSION } from '@src/lib/constants'
 import { isOffline } from '@src/lib/networkStatus'
 import { reportRejection } from '@src/lib/trap'
 
@@ -101,7 +101,7 @@ const extension = factory({
       const { version, contents } = project
       let copyPublished: (() => Promise<void>) | undefined
       if (version) {
-        if (version.versionId !== PUBLISHED_VERSION) return null
+        if (version.versionId !== AQUARIUM_VERSION) return null
         const router = observed.router.current.value
         if (!router || cloud.projectListStatus.value === 'unloaded') return null
         const canEdit = cloud.projects.value.some(
