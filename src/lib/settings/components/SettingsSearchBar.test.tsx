@@ -120,8 +120,11 @@ it.each(['/local/legacy', '/local/%2Fprojects%2Fpart', '/project/cloud-id'])(
     fireEvent.change(draft, { target: { value: 'unsaved code' } })
     const user = userEvent.setup()
     await user.type(screen.getByRole('combobox'), 'Default Unit')
+    expect(
+      await screen.findAllByRole('option', { name: /default unit/i })
+    ).toHaveLength(1)
     await user.click(
-      await screen.findByRole('option', { name: /project.*default unit/i })
+      await screen.findByRole('option', { name: /modeling.*default unit/i })
     )
     const query = new URLSearchParams(router.entry.search)
     expect(query.get('pool')).toBe('existing')
@@ -132,8 +135,11 @@ it.each(['/local/legacy', '/local/%2Fprojects%2Fpart', '/project/cloud-id'])(
     expect(draft).toHaveValue('unsaved code')
     await user.clear(screen.getByRole('combobox'))
     await user.type(screen.getByRole('combobox'), 'Default Unit')
+    expect(
+      await screen.findAllByRole('option', { name: /default unit/i })
+    ).toHaveLength(1)
     await user.click(
-      await screen.findByRole('option', { name: /project.*default unit/i })
+      await screen.findByRole('option', { name: /modeling.*default unit/i })
     )
     expect(load).toHaveBeenCalledTimes(1)
     await act(() => router!.refresh())
@@ -188,9 +194,7 @@ it('links a registered plugin search result to its actual toggle row', async () 
   const user = userEvent.setup()
   const search = screen.getByRole('combobox')
   await user.type(search, 'Named Views')
-  expect(
-    screen.queryByRole('option', { name: /project.*named views/i })
-  ).toBeNull()
+  expect(screen.queryByRole('option', { name: /named views/i })).toBeNull()
   await user.clear(search)
   expect(screen.getAllByRole('checkbox')).toHaveLength(2)
   expect(screen.getByRole('checkbox', { name: 'First plugin' })).toBeChecked()

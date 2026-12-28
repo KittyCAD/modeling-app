@@ -908,7 +908,6 @@ test(
       .poll(reasoningMotion)
       .toEqual(['zk-activity-border-chase', 'zk-activity-pulse'])
     await openUserSettings(page)
-    await page.getByRole('radio', { name: 'User' }).click()
     await page.getByTestId('reduceMotion').getByRole('checkbox').press('Space')
     await page
       .getByRole('dialog')

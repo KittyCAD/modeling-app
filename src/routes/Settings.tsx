@@ -1,4 +1,5 @@
-import { SettingsHeader } from '@src/lib/settings/components/SettingsHeader'
+import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
+import { ActionButton } from '@src/components/ActionButton'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { PluginsList } from '@src/lib/settings/components/PluginList'
@@ -46,7 +47,7 @@ const SettingsDialog = ({
   useSignals()
   const app = useApp()
   const keymap = app.registry.optional(keymapService)
-  const { section, select, close } = useSettingsNavigation()
+  const { section, close } = useSettingsNavigation()
   const hasOpenProject = projectPath !== undefined
   const defaultTab: SettingsLevel = hasOpenProject ? 'project' : 'user'
   const tab =
@@ -102,38 +103,40 @@ const SettingsDialog = ({
       <Dialog.Panel
         data-testid="settings-dialog-panel"
         data-command-bar-host
-        className="studio-dialog relative mx-auto w-[min(90vw,129.44vh)] aspect-[1.618] shadow-lg flex flex-col"
+        className="studio-dialog relative mx-auto w-[min(94vw,76rem)] h-[min(88vh,48rem)] shadow-lg grid grid-rows-1 grid-cols-[clamp(10rem,24vw,15rem)_minmax(0,1fr)] overflow-hidden"
       >
-        <SettingsHeader
-          close={close}
-          value={tab}
-          hasOpenProject={hasOpenProject}
-          keybinding={settingsSearchKeybinding}
-          onChange={(tab) => select({ tab })}
-        />
-        <div
-          className={`flex-1 grid grid-rows-1 overflow-hidden rounded-b ${
-            fieldsTab
-              ? 'grid-cols-[auto_minmax(0,1fr)] bg-2/50 dark:bg-default'
-              : tab === 'keybindings'
-                ? 'grid-cols-1 p-5'
-                : 'grid-cols-1'
-          }`}
-        >
-          <div className={fieldsTab ? 'contents' : 'hidden'}>
-            <AllSettingsFields
-              level={fieldsTab}
-              projectPath={projectPath}
-              projectReadOnly={projectReadOnly}
-              RestartButton={RestartButton}
-              ref={fieldsTab ? setScrollContainer : null}
+        <AllSettingsFields
+          level={fieldsTab}
+          projectPath={projectPath}
+          projectReadOnly={projectReadOnly}
+          RestartButton={RestartButton}
+          search={
+            <SettingsSearchBar
+              keybinding={settingsSearchKeybinding}
+              hasOpenProject={hasOpenProject}
             />
-          </div>
-          {tab === 'keybindings' ? (
+          }
+          ref={fieldsTab ? setScrollContainer : null}
+        />
+        {tab === 'keybindings' ? (
+          <div className="min-w-0 min-h-0 p-4 pr-10">
             <AllKeybindingsFields ref={setScrollContainer} />
-          ) : tab === 'plugins' ? (
-            <PluginsList ref={setScrollContainer} />
-          ) : null}
+          </div>
+        ) : tab === 'plugins' ? (
+          <PluginsList ref={setScrollContainer} />
+        ) : null}
+        <div className="absolute top-2 right-2">
+          <ActionButton
+            Element="button"
+            size="sm"
+            variant="secondary"
+            iconOnly
+            iconStart={{ icon: 'close' }}
+            type="button"
+            onClick={close}
+            aria-label="Close settings"
+            data-testid="settings-close-button"
+          />
         </div>
       </Dialog.Panel>
     </Dialog>

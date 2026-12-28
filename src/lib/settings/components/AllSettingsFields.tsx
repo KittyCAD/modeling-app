@@ -38,6 +38,7 @@ import {
 } from '@src/lib/settings/components/SettingsSectionsList'
 
 interface AllSettingsFieldsProps {
+  search?: React.ReactNode
   level: SettingsLevel | undefined
   projectPath: string | undefined
   projectReadOnly?: boolean
@@ -47,6 +48,7 @@ interface AllSettingsFieldsProps {
 export const AllSettingsFields = forwardRef(
   (
     {
+      search,
       level: activeLevel,
       projectPath,
       projectReadOnly,
@@ -54,7 +56,8 @@ export const AllSettingsFields = forwardRef(
     }: AllSettingsFieldsProps,
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
-    const level = activeLevel ?? 'user'
+    const level =
+      activeLevel ?? (projectPath !== undefined ? 'project' : 'user')
     const app = useApp()
     const { accountId, token } = useZookeeperAccount()
     const { settings, layout } = app
@@ -76,6 +79,8 @@ export const AllSettingsFields = forwardRef(
     const categories = [
       ...visibleCategories.map(({ name }) => name),
       'zookeeper',
+      'keybindings',
+      'plugins',
       'resets',
       'about',
     ]
@@ -124,20 +129,21 @@ export const AllSettingsFields = forwardRef(
     return (
       <>
         <SettingsSectionsList
+          search={search}
           categories={categories}
-          selected={selected}
+          selected={activeLevel ? selected : (section.tab ?? selected)}
           onSelect={(category) => {
-            select({ tab: level, target: sectionId(category) })
+            if (category === 'keybindings' || category === 'plugins')
+              select({ tab: category })
+            else select({ tab: level, target: sectionId(category) })
           }}
         />
-        <div className="relative overflow-y-auto text-sm text-left">
+        <div
+          hidden={!activeLevel}
+          className="relative overflow-y-auto text-sm text-left"
+        >
           <div ref={scrollRef}>
-            <fieldset
-              disabled={
-                selected === 'resets' && level === 'project' && projectReadOnly
-              }
-              className="flex min-w-0 flex-col px-6 py-5"
-            >
+            <fieldset className="flex min-w-0 flex-col px-6 py-5">
               <h2 id={sectionId(selected)} className="text-lg font-bold">
                 {selected === 'about'
                   ? 'About Design Studio'
@@ -179,6 +185,27 @@ export const AllSettingsFields = forwardRef(
                   {fields.map(renderSetting)}
                   {selected === 'resets' && (
                     <>
+                      {projectPath !== undefined && (
+                        <label className="flex items-center gap-2 pt-4 text-sm">
+                          Reset settings for
+                          <select
+                            className="studio-field px-2 py-1"
+                            value={level}
+                            onChange={(event) =>
+                              select({
+                                tab:
+                                  event.target.value === 'project'
+                                    ? 'project'
+                                    : 'user',
+                                target: sectionId('resets'),
+                              })
+                            }
+                          >
+                            <option value="user">User</option>
+                            <option value="project">This project</option>
+                          </select>
+                        </label>
+                      )}
                       <SettingsSection
                         stacked
                         title="Reset settings"
@@ -211,6 +238,7 @@ export const AllSettingsFields = forwardRef(
                             </ActionButton>
                           )}
                           <ActionButton
+                            disabled={level === 'project' && projectReadOnly}
                             variant="destructive"
                             size="sm"
                             Element="button"

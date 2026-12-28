@@ -26,21 +26,11 @@ import { isArray, uuidv4 } from '@src/lib/utils'
 import * as fsp from 'fs/promises'
 import path, { join } from 'path'
 
-const settingsSwitchTab = (page: Page) => async (tab: 'user' | 'proj') => {
-  const projectSettingsTab = page.getByRole('radio', { name: 'Project' })
-  const userSettingsTab = page.getByRole('radio', { name: 'User' })
-  const settingTheme = page.getByTestId('theme') // user tab only
-  switch (tab) {
-    case 'user':
-      await userSettingsTab.click()
-      await expect(settingTheme).toBeVisible()
-      break
-    case 'proj':
-      await projectSettingsTab.click()
-      await expect(projectSettingsTab).toBeChecked()
-      await expect(settingTheme).toHaveCount(0)
-      break
-  }
+async function editUnitFor(page: Page, level: SettingsLevel) {
+  await selectSettingsCategory(page, 'Modeling')
+  await page
+    .getByRole('combobox', { name: /edit default unit for/i })
+    .selectOption(level)
 }
 
 test.describe(
@@ -98,11 +88,7 @@ test.describe(
           // Open the settings modal with the keyboard shortcut
           await page.keyboard.press('ControlOrMeta+,')
 
-          // Go to Keybindings tab.
-          const keybindingsTab = page.getByRole('radio', {
-            name: 'Keybindings',
-          })
-          await keybindingsTab.click()
+          await selectSettingsCategory(page, 'Keybindings')
         })
 
         // Go to the hotkey for Command Palette.
@@ -174,7 +160,7 @@ test.describe(
         page.getByRole('button', {
           name: `Reset ${level}-level settings`,
         })
-      const settingInput = page.locator('#defaultUnit').getByRole('combobox')
+      const settingInput = page.getByTestId('modeling-defaultUnit')
 
       await test.step(`Open the settings modal`, async () => {
         await selectProjectAction(page, 'Project settings')
@@ -184,13 +170,10 @@ test.describe(
       })
 
       await test.step('Check settings initial values', async () => {
-        await settingsSwitchTab(page)('proj')
-        await selectSettingsCategory(page, 'Modeling')
+        await editUnitFor(page, 'project')
         await expect(settingInput).toHaveValue(settingValues.project)
 
-        await settingsSwitchTab(page)('user')
-        await expect(settingInput).toHaveCount(0)
-        await selectSettingsCategory(page, 'Modeling')
+        await editUnitFor(page, 'user')
         await expect(page.getByTestId('theme')).toHaveCount(0)
         await expect(settingInput).toHaveValue(settingValues.user)
       })
@@ -198,6 +181,9 @@ test.describe(
       await test.step('Reset user settings', async () => {
         // Click the reset settings button.
         await selectSettingsCategory(page, 'Resets')
+        await page
+          .getByRole('combobox', { name: 'Reset settings for' })
+          .selectOption('user')
         await resetButton('user').click()
 
         await expect(async () => {
@@ -213,8 +199,7 @@ test.describe(
         await expect(settingInput).toHaveValue(settingValues.default)
 
         await test.step('Check that the project settings did not change', async () => {
-          await settingsSwitchTab(page)('proj')
-          await selectSettingsCategory(page, 'Modeling')
+          await editUnitFor(page, 'project')
           await expect(settingInput).toHaveValue(settingValues.project)
         })
       })
@@ -266,7 +251,7 @@ test.describe(
         page.getByRole('button', {
           name: `Reset ${level}-level settings`,
         })
-      const settingInput = page.locator('#defaultUnit').getByRole('combobox')
+      const settingInput = page.getByTestId('modeling-defaultUnit')
       const resetToast = (level: SettingsLevel) =>
         page.getByText(`${level}-level settings were reset`)
 
@@ -278,12 +263,10 @@ test.describe(
       })
 
       await test.step('Check settings initial values', async () => {
-        await settingsSwitchTab(page)('user')
-        await selectSettingsCategory(page, 'Modeling')
+        await editUnitFor(page, 'user')
         await expect(settingInput).toHaveValue(settingValues.user)
         // Verify we're looking at the project-level settings
-        await settingsSwitchTab(page)('proj')
-        await selectSettingsCategory(page, 'Modeling')
+        await editUnitFor(page, 'project')
         await expect(settingInput).toHaveValue(settingValues.project)
       })
 
@@ -300,8 +283,7 @@ test.describe(
         await expect(settingInput).toHaveValue(settingValues.user)
 
         await test.step('Check that the user settings did not change', async () => {
-          await settingsSwitchTab(page)('user')
-          await selectSettingsCategory(page, 'Modeling')
+          await editUnitFor(page, 'user')
           await expect(settingInput).toHaveValue(settingValues.user)
         })
       })
@@ -471,14 +453,14 @@ test.describe(
           window.engineCommandManager?.clearCommandLogs()
         })
 
-        await test.step('Open settings, switch tabs and close', async () => {
+        await test.step('Open settings, change editing scope and close', async () => {
           // In a file, this link opens settings with ?settings=project, and closing
           // drops the query again. Both used to reopen the project.
           await selectProjectAction(page, 'Project settings')
           await expect(
             page.getByRole('heading', { name: 'Settings', exact: true })
           ).toBeVisible()
-          await settingsSwitchTab(page)('user')
+          await editUnitFor(page, 'user')
           await page.getByTestId('settings-close-button').click()
           await expect(
             page.getByTestId('settings-dialog-panel')
@@ -507,9 +489,7 @@ test.describe(
         await test.step('Open project settings', async () => {
           // In a file, this link opens settings with ?settings=project
           await selectProjectAction(page, 'Project settings')
-          await expect(
-            page.getByRole('radio', { name: 'Project' })
-          ).toBeChecked()
+          await expect(page.getByTestId('settings-dialog-panel')).toBeVisible()
         })
 
         await test.step('Navigate Home without closing settings', async () => {
@@ -573,8 +553,6 @@ test.describe(
         })
 
         // Selectors and constants
-        const userSettingsTab = page.getByRole('radio', { name: 'User' })
-        const projectSettingsTab = page.getByRole('radio', { name: 'Project' })
         const defaultUnitInput = page.getByTestId('modeling-defaultUnit')
         const persistedUnit = async (settingsPath: string) => {
           const storedSettings = tomlToSettings(
@@ -590,9 +568,11 @@ test.describe(
           ).toBeVisible()
         })
 
-        await test.step('Change modeling default unit within project tab', async () => {
-          await expect(projectSettingsTab).toBeChecked()
+        await test.step('Change modeling default unit for this project', async () => {
           await selectSettingsCategory(page, 'Modeling')
+          await expect(
+            page.getByRole('combobox', { name: /edit default unit for/i })
+          ).toHaveValue('project')
           await expect(defaultUnitInput).toHaveValue('cm')
           await defaultUnitInput.selectOption('yd')
           await expect(
@@ -602,10 +582,8 @@ test.describe(
           await expect.poll(() => persistedUnit(projectSettingsPath)).toBe('yd')
         })
 
-        await test.step('Change modeling default unit within user tab', async () => {
-          await userSettingsTab.click()
-          await expect(userSettingsTab).toBeChecked()
-          await selectSettingsCategory(page, 'Modeling')
+        await test.step('Change modeling default unit for the user', async () => {
+          await editUnitFor(page, 'user')
           await expect(defaultUnitInput).toHaveValue('in')
           await defaultUnitInput.selectOption('ft')
           await expect(

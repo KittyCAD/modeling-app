@@ -83,7 +83,7 @@ function openSettings(hash = '') {
 
 test('opens App and shows only the selected settings category', () => {
   openSettings()
-  expect(screen.queryByRole('button', { name: /plugins/i })).toBeNull()
+  expect(screen.getByRole('button', { name: /plugins/i })).toBeVisible()
   expect(screen.getByRole('button', { name: /app/i })).toHaveAttribute(
     'aria-current',
     'true'

@@ -94,7 +94,6 @@ hide(profile)
     const backgroundPoint = { x: 0.9, y: 0.3 }
     const openSettings = async () => {
       await openUserSettings(page)
-      await page.getByRole('radio', { name: 'User' }).click()
       await selectSettingsCategory(page, 'Modeling')
     }
     const reloadScene = async () => {
@@ -168,13 +167,12 @@ hide(profile)
     await openSettings()
     await expect(renderingOption('retrocad')).toBeChecked()
     await expect(ssao).not.toBeChecked()
-    await page.getByRole('radio', { name: 'This project' }).click()
-    await selectSettingsCategory(page, 'Modeling')
-    await expect(rendering).toHaveCount(0)
-    await expect(ssao).toHaveCount(0)
-    await page.getByRole('radio', { name: 'User' }).click()
-    await selectSettingsCategory(page, 'Modeling')
-
+    await expect(
+      page.getByTestId('viewportRendering').getByText('User only')
+    ).toBeVisible()
+    await expect(
+      page.getByTestId('enableSSAO').getByText('User only')
+    ).toBeVisible()
     await renderingOption('default').check()
     await expect(ssao).toBeEnabled()
     await page.getByTestId('settings-close-button').click()

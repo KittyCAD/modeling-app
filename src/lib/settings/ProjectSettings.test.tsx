@@ -5,7 +5,6 @@ import {
   TestDialog,
   TestView,
 } from '@src/test-setup/navigation'
-import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
 import { Setting } from '@src/lib/settings/Setting'
 import { signal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -29,40 +28,25 @@ let allowLegacyProject = false
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
-    settings: { edit: save, useSettings: () => ({}) },
+    userFeatures: { useContext: () => ({}) },
+    auth: { useAuthState: () => ({ matches: () => false, context: {} }) },
+    settings: {
+      edit: save,
+      useSettings: () => ({
+        projects: {
+          defaultProjectName: new Setting({
+            defaultValue: 'Project',
+            validate: () => true,
+          }),
+        },
+      }),
+    },
     get project() {
       if (!allowLegacyProject)
         throw new Error('The new screen accessed the legacy project')
       return legacyProject
     },
   }),
-}))
-vi.mock('@src/lib/settings/components/AllSettingsFields', () => ({
-  AllSettingsFields: ({
-    level,
-    projectReadOnly,
-  }: {
-    level: string
-    projectReadOnly?: boolean
-  }) => (
-    <div>
-      <p>Editing {level} settings</p>
-      <SettingsFieldInput
-        category="projects"
-        settingName="defaultProjectName"
-        settingsLevel="user"
-        setting={
-          new Setting<unknown>({
-            defaultValue: 'Project',
-            validate: () => true,
-          })
-        }
-      />
-      <button disabled={level === 'project' && projectReadOnly}>
-        Change setting
-      </button>
-    </div>
-  ),
 }))
 vi.mock('@src/lib/settings/components/AllKeybindingsFields', () => ({
   AllKeybindingsFields: () => <p>Custom keybindings</p>,
@@ -98,11 +82,13 @@ it('uses captured project settings without reading a legacy project or modeling 
     { initialEntries: ['/project/part?pool=existing&settings=project'] }
   )
   render(<TestView router={router} />)
-  expect(screen.getByText('Editing project settings')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Change setting' })).toBeDisabled()
-  expect(screen.getByText('This project')).toBeVisible()
-  fireEvent.click(screen.getByText('User'))
-  expect(screen.getByRole('button', { name: 'Change setting' })).toBeEnabled()
+  const scope = screen.getByRole('combobox', {
+    name: /edit default project name for/i,
+  })
+  expect(scope).toHaveValue('project')
+  expect(screen.getByTestId('projects-defaultProjectName')).toBeDisabled()
+  fireEvent.change(scope, { target: { value: 'user' } })
+  expect(screen.getByTestId('projects-defaultProjectName')).toBeEnabled()
   fireEvent.click(screen.getByText('Keybindings'))
   expect(screen.getByText('Custom keybindings')).toBeVisible()
   expect(new URLSearchParams(router.entry.search).get('pool')).toBe('existing')
@@ -171,11 +157,11 @@ it.each(['Close', 'Back'])(
     expect(router.entry.hash).toBe('#workspaces')
     fireEvent.click(await screen.findByText('Plugins'))
     fireEvent.click(screen.getByText('Keybindings'))
-    fireEvent.click(screen.getByText('User'))
+    fireEvent.click(screen.getByRole('button', { name: 'Projects' }))
     expect(router.entry.search).toBe(
       '?workspace=design&tag=a&tag=b&settings=user'
     )
-    expect(router.entry.hash).toBe('')
+    expect(router.entry.hash).toBe('#category-projects')
     const field = screen.getByTestId('projects-defaultProjectName')
     field.focus()
     fireEvent.change(field, { target: { value: 'Workbench' } })
@@ -190,7 +176,9 @@ it.each(['Close', 'Back'])(
     )
     expect(router.entry).toMatchObject({ ...initial, key: original })
     await act(() => router.navigate(1))
-    expect(await screen.findByText('Editing user settings')).toBeVisible()
+    expect(
+      await screen.findByTestId('projects-defaultProjectName')
+    ).toBeVisible()
     expect(router.entry.state).toMatchObject(initial.state)
     router.dispose()
   }

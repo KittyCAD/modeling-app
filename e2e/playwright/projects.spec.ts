@@ -2147,7 +2147,7 @@ test.describe('Project id', { tag: '@desktop' }, () => {
         .getByTestId('app-header-project-name')
         .click({ button: 'right' })
       await page.getByRole('button', { name: 'Project settings' }).click()
-      await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
+      await expect(page.getByTestId('settings-dialog-panel')).toBeVisible()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })
 
@@ -2182,7 +2182,7 @@ test.describe('Project id', { tag: '@desktop' }, () => {
         .getByTestId('app-header-project-name')
         .click({ button: 'right' })
       await page.getByRole('button', { name: 'Project settings' }).click()
-      await expect(page.getByRole('radio', { name: 'Project' })).toBeChecked()
+      await expect(page.getByTestId('settings-dialog-panel')).toBeVisible()
       await expect(page.getByTestId('project-id')).toHaveCount(0)
     })
 

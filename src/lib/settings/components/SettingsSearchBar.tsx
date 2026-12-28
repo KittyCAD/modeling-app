@@ -147,6 +147,7 @@ export function SettingsSearchBar({
   )
 
   function handleSelection({ level, name }: SettingsSearchItem) {
+    setQuery('')
     select({ tab: level, target: name })
   }
 
@@ -167,17 +168,15 @@ export function SettingsSearchBar({
           />
           <CustomIcon name="search" className="w-5 h-5 shrink-0 text-2" />
         </div>
-        <Combobox.Options className="studio-menu absolute top-full mt-2 right-0 w-80 overflow-y-auto z-50 max-h-96 cursor-pointer">
+        <Combobox.Options className="studio-menu absolute top-full mt-2 left-0 w-[min(25rem,85vw)] overflow-y-auto z-50 max-h-[min(24rem,55vh)] cursor-pointer">
           {searchResults?.map((option) => (
             <Combobox.Option
               key={`${option.category}-${option.name}-${option.level}`}
               value={option}
               className="flex flex-col items-start gap-2 px-4 py-2"
             >
-              <p className="flex-grow text-base capitalize m-0 leading-none">
-                {option.level} ·{' '}
-                {option.level !== 'plugins' && `${option.category} · `}
-                {option.displayName}
+              <p className="flex-grow text-sm capitalize m-0 leading-none">
+                {option.category} · {option.displayName}
               </p>
               {option.description && (
                 <p className="text-xs leading-tight text-2">
