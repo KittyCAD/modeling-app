@@ -1,0 +1,79 @@
+# Send a notification from an extension or plugin
+
+Use [`notificationsService`](registry/contract.ts) when a user needs to know
+the outcome of an operation. The service displays a toast and records the
+result when history is available. Activity can be closed when the operation
+finishes.
+
+## Write for someone reading later
+
+Name the operation and the affected file or project. If the user can fix a
+problem, give the next step. For example, “Couldn’t write bracket.step.
+Choose a folder you can write to and try again.”
+
+A message can outlive the screen where it appeared. Leave out credentials,
+private links, and raw server responses. Keep diagnostics in the logs.
+Use inline feedback for a field the user is still editing.
+
+## Publish from a command
+
+An extension or plugin with a Plankton Factory can observe the service.
+Resolve it when the command runs so a replacement provider takes effect.
+
+```ts
+import { factory } from 'plankton'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
+import { observeService } from '@src/registry/inputs'
+
+export const importFeedback = factory({
+  dependencies: { notifications: observeService(notificationsService) },
+  create: ({ notifications }) => ({
+    exports: {
+      imported(name: string) {
+        notifications.required().success(`Imported "${name}".`)
+      },
+    },
+  }),
+})
+```
+
+Use `info` for a change the user should know about, `success` for a completed
+task, and `error` for a failure. If the caller already has a Registry, use
+`registry.required(notificationsService)`. Pass the methods the operation needs
+into its implementation. The [project import command](../homeProjects/importProjectCommand.ts)
+uses just `loading`.
+
+## Report progress
+
+Keep the handle returned by `loading` for the lifetime of one operation.
+Use `update` to change the message. Finish with `success` or `error`, or call
+`dismiss` if the user cancels.
+
+```ts
+const progress = notifications.loading('Importing Bracket.zip...')
+try {
+  const files = await readArchive()
+  progress.update('Creating the Bracket project...')
+  await createProject(files)
+  progress.success('Imported Bracket.zip.')
+} catch (error) {
+  progress.error('Could not import Bracket.zip. Check the archive and try again.')
+  throw error
+}
+```
+
+Only the first completion enters history. Progress and cancellation stay out
+of the feed. A handle stops accepting updates when its history is replaced,
+including when the user switches accounts or environments.
+
+## Where messages go
+
+The [publisher](notifications.ts) sends outcomes to history directly. The
+[toast adapter](toastPresenter.ts) displays them. Existing callers that still
+use the toast library reach history through [a separate observer](LegacyToastCapture.tsx).
+Use one publishing path per operation.
+
+[Activity](../activity/registry/index.ts) displays the same history in an Area
+and a tray. The last 100 entries are stored locally per signed-in user,
+environment, and API origin. Signed-out history stays in memory. Users can
+mark entries as read or clear them from either view.

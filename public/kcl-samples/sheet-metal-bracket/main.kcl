@@ -3,7 +3,7 @@
 // Categories: Mechanical Components; Industrial & Manufacturing
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Input bolt pattern dimensions to mount the bracket
 mountingBoltDiameter = 1 / 4

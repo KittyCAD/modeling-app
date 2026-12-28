@@ -1,3 +1,4 @@
+import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { KclManager } from '@src/lang/KclManager'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { Command } from '@src/lib/commandTypes'
@@ -45,7 +46,8 @@ export const APP_COMMAND_IDS = Object.freeze({
 
 /** Resolve the executing editor when invoked, rather than capturing an editor. */
 export function createAppCommands(
-  getExecutingEditor: () => KclManager | undefined
+  getExecutingEditor: () => KclManager | undefined,
+  getProjectHistory: () => ProjectHistory | undefined = () => undefined
 ): readonly Command[] {
   function sendModelingEvent(event: ModelingMachineEvent): true | Error {
     const kclManager = getExecutingEditor()
@@ -100,28 +102,7 @@ export function createAppCommands(
       return
     }
 
-    const segmentNodePaths = Object.keys(state.context.segmentOverlays)
-    const selections = state.context.selectionRanges.graphSelections.filter(
-      (selection) =>
-        selection.codeRef &&
-        segmentNodePaths.includes(JSON.stringify(selection.codeRef.pathToNode))
-    )
-    const orderedSelections = selections.slice().sort((a, b) => {
-      const aStart = a.codeRef?.range?.[0] ?? 0
-      const bStart = b.codeRef?.range?.[0] ?? 0
-      return bStart - aStart
-    })
-
-    kclManager.sendModelingEvent({
-      type: 'Delete segments',
-      data: orderedSelections.flatMap((selection) =>
-        selection.codeRef ? [selection.codeRef.pathToNode] : []
-      ),
-    })
-
-    if (
-      state.context.selectionRanges.graphSelections.length > selections.length
-    ) {
+    if (state.context.selectionRanges.graphSelections.length > 0) {
       kclManager.sendModelingEvent({ type: 'Delete selection' })
     }
   }
@@ -195,13 +176,15 @@ export function createAppCommands(
       id: APP_COMMAND_IDS.editor.undo,
       displayName: 'Undo',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      onSubmit: () => getExecutingEditor()?.undo(),
+      onSubmit: () =>
+        getProjectHistory()?.run('undo') ?? getExecutingEditor()?.undo(),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.redo,
       displayName: 'Redo',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      onSubmit: () => getExecutingEditor()?.redo(),
+      onSubmit: () =>
+        getProjectHistory()?.run('redo') ?? getExecutingEditor()?.redo(),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.format,

@@ -844,6 +844,7 @@ describe.each([
     const backing: IZooDesignStudioFS = fs
     await backing.attach()
     const root = await fs.openProject('one')
+    expect(fs.savedRevision('one')).toBe('1')
     const file = paths.join(root, 'main.kcl')
     const gate = Promise.withResolvers<typeof remote>()
     vi.mocked(api.updateRemoteProject).mockReturnValueOnce(gate.promise)
@@ -859,6 +860,7 @@ describe.each([
     expect(api.updateRemoteProject).toHaveBeenCalledOnce()
     expect(resolved).not.toHaveBeenCalled()
     expect(fs.pending()).toBe(1)
+    expect(fs.savedRevision('one')).toBeUndefined()
     expect(await backing.readFile(file, 'utf8')).toBe('changed')
     expect(await backing.readFile(file, { encoding: 'utf-8' })).toBe('changed')
     const copy = await backing.readFile(file)
@@ -866,6 +868,7 @@ describe.each([
     expect(await backing.readFile(file)).toEqual(encoder.encode('changed'))
     gate.resolve({ ...remote, revision: '2' })
     await write
+    expect(fs.savedRevision('one')).toBe('2')
     expect(fs.saves.value.get('one')?.state).toBe('saved')
     expect(api.updateRemoteProject).toHaveBeenCalledWith(
       expect.objectContaining({ expectedRevision: '1' })
@@ -978,6 +981,48 @@ describe.each([
     await vi.advanceTimersByTimeAsync(0)
     expect(fs.pending()).toBe(0)
     expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+  })
+
+  it('does not download its own thumbnail while the save is still being acknowledged', async () => {
+    const { fs } = setup()
+    const root = await fs.openProject('one')
+    vi.useFakeTimers()
+    const save = Promise.withResolvers<typeof remote>()
+    vi.mocked(api.updateRemoteProject).mockReturnValueOnce(save.promise)
+    await fs.stageThumbnail(root, new Uint8Array([1, 2]))
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+
+    const saved = {
+      ...remote,
+      revision: '2',
+      files: [
+        ...remote.files,
+        {
+          id: 'thumbnail-2',
+          relative_path: 'thumbnail.png',
+          byte_size: 2,
+          sha256: 'thumbnail-hash',
+        },
+      ],
+    }
+    vi.mocked(api.getRemoteProject).mockResolvedValue(saved)
+    try {
+      await expect(fs.checkForUpdates('one', () => true)).resolves.toEqual({
+        changed: true,
+        refreshed: false,
+      })
+      expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+    } finally {
+      save.resolve(saved)
+      await vi.advanceTimersByTimeAsync(0)
+    }
+
+    await expect(fs.checkForUpdates('one', () => true)).resolves.toEqual({
+      changed: false,
+      refreshed: false,
+    })
+    expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
   })
 
   it('cancels delayed thumbnail uploads before deleting a cloud project', async () => {

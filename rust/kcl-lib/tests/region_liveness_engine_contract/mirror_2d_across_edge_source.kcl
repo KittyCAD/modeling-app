@@ -1,4 +1,4 @@
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 axisSketch = sketch(on = XY) {
   axisLine = line(start = [var 0mm, var -20mm], end = [var 0mm, var 20mm])

@@ -1,7 +1,7 @@
+import { useNavigation } from '@src/lib/navigation/NavigationView'
+import { TestNavigation } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
-import { act, render, screen, waitFor } from '@testing-library/react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: observe query cleanup in the legacy prompt flow (useLocation).
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const conversationRender = vi.hoisted(() => vi.fn())
@@ -22,11 +22,16 @@ import type {
   ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import {
+  KCL_MIGRATION_PROMPT,
+  recordMigrationRestoreCandidate,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type {
   Conversation,
   MlCopilotModeOption,
   ZookeeperAttachmentFetchState,
+  ZookeeperManagerContext,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   ZookeeperManagerStates,
@@ -72,6 +77,8 @@ type FakeSnapshot = {
     attachmentFetches: Record<string, ZookeeperAttachmentFetchState>
     attachmentsLoadedForCurrentPrompt: boolean
     awaitingResponse: boolean
+    isSendingMigration?: boolean
+    migrationOriginals?: ZookeeperManagerContext['migrationOriginals']
     accessDeniedCode?: 'payment_method_failed'
     closeReason?: string
     conversation?: Conversation
@@ -161,8 +168,11 @@ const createFakeController = ({
     checkBillingAccess: vi.fn(),
     dispose: vi.fn(),
     reconnect: vi.fn(),
+    migrateKcl: vi.fn(),
+    restoreMigration: vi.fn(async () => {}),
     removeQueued: vi.fn(),
     resumeInterruptedTurn: vi.fn(),
+    waitForProjectEdits: vi.fn(),
     sendOrQueue: vi.fn(),
     startConversation: vi.fn().mockResolvedValue(undefined),
     steer: vi.fn(),
@@ -212,7 +222,7 @@ const latestConversationProps = () => {
 }
 
 const LocationProbe = () => {
-  const location = useLocation()
+  const location = useNavigation().entry
   return <output data-testid="location-search">{location.search}</output>
 }
 
@@ -221,6 +231,31 @@ beforeEach(() => {
 })
 
 describe('ZookeeperConversationPane', () => {
+  test('keeps newly assigned conversation IDs on the shared first draft until sending', () => {
+    const fake = createFakeController({
+      actorContext: {
+        conversationId: 'new-id',
+        conversation: { exchanges: [] },
+      },
+    })
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, {
+            composer: { autoFocus: false },
+          })}
+        />
+      </TestNavigation>
+    )
+    expect(latestConversationProps().draftKey).toBe(
+      JSON.stringify(['/projects/cube', null])
+    )
+    act(() => fake.setSnapshot({ conversation: completedConversation }))
+    expect(latestConversationProps().draftKey).toBe(
+      JSON.stringify(['/projects/cube', 'new-id'])
+    )
+  })
+
   test('maps history paging state and delegates page requests to the actor', () => {
     const fake = createFakeController({
       actorContext: {
@@ -231,9 +266,9 @@ describe('ZookeeperConversationPane', () => {
       },
     })
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     const props = latestConversationProps()
     expect(props.canLoadOlderMessages).toBe(true)
@@ -253,9 +288,9 @@ describe('ZookeeperConversationPane', () => {
       },
     })
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
-      </MemoryRouter>
+      </TestNavigation>
     )
     act(() => latestConversationProps().onReconnect())
     expect(fake.actor.send).toHaveBeenCalledWith({
@@ -272,9 +307,9 @@ describe('ZookeeperConversationPane', () => {
       actorContext: { conversationId: 'unavailable-chat', setupFailed: true },
     })
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
-      </MemoryRouter>
+      </TestNavigation>
     )
 
     act(() => latestConversationProps().onNewChat?.())
@@ -321,17 +356,16 @@ describe('ZookeeperConversationPane', () => {
     })
 
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <ZookeeperConversationPane
           {...createPaneProps(fake.controller, {
             zookeeperMode: {
               project: 'project-mode',
               user: 'user-mode',
             } as PaneProps['zookeeperMode'],
-            userAvatarSrc: 'avatar.png',
           })}
         />
-      </MemoryRouter>
+      </TestNavigation>
     )
 
     const props = latestConversationProps()
@@ -362,7 +396,6 @@ describe('ZookeeperConversationPane', () => {
     expect(props.initialMlCopilotMode).toBe('project-mode')
     expect(props.modeOptions).toBe(modeOptions)
     expect(props.modeScopeKey).toBe('/projects/cube')
-    expect(props.userAvatarSrc).toBe('avatar.png')
   })
 
   test('stays reactive to actor state and controller signals', () => {
@@ -374,9 +407,9 @@ describe('ZookeeperConversationPane', () => {
     })
 
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
-      </MemoryRouter>
+      </TestNavigation>
     )
 
     expect(latestConversationProps().needsReconnect).toBe(false)
@@ -415,11 +448,14 @@ describe('ZookeeperConversationPane', () => {
     })
     const onMlCopilotModeChange = vi.fn()
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <ZookeeperConversationPane
-          {...createPaneProps(fake.controller, { onMlCopilotModeChange })}
+          {...createPaneProps(fake.controller, {
+            canMigrateKcl: true,
+            onMlCopilotModeChange,
+          })}
         />
-      </MemoryRouter>
+      </TestNavigation>
     )
     const props = latestConversationProps()
     const attachment = new File(['model'], 'model.kcl')
@@ -436,6 +472,7 @@ describe('ZookeeperConversationPane', () => {
     props.onReconnect()
     props.onCheckBilling?.()
     props.onCancel()
+    props.onMigrateKcl?.()
     props.onResumeInterruptedTurn?.()
     props.onRemoveFromQueue('queued-message')
     props.onSteer('steered-message')
@@ -451,10 +488,152 @@ describe('ZookeeperConversationPane', () => {
     expect(fake.reconnect).toHaveBeenCalledOnce()
     expect(fake.checkBillingAccess).toHaveBeenCalledOnce()
     expect(fake.cancel).toHaveBeenCalledOnce()
+    expect(fake.migrateKcl).toHaveBeenCalledOnce()
     expect(fake.resumeInterruptedTurn).toHaveBeenCalledOnce()
     expect(fake.removeQueued).toHaveBeenCalledWith('queued-message')
     expect(fake.steer).toHaveBeenCalledWith('steered-message')
     expect(onMlCopilotModeChange).toHaveBeenCalledWith('ask')
+  })
+
+  test('offers Restore after a migration stops and requires confirmation', async () => {
+    const original = {
+      requestId: 'migration-b',
+      projectId: 'local:project',
+      savedAt: 1,
+    }
+    const migrationError = {
+      error: { detail: 'Migration could not complete.' },
+    }
+    const migrated = {
+      ...completedConversation.exchanges[0],
+      responses: [
+        migrationError,
+        ...completedConversation.exchanges[0].responses,
+      ],
+      migrationRequestId: original.requestId,
+    }
+    const replayed = {
+      ...interruptedConversation.exchanges[0],
+      request: {
+        type: 'user' as const,
+        content: KCL_MIGRATION_PROMPT,
+        project_name: original.projectId,
+      },
+    }
+    const fake = createFakeController({
+      actorContext: { conversation: completedConversation },
+    })
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, { canMigrateKcl: true })}
+        />
+      </TestNavigation>
+    )
+    expect(latestConversationProps().onMigrateKcl).toBeDefined()
+
+    act(() => {
+      fake.queueSignal.value = [
+        {
+          id: original.requestId,
+          text: 'Migrate this project to KCL 3.0.',
+          attachments: [],
+          migration: {
+            request_id: original.requestId,
+            project_snapshot: {
+              project_id: original.projectId,
+              snapshot_id: original.requestId,
+            },
+          },
+        },
+      ]
+    })
+    expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+
+    act(() => {
+      fake.setSnapshot({ isSendingMigration: true })
+      fake.queueSignal.value = []
+    })
+    expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+
+    act(() => {
+      fake.setSnapshot({
+        isSendingMigration: false,
+        awaitingResponse: true,
+        conversation: {
+          exchanges: [
+            {
+              ...interruptedConversation.exchanges[0],
+              migrationRequestId: original.requestId,
+            },
+          ],
+        },
+        migrationOriginals: [original],
+      })
+    })
+    expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+    expect(latestConversationProps().onRestoreMigration).toBeUndefined()
+
+    recordMigrationRestoreCandidate(
+      fake.controller.projectPath,
+      original.requestId
+    )
+    try {
+      act(() => {
+        fake.setSnapshot(
+          {
+            awaitingResponse: false,
+            conversation: { exchanges: [replayed] },
+          },
+          ZookeeperManagerStates.ContinueCheck
+        )
+      })
+      expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+
+      act(() => {
+        fake.setSnapshot(
+          {
+            awaitingResponse: true,
+            conversation: {
+              exchanges: [{ ...replayed, responses: [migrationError] }],
+            },
+          },
+          ZookeeperManagerStates.Ready
+        )
+      })
+      expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+      expect(latestConversationProps().onRestoreMigration).toBeUndefined()
+    } finally {
+      localStorage.removeItem(
+        `zookeeper.migrationRestoreCandidate.${fake.controller.projectPath}`
+      )
+    }
+
+    act(() => {
+      fake.setSnapshot({
+        awaitingResponse: false,
+        conversation: { exchanges: [migrated] },
+      })
+    })
+    expect(latestConversationProps().onRestoreMigration).toBeDefined()
+    expect(latestConversationProps().onMigrateKcl).toBeDefined()
+    act(() => latestConversationProps().onRestoreMigration?.())
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(fake.restoreMigration).not.toHaveBeenCalled()
+    act(() => latestConversationProps().onRestoreMigration?.())
+    fireEvent.click(screen.getByRole('button', { name: 'Restore files' }))
+    await waitFor(() =>
+      expect(fake.restoreMigration).toHaveBeenCalledWith(original.requestId)
+    )
+
+    act(() => {
+      fake.setSnapshot({
+        conversation: {
+          exchanges: [migrated, ...completedConversation.exchanges],
+        },
+      })
+    })
+    expect(latestConversationProps().onRestoreMigration).toBeUndefined()
   })
 
   test('checks billing access after returning from the billing page', () => {
@@ -465,9 +644,9 @@ describe('ZookeeperConversationPane', () => {
       },
     })
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
-      </MemoryRouter>
+      </TestNavigation>
     )
 
     latestConversationProps().onOpenBilling?.()
@@ -489,9 +668,9 @@ describe('ZookeeperConversationPane', () => {
       isResumingInterruptedTurn: false,
     })
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
-      </MemoryRouter>
+      </TestNavigation>
     )
 
     const props = latestConversationProps()
@@ -512,7 +691,7 @@ describe('ZookeeperConversationPane', () => {
       },
     })
     render(
-      <MemoryRouter
+      <TestNavigation
         initialEntries={[
           '/projects/cube?zookeeper-prompt=make+a+gear&ttc-prompt=legacy&keep=yes',
         ]}
@@ -526,7 +705,7 @@ describe('ZookeeperConversationPane', () => {
           })}
         />
         <LocationProbe />
-      </MemoryRouter>
+      </TestNavigation>
     )
 
     await waitFor(() => {

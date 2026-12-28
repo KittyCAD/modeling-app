@@ -51,3 +51,36 @@ describe('native File menu project duplication', () => {
     })
   })
 })
+
+test('native Rename selects the cloud project without overriding its title', () => {
+  const send = vi.fn()
+  const currentProject = { path: '/__zoo_cloud__/cloud-id', name: 'cloud-id' }
+  const callback = modelingMenuCallbackMostActions({
+    currentProject,
+    commandBarActor: { send },
+    settingsActor: { getSnapshot: () => ({ context: { currentProject } }) },
+    getHomeProjectEntries: () => [
+      {
+        id: 'local:/projects/cloud-id',
+        localProjectPath: '/projects/cloud-id',
+        name: 'cloud-id',
+      },
+      {
+        id: 'cloud:cloud-id',
+        projectPath: currentProject.path,
+        name: 'cloud-id',
+      },
+    ],
+  } as unknown as Parameters<typeof modelingMenuCallbackMostActions>[0])
+
+  callback({ menuLabel: 'Edit.Rename project' })
+
+  expect(send).toHaveBeenCalledExactlyOnceWith({
+    type: 'Find and select command',
+    data: {
+      groupId: 'projects',
+      name: 'Rename project',
+      argDefaultValues: { oldName: 'cloud:cloud-id' },
+    },
+  })
+})

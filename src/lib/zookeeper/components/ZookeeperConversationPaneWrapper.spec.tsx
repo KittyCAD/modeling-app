@@ -1,5 +1,8 @@
-import { AreaType, LayoutType } from '@src/lib/layout/types'
-import { ZookeeperConversationPaneWrapper } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
+import { Setting } from '@src/lib/settings/Setting'
+import {
+  ZookeeperConversationPaneWrapper,
+  ZookeeperPane,
+} from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -22,12 +25,12 @@ const mocks = vi.hoisted(() => ({
   contextModeling: { selectionRanges: [] },
   conversation: { exchanges: [] },
   markdown: vi.fn(() => '# Conversation'),
+  kclVersion: '2.0',
   paneProps: undefined as Record<string, unknown> | undefined,
   settings: {
     app: { zookeeperMode: { project: undefined, user: undefined } },
   },
   settingsSend: vi.fn(),
-  user: { id: 'user-id', image: 'avatar.png' },
 }))
 
 vi.mock('@headlessui/react', () => ({
@@ -100,8 +103,12 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
-    auth: {
-      useUser: () => mocks.user,
+    projectSignal: {
+      value: {
+        executingEditor: {
+          value: { kclProgramVersionSignal: { value: mocks.kclVersion } },
+        },
+      },
     },
     settings: {
       actor: { send: mocks.settingsSend },
@@ -135,10 +142,8 @@ function renderWrapper(onClose = vi.fn()) {
       <ZookeeperConversationPaneWrapper
         controller={controller}
         layout={{
-          areaType: AreaType.Zookeeper,
           id: 'zookeeper',
           label: 'Zookeeper',
-          type: LayoutType.Simple,
         }}
         onClose={onClose}
       />
@@ -151,7 +156,27 @@ describe('ZookeeperConversationPaneWrapper', () => {
     mocks.browserSaveFile.mockClear()
     mocks.markdown.mockClear()
     mocks.paneProps = undefined
+    mocks.kclVersion = '2.0'
     mocks.settingsSend.mockClear()
+  })
+
+  test('passes New chat to the composer without duplicating it in the Area header', () => {
+    const onNewChat = vi.fn()
+    render(
+      <ZookeeperPane
+        controller={controller}
+        composer={{ autoFocus: false, onNewChat }}
+        selectionRanges={null}
+        zookeeperMode={
+          new Setting<string | undefined>({
+            defaultValue: undefined,
+            validate: () => true,
+          })
+        }
+      />
+    )
+    expect(mocks.paneProps).toMatchObject({ composer: { onNewChat } })
+    expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull()
   })
 
   test('renders the pane chrome and wires the presentation props', () => {
@@ -174,7 +199,6 @@ describe('ZookeeperConversationPaneWrapper', () => {
       controller,
       selectionRanges: mocks.contextModeling.selectionRanges,
       zookeeperMode: mocks.settings.app.zookeeperMode,
-      userAvatarSrc: mocks.user.image,
     })
 
     const changeMode = mocks.paneProps?.onMlCopilotModeChange as (
@@ -187,6 +211,19 @@ describe('ZookeeperConversationPaneWrapper', () => {
       data: { level: 'project', value: 'text-to-cad' },
     })
   })
+
+  test.each([
+    { version: '2.0', eligible: true },
+    { version: '3.0', eligible: false },
+  ])(
+    'offers migration only for KCL 2 entrypoints ($version)',
+    ({ version, eligible }) => {
+      mocks.kclVersion = version
+      renderWrapper()
+
+      expect(mocks.paneProps?.canMigrateKcl).toBe(eligible)
+    }
+  )
 
   test('offers an editable copy when the view-only project becomes available', async () => {
     await using currentRegistry = new Registry()
@@ -207,10 +244,8 @@ describe('ZookeeperConversationPaneWrapper', () => {
       <ZookeeperConversationPaneWrapper
         readOnlyProjectPath={path}
         layout={{
-          areaType: AreaType.Zookeeper,
           id: 'zookeeper',
           label: 'Zookeeper',
-          type: LayoutType.Simple,
         }}
       />
     )

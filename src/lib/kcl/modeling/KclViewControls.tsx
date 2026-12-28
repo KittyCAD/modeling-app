@@ -1,10 +1,14 @@
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { lazy, Suspense } from 'react'
 import type { RefObject } from 'react'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { createCameraViewMenuItems } from '@src/components/CameraViewMenu'
+import {
+  sketchGridMenuItems,
+  createCameraViewMenuItems,
+} from '@src/components/CameraViewMenu'
 import {
   ContextMenu,
   ContextMenuItem,
@@ -30,13 +34,19 @@ export interface KclViewControlHost {
 }
 
 export function KclViewControls({
+  settings,
+  sketching,
   resource,
   target,
   shortcuts,
+  inspectionOnly = false,
   selectionActions,
 }: {
+  settings: SettingsRegistryService
+  sketching: boolean
   resource: KclSceneResource
   shortcuts?: CameraShortcutHints
+  inspectionOnly?: boolean
   selectionActions?: ModelingSelectionActions
   target: RefObject<HTMLDivElement | null>
 }) {
@@ -46,6 +56,7 @@ export function KclViewControls({
   const selected = resource.selection.displayed.value.length > 0
   const camera = host?.sceneInfra.camControls
   if (!host || !camera) return null
+  const { showSketchGrid, snapToGrid } = settings.current.value.modeling
   const items = [
     ...createCameraViewMenuItems({
       camera,
@@ -55,31 +66,46 @@ export function KclViewControls({
       disabled,
       centerDisabled: disabled || !selected,
     }),
-    <ContextMenuItem
-      key="view-source"
-      disabled={!selectionActions?.revealSource}
-      onClick={() => {
-        selectionActions?.revealSource?.().catch(reportRejection)
-      }}
-    >
-      View KCL source code
-    </ContextMenuItem>,
+    ...(inspectionOnly
+      ? []
+      : [
+          <ContextMenuItem
+            key="view-source"
+            disabled={!selectionActions?.revealSource}
+            onClick={() => {
+              selectionActions?.revealSource?.().catch(reportRejection)
+            }}
+          >
+            View KCL source code
+          </ContextMenuItem>,
+        ]),
     <ContextMenuDivider key="gizmo-divider" />,
     <ContextMenuItem key="gizmo-toggle" onClick={host.toggleGizmo}>
       {host.gizmoType.value === 'axis' ? 'Use cube gizmo' : 'Use axis gizmo'}
     </ContextMenuItem>,
-    <ContextMenuDivider key="sketch-divider" />,
-    <ContextMenuItem
-      key="start-sketch-on-selection"
-      disabled={!selectionActions?.startSketch}
-      onClick={selectionActions?.startSketch}
-    >
-      Start sketch on selection
-    </ContextMenuItem>,
+    ...(inspectionOnly
+      ? []
+      : [
+          <ContextMenuDivider key="sketch-divider" />,
+          <ContextMenuItem
+            key="start-sketch-on-selection"
+            disabled={!selectionActions?.startSketch}
+            onClick={selectionActions?.startSketch}
+          >
+            Start sketch on selection
+          </ContextMenuItem>,
+          ...sketchGridMenuItems(
+            settings,
+            sketching,
+            showSketchGrid.currentSignal.value,
+            snapToGrid.currentSignal.value
+          ),
+        ]),
   ]
   return (
     <>
       <ContextMenu
+        data-testid="view-controls-menu"
         key={host.id}
         menuTargetElement={target}
         event="mouseup"

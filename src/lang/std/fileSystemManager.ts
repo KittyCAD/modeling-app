@@ -115,9 +115,9 @@ export class FileSystemManager {
   /**
    * Called from WASM.
    */
-  async getAllFiles(targetPath: string): Promise<string[]> {
+  async getAllFiles(targetPath: string): Promise<string> {
     const filepath = this.join(this.dir, targetPath)
-    return [...(await this.operations.readDirectory(filepath))]
+    return JSON.stringify((await this.operations.listFiles?.(filepath)) ?? [])
   }
 }
 

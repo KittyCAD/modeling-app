@@ -10,8 +10,8 @@ import { ProjectExplorerPane } from '@src/components/layout/areas/ProjectExplore
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { kclErrorsByFilename } from '@src/lang/errors'
 import { useApp, useSingletons } from '@src/lib/boot'
-import { BodiesPane } from '@src/lib/featureTree/BodiesPane'
-import { FeatureTreePane } from '@src/lib/featureTree/FeatureTreePane'
+import { BodiesPane } from '@src/lib/kcl/featureTree/BodiesPane'
+import { FeatureTreePane } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { layoutAreaLibraryFacet } from '@src/lib/layout/registry/contract'
 import type { AreaLibrary, AreaTypeDefinition } from '@src/lib/layout/types'
@@ -51,19 +51,33 @@ function ModelingArea() {
     engineSceneStreamClassNames
   )
 
+  const Replacement = engineSceneViewExtensions.find(
+    (view) =>
+      view.replacesScene && (view.shouldRegister?.(engineSceneContext) ?? true)
+  )?.Component
   return (
-    <div className="relative z-0 min-w-64 min-h-64 flex flex-col flex-1 items-center overflow-hidden">
-      <ConnectionStream
-        authToken={authToken}
-        sketchSolveDimming={sketchSolveDimming}
-        streamClassName={streamClassName || undefined}
-        streamLayers={engineSceneStreamLayers}
-        streamLayerProps={engineSceneContext}
-      />
-      <EngineSceneViewExtensionOverlay
-        extensions={engineSceneViewExtensions}
-        {...engineSceneContext}
-      />
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div
+        className={'absolute inset-0 flex ' + (Replacement ? 'invisible' : '')}
+        inert={!!Replacement}
+      >
+        <div className="relative z-0 min-w-64 min-h-64 flex flex-col flex-1 items-center overflow-hidden">
+          <ConnectionStream
+            authToken={authToken}
+            sketchSolveDimming={sketchSolveDimming}
+            streamClassName={streamClassName || undefined}
+            streamLayers={engineSceneStreamLayers}
+            streamLayerProps={engineSceneContext}
+          />
+          <EngineSceneViewExtensionOverlay
+            extensions={engineSceneViewExtensions.filter(
+              (view) => !view.replacesScene
+            )}
+            {...engineSceneContext}
+          />
+        </div>
+      </div>
+      {Replacement && <Replacement {...engineSceneContext} />}
     </div>
   )
 }
@@ -142,12 +156,12 @@ export const useDefaultAreaLibrary = () => {
           },
         },
         variables: {
-          hide: () => false,
+          hide: () => getSettings().debug.showPanel.current === false,
           shortcut: 'Shift + V',
           Component: MemoryPane,
         },
         logs: {
-          hide: () => false,
+          hide: () => getSettings().debug.showPanel.current === false,
           shortcut: 'Shift + L',
           Component: LogsPane,
         },

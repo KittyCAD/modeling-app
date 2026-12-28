@@ -8,7 +8,6 @@ import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjecti
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { KclManager } from '@src/lang/KclManager'
 import type { Artifact, ArtifactId, CodeRef } from '@src/lang/std/artifactGraph'
-import type { Coords2d } from '@src/lang/util'
 import type { PathToNode } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { DefaultPlaneStr } from '@src/lib/planes'
@@ -164,28 +163,6 @@ export interface SketchDetails {
   expressionIndexToDelete?: number
 }
 
-export interface SketchDetailsUpdate {
-  updatedEntryNodePath: PathToNode
-  updatedSketchNodePaths: PathToNode[]
-  updatedPlaneNodePath?: PathToNode
-  // see comment in SketchDetails
-  expressionIndexToDelete: number
-}
-
-export interface SegmentOverlay {
-  windowCoords: Coords2d
-  angle: number
-  group: any
-  pathToNode: PathToNode
-  visible: boolean
-  hasThreeDotMenu: boolean
-  filterValue?: string
-}
-
-export interface SegmentOverlays {
-  [pathToNodeString: string]: SegmentOverlay[]
-}
-
 export interface EdgeCutInfo {
   type: 'edgeCut'
   tagName: string
@@ -234,43 +211,18 @@ export type OffsetPlane = {
   negated: boolean
 }
 
-export type SegmentOverlayPayload =
-  | {
-      type: 'set-one'
-      pathToNodeString: string
-      seg: SegmentOverlay[]
-    }
-  | {
-      type: 'delete-one'
-      pathToNodeString: string
-    }
-  | { type: 'clear' }
-  | {
-      type: 'set-many'
-      overlays: SegmentOverlays
-    }
-
 export interface Store {
   videoElement?: HTMLVideoElement
   cameraProjection?: Setting<CameraProjectionType>
   defaultUnit?: Setting<BaseUnit>
 }
 
-export type SketchTool =
-  | 'line'
-  | 'tangentialArc'
-  | 'rectangle'
-  | 'center rectangle'
-  | 'circle'
-  | 'circleThreePoint'
-  | 'arc'
-  | 'arcThreePoint'
-  | 'none'
-
 export type MoveDesc = { line: number; snippet: string }
 
 /** Input into the Modeling machine consists of its external dependencies */
 export type ModelingMachineInput = {
+  /** The machine can outlive the scene while it finishes native sketch cleanup. */
+  isSceneCurrent?: () => boolean
   kclManager: KclManager
   engineCommandManager: ConnectionManager
   rustContext: RustContext
@@ -283,7 +235,6 @@ export type ModelingMachineInput = {
   store?: Store
 }
 export type ModelingMachineInternalContext = {
-  currentTool: SketchTool
   // This is duplicated state from sketch-solve for now,
   // long term plan is to have sketchSolve machine a sibling of modelingMachine
   showNonVisualConstraints: boolean
@@ -296,8 +247,6 @@ export type ModelingMachineInternalContext = {
   sketchEnginePathId: string
   moveDescs: MoveDesc[]
   mouseState: MouseState
-  segmentOverlays: SegmentOverlays
-  segmentHoverMap: { [pathToNodeString: string]: number }
   store: Store
   defaultPlaneVisibility: PlaneVisibilityMap
   savedDefaultPlaneVisibility: PlaneVisibilityMap
