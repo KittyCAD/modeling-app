@@ -53,7 +53,7 @@ import {
   onUnhide,
   stdLibMap,
 } from '@src/lib/operations'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isOverlap, uuidv4 } from '@src/lib/utils'
@@ -99,7 +99,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 
 export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService

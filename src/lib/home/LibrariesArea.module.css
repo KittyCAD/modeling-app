@@ -43,6 +43,37 @@
   @apply grid grid-cols-1 gap-1;
 }
 
+.view {
+  @apply flex rounded-md bg-2;
+}
+
+.view button[aria-pressed="true"] {
+  @apply bg-3 text-default;
+}
+
+.view button[aria-pressed="false"]:hover {
+  @apply bg-transparent text-default;
+}
+
+.libraries [data-project-view="tiles"] [data-project-cards] {
+  --tile-width: 13.5rem;
+  grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, var(--tile-width)), 1fr)
+    );
+  gap: 0.625rem;
+}
+
+.libraries [data-project-view="tiles"] [data-project-cards="compact"] {
+  --tile-width: 11.5rem;
+}
+
+@container designArea (width >= 66rem) {
+  .libraries [data-project-view="tiles"] [data-project-cards="compact"] {
+    --tile-width: 10rem;
+  }
+}
+
 @container designArea (width < 28rem) {
   .libraries [data-library-create] {
     width: var(--button-height);
@@ -120,7 +151,7 @@
   }
 
   .libraries [data-library-summary] > a:first-child > div {
-    @apply h-6 w-6 bg-transparent text-2;
+    @apply h-6 w-6 justify-start bg-transparent text-2;
   }
 
   .libraries [data-library-summary] > a:first-child span {
@@ -132,11 +163,19 @@
   }
 }
 
-@container designArea (width < 21rem) {
-  .libraries [data-library-count] {
-    @apply hidden;
+@container designArea (width < 24rem) {
+  .libraries [data-library-summary] {
+    @apply grid gap-y-0;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
+  .libraries [data-library-count] {
+    @apply col-span-full row-start-2;
+    padding-inline-start: 1.875rem;
+  }
+}
+
+@container designArea (width < 21rem) {
   .libraries [data-library-header] h1 {
     @apply text-sm;
   }

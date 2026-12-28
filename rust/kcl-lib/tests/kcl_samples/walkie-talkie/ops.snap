@@ -20718,10 +20718,10 @@ description: Operations executed walkie-talkie.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -20732,10 +20732,10 @@ description: Operations executed walkie-talkie.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -20746,10 +20746,10 @@ description: Operations executed walkie-talkie.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -22305,10 +22305,10 @@ description: Operations executed walkie-talkie.kcl
             "type": "Number",
             "value": 180.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -22319,10 +22319,10 @@ description: Operations executed walkie-talkie.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -22333,10 +22333,10 @@ description: Operations executed walkie-talkie.kcl
             "type": "Number",
             "value": 0.0,
             "ty": {
-              "type": "Default",
+              "type": "Known",
               "value": {
-                "len": "in",
-                "angle": "degrees"
+                "type": "Angle",
+                "value": "degrees"
               }
             }
           },
@@ -24434,7 +24434,7 @@ description: Operations executed walkie-talkie.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 23
+            "index": 26
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -24458,7 +24458,7 @@ description: Operations executed walkie-talkie.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 24
+            "index": 27
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -24482,7 +24482,7 @@ description: Operations executed walkie-talkie.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 25
+            "index": 28
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -24506,7 +24506,7 @@ description: Operations executed walkie-talkie.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 26
+            "index": 29
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -24530,7 +24530,7 @@ description: Operations executed walkie-talkie.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 27
+            "index": 30
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -24554,7 +24554,7 @@ description: Operations executed walkie-talkie.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 28
+            "index": 31
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -24578,7 +24578,7 @@ description: Operations executed walkie-talkie.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 29
+            "index": 32
           },
           {
             "type": "VariableDeclarationDeclaration"
@@ -24602,7 +24602,7 @@ description: Operations executed walkie-talkie.kcl
         "steps": [
           {
             "type": "ProgramBodyItem",
-            "index": 30
+            "index": 33
           },
           {
             "type": "VariableDeclarationDeclaration"

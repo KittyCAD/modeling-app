@@ -9,7 +9,7 @@ for (const autoSelect of [false, true]) {
       await page.route('**/__home_fixture__', (route) =>
         route.fulfill({
           contentType: 'text/html',
-          body: '<!doctype html><a href="#/library/projects" aria-label="Open Projects library">Projects</a>',
+          body: '<!doctype html><a href="#/?library=projects" aria-label="Open Projects library">Projects</a>',
         })
       )
       await page.goto('/__home_fixture__')

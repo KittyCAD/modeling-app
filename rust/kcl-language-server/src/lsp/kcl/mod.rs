@@ -600,15 +600,17 @@ impl crate::lsp::backend::Backend for Backend {
             // Update our semantic tokens.
             self.update_semantic_tokens(&tokens, &params).await;
 
-            let mut discovered_findings: Vec<_> = ast.lint_all().into_iter().flatten().collect();
-            // Filter out Z0005 (old sketch syntax) from LSP diagnostics.
-            discovered_findings.retain(|finding| finding.finding.code != "Z0005");
-            self.add_to_diagnostics(
-                &params,
-                &discovered_findings,
-                Replaces::Severities(&[DiagnosticSeverity::INFORMATION]),
-            )
-            .await;
+            if let Ok(mut findings) = ast.lint_all() {
+                // Exclude old sketch syntax. A completed lint pass replaces all
+                // previous findings, including when the last one was fixed.
+                findings.retain(|finding| finding.finding.code != "Z0005");
+                self.publish_diagnostics(
+                    &params,
+                    convert_diagnostics(&params, &findings),
+                    Replaces::Severities(&[DiagnosticSeverity::INFORMATION]),
+                )
+                .await;
+            }
         }
 
         self.notify_analysis(&params).await;
@@ -2190,7 +2192,7 @@ fn get_arg_maps_from_stdlib_in_context(
 fn position_to_char_index(position: Position, code: &str) -> usize {
     // Get the character position from the start of the file.
     let mut char_position = 0;
-    for (index, line) in code.lines().enumerate() {
+    for (index, line) in code.split('\n').enumerate() {
         if index == position.line as usize {
             char_position += position.character as usize;
             break;
@@ -2487,6 +2489,18 @@ return 42"#;
         let position = Position::new(2, 0);
         let index = position_to_char_index(position, code);
         assert_eq!(index, 12);
+    }
+
+    #[test]
+    fn test_position_to_char_index_with_different_line_endings() {
+        for code in [
+            "a = 1\nb = 2\nc = pow(12, exp = 3)",
+            "a = 1\r\nb = 2\r\nc = pow(12, exp = 3)",
+            "a = 1\r\n\nc = pow(12, exp = 3)",
+        ] {
+            let index = position_to_char_index(Position::new(2, 8), code);
+            assert_eq!(index, code.find("12").unwrap());
+        }
     }
 
     #[test]

@@ -77,7 +77,7 @@ region001 = region(segments = [sketch001.circle1])`
           await expect(modelingDialog.submitButton).toBeEnabled()
         })
         await test.step('Submit and verify', async () => {
-          await modelingDialog.submit()
+          await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
           await editor.expectEditor.toContain(
             `extrude001 = extrude(
   region001,

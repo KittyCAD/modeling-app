@@ -1,3 +1,4 @@
+import { areaFileName } from '@e2e/playwright/lib/editorTestUtils'
 import * as fsp from 'node:fs/promises'
 import path from 'node:path'
 import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -296,9 +297,7 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
       publicationTitle,
     ])
     await expect.poll(() => page.url()).toContain(`/project/${remoteProjectId}`)
-    await expect(page.getByTestId('app-header-file-name')).toHaveText(
-      'main.kcl'
-    )
+    await expect(areaFileName(page)).toHaveText('main.kcl')
 
     await expect.poll(() => apiCalls.creates.length).toBe(1)
     await expect
