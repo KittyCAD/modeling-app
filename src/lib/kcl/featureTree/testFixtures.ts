@@ -43,6 +43,7 @@ export function countedExecution(count: number) {
       getOperationCount: () => count,
       getParameterRuns: vi.fn(() => []),
       getNumericVariables: () => [],
+      getOperationForSourceRange: () => null,
       getRoots: vi.fn(() => []),
       getChildren: vi.fn(() => []),
       getOperation: vi.fn(() => null),
