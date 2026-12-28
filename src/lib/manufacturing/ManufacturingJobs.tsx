@@ -46,6 +46,8 @@ import {
 } from '@src/lib/workspaces/tabs'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
 import { selectedJob } from '@src/lib/manufacturing/navigation'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { Fragment, useEffect, useState } from 'react'
 import { validate } from 'uuid'
 import styles from './Factory.module.css'
@@ -412,10 +414,12 @@ function History({
   account,
   selected,
   inWorkspace,
+  back,
 }: {
   account: FactoryAccount
   selected?: string | null
   inWorkspace: boolean
+  back?: () => void
 } & GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
@@ -447,7 +451,7 @@ function History({
         key={jobs.find((job) => job.id === selected)?.jobVersionId}
         id={selected}
         account={account}
-        back={() => open({ action: 'all-jobs' })}
+        back={back ?? (() => open({ action: 'all-jobs' }))}
       />
     )
 
@@ -531,8 +535,13 @@ function History({
 export function JobFormView({
   binding,
   onBack,
+  onLeaveReceipt,
   placement,
-}: GlobalAreaProps & { binding?: Binding; onBack?: () => void }) {
+}: GlobalAreaProps & {
+  binding?: Binding
+  onBack?: () => void
+  onLeaveReceipt?: () => void
+}) {
   useSignals()
   const { registry } = useApp()
   const state = registry.required(factoryService).value
@@ -548,9 +557,11 @@ export function JobFormView({
           id={draft.receipt.id}
           submitted={draft}
           back={() => {
-            if (account.draft.peek() !== draft) return
-            account.discard(draft)
-            onBack?.()
+            if (account.draft.peek() === draft) {
+              account.discard(draft)
+              onBack?.()
+            }
+            onLeaveReceipt?.()
           }}
         />
       )
@@ -601,6 +612,7 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   const state = registry.required(factoryService).value
   const tabs = registry.optional(workspaceTabsService)
   const selection = tabs?.selection.value
+  const tab = tabs && selectedTab(tabs)
   const inWorkspace = selection?.workspace.id === 'manufacture'
   const firstPane =
     placement && inWorkspace
@@ -609,38 +621,54 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
         )?.id
       : undefined
   const target = state.view.target.value
-  if (
+  const pane = placement?.id
+  const tabId = selection?.tabId
+  const samePane =
+    inWorkspace && placement && selection.arrangement === placement.arrangement
+  const ownsForm =
     target &&
     tabs &&
-    placement &&
-    inWorkspace &&
-    selection?.tabId === target.tabId &&
-    selection.arrangement === placement.arrangement
-  ) {
-    const pane = target.placementId ?? firstPane
-    if (pane === placement.id) {
-      const tab = selectedTab(tabs)
-      return (
-        <JobFormView
-          placement={placement}
-          onBack={() => {
-            state.view.close()
-          }}
-          binding={
-            tab && tab.scope !== 'global'
-              ? { opening: tab.opening, activePath: tab.file }
-              : undefined
-          }
-        />
-      )
-    }
+    samePane &&
+    tabId === target.tabId &&
+    (target.placementId ?? firstPane) === pane
+  const route = registry.optional(routerService)?.selection.value
+  const { receipts } = state.view
+  const receiptEntry =
+    samePane && route && route.key === selection.entryKey
+      ? selectionEntry(route)
+      : undefined
+  const restored =
+    receiptEntry && pane ? receipts.job(receiptEntry, pane) : undefined
+  const submitted =
+    ownsForm && 'account' in state
+      ? state.account.draft.value.receipt?.id
+      : undefined
+  useEffect(() => {
+    const job = submitted ?? restored
+    if (receiptEntry && tabId && pane && job)
+      receipts.set(receiptEntry, tabId, pane, job)
+  }, [receiptEntry, tabId, pane, submitted, restored, receipts])
+  function leaveReceipt() {
+    if (receiptEntry && tabId && pane) receipts.set(receiptEntry, tabId, pane)
+  }
+  if (ownsForm) {
+    return (
+      <JobFormView
+        placement={placement}
+        onBack={() => state.view.close()}
+        onLeaveReceipt={leaveReceipt}
+        binding={
+          tab && tab.scope !== 'global'
+            ? { opening: tab.opening, activePath: tab.file }
+            : undefined
+        }
+      />
+    )
   }
   const ownsJobUrl =
-    inWorkspace &&
-    (!placement ||
-      (placement.id === firstPane &&
-        (!selection || selection.arrangement === placement.arrangement)))
-  const selected = ownsJobUrl && tabs ? selectedJob(tabs) : undefined
+    inWorkspace && (!placement || (samePane && pane === firstPane))
+  const selected =
+    restored ?? (ownsJobUrl && tabs ? selectedJob(tabs) : undefined)
   return 'account' in state ? (
     <History
       placement={placement}
@@ -648,6 +676,7 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
       account={state.account}
       selected={selected}
       inWorkspace={inWorkspace}
+      back={restored ? leaveReceipt : undefined}
     />
   ) : (
     <Manufacturing

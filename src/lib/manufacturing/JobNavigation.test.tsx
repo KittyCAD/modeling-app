@@ -14,6 +14,13 @@ import type { Layout } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { entryFor } from '@src/lib/navigation/entry'
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { initialEntry, publicPath, visitFor } from '@src/lib/navigation/visit'
+import { createBrowserBoundary } from '@src/lib/navigation/boundary'
+import { testAddresses } from '@src/test-setup/scopeAddresses'
+import type { Load } from '@src/lib/navigation/navigation'
 import {
   createJobView,
   factoryService,
@@ -27,15 +34,17 @@ const tabStore = {
   activeId: signal('selected'),
   selection: signal<{
     tabId?: string
+    entryKey?: string
     workspace: { id: string }
     arrangement?: unknown
   }>(),
   items: signal<
     {
       id: string
-      scope: 'global'
+      scope: 'global' | 'project'
       href: string
       resource?: { kind: string; id: string }
+      opening?: { project: ReturnType<typeof signal<object>> }
     }[]
   >([]),
   requestArea: (href: string, areaId: string) => ({
@@ -46,7 +55,7 @@ const tabStore = {
 }
 
 const navigate = vi.fn()
-const location = signal({ pathname: '/home', search: '', state: null })
+const router = createNavigationService()
 const detail = vi.fn()
 const startRevision = vi.fn()
 const jobs = signal<RecentJob[]>([])
@@ -80,14 +89,14 @@ vi.mock('@src/lib/boot', () => ({
         if (service === cloudStorageService && projects.value.length)
           return { projects, projectListStatus: signal('loaded') }
         if (service === workspaceTabsService) return tabStore
-        if (service === routerService) return { location, navigate }
+        if (service === routerService) return { ...router, navigate }
       },
       get: () => [],
       observe: () => signal(new Map()),
       required: (service: unknown) => {
         if (service === workspaceTabsService) return tabStore
         if (service === factoryService) return factory
-        if (service === routerService) return { navigate }
+        if (service === routerService) return { ...router, navigate }
         throw new Error('Unexpected service')
       },
     },
@@ -96,9 +105,9 @@ vi.mock('@src/lib/boot', () => ({
 afterEach(() => {
   cleanup()
   factory.peek().view.close()
+  factory.peek().view.receipts.setAccount()
   jobs.value = []
   projects.value = []
-  location.value = { pathname: '/home', search: '', state: null }
   detail.mockReset()
   startRevision.mockReset()
   tabStore.items.value = []
@@ -106,7 +115,7 @@ afterEach(() => {
   factory.peek().account.draft.value = {}
   navigate.mockReset()
   openGlobal.mockReset()
-  tabStore.selection.value = undefined
+  router.commit(entryFor('/home', selectionEntry(router.selection.peek())))
 })
 function selectJob(id?: string, arrangement?: unknown) {
   tabStore.selection.value = { workspace: { id: 'manufacture' }, arrangement }
@@ -199,13 +208,12 @@ it.each(['', '?workspace=manufacture'])(
   (search) => {
     const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
     const projectId = '75869391-7e44-41a5-9064-16cfb0d6147a'
-    location.value = { ...location.peek(), search }
     projects.value = [{ id: projectId, title: 'Assembly' }]
     jobs.value = [
       { id, projectId, title: 'Plate', status: 'New', partCount: 2 },
     ]
     render(
-      <TestNavigation>
+      <TestNavigation initialEntries={['/home' + search]}>
         <Manufacturing />
       </TestNavigation>
     )
@@ -334,27 +342,140 @@ it('shows the selected job in the first visible pane and routes other job reques
   expect(left.getByText('Job 26ff3cf1')).toBeVisible()
 })
 
-it('leaves a submitted job on its project tab without navigating', async () => {
-  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
-  const arrangement = { get: () => area('left', 'global', 'manufacturing') }
-  tabStore.selection.value = {
-    tabId: 'tab',
-    workspace: { id: 'manufacture' },
-    arrangement,
+it.each([
+  ['quote', 'one', 2],
+  ['revision', 'two', 6],
+])(
+  'restores the %s receipt on its project tab after reload',
+  async (submission, version, quantity) => {
+    const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+    const projectId = '75869391-7e44-41a5-9064-16cfb0d6147a'
+    const pathname = '/project/' + projectId
+    const href = pathname + '?file=main.kcl&workspace=manufacture'
+    const arrangement = { get: () => area('manufacturing', 'global') }
+    tabStore.items.value = [
+      {
+        id: 'selected',
+        href,
+        scope: 'project',
+        opening: { project: signal({}) },
+      },
+    ]
+    function connect() {
+      tabStore.selection.value = {
+        tabId: 'selected',
+        entryKey: router.selection.peek().key,
+        workspace: { id: 'manufacture' },
+        arrangement,
+      }
+    }
+    await router.navigate(href)
+    connect()
+    const { account, view } = factory.peek()
+    view.receipts.setAccount('account')
+    const fields = [view.receipts.persistence]
+    account.draft.value = {
+      receipt: {
+        id,
+        kind: 'submitted',
+        status: 'new',
+        current_version_id: version,
+      },
+      ...(submission === 'revision' && { jobId: id, jobVersionId: 'one' }),
+    }
+    view.open('selected', 'manufacturing')
+    detail.mockResolvedValue({
+      job: { id, status: 'new', current_version_id: version },
+      project_id: projectId,
+      current_version: {
+        id: version,
+        submitted_inputs: {
+          parts: [{ path: 'saved.kcl', project_version_id: 'v1', quantity }],
+        },
+      },
+    })
+    const ui = (
+      <TestNavigation>
+        <Manufacturing placement={{ id: 'manufacturing', arrangement }} />
+      </TestNavigation>
+    )
+    const receipt = render(ui)
+    const savedQuantity = () =>
+      screen.findByText(String(quantity), { selector: 'dd' })
+    expect(await savedQuantity()).toBeVisible()
+    expect(navigate).not.toHaveBeenCalled()
+    const visit = visitFor(selectionEntry(router.selection.peek()), fields)
+    const url = new URL(publicPath(visit), 'https://app.zoo.dev')
+    expect(url.pathname).toBe(pathname)
+    expect(url.searchParams.get('file')).toBe('main.kcl')
+
+    receipt.unmount()
+    view.close()
+    view.receipts.setAccount()
+    view.receipts.setAccount('account')
+    account.draft.value = {}
+    detail.mockClear()
+    router.commit(initialEntry(url, visit, fields))
+    connect()
+    render(ui)
+    expect(await savedQuantity()).toBeVisible()
+    expect(detail).toHaveBeenCalledExactlyOnceWith(id, expect.any(AbortSignal))
+    fireEvent.click(screen.getByRole('button', { name: 'All jobs' }))
+    expect(await screen.findByText('Submit a New Job')).toBeVisible()
+    expect(
+      visitFor(selectionEntry(router.selection.peek()), fields).entryFields
+    ).toEqual([])
   }
-  const { account, view } = factory.peek()
-  account.draft.value = { receipt: { id, kind: 'submitted', status: 'new' } }
-  view.open('tab', 'left')
-  detail.mockResolvedValue({ job: { id, status: 'new' } })
-  render(
-    <TestNavigation>
-      <Manufacturing placement={{ id: 'left', arrangement }} />
-    </TestNavigation>
+)
+
+it('publishes the receipt while another tab loads without interrupting or carrying it', async () => {
+  const { receipts } = factory.peek().view
+  receipts.setAccount('account')
+  const pending = Promise.withResolvers<undefined>()
+  const load = vi
+    .fn<Load>()
+    .mockReturnValueOnce(undefined)
+    .mockReturnValueOnce(pending.promise)
+  window.history.replaceState(null, '', '/?workspace=manufacture&job=first')
+  const boundary = createBrowserBoundary(
+    [{ path: '/home', loader: load }],
+    window,
+    false,
+    signal([receipts.persistence]),
+    testAddresses,
+    signal([])
   )
-  await screen.findByText('Job 26ff3cf1')
-  fireEvent.click(screen.getByText('All jobs'))
-  expect(view.target.peek()).toBeUndefined()
-  expect(navigate).not.toHaveBeenCalled()
+  const stop = boundary.start(router, () => undefined)
+  try {
+    await vi.waitFor(() =>
+      expect(window.history.state?.workspace).toBe('manufacture')
+    )
+    const entry = selectionEntry(router.selection.peek())
+    const next = router.navigate('/home?workspace=manufacture', {
+      state: { workspaceTabId: 'home:another' },
+    })
+    receipts.set(
+      entry,
+      'home',
+      'manufacturing',
+      '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+    )
+    expect(window.location.search).toContain('receipt=')
+    const allJobs = entryFor('/home?workspace=manufacture', entry, {
+      workspaceTabId: 'home',
+    })
+    expect(receipts.persistence.publish(allJobs)?.value).toContain('26ff3cf1')
+    expect(load.mock.calls[1][0].signal.aborted).toBe(false)
+    pending.resolve(undefined)
+    await next
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(window.history.state?.tabId).toBe('home:another')
+    expect(window.location.search).toBe('')
+  } finally {
+    pending.resolve(undefined)
+    stop()
+    window.history.replaceState(null, '', '/')
+  }
 })
 
 it('shows notes for every submitted part and marks blank notes as None', async () => {

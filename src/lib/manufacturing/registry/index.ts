@@ -9,6 +9,7 @@ import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { contribute, factory, provide } from 'plankton'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
+import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import toast from 'react-hot-toast'
 import type { Arrangement } from '@src/lib/workspaces/layout'
@@ -55,7 +56,10 @@ const account = factory({
     }>()
     let generation = 0
     return {
-      items: [provide(factoryService, state)],
+      items: [
+        provide(factoryService, state),
+        contribute(urlPersistenceFacet, () => view.receipts.persistence),
+      ],
       start: () => {
         // A draft owns its source even after the last tab leaves that project.
         const source = computed(
@@ -70,6 +74,7 @@ const account = factory({
         })
         function clearSession() {
           if (session.peek()) view.close()
+          view.receipts.setAccount()
           session.peek()?.account.dispose()
           session.value = undefined
         }
@@ -115,6 +120,7 @@ const account = factory({
             () => 'account' in state.peek()
           )
           const next = { view, userId, account, generation: ++generation }
+          view.receipts.setAccount(JSON.stringify([userId, org?.id]))
           session.value = next
           state.value = next
           void account.refresh()
