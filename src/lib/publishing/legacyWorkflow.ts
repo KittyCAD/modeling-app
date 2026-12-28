@@ -14,7 +14,11 @@ import type {
   HomeProjectActionsService,
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import type { NavigateFunction, NavigateOptions, To } from 'react-router-dom'
+import type {
+  Navigate,
+  NavigationOptions,
+  Destination,
+} from '@src/lib/navigation/entry'
 
 /** Legacy project/storage translations stay outside the reusable publication workflow. */
 export function createLegacyPublicationWorkflow({
@@ -51,13 +55,13 @@ export function createLegacyPublicationWorkflow({
     | undefined
   getEntries: () => readonly HomeProjectEntry[]
   token: string
-  navigate: NavigateFunction
+  navigate: Navigate
   willCloneProjectToCloud: boolean
 }) {
   const project = { ...sourceProject }
-  const navigateIfCurrent: NavigateFunction = (
-    to: To | number,
-    options?: NavigateOptions
+  const navigateIfCurrent: Navigate = (
+    to: Destination | number,
+    options?: NavigationOptions
   ) => {
     if (!isCurrent()) return
     return typeof to === 'number' ? navigate(to) : navigate(to, options)

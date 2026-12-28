@@ -23,7 +23,8 @@ import {
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
 import type { Artifact, ArtifactId, PathToNode, Program } from '@src/lang/wasm'
-import { errFromErrWithOutputs } from '@src/lang/wasm'
+import { artifactKey } from '@src/lib/kcl/machine/retainedSelection'
+import { errFromErrWithOutputs, recast } from '@src/lang/wasm'
 import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
 import { toPlaneName } from '@src/lib/planes'
 import type { LegacyProjectMetadata } from '@src/lib/project'
@@ -202,6 +203,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
       }
     | undefined
   try {
+    await rustContext.forkForSketch?.()
     await rustContext.clearSketchCheckpoints()
     await rustContext.hackSetProgram(
       kclManager.ast,
@@ -274,6 +276,15 @@ export const exitSketch = async (args: {
     // TODO: Do I need this video element?
     store.videoElement?.pause()
 
+    const { newSketchSource } = context
+    // Restore the whole insertion, including generated face tags, only while unchanged.
+    if (
+      newSketchSource &&
+      kclManager.path === newSketchSource.path &&
+      kclManager.code === newSketchSource.empty
+    ) {
+      kclManager.updateCodeEditor(newSketchSource.before)
+    }
     await kclManager
       .executeCode()
       .then(() => {
@@ -319,6 +330,7 @@ export const beginSketch = async ({
   plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
+  newSketchSource?: ModelingMachineContext['newSketchSource']
 }> => {
   if (!input || !input.artifactOrPlaneId) {
     return reject(new Error('No artifact or plane ID provided.'))
@@ -428,6 +440,8 @@ export const beginSketch = async ({
       ? result
       : null
 
+  const before = kclManager.code
+  const path = kclManager.path
   if (faceRequiringSourceMaterialization) {
     // Edge-cut faces and legacy sketch V1 walls need a concrete Face
     // expression before the Rust frontend can create a sketch on them.
@@ -476,7 +490,8 @@ export const beginSketch = async ({
       )
     }
 
-    return enterSketchSolveFromSketchBlockArtifact({
+    const empty = recast(legacySketchBlock.modifiedAst, wasmInstance)
+    const sketch = await enterSketchSolveFromSketchBlockArtifact({
       sketchBlockArtifact,
       kclManager,
       rustContext,
@@ -485,6 +500,10 @@ export const beginSketch = async ({
       wasmInstance,
       signal,
     })
+    return {
+      ...sketch,
+      newSketchSource: err(empty) ? undefined : { path, before, empty },
+    }
   }
 
   // Call newSketch API
@@ -497,6 +516,30 @@ export const beginSketch = async ({
 
   // Construct SketchCtor based on the result
   let sketchArgs: SketchCtor
+  const fork = await rustContext.forkForSketch?.()
+  // A fresh engine assigns its own IDs. Faces with a source path
+  // already have a fallback in findSceneObjectForPlaneSelection.
+  if (fork && (result.type === 'offsetPlane' || primitiveFace)) {
+    const previous =
+      result.type === 'offsetPlane' ? result.planeId : primitiveFace?.solidId
+    if (previous && !fork.artifactGraph.has(previous)) {
+      const key = artifactKey(kclManager.artifactGraph, previous)
+      const matches = key
+        ? [...fork.artifactGraph.keys()].filter(
+            (id) => artifactKey(fork.artifactGraph, id) === key
+          )
+        : []
+      if (matches.length !== 1)
+        return reject(
+          new Error(
+            'Could not identify the selected geometry in the sketch model.'
+          )
+        )
+      if (result.type === 'offsetPlane')
+        result = { ...result, planeId: matches[0] }
+      else if (primitiveFace) primitiveFace.solidId = matches[0]
+    }
+  }
   const setProgramOutcome = await rustContext.hackSetProgram(
     kclManager.ast,
     jsAppSettings(rustContext.settingsActor)
@@ -601,6 +644,7 @@ export const beginSketch = async ({
 
   return {
     plane: result,
+    newSketchSource: { path, before, empty: newSketchResult.kclSource.text },
     sketchSolveId: newSketchResult.sketchId,
     initialSceneGraphDelta: newSketchResult.sceneGraphDelta,
   }

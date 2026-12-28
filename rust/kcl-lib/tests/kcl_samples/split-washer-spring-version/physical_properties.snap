@@ -5,25 +5,25 @@ description: Physical properties split-washer-spring-version.kcl
 {
   "bounding_box": {
     "center": {
-      "x": -0.0007415964537109687,
-      "y": -0.0003628310029499815,
+      "x": -0.4243835373776115,
+      "y": 0.03079102284532187,
       "z": 1.0
     },
     "dimensions": {
-      "x": 8.001483192907422,
-      "y": 8.004026311512696,
+      "x": 8.848767074755225,
+      "y": 9.747360881649465,
       "z": 2.0
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 111.60135152188388
+    "value": 111.50329686593352
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 0.035823515678666096
+    "value": 0.03577659272902478
   }
 }

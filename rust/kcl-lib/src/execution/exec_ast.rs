@@ -1998,11 +1998,11 @@ impl ExecutorContext {
                 || attrs.impl_ == annotations::Impl::RustConstraint)
         {
             if let ModulePath::Std { value: std_path } = &exec_state.mod_local.path {
-                let (func, props) = crate::std::std_fn(std_path, statement_kind.expect_name())
+                let (body, props) = crate::std::std_fn(std_path, statement_kind.expect_name())
                     .map_err(|err| err.override_source_ranges(vec![metadata.source_range]))?;
                 (
                     KclValue::Function {
-                        value: Box::new(FunctionSource::rust(func, function_expression.clone(), props, attrs)),
+                        value: Box::new(FunctionSource::builtin(body, function_expression.clone(), props, attrs)),
                         meta: vec![metadata.to_owned()],
                     },
                     None,
@@ -2345,6 +2345,8 @@ fn var_in_own_ref_err(e: KclError, being_declared: &Option<String>) -> KclError 
     KclError::UndefinedValue { details, name }
 }
 
+/// The sketch ID and its supporting surface, kept together from scene setup
+/// through finalization. Sketch-mode edits recover the surface from the cache.
 #[derive(Debug)]
 pub(super) struct PreparedSketch {
     pub(super) id: ObjectId,

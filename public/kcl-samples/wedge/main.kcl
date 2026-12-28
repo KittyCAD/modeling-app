@@ -2,7 +2,7 @@
 // A wedge is a triangular prism defined by it's length, width, and height.
 // Categories: Science & Education; Parametric
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Define parameters
 length = 10

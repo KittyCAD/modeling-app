@@ -54,6 +54,13 @@ export function availablePlugins(
 
 export const zookeeperPreferences = [
   {
+    name: 'zookeeperSimulations',
+    displayName: 'Simulation permissions',
+    description: 'Ask every time, Always Allow or Never run simulations',
+    category: 'Zookeeper',
+    level: 'user',
+  },
+  {
     name: 'zookeeperInstructions',
     displayName: 'System prompt',
     description: 'Personal instructions and the default Zookeeper prompt',

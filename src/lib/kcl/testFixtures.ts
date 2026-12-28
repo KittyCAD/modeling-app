@@ -72,6 +72,7 @@ export function createTestKclRuntime() {
     state: signal(emptyExecState()),
     executing: signal(false),
     logs: signal<string[]>([]),
+    machineFailure: signal<KclRuntime['machineFailure']['value']>(undefined),
     failed: signal(false),
     execute: vi.fn<KclRuntime['execute']>(async () => emptyExecState()),
     exportModel: vi

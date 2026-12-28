@@ -3,7 +3,8 @@ import { useEffect, useId, useState } from 'react'
 import { useApp } from '@src/lib/boot'
 import { receivesShortcut } from '@src/lib/apiAccount/placement'
 import type { GlobalAreaProps } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
+import { apiShortcut } from '@src/lib/apiAccount/navigation'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { External } from '@src/lib/apiAccount/External'
 import styles from './Integrations.module.css'
@@ -271,13 +272,10 @@ function Snippet({ command }: { command: string }) {
 export function IntegrationsPanel({ placement }: GlobalAreaProps) {
   useSignals()
   const { registry } = useApp()
-  const { search, key } = registry.required(routerService).location.value
+  const { guide, key } = apiShortcut(registry.required(routerService))
   const target = receivesShortcut(placement, 'api.integrations')
   return (
-    <IntegrationsArea
-      requestedGuide={target ? new URLSearchParams(search).get('guide') : null}
-      requestKey={key}
-    />
+    <IntegrationsArea requestedGuide={target ? guide : null} requestKey={key} />
   )
 }
 

@@ -37,7 +37,10 @@ export function createKclViewExecution(
   capability: KclExecutionCapability,
   session: Pick<KclSession, 'execute' | 'dispose'>,
   readRevision: () => unknown = () => undefined,
-  readConfiguration: () => object | undefined = () => undefined
+  readConfiguration: () => object | undefined = () => undefined,
+  readMachineFailure?: () =>
+    | { error: Error; failedSources: KclSourceSnapshot }
+    | undefined
 ) {
   const state = signal<Omit<KclViewExecutionState, 'stale' | 'revision'>>({
     running: false,
@@ -129,6 +132,22 @@ export function createKclViewExecution(
     state: computed<KclViewExecutionState>(() => {
       const capture = executor.result(capability).value
       const native = state.value
+      const machine = readMachineFailure?.()
+      if (machine && !native.running && !capture.running) {
+        const { failedSources } = machine
+        const input = failedSources.files.get(failedSources.src)
+        if (
+          input &&
+          new TextDecoder().decode(input) === executor.editor.contents.value
+        )
+          return {
+            ...machine,
+            revision: completedRevision,
+            running: false,
+            stale: true,
+            successfulSources: published?.sources,
+          }
+      }
       return {
         ...native,
         revision: completedRevision,

@@ -1,9 +1,8 @@
-import { snap, type Rect } from '@src/lib/dragging/gesture'
+import type { Rect } from '@src/lib/dragging/gesture'
 import {
   emptyId,
   leaves,
   type Layout,
-  type LayoutLeaf,
   updateLayout,
 } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
@@ -11,6 +10,7 @@ import { area } from '@src/lib/workspaces/presets'
 export { emptyId } from '@src/lib/workspaces/layout'
 // A grid step includes the gutter after each square. Split weights exclude it.
 export const gutter = 6
+export const railSize = 36
 export const grid = 60
 export const areaRadius = 10
 export function snapEnd(position: number) {
@@ -26,16 +26,46 @@ export function contains(r: Rect, x: number, y: number) {
   return x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height
 }
 
+export type ExpandedSize = {
+  direction: 'horizontal' | 'vertical'
+  size: number
+}
+
 /** Measure prospective panel weights without creating Editors, scenes or React roots. */
 export function measureLayout(
   root: Layout,
   bounds: Rect,
-  hidden: ReadonlySet<string> = new Set()
+  hidden: ReadonlySet<string> = new Set(),
+  {
+    rails,
+    expanded,
+    gutterWeights,
+  }: {
+    rails?: Map<string, Rect>
+    expanded?: Map<string, ExpandedSize>
+    gutterWeights?: Map<string, number>
+  } = {}
 ) {
   const boxes = new Map<string, Rect>()
   function visit(node: Layout, box: Rect) {
     boxes.set(node.id, box)
     if (node.kind === 'area') return
+    if (node.frames) {
+      for (const [i, frame] of node.frames.entries()) {
+        const child = node.children[i]
+        const items = leaves(child).filter((a) => !hidden.has(a.areaId))
+        if (!items.length) continue
+        const rect = {
+          x: box.x + frame.x * (box.width + gutter),
+          y: box.y + frame.y * (box.height + gutter),
+          width: Math.max(0, frame.width * (box.width + gutter) - gutter),
+          height: Math.max(0, frame.height * (box.height + gutter) - gutter),
+        }
+        if (items.every((a) => a.collapsed)) rails?.set(child.id, rect)
+        else visit(child, rect)
+      }
+      return
+    }
     const horizontal = node.direction === 'horizontal'
     const length = horizontal ? box.width : box.height
     const parts = node.children
@@ -49,19 +79,33 @@ export function measureLayout(
     const free = Math.max(
       0,
       length -
-        36 * (parts.length - open.length) -
+        railSize * (parts.length - open.length) -
         gutter * Math.max(0, parts.length - 1)
     )
     const total = open.reduce((n, p) => n + p.weight, 0)
+    if (gutterWeights && free > 0)
+      gutterWeights.set(node.id, (gutter * total) / free)
+    if (expanded && open.length < parts.length) {
+      const full = length - gutter * (parts.length - 1)
+      const weight = parts.reduce((sum, part) => sum + part.weight, 0)
+      for (const part of parts) {
+        if (!part.visible && weight && full > 0)
+          expanded.set(part.child.id, {
+            direction: node.direction,
+            size: (full * part.weight) / weight,
+          })
+      }
+    }
     let offset = 0
     for (const part of parts) {
       const size = part.visible
         ? free * (total ? part.weight / total : 1 / open.length)
-        : 36
+        : railSize
       const childBox = horizontal
         ? { ...box, x: box.x + offset, width: size }
         : { ...box, y: box.y + offset, height: size }
       if (part.visible) visit(part.child, childBox)
+      else rails?.set(part.child.id, childBox)
       offset += size + gutter
     }
   }
@@ -94,11 +138,7 @@ export function detents(
 }
 
 /** Surround a placement with at most four strips of negative space. */
-export function placeInSpace(
-  item: LayoutLeaf,
-  space: Rect,
-  rect: Rect
-): Layout {
+export function placeInSpace(item: Layout, space: Rect, rect: Rect): Layout {
   function wrap(
     node: Layout,
     direction: 'horizontal' | 'vertical',
@@ -108,13 +148,13 @@ export function placeInSpace(
   ): Layout {
     const children = [node],
       sizes = [size]
-    if (before >= 1) {
+    if (before > gutter) {
       children.unshift(empty())
-      sizes.unshift(Math.max(1, before - gutter))
+      sizes.unshift(before - gutter)
     }
-    if (after >= 1) {
+    if (after > gutter) {
       children.push(empty())
-      sizes.push(Math.max(1, after - gutter))
+      sizes.push(after - gutter)
     }
     return children.length === 1
       ? node
@@ -129,44 +169,6 @@ export function placeInSpace(
     rect.height,
     space.height - y - rect.height
   )
-}
-
-export function floatInSpace(
-  space: Rect,
-  source: Rect,
-  x: number,
-  y: number,
-  alt: boolean
-): Rect {
-  function axis(
-    start: number,
-    length: number,
-    desired: number,
-    center: number
-  ) {
-    const size = Math.min(
-      length,
-      Math.max(grid - gutter, alt ? desired : snapEnd(desired))
-    )
-    const raw = center - size / 2
-    const pos = alt
-      ? raw
-      : snap(
-          raw,
-          [start, start + length - size, Math.round(raw / grid) * grid],
-          9
-        )
-    const offset = Math.min(length - size, Math.max(0, pos - start))
-    const before = offset < Math.max(12, length * 0.05) ? 0 : offset
-    const after =
-      length - offset - size < Math.max(12, length * 0.05)
-        ? 0
-        : length - offset - size
-    return [start + before, length - before - after]
-  }
-  const [left, width] = axis(space.x, space.width, source.width, x)
-  const [top, height] = axis(space.y, space.height, source.height, y)
-  return { x: left, y: top, width, height }
 }
 
 /** Once the adjacent panel reaches its minimum the divider pushes the next one. */

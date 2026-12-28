@@ -1818,8 +1818,8 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 305.0635647034129,
-            "y": 102.10799999999999,
+            "x": 305.06356471325677,
+            "y": 102.1079999999926,
             "z": 0.0
           },
           "relative": false
@@ -1835,32 +1835,19 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 279.6365852910699,
-            "y": 102.12705241931515
+            "x": 279.63658527318,
+            "y": 102.12705243892744
           },
-          "radius": 25.42698655032479,
+          "radius": 25.426986578073244,
           "start": {
             "unit": "degrees",
-            "value": -0.0429316826931307
+            "value": -0.042931726856153575
           },
           "end": {
             "unit": "degrees",
-            "value": 84.81414383497894
+            "value": 84.81414379082844
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 281.93484763969417,
-          "y": 127.44995979417506,
-          "z": 0.0
         }
       }
     },
@@ -1873,17 +1860,17 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 270.805029612047,
-            "y": 1.2751808858010962
+            "x": 270.8050296101738,
+            "y": 1.2751808855639484
           },
-          "radius": 126.66470574672958,
+          "radius": 126.66470573953472,
           "start": {
             "unit": "degrees",
-            "value": 84.95901366833112
+            "value": 84.95901366750773
           },
           "end": {
             "unit": "degrees",
-            "value": 109.47106750533042
+            "value": 109.47106750449575
           },
           "relative": false
         }
@@ -1915,8 +1902,8 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 230.900619236609,
-            "y": 115.5288412146885,
+            "x": 230.90061923662617,
+            "y": 115.52884121464002,
             "z": 0.0
           },
           "relative": false
@@ -1932,17 +1919,17 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 247.30942919541775,
-            "y": 69.10440796700885
+            "x": 247.30942919537375,
+            "y": 69.10440796697888
           },
-          "radius": 49.23897893572292,
+          "radius": 49.23897893568508,
           "start": {
             "unit": "degrees",
-            "value": 109.4660579824498
+            "value": 109.4660579823899
           },
           "end": {
             "unit": "degrees",
-            "value": 48.892663126605534
+            "value": 48.892663126545536
           },
           "relative": false
         }
@@ -1974,8 +1961,8 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 279.68266616202317,
-            "y": -106.20495480203314,
+            "x": 279.6826661620602,
+            "y": -106.20495480207565,
             "z": 0.0
           },
           "relative": false
@@ -1991,17 +1978,17 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 247.30942919251865,
-            "y": -69.10440796579313
+            "x": 247.3094291924788,
+            "y": -69.10440796583914
           },
-          "radius": 49.2389789438381,
+          "radius": 49.238978943885996,
           "start": {
             "unit": "degrees",
-            "value": -48.89266313147015
+            "value": -48.89266313140004
           },
           "end": {
             "unit": "degrees",
-            "value": -109.46605797216115
+            "value": -109.46605797209112
           },
           "relative": false
         }
@@ -2033,8 +2020,8 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 228.5837801916075,
-            "y": -120.69592356031836,
+            "x": 228.5837801923405,
+            "y": -120.695923558245,
             "z": 0.0
           },
           "relative": false
@@ -2050,17 +2037,17 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 270.8050296166209,
-            "y": -1.2751808859060443
+            "x": 270.8050296147316,
+            "y": -1.275180885714828
           },
-          "radius": 126.66470575467105,
+          "radius": 126.66470575202246,
           "start": {
             "unit": "degrees",
-            "value": -109.47106750763712
+            "value": -109.47106750680256
           },
           "end": {
             "unit": "degrees",
-            "value": -84.95901367150383
+            "value": -84.95901367068052
           },
           "relative": false
         }
@@ -2075,32 +2062,19 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 279.6365852851121,
-            "y": -102.12705241797805
+            "x": 279.63658526759934,
+            "y": -102.12705244220419
           },
-          "radius": 25.426986613895714,
+          "radius": 25.426986588346495,
           "start": {
             "unit": "degrees",
-            "value": -84.81414382746658
+            "value": -84.81414378331623
           },
           "end": {
             "unit": "degrees",
-            "value": 0.04293169005950012
+            "value": 0.042931734222472366
           },
           "relative": false
-        }
-      }
-    },
-    {
-      "cmdId": "[uuid]",
-      "range": [],
-      "command": {
-        "type": "move_path_pen",
-        "path": "[uuid]",
-        "to": {
-          "x": 305.0635647081031,
-          "y": -102.10799999999999,
-          "z": 0.0
         }
       }
     },
@@ -4459,7 +4433,7 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 11.895666666709,
+            "x": 11.891818181864362,
             "y": 16.002,
             "z": 0.0
           },
@@ -4476,17 +4450,17 @@ description: Artifact commands car-wheel-assembly.kcl
         "segment": {
           "type": "arc",
           "center": {
-            "x": 8.974666666709,
-            "y": 15.917333333333334
+            "x": 8.982363636409817,
+            "y": 15.909636363636363
           },
-          "radius": 2.922226795518178,
+          "radius": 2.910920265721552,
           "start": {
             "unit": "degrees",
-            "value": 1.6602823689827886
+            "value": 1.8183029644518447
           },
           "end": {
             "unit": "degrees",
-            "value": 91.66028236903092
+            "value": 91.8183029645095
           },
           "relative": false
         }
@@ -4502,7 +4476,7 @@ description: Artifact commands car-wheel-assembly.kcl
           "type": "line",
           "end": {
             "x": 0.0,
-            "y": 18.796,
+            "y": 18.81909090888309,
             "z": 0.0
           },
           "relative": false

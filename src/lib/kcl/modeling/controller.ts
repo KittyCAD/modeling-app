@@ -584,6 +584,7 @@ function resetSketch(context: ModelingMachineContext) {
   context.initialSceneGraphDelta = structuredClone(dummyInitSketchGraphDelta)
   context.sketchSolveInit = undefined
   context.sketchSolveId = undefined
+  context.newSketchSource = undefined
 }
 
 export function updateModeling(
@@ -660,6 +661,7 @@ export function updateModeling(
       const { plane, sketchSolveId, initialSceneGraphDelta } = event.result
       context.sketchSolveInit = plane
       context.sketchSolveId = sketchSolveId
+      context.newSketchSource = event.result.newSketchSource
       context.initialSceneGraphDelta = initialSceneGraphDelta
       const camera = model.sceneInfra.camControls
       camera.syncDirection = 'clientToEngine'

@@ -1,5 +1,6 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
 import { openAccountSettings } from '@src/lib/settings/registry/accountSettings'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { factory, Registry } from 'plankton'
 import { describe, expect, it } from 'vitest'
@@ -30,20 +31,18 @@ describe('settings extension', () => {
     await registry.dispose()
   })
   it('keeps the selected library when Help opens Keyboard shortcuts', () => {
-    const router = createRouterRegistryService()
+    const router = createNavigationService()
     const navigate = vi.fn()
-    router.seed({
-      navigate,
-      location: {
-        ...router.getLocation(),
-        pathname: '/library/team',
-        search: '?pool=existing',
-      },
+    router.commit({
+      ...selectionEntry(router.selection.peek()),
+      pathname: '/home',
+      search: '?library=team&pool=existing',
     })
+    router.connect(navigate)
     openAccountSettings('keybindings', router)
     expect(navigate).toHaveBeenCalledWith(
-      '/library/team/settings?pool=existing&tab=keybindings',
-      undefined
+      '/home?library=team&pool=existing&settings=keybindings',
+      expect.objectContaining({ replace: false })
     )
   })
   it('constructs its actor from injected commands and files without global service providers', async () => {

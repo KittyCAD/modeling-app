@@ -184,6 +184,8 @@ fn migration_help(fn_src: &FunctionSource) -> Option<&'static str> {
 }
 
 impl FunctionSource {
+    /// Invoke a native callback. Builtins that accept machine-only callbacks
+    /// must schedule them on the caller's continuation stack.
     pub(crate) async fn call_kw(
         &self,
         fn_name: Option<String>,
@@ -214,6 +216,10 @@ impl FunctionSource {
         // ambient flags are restored and the callee env is popped.
         let result = match &self.body {
             FunctionBody::Rust(f) => f(exec_state, args).await.map(Some),
+            FunctionBody::MachineOnly(_) => Err(KclError::internal(format!(
+                "{} requires a machine continuation",
+                self.ast.name_str().unwrap_or("builtin")
+            ))),
             FunctionBody::Kcl(_) => {
                 if let Err(e) = assign_args_to_params_kw(self, args, exec_state) {
                     return Err(Self::call_abort_on_arg_binding_failure(state, e, exec_state));
@@ -391,7 +397,7 @@ impl FunctionSource {
         };
 
         let is_calling_into_stdlib = match &self.body {
-            FunctionBody::Rust(_) => true,
+            FunctionBody::Rust(_) | FunctionBody::MachineOnly(_) => true,
             FunctionBody::Kcl(_) => self.is_std(),
         };
         let is_crossing_into_stdlib = is_calling_into_stdlib && !exec_state.mod_local.inside_stdlib;
@@ -577,7 +583,7 @@ pub(super) struct CallState {
 impl FunctionBody {
     fn prep_mem(&self, exec_state: &mut ExecState) -> Result<(), KclError> {
         match self {
-            FunctionBody::Rust(_) => exec_state.mut_stack().push_new_root_env(true),
+            FunctionBody::Rust(_) | FunctionBody::MachineOnly(_) => exec_state.mut_stack().push_new_root_env(true),
             FunctionBody::Kcl(memory) => exec_state.mut_stack().push_new_env_for_call(*memory),
         }
     }
@@ -1259,7 +1265,7 @@ fn type_check_params_kw(
         .std_props
         .as_ref()
         .map_or(ConsumedSolidArgCheck::Error, |props| props.consumed_solid_arg_check);
-    if matches!(fn_def.body, FunctionBody::Rust(_))
+    if matches!(fn_def.body, FunctionBody::Rust(_) | FunctionBody::MachineOnly(_))
         && let Some(props) = fn_def.std_props.as_ref()
     {
         match props.region_behavior.stale_region_policy() {
@@ -1410,6 +1416,7 @@ mod test {
     use crate::execution::ContextType;
     use crate::execution::EnvironmentRef;
     use crate::execution::ExecTestResults;
+    use crate::execution::kcl_value::ResumableKind;
     use crate::execution::memory::Stack;
     use crate::execution::parse_execute;
     use crate::execution::types::NumericType;
@@ -1487,6 +1494,73 @@ mod test {
             .iter()
             .filter(|issue| issue.message.contains("Accessing solid-created face"))
             .collect()
+    }
+
+    #[tokio::test]
+    async fn native_callback_can_still_invoke_map_with_a_kcl_function() {
+        let mut result = parse_execute(
+            r#"@settings(kclVersion = 3.0)
+fn double(@x) { return x * 2 }
+values = [3]
+mapper = map
+"#,
+        )
+        .await
+        .unwrap();
+        let mapper = get_var(&result, "mapper");
+        let mapper = mapper.as_function().unwrap();
+        let callsite = SourceRange::synthetic();
+        let args = Args::new(
+            IndexMap::from([("f".to_owned(), Arg::synthetic(get_var(&result, "double")))]),
+            vec![(None, Arg::synthetic(get_var(&result, "values")))],
+            callsite,
+            None,
+            &mut result.exec_state,
+            result.exec_ctxt.clone(),
+            None,
+        );
+
+        let value = mapper
+            .call_kw(None, &mut result.exec_state, &result.exec_ctxt, args, callsite)
+            .await
+            .unwrap()
+            .unwrap()
+            .into_value();
+        assert_eq!(value.as_slice().unwrap()[0].as_f64(), Some(6.0));
+    }
+
+    #[tokio::test]
+    async fn native_callback_rejects_machine_only_sketch_and_restores_caller() {
+        let mut result = parse_execute(
+            r#"@settings(kclVersion = "4.0-preview")
+fn save(body: Block) { return body }
+saved = save() { n = 7 }
+draw = sketch
+plane = XY
+"#,
+        )
+        .await
+        .unwrap();
+        let draw = get_var(&result, "draw");
+        let draw = draw.as_function().unwrap();
+        assert!(matches!(draw.body, FunctionBody::MachineOnly(ResumableKind::Sketch)));
+        let args = IndexMap::from([
+            ("on".to_owned(), Arg::synthetic(get_var(&result, "plane"))),
+            ("block".to_owned(), Arg::synthetic(get_var(&result, "saved"))),
+        ]);
+        let ctx = &result.exec_ctxt;
+        let state = &mut result.exec_state;
+        let caller = state.stack().current_env_ref();
+        let callsite = SourceRange::synthetic();
+        let args = Args::new(args, Vec::new(), callsite, None, state, ctx.clone(), None);
+
+        let error = draw.call_kw(None, state, ctx, args, callsite).await.unwrap_err();
+        assert!(matches!(error, KclError::Internal { .. }));
+        assert_eq!(error.message(), "sketch requires a machine continuation");
+        assert_eq!(state.stack().current_env_ref(), caller);
+        assert_eq!(state.mod_local.call_stack_size, 0);
+        assert!(!state.mod_local.inside_stdlib);
+        assert!(state.mod_local.stdlib_entry_source_range.is_none());
     }
 
     #[tokio::test(flavor = "multi_thread")]

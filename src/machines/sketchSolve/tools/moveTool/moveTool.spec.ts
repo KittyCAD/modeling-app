@@ -563,8 +563,7 @@ function createControlPointSplineSegmentGroup({
 }
 
 describe('createOnDragStartCallback', () => {
-  it('should track the drag start position and dismiss constraint hover popup', () => {
-    const setLastSuccessfulDragFromPoint = vi.fn()
+  it('captures the sketch and checkpoint and dismisses the constraint hover popup', () => {
     const setLastGoodPreview = vi.fn()
     const setDragStartOutcome = vi.fn()
     const setPreDragCheckpointId = vi.fn()
@@ -579,7 +578,6 @@ describe('createOnDragStartCallback', () => {
     const onUpdateHoveredId = vi.fn()
 
     const callback = createOnDragStartCallback({
-      setLastSuccessfulDragFromPoint,
       setLastGoodPreview,
       setDragStartOutcome,
       setPreDragCheckpointId,
@@ -591,29 +589,10 @@ describe('createOnDragStartCallback', () => {
       onUpdateHoveredId,
     })
 
-    const intersectionPoint = {
-      twoD: new Vector2(10, 20),
-      threeD: new Vector3(10, 20, 0),
-    }
-
-    void callback({
-      intersectionPoint,
-      selected: undefined,
-      mouseEvent: createTestMouseEvent(),
-      intersects: [],
-    })
+    callback()
 
     expect(dismissConstraintHoverPopup).toHaveBeenCalledOnce()
     expect(beginDragSession).toHaveBeenCalledOnce()
-    expect(setLastSuccessfulDragFromPoint).toHaveBeenCalledOnce()
-    expect(setLastSuccessfulDragFromPoint).toHaveBeenCalledWith(
-      expect.objectContaining({ x: 10, y: 20 })
-    )
-    // Verify it's a clone (new object)
-    const callArg = setLastSuccessfulDragFromPoint.mock.calls[0][0]
-    expect(callArg).not.toBe(intersectionPoint.twoD)
-    expect(callArg.x).toBe(10)
-    expect(callArg.y).toBe(20)
     expect(setLastGoodPreview).toHaveBeenCalledWith(null)
     expect(setDragStartOutcome).toHaveBeenCalledWith({
       kclSource: { text: 'baseline' },
@@ -3151,7 +3130,32 @@ describe('createOnDragCallback', () => {
     ])
   })
 
-  it('should anchor a dragged line body with a segment drag anchor instead of fixed endpoints', async () => {
+  it.each([
+    {
+      name: 'anchors a single selected line at the cursor',
+      selectedIds: [5],
+      anchorIds: [],
+      cursorIds: [5],
+    },
+    {
+      name: 'anchors both selected lines at their translated endpoints',
+      selectedIds: [5, 6],
+      anchorIds: [5, 6],
+      cursorIds: [],
+    },
+    {
+      name: 'translates the dragged line together with another selected line',
+      selectedIds: [6],
+      anchorIds: [5, 6],
+      cursorIds: [],
+    },
+    {
+      name: 'keeps the cursor anchor when a dimension and one line are selected',
+      selectedIds: [7, 5],
+      anchorIds: [],
+      cursorIds: [5],
+    },
+  ])('$name', async ({ selectedIds, anchorIds, cursorIds }) => {
     const getIsSolveInProgress = vi.fn(() => false)
     const setIsSolveInProgress = vi.fn()
     const getLastSuccessfulDragFromPoint = vi.fn(() => new Vector2(0, 0))
@@ -3160,9 +3164,17 @@ describe('createOnDragCallback', () => {
     const start = createPointApiObject({ id: 1, x: 0, y: 0, owner: 5 })
     const end = createPointApiObject({ id: 2, x: 10, y: 0, owner: 5 })
     const line = createLineApiObject({ id: 5, start: 1, end: 2 })
-    const sceneGraphDelta = createSceneGraphDelta([start, end, line])
+    const sceneGraphDelta = createSceneGraphDelta([
+      start,
+      end,
+      line,
+      createPointApiObject({ id: 3, x: 10, y: 0, owner: 6 }),
+      createPointApiObject({ id: 4, x: 10, y: 8, owner: 6 }),
+      createLineApiObject({ id: 6, start: 3, end: 4 }),
+      createConstraintApiObject({ id: 7, type: 'Distance' }),
+    ])
     const getContextData = vi.fn(() => ({
-      selectedIds: [5],
+      selectedIds,
       sketchId: 0,
       sketchExecOutcome: { sceneGraphDelta },
     }))
@@ -3217,16 +3229,16 @@ describe('createOnDragCallback', () => {
           }>,
         ]
       | undefined
-    expect(editCall?.[4]).toEqual([])
-    expect(editCall?.[5]).toEqual([
-      {
-        segmentId: 5,
+    expect(editCall?.[4]).toEqual(anchorIds)
+    expect(editCall?.[5]).toEqual(
+      cursorIds.map((segmentId) => ({
+        segmentId,
         target: {
           x: { value: 4, units: 'Mm' },
           y: { value: 1, units: 'Mm' },
         },
-      },
-    ])
+      }))
+    )
   })
 
   it('should prevent race conditions and only update drag point after successful edit resolves', async () => {
@@ -4747,6 +4759,67 @@ describe('createOnClickCallback', () => {
 })
 
 describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
+  it.each([12, 20, 0])(
+    'translates both selected lines from mouse-down through release at y = %i',
+    async (releaseY) => {
+      const linesAt = (y: number) => [
+        createSketchApiObject({ id: 0 }),
+        createPointApiObject({ id: 1, x: 0, y, owner: 3 }),
+        createPointApiObject({ id: 2, x: 40, y, owner: 3 }),
+        createLineApiObject({ id: 3, start: 1, end: 2 }),
+        createPointApiObject({ id: 4, x: 40, y, owner: 6 }),
+        createPointApiObject({ id: 5, x: 40, y: y + 30, owner: 6 }),
+        createLineApiObject({ id: 6, start: 4, end: 5 }),
+      ]
+      const move = setUpMoveToolCallbacks({
+        apiObjects: linesAt(0),
+        selectedIds: [3, 6],
+      })
+      const edit = move.rustContext.editSegments
+      const dragAt = (y: number) => ({
+        intersectionPoint: {
+          twoD: new Vector2(20, y),
+          threeD: new Vector3(20, y, 0),
+        },
+        mouseEvent: createTestMouseEvent(),
+        intersects: [],
+      })
+      const expectedLines = (y: number) => {
+        const point = (x: number, y: number) => ({
+          x: { value: x },
+          y: { value: y },
+        })
+        return [
+          { id: 3, ctor: { start: point(0, y), end: point(40, y) } },
+          { id: 6, ctor: { start: point(40, y), end: point(40, y + 30) } },
+        ]
+      }
+
+      move.setPlaneIntersectPoint(new Vector2(20, 0))
+      expect(move.onMouseDownSelection()).toBe(true)
+      // SceneInfra dispatches drag start and the first move at the same position.
+      const firstMove = dragAt(12)
+      move.onDragStart(firstMove)
+      edit.mockResolvedValueOnce({
+        kclSource: { text: 'preview' },
+        sceneGraphDelta: createSceneGraphDelta(linesAt(12)),
+      })
+      await move.onDrag(firstMove)
+      expect(edit.mock.lastCall?.[2]).toMatchObject(expectedLines(12))
+
+      const release = dragAt(releaseY)
+      edit.mockResolvedValue({
+        kclSource: { text: 'moved' },
+        sceneGraphDelta: createSceneGraphDelta(linesAt(releaseY)),
+        checkpointId: 123,
+      })
+      if (releaseY !== 12) await move.onDrag(release)
+      await move.onDragEnd(release)
+      expect(edit.mock.lastCall?.[4]).toBe(true)
+      expect(edit.mock.lastCall?.[2]).toMatchObject(expectedLines(releaseY))
+    }
+  )
+
   it('drags the point when an overlapping constraint badge wins hover', async () => {
     const badge = new Group()
     badge.userData.hitObjects = [

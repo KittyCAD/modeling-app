@@ -1,6 +1,11 @@
+import {
+  testNavigation,
+  TestNavigation,
+  TestView,
+} from '@src/test-setup/navigation'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { routerService } from '@src/registry/contracts/router'
-import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { signal } from '@preact/signals-core'
 import {
   act,
@@ -12,11 +17,6 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { Suspense, type ComponentType } from 'react'
-import {
-  MemoryRouter,
-  createMemoryRouter,
-  RouterProvider,
-} from 'react-router-dom'
 import { createActor } from 'xstate'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
@@ -122,7 +122,7 @@ async function setup() {
     getCurrentScopes: () => [MODE_MODELING_COMMAND_SCOPE],
   }
   const scopes = signal(DEFAULT_COMMAND_SCOPES)
-  const router = createRouterRegistryService()
+  const router = createNavigationService()
   const app = {
     settings,
     project: { path: '/project', executingPath: '/project/main.kcl' },
@@ -158,11 +158,11 @@ async function setup() {
 async function show(Component: ComponentType) {
   await act(async () => {
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <Suspense fallback={<p>Loading</p>}>
           <Component />
         </Suspense>
-      </MemoryRouter>
+      </TestNavigation>
     )
   })
 }
@@ -235,19 +235,17 @@ it('opens an imported module at the beginning of its own file', async () => {
       },
     },
   }
-  const router = createMemoryRouter([
+  const router = testNavigation([
     { path: '*', element: <FeatureTreePaneContents /> },
   ])
   onTestFinished(() => router.dispose())
-  const unseed = environment.router.seed({
-    location: router.state.location,
-    navigate: router.navigate.bind(router),
-  })
+  environment.router.commit(router.entry)
+  const unseed = environment.router.connect(router.navigate)
   onTestFinished(unseed)
   await act(async () => {
     render(
       <Suspense fallback={null}>
-        <RouterProvider router={router} />
+        <TestView router={router} />
       </Suspense>
     )
   })
@@ -258,8 +256,8 @@ it('opens an imported module at the beginning of its own file', async () => {
     await screen.findByRole('button', { name: 'View KCL source code' })
   )
   await waitFor(() => {
-    expect(router.state.location.pathname).toMatch(/^\/local\//)
-    expect(new URLSearchParams(router.state.location.search).get('file')).toBe(
+    expect(router.entry.pathname).toMatch(/^\/local\//)
+    expect(new URLSearchParams(router.entry.search).get('file')).toBe(
       'bracket.kcl'
     )
   })

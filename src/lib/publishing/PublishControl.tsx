@@ -1,4 +1,6 @@
 import { Popover } from '@headlessui/react'
+import { type Signal, signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
 import {
   getActionButtonClasses,
   getProjectHeaderButtonClasses,
@@ -21,6 +23,8 @@ import { err } from '@src/lib/trap'
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
+export type PublishDrafts = Signal<Record<string, PublishDraft>>
+
 /** Publication UI receives account state and a source-bound workflow, without legacy services. */
 export interface PublishControlProps {
   workflow: PublicationWorkflow
@@ -30,7 +34,8 @@ export interface PublishControlProps {
   username?: string
   isCheckingUser: boolean
   willCloneProjectToCloud: boolean
-  accountUrl: string
+  onOpenAccount: () => void
+  drafts?: PublishDrafts
   projectStatus: ProjectStatus | null
   markdownEditorKeymap?: PublishDialogMarkdownEditorKeymap
 }
@@ -51,12 +56,15 @@ function PublishPopoverContent({
   username,
   isCheckingUser,
   willCloneProjectToCloud,
-  accountUrl,
+  onOpenAccount,
+  drafts: savedDrafts,
   projectStatus: fetchedProjectStatus,
   markdownEditorKeymap,
   open,
 }: PublishControlProps & { open: boolean }) {
-  const [drafts, setDrafts] = useState<Record<string, PublishDraft>>({})
+  useSignals()
+  const [localDrafts] = useState<PublishDrafts>(() => signal({}))
+  const drafts = savedDrafts ?? localDrafts
   const [publicationDetails, setPublicationDetails] =
     useState<CurrentProjectPublicationDetails | null>(null)
   const [isLoadingPublicationDetails, setIsLoadingPublicationDetails] =
@@ -184,22 +192,23 @@ function PublishPopoverContent({
       {open && (
         <PublishDialog
           key={draftKey}
-          draft={drafts[draftKey] ?? {}}
-          onDraftChange={(update) =>
-            setDrafts((current) => ({
+          draft={drafts.value[draftKey] ?? {}}
+          onDraftChange={(update) => {
+            const current = drafts.peek()
+            drafts.value = {
               ...current,
               [draftKey]:
                 typeof update === 'function'
                   ? update(current[draftKey] ?? {})
                   : update,
-            }))
-          }
+            }
+          }}
           onSubmit={handlePublish}
           initialTitle={''}
           publishDisabled={isCheckingUser || publishRequiresUsername}
           publishRequiresUsername={publishRequiresUsername}
           willCloneProjectToCloud={willCloneProjectToCloud}
-          accountUrl={accountUrl}
+          onOpenAccount={onOpenAccount}
           publicationDetails={publicationDetails}
           isLoadingPublicationDetails={isLoadingPublicationDetails}
           markdownEditorKeymap={markdownEditorKeymap}

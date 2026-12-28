@@ -2,7 +2,7 @@
 // Simplified M4 countersunk screw with a conical flush-mount head and internal hex socket drive for fast layout and fit checks.
 // Categories: Mechanical Components
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 boltShankLength = 20
 boltShankDiameter = 3.87

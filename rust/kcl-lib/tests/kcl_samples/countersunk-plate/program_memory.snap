@@ -268,8 +268,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              0.9359109851294418,
-              1.7107222563028273
+              0.9359777462861552,
+              1.7106857277421177
             ],
             "tag": {
               "commentStart": 883,
@@ -280,8 +280,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "upperRightTransition"
             },
             "to": [
-              2.859999717656825,
-              0.6579515204687273
+              2.8599999280034876,
+              0.6579514053769399
             ],
             "type": "ToPoint",
             "units": "in"
@@ -294,13 +294,13 @@ description: Variables in memory after executing countersunk-plate.kcl
             "ccw": false,
             "center": [
               2.5,
-              -0.0
+              0.0000000000000002220446049250313
             ],
             "from": [
-              2.859999717656825,
-              0.6579515204687273
+              2.8599999280034876,
+              0.6579514053769399
             ],
-            "radius": 0.7500000000000691,
+            "radius": 0.7500000000000042,
             "tag": {
               "commentStart": 978,
               "end": 989,
@@ -310,8 +310,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "rightEndArc"
             },
             "to": [
-              2.8599997175267866,
-              -0.6579515205398779
+              2.859999931258529,
+              -0.6579514035959344
             ],
             "type": "Arc",
             "units": "in"
@@ -322,8 +322,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              2.8599997175267866,
-              -0.6579515205398779
+              2.859999931258529,
+              -0.6579514035959344
             ],
             "tag": {
               "commentStart": 1165,
@@ -334,8 +334,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "lowerRightTransition"
             },
             "to": [
-              0.9359109851064892,
-              -1.710722256315386
+              0.9359777462671973,
+              -1.71068572775249
             ],
             "type": "ToPoint",
             "units": "in"
@@ -347,14 +347,14 @@ description: Variables in memory after executing countersunk-plate.kcl
             },
             "ccw": false,
             "center": [
-              0.00000000000000011102230246251565,
-              -0.0000000000000004440892098500626
+              0.00000000000000033306690738754696,
+              -0.0
             ],
             "from": [
-              0.9359109851064892,
-              -1.710722256315386
+              0.9359777462671973,
+              -1.71068572775249
             ],
-            "radius": 1.9500000026399495,
+            "radius": 1.9500000001649969,
             "tag": {
               "commentStart": 1337,
               "end": 1352,
@@ -364,8 +364,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "bottomCenterArc"
             },
             "to": [
-              -0.9359109851257894,
-              -1.7107222563048272
+              -0.9359777462388985,
+              -1.7106857277679728
             ],
             "type": "Arc",
             "units": "in"
@@ -376,8 +376,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -0.9359109851257894,
-              -1.7107222563048272
+              -0.9359777462388985,
+              -1.7106857277679728
             ],
             "tag": {
               "commentStart": 1534,
@@ -388,8 +388,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "lowerLeftTransition"
             },
             "to": [
-              -2.859999717594986,
-              -0.6579515205025626
+              -2.8599999308863353,
+              -0.6579514037995818
             ],
             "type": "ToPoint",
             "units": "in"
@@ -402,13 +402,13 @@ description: Variables in memory after executing countersunk-plate.kcl
             "ccw": false,
             "center": [
               -2.5,
-              -0.00000000000000011102230246251565
+              -0.0
             ],
             "from": [
-              -2.859999717594986,
-              -0.6579515205025626
+              -2.8599999308863353,
+              -0.6579514037995818
             ],
-            "radius": 0.750000000000069,
+            "radius": 0.7500000000000043,
             "tag": {
               "commentStart": 1710,
               "end": 1720,
@@ -418,8 +418,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "leftEndArc"
             },
             "to": [
-              -2.8599997177353242,
-              0.6579515204257759
+              -2.859999927062266,
+              0.657951405891932
             ],
             "type": "Arc",
             "units": "in"
@@ -430,8 +430,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -2.8599997177353242,
-              0.6579515204257759
+              -2.859999927062266,
+              0.657951405891932
             ],
             "tag": {
               "commentStart": 1897,
@@ -442,8 +442,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "upperLeftTransition"
             },
             "to": [
-              -0.9359109850988301,
-              1.7107222563195765
+              -0.9359777462928103,
+              1.7106857277384764
             ],
             "type": "ToPoint",
             "units": "in"
@@ -455,14 +455,14 @@ description: Variables in memory after executing countersunk-plate.kcl
             },
             "ccw": false,
             "center": [
-              0.0000000000000004440892098500626,
-              0.0000000000000002220446049250313
+              -0.00000000000000011102230246251565,
+              -0.0
             ],
             "from": [
-              -0.9359109850988301,
-              1.7107222563195765
+              -0.9359777462928103,
+              1.7106857277384764
             ],
-            "radius": 1.95000000263995,
+            "radius": 1.950000000164997,
             "tag": {
               "commentStart": 2066,
               "end": 2078,
@@ -472,8 +472,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "topCenterArc"
             },
             "to": [
-              0.935910985129443,
-              1.710722256302829
+              0.9359777462861553,
+              1.7106857277421175
             ],
             "type": "Arc",
             "units": "in"
@@ -485,8 +485,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             },
             "ccw": true,
             "center": [
-              0.00000000000000000005512464898470455,
-              0.00000000000000000001890106011052112
+              -0.000000000000000000005182715538859358,
+              0.0000000000000000000045149884596352125
             ],
             "from": [
               1.270887087750827,
@@ -542,12 +542,12 @@ description: Variables in memory after executing countersunk-plate.kcl
         },
         "start": {
           "from": [
-            0.9359109851294418,
-            1.7107222563028273
+            0.9359777462861552,
+            1.7106857277421177
           ],
           "to": [
-            0.9359109851294418,
-            1.7107222563028273
+            0.9359777462861552,
+            1.7106857277421177
           ],
           "units": "in",
           "tag": null,
@@ -621,8 +621,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "sourceRange": []
           },
           "from": [
-            0.9359109851294418,
-            1.7107222563028273
+            0.9359777462861552,
+            1.7106857277421177
           ],
           "tag": {
             "commentStart": 883,
@@ -633,8 +633,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "value": "upperRightTransition"
           },
           "to": [
-            2.859999717656825,
-            0.6579515204687273
+            2.8599999280034876,
+            0.6579514053769399
           ],
           "type": "ToPoint",
           "units": "in"
@@ -647,13 +647,13 @@ description: Variables in memory after executing countersunk-plate.kcl
           "ccw": false,
           "center": [
             2.5,
-            -0.0
+            0.0000000000000002220446049250313
           ],
           "from": [
-            2.859999717656825,
-            0.6579515204687273
+            2.8599999280034876,
+            0.6579514053769399
           ],
-          "radius": 0.7500000000000691,
+          "radius": 0.7500000000000042,
           "tag": {
             "commentStart": 978,
             "end": 989,
@@ -663,8 +663,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "value": "rightEndArc"
           },
           "to": [
-            2.8599997175267866,
-            -0.6579515205398779
+            2.859999931258529,
+            -0.6579514035959344
           ],
           "type": "Arc",
           "units": "in"
@@ -675,8 +675,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "sourceRange": []
           },
           "from": [
-            2.8599997175267866,
-            -0.6579515205398779
+            2.859999931258529,
+            -0.6579514035959344
           ],
           "tag": {
             "commentStart": 1165,
@@ -687,8 +687,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "value": "lowerRightTransition"
           },
           "to": [
-            0.9359109851064892,
-            -1.710722256315386
+            0.9359777462671973,
+            -1.71068572775249
           ],
           "type": "ToPoint",
           "units": "in"
@@ -700,14 +700,14 @@ description: Variables in memory after executing countersunk-plate.kcl
           },
           "ccw": false,
           "center": [
-            0.00000000000000011102230246251565,
-            -0.0000000000000004440892098500626
+            0.00000000000000033306690738754696,
+            -0.0
           ],
           "from": [
-            0.9359109851064892,
-            -1.710722256315386
+            0.9359777462671973,
+            -1.71068572775249
           ],
-          "radius": 1.9500000026399495,
+          "radius": 1.9500000001649969,
           "tag": {
             "commentStart": 1337,
             "end": 1352,
@@ -717,8 +717,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "value": "bottomCenterArc"
           },
           "to": [
-            -0.9359109851257894,
-            -1.7107222563048272
+            -0.9359777462388985,
+            -1.7106857277679728
           ],
           "type": "Arc",
           "units": "in"
@@ -729,8 +729,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -0.9359109851257894,
-            -1.7107222563048272
+            -0.9359777462388985,
+            -1.7106857277679728
           ],
           "tag": {
             "commentStart": 1534,
@@ -741,8 +741,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "value": "lowerLeftTransition"
           },
           "to": [
-            -2.859999717594986,
-            -0.6579515205025626
+            -2.8599999308863353,
+            -0.6579514037995818
           ],
           "type": "ToPoint",
           "units": "in"
@@ -755,13 +755,13 @@ description: Variables in memory after executing countersunk-plate.kcl
           "ccw": false,
           "center": [
             -2.5,
-            -0.00000000000000011102230246251565
+            -0.0
           ],
           "from": [
-            -2.859999717594986,
-            -0.6579515205025626
+            -2.8599999308863353,
+            -0.6579514037995818
           ],
-          "radius": 0.750000000000069,
+          "radius": 0.7500000000000043,
           "tag": {
             "commentStart": 1710,
             "end": 1720,
@@ -771,8 +771,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "value": "leftEndArc"
           },
           "to": [
-            -2.8599997177353242,
-            0.6579515204257759
+            -2.859999927062266,
+            0.657951405891932
           ],
           "type": "Arc",
           "units": "in"
@@ -783,8 +783,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -2.8599997177353242,
-            0.6579515204257759
+            -2.859999927062266,
+            0.657951405891932
           ],
           "tag": {
             "commentStart": 1897,
@@ -795,8 +795,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "value": "upperLeftTransition"
           },
           "to": [
-            -0.9359109850988301,
-            1.7107222563195765
+            -0.9359777462928103,
+            1.7106857277384764
           ],
           "type": "ToPoint",
           "units": "in"
@@ -808,14 +808,14 @@ description: Variables in memory after executing countersunk-plate.kcl
           },
           "ccw": false,
           "center": [
-            0.0000000000000004440892098500626,
-            0.0000000000000002220446049250313
+            -0.00000000000000011102230246251565,
+            -0.0
           ],
           "from": [
-            -0.9359109850988301,
-            1.7107222563195765
+            -0.9359777462928103,
+            1.7106857277384764
           ],
-          "radius": 1.95000000263995,
+          "radius": 1.950000000164997,
           "tag": {
             "commentStart": 2066,
             "end": 2078,
@@ -825,8 +825,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             "value": "topCenterArc"
           },
           "to": [
-            0.935910985129443,
-            1.710722256302829
+            0.9359777462861553,
+            1.7106857277421175
           ],
           "type": "Arc",
           "units": "in"
@@ -838,8 +838,8 @@ description: Variables in memory after executing countersunk-plate.kcl
           },
           "ccw": true,
           "center": [
-            0.00000000000000000005512464898470455,
-            0.00000000000000000001890106011052112
+            -0.000000000000000000005182715538859358,
+            0.0000000000000000000045149884596352125
           ],
           "from": [
             1.270887087750827,
@@ -895,12 +895,12 @@ description: Variables in memory after executing countersunk-plate.kcl
       },
       "start": {
         "from": [
-          0.9359109851294418,
-          1.7107222563028273
+          0.9359777462861552,
+          1.7106857277421177
         ],
         "to": [
-          0.9359109851294418,
-          1.7107222563028273
+          0.9359777462861552,
+          1.7106857277421177
         ],
         "units": "in",
         "tag": null,
@@ -972,7 +972,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -0.9359109851257886,
+                        "n": -0.9359777462388984,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -982,7 +982,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": -1.7107222563048268,
+                        "n": -1.7106857277679728,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -994,7 +994,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.9359109851064891,
+                        "n": 0.9359777462671972,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1004,7 +1004,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": -1.7107222563153859,
+                        "n": -1.7106857277524898,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1016,7 +1016,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.00000000000000000007297771422390185,
+                        "n": 0.000000000000000000008450768161791562,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1026,7 +1026,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000000000005811066380319824,
+                        "n": 0.000000000000000000006639918116842346,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1158,7 +1158,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.00000000000000000005512464898470455,
+                        "n": -0.000000000000000000005182715538859358,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1168,7 +1168,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000000000001890106011052112,
+                        "n": 0.0000000000000000000045149884596352125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1264,7 +1264,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -2.8599997177353242,
+                        "n": -2.8599999270622654,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1274,7 +1274,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6579515204257761,
+                        "n": 0.6579514058919319,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1286,7 +1286,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -2.859999717594986,
+                        "n": -2.8599999308863353,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1296,7 +1296,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": -0.6579515205025626,
+                        "n": -0.6579514037995818,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1318,7 +1318,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.0000000000000000001236374195426069,
+                        "n": -0.00000000000000000003246124193423141,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1438,7 +1438,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000000000010179516762947077,
+                        "n": -0.00000000000000000001942752191720681,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1450,7 +1450,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.00000000000000000008006435824853557,
+                        "n": 0.0000000000000000000058322146826177026,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1460,7 +1460,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.0000000000000000000799529157163345,
+                        "n": -0.000000000000000000006393801900182251,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1557,7 +1557,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.9359109851257886,
+                        "n": -0.9359777462388986,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1567,7 +1567,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": -1.7107222563048265,
+                        "n": -1.7106857277679732,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1579,7 +1579,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -2.859999717594986,
+                        "n": -2.8599999308863353,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1589,7 +1589,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": -0.6579515205025626,
+                        "n": -0.6579514037995818,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1685,7 +1685,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 2.8599997175267866,
+                        "n": 2.8599999312585296,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1695,7 +1695,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": -0.657951520539878,
+                        "n": -0.6579514035959347,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1707,7 +1707,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.9359109851064892,
+                        "n": 0.9359777462671973,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1717,7 +1717,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": -1.710722256315386,
+                        "n": -1.71068572775249,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1816,8 +1816,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.9359109851294418,
-                    1.7107222563028273
+                    0.9359777462861552,
+                    1.7106857277421177
                   ],
                   "tag": {
                     "commentStart": 883,
@@ -1828,8 +1828,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "value": "upperRightTransition"
                   },
                   "to": [
-                    2.859999717656825,
-                    0.6579515204687273
+                    2.8599999280034876,
+                    0.6579514053769399
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1842,13 +1842,13 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "ccw": false,
                   "center": [
                     2.5,
-                    -0.0
+                    0.0000000000000002220446049250313
                   ],
                   "from": [
-                    2.859999717656825,
-                    0.6579515204687273
+                    2.8599999280034876,
+                    0.6579514053769399
                   ],
-                  "radius": 0.7500000000000691,
+                  "radius": 0.7500000000000042,
                   "tag": {
                     "commentStart": 978,
                     "end": 989,
@@ -1858,8 +1858,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "value": "rightEndArc"
                   },
                   "to": [
-                    2.8599997175267866,
-                    -0.6579515205398779
+                    2.859999931258529,
+                    -0.6579514035959344
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -1870,8 +1870,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    2.8599997175267866,
-                    -0.6579515205398779
+                    2.859999931258529,
+                    -0.6579514035959344
                   ],
                   "tag": {
                     "commentStart": 1165,
@@ -1882,8 +1882,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "value": "lowerRightTransition"
                   },
                   "to": [
-                    0.9359109851064892,
-                    -1.710722256315386
+                    0.9359777462671973,
+                    -1.71068572775249
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1895,14 +1895,14 @@ description: Variables in memory after executing countersunk-plate.kcl
                   },
                   "ccw": false,
                   "center": [
-                    0.00000000000000011102230246251565,
-                    -0.0000000000000004440892098500626
+                    0.00000000000000033306690738754696,
+                    -0.0
                   ],
                   "from": [
-                    0.9359109851064892,
-                    -1.710722256315386
+                    0.9359777462671973,
+                    -1.71068572775249
                   ],
-                  "radius": 1.9500000026399495,
+                  "radius": 1.9500000001649969,
                   "tag": {
                     "commentStart": 1337,
                     "end": 1352,
@@ -1912,8 +1912,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "value": "bottomCenterArc"
                   },
                   "to": [
-                    -0.9359109851257894,
-                    -1.7107222563048272
+                    -0.9359777462388985,
+                    -1.7106857277679728
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -1924,8 +1924,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.9359109851257894,
-                    -1.7107222563048272
+                    -0.9359777462388985,
+                    -1.7106857277679728
                   ],
                   "tag": {
                     "commentStart": 1534,
@@ -1936,8 +1936,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "value": "lowerLeftTransition"
                   },
                   "to": [
-                    -2.859999717594986,
-                    -0.6579515205025626
+                    -2.8599999308863353,
+                    -0.6579514037995818
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -1950,13 +1950,13 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "ccw": false,
                   "center": [
                     -2.5,
-                    -0.00000000000000011102230246251565
+                    -0.0
                   ],
                   "from": [
-                    -2.859999717594986,
-                    -0.6579515205025626
+                    -2.8599999308863353,
+                    -0.6579514037995818
                   ],
-                  "radius": 0.750000000000069,
+                  "radius": 0.7500000000000043,
                   "tag": {
                     "commentStart": 1710,
                     "end": 1720,
@@ -1966,8 +1966,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "value": "leftEndArc"
                   },
                   "to": [
-                    -2.8599997177353242,
-                    0.6579515204257759
+                    -2.859999927062266,
+                    0.657951405891932
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -1978,8 +1978,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -2.8599997177353242,
-                    0.6579515204257759
+                    -2.859999927062266,
+                    0.657951405891932
                   ],
                   "tag": {
                     "commentStart": 1897,
@@ -1990,8 +1990,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "value": "upperLeftTransition"
                   },
                   "to": [
-                    -0.9359109850988301,
-                    1.7107222563195765
+                    -0.9359777462928103,
+                    1.7106857277384764
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -2003,14 +2003,14 @@ description: Variables in memory after executing countersunk-plate.kcl
                   },
                   "ccw": false,
                   "center": [
-                    0.0000000000000004440892098500626,
-                    0.0000000000000002220446049250313
+                    -0.00000000000000011102230246251565,
+                    -0.0
                   ],
                   "from": [
-                    -0.9359109850988301,
-                    1.7107222563195765
+                    -0.9359777462928103,
+                    1.7106857277384764
                   ],
-                  "radius": 1.95000000263995,
+                  "radius": 1.950000000164997,
                   "tag": {
                     "commentStart": 2066,
                     "end": 2078,
@@ -2020,8 +2020,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "value": "topCenterArc"
                   },
                   "to": [
-                    0.935910985129443,
-                    1.710722256302829
+                    0.9359777462861553,
+                    1.7106857277421175
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -2032,8 +2032,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.935910985129443,
-                    1.710722256302829
+                    0.9359777462861553,
+                    1.7106857277421175
                   ],
                   "tag": null,
                   "to": [
@@ -2050,8 +2050,8 @@ description: Variables in memory after executing countersunk-plate.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.00000000000000000005512464898470455,
-                    0.00000000000000000001890106011052112
+                    -0.000000000000000000005182715538859358,
+                    0.0000000000000000000045149884596352125
                   ],
                   "from": [
                     1.270887087750827,
@@ -2107,12 +2107,12 @@ description: Variables in memory after executing countersunk-plate.kcl
               },
               "start": {
                 "from": [
-                  0.9359109851294418,
-                  1.7107222563028273
+                  0.9359777462861552,
+                  1.7106857277421177
                 ],
                 "to": [
-                  0.9359109851294418,
-                  1.7107222563028273
+                  0.9359777462861552,
+                  1.7106857277421177
                 ],
                 "units": "in",
                 "tag": null,
@@ -2180,7 +2180,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.8599997175267866,
+                        "n": 2.8599999312585296,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2190,7 +2190,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": -0.657951520539878,
+                        "n": -0.657951403595935,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2202,7 +2202,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 2.859999717656825,
+                        "n": 2.8599999280034876,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2212,7 +2212,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6579515204687273,
+                        "n": 0.6579514053769397,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2234,7 +2234,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.000000000000000000020694869477472163,
+                        "n": -0.00000000000000000000846815424962209,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2344,7 +2344,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.00000000000000000005512464898470455,
+                        "n": -0.000000000000000000005182715538859355,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2354,7 +2354,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000000000001890106011052112,
+                        "n": 0.0000000000000000000045149884596352125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2376,7 +2376,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.000000000000000000019797964793996665,
+                        "n": -0.00000000000000000000197658289499343,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2473,7 +2473,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 0.9359109851294417,
+                        "n": 0.9359777462861553,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2483,7 +2483,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 1.7107222563028273,
+                        "n": 1.7106857277421177,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2495,7 +2495,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.93591098509883,
+                        "n": -0.9359777462928103,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2505,7 +2505,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 1.7107222563195765,
+                        "n": 1.7106857277384764,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2517,7 +2517,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.000000000000000000048038004960070856,
+                        "n": -0.000000000000000000002564162059685494,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2527,7 +2527,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000000000001800415542704561,
+                        "n": 0.000000000000000000011006559814263852,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2637,7 +2637,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -2.8599997177353242,
+                        "n": -2.8599999270622654,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2647,7 +2647,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.657951520425776,
+                        "n": 0.6579514058919321,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2659,7 +2659,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.9359109850988301,
+                        "n": -0.9359777462928103,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2669,7 +2669,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 1.7107222563195765,
+                        "n": 1.7106857277384764,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2765,7 +2765,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.9359109851294418,
+                        "n": 0.9359777462861552,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2775,7 +2775,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 1.7107222563028273,
+                        "n": 1.7106857277421177,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2787,7 +2787,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 2.859999717656825,
+                        "n": 2.8599999280034876,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2797,7 +2797,7 @@ description: Variables in memory after executing countersunk-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6579515204687273,
+                        "n": 0.6579514053769399,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3062,8 +3062,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              0.9359109851294418,
-              1.7107222563028273
+              0.9359777462861552,
+              1.7106857277421177
             ],
             "tag": {
               "commentStart": 883,
@@ -3074,8 +3074,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "upperRightTransition"
             },
             "to": [
-              2.859999717656825,
-              0.6579515204687273
+              2.8599999280034876,
+              0.6579514053769399
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3088,13 +3088,13 @@ description: Variables in memory after executing countersunk-plate.kcl
             "ccw": false,
             "center": [
               2.5,
-              -0.0
+              0.0000000000000002220446049250313
             ],
             "from": [
-              2.859999717656825,
-              0.6579515204687273
+              2.8599999280034876,
+              0.6579514053769399
             ],
-            "radius": 0.7500000000000691,
+            "radius": 0.7500000000000042,
             "tag": {
               "commentStart": 978,
               "end": 989,
@@ -3104,8 +3104,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "rightEndArc"
             },
             "to": [
-              2.8599997175267866,
-              -0.6579515205398779
+              2.859999931258529,
+              -0.6579514035959344
             ],
             "type": "Arc",
             "units": "in"
@@ -3116,8 +3116,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              2.8599997175267866,
-              -0.6579515205398779
+              2.859999931258529,
+              -0.6579514035959344
             ],
             "tag": {
               "commentStart": 1165,
@@ -3128,8 +3128,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "lowerRightTransition"
             },
             "to": [
-              0.9359109851064892,
-              -1.710722256315386
+              0.9359777462671973,
+              -1.71068572775249
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3141,14 +3141,14 @@ description: Variables in memory after executing countersunk-plate.kcl
             },
             "ccw": false,
             "center": [
-              0.00000000000000011102230246251565,
-              -0.0000000000000004440892098500626
+              0.00000000000000033306690738754696,
+              -0.0
             ],
             "from": [
-              0.9359109851064892,
-              -1.710722256315386
+              0.9359777462671973,
+              -1.71068572775249
             ],
-            "radius": 1.9500000026399495,
+            "radius": 1.9500000001649969,
             "tag": {
               "commentStart": 1337,
               "end": 1352,
@@ -3158,8 +3158,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "bottomCenterArc"
             },
             "to": [
-              -0.9359109851257894,
-              -1.7107222563048272
+              -0.9359777462388985,
+              -1.7106857277679728
             ],
             "type": "Arc",
             "units": "in"
@@ -3170,8 +3170,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -0.9359109851257894,
-              -1.7107222563048272
+              -0.9359777462388985,
+              -1.7106857277679728
             ],
             "tag": {
               "commentStart": 1534,
@@ -3182,8 +3182,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "lowerLeftTransition"
             },
             "to": [
-              -2.859999717594986,
-              -0.6579515205025626
+              -2.8599999308863353,
+              -0.6579514037995818
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3196,13 +3196,13 @@ description: Variables in memory after executing countersunk-plate.kcl
             "ccw": false,
             "center": [
               -2.5,
-              -0.00000000000000011102230246251565
+              -0.0
             ],
             "from": [
-              -2.859999717594986,
-              -0.6579515205025626
+              -2.8599999308863353,
+              -0.6579514037995818
             ],
-            "radius": 0.750000000000069,
+            "radius": 0.7500000000000043,
             "tag": {
               "commentStart": 1710,
               "end": 1720,
@@ -3212,8 +3212,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "leftEndArc"
             },
             "to": [
-              -2.8599997177353242,
-              0.6579515204257759
+              -2.859999927062266,
+              0.657951405891932
             ],
             "type": "Arc",
             "units": "in"
@@ -3224,8 +3224,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -2.8599997177353242,
-              0.6579515204257759
+              -2.859999927062266,
+              0.657951405891932
             ],
             "tag": {
               "commentStart": 1897,
@@ -3236,8 +3236,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "upperLeftTransition"
             },
             "to": [
-              -0.9359109850988301,
-              1.7107222563195765
+              -0.9359777462928103,
+              1.7106857277384764
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3249,14 +3249,14 @@ description: Variables in memory after executing countersunk-plate.kcl
             },
             "ccw": false,
             "center": [
-              0.0000000000000004440892098500626,
-              0.0000000000000002220446049250313
+              -0.00000000000000011102230246251565,
+              -0.0
             ],
             "from": [
-              -0.9359109850988301,
-              1.7107222563195765
+              -0.9359777462928103,
+              1.7106857277384764
             ],
-            "radius": 1.95000000263995,
+            "radius": 1.950000000164997,
             "tag": {
               "commentStart": 2066,
               "end": 2078,
@@ -3266,8 +3266,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "topCenterArc"
             },
             "to": [
-              0.935910985129443,
-              1.710722256302829
+              0.9359777462861553,
+              1.7106857277421175
             ],
             "type": "Arc",
             "units": "in"
@@ -3279,8 +3279,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             },
             "ccw": true,
             "center": [
-              0.00000000000000000005512464898470455,
-              0.00000000000000000001890106011052112
+              -0.000000000000000000005182715538859358,
+              0.0000000000000000000045149884596352125
             ],
             "from": [
               1.270887087750827,
@@ -3336,12 +3336,12 @@ description: Variables in memory after executing countersunk-plate.kcl
         },
         "start": {
           "from": [
-            0.9359109851294418,
-            1.7107222563028273
+            0.9359777462861552,
+            1.7106857277421177
           ],
           "to": [
-            0.9359109851294418,
-            1.7107222563028273
+            0.9359777462861552,
+            1.7106857277421177
           ],
           "units": "in",
           "tag": null,
@@ -3570,8 +3570,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              0.9359109851294418,
-              1.7107222563028273
+              0.9359777462861552,
+              1.7106857277421177
             ],
             "tag": {
               "commentStart": 883,
@@ -3582,8 +3582,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "upperRightTransition"
             },
             "to": [
-              2.859999717656825,
-              0.6579515204687273
+              2.8599999280034876,
+              0.6579514053769399
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3596,13 +3596,13 @@ description: Variables in memory after executing countersunk-plate.kcl
             "ccw": false,
             "center": [
               2.5,
-              -0.0
+              0.0000000000000002220446049250313
             ],
             "from": [
-              2.859999717656825,
-              0.6579515204687273
+              2.8599999280034876,
+              0.6579514053769399
             ],
-            "radius": 0.7500000000000691,
+            "radius": 0.7500000000000042,
             "tag": {
               "commentStart": 978,
               "end": 989,
@@ -3612,8 +3612,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "rightEndArc"
             },
             "to": [
-              2.8599997175267866,
-              -0.6579515205398779
+              2.859999931258529,
+              -0.6579514035959344
             ],
             "type": "Arc",
             "units": "in"
@@ -3624,8 +3624,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              2.8599997175267866,
-              -0.6579515205398779
+              2.859999931258529,
+              -0.6579514035959344
             ],
             "tag": {
               "commentStart": 1165,
@@ -3636,8 +3636,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "lowerRightTransition"
             },
             "to": [
-              0.9359109851064892,
-              -1.710722256315386
+              0.9359777462671973,
+              -1.71068572775249
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3649,14 +3649,14 @@ description: Variables in memory after executing countersunk-plate.kcl
             },
             "ccw": false,
             "center": [
-              0.00000000000000011102230246251565,
-              -0.0000000000000004440892098500626
+              0.00000000000000033306690738754696,
+              -0.0
             ],
             "from": [
-              0.9359109851064892,
-              -1.710722256315386
+              0.9359777462671973,
+              -1.71068572775249
             ],
-            "radius": 1.9500000026399495,
+            "radius": 1.9500000001649969,
             "tag": {
               "commentStart": 1337,
               "end": 1352,
@@ -3666,8 +3666,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "bottomCenterArc"
             },
             "to": [
-              -0.9359109851257894,
-              -1.7107222563048272
+              -0.9359777462388985,
+              -1.7106857277679728
             ],
             "type": "Arc",
             "units": "in"
@@ -3678,8 +3678,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -0.9359109851257894,
-              -1.7107222563048272
+              -0.9359777462388985,
+              -1.7106857277679728
             ],
             "tag": {
               "commentStart": 1534,
@@ -3690,8 +3690,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "lowerLeftTransition"
             },
             "to": [
-              -2.859999717594986,
-              -0.6579515205025626
+              -2.8599999308863353,
+              -0.6579514037995818
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3704,13 +3704,13 @@ description: Variables in memory after executing countersunk-plate.kcl
             "ccw": false,
             "center": [
               -2.5,
-              -0.00000000000000011102230246251565
+              -0.0
             ],
             "from": [
-              -2.859999717594986,
-              -0.6579515205025626
+              -2.8599999308863353,
+              -0.6579514037995818
             ],
-            "radius": 0.750000000000069,
+            "radius": 0.7500000000000043,
             "tag": {
               "commentStart": 1710,
               "end": 1720,
@@ -3720,8 +3720,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "leftEndArc"
             },
             "to": [
-              -2.8599997177353242,
-              0.6579515204257759
+              -2.859999927062266,
+              0.657951405891932
             ],
             "type": "Arc",
             "units": "in"
@@ -3732,8 +3732,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -2.8599997177353242,
-              0.6579515204257759
+              -2.859999927062266,
+              0.657951405891932
             ],
             "tag": {
               "commentStart": 1897,
@@ -3744,8 +3744,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "upperLeftTransition"
             },
             "to": [
-              -0.9359109850988301,
-              1.7107222563195765
+              -0.9359777462928103,
+              1.7106857277384764
             ],
             "type": "ToPoint",
             "units": "in"
@@ -3757,14 +3757,14 @@ description: Variables in memory after executing countersunk-plate.kcl
             },
             "ccw": false,
             "center": [
-              0.0000000000000004440892098500626,
-              0.0000000000000002220446049250313
+              -0.00000000000000011102230246251565,
+              -0.0
             ],
             "from": [
-              -0.9359109850988301,
-              1.7107222563195765
+              -0.9359777462928103,
+              1.7106857277384764
             ],
-            "radius": 1.95000000263995,
+            "radius": 1.950000000164997,
             "tag": {
               "commentStart": 2066,
               "end": 2078,
@@ -3774,8 +3774,8 @@ description: Variables in memory after executing countersunk-plate.kcl
               "value": "topCenterArc"
             },
             "to": [
-              0.935910985129443,
-              1.710722256302829
+              0.9359777462861553,
+              1.7106857277421175
             ],
             "type": "Arc",
             "units": "in"
@@ -3787,8 +3787,8 @@ description: Variables in memory after executing countersunk-plate.kcl
             },
             "ccw": true,
             "center": [
-              0.00000000000000000005512464898470455,
-              0.00000000000000000001890106011052112
+              -0.000000000000000000005182715538859358,
+              0.0000000000000000000045149884596352125
             ],
             "from": [
               1.270887087750827,
@@ -3844,12 +3844,12 @@ description: Variables in memory after executing countersunk-plate.kcl
         },
         "start": {
           "from": [
-            0.9359109851294418,
-            1.7107222563028273
+            0.9359777462861552,
+            1.7106857277421177
           ],
           "to": [
-            0.9359109851294418,
-            1.7107222563028273
+            0.9359777462861552,
+            1.7106857277421177
           ],
           "units": "in",
           "tag": null,
