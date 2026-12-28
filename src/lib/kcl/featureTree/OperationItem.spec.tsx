@@ -36,6 +36,8 @@ it('selects from metadata and gets edit arguments only from the displayed execut
       nodePath: { steps: [] },
     }
     const featureTree = {
+      isHidden: vi.fn(),
+      getHideOperation: vi.fn(),
       getRoots: vi.fn((): FeatureTreeRow[] => [
         {
           node: { type: 'VariableGroup', id: 0, childCount: 5 },
@@ -187,7 +189,7 @@ describe('imported feature tree menus', () => {
           }
           modelingActor={{} as OperationItemProps['modelingActor']}
           onSelect={vi.fn()}
-          getVisibilityOperations={() => []}
+          reader={{ isHidden: vi.fn(), getHideOperation: vi.fn() }}
           editorSelection={EditorSelection.single(0)}
         />
       )

@@ -1,13 +1,14 @@
-import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
+import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
-import { assertParse, defaultNodePath, getAllOperations } from '@src/lang/wasm'
+import { assertParse, defaultNodePath } from '@src/lang/wasm'
 import {
   type FeatureTreeVisibilityState,
   resolveFeatureTreeVisibility,
 } from '@src/lib/kcl/featureTree'
 import { enginelessExecutor } from '@src/lib/testHelpers'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
-import { describe, expect, it } from 'vitest'
+import { featureTreeRoots } from '@src/lib/kcl/featureTree/rows'
+import { assert, describe, expect, it, vi } from 'vitest'
 
 function range(start: number, end: number, moduleId = 0): SourceRange {
   return [start, end, moduleId]
@@ -37,18 +38,10 @@ function helixOperation(sourceRange: SourceRange): Operation {
   }
 }
 
-function hideOperation(sourceRange: SourceRange, value: OpKclValue): Operation {
+function visibilityReader(...hidden: string[]) {
   return {
-    type: 'StdLibCall',
-    name: 'hide',
-    unlabeledArg: {
-      sourceRange,
-      value,
-    },
-    labeledArgs: {},
-    nodePath: defaultNodePath(),
-    sourceRange,
-    isError: false,
+    isHidden: vi.fn((id: string) => hidden.includes(id)),
+    getHideOperation: vi.fn(() => null),
   }
 }
 
@@ -110,10 +103,10 @@ function toArtifactGraph(artifacts: Artifact[]): ArtifactGraph {
 function expectHidden(
   visibilityState: FeatureTreeVisibilityState
 ): asserts visibilityState is FeatureTreeVisibilityState & {
-  hideOperation: NonNullable<FeatureTreeVisibilityState['hideOperation']>
+  getHideOperation: NonNullable<FeatureTreeVisibilityState['getHideOperation']>
   targetArtifact: NonNullable<FeatureTreeVisibilityState['targetArtifact']>
 } {
-  expect(visibilityState.hideOperation).toBeDefined()
+  expect(visibilityState.getHideOperation).toBeDefined()
   expect(visibilityState.targetArtifact).toBeDefined()
 }
 
@@ -133,130 +126,95 @@ hidden003 = hide(sketch003)`
         rustContext,
         false
       )
-      const operations = getAllOperations(result.operations)
-      const item = operations.find(
-        (op) => op.type === 'GroupBegin' && op.group.type === 'SketchBlock'
-      )
-      if (!item) throw new Error('Missing sketch operation')
+      const reader = result.operations.featureTree
+      assert(reader)
+      result.operations.map = {}
+      const item = featureTreeRoots(reader).find(
+        ({ row }) => row?.item.type === 'GroupBegin'
+      )?.row?.item
+      assert(item)
 
       const visibility = resolveFeatureTreeVisibility({
         item,
-        getVisibilityOperations: () => operations,
+        reader,
         artifactGraph: result.artifactGraph,
       })
       expect(visibility.canToggleVisibility).toBe(true)
       expectHidden(visibility)
+      expect(visibility.getHideOperation()).toMatchObject({
+        type: 'StdLibCall',
+        name: 'hide',
+      })
     }
   })
 
-  it('resolves sketch visibility via artifact-id hide matching', () => {
-    const sketchDeclaration = 'sketch001 = sketch(on = XY) {}'
-    const code = `${sketchDeclaration}\nhide(sketch001)`
-    const sketchRange = range(0, sketchDeclaration.length)
-    const hideRange = range(code.indexOf('hide('), code.length)
-
-    const item = sketchSolveOperation(sketchRange)
-    const hideOp = hideOperation(hideRange, {
-      type: 'Sketch',
-      value: { artifactId: 'sketch-artifact' },
+  it('prefers the direct sketch ID and defers reading the hide call until show', () => {
+    const source = range(0, 20)
+    const reader = visibilityReader('path', 'sketch')
+    const state = resolveFeatureTreeVisibility({
+      item: sketchSolveOperation(source),
+      reader,
+      artifactGraph: toArtifactGraph([
+        sketchBlockArtifact('sketch', source),
+        pathArtifact('path', source),
+      ]),
     })
-    const artifact = sketchBlockArtifact('sketch-artifact', sketchRange)
-
-    const visibilityState = resolveFeatureTreeVisibility({
-      item,
-      getVisibilityOperations: () => [hideOp],
-      artifactGraph: toArtifactGraph([artifact]),
-    })
-
-    expect(visibilityState.canToggleVisibility).toBe(true)
-    expectHidden(visibilityState)
-    expect(visibilityState.hideOperation).toBe(hideOp)
-    expect(visibilityState.targetArtifact.id).toBe('sketch-artifact')
+    expectHidden(state)
+    expect(reader.getHideOperation).not.toHaveBeenCalled()
+    state.getHideOperation()
+    expect(reader.getHideOperation).toHaveBeenCalledWith('sketch')
   })
 
-  it('resolves sketch visibility when hide references a sibling path artifact id', () => {
-    const sketchDeclaration = 'sketch001 = sketch(on = XY) {}'
-    const code = `${sketchDeclaration}\nhide(sketch001)`
-    const sketchRange = range(0, sketchDeclaration.length)
-    const hideRange = range(code.indexOf('hide('), code.length)
-
-    const item = sketchSolveOperation(sketchRange)
-    const hideOp = hideOperation(hideRange, {
-      type: 'Sketch',
-      value: { artifactId: 'path-artifact' },
+  it('uses the first hidden sibling but keeps the sketch as the edit target', () => {
+    const source = range(0, 20)
+    const reader = visibilityReader('first', 'second')
+    const sketch = sketchBlockArtifact('sketch', source)
+    const state = resolveFeatureTreeVisibility({
+      item: sketchSolveOperation(source),
+      reader,
+      artifactGraph: toArtifactGraph([
+        sketch,
+        pathArtifact('first', source),
+        pathArtifact('second', source),
+      ]),
     })
-    const artifact = sketchBlockArtifact('sketch-artifact', sketchRange)
-    const path = pathArtifact('path-artifact', sketchRange)
-
-    const visibilityState = resolveFeatureTreeVisibility({
-      item,
-      getVisibilityOperations: () => [hideOp],
-      artifactGraph: toArtifactGraph([artifact, path]),
-    })
-
-    expect(visibilityState.canToggleVisibility).toBe(true)
-    expect(visibilityState.hideOperation).toBe(hideOp)
-    expect(visibilityState.targetArtifact?.id).toBe('sketch-artifact')
+    expectHidden(state)
+    expect(state.targetArtifact).toBe(sketch)
+    state.getHideOperation()
+    expect(reader.getHideOperation).toHaveBeenCalledWith('first')
   })
 
-  it('disables sketch visibility toggle when no sketchBlock artifact is found', () => {
-    const sketchRange = range(0, 20)
-    const item = sketchSolveOperation(sketchRange)
-
-    const visibilityState = resolveFeatureTreeVisibility({
-      item,
-      getVisibilityOperations: () => [],
-      artifactGraph: new Map(),
-    })
-
-    expect(visibilityState.canToggleVisibility).toBe(false)
-    expect(visibilityState.hideOperation).toBeUndefined()
-    expect(visibilityState.targetArtifact).toBeUndefined()
+  it('disables sketch visibility without a sketchBlock artifact', () => {
+    expect(
+      resolveFeatureTreeVisibility({
+        item: sketchSolveOperation(range(0, 20)),
+        reader: visibilityReader(),
+        artifactGraph: new Map(),
+      }).canToggleVisibility
+    ).toBe(false)
   })
 
-  it('resolves helix visibility using artifact-id hide matching', () => {
-    const code = 'helix001 = helix()'
-    const helixRange = range(0, code.length)
-    const item = helixOperation(helixRange)
-    const artifact = helixArtifact('helix-artifact', helixRange)
-    const hideOp = hideOperation(range(0, 12), {
-      type: 'Helix',
-      value: { artifactId: 'helix-artifact' },
+  it('looks up a helix by its own artifact ID', () => {
+    const source = range(0, 20)
+    const reader = visibilityReader('helix')
+    const state = resolveFeatureTreeVisibility({
+      item: helixOperation(source),
+      reader,
+      artifactGraph: toArtifactGraph([helixArtifact('helix', source)]),
     })
-
-    const visibilityState = resolveFeatureTreeVisibility({
-      item,
-      getVisibilityOperations: () => [hideOp],
-      artifactGraph: toArtifactGraph([artifact]),
-    })
-
-    expect(visibilityState.canToggleVisibility).toBe(true)
-    expectHidden(visibilityState)
-    expect(visibilityState.hideOperation).toBe(hideOp)
-    expect(visibilityState.targetArtifact.id).toBe('helix-artifact')
+    expectHidden(state)
+    state.getHideOperation()
+    expect(reader.getHideOperation).toHaveBeenCalledWith('helix')
   })
 
-  it('does not resolve when hide targets a different sketch artifact', () => {
-    const sketchDeclaration = 'sketch001 = sketch(on = XY) {}'
-    const code = `${sketchDeclaration}\nhide(sketch999)`
-    const sketchRange = range(0, sketchDeclaration.length)
-    const hideRange = range(code.indexOf('hide('), code.length)
-
-    const item = sketchSolveOperation(sketchRange)
-    const hideOp = hideOperation(hideRange, {
-      type: 'Sketch',
-      value: { artifactId: 'different-artifact' },
+  it('leaves unrelated sketches visible', () => {
+    const source = range(0, 20)
+    const state = resolveFeatureTreeVisibility({
+      item: sketchSolveOperation(source),
+      reader: visibilityReader('other'),
+      artifactGraph: toArtifactGraph([sketchBlockArtifact('sketch', source)]),
     })
-    const artifact = sketchBlockArtifact('sketch-artifact', sketchRange)
-
-    const visibilityState = resolveFeatureTreeVisibility({
-      item,
-      getVisibilityOperations: () => [hideOp],
-      artifactGraph: toArtifactGraph([artifact]),
-    })
-
-    expect(visibilityState.canToggleVisibility).toBe(true)
-    expect(visibilityState.hideOperation).toBeUndefined()
-    expect(visibilityState.targetArtifact?.id).toBe('sketch-artifact')
+    expect(state.canToggleVisibility).toBe(true)
+    expect(state.getHideOperation).toBeUndefined()
   })
 })

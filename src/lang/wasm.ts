@@ -316,8 +316,15 @@ export function assertParse(code: string, instance: ModuleType): Node<Program> {
 
 export type VariableMap = { [key in string]?: KclValueView }
 
+export interface ArtifactVisibilityReader {
+  isHidden(artifactId: string): boolean
+  getHideOperation(
+    artifactId: string
+  ): (Operation & { type: 'StdLibCall'; name: 'hide' }) | null
+}
+
 /** IDs belong to this reader only. The snapshot owns the shared WASM handle. */
-export interface FeatureTreeReader {
+export interface FeatureTreeReader extends ArtifactVisibilityReader {
   getRoots(): FeatureTreeRow[]
   getChildren(nodeId: FeatureTreeNodeId): FeatureTreeRow[]
   getOperation(nodeId: FeatureTreeNodeId): Operation | null

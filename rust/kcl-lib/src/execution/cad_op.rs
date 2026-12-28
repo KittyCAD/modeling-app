@@ -148,3 +148,60 @@ pub fn op_from_kcl_value(value: &KclValue) -> OpKclValue {
         KclValue::BoundedEdge { .. } => OpKclValue::BoundedEdge {},
     }
 }
+
+/// Visit the targets of a hide call, including calls marked as errors.
+pub(crate) fn visit_hide_ids(operation: &Operation, mut visit: impl FnMut(ArtifactId)) {
+    if let Operation::StdLibCall {
+        name,
+        unlabeled_arg: Some(arg),
+        ..
+    } = operation
+        && name == "hide"
+    {
+        visit_artifact_ids(arg.value(), &mut visit);
+    }
+}
+
+fn visit_artifact_ids(value: &OpKclValue, visit: &mut impl FnMut(ArtifactId)) {
+    match value {
+        OpKclValue::Plane { artifact_id }
+        | OpKclValue::Face { artifact_id }
+        | OpKclValue::Segment { artifact_id }
+        | OpKclValue::GdtAnnotation { artifact_id }
+        | OpKclValue::ImportedGeometry { artifact_id } => {
+            visit(*artifact_id);
+        }
+        OpKclValue::Sketch { value } => {
+            visit(value.artifact_id());
+        }
+        OpKclValue::Solid { value } => {
+            visit(value.artifact_id());
+        }
+        OpKclValue::Helix { value } => {
+            visit(value.artifact_id());
+        }
+        OpKclValue::Array { value } => {
+            for value in value {
+                visit_artifact_ids(value, visit);
+            }
+        }
+        OpKclValue::TagIdentifier { .. }
+        | OpKclValue::TagDeclarator { .. }
+        | OpKclValue::Object { .. }
+        | OpKclValue::Uuid { .. }
+        | OpKclValue::Bool { .. }
+        | OpKclValue::Number { .. }
+        | OpKclValue::String { .. }
+        | OpKclValue::Enum { .. }
+        | OpKclValue::SketchVar { .. }
+        | OpKclValue::CameraView { .. }
+        | OpKclValue::Block { .. }
+        | OpKclValue::Part { .. }
+        | OpKclValue::PartInstance { .. }
+        | OpKclValue::Function { .. }
+        | OpKclValue::Module { .. }
+        | OpKclValue::Type { .. }
+        | OpKclValue::KclNone { .. }
+        | OpKclValue::BoundedEdge { .. } => {}
+    }
+}

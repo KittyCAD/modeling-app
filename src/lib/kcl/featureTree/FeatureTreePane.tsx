@@ -35,7 +35,6 @@ import {
   getOperationCalculatedDisplay,
   getOperationLabel,
   getOperationVariableName,
-  getHideOperations,
   onHide,
   onUnhide,
   stdLibMap,
@@ -373,16 +372,6 @@ export function FeatureTreeContents({
   editorSelection,
 }: FeatureTreeContentProps) {
   const sketchNoFace = modelingState.matches('Sketch no face')
-  // Hidden calls are absent from the tree. Only resolve them if a visible
-  // row needs visibility state, at most once for the displayed snapshot.
-  const getVisibilityOperations = useMemo(() => {
-    let hidden: Operation[] | undefined
-    return () =>
-      (hidden ??= Object.values(model.operations.map).flatMap(
-        getHideOperations
-      ))
-  }, [model.operations])
-
   return (
     <div className="relative">
       <section
@@ -462,7 +451,6 @@ export function FeatureTreeContents({
                 modelingActor={modelingActor}
                 engineCommandManager={engineCommandManager}
                 onSelect={selectOperation}
-                getVisibilityOperations={getVisibilityOperations}
                 editorSelection={editorSelection}
               />
             )}
@@ -588,7 +576,6 @@ interface OperationProps extends TreeRow {
   engineCommandManager: ConnectionManager
   modelingActor: ReturnType<typeof useModelingContext>['actor']
   onSelect: (sourceRange: SourceRange) => void
-  getVisibilityOperations: () => Operation[]
   editorSelection: EditorSelection
 }
 
@@ -660,7 +647,7 @@ export const OperationItem = ({
   size,
   isModuleOwned = false,
   referenceModuleId,
-  getVisibilityOperations,
+  reader,
   editorSelection,
 }: OperationProps) => {
   useSignals()
@@ -1133,7 +1120,7 @@ export const OperationItem = ({
       ? { canToggleVisibility: false }
       : resolveFeatureTreeVisibility({
           item,
-          getVisibilityOperations,
+          reader,
           artifactGraph: kclManager.artifactGraph,
         })
 
@@ -1190,19 +1177,21 @@ export const OperationItem = ({
         !isModuleOwned &&
         visibilityState.canToggleVisibility
           ? {
-              visible: visibilityState.hideOperation === undefined,
+              visible: visibilityState.getHideOperation === undefined,
               onVisibilityChange: () => {
                 selectOperation()
                   .then(() => {
-                    if (visibilityState.hideOperation === undefined) {
+                    if (visibilityState.getHideOperation === undefined) {
                       onHide({
                         ast: kclManager.ast,
                         artifactGraph: kclManager.artifactGraph,
                         modelingActor,
                       })
                     } else if (visibilityState.targetArtifact !== undefined) {
+                      const hideOperation = visibilityState.getHideOperation()
+                      if (!hideOperation) return
                       onUnhide({
-                        hideOperation: visibilityState.hideOperation,
+                        hideOperation,
                         targetArtifact: visibilityState.targetArtifact,
                         kclManager,
                       })
