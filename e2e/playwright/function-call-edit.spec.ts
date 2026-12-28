@@ -84,7 +84,7 @@ later = 50mm
 
     await setAutoRender(false)
     await operation.dblclick()
-    await modelingDialog.fillInput('height', '6mm + 6mm')
+    await modelingDialog.fillInput('height', '24mm / (1 + 1)')
     await modelingDialog.fillInput('doubled', 'true')
     await modelingDialog.fillInput('caption', '"XY"')
     await expect(modelingDialog.submitButton).toBeEnabled()
@@ -95,7 +95,7 @@ later = 50mm
     await setAutoRender(true)
     const edited = code.replace(
       'makePost(height, doubled  = false, caption)',
-      'makePost(height = 6mm + 6mm, doubled  = true, caption = "XY")'
+      'makePost(height = 24mm / (1 + 1), doubled  = true, caption = "XY")'
     )
     await expect.poll(() => readEditorCode(page)).toBe(edited)
     await expect
@@ -103,7 +103,7 @@ later = 50mm
       .toBe(edited)
 
     await operation.dblclick()
-    await expect(modelingDialog.input('height')).toHaveText('6mm + 6mm')
+    await expect(modelingDialog.input('height')).toHaveText('24mm / (1 + 1)')
     await expect(modelingDialog.input('caption')).toHaveText('"XY"')
     await modelingDialog.fillInput('height', 'helper(size = 20mm, typo = 1)')
     await modelingDialog.submitButton.click()

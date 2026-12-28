@@ -197,6 +197,12 @@ export async function prepareToEditFunctionCall({
   const expressions = call.unlabeled
     ? [{ arg: call.unlabeled, label: null }, ...call.arguments]
     : call.arguments
+  const open = code.indexOf('(', toUtf16(call.callee.end, code))
+  const close = code.lastIndexOf(
+    ')',
+    toUtf16(call.block?.commentStart ?? call.end, code) - 1
+  )
+  const comments = Object.values(call.nonCodeMeta?.nonCodeNodes ?? {}).flat()
   for (const { arg: expression, label } of expressions) {
     const name = labels.get(expression.start) ?? null
     const runtime = name === null ? unlabeledArg : labeledArgs[name]
@@ -208,8 +214,13 @@ export async function prepareToEditFunctionCall({
     )
       continue
     const key = `argument${args.length}`
-    const from = toUtf16(expression.start, code)
-    const to = toUtf16(expression.end, code)
+    // AST ranges can omit grouping parentheses on either side of an argument.
+    const comment = comments.findLast((node) => node.end <= expression.start)
+    const start = comment ? toUtf16(comment.end, code) : open + 1
+    let from = toUtf16(expression.start, code)
+    let to = toUtf16(expression.end, code)
+    from -= code.slice(start, from).match(/(?:\(\s*)+$/)?.[0].length ?? 0
+    to += code.slice(to, close).match(/^(?:\s*\))+/)?.[0].length ?? 0
     const source = code.slice(from, to)
     const prefix = name !== null && !label ? `${name} = ` : ''
     args.push({ key, name, from, to, prefix, source })

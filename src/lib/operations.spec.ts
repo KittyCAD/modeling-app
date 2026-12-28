@@ -250,7 +250,7 @@ fn floorCount(@n) {
   count = n + 1
   return count
 }
-levels = [0..<floorCount(5)]
+levels = [0..<floorCount((8 + 2) / 2)]
 `
     try {
       const ast = assertParse(code, instance)
@@ -271,7 +271,7 @@ levels = [0..<floorCount(5)]
       source.mockReturnValue(code)
       const edit = await prepareToEditFunctionCall({ operation, kclManager })
       if (isErr(edit)) throw edit
-      expect(Object.values(edit.argDefaultValues)).toEqual(['5'])
+      expect(Object.values(edit.argDefaultValues)).toEqual(['(8 + 2) / 2'])
       const { command } = edit
       const key = Object.keys(command.args ?? {})[0]
       const values = {
