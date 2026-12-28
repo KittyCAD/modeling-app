@@ -268,11 +268,6 @@ it('keeps the drawer open while tabbing between chats until focus leaves', async
       activeId={signal(undefined)}
       currentProject={signal(undefined)}
       projectModificationTimes={signal(new Map())}
-      history={{
-        hasMore: signal(false),
-        loading: signal(false),
-        loadMore: vi.fn(),
-      }}
       home={drawerHome(() => [
         summary('one', 'First'),
         summary('two', 'Second'),
@@ -434,11 +429,6 @@ it.each(['question', 'complete'] as const)(
         activeId={signal(undefined)}
         currentProject={signal(undefined)}
         projectModificationTimes={signal(new Map())}
-        history={{
-          hasMore: signal(false),
-          loading: signal(false),
-          loadMore: vi.fn(),
-        }}
         home={home}
         open={signal(false)}
         openProject={vi.fn()}
@@ -503,11 +493,6 @@ it('switches question previews on hover until the reply has focus', () => {
       activeId={signal(undefined)}
       currentProject={signal(undefined)}
       projectModificationTimes={signal(new Map())}
-      history={{
-        hasMore: signal(false),
-        loading: signal(false),
-        loadMore: vi.fn(),
-      }}
       home={home}
       open={signal(false)}
       openProject={vi.fn()}
