@@ -75,7 +75,6 @@ import {
 import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
 import { machine as pointTool } from '@src/machines/sketchSolve/tools/pointTool'
-import { machine as splineTool } from '@src/machines/sketchSolve/tools/splineTool'
 import { machine as trimTool } from '@src/machines/sketchSolve/tools/trimToolDiagram'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 import {
@@ -263,7 +262,7 @@ export const equipTools = Object.freeze({
   dimensionTool,
   pointTool,
   lineTool: workflowActor,
-  splineTool,
+  splineTool: workflowActor,
   centerArcTool: workflowActor,
   // Temporary while the machine dispatches tools. The catalog owns Circle.
   circleTool: workflowActor,
