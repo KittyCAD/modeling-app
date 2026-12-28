@@ -11,6 +11,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 
 const registry = vi.hoisted(() => ({
@@ -261,6 +262,47 @@ it('expands only the loaded chats with the project row’s More button', () => {
       name: 'More conversations in History',
     })
   ).toBeNull()
+})
+
+it('keeps the drawer open while tabbing between chats until focus leaves', async () => {
+  registry.required.mockReturnValue({})
+  registry.observe.mockReturnValue(signal([historyProject]))
+  render(
+    <ZookeeperProjectDrawer
+      paneToggle={null}
+      activeId={signal(undefined)}
+      currentProject={signal(undefined)}
+      projectModificationTimes={signal(new Map())}
+      history={{
+        hasMore: signal(false),
+        loading: signal(false),
+        loadMore: vi.fn(),
+      }}
+      home={drawerHome(() => [
+        summary('one', 'First'),
+        summary('two', 'Second'),
+      ])}
+      open={signal(false)}
+      openProject={vi.fn()}
+      selectedKey={signal(undefined)}
+    />
+  )
+
+  const user = userEvent.setup()
+  act(() => screen.getByRole('button', { name: 'Open History' }).focus())
+  await user.tab()
+  expect(screen.getByRole('button', { name: /History: First/ })).toHaveFocus()
+  await user.tab()
+  await user.tab()
+  const second = () => screen.queryByRole('button', { name: /History: Second/ })
+  expect(second()).toHaveFocus()
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  })
+  expect(second()).toHaveFocus()
+
+  act(() => second()?.blur())
+  expect(second()).toBeNull()
 })
 
 it('shows project More at the bottom only when another project has conversations', () => {
