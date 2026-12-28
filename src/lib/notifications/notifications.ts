@@ -44,14 +44,14 @@ export function createNotifications(
     info: (message, options) => publish('info', message, options),
     success: (message, options) => publish('success', message, options),
     error: (message, options) => publish('error', message, options),
-    loading(message, { desktop } = {}) {
+    loading(message) {
       const id: string = crypto.randomUUID()
       if (!disposed) {
         pending.add(id)
         presenter.show(id, 'loading', message)
       }
       function finish(kind: Outcome, text: string) {
-        if (pending.delete(id)) publish(kind, text, { desktop }, id)
+        if (pending.delete(id)) publish(kind, text, undefined, id)
       }
       return {
         update(text) {

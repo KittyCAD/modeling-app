@@ -27,7 +27,7 @@ export interface Notifications {
   info(message: string, options?: NotificationOptions): void
   success(message: string, options?: NotificationOptions): void
   error(message: string, options?: NotificationOptions): void
-  loading(message: string, options?: { desktop?: boolean }): Progress
+  loading(message: string): Progress
 }
 
 export const notificationsService = service<Notifications>('notifications')

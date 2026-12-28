@@ -77,10 +77,8 @@ try {
 }
 ```
 
-Pass `{ desktop: true }` to `loading` to notify on the first success or error.
-The final message replaces the progress toast and supplies the system preview.
-Updates and cancellation stay out of Activity and system notifications.
-A handle stops accepting updates when its history is replaced,
+Only the first completion enters history. Progress and cancellation stay out
+of the feed. A handle stops accepting updates when its history is replaced,
 including when the user switches accounts or environments.
 
 ## Where messages go

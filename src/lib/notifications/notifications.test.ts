@@ -30,13 +30,10 @@ it('adds a desktop alert to the same toast and Activity entry when requested', (
 
 it('updates one presentation and records only the first outcome', () => {
   const presenter = { show: vi.fn(), dismiss: vi.fn() }
-  const desktop = vi.fn()
-  const publisher = createNotifications(presenter, desktop)
+  const publisher = createNotifications(presenter)
   const history = createHistory()
   publisher.connect(history)
-  const progress = publisher.notifications.loading('Importing', {
-    desktop: true,
-  })
+  const progress = publisher.notifications.loading('Importing')
   progress.update('Reading files')
   expect(history.entries.value).toEqual([])
   progress.error('Import failed')
@@ -49,10 +46,6 @@ it('updates one presentation and records only the first outcome', () => {
     [id, 'error', 'Import failed'],
   ])
   expect(history.entries.value.map((e) => e.message)).toEqual(['Import failed'])
-  expect(desktop).toHaveBeenCalledExactlyOnceWith({
-    title: 'Design Studio',
-    body: 'Import failed',
-  })
 })
 
 it('dismisses pending operations on teardown and ignores later callbacks', () => {
