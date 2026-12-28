@@ -657,19 +657,15 @@ profile = sketch(on = XY) {
     async fn mirror_rejects_invalid_selection_without_mutating_source() {
         let (mut frontend, ctx, sketch, axis, _) = seeded().await;
         let source = frontend.program.original_file_contents.clone();
-        assert!(
-            frontend
-                .mirror_segments(&ctx, Version(0), sketch, vec![axis], axis)
-                .await
-                .is_err()
-        );
+        frontend
+            .mirror_segments(&ctx, Version(0), sketch, vec![axis], axis)
+            .await
+            .expect_err("the mirror axis cannot also be selected for mirroring");
         assert_eq!(frontend.program.original_file_contents, source);
-        assert!(
-            frontend
-                .mirror_segments(&ctx, Version(0), sketch, vec![], axis)
-                .await
-                .is_err()
-        );
+        frontend
+            .mirror_segments(&ctx, Version(0), sketch, vec![], axis)
+            .await
+            .expect_err("mirroring an empty selection must fail");
         assert_eq!(frontend.program.original_file_contents, source);
         ctx.close().await;
     }
