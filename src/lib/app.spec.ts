@@ -12,10 +12,9 @@ import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { Project } from '@src/lib/project'
-import { File } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import { loadHomeProjects } from '@src/lib/home/loadHomeProjects'
+import { loadGlobal } from '@src/lib/workspaces/registry/loadGlobal'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { getChangedSettingsAtLevel } from '@src/lib/settings/settingsUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -194,7 +193,7 @@ function expectedRuntimeFlags() {
   })
 }
 describe('project system', () => {
-  it('closes project editor and executor resources through the Home navigation boundary', async () => {
+  it('releases project resources and clears project settings without refreshing libraries on Home navigation', async () => {
     const app = createAppForTest()
     try {
       await waitForSettingsIdle(app)
@@ -216,18 +215,17 @@ describe('project system', () => {
       const editor = requireSuccess(editors.openEditor('/project/main.kcl', ''))
       const destroy = vi.spyOn(codeSurface(editors, editor), 'destroy')
       executors.createExecutor(editor)
-      // Exercise Home's actual close boundary without starting unrelated folder IO.
-      loadHomeProjects({
-        projectLibraries: {
-          refreshProjects: vi.fn(async () => {}),
-        },
-        closeProject: () => app.closeProject(),
-        settings: {
-          actor: {
-            send: vi.fn(),
-          },
-        },
+      // Feature updates can re-register commands and read the service during navigation.
+      const libraries = app.projectLibraries
+      const refresh = vi.fn(libraries.refreshProjects)
+      vi.spyOn(app, 'projectLibraries', 'get').mockReturnValue({
+        ...libraries,
+        refreshProjects: refresh,
       })
+      const send = vi.spyOn(app.settings.actor, 'send')
+      await loadGlobal(app, new AbortController().signal)
+      expect(refresh).not.toHaveBeenCalled()
+      expect(send).toHaveBeenCalledWith({ type: 'clear.project' })
       expect(projects.currentSession.value).toBeUndefined()
       expect(session.signal.aborted).toBe(true)
       expect(editors.editors.value).toEqual([])

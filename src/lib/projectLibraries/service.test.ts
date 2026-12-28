@@ -22,7 +22,8 @@ function setup() {
       { title: 'Projects', type: 'directory', path: '/configured' },
     ],
     getDefaultProjectName: () => 'untitled',
-    listProjects: vi.fn(async (_directory: string) => []),
+    getRealizations: () => [],
+    waitForDirectoryProjects: vi.fn(async (_directory: string) => undefined),
     refreshProject: vi.fn(async () => undefined),
     navigateHome: vi.fn(async () => {}),
   }
@@ -58,10 +59,47 @@ describe('project library selection and refresh', () => {
     expect(service.projectDirectoryPath).toBe('/configured')
   })
 
+  it('queries the active directory and keeps nested destinations distinct', () => {
+    const { dependencies, project } = setup()
+    const rows = [
+      '/parts/plate',
+      '/parts/shop/plate',
+      '/parts-other/plate',
+      '/parts/locked',
+    ].map((localProjectPath) => ({
+      localProjectPath,
+      title: 'Plate',
+      readWriteAccess: !localProjectPath.endsWith('locked'),
+    }))
+    const service = createProjectLibraries({
+      ...dependencies,
+      getRealizations: () => rows,
+    })
+    project.projectIORefSignal.value = {
+      path: '/parts/plate',
+      libraryPath: '/parts',
+    }
+    expect(service.localProjects.map((row) => row.name)).toEqual([
+      'plate',
+      'shop/plate',
+    ])
+    project.projectIORefSignal.value = {
+      path: '/parts/shop/plate',
+      libraryPath: '/parts/shop',
+    }
+    expect(service.localProjects).toEqual([
+      { name: 'plate', path: '/parts/shop/plate', title: 'Plate' },
+    ])
+    expect(dependencies.waitForDirectoryProjects).not.toHaveBeenCalled()
+  })
+
   it('refreshes the selected library listing and current project tree', async () => {
     const { service, dependencies } = setup()
     await service.refreshProjects()
-    expect(dependencies.listProjects).toHaveBeenCalledWith('/outside')
+    expect(dependencies.waitForDirectoryProjects).toHaveBeenCalledWith(
+      '/outside',
+      'refresh'
+    )
     expect(dependencies.refreshProject).toHaveBeenCalledOnce()
   })
 
@@ -73,7 +111,7 @@ describe('project library selection and refresh', () => {
       getLibraries: () => [],
     })
     await service.refreshProjects()
-    expect(dependencies.listProjects).not.toHaveBeenCalled()
+    expect(dependencies.waitForDirectoryProjects).not.toHaveBeenCalled()
     expect(dependencies.refreshProject).toHaveBeenCalledOnce()
   })
 

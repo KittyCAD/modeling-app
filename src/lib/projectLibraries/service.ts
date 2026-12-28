@@ -5,7 +5,11 @@ import {
   type ProjectLibrarySetting,
 } from '@src/lib/projectLibraries'
 import type { Project } from '@src/lib/project'
-import type { ProjectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
+import { getRelativePathIfContained } from '@src/lib/paths'
+import type {
+  ProjectLibraryRealization,
+  ProjectLibrariesService,
+} from '@src/lib/projectLibraries/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
 
 /** The session identity guards missing-path navigation after asynchronous refreshes. */
@@ -19,14 +23,22 @@ export function createProjectLibraries({
   getProject,
   getLibraries,
   getDefaultProjectName,
-  listProjects,
+  getRealizations,
+  waitForDirectoryProjects,
   refreshProject,
   navigateHome,
 }: {
   getProject: () => LibraryProject | undefined
   getLibraries: () => readonly ProjectLibrarySetting[]
   getDefaultProjectName: () => string
-  listProjects: (directory: string) => Promise<unknown>
+  getRealizations: () => readonly Pick<
+    ProjectLibraryRealization,
+    'localProjectPath' | 'title' | 'readWriteAccess'
+  >[]
+  waitForDirectoryProjects: (
+    directory: string,
+    mode: 'current' | 'refresh'
+  ) => Promise<void>
   refreshProject: () => Promise<unknown>
   navigateHome: () => void | Promise<void>
 }): ProjectLibrariesService {
@@ -40,15 +52,33 @@ export function createProjectLibraries({
           : (getDefaultDirectoryProjectLibraryPath(getLibraries()) ?? ''))
       )
     },
+    get localProjects() {
+      const directory = service.projectDirectoryPath
+      if (!directory) return []
+      // Commands join the selected value to the active directory. Preserve
+      // nested paths even when two projects share a basename.
+      return getRealizations().flatMap(
+        ({ localProjectPath: path, title, readWriteAccess }) => {
+          const name = getRelativePathIfContained(directory, path)
+          return name && readWriteAccess ? [{ name, title, path }] : []
+        }
+      )
+    },
     get defaultProjectName() {
       return getDefaultProjectName()
+    },
+    async whenLocalProjectsReady() {
+      const directory = service.projectDirectoryPath
+      if (directory) await waitForDirectoryProjects(directory, 'current')
     },
     async refreshProjects() {
       const current = getProject()
       const directory = service.projectDirectoryPath
       try {
         await Promise.all([
-          directory ? listProjects(directory) : Promise.resolve([]),
+          directory
+            ? waitForDirectoryProjects(directory, 'refresh')
+            : undefined,
           refreshProject(),
         ])
       } catch (error) {

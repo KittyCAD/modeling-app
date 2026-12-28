@@ -19,8 +19,12 @@ presentation.
 
 ## Local discovery
 
-Home and Project Operations query [known local projects](../knownProjects/knownProjects.ts)
-by path under the current library. Registration, refresh and search never list
+The directory provider reads [known local projects](../knownProjects/knownProjects.ts)
+and publishes them through `projectLibraryRealizationsFacet`. Home derives its
+cards from those rows. The command bar queries the same rows through
+`projectLibraries.localProjects`, scoped to writable destinations in the active
+directory. Relative paths distinguish nested projects with the same folder name.
+Entering Home, searching and opening a picker never list
 the library folder. The [directory scanner](directoryScanner.ts) checks known
 paths for availability, title and entrypoint hints. Missing paths stay in the
 index so reconnecting a drive restores its projects.

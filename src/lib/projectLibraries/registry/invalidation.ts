@@ -18,7 +18,7 @@ const projectLibraryRealizationsInvalidation =
 
 /**
  * Marks configured local realization discovery stale. A library-scoped
- * invalidation lets filesystem watchers and project-library operations refresh
+ * invalidation lets project-library operations refresh
  * only the library whose concrete folders changed.
  */
 export function invalidateProjectLibraryRealizations(

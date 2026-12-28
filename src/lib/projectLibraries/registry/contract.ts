@@ -103,23 +103,12 @@ export type ProjectLibraryRealizationContributionGroup =
 export type ProjectLibraryRealizationsInvalidationInput = {
   libraryId?: string
 }
-export type ProjectLibraryRealizationWatchOptions = {
-  libraries: readonly ProjectLibrary[]
-}
 export interface ProjectLibraryRealizationsService {
   /**
    * Refreshes configured realization discovery. Prefer passing `libraryId`
    * whenever the caller knows which library changed.
    */
   invalidate: (input?: ProjectLibraryRealizationsInvalidationInput) => void
-  /**
-   * Refreshes each configured library once, then watches its root for
-   * realization boundary changes while a UI surface needs live discovery
-   * updates. The returned disposer must be called when that surface unmounts.
-   */
-  watchConfiguredLibraries: (
-    options: ProjectLibraryRealizationWatchOptions
-  ) => () => void
 }
 export interface ProjectLibraryOperation<
   Input extends {
@@ -487,6 +476,14 @@ export function combineProjectLibraryRealizationContributions(
 /** Directory selection and refresh behavior shared by project-library consumers. */
 export interface ProjectLibrariesService {
   readonly projectDirectoryPath: string
+  /** Command destinations in the active directory, keyed by relative path. */
+  readonly localProjects: readonly {
+    name: string
+    title?: string
+    path: string
+  }[]
+  /** Wait for the current catalog read before a launch snapshots its options. */
+  whenLocalProjectsReady: () => Promise<void>
   readonly defaultProjectName: string
   refreshProjects: () => Promise<void>
 }

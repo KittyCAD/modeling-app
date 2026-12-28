@@ -46,12 +46,13 @@ function createCommandDependencies(folders: Project[] = []) {
   return {
     getDefaultProjectUnits: (): BaseUnit => 'mm',
     projectLibraries: {
+      localProjects: folders,
+      whenLocalProjectsReady: vi.fn(async () => {}),
       projectDirectoryPath: '/projects',
       defaultProjectName: 'untitled',
       refreshProjects: vi.fn(async () => {}),
     },
     projectOperations: {
-      projects: signal(folders),
       createProject: vi.fn(async () => createProject({ name: 'created' })),
       renameProject: vi.fn(async (path: string, title: string) => ({
         path,
