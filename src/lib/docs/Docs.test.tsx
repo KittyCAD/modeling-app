@@ -122,6 +122,17 @@ it('gives Zookeeper bounded, paged citations with no raw document payload', asyn
   }
 })
 
+it('distinguishes same-title FAQ results by their visible summaries', () => {
+  render(<Docs />)
+  const name = 'How much API usage is included?'
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: name } })
+  const results = screen.getAllByRole('button', { name })
+  for (const summary of ['API Pricing', 'Pricing']) {
+    const result = results.find((row) => within(row).queryByText(summary))
+    expect(result).toHaveAccessibleDescription(summary)
+  }
+})
+
 it('keeps searches independent and opens linked articles in the same pane', () => {
   render(
     <>
