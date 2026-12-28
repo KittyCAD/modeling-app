@@ -91,7 +91,8 @@ function ProjectRow({
       ? { id: project.remoteProjectId, watch: watchRemoteThumbnail }
       : undefined
   )
-  const [showAll, setShowAll] = useState(false)
+  const [firstHidden, setFirstHidden] = useState<number>()
+  const showAll = firstHidden !== undefined
   const conversationList = useRef<HTMLDivElement>(null)
   const hasHiddenRows = !showAll && row.conversations.length > 3
   const rowHeight =
@@ -99,11 +100,11 @@ function ProjectRow({
       ? 'grid-rows-[1.25rem_6rem]'
       : 'grid-rows-[1.25rem_4.5rem]'
   useLayoutEffect(() => {
-    if (!showAll) return
+    if (firstHidden === undefined) return
     conversationList.current
-      ?.querySelectorAll<HTMLButtonElement>('[data-conversation-key]')[3]
-      ?.focus()
-  }, [showAll])
+      ?.querySelectorAll<HTMLButtonElement>('[data-conversation-key]')
+      [firstHidden]?.focus()
+  }, [firstHidden])
   const visiblePreview = row.conversations.find(
     (item) => item.key === previewKey
   )
@@ -232,7 +233,11 @@ function ProjectRow({
           <button
             type="button"
             aria-label={`More conversations in ${title}`}
-            onClick={() => setShowAll(true)}
+            onClick={() =>
+              setFirstHidden(
+                row.conversations.findIndex((item) => !shown.includes(item))
+              )
+            }
             className="m-0 h-6 px-1 py-0 text-xs text-link hover:underline"
           >
             More
