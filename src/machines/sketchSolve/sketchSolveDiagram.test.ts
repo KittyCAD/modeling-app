@@ -19,6 +19,7 @@ import {
   createLineApiObject,
   createPointApiObject,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
+import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
 import { describe, expect, it } from 'vitest'
 
 function createObjectsArray(objects: ApiObject[]) {
@@ -193,6 +194,166 @@ describe('findMatchingDimensionConstraint', () => {
         objects
       )
     ).toBeNull()
+  })
+
+  describe('coincident distance targets', () => {
+    const distanceTypes = [
+      'Distance',
+      'HorizontalDistance',
+      'VerticalDistance',
+    ] as const
+    function distance(
+      segments: ConstraintSegment[],
+      type: (typeof distanceTypes)[number] = 'Distance'
+    ): Extract<ApiConstraint, { type: (typeof distanceTypes)[number] }> {
+      return {
+        type,
+        segments,
+        distance: { value: 5, units: 'Mm' },
+        source: { expr: '5', is_literal: true },
+      }
+    }
+
+    function objectsWithCoincidence(
+      dimensions: ApiObject[],
+      coincidentGroups: ConstraintSegment[][],
+      geometry: ApiObject[] = []
+    ) {
+      return createObjectsArray([
+        createPointApiObject({ id: 1 }),
+        createPointApiObject({ id: 2, x: 4, y: 3 }),
+        createPointApiObject({ id: 3 }),
+        createPointApiObject({ id: 4 }),
+        ...geometry,
+        ...dimensions,
+        ...coincidentGroups.map((segments, index) =>
+          createConstraintApiObject({
+            id: 30 + index,
+            constraint: { type: 'Coincident', segments },
+          })
+        ),
+      ])
+    }
+
+    it.each([
+      { name: 'direct', groups: [[1, 3]], candidate: [3, 2] },
+      {
+        name: 'transitive and reversed',
+        groups: [
+          [3, 4],
+          [1, 3],
+        ],
+        candidate: [2, 4],
+      },
+      { name: 'a point group', groups: [[1, 3, 4]], candidate: [4, 2] },
+    ])('matches $name point coincidence', ({ groups, candidate }) => {
+      const existing = createConstraintApiObject({
+        id: 20,
+        constraint: distance([1, 2]),
+      })
+      expect(
+        findMatchingDimensionConstraint(
+          distance(candidate),
+          objectsWithCoincidence([existing], groups)
+        )
+      ).toBe(existing)
+    })
+
+    it('matches points transitively coincident with ORIGIN', () => {
+      const existing = createConstraintApiObject({
+        id: 20,
+        constraint: distance(['ORIGIN', 2]),
+      })
+      const objects = objectsWithCoincidence(
+        [existing],
+        [
+          [1, 3],
+          [3, 'ORIGIN'],
+        ]
+      )
+      expect(findMatchingDimensionConstraint(distance([2, 1]), objects)).toBe(
+        existing
+      )
+    })
+
+    it('keeps unjoined points at equal coordinates distinct', () => {
+      const existing = createConstraintApiObject({
+        id: 20,
+        constraint: distance([1, 2]),
+      })
+      expect(
+        findMatchingDimensionConstraint(
+          distance([3, 2]),
+          objectsWithCoincidence([existing], [])
+        )
+      ).toBeNull()
+    })
+
+    it.each([
+      createLineApiObject({ id: 10, start: 1, end: 2 }),
+      createArcApiObject({ id: 10, center: 1, start: 2, end: 4 }),
+      createCircleApiObject({ id: 10, center: 1, start: 2 }),
+    ])('does not join points through a $kind.segment.type', (curve) => {
+      const existing = createConstraintApiObject({
+        id: 20,
+        constraint: distance([1, 2]),
+      })
+      for (const groups of [
+        [
+          [1, 10],
+          [3, 10],
+        ],
+        [[1, 3, 10]],
+      ]) {
+        expect(
+          findMatchingDimensionConstraint(
+            distance([3, 2]),
+            objectsWithCoincidence([existing], groups, [curve])
+          )
+        ).toBeNull()
+      }
+    })
+
+    it.each(distanceTypes)(
+      'matches only the same distance type as %s',
+      (existingType) => {
+        const existing = createConstraintApiObject({
+          id: 20,
+          constraint: distance([1, 2], existingType),
+        })
+        const objects = objectsWithCoincidence([existing], [[1, 3]])
+        for (const type of distanceTypes) {
+          expect(
+            findMatchingDimensionConstraint(distance([2, 3], type), objects)
+          ).toBe(type === existingType ? existing : null)
+        }
+      }
+    )
+
+    it('excludes the owned preview while still finding another matching dimension', () => {
+      const preview = createConstraintApiObject({
+        id: 20,
+        constraint: distance([3, 2]),
+      })
+      expect(
+        findMatchingDimensionConstraint(
+          distance([1, 2]),
+          objectsWithCoincidence([preview], [[1, 3]]),
+          preview.id
+        )
+      ).toBeNull()
+      const existing = createConstraintApiObject({
+        id: 21,
+        constraint: distance([1, 2]),
+      })
+      expect(
+        findMatchingDimensionConstraint(
+          distance([3, 2]),
+          objectsWithCoincidence([preview, existing], [[1, 3]]),
+          preview.id
+        )
+      ).toBe(existing)
+    })
   })
 
   it.each([

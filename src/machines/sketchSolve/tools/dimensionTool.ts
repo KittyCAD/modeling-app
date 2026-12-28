@@ -59,6 +59,7 @@ type DimensionToolContext = {
   initialSelectionIds: SketchSolveSelectionId[]
   initialSelectionCoordinates: SelectionCoordinates
   initialObjects: ApiObject[]
+  getCurrentObjects?: () => ApiObject[]
   keepSelection: boolean
   runtime: DraftRuntime
 }
@@ -71,6 +72,7 @@ type DimensionToolInput = {
   initialSelectionIds?: SketchSolveSelectionId[]
   initialSelectionCoordinates?: SelectionCoordinates
   initialObjects?: ApiObject[]
+  getCurrentObjects?: () => ApiObject[]
   sceneGraphDelta?: SceneGraphDelta
   keepSelection?: boolean
 }
@@ -205,6 +207,10 @@ function getDefaultLengthUnit(kclManager: KclManager): NumericSuffix {
   return baseUnitToNumericSuffix(
     kclManager.fileSettings.defaultLengthUnit ?? 'mm'
   )
+}
+
+function getDimensionObjects(context: DimensionToolContext) {
+  return context.getCurrentObjects?.() ?? context.initialObjects
 }
 
 function sendParent(
@@ -775,7 +781,7 @@ async function commitCircularDimension(
 
   const constraint = getCircularSizeDimensionConstraint(
     selection,
-    context.initialObjects,
+    getDimensionObjects(context),
     getDefaultLengthUnit(context.kclManager)
   )
   if (!constraint) {
@@ -785,7 +791,7 @@ async function commitCircularDimension(
 
   const matchingConstraint = findMatchingDimensionConstraint(
     constraint,
-    context.initialObjects
+    getDimensionObjects(context)
   )
   if (matchingConstraint) {
     deactivateRuntime(runtime)
@@ -937,20 +943,28 @@ async function updateDraftConstraint(
     mousePoint,
     getDefaultLengthUnit(context.kclManager)
   )
-  const matchingConstraint = findMatchingDimensionConstraint(
+  let matchingConstraint = findMatchingDimensionConstraint(
     constraint,
-    context.initialObjects
+    getDimensionObjects(context),
+    runtime.draftConstraintId
   )
   if (matchingConstraint) {
     await deleteVisiblePreviewConstraint(runtime, context, self)
     if (!runtime.active || runtime.cancelled || !runtime.pointerOnPlane) {
       return
     }
-    if (runtime.matchingConstraintId !== matchingConstraint.id) {
-      showMatchingDimension(self, matchingConstraint.id)
+    matchingConstraint = findMatchingDimensionConstraint(
+      constraint,
+      getDimensionObjects(context),
+      runtime.draftConstraintId
+    )
+    if (matchingConstraint) {
+      if (runtime.matchingConstraintId !== matchingConstraint.id) {
+        showMatchingDimension(self, matchingConstraint.id)
+      }
+      runtime.matchingConstraintId = matchingConstraint.id
+      return
     }
-    runtime.matchingConstraintId = matchingConstraint.id
-    return
   }
   toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
   if (runtime.matchingConstraintId !== null) {
@@ -1069,16 +1083,24 @@ async function commitDraftConstraint(
 
     const matchingConstraint = findMatchingDimensionConstraint(
       constraint,
-      context.initialObjects
+      getDimensionObjects(context),
+      runtime.draftConstraintId
     )
     if (matchingConstraint) {
       await deleteVisiblePreviewConstraint(runtime, context, self)
       if (runtime.cancelled) {
         return
       }
-      showMatchingDimension(self, matchingConstraint.id, { notify: true })
-      self.send({ type: 'done' })
-      return
+      const currentMatch = findMatchingDimensionConstraint(
+        constraint,
+        getDimensionObjects(context),
+        runtime.draftConstraintId
+      )
+      if (currentMatch) {
+        showMatchingDimension(self, currentMatch.id, { notify: true })
+        self.send({ type: 'done' })
+        return
+      }
     }
 
     const settings = jsAppSettings(context.rustContext.settingsActor)
@@ -1122,7 +1144,7 @@ function getClosestDimensionSelection(
   context: DimensionToolContext
 ): DimensionSelection | null {
   const currentSketchObjects = getCurrentSketchObjectsById(
-    context.initialObjects,
+    getDimensionObjects(context),
     context.sketchId
   )
   const closestCandidate = getSnappingCandidates(
@@ -1306,7 +1328,27 @@ function addDimensionListener({
   runtime.active = true
   runtime.cancelled = false
   toastToolbar.dismiss(DIMENSION_ALREADY_EXISTS_TOAST_ID)
-  const initialObjects = context.initialObjects
+  const initialObjects = getDimensionObjects(context)
+  if (context.initialSelectionIds.length === 1) {
+    const id = context.initialSelectionIds[0]
+    const points =
+      typeof id === 'number'
+        ? getLinePoints(initialObjects[id], initialObjects)
+        : null
+    if (typeof id === 'number' && points) {
+      const selection: LineSelection = {
+        type: 'line',
+        id,
+        clickPoint: context.initialSelectionCoordinates[id] ?? points[0],
+      }
+      runtime.firstSelection = selection
+      runtime.draftContext = getLineLengthDraftContext(
+        selection,
+        initialObjects
+      )
+      updateSelectedEntities(self, [selection])
+    }
+  }
   const initialSelections =
     getInitialAngleLineSelections(
       context.initialSelectionIds,
@@ -1568,6 +1610,7 @@ export const machine = setup({
     initialSelectionCoordinates: input.initialSelectionCoordinates ?? {},
     initialObjects:
       input.initialObjects ?? input.sceneGraphDelta?.new_graph.objects ?? [],
+    getCurrentObjects: input.getCurrentObjects,
     keepSelection: input.keepSelection ?? false,
     runtime: createRuntime(),
   }),

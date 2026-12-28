@@ -634,7 +634,12 @@ export const sketchSolveMachine = setup({
               context.kclManager.fileSettings.defaultLengthUnit
             )
 
-            if (currentSelections.length === 0) {
+            if (
+              currentSelections.length === 0 ||
+              (currentSelections.length === 1 &&
+                currentSelections[0] !== ORIGIN_TARGET &&
+                isLineSegment(currentSelections[0]))
+            ) {
               sendToActorIfActive(self, {
                 type: 'equip tool',
                 data: { tool: 'dimensionTool' },
@@ -731,52 +736,11 @@ export const sketchSolveMachine = setup({
                 )
                 sendToolbarConstraintOutcome(self, result, keepSelection)
                 return
-              } else if (isLineSegment(firstObject)) {
-                // Calculate distance for line segment from its endpoints
-                const startPoint =
-                  context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects[
-                    firstObject.kind.segment.start
-                  ]
-                const endPoint =
-                  context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects[
-                    firstObject.kind.segment.end
-                  ]
-                if (isPointSegment(startPoint) && isPointSegment(endPoint)) {
-                  const point1 = {
-                    x: startPoint.kind.segment.position.x,
-                    y: startPoint.kind.segment.position.y,
-                  }
-                  const point2 = {
-                    x: endPoint.kind.segment.position.x,
-                    y: endPoint.kind.segment.position.y,
-                  }
-                  const distanceResult = distanceBetweenPoint2DExpr(
-                    point1,
-                    point2,
-                    await context.kclManager.wasmInstancePromise
-                  )
-                  if (!(distanceResult instanceof Error)) {
-                    distance = roundOff(distanceResult.distance)
-                  }
-                }
               }
             }
-            // distance() accepts two points: when user selects one line, pass its endpoints
-            const firstSelection =
-              currentSelections.length === 1 &&
-              currentSelections[0] !== ORIGIN_TARGET
-                ? currentSelections[0]
-                : undefined
-            const pointsForDistance: ConstraintSegment[] =
-              currentSelections.length === 1 && isLineSegment(firstSelection)
-                ? [
-                    firstSelection.kind.segment.start,
-                    firstSelection.kind.segment.end,
-                  ]
-                : segmentsToConstrain.map(
-                    (id): ConstraintSegment =>
-                      id === ORIGIN_TARGET ? 'ORIGIN' : id
-                  )
+            const pointsForDistance = segmentsToConstrain.map(
+              (id): ConstraintSegment => (id === ORIGIN_TARGET ? 'ORIGIN' : id)
+            )
             const constraint: Extract<ApiConstraint, { type: 'Distance' }> = {
               type: 'Distance',
               distance: { value: distance, units },

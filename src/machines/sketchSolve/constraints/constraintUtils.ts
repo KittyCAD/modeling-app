@@ -624,15 +624,16 @@ export function buildCircularSizeDimensionConstraintInput({
 
 function haveMatchingConstraintSegments(
   first: readonly ConstraintSegment[],
-  second: readonly ConstraintSegment[]
+  second: readonly ConstraintSegment[],
+  resolveSegment = (segment: ConstraintSegment) => segment
 ) {
   if (first.length !== second.length) {
     return false
   }
 
-  const unmatched = [...second]
+  const unmatched = second.map(resolveSegment)
   return first.every((segment) => {
-    const matchingIndex = unmatched.indexOf(segment)
+    const matchingIndex = unmatched.indexOf(resolveSegment(segment))
     if (matchingIndex === -1) {
       return false
     }
@@ -641,9 +642,44 @@ function haveMatchingConstraintSegments(
   })
 }
 
+function getCoincidentPointResolver(objects: readonly ApiObject[]) {
+  const targets = new Map<ConstraintSegment, ConstraintSegment>()
+  const resolve = (segment: ConstraintSegment): ConstraintSegment => {
+    let target = segment
+    let next = targets.get(target)
+    while (next !== undefined) {
+      target = next
+      next = targets.get(target)
+    }
+    return target
+  }
+
+  for (const object of objects) {
+    if (!isConstraint(object, 'Coincident')) continue
+    const segments = object.kind.constraint.segments
+    if (
+      !segments.every(
+        (segment) => segment === 'ORIGIN' || isPointSegment(objects[segment])
+      )
+    ) {
+      continue
+    }
+    const first = segments[0]
+    if (first === undefined) continue
+    const target = resolve(first)
+    for (const segment of segments.slice(1)) {
+      const otherTarget = resolve(segment)
+      if (otherTarget !== target) targets.set(otherTarget, target)
+    }
+  }
+
+  return resolve
+}
+
 function dimensionsConstrainSameTarget(
   existing: ApiConstraint,
-  candidate: DimensionConstraintInput
+  candidate: DimensionConstraintInput,
+  resolvePoint?: (segment: ConstraintSegment) => ConstraintSegment
 ) {
   switch (candidate.type) {
     case 'Radius':
@@ -662,7 +698,11 @@ function dimensionsConstrainSameTarget(
     case 'VerticalDistance':
       return (
         existing.type === candidate.type &&
-        haveMatchingConstraintSegments(existing.segments, candidate.segments)
+        haveMatchingConstraintSegments(
+          existing.segments,
+          candidate.segments,
+          resolvePoint
+        )
       )
   }
 }
@@ -673,13 +713,25 @@ function dimensionsConstrainSameTarget(
  */
 export function findMatchingDimensionConstraint(
   candidate: DimensionConstraintInput,
-  objects: readonly ApiObject[]
+  objects: readonly ApiObject[],
+  excludedConstraintId: number | null = null
 ): ConstraintObject | null {
+  const resolvePoint =
+    candidate.type === 'Distance' ||
+    candidate.type === 'HorizontalDistance' ||
+    candidate.type === 'VerticalDistance'
+      ? getCoincidentPointResolver(objects)
+      : undefined
   return (
     objects.find(
       (object): object is ConstraintObject =>
         object?.kind.type === 'Constraint' &&
-        dimensionsConstrainSameTarget(object.kind.constraint, candidate)
+        object.id !== excludedConstraintId &&
+        dimensionsConstrainSameTarget(
+          object.kind.constraint,
+          candidate,
+          resolvePoint
+        )
     ) ?? null
   )
 }

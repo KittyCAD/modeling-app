@@ -6,6 +6,7 @@ import type {
 import { SKETCH_SOLVE_GROUP } from '@src/clientSideScene/sceneUtils'
 import type { KclManager } from '@src/lang/KclManager'
 import { Themes } from '@src/lib/theme'
+import { toastToolbar, toolbarToastsSignal } from '@src/lib/toolbarToast'
 import { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
 import { CHILD_TOOL_DONE_EVENT } from '@src/machines/sketchSolve/sketchSolveImpl'
 import {
@@ -29,6 +30,7 @@ afterEach(() => {
   }
   startedActors.length = 0
   vi.restoreAllMocks()
+  toastToolbar.dismiss()
 })
 
 function createSketchApiObject({
@@ -199,7 +201,7 @@ function mouseEvent(
 }
 
 describe('sketchSolveMachine duplicate dimensions', () => {
-  it('does not add a preselected line length that already exists', async () => {
+  it('waits for placement before checking a preselected line dimension', async () => {
     const point0 = createPointApiObject({ id: 1, x: 0, y: 0 })
     const point1 = createPointApiObject({ id: 2, x: 4, y: 3 })
     const line = createLineApiObject({ id: 10, start: 1, end: 2 })
@@ -212,7 +214,8 @@ describe('sketchSolveMachine duplicate dimensions', () => {
         source: { expr: '5', is_literal: true },
       },
     })
-    const { actor, addConstraintMock, pointToUnit } = createSketchSolveHarness([
+    const { actor, addConstraintMock, sceneInfra } = createSketchSolveHarness([
+      createSketchApiObject({ id: 0, segments: [1, 2, 10] }),
       point0,
       point1,
       line,
@@ -222,9 +225,75 @@ describe('sketchSolveMachine duplicate dimensions', () => {
     actor.send({ type: 'update selected ids', data: { selectedIds: [10] } })
     actor.send({ type: 'Dimension' })
 
-    await vi.waitFor(() => expect(pointToUnit).toHaveBeenCalledTimes(4))
+    expect(actor.getSnapshot().context.sketchSolveToolName).toBe(
+      'dimensionTool'
+    )
+    expect(toolbarToastsSignal.value).toEqual([])
+    expect(addConstraintMock).not.toHaveBeenCalled()
+    const callbacks = sceneInfra.setCallbacks.mock.calls.at(-1)?.[0]
+    if (!callbacks?.onClick) throw new Error('Dimension callback missing')
+    await callbacks.onClick(mouseEvent(2, 1.5))
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches('move and select')).toBe(true)
+    )
+    expect(toolbarToastsSignal.value).toEqual([
+      expect.objectContaining({ message: 'That dimension already exists.' }),
+    ])
     expect(addConstraintMock).not.toHaveBeenCalled()
   })
+
+  it.each([
+    { type: 'HorizontalDistance', position: [2, 5] },
+    { type: 'VerticalDistance', position: [6, 1.5] },
+  ])(
+    'allows placing $type on a preselected line with an existing length',
+    async ({ type, position }) => {
+      const objects = [
+        createSketchApiObject({ id: 0, segments: [1, 2, 10] }),
+        createPointApiObject({ id: 1, x: 0, y: 0 }),
+        createPointApiObject({ id: 2, x: 4, y: 3 }),
+        createLineApiObject({ id: 10, start: 1, end: 2 }),
+        createConstraintApiObject({
+          id: 20,
+          constraint: {
+            type: 'Distance',
+            segments: [1, 2],
+            distance: { value: 5, units: 'Mm' },
+            source: { expr: '5', is_literal: true },
+          },
+        }),
+      ]
+      const { actor, addConstraintMock, sceneInfra, kclManager } =
+        createSketchSolveHarness(objects)
+      addConstraintMock.mockImplementation(async (...args) => ({
+        kclSource: { text: kclManager.code },
+        sceneGraphDelta: createSceneGraphDelta(
+          [
+            ...objects,
+            createConstraintApiObject({ id: 30, constraint: args[2] }),
+          ],
+          [30]
+        ),
+        checkpointId: 7,
+      }))
+      actor.send({ type: 'update selected ids', data: { selectedIds: [10] } })
+      actor.send({ type: 'Dimension' })
+      expect(toolbarToastsSignal.value).toEqual([])
+      const callbacks = sceneInfra.setCallbacks.mock.calls.at(-1)?.[0]
+      if (!callbacks?.onClick) throw new Error('Dimension callback missing')
+      await callbacks.onClick(mouseEvent(position[0], position[1]))
+      await vi.waitFor(() =>
+        expect(actor.getSnapshot().matches('move and select')).toBe(true)
+      )
+      expect(addConstraintMock).toHaveBeenCalledOnce()
+      expect(addConstraintMock.mock.calls[0][2]).toMatchObject({
+        type,
+        segments: [1, 2],
+      })
+      expect(addConstraintMock.mock.calls[0][4]).toBe(true)
+      expect(toolbarToastsSignal.value).toEqual([])
+    }
+  )
 
   it('does not add a preselected circle diameter that already exists', async () => {
     const center = createPointApiObject({ id: 1, x: 0, y: 0 })

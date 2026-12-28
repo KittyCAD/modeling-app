@@ -211,7 +211,7 @@ function createParentHarness(
           id: 'childTool',
           src: 'childTool',
           onDone: { actions: () => toolDone() },
-          input: {
+          input: ({ self }) => ({
             sceneInfra,
             rustContext,
             kclManager,
@@ -219,8 +219,10 @@ function createParentHarness(
             initialSelectionIds: options.initialSelectionIds,
             initialSelectionCoordinates: options.initialSelectionCoordinates,
             initialObjects: sceneGraphDelta.new_graph.objects,
+            getCurrentObjects: () =>
+              self.getSnapshot().context.sceneGraphDelta.new_graph.objects,
             keepSelection: options.keepSelection,
-          },
+          }),
         },
       },
     },
@@ -236,8 +238,194 @@ function createParentHarness(
     deleteObjectsMock,
     events,
     toolDone,
+    updateObjects: (objects: ApiObject[]) => {
+      currentObjects = [...objects]
+      actor.send({
+        type: 'update sketch outcome',
+        data: { sceneGraphDelta: createSceneGraphDelta(currentObjects) },
+      })
+    },
   }
 }
+
+describe('distance placement duplicates', () => {
+  type DistanceType = 'Distance' | 'HorizontalDistance' | 'VerticalDistance'
+  const positions: Record<DistanceType, Coords2d> = {
+    Distance: [70, 55],
+    HorizontalDistance: [70, 90],
+    VerticalDistance: [110, 55],
+  }
+  const distanceConstraint = (type: DistanceType): ApiConstraint => ({
+    type,
+    segments: [3, 4],
+    distance: {
+      value: type === 'Distance' ? 50 : type === 'HorizontalDistance' ? 40 : 30,
+      units: 'Mm',
+    },
+    source: { expr: 'dimension', is_literal: false },
+  })
+
+  function createDistanceHarness(existingType: DistanceType | null) {
+    const harness = createParentHarness([
+      createSketchApiObject({ id: 0 }),
+      createPointApiObject({ id: 1, x: 10, y: 10, owner: 10 }),
+      createPointApiObject({ id: 2, x: 50, y: 40, owner: 10 }),
+      createPointApiObject({ id: 3, x: 50, y: 40, owner: 11 }),
+      createPointApiObject({ id: 4, x: 90, y: 70, owner: 11 }),
+      createLineApiObject({ id: 10, start: 1, end: 2 }),
+      createLineApiObject({ id: 11, start: 3, end: 4 }),
+      createConstraintApiObject({
+        id: 19,
+        constraint: { type: 'Coincident', segments: [2, 3] },
+      }),
+      ...(existingType
+        ? [
+            createConstraintApiObject({
+              id: 20,
+              constraint: distanceConstraint(existingType),
+            }),
+          ]
+        : []),
+    ])
+    const callbacks = vi.mocked(harness.sceneInfra.setCallbacks).mock
+      .calls[0]?.[0]
+    if (!callbacks?.onClick || !callbacks.onMove)
+      throw new Error('Dimension callbacks missing')
+    return { ...harness, onClick: callbacks.onClick, onMove: callbacks.onMove }
+  }
+
+  const hasDuplicateWarning = () =>
+    toolbarToastsSignal.value.some(
+      (toast) => toast.message === 'That dimension already exists.'
+    )
+
+  it.each(['Distance', 'HorizontalDistance', 'VerticalDistance'] as const)(
+    'rejects a duplicate %s through coincident endpoints only when placed',
+    async (type) => {
+      const {
+        onClick,
+        onMove,
+        addConstraintMock,
+        editDistanceConstraintMock,
+        toolDone,
+        actor,
+      } = createDistanceHarness(type)
+      await onClick(createMouseEvent([50, 40]))
+      await onClick(createMouseEvent([90, 70]))
+      expect(toolDone).not.toHaveBeenCalled()
+      expect(hasDuplicateWarning()).toBe(false)
+      await onMove(createMouseEvent(positions[type]))
+      await vi.waitFor(() =>
+        expect(
+          actor
+            .getSnapshot()
+            .context.sceneGraphDelta.new_graph.objects.filter(
+              (object) =>
+                object?.kind.type === 'Constraint' &&
+                object.kind.constraint.type === type
+            )
+        ).toHaveLength(1)
+      )
+      expect(hasDuplicateWarning()).toBe(false)
+      await onClick(createMouseEvent(positions[type]))
+      await vi.waitFor(() => expect(toolDone).toHaveBeenCalledOnce())
+      expect(hasDuplicateWarning()).toBe(true)
+      expect(
+        addConstraintMock.mock.calls.every((args) => args[4] === false)
+      ).toBe(true)
+      expect(
+        editDistanceConstraintMock.mock.calls.every((args) => args[5] === false)
+      ).toBe(true)
+      expect(
+        actor.getSnapshot().context.sceneGraphDelta.new_graph.objects[20]
+      ).toMatchObject({
+        kind: { type: 'Constraint', constraint: { type } },
+      })
+    }
+  )
+
+  it.each([
+    ['Distance', 'HorizontalDistance'],
+    ['Distance', 'VerticalDistance'],
+    ['HorizontalDistance', 'Distance'],
+    ['HorizontalDistance', 'VerticalDistance'],
+    ['VerticalDistance', 'Distance'],
+    ['VerticalDistance', 'HorizontalDistance'],
+  ] as const)(
+    'permits %s alongside %s for the same endpoints',
+    async (existing, requested) => {
+      const { onClick, onMove, editDistanceConstraintMock, toolDone } =
+        createDistanceHarness(existing)
+      await onClick(createMouseEvent([50, 40]))
+      await onClick(createMouseEvent([90, 70]))
+      await onMove(createMouseEvent(positions[requested]))
+      expect(hasDuplicateWarning()).toBe(false)
+      await onClick(createMouseEvent(positions[requested]))
+      await vi.waitFor(() => expect(toolDone).toHaveBeenCalledOnce())
+      expect(
+        editDistanceConstraintMock.mock.calls.at(-1)?.slice(3)
+      ).toMatchObject([{ type: requested }, expect.anything(), true, true])
+      expect(hasDuplicateWarning()).toBe(false)
+    }
+  )
+
+  it('rechecks the latest graph before placing and ignores only its own preview', async () => {
+    const {
+      actor,
+      onClick,
+      updateObjects,
+      editDistanceConstraintMock,
+      addConstraintMock,
+      deleteObjectsMock,
+      toolDone,
+      events,
+    } = createDistanceHarness(null)
+    await onClick(createMouseEvent([50, 40]))
+    await onClick(createMouseEvent([90, 70]))
+    await vi.waitFor(() =>
+      expect(
+        actor.getSnapshot().context.sceneGraphDelta.new_graph.objects[30]
+      ).toBeDefined()
+    )
+    updateObjects([
+      ...actor
+        .getSnapshot()
+        .context.sceneGraphDelta.new_graph.objects.filter(Boolean),
+      createConstraintApiObject({
+        id: 40,
+        constraint: distanceConstraint('Distance'),
+      }),
+    ])
+    const remove = deleteObjectsMock.getMockImplementation()
+    if (!remove) throw new Error('Missing delete implementation')
+    deleteObjectsMock.mockImplementationOnce(async (...args) => {
+      const result = await remove(...args)
+      const matching = result.sceneGraphDelta.new_graph.objects[40]
+      if (!matching) throw new Error('Matching constraint missing')
+      const sceneGraphDelta = createSceneGraphDelta([
+        ...result.sceneGraphDelta.new_graph.objects.filter(
+          (object) => object.id !== 40
+        ),
+        { ...matching, id: 39 },
+      ])
+      sceneGraphDelta.invalidates_ids = true
+      return { ...result, sceneGraphDelta }
+    })
+    expect(hasDuplicateWarning()).toBe(false)
+    await onClick(createMouseEvent(positions.Distance))
+    await vi.waitFor(() => expect(toolDone).toHaveBeenCalledOnce())
+    expect(hasDuplicateWarning()).toBe(true)
+    expect(addConstraintMock).toHaveBeenCalledOnce()
+    expect(editDistanceConstraintMock).not.toHaveBeenCalled()
+    expect(deleteObjectsMock.mock.calls[0][2]).toEqual([30])
+    expect(
+      actor.getSnapshot().context.sceneGraphDelta.new_graph.objects[39]
+    ).toBeDefined()
+    expect(
+      events.filter((event) => event.type === 'update hovered id').at(-1)?.data
+    ).toEqual({ hoveredId: 39 })
+  })
+})
 
 describe('dimensionTool angle selection', () => {
   const lineDirections = {

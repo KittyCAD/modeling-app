@@ -1432,7 +1432,7 @@ export function isSketchBlockSelected(
 }
 
 export function spawnTool(
-  { event, context }: SolveAssignArgs,
+  { event, context, self }: SolveAssignArgs,
   spawn: SpawnToolActor
 ): Partial<SketchSolveContext> {
   // Determine which tool to spawn based on event type
@@ -1463,6 +1463,9 @@ export function spawnTool(
       initialSelectionCoordinates: context.selectionCoordinates,
       initialObjects:
         context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || [],
+      getCurrentObjects: () =>
+        self.getSnapshot().context.sketchExecOutcome?.sceneGraphDelta.new_graph
+          .objects ?? [],
       toolVariant: toolVariants[nameOfToolToSpawn],
       keepSelection,
     },
@@ -1502,6 +1505,7 @@ export type ToolInput = {
   initialSelectionIds?: SketchSolveSelectionId[]
   initialSelectionCoordinates?: SelectionCoordinates
   initialObjects?: ApiObject[]
+  getCurrentObjects?: () => ApiObject[]
   toolVariant?: string // eg. 'corner' | 'center' | 'angled' for rectTool
   keepSelection?: boolean
 }
