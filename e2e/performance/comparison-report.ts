@@ -15,6 +15,12 @@ import type {
   InteractionTiming,
 } from '@src/lib/interactionPerformance/types'
 import { isArray } from '@src/lib/utils'
+import {
+  journeys,
+  parseNavigation,
+  summarizeNavigation,
+  type NavigationTiming,
+} from '@e2e/performance/navigation-report'
 
 export const COMPARISON_PROBES: readonly string[] = Object.freeze([
   'harness.delayed-click',
@@ -32,6 +38,7 @@ export interface ComparisonAttempt {
   retry: number
   repeatIndex: number
   measurements: readonly (string | null)[]
+  navigation: readonly (string | null)[]
 }
 
 interface Capture {
@@ -41,11 +48,13 @@ interface Capture {
   scenario: string
   comparison: ComparisonSessionIdentity | null
   snapshot: InteractionSnapshot
+  navigation: NavigationTiming[]
 }
 
 export interface ComparisonRunReport extends InteractionComparison {
   captures: Capture[]
-  attempts: Omit<ComparisonAttempt, 'measurements'>[]
+  attempts: Omit<ComparisonAttempt, 'measurements' | 'navigation'>[]
+  navigation: ReturnType<typeof summarizeNavigation>
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -182,6 +191,7 @@ function parseCapture(attempt: ComparisonAttempt): Capture | null {
     scenario: value.metadata.scenario,
     comparison,
     snapshot: capture,
+    navigation: [],
   }
 }
 
@@ -217,6 +227,18 @@ export function reportComparisonRun(
       continue
     }
     captures.push(capture)
+    const expected =
+      attempt.project === 'comparison' &&
+      capture.comparison?.context === 'modeling'
+        ? journeys
+        : []
+    if (attempt.navigation.length !== expected.length)
+      errors.push(`Expected ${expected.length} project timings for ${key}.`)
+    for (const [index, journey] of expected.entries()) {
+      const timing = parseNavigation(attempt.navigation[index], journey)
+      if (timing) capture.navigation.push(timing)
+      else errors.push(`Missing or invalid project timing: ${key}/${journey}.`)
+    }
     if (attempt.project === 'comparison') {
       if (probesStarted)
         errors.push(`Comparison collection followed a harness probe: ${key}.`)
@@ -267,8 +289,10 @@ export function reportComparisonRun(
     status: errors.length ? 'invalid' : comparison.status,
     collectionErrors: [...errors, ...comparison.collectionErrors],
     captures,
+    navigation: summarizeNavigation(captures),
     attempts: attempts.map(
-      ({ measurements: _measurements, ...attempt }) => attempt
+      ({ measurements: _measurements, navigation: _navigation, ...attempt }) =>
+        attempt
     ),
   }
 }
