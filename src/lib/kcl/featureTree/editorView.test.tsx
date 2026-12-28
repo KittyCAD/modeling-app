@@ -11,8 +11,8 @@ import { act, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/kcl/featureTree/FeatureTreeMenu', () => ({
-  FeatureTreeMenu: ({ activate }: { activate?: () => void }) => (
-    <button onClick={activate}>Feature Tree menu</button>
+  FeatureTreeMenu: ({ choose }: { choose: (name: string) => void }) => (
+    <button onClick={() => choose('Import')}>Feature Tree menu</button>
   ),
 }))
 vi.mock('@src/lib/kcl/featureTree/FeatureTreeRows', () => ({

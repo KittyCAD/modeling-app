@@ -11,7 +11,6 @@ import {
   type SelectionQuery,
   uniqueByKey,
 } from '@src/lib/areaSelection/picking'
-import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import { resolveBulkSelection } from '@src/lib/kcl/machine/bulkSelection'
 import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
