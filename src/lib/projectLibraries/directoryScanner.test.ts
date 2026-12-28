@@ -32,6 +32,11 @@ describe('directory project scanner', () => {
       onProgress: () => progress.push(readFile.mock.calls.length),
     })
     expect(projects).toHaveLength(2)
+    for (const project of projects) {
+      expect(project.modified).toBe(
+        (await scheduler.operations.stat(project.path)).modifiedAt
+      )
+    }
     expect(progress).toEqual([1, 2])
   })
 

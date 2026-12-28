@@ -17,6 +17,8 @@ const PROJECT_FOLDER_PROGRESS_CHUNK_SIZE = 12
 /** A library row knows its storage path and identity before the project is opened.
  * Entry resolution, file counts and edit times require the actual project tree. */
 export interface DirectoryProjectSummary {
+  /** Directory mtime approximates recency without walking descendants. */
+  modified?: number
   name: string
   path: string
   defaultFile?: string
@@ -146,6 +148,7 @@ export async function readProjectsFromProjectDirectory({
     if (signal?.aborted) return projects
     projects.push({
       name: entry.name,
+      modified: entry.modified,
       path: entry.path,
       readWriteAccess,
       defaultFile,

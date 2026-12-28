@@ -21,6 +21,7 @@ export function projectLibraryRealizationFromProject(
   return {
     ...(library ? { library } : {}),
     name: project.name,
+    modified: project.modified,
     title: getProjectDisplayName(project),
     projectId: project.projectId,
     localProjectPath: project.path,
