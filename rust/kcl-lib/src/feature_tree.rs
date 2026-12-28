@@ -28,9 +28,22 @@ pub struct ParameterRun {
     grouped: bool,
 }
 
-/// Own one execution's history. Only build the index if a consumer queries it.
+/// Match Object.values on numeric module keys, preserving each module's operation order.
+fn operations_in_module_order(history: &OperationsByModule) -> impl Iterator<Item = (OperationRef, &Operation)> {
+    let mut modules: Vec<_> = history.map.iter().collect();
+    modules.sort_unstable_by_key(|&(&id, _)| id);
+    modules.into_iter().flat_map(|(&module_id, operations)| {
+        operations
+            .iter()
+            .enumerate()
+            .map(move |(index, operation)| (OperationRef { module_id, index }, operation))
+    })
+}
+
+/// Own one execution's finalized history and build each index on demand.
 pub struct FeatureTreeReader {
     history: OperationsByModule,
+    numeric_declarations: OnceCell<Vec<OperationRef>>,
     tree: OnceCell<FeatureTree>,
     hides: OnceCell<HashMap<ArtifactId, OperationRef>>,
 }
@@ -39,6 +52,7 @@ impl FeatureTreeReader {
     pub fn new(history: OperationsByModule) -> Self {
         Self {
             history,
+            numeric_declarations: OnceCell::new(),
             tree: OnceCell::new(),
             hides: OnceCell::new(),
         }
@@ -47,6 +61,27 @@ impl FeatureTreeReader {
     /// Count all recorded operations across modules before filtering or grouping.
     pub fn operation_count(&self) -> usize {
         self.history.count()
+    }
+
+    pub fn numeric_variables(&self) -> Vec<NumericVariable<'_>> {
+        self.numeric_declarations
+            .get_or_init(|| {
+                operations_in_module_order(&self.history)
+                    .filter_map(|(position, operation)| match operation {
+                        Operation::VariableDeclaration {
+                            value: OpKclValue::Number { .. },
+                            ..
+                        } => Some(position),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .iter()
+            .filter_map(|position| match position.resolve(&self.history)? {
+                Operation::VariableDeclaration { name, node_path, .. } => Some(NumericVariable { name, node_path }),
+                _ => None,
+            })
+            .collect()
     }
 
     fn tree(&self) -> &FeatureTree {
@@ -121,20 +156,14 @@ impl FeatureTreeReader {
     pub fn hide_operation(&self, id: ArtifactId) -> Option<&Operation> {
         let hides = self.hides.get_or_init(|| {
             let mut hides = HashMap::new();
-            // Match Object.values on numeric module keys regardless of insertion order.
-            let mut modules: Vec<_> = self.history.map.iter().collect();
-            modules.sort_unstable_by_key(|&(&id, _)| id);
-            for (&module_id, operations) in modules {
-                for (index, operation) in operations.iter().enumerate() {
-                    crate::execution::visit_hide_ids(operation, |id| {
-                        hides.entry(id).or_insert(OperationRef { module_id, index });
-                    });
-                }
+            for (position, operation) in operations_in_module_order(&self.history) {
+                crate::execution::visit_hide_ids(operation, |id| {
+                    hides.entry(id).or_insert(position);
+                });
             }
             hides
         });
-        let position = hides.get(&id)?;
-        self.history.map.get(&position.module_id)?.get(position.index)
+        hides.get(&id)?.resolve(&self.history)
     }
 }
 
@@ -160,6 +189,19 @@ pub struct FeatureTreeNodeId(pub usize);
 pub struct OperationRef {
     pub module_id: ModuleId,
     pub index: usize,
+}
+
+impl OperationRef {
+    fn resolve<'a>(&self, history: &'a OperationsByModule) -> Option<&'a Operation> {
+        history.get(&self.module_id)?.get(self.index)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NumericVariable<'a> {
+    pub name: &'a str,
+    pub node_path: &'a NodePath,
 }
 
 /// Top-level operations in one module, before grouping variables or expanding imports.
@@ -223,30 +265,24 @@ impl FeatureTree {
         let mut builder = Builder::default();
         builder.tree.roots = builder.expand(history, root, None);
 
-        // Object.values enumerates numeric module keys in ascending order, unlike IndexMap.
-        let mut modules: Vec<_> = history.map.iter().collect();
-        modules.sort_unstable_by_key(|&(&id, _)| id);
-        for (&module_id, operations) in modules {
-            for (index, op) in operations.iter().enumerate() {
-                let Operation::ModuleInstance {
-                    module_id: target,
-                    source_range,
-                    ..
-                } = op
-                else {
-                    continue;
-                };
-                if builder.expanded.contains(target) || !builder.displayed.insert((*target, *source_range)) {
-                    continue;
-                }
-                // Like the selected root, a recovered root does not itself claim its target.
-                let children = builder.expand(history, *target, Some(source_range.module_id()));
-                let id = builder.tree.push(FeatureTreeNodeType::ModuleInstance {
-                    operation: OperationRef { module_id, index },
-                    children,
-                });
-                builder.tree.roots.push(id);
+        for (operation, op) in operations_in_module_order(history) {
+            let Operation::ModuleInstance {
+                module_id: target,
+                source_range,
+                ..
+            } = op
+            else {
+                continue;
+            };
+            if builder.expanded.contains(target) || !builder.displayed.insert((*target, *source_range)) {
+                continue;
             }
+            // Like the selected root, a recovered root does not itself claim its target.
+            let children = builder.expand(history, *target, Some(source_range.module_id()));
+            let id = builder
+                .tree
+                .push(FeatureTreeNodeType::ModuleInstance { operation, children });
+            builder.tree.roots.push(id);
         }
         builder.tree
     }
@@ -282,7 +318,7 @@ impl FeatureTreeNode {
             | FeatureTreeNodeType::ModuleReference { operation }
             | FeatureTreeNodeType::SketchBlock { begin: operation, .. } => operation,
         };
-        history.get(&location.module_id)?.get(location.index)
+        location.resolve(history)
     }
 }
 
@@ -658,9 +694,78 @@ mod tests {
             (1, vec![function(), Operation::GroupEnd]),
         ]));
         assert_eq!(reader.operation_count(), 3);
+        assert!(reader.numeric_declarations.get().is_none());
         assert!(reader.tree.get().is_none());
         assert!(reader.hides.get().is_none());
         assert_eq!(FeatureTreeReader::new(history([])).operation_count(), 0);
+    }
+
+    fn numeric(name: &str, body_index: usize) -> Operation {
+        Operation::VariableDeclaration {
+            name: name.into(),
+            value: OpKclValue::Number {
+                value: 1.0,
+                ty: Default::default(),
+            },
+            visibility: Default::default(),
+            node_path: declaration_path(body_index),
+            source_range: Default::default(),
+        }
+    }
+
+    fn declaration_path(index: usize) -> NodePath {
+        NodePath {
+            steps: vec![
+                kcl_api::Step::ProgramBodyItem { index },
+                kcl_api::Step::VariableDeclarationDeclaration,
+                kcl_api::Step::VariableDeclarationInit,
+            ],
+        }
+    }
+
+    #[test]
+    fn numeric_index_is_lazy_and_only_reads_matches_in_legacy_order() {
+        let mut root = vec![variable(); 10_000];
+        root.extend([numeric("second", 4), call("hide"), numeric("first", 7)]);
+        let reader = FeatureTreeReader::new(history([
+            (10, vec![numeric("same", 2)]),
+            (2, vec![function(), numeric("same", 1), Operation::GroupEnd]),
+            (0, root),
+        ]));
+        assert!(reader.numeric_declarations.get().is_none());
+        let paths = [4, 7, 1, 2].map(declaration_path);
+        let expected = ["second", "first", "same", "same"]
+            .into_iter()
+            .zip(&paths)
+            .map(|(name, node_path)| NumericVariable { name, node_path })
+            .collect::<Vec<_>>();
+        assert_eq!(reader.numeric_variables(), expected);
+        assert_eq!(
+            reader.numeric_declarations.get().unwrap().as_slice(),
+            [(0, 10_000), (0, 10_002), (2, 1), (10, 0)].map(|(module, index)| OperationRef {
+                module_id: ModuleId::from_usize(module),
+                index,
+            })
+        );
+        assert_eq!(reader.numeric_variables(), expected);
+        assert!(reader.tree.get().is_none());
+        assert!(reader.hides.get().is_none());
+    }
+
+    #[test]
+    fn numeric_index_uses_replaced_module_history() {
+        let empty = FeatureTreeReader::new(history([]));
+        assert!(empty.numeric_variables().is_empty());
+        assert!(empty.numeric_declarations.get().unwrap().is_empty());
+
+        let mut modules = history([(2, vec![variable(), numeric("old", 1)])]);
+        let old = FeatureTreeReader::new(modules.clone());
+        modules.insert(ModuleId::from_usize(2), vec![numeric("new", 0), variable()]);
+        let new = FeatureTreeReader::new(modules);
+        assert_eq!(old.numeric_variables()[0].name, "old");
+        assert_eq!(new.numeric_variables()[0].name, "new");
+        assert_eq!(old.numeric_declarations.get().unwrap()[0].index, 1);
+        assert_eq!(new.numeric_declarations.get().unwrap()[0].index, 0);
     }
 
     #[test]
@@ -691,6 +796,7 @@ mod tests {
             (1, vec![function(), hide(1), Operation::GroupEnd, hide(3)]),
         ]));
         assert_eq!(reader.hide_operation(id), Some(&hide(1)));
+        assert!(reader.numeric_declarations.get().is_none());
         assert!(reader.tree.get().is_none());
     }
 

@@ -124,6 +124,7 @@ it('queries open module branches, leaves sketches closed and scrolls references 
     featureTree: {
       getOperationCount: vi.fn(),
       getParameterRuns: vi.fn(),
+      getNumericVariables: vi.fn(),
       isHidden: vi.fn(),
       getHideOperation: vi.fn(),
       getRoots,
