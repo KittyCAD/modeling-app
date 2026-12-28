@@ -8,7 +8,7 @@ import type {
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ErrorBanner } from '@src/components/ErrorBanner'
 import Tooltip from '@src/components/Tooltip'
-import { CommandHelpView } from '@src/lib/editorDialogs/CommandHelpView'
+import { CommandHelpView } from '@src/lib/editors/dialogs/CommandHelpView'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import { noAutofillFormProps } from '@src/lib/autofill'
 
@@ -49,12 +49,12 @@ export function EditorDialogFrame({
       data-testid="modeling-dialog"
       role="region"
       aria-label={command.displayName || command.name}
-      className="pointer-events-auto min-h-0 max-h-full [:has(>&)]:[anchor-name:--modeling-dialog] bottom-[anchor(--modeling-dialog_bottom)] supports-[bottom:anchor(bottom)]:!max-h-[stretch] self-start w-80 max-w-full overflow-hidden rounded border border-chalkboard-30 bg-chalkboard-10 text-chalkboard-100 shadow-lg dark:border-chalkboard-70 dark:bg-chalkboard-100 dark:text-chalkboard-10"
+      className="pointer-events-auto min-h-0 max-h-full [:has(>&)]:[anchor-name:--modeling-dialog] bottom-[anchor(--modeling-dialog_bottom)] supports-[bottom:anchor(bottom)]:!max-h-[stretch] self-start w-80 max-w-full overflow-hidden rounded border b-4 bg-default text-default shadow-lg"
       onContextMenu={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
       Handle={
-        <header className="flex shrink-0 cursor-move select-none items-center justify-between border-b border-chalkboard-30 px-3 py-2 dark:border-chalkboard-70">
+        <header className="flex shrink-0 cursor-move select-none items-center justify-between border-b b-4 px-3 py-2">
           <span className="flex items-center gap-2 text-sm">
             {command.icon && (
               <CustomIcon name={command.icon} className="w-4 h-4" />
@@ -75,8 +75,7 @@ export function EditorDialogFrame({
                 className="w-5 h-5 rounded-sm bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:brightness-110"
               />
               <Tooltip position="bottom-right">
-                Cancel{' '}
-                <kbd className="hotkey ml-4 dark:!bg-chalkboard-80">esc</kbd>
+                Cancel <kbd className="hotkey ml-4 dark:!bg-3">esc</kbd>
               </Tooltip>
             </button>
           </div>
@@ -96,7 +95,7 @@ export function EditorDialogFrame({
         className="flex min-h-0 flex-1 flex-col text-xs"
       >
         {children}
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-chalkboard-30 p-3 dark:border-chalkboard-70">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t b-4 p-3">
           {error && (
             <div className="w-full">
               <ErrorBanner title="Check these arguments" message={error} />

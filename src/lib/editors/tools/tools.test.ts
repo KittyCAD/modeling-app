@@ -5,8 +5,11 @@ import { createEditorDocument } from '@src/lib/editors/document'
 import {
   editorRefactorings,
   editorTools,
-} from '@src/lib/editorTools/registry/contract'
-import { createAreaTools, type ToolSnapshot } from '@src/lib/editorTools/tools'
+} from '@src/lib/editors/tools/registry/contract'
+import {
+  createAreaTools,
+  type ToolSnapshot,
+} from '@src/lib/editors/tools/tools'
 import { observeService } from '@src/registry/inputs'
 import { contribute, factory, provide, Registry, service, slot } from 'plankton'
 import { assert, expect, it, vi } from 'vitest'

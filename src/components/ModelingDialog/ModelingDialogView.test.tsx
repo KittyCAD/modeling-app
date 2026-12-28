@@ -1,4 +1,4 @@
-import { EditorDialogFrame } from '@src/lib/editorDialogs/EditorDialogFrame'
+import { EditorDialogFrame } from '@src/lib/editors/dialogs/EditorDialogFrame'
 import { createRef, type FormEvent } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'

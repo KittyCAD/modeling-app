@@ -1,4 +1,4 @@
-import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
+import { useCommandSnapshot } from '@src/lib/editors/dialogs/useCommandSnapshot'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useSelectionLifecycle } from '@src/hooks/useSelectionLifecycle'

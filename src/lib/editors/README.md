@@ -5,6 +5,11 @@ share that Editor while keeping independent CodeMirror selections, scroll
 positions, and Modeling actors. An Area binding survives a React remount.
 Closing the project releases its Editors and their capabilities.
 
+[Editor tools](tools/tools.ts) prepare changes against the document version
+that an Area displayed when the tool started. A tool can collect input in
+a [dialog](dialogs/dialogs.ts). Its draft is a temporary Editor with its own
+history. The project never saves or executes the draft.
+
 Code, Modeling, and Feature Tree contribute to `workspaceAreasFacet`.
 Each file Area receives the same Editor and group as its siblings.
 The group exposes a primary focus target and a CodeMirror

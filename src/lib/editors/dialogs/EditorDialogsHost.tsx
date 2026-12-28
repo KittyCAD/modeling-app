@@ -1,7 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useRef, useState, useEffect } from 'react'
-import { EditorDialogFrame } from '@src/lib/editorDialogs/EditorDialogFrame'
-import type { EditorDialogs } from '@src/lib/editorDialogs/dialogs'
+import { EditorDialogFrame } from '@src/lib/editors/dialogs/EditorDialogFrame'
+import type { EditorDialogs } from '@src/lib/editors/dialogs/dialogs'
 
 export function EditorDialogsHost({ dialogs }: { dialogs: EditorDialogs }) {
   useSignals()
