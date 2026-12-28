@@ -421,6 +421,31 @@ test(
   }
 )
 
+test(
+  'an Aquarium link checks edit access directly if the project list fails',
+  { tag: ['@web'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const { project } = await mockCloudStorage(context)
+    await context.route(
+      (url) => url.pathname === '/user/projects',
+      (route) =>
+        route.fulfill({ status: 503, json: { message: 'Unavailable' } })
+    )
+    await context.route(`**/user/projects/${projectId}`, (route) =>
+      route.fulfill({
+        json: { ...cloudProjectResponse(project), access: { can_edit: true } },
+      })
+    )
+    await mockPublication(context, 'maker', { 'main.kcl': publishedCode })
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(aquariumUrl)
+    await expect(
+      page.getByRole('button', { name: 'Open working copy' })
+    ).toBeVisible({ timeout: 30_000 })
+  }
+)
+
 async function mockReadOnlyCloudProject(context: BrowserContext) {
   await mockClientErrorReports(context)
   const remote = await mockCloudStorage(context)
