@@ -22,23 +22,14 @@ import { ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { selectSketchPlane } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useModelingContext } from '@src/hooks/useModelingContext'
-import {
-  findOperationArtifact,
-  findOperationPlaneArtifact,
-} from '@src/lang/queryAst'
+import { findOperationPlaneArtifact } from '@src/lang/queryAst'
 import { sourceRangeFromRust } from '@src/lang/sourceRange'
 import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
-import {
-  base64Decode,
-  getAllOperations,
-  type SourceRange,
-  type Program,
-} from '@src/lang/wasm'
+import { base64Decode, type Program, type SourceRange } from '@src/lang/wasm'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
-import { findSameVisibleStdLibOperationAfterSourceChange } from '@src/lib/kcl/featureTree/editAfterSourceChange'
 import {
   type DisplayOperation,
   getOperationCalculatedDisplay,
@@ -52,7 +43,7 @@ import {
 import { projectRoute } from '@src/lib/navigation/paths'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
-import { isArray, isOverlap, uuidv4 } from '@src/lib/utils'
+import { isOverlap, uuidv4 } from '@src/lib/utils'
 import { memo, use, useCallback, useMemo } from 'react'
 import toast from 'react-hot-toast'
 
@@ -106,12 +97,6 @@ export interface FeatureTreeRowHost {
 }
 
 type Singletons = ReturnType<typeof useSingletons>
-type StdLibCallOperation = Extract<
-  Operation,
-  {
-    type: 'StdLibCall'
-  }
->
 export type SystemDeps = Pick<Singletons, 'kclManager'> & {
   activateEditSource?: () => boolean
   commandBarActor: CommandBarActorType
@@ -120,13 +105,6 @@ export type SystemDeps = Pick<Singletons, 'kclManager'> & {
   rustContext: RustContext
 }
 
-// IMPORTANT: Edit after auto-fix is only correct if auto-fix doesn't change the
-// operations. The migration can change the KCL, and we need to choose the
-// correct operation to edit.
-// `findSameVisibleStdLibOperationAfterSourceChange()` uses a heuristic, but it
-// may fail since operations don't have an identity that persists across
-// executions. Currently, we don't change the operations in an auto-fix, but
-// this seems brittle.
 const Z0006_AUTO_FIX_BEFORE_EDIT_OPERATION_NAMES = new Set([
   'fillet',
   'chamfer',
@@ -623,53 +601,6 @@ export function getFeatureTreeSketchSelectionContext({
   }
 }
 
-function getFeatureTreeArtifactForEditOperation(
-  operation: Operation,
-  artifactGraph: SystemDeps['kclManager']['artifactGraph']
-) {
-  if (
-    'sourceRange' in operation &&
-    operation.sourceRange != null &&
-    isArray(operation.sourceRange) &&
-    operation.sourceRange.length >= 2
-  ) {
-    const sourceRange = operation.sourceRange
-    const artifact = getArtifactFromRange(
-      [sourceRange[0], sourceRange[1], sourceRange[2] ?? 0],
-      artifactGraph
-    )
-    if (artifact) return artifact
-  }
-
-  if (operation.type === 'StdLibCall') {
-    return findOperationArtifact(operation, artifactGraph) ?? undefined
-  }
-
-  return undefined
-}
-
-async function applyZ0006FixAndReselectFeatureTreeOperation({
-  operation,
-  systemDeps,
-}: {
-  operation: StdLibCallOperation
-  systemDeps: SystemDeps
-}): Promise<StdLibCallOperation | undefined> {
-  const beforeOperations = getAllOperations(
-    systemDeps.kclManager.lastSuccessfulOperations
-  )
-  const applied = await systemDeps.kclManager.applyZ0006FixBeforeEdit()
-  if (!applied) return operation
-
-  return findSameVisibleStdLibOperationAfterSourceChange({
-    operation,
-    beforeOperations,
-    afterOperations: getAllOperations(
-      systemDeps.kclManager.lastSuccessfulOperations
-    ),
-  })
-}
-
 async function prepareFeatureTreeEditCommand({
   operation,
   artifact,
@@ -685,33 +616,19 @@ async function prepareFeatureTreeEditCommand({
 }) {
   await selectOperation()
 
-  let operationToEdit: Operation | undefined = operation
-  if (
-    operation.type === 'StdLibCall' &&
-    supportsZ0006AutoFixBeforeFeatureTreeEdit(operation)
-  ) {
-    operationToEdit = await applyZ0006FixAndReselectFeatureTreeOperation({
-      operation,
-      systemDeps,
-    })
+  if (supportsZ0006AutoFixBeforeFeatureTreeEdit(operation)) {
+    const { kclManager } = systemDeps
+    const originalCode = kclManager.code
+    const applied = await kclManager.applyZ0006FixBeforeEdit()
+    // Row IDs belong to one execution. Don't reuse the old operation after a rewrite.
+    if (applied) {
+      toast('Updated KCL edge references. Edit the feature again to continue.')
+      return
+    }
+    if (kclManager.code !== originalCode) {
+      return
+    }
   }
-
-  if (!operationToEdit) {
-    toast.error(
-      'Could not safely reselect operation after automatic migration. Please try again.'
-    )
-    return
-  }
-
-  const artifactForEdit:
-    | NonNullable<ReturnType<typeof getArtifactFromRange>>
-    | undefined =
-    operationToEdit === operation
-      ? (artifact ?? undefined)
-      : getFeatureTreeArtifactForEditOperation(
-          operationToEdit,
-          systemDeps.kclManager.artifactGraph
-        )
 
   return prepareEditCommand({
     ast: systemDeps.kclManager.ast,
@@ -719,9 +636,9 @@ async function prepareFeatureTreeEditCommand({
     code: systemDeps.kclManager.code,
     commandBarActor,
     activateEditSource: systemDeps.activateEditSource,
-    operation: operationToEdit,
+    operation,
     rustContext: systemDeps.rustContext,
-    artifact: artifactForEdit,
+    artifact: artifact ?? undefined,
   })
 }
 
