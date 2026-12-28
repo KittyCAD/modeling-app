@@ -1,23 +1,20 @@
 ---
 title: "getOppositeEdge"
 subtitle: "Function in std::sketch"
-excerpt: "Get the edge opposite a tagged edge."
+excerpt: "Get the opposite edge to the edge given."
 layout: manual
 ---
 
-Get the edge opposite a tagged edge.
+Get the opposite edge to the edge given.
 
 ```kcl
 getOppositeEdge(@edge: TaggedEdge): Edge
 ```
 
-Pass a [`TaggedEdge`](/docs/kcl-std/types/std-types-TaggedEdge), such as a segment tag from an extruded region.
-[getCommonEdge](/docs/kcl-std/functions/std-sketch-getCommonEdge) returns
-an [`Edge`](/docs/kcl-std/types/std-types-Edge), so its result cannot be passed to `getOppositeEdge`.
-
-On a straight extrusion, the edge opposite the original sketch segment
-runs along the end cap. For a fillet or chamfer, select that edge directly
-with [sideFaces](/docs/kcl-lang/edge-references).
+Pass the original segment tag, such as `base.tags.front`. The [`Edge`](/docs/kcl-std/types/std-types-Edge) returned
+by [getCommonEdge](/docs/kcl-std/functions/std-sketch-getCommonEdge) cannot
+serve as a [`TaggedEdge`](/docs/kcl-std/types/std-types-TaggedEdge). For a fillet or chamfer on the opposite cap, you
+can also select the edge by its [adjacent faces](/docs/kcl-lang/edge-references).
 
 ### Arguments
 
@@ -31,6 +28,35 @@ with [sideFaces](/docs/kcl-lang/edge-references).
 
 
 ### Examples
+
+```kcl
+exampleSketch = startSketchOn(XZ)
+  |> startProfile(at = [0, 0])
+  |> line(end = [10, 0])
+  |> angledLine(angle = 60deg, length = 10)
+  |> angledLine(angle = 120deg, length = 10)
+  |> line(end = [-10, 0])
+  |> angledLine(angle = 240deg, length = 10, tag = $referenceEdge)
+  |> close()
+
+example = extrude(exampleSketch, length = 5)
+  |> fillet(radius = 3, tags = [getOppositeEdge(referenceEdge)])
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the getOppositeEdge function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-getOppositeEdge0_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-getOppositeEdge0.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
 
 ```kcl
 @settings(kclVersion = 3.0)
@@ -55,10 +81,10 @@ rounded = fillet(block, edges = [{ sideFaces = [base.tags.front, top] }], radius
 <model-viewer
   class="kcl-example"
   alt="Example showing a rendered KCL program that uses the getOppositeEdge function"
-  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-getOppositeEdge0_output.glb"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-getOppositeEdge1_output.glb"
   ar
   environment-image="/moon_1k.hdr"
-  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-getOppositeEdge0.png"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-getOppositeEdge1.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"

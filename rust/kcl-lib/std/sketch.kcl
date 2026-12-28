@@ -1286,15 +1286,39 @@ export fn patternTransform2d(
   useOriginal?: bool = false,
 ): [Sketch; 1+] {}
 
-/// Get the edge opposite a tagged edge.
+/// Get the opposite edge to the edge given.
 ///
-/// Pass a `TaggedEdge`, such as a segment tag from an extruded region.
-/// [getCommonEdge](/docs/kcl-std/functions/std-sketch-getCommonEdge) returns
-/// an `Edge`, so its result cannot be passed to `getOppositeEdge`.
+/// Pass the original segment tag, such as `base.tags.front`. The `Edge` returned
+/// by [getCommonEdge](/docs/kcl-std/functions/std-sketch-getCommonEdge) cannot
+/// serve as a `TaggedEdge`. For a fillet or chamfer on the opposite cap, you
+/// can also select the edge by its [adjacent faces](/docs/kcl-lang/edge-references).
 ///
-/// On a straight extrusion, the edge opposite the original sketch segment
-/// runs along the end cap. For a fillet or chamfer, select that edge directly
-/// with [sideFaces](/docs/kcl-lang/edge-references).
+/// ```kcl,legacySketch
+/// exampleSketch = startSketchOn(XZ)
+///   |> startProfile(at = [0, 0])
+///   |> line(end = [10, 0])
+///   |> angledLine(
+///        angle = 60deg,
+///        length = 10,
+///      )
+///   |> angledLine(
+///        angle = 120deg,
+///        length = 10,
+///      )
+///   |> line(end = [-10, 0])
+///   |> angledLine(
+///        angle = 240deg,
+///        length = 10,
+///        tag = $referenceEdge,
+///      )
+///   |> close()
+///
+/// example = extrude(exampleSketch, length = 5)
+///   |> fillet(
+///     radius = 3,
+///     tags = [getOppositeEdge(referenceEdge)],
+///   )
+/// ```
 ///
 /// ```kcl,sketchSolve
 /// @settings(kclVersion = 3.0)
@@ -1389,14 +1413,36 @@ export fn getPreviousAdjacentEdge(
 
 /// Get the shared edge between two faces.
 ///
-/// The two faces must share an edge and come from the same original sketch.
-/// For an extrusion, name the cap with `tagEnd` or `tagStart`. The `START` and
-/// `END` shortcuts are invalid here.
-///
+/// Use two adjacent faces from the same sketch. Name an extrusion cap with
+/// `tagStart` or `tagEnd` because `START` and `END` cannot be used here.
 /// The result is an `Edge`. [getOppositeEdge](/docs/kcl-std/functions/std-sketch-getOppositeEdge)
-/// requires a `TaggedEdge`, so the two calls cannot be nested. To fillet or
-/// chamfer a cap edge, use the two face tags directly in
-/// [sideFaces](/docs/kcl-lang/edge-references).
+/// takes the original segment tag (a `TaggedEdge`) instead.
+///
+/// ```kcl,sketchSolve
+/// @settings(defaultLengthUnit = mm, kclVersion = 3.0)
+///
+/// scale = 20mm
+/// partSketch = sketch(on = XY) {
+///   left = line(start = [var 0mm, var 0mm], end = [var 0mm, var 20mm])
+///   top = line(start = [var 0mm, var 20mm], end = [var 20mm, var 20mm])
+///   right = line(start = [var 20mm, var 20mm], end = [var 20mm, var 0mm])
+///   line0 = line(start = [var 20mm, var 0mm], end = [var 0mm, var 0mm])
+///   coincident([left.end, top.start])
+///   coincident([top.end, right.start])
+///   coincident([right.end, line0.start])
+///   coincident([line0.end, left.start])
+/// }
+/// partRegion = region(segments = [partSketch.left, partSketch.top])
+/// part001 = extrude(partRegion, length = scale, tagEnd = $end0)
+///   |> chamfer(
+///        length = 10mm,
+///        tags = [getOppositeEdge(partRegion.tags.line0)],
+///        tag = $chamfer0,
+///      )
+///
+/// // Select the edge shared by the chamfer and the extrusion's end face.
+/// commonEdge = { sideFaces = [chamfer0, end0] }
+/// ```
 ///
 /// ```kcl,sketchSolve
 /// @settings(kclVersion = 3.0)
