@@ -5,9 +5,15 @@ import {
   UserFeaturesTransition,
 } from '@src/machines/userFeaturesMachine'
 import { userFeaturesService } from '@src/registry/contracts/userFeatures'
-import type { Registry } from 'plankton'
-import { vi } from 'vitest'
+import { plugins, type Registry } from 'plankton'
+import { assert, vi } from 'vitest'
 import { waitFor } from 'xstate'
+
+export function ifcPlugin(registry: Registry) {
+  const plugin = registry.get(plugins).find((p) => p.id === 'ifc-model-tree')
+  assert.isDefined(plugin)
+  return plugin
+}
 
 export async function setFeatures(registry: Registry, ...ids: Feature[]) {
   const features = registry.required(userFeaturesService)

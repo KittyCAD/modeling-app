@@ -1,24 +1,24 @@
+import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import {
+  ancestors,
+  canParent,
+  type Item,
+  ifcClass,
+  isPart,
+  type Kind,
+  kinds,
+  partsUnder,
+} from '@src/lib/modelTree/model'
+import { propertiesFromPairs } from '@src/lib/modelTree/validation'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import {
+  type ReactNode,
   useId,
   useLayoutEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from 'react'
 import isEqual from 'react-fast-compare'
-import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
-import { propertiesFromPairs } from '@src/lib/modelTree/validation'
-import {
-  ancestors,
-  canParent,
-  ifcClass,
-  isPart,
-  partsUnder,
-  kinds,
-  type Item,
-  type Kind,
-} from '@src/lib/modelTree/model'
 import './tree.css'
 
 type Props = {
@@ -34,7 +34,8 @@ type Props = {
     selectBodies?: (ids: string[]) => Error | undefined
   }
 }
-type Mode = 'Relations' | 'Types' | 'Storeys'
+const modes = ['Relations', 'Types', 'Storeys'] as const
+type Mode = (typeof modes)[number]
 const glyphs: Record<Kind, CustomIconName> = {
   Project: 'file',
   Building: 'model',
@@ -67,7 +68,7 @@ function editableFields({ name, tag, parent, kind, properties }: Item) {
   return { name, tag, parent, kind, props: Object.entries(properties ?? {}) }
 }
 type Fields = ReturnType<typeof editableFields>
-type Draft = { base: Fields; fields: Fields }
+type Draft = { base: Fields; fields: Fields; rowIds: string[] }
 
 function Properties({
   item,
@@ -89,17 +90,19 @@ function Properties({
   const base = editableFields(item)
   const draft = pending?.fields ?? base
   const { props } = draft
+  const rowIds = pending?.rowIds ?? props.map(([name]) => name)
   const conflict = pending && !isEqual(pending.base, base)
   const [error, setError] = useState('')
-  function set(fields: Fields) {
+  function set(fields: Fields, ids = rowIds) {
     setError('')
     onDraft(
       isEqual(fields, base)
         ? undefined
-        : { base: pending?.base ?? base, fields }
+        : { base: pending?.base ?? base, fields, rowIds: ids }
     )
   }
-  const setProps = (props: Fields['props']) => set({ ...draft, props })
+  const setProps = (props: Fields['props'], ids = rowIds) =>
+    set({ ...draft, props }, ids)
   const parents = items.filter(
     (p) =>
       canParent(p.kind, item.kind) &&
@@ -112,7 +115,9 @@ function Properties({
       className="it-properties"
       onSubmit={(e) => {
         e.preventDefault()
-        if (conflict || disabled) return
+        if (conflict || disabled) {
+          return
+        }
         try {
           const error = save({
             ...item,
@@ -122,7 +127,9 @@ function Properties({
             tag: draft.tag.trim(),
             properties: propertiesFromPairs(props),
           })
-          if (!error) onDraft()
+          if (!error) {
+            onDraft()
+          }
           setError(error instanceof Error ? error.message : '')
         } catch (e) {
           setError(String(e instanceof Error ? e.message : e))
@@ -147,14 +154,14 @@ function Properties({
       </div>
       <div className="it-class">{ifcClass(item.kind)}</div>
       <h2>{item.name}</h2>
-      <div className="it-path" role="group" aria-label="Inherited tag path">
+      <ol className="it-path" aria-label="Inherited tag path">
         {ancestors(item, items).map((i, index) => (
-          <span key={i.id} title={i.name}>
+          <li key={i.id} title={i.name}>
             {index > 0 && <b aria-hidden="true"> / </b>}
             {i.tag}
-          </span>
+          </li>
         ))}
-      </div>
+      </ol>
       {conflict && (
         <p role="alert">
           This object changed in KCL. Discard the draft to load the latest
@@ -184,7 +191,9 @@ function Properties({
             value={draft.kind}
             onChange={(e) => {
               const kind = kinds.find((k) => k === e.target.value)
-              if (kind) set({ ...draft, kind })
+              if (kind) {
+                set({ ...draft, kind })
+              }
             }}
           >
             {(isPart(item.kind) ? kinds.filter(isPart) : [item.kind]).map(
@@ -213,11 +222,11 @@ function Properties({
         )}
         <h3>Custom properties</h3>
         {props.map(([k, v], i) => (
-          <div className="it-pair" key={i}>
+          <div className="it-pair" key={rowIds[i]}>
             <label>
               Property
               <input
-                aria-label={'Property name ' + (i + 1)}
+                aria-label={`Property name ${i + 1}`}
                 value={k}
                 onChange={(e) =>
                   setProps(
@@ -229,7 +238,7 @@ function Properties({
             <label>
               Value
               <input
-                aria-label={'Property value ' + (i + 1)}
+                aria-label={`Property value ${i + 1}`}
                 value={v}
                 onChange={(e) =>
                   setProps(
@@ -240,8 +249,13 @@ function Properties({
             </label>
             <button
               type="button"
-              aria-label={'Remove property ' + (i + 1)}
-              onClick={() => setProps(props.filter((_, j) => j !== i))}
+              aria-label={`Remove property ${i + 1}`}
+              onClick={() =>
+                setProps(
+                  props.filter((_, j) => j !== i),
+                  rowIds.filter((_, j) => j !== i)
+                )
+              }
             >
               ×
             </button>
@@ -252,7 +266,9 @@ function Properties({
             <button
               className="it-add"
               type="button"
-              onClick={() => setProps([...props, ['', '']])}
+              onClick={() =>
+                setProps([...props, ['', '']], [...rowIds, crypto.randomUUID()])
+              }
             >
               <Icon name="plus" /> Add property
             </button>
@@ -288,7 +304,9 @@ export function ModelTree({
     items.find((n) => n.kind === 'Pump') ?? items.find((n) => n.body)
   const [folded, collapse] = useState<Set<string>>()
   const collapsed = useMemo(() => {
-    if (folded) return folded
+    if (folded) {
+      return folded
+    }
     const openPath = new Set(
       firstPart && ancestors(firstPart, items).map((n) => n.id)
     )
@@ -301,7 +319,9 @@ export function ModelTree({
         )
         .map((n) => n.id)
     )
-    for (const item of items) initial.add(ifcClass(item.kind))
+    for (const item of items) {
+      initial.add(ifcClass(item.kind))
+    }
     return initial
   }, [items, firstPart, folded])
   const draftHint = useId()
@@ -312,7 +332,7 @@ export function ModelTree({
   useLayoutEffect(() => () => exporting?.abort(), [exporting])
   const [selection, select] = useState<{ ids: string[]; group?: string }>()
   const [status, setStatus] = useState('')
-  const project = items.find((i) => i.kind === 'Project')!
+  const project = items.find((i) => i.kind === 'Project')
   const groupSelection = selection?.group
   const current = groupSelection
     ? undefined
@@ -320,8 +340,12 @@ export function ModelTree({
   // Body IDs can change on each execution. The standalone tree owns its
   // selection by IFC identity, while the legacy pane follows the 3D scene.
   const selectedBodies = useMemo(() => {
-    if (scene.selectedBodies) return scene.selectedBodies
-    if (!selection) return new Set<string>()
+    if (scene.selectedBodies) {
+      return scene.selectedBodies
+    }
+    if (!selection) {
+      return new Set<string>()
+    }
     const ids = new Set(selection.ids)
     return new Set(
       bodyIds(
@@ -330,7 +354,9 @@ export function ModelTree({
       )
     )
   }, [items, selection, scene.selectedBodies])
-  if (!items.length) return notice
+  if (!project) {
+    return notice
+  }
   const filter = query.trim().toLowerCase()
   const matches = (i: Item) =>
     [i.tag, i.name, ifcClass(i.kind)].join(' ').toLowerCase().includes(filter)
@@ -340,19 +366,28 @@ export function ModelTree({
   const toggle = (id: string) =>
     collapse((old) => {
       const next = new Set(old ?? collapsed)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
       return next
     })
   function selectRows(nodes: Item[], group?: string) {
     const err = scene.selectBodies?.(bodyIds(nodes, items))
-    if (err) return setStatus(err.message)
-    if (group) setEditing(false)
+    if (err) {
+      return setStatus(err.message)
+    }
+    if (group) {
+      setEditing(false)
+    }
     select({ ids: nodes.map((node) => node.id), group })
     setStatus('')
   }
   function matchesSceneSelection(roots: Item[]) {
-    if (!selectedBodies.size) return false
+    if (!selectedBodies.size) {
+      return false
+    }
     const parts = partsUnder(roots, items)
     return (
       parts.length === selectedBodies.size &&
@@ -363,9 +398,12 @@ export function ModelTree({
     if (
       current === n &&
       (!scene.selectedBodies || (editing && !selectedBodies.size))
-    )
+    ) {
       return true
-    if (n.body) return selectedBodies.has(n.body)
+    }
+    if (n.body) {
+      return selectedBodies.has(n.body)
+    }
     return current === n && matchesSceneSelection([n])
   }
   function row(n: Item, depth: number, nested: boolean): React.ReactNode {
@@ -378,7 +416,7 @@ export function ModelTree({
     return (
       <li key={n.id}>
         <div
-          className={'it-row' + (activeItem(n) ? ' it-selected' : '')}
+          className={`it-row${activeItem(n) ? ' it-selected' : ''}`}
           data-part={Boolean(n.body)}
           style={{ paddingLeft: depth * 12 + 3 }}
         >
@@ -400,7 +438,7 @@ export function ModelTree({
             className="it-item"
             aria-pressed={activeItem(n)}
             aria-describedby={drafts.has(n.id) ? draftHint : undefined}
-            title={n.name + ' · ' + ifcClass(n.kind)}
+            title={`${n.name} · ${ifcClass(n.kind)}`}
             onClick={() => selectRows([n])}
           >
             <span className="it-glyph" data-kind={n.kind}>
@@ -438,7 +476,9 @@ export function ModelTree({
   const groups = new Map<string, Item[]>()
   if (mode !== 'Relations') {
     for (const item of items) {
-      if (mode === 'Storeys' && !isPart(item.kind)) continue
+      if (mode === 'Storeys' && !isPart(item.kind)) {
+        continue
+      }
       const key =
         mode === 'Types'
           ? ifcClass(item.kind)
@@ -470,11 +510,13 @@ export function ModelTree({
         setExporting(job)
         void write(job.signal)
           .then(
-            (name) => 'Wrote ' + name,
+            (name) => `Wrote ${name}`,
             (error) => (error instanceof Error ? error.message : String(error))
           )
           .then((message) => {
-            if (job.signal.aborted) return
+            if (job.signal.aborted) {
+              return
+            }
             setStatus(message)
             setExporting(undefined)
           })
@@ -522,7 +564,7 @@ export function ModelTree({
       <div className="it-columns">
         <section className="it-browser" aria-label="Hierarchy">
           <div className="it-tabs">
-            {(['Relations', 'Types', 'Storeys'] as Mode[]).map((m) => (
+            {modes.map((m) => (
               <button
                 type="button"
                 key={m}
@@ -550,7 +592,7 @@ export function ModelTree({
             <span>
               {filter
                 ? matchCount + (matchCount === 1 ? ' match' : ' matches')
-                : items.filter((i) => i.body).length + ' parts'}
+                : `${items.filter((i) => i.body).length} parts`}
             </span>
             <button type="button" onClick={() => collapse(new Set())}>
               Expand all
@@ -565,7 +607,7 @@ export function ModelTree({
             </button>
           </div>
           <div className="it-list">
-            <ul aria-label={mode + ' tree'}>
+            <ul aria-label={`${mode} tree`}>
               {mode === 'Relations'
                 ? visible.has(project.id) && row(project, 0, true)
                 : visibleGroups.map(([key, nodes]) => (
@@ -634,30 +676,37 @@ export function ModelTree({
             onDraft={(draft) => {
               setDrafts((old) => {
                 const next = new Map(old)
-                if (draft) next.set(current.id, draft)
-                else next.delete(current.id)
+                if (draft) {
+                  next.set(current.id, draft)
+                } else {
+                  next.delete(current.id)
+                }
                 return next
               })
-              if (draft) setStatus('')
+              if (draft) {
+                setStatus('')
+              }
             }}
             disabled={stale || readOnly}
             readOnly={readOnly}
             save={(next) => {
               const error = save(next)
-              if (error instanceof Error) return error
+              if (error instanceof Error) {
+                return error
+              }
               setSubmitted({ before: current, after: next })
-              setStatus('Updated KCL for ' + next.tag)
+              setStatus(`Updated KCL for ${next.tag}`)
             }}
           />
         )}
       </div>
-      <footer role="status">
-        <span>
+      <footer>
+        <output>
           {status ||
             (selectedBodies.size === 1
               ? '1 part selected'
-              : selectedBodies.size + ' parts selected')}
-        </span>
+              : `${selectedBodies.size} parts selected`)}
+        </output>
         {current && (
           <button
             type="button"

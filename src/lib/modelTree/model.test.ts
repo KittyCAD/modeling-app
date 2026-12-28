@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { type Item, partsUnder, validateItems } from '@src/lib/modelTree/model'
 import { writeIfc } from '@src/lib/modelTree/writeIfc'
-import { partsUnder, validateItems, type Item } from '@src/lib/modelTree/model'
+import { describe, expect, it } from 'vitest'
 
 const items: Item[] = [
   { id: 'p', kind: 'Project', name: 'Plant', tag: 'P' },
@@ -28,6 +28,12 @@ describe('model hierarchy', () => {
         items.map((i) => (i.id === 'a' ? { ...i, parent: 'd' } : i))
       )
     ).toThrow(/cycle/)
+  })
+  it('escapes quotes and encodes backslashes, newlines and Unicode in STEP strings', () => {
+    const project = { ...items[0], name: "D'Arc\\\nÉ🌊" }
+    const output = writeIfc([project], new Map())
+    expect(output).toContain("'D''Arc\\X2\\005C000A00C9D83CDF0A\\X0\\'")
+    expect(() => writeIfc([], new Map())).toThrow(/exactly one Project/)
   })
   it('exports the part geometry, tag and inherited assembly path as IFC4', () => {
     const geometry = new Map([

@@ -1,5 +1,5 @@
-import { isArray } from '@src/lib/utils'
 import { requireIfc } from '@src/lib/modelTree/validation'
+import { isRecord } from '@src/lib/utils'
 export const kinds = [
   'Project',
   'Building',
@@ -22,21 +22,22 @@ export interface Item {
   body?: string
   properties?: Record<string, string>
 }
-function isItem(value: unknown): value is Item {
-  if (!value || typeof value !== 'object') return false
-  const n = value as Partial<Item>
+export function isKind(value: unknown): value is Kind {
+  return kinds.some((kind) => kind === value)
+}
+function isItem(n: unknown): n is Item {
+  if (!isRecord(n)) {
+    return false
+  }
   return (
     [n.id, n.name, n.tag].every(
       (v) => typeof v === 'string' && v.trim().length > 0
     ) &&
-    !!n.kind &&
-    kinds.includes(n.kind) &&
+    isKind(n.kind) &&
     (n.body === undefined || typeof n.body === 'string') &&
     (n.parent === undefined || typeof n.parent === 'string') &&
     (n.properties === undefined ||
-      (!!n.properties &&
-        typeof n.properties === 'object' &&
-        !isArray(n.properties) &&
+      (isRecord(n.properties) &&
         Object.values(n.properties).every((v) => typeof v === 'string')))
   )
 }
@@ -51,16 +52,21 @@ export const isPart = (kind: Kind) =>
     'Tank',
     'ElectricDistributionBoard',
   ].includes(kind)
-export const ifcClass = (kind: Kind) =>
-  'Ifc' +
-  ({ Assembly: 'ElementAssembly', Storey: 'BuildingStorey' }[
-    kind as 'Assembly' | 'Storey'
-  ] ?? kind)
+const classNames: Partial<Record<Kind, string>> = {
+  Assembly: 'ElementAssembly',
+  Storey: 'BuildingStorey',
+}
+export const ifcClass = (kind: Kind) => `Ifc${classNames[kind] ?? kind}`
 export function canParent(parent: Kind, child: Kind) {
-  if (child === 'Building') return parent === 'Project'
-  if (child === 'Storey') return parent === 'Building'
-  if (child === 'Assembly' || isPart(child))
+  if (child === 'Building') {
+    return parent === 'Project'
+  }
+  if (child === 'Storey') {
+    return parent === 'Building'
+  }
+  if (child === 'Assembly' || isPart(child)) {
     return ['Building', 'Storey', 'Assembly'].includes(parent)
+  }
   return false
 }
 
@@ -87,30 +93,38 @@ export function partsUnder(roots: readonly Item[], items: Item[]) {
   )
 }
 
-export function validateItems(items: Item[]) {
-  requireIfc(items.every(isItem), 'Invalid model tree fields.')
+export function projectOf(items: Item[]) {
+  const projects = items.filter((n) => n.kind === 'Project')
   requireIfc(
-    items.filter((n) => n.kind === 'Project').length === 1,
+    projects.length === 1,
     'Add exactly one Project tag to this KCL file.'
   )
+  return projects[0]
+}
+
+export function validateItems(items: Item[]) {
+  requireIfc(items.every(isItem), 'Invalid model tree fields.')
+  projectOf(items)
   const ids = new Set<string>()
   const bodies = new Set<string>()
   for (const n of items) {
-    requireIfc(!ids.has(n.id), 'Duplicate IFC identity: ' + n.id)
+    requireIfc(!ids.has(n.id), `Duplicate IFC identity: ${n.id}`)
     ids.add(n.id)
     const parent = items.find((p) => p.id === n.parent)
     requireIfc(
       n.kind === 'Project'
         ? n.parent === undefined
         : parent && canParent(parent.kind, n.kind),
-      'Invalid parent on ' + n.tag
+      `Invalid parent on ${n.tag}`
     )
     requireIfc(
       isPart(n.kind) === Boolean(n.body),
-      'Only part tags must reference a KCL body: ' + n.tag
+      `Only part tags must reference a KCL body: ${n.tag}`
     )
-    requireIfc(!n.body || !bodies.has(n.body), 'Body assigned twice: ' + n.body)
-    if (n.body) bodies.add(n.body)
+    requireIfc(!n.body || !bodies.has(n.body), `Body assigned twice: ${n.body}`)
+    if (n.body) {
+      bodies.add(n.body)
+    }
     ancestors(n, items)
   }
   return items

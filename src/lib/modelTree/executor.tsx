@@ -7,9 +7,9 @@ import {
   defineExecutorCapability,
   type ExecutorRunContext,
 } from '@src/lib/executors/registry/contract'
-import type { AcquireEditorGeometry } from '@src/lib/kcl/registry/contract'
-import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
+import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
+import type { AcquireEditorGeometry } from '@src/lib/kcl/registry/contract'
 import { readKclModel } from '@src/lib/modelTree/kcl'
 import { ModelTreeSurface } from '@src/lib/modelTree/ModelTreeSurface'
 import { exportSolidGeometry } from '@src/lib/modelTree/solidGeometry'
@@ -25,7 +25,9 @@ async function evaluation(view: View, signal: AbortSignal) {
   signal.addEventListener('abort', cancel, { once: true })
   const stop = effect(() => {
     const state = view.execution.value
-    if (!state.running && (state.error || state.result)) ready.resolve(state)
+    if (!state.running && (state.error || state.result)) {
+      ready.resolve(state)
+    }
   })
   try {
     return await ready.promise
@@ -50,26 +52,35 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
       contents: string,
       { editor, signal, src }: ExecutorRunContext
     ) {
-      if (!acquire) return unavailable()
+      if (!acquire) {
+        return unavailable()
+      }
       const temporary = createEditorCleanup()
       try {
         const view =
           documents.get(editor)?.view ??
           acquire(editor, temporary.onDispose, 'live')
-        if (isErr(view)) return view
+        if (isErr(view)) {
+          return view
+        }
         const previous = view.execution.peek()
-        if (previous.stale && !previous.running) await view.render()
+        if (previous.stale && !previous.running) {
+          await view.render()
+        }
         const state = await evaluation(view, signal)
         signal.throwIfAborted()
-        if (state.error) return state.error
+        if (state.error) {
+          return state.error
+        }
         const model = state.result
         if (
           !model ||
           state.stale ||
           editor.contents.peek() !== contents ||
           (editor.src.peek() ?? '') !== src
-        )
+        ) {
           return new Error('KCL changed while reading the model tree.')
+        }
         return {
           model,
           sources: state.successfulSources,
@@ -81,7 +92,9 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
     },
   })
   const area = defineEditorArea(({ editor, onDispose }) => {
-    if (!acquire) return unavailable()
+    if (!acquire) {
+      return unavailable()
+    }
     let doc = documents.get(editor)
     if (!doc) {
       const cleanup = createEditorCleanup()
@@ -102,8 +115,9 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
             state.error ||
             !state.result ||
             state.result === last
-          )
+          ) {
             return
+          }
           last = state.result
           untracked(() => void view.executor.run(capability))
         })
@@ -167,15 +181,17 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
           stale={!current()}
           readOnly={editor.readOnly.value}
           save={(changes) => {
-            if (!current() || editor.readOnly.peek())
+            if (!current() || editor.readOnly.peek()) {
               return new Error('Wait for the current KCL before editing.')
+            }
             editor.dispatch({ changes })
           }}
           exportGeometry={(items, signal) => {
-            if (!runtime || !current())
+            if (!runtime || !current()) {
               return Promise.reject(
                 new Error('Wait for the current model before exporting.')
               )
+            }
             return exportSolidGeometry(
               runtime.exportModel,
               items.flatMap((item) => (item.body ? [item.body] : [])),

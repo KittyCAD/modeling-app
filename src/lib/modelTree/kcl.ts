@@ -3,9 +3,9 @@ import { toUtf16 } from '@src/lang/errors'
 import type { Expr, Program, VariableMap } from '@src/lang/wasm'
 import {
   ancestors,
-  validateItems,
   type Item,
-  type Kind,
+  isKind,
+  validateItems,
 } from '@src/lib/modelTree/model'
 import { propertiesFromPairs, requireIfc } from '@src/lib/modelTree/validation'
 
@@ -34,6 +34,8 @@ export function readKclModel(variables: VariableMap): Item[] {
   function visit(node: KclValueView, parent?: string) {
     const value = fields(node)
     const id = string(value.id)
+    const kind = string(value.kind)
+    requireIfc(isKind(kind), 'Invalid model tree fields.')
     const pairs = value.properties ? list(value.properties) : []
     const properties = propertiesFromPairs(
       pairs.map((pair) => {
@@ -43,19 +45,20 @@ export function readKclModel(variables: VariableMap): Item[] {
     )
     requireIfc(
       !value.body || value.body.type === 'Solid',
-      'Expected a KCL solid in body on ' + id
+      `Expected a KCL solid in body on ${id}`
     )
     items.push({
       id,
       parent,
-      kind: string(value.kind) as Kind,
+      kind,
       name: string(value.name),
       tag: string(value.tag),
       body: value.body?.value.id,
       properties,
     })
-    for (const child of value.children ? list(value.children) : [])
+    for (const child of value.children ? list(value.children) : []) {
       visit(child, id)
+    }
   }
   visit(root)
   return validateItems(items)
@@ -86,11 +89,12 @@ export function propertyChanges(
   validateItems(items.map((i) => (i === before ? next : i)))
   const declarations = new Map<string, Expr>()
   for (const statement of program.body) {
-    if (statement.type === 'VariableDeclaration')
+    if (statement.type === 'VariableDeclaration') {
       declarations.set(
         statement.declaration.id.name,
         statement.declaration.init
       )
+    }
   }
   function object(expr: Expr | undefined): ObjectExpr {
     const seen = new Set<string>()
@@ -110,7 +114,9 @@ export function propertyChanges(
   }
   function children(record: ObjectExpr) {
     const value = field(record, 'children')
-    if (!value) return undefined
+    if (!value) {
+      return undefined
+    }
     requireIfc(
       value.type === 'ArrayExpression',
       'Edit this computed children array in the KCL editor.'
@@ -139,15 +145,17 @@ export function propertyChanges(
   }
   function addField(record: ObjectExpr, text: string) {
     const from = offset(record.start) + 1
-    changes.push({ from, to: from, insert: ' ' + text + ', ' })
+    changes.push({ from, to: from, insert: ` ${text}, ` })
   }
   const { record, ref } = locate(before)
   for (const key of ['name', 'tag', 'kind'] as const) {
-    if (next[key] === before[key]) continue
+    if (next[key] === before[key]) {
+      continue
+    }
     const expr = field(record, key)
     requireIfc(
       expr?.type === 'Literal' && typeof expr.value === 'string',
-      'Edit the computed ' + key + ' in the KCL editor.'
+      `Edit the computed ${key} in the KCL editor.`
     )
     replace(expr, literal(next[key]))
   }
@@ -159,9 +167,7 @@ export function propertyChanges(
     const text =
       '[' +
       pairs
-        .map(
-          ([k, v]) => '{ key = ' + literal(k) + ', value = ' + literal(v) + ' }'
-        )
+        .map(([k, v]) => `{ key = ${literal(k)}, value = ${literal(v)} }`)
         .join(', ') +
       ']'
     const expr = field(record, 'properties')
@@ -176,7 +182,9 @@ export function propertyChanges(
         'Edit these computed properties in the KCL editor.'
       )
       replace(expr, text)
-    } else addField(record, 'properties = ' + text)
+    } else {
+      addField(record, `properties = ${text}`)
+    }
   }
   if (before.parent !== next.parent) {
     const previous = items.find((i) => i.id === before.parent)
@@ -202,12 +210,13 @@ export function propertyChanges(
       ...between.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|,/g),
     ].find((m) => m[0] === ',')
     replace(ref, '')
-    if (comma)
+    if (comma) {
       changes.push({
         from: end + comma.index,
         to: end + comma.index + 1,
         insert: '',
       })
+    }
     if (newList) {
       const from = offset(newList.start) + 1
       changes.push({
@@ -215,7 +224,9 @@ export function propertyChanges(
         to: from,
         insert: ref.name.name + (newList.elements.length ? ', ' : ''),
       })
-    } else addField(dest, 'children = [' + ref.name.name + ']')
+    } else {
+      addField(dest, `children = [${ref.name.name}]`)
+    }
   }
   return changes.sort((a, b) => a.from - b.from)
 }

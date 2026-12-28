@@ -1,8 +1,8 @@
+import { ModelTree } from '@src/lib/modelTree/ModelTree'
+import { ModelTreeSurface } from '@src/lib/modelTree/ModelTreeSurface'
+import type { Geometry, Item } from '@src/lib/modelTree/model'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { Geometry, Item } from '@src/lib/modelTree/model'
-import { ModelTreeSurface } from '@src/lib/modelTree/ModelTreeSurface'
-import { ModelTree } from '@src/lib/modelTree/ModelTree'
 
 const feed: Item = {
   id: 'a',
@@ -82,6 +82,23 @@ it('keeps separate drafts across row and group selection until discarded or appl
   click('Discard changes')
   expect(screen.getByLabelText('Tag')).toHaveValue('B')
   expect(save).toHaveBeenCalledOnce()
+})
+
+it('keeps the same input when a property is renamed or a preceding row is removed', () => {
+  const { save } = openTree()
+  click('Add property')
+  const name = screen.getByLabelText('Property name 2')
+  name.focus()
+  fill('Property name 2', 'Finish')
+  fill('Property value 2', 'Paint')
+  expect(name).toHaveFocus()
+  click('Remove property 1')
+  expect(screen.getByLabelText('Property name 1')).toBe(name)
+  click('Apply to KCL')
+  expect(save).toHaveBeenCalledWith({
+    ...feed,
+    properties: { Finish: 'Paint' },
+  })
 })
 
 it('trims keys before checking duplicates and reserved names, preserving value whitespace', () => {
@@ -203,7 +220,7 @@ it('cancels a late IFC download when its own copy closes, leaving its sibling op
     fireEvent.click(write('left'))
     const [, signal] = exportGeometry.mock.calls[0]
     expect(signal.aborted).toBe(false)
-    rerender(<>{copy('right')}</>)
+    rerender(copy('right'))
     expect(signal.aborted).toBe(true)
     pending.resolve(new Map())
     await pending.promise

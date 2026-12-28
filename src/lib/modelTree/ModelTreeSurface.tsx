@@ -1,13 +1,13 @@
-import { useMemo, type ReactNode } from 'react'
 import type { Program, VariableMap } from '@src/lang/wasm'
 import {
-  readKclModel,
   propertyChanges,
+  readKclModel,
   type SourceChange,
 } from '@src/lib/modelTree/kcl'
 import { ModelTree } from '@src/lib/modelTree/ModelTree'
 import type { Geometry, Item } from '@src/lib/modelTree/model'
 import { downloadIfc } from '@src/lib/modelTree/writeIfc'
+import { type ReactNode, useMemo } from 'react'
 
 export function ModelTreeSurface({
   source,
@@ -39,8 +39,12 @@ export function ModelTreeSurface({
   close?: () => void
 }) {
   const data = useMemo(() => {
-    if (executionError) return executionError
-    if (!variables) return items
+    if (executionError) {
+      return executionError
+    }
+    if (!variables) {
+      return items
+    }
     try {
       return readKclModel(variables)
     } catch (e) {
@@ -54,9 +58,7 @@ export function ModelTreeSurface({
       {data.message}
     </p>
   ) : (
-    <p className="p-3" role="status">
-      Reading model tree…
-    </p>
+    <output className="block p-3">Reading model tree…</output>
   )
   const rows = !connection && data && !(data instanceof Error) ? data : []
   return (
@@ -66,10 +68,13 @@ export function ModelTreeSurface({
       busy={stale}
       readOnly={readOnly}
       save={(next) => {
-        if (!program || stale)
+        if (!program || stale) {
           return new Error('Wait for the current KCL before editing.')
+        }
         const changes = propertyChanges(source, program, rows, next)
-        if (changes.length) return save(changes)
+        if (changes.length) {
+          return save(changes)
+        }
       }}
       write={(signal) => downloadIfc(rows, exportGeometry, signal)}
       scene={{

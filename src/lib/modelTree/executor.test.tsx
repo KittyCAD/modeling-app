@@ -1,10 +1,3 @@
-import { act, render, screen } from '@testing-library/react'
-import { contribute, plugins, provide, Registry, slot } from 'plankton'
-import { beforeAll, expect, it, vi } from 'vitest'
-import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import { area } from '@src/lib/workspaces/presets'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
@@ -19,18 +12,26 @@ import kclExtension from '@src/lib/kcl/registry'
 import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
 import { openKclGeometryExecution, openKclScene } from '@src/lib/kcl/scene/open'
 import {
-  createTestSettings,
   createTestKclScene,
+  createTestSettings,
 } from '@src/lib/kcl/testFixtures'
+import modelTreePlugin, { ifcFeature } from '@src/lib/modelTree/registry'
+import { ifcPlugin, setFeatures } from '@src/lib/modelTree/testFeatures'
 import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { area } from '@src/lib/workspaces/presets'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { settingsService } from '@src/registry/contracts/settings'
-import userFeaturesExtension from '@src/registry/extensions/userFeatures'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
-import modelTreePlugin, { ifcFeature } from '@src/lib/modelTree/registry'
-import { setFeatures } from '@src/lib/modelTree/testFeatures'
+import userFeaturesExtension from '@src/registry/extensions/userFeatures'
+import { act, render, screen } from '@testing-library/react'
+import { contribute, provide, Registry, slot } from 'plankton'
+import { assert, beforeAll, expect, it, vi } from 'vitest'
+
 vi.mock('@src/lib/kcl/scene/open', () => ({
   openKclGeometryExecution: vi.fn(),
   openKclScene: vi.fn(),
@@ -88,10 +89,7 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
   let mounted: ReturnType<typeof render> | undefined
   try {
     await setFeatures(registry, ifcFeature)
-    const toggle = registry.required(
-      registry.get(plugins).find((plugin) => plugin.id === 'ifc-model-tree')!
-        .service
-    )
+    const toggle = registry.required(ifcPlugin(registry).service)
     await toggle.enable()
     await waitForProjectShellSettled(registry)
     const editors = registry.required(editorsService)
@@ -131,8 +129,10 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
     expect(resource.runtime.execute).toHaveBeenCalledOnce()
     const executor = registry.required(executorsService).executors.peek()[0]
     const capabilities = registry.get(executorCapabilityFacet)
-    const capability = capabilities.find((c) => c.id === 'kcl.model-tree')!
-    const sourceCapture = capabilities.find((c) => c.id === 'kcl.execution')!
+    const capability = capabilities.find((c) => c.id === 'kcl.model-tree')
+    assert.isDefined(capability)
+    const sourceCapture = capabilities.find((c) => c.id === 'kcl.execution')
+    assert.isDefined(sourceCapture)
     expect(
       (await screen.findByRole('button', { name: 'Write IFC' })).closest(
         'header'
@@ -152,7 +152,8 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
     act(() => tree.element.peek()?.focus())
     const renderCode = registry
       .get(commandsFacet)
-      .find((c) => c.id === KCL_RENDER_COMMAND)!
+      .find((c) => c.id === KCL_RENDER_COMMAND)
+    assert.isDefined(renderCode)
     const firstCapture = executor.result(sourceCapture).peek().completed
     await act(async () => {
       await renderCode.onSubmit()

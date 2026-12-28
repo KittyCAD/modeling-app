@@ -1,14 +1,14 @@
-import { useEffect, useMemo } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { getCodeRefsByArtifactId } from '@src/lang/std/artifactGraph'
 import { useApp, useSingletons } from '@src/lib/boot'
+import type { AreaTypeComponentProps } from '@src/lib/layout/types'
 import { ModelTreeSurface } from '@src/lib/modelTree/ModelTreeSurface'
 import { createSolidGeometry } from '@src/lib/modelTree/solidGeometry'
-import type { AreaTypeComponentProps } from '@src/lib/layout/types'
-import type { Selection } from '@src/machines/modelingSharedTypes'
 import { reportRejection } from '@src/lib/trap'
+import type { Selection } from '@src/machines/modelingSharedTypes'
+import { useEffect, useMemo } from 'react'
 
 export default function LegacyModelTreePane({
   onClose,
@@ -34,7 +34,9 @@ export default function LegacyModelTreePane({
     manager.code === source &&
     manager.lastSuccessfulCode === source
   const geometry = useMemo(() => {
-    if (!Object.keys(state.variables).length) return undefined
+    if (!Object.keys(state.variables).length) {
+      return undefined
+    }
     const host = legacyLocalRendererHost(manager)
     return createSolidGeometry(host.commands, host.exportModel)
   }, [manager, state])
@@ -62,8 +64,9 @@ export default function LegacyModelTreePane({
       stale ||
       !picks.length ||
       !picks.every((p) => p.entityRef?.type === 'solid3d')
-    )
+    ) {
       return
+    }
     let active = true
     void geometry
       .highlightLocal(
@@ -88,10 +91,11 @@ export default function LegacyModelTreePane({
         close={() => onClose?.()}
         selectedBodies={selected}
         selectBodies={(ids) => {
-          if (!current())
+          if (!current()) {
             return new Error(
               'Wait for the current 3D model to finish rendering.'
             )
+          }
           const graphSelections = ids.map(
             (id): Selection => ({
               entityRef: { type: 'solid3d', solid3d_id: id },
@@ -112,8 +116,9 @@ export default function LegacyModelTreePane({
           if (
             !current() ||
             storage?.writeAvailability.peek().writable === false
-          )
+          ) {
             return new Error('Wait for writable, current KCL before editing.')
+          }
           const editor = manager.editorState
           manager.updateCodeEditor(
             editor.changes(change).apply(editor.doc).toString(),
@@ -125,10 +130,11 @@ export default function LegacyModelTreePane({
           )
         }}
         exportGeometry={async (items, signal) => {
-          if (!geometry || !current())
+          if (!geometry || !current()) {
             return Promise.reject(
               new Error('Wait for the current model before exporting.')
             )
+          }
           return geometry.exportGeometry(
             items.flatMap((i) => (i.body ? [i.body] : [])),
             () => !signal.aborted && current()

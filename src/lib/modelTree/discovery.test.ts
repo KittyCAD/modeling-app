@@ -1,4 +1,4 @@
-import { plugins, Registry } from 'plankton'
+import { Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => {
@@ -11,19 +11,19 @@ vi.mock('@src/lib/commandBarConfigs/modelingCommandStdLibCommands', () => {
   throw new Error('KCL registry discovery must not load generated commands')
 })
 
+import { executorCapabilityFacet } from '@src/lib/executors/registry/contract'
+import kclExtension from '@src/lib/kcl/registry'
 import {
   layoutAreaLibraryFacet,
   layoutContributionsFacet,
 } from '@src/lib/layout/registry/contract'
-import kclExtension from '@src/lib/kcl/registry'
-import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
-import userFeaturesExtension from '@src/registry/extensions/userFeatures'
-import { zdsPluginActivationSettingsFacet } from '@src/registry/createZdsPlugin'
 import modelTreePlugin, { ifcFeature } from '@src/lib/modelTree/registry'
-import { setFeatures } from '@src/lib/modelTree/testFeatures'
-import { executorCapabilityFacet } from '@src/lib/executors/registry/contract'
-import { settingsFacet } from '@src/registry/contracts/settings'
+import { ifcPlugin, setFeatures } from '@src/lib/modelTree/testFeatures'
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { settingsFacet } from '@src/registry/contracts/settings'
+import { zdsPluginActivationSettingsFacet } from '@src/registry/createZdsPlugin'
+import userFeaturesExtension from '@src/registry/extensions/userFeatures'
 
 it('requires IFC access and the plugin toggle for both the Area and the pane', async () => {
   const registry = new Registry()
@@ -34,7 +34,7 @@ it('requires IFC access and the plugin toggle for both the Area and the pane', a
       userFeaturesExtension,
     ])
     await setFeatures(registry)
-    const plugin = registry.get(plugins).find((p) => p.id === 'ifc-model-tree')!
+    const plugin = ifcPlugin(registry)
     expect(plugin.title).toBe('IFC Model Tree')
     const toggle = registry.required(plugin.service)
     const setting = registry

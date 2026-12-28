@@ -1,10 +1,10 @@
-import { contribute } from 'plankton'
-import { lazy, Suspense } from 'react'
 import {
   layoutAreaLibraryFacet,
   layoutContributionsFacet,
 } from '@src/lib/layout/registry/contract'
-import { LayoutType, type AreaTypeComponentProps } from '@src/lib/layout/types'
+import { type AreaTypeComponentProps, LayoutType } from '@src/lib/layout/types'
+import { contribute } from 'plankton'
+import { lazy, Suspense } from 'react'
 
 const LegacyModelTreePane = lazy(
   () => import('@src/lib/modelTree/LegacyModelTreePane')
@@ -16,7 +16,7 @@ export const legacyModelTreeExtension = [
     [paneId]: {
       hide: () => false,
       Component: (props: AreaTypeComponentProps) => (
-        <Suspense fallback={<p role="status">Opening Model Tree…</p>}>
+        <Suspense fallback={<output>Opening Model Tree…</output>}>
           <LegacyModelTreePane {...props} />
         </Suspense>
       ),

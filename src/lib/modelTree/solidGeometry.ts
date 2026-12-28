@@ -1,6 +1,6 @@
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
-import { isArray } from '@src/lib/utils'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
+import { isArray } from '@src/lib/utils'
 
 export function createSolidGeometry(
   commands: Pick<LocalRendererHost['commands'], 'sendSceneCommand'>,
@@ -20,8 +20,9 @@ export function createSolidGeometry(
           const message = isArray(reply) ? reply[0] : reply
           if (message && isModelingResponse(message)) {
             const result = message.resp.data.modeling_response
-            if (result.type === 'entity_get_all_child_uuids')
+            if (result.type === 'entity_get_all_child_uuids') {
               return result.data.entity_ids
+            }
           }
           return Promise.reject(
             new Error(
@@ -46,13 +47,17 @@ export function createSolidGeometry(
   async function highlightLocal(ids: string[], current: () => boolean) {
     // Local mesh primitives carry face and edge UUIDs. Resolve them from this execution's solid.
     const members = await Promise.all(ids.map((id) => resolveChildren(id)))
-    if (!current()) return
+    if (!current()) {
+      return
+    }
     await commands.sendSceneCommand({
       type: 'modeling_cmd_req',
       cmd_id: crypto.randomUUID(),
       cmd: { type: 'select_clear' },
     })
-    if (!current() || !members.length) return
+    if (!current() || !members.length) {
+      return
+    }
     await commands.sendSceneCommand({
       type: 'modeling_cmd_req',
       cmd_id: crypto.randomUUID(),
@@ -79,10 +84,13 @@ export async function exportSolidGeometry(
     extras: ['geometry_uuids'],
   })
   const glb = files?.find((file) => file.name.endsWith('.glb'))
-  if (!glb || !current())
+  if (!glb || !current()) {
     return Promise.reject(new Error('The current scene could not be exported.'))
+  }
   const { readGeometry } = await import('@src/lib/modelTree/geometry')
   const geometry = await readGeometry(glb.contents, new Set(ids))
-  if (!current()) return Promise.reject(new Error('KCL changed during export.'))
+  if (!current()) {
+    return Promise.reject(new Error('KCL changed during export.'))
+  }
   return geometry
 }

@@ -341,13 +341,15 @@
   margin-top: 2px;
 }
 .it-path {
+  list-style: none;
+  margin: 0;
   color: var(--it-muted);
   font-size: 10px;
   line-height: 1.7;
   padding: 6px 0 12px;
   border-bottom: 1px solid var(--it-line);
 }
-.it-path span {
+.it-path li {
   display: inline-block;
 }
 .it-path b {
@@ -498,7 +500,7 @@
   .it-inspector-title {
     flex-wrap: wrap;
   }
-  .ifc-tree footer span {
+  .ifc-tree footer output {
     white-space: nowrap;
     min-width: 0;
     overflow: hidden;

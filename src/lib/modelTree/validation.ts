@@ -16,9 +16,9 @@ export function propertiesFromPairs(pairs: [string, string][]) {
     requireIfc(key, 'Give each property a name.')
     requireIfc(
       key !== 'EquipmentTag' && key !== 'AssemblyPath',
-      'Reserved IFC property ' + key
+      `Reserved IFC property ${key}`
     )
-    requireIfc(!Object.hasOwn(properties, key), 'Duplicate property ' + key)
+    requireIfc(!Object.hasOwn(properties, key), `Duplicate property ${key}`)
     properties[key] = value
   }
   return properties

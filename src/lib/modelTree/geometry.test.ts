@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest'
 import { readGeometry } from '@src/lib/modelTree/geometry'
+import { expect, it } from 'vitest'
 
 it('matches instances of a shared mesh to their own solid IDs and world positions', async () => {
   const extension = 'KITTYCAD_boundary_representation'

@@ -1,19 +1,18 @@
 import type { Feature } from '@kittycad/lib'
-import { PluginsList } from '@src/lib/settings/components/PluginList'
 import { App } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { layoutContributionsFacet } from '@src/lib/layout/registry/contract'
+import { ifcFeature } from '@src/lib/modelTree/registry'
+import { ifcPlugin, setFeatures } from '@src/lib/modelTree/testFeatures'
 import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
+import { PluginsList } from '@src/lib/settings/components/PluginList'
 import * as trap from '@src/lib/trap'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
 import { act, render, screen } from '@testing-library/react'
-import { plugins } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import { waitFor } from 'xstate'
-import { ifcFeature } from '@src/lib/modelTree/registry'
-import { setFeatures } from '@src/lib/modelTree/testFeatures'
 
 vi.mock('@src/lib/boot', () => ({ useApp: vi.fn(), useSingletons: vi.fn() }))
 
@@ -29,7 +28,7 @@ it('keeps IFC opt-in and reconciles saved settings when access changes', async (
   let mounted: ReturnType<typeof render> | undefined
   try {
     const { registry } = app
-    const plugin = registry.get(plugins).find((p) => p.id === 'ifc-model-tree')!
+    const plugin = ifcPlugin(registry)
     const toggle = registry.required(plugin.service)
     const settle = async () => {
       await app.registryReady
