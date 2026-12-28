@@ -10,6 +10,7 @@ import {
   isOverlap,
   mmToBaseUnit,
   onDragNumberCalculation,
+  platform,
   roundOff,
   roundOffWithUnits,
   simulateOnMouseDragMatch,
@@ -17,6 +18,20 @@ import {
   throttle,
 } from '@src/lib/utils'
 import { afterEach, describe, expect, it, test, vi } from 'vitest'
+
+describe('platform', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('prefers Linux over a macOS user agent and client hints', () => {
+    vi.stubGlobal('navigator', {
+      platform: 'Linux x86_64',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+      userAgentData: { platform: 'macOS' },
+    })
+
+    expect(platform()).toBe('linux')
+  })
+})
 
 describe('throttle', () => {
   afterEach(() => {

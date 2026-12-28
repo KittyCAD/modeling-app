@@ -35,7 +35,7 @@ const DEFAULT_STL_FORMAT: OutputFormat3d = {
       direction: 'positive',
     },
   },
-  storage: 'ascii',
+  storage: 'binary',
   units: 'mm',
   selection: { type: 'default_scene' },
 }

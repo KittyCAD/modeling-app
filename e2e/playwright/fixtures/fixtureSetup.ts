@@ -32,9 +32,9 @@ import { SignInPageFixture } from '@e2e/playwright/fixtures/signInPageFixture'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 
 import { installEngineCassette } from '@e2e/playwright/lib/engine-cassette'
+import { matchNativeWebSocketCloseBehavior } from '@e2e/playwright/lib/webSocketClose'
 import {
   TEST_SETTINGS,
-  geometryOnlyForTestTags,
   playwrightPluginSettings,
   playwrightProjectLibraries,
 } from '@e2e/playwright/storageStates'
@@ -43,6 +43,8 @@ import {
   PLAYWRIGHT_TEST_SCOPE_KEY,
   waitForAuth,
   setup,
+  homeWorkspace,
+  stopSettingsWrites,
   waitForAppLoad,
   waitForAuthentication,
 } from '@e2e/playwright/lib/appSetup'
@@ -190,37 +192,29 @@ export interface ElectronZooLaunchOptions {
   executablePath?: string
 }
 
-/** Persist the tagged renderer choice; return whether the setting changed. */
-export async function applyTestSceneMode(
-  page: Page,
-  localRendererEnabled?: boolean
-) {
-  if (localRendererEnabled === undefined) return false
+/** Persist local rendering before a test opens a modeling scene. */
+export async function applyTestSceneMode(page: Page) {
   await page.waitForFunction(() =>
     window.app?.settings.actor.getSnapshot().matches('idle')
   )
-  const changed = await page.evaluate((value) => {
+  const changed = await page.evaluate(() => {
     const actor = window.app.settings.actor
-    if (
-      actor.getSnapshot().context.modeling.useLocalRenderer.current === value
-    ) {
-      return false
-    }
+    const changed =
+      !actor.getSnapshot().context.modeling.useLocalRenderer.current
     actor.send({
       type: 'set.modeling.useLocalRenderer',
-      data: { level: 'user', value },
+      data: { level: 'user', value: true },
     })
-    return true
-  }, localRendererEnabled)
-  if (!changed) return false
-  await page.waitForFunction((value) => {
+    return changed
+  })
+  await page.waitForFunction(() => {
     const snapshot = window.app.settings.actor.getSnapshot()
     return (
       snapshot.matches('idle') &&
-      snapshot.context.modeling.useLocalRenderer.current === value
+      snapshot.context.modeling.useLocalRenderer.current === true
     )
-  }, localRendererEnabled)
-  return true
+  })
+  return changed
 }
 
 export class ElectronZoo {
@@ -237,7 +231,6 @@ export class ElectronZoo {
   public page!: Page
   public context!: BrowserContext
   private tracingEnabled = false
-  private useLocalRenderer: boolean | undefined
   private deferInitScriptReloads = false
 
   constructor(private readonly launchOptions: ElectronZooLaunchOptions = {}) {}
@@ -331,7 +324,6 @@ export class ElectronZoo {
     if (this.disposed) {
       throw new Error('Electron fixture has been disposed')
     }
-    this.useLocalRenderer = geometryOnlyForTestTags(testInfo.tags)
 
     // Create or otherwise clear the folder.
     this.projectDirName = testInfo.outputPath('electron-test-projects-dir')
@@ -406,6 +398,7 @@ export class ElectronZoo {
       await tryToGetWindowPage()
 
       this.context = this.electron.context()
+      await this.context.addInitScript(matchNativeWebSocketCloseBehavior)
       const trace = testInfo.project.use.trace
       this.tracingEnabled =
         trace !== 'off' && !(typeof trace === 'object' && trace.mode === 'off')
@@ -460,7 +453,7 @@ export class ElectronZoo {
 
     // THIS IS ABSOLUTELY NECESSARY TO CHANGE THE PROJECT DIRECTORY BETWEEN
     // TESTS BECAUSE OF THE ELECTRON INSTANCE REUSE.
-    await this.stopSettingsWrites()
+    await stopSettingsWrites(this.page)
     await this.electron?.evaluate(({ app }, projectDirName) => {
       // @ts-ignore can't declaration merge see main.ts
       app.testProperty['TEST_SETTINGS_FILE_KEY'] = projectDirName
@@ -478,14 +471,7 @@ export class ElectronZoo {
       this.deferInitScriptReloads = false
     }
 
-    await this.cleanProjectDir(
-      {
-        plugins: playwrightPluginSettings({
-          zookeeperEnabled: testInfo.tags.includes('@zookeeper'),
-        }),
-      },
-      { reload: false }
-    )
+    await this.cleanProjectDir(undefined, { reload: false })
 
     // Create a consistent way to resize the page across electron and web.
     // (lee) I had to do everything in the book to make electron change its
@@ -536,7 +522,7 @@ export class ElectronZoo {
     // Reused Electron windows can reload before the settings file is settled.
     // Verify the live setting before the test opens a modeling scene.
     // A reused Electron window may already have mounted the old renderer.
-    if (await applyTestSceneMode(this.page, this.useLocalRenderer)) {
+    if (await applyTestSceneMode(this.page)) {
       await this.page.reload()
       await waitForAppLoad(this.page)
       if (!mockApiRoutes) await waitForAuthentication(this.page)
@@ -547,7 +533,7 @@ export class ElectronZoo {
     appSettings?: DeepPartial<Settings>,
     { reload = true }: { reload?: boolean } = {}
   ) {
-    await this.stopSettingsWrites()
+    await stopSettingsWrites(this.page)
 
     try {
       if (fs.existsSync(this.projectDirName)) {
@@ -584,14 +570,10 @@ export class ElectronZoo {
       settings: {
         ...TEST_SETTINGS,
         ...appSettings,
-        ...(this.useLocalRenderer === undefined
-          ? {}
-          : {
-              modeling: {
-                ...(appSettings?.modeling ?? TEST_SETTINGS.modeling),
-                use_local_renderer: this.useLocalRenderer,
-              },
-            }),
+        modeling: {
+          ...(appSettings?.modeling ?? TEST_SETTINGS.modeling),
+          use_local_renderer: true,
+        },
         plugins: {
           ...playwrightPluginSettings(),
           ...appSettingsPlugins,
@@ -613,17 +595,6 @@ export class ElectronZoo {
       await this.page.reload()
       await waitForAppLoad(this.page)
     }
-  }
-
-  private async stopSettingsWrites() {
-    // Drain the current save and stop future layout saves before replacing
-    // the settings file or changing its destination. Reload restarts the actor.
-    await this.page.waitForFunction(() => {
-      const actor = window.app?.settings.actor
-      if (!actor?.getSnapshot().matches('idle')) return false
-      actor.stop()
-      return true
-    })
   }
 }
 
@@ -685,7 +656,7 @@ const fixturesForWeb = {
     page.addInitScript = async function (...args) {
       // @ts-expect-error
       const disposable = await oldPageAddInitScript.apply(this, args)
-      await page.reload()
+      if (page.url() !== 'about:blank') await page.reload()
       return disposable
     }
 
@@ -710,7 +681,6 @@ const fixturesForWeb = {
         // Persist the same defaults before tests create projects or reload.
         await page.evaluate((theme) => {
           const settings = window.app.settings.get()
-          settings.app.onboardingStatus.user = 'dismissed'
           settings.debug.showPanel.user = true
           settings.debug.showModelingMachineState.user = true
           settings.modeling.defaultUnit.user = 'in'
@@ -734,7 +704,7 @@ const fixturesForWeb = {
       // Web settings live in OPFS; the localStorage seed alone cannot select
       // a renderer. Persist the choice before a modeling scene mounts; no reload
       // is needed on the project library, where no scene has mounted yet.
-      await applyTestSceneMode(page, geometryOnlyForTestTags(testInfo.tags))
+      await applyTestSceneMode(page)
 
       setupComplete = true
       await use(page)
@@ -771,11 +741,14 @@ const fixturesBasedOnProcessEnvPlatform = {
   toolbar: async ({ page }: { page: Page }, use: FnUse) => {
     await use(new ToolbarFixture(page))
   },
-  scene: async ({ page }: { page: Page }, use: FnUse, testInfo: TestInfo) => {
-    await use(new SceneFixture(page, geometryOnlyForTestTags(testInfo.tags)))
+  scene: async ({ page }: { page: Page }, use: FnUse) => {
+    await use(new SceneFixture(page))
   },
-  homePage: async ({ page }: { page: Page }, use: FnUse) => {
-    await use(new HomePageFixture(page))
+  homePage: async (
+    { page, scene }: { page: Page; scene: SceneFixture },
+    use: FnUse
+  ) => {
+    await use(new HomePageFixture(page, scene))
   },
   signInPage: async ({ page }: { page: Page }, use: FnUse) => {
     await use(new SignInPageFixture(page))
@@ -798,59 +771,20 @@ const fixturesBasedOnProcessEnvPlatform = {
     use: FnUse,
     testInfo: TestInfo
   ) => {
-    // Different behavior based on if electron on web.
-    // This is necessary because folder setup needs to run at a particular point.
-    // This forces the page to reload after fs operations.
-    let ret
-    if (!tronApp) {
-      // The persistent WebKit fixture clears its origin storage before each
-      // serial test; regular browser contexts isolate OPFS themselves.
-      const projects = await fs.getPath('documents')
-      const projectDirPath = await fs.resolve(projects, PROJECT_FOLDER)
-      ret = async function (fn: (dir: string) => Promise<void>) {
-        return fn(projectDirPath)
-          .then(() => page.reload())
-          .then(() => waitForAppLoad(page))
-          .then(() => selectBrowserProjectLibrary(page))
-          .then(async () => {
-            if (
-              await page
-                .getByRole('heading', {
-                  name: 'Project Libraries',
-                  exact: true,
-                })
-                .isVisible()
-            )
-              await new HomePageFixture(page).projectsLoaded()
-          })
-          .then(() => ({
-            dir: projectDirPath,
-          }))
-      }
-    } else {
-      const projectDirName = testInfo.outputPath('electron-test-projects-dir')
-      ret = async function (fn: (dir: string) => Promise<void>) {
-        return fn(projectDirName)
-          .then(() => page.reload())
-          .then(() => waitForAppLoad(page))
-          .then(async () => {
-            if (
-              await page
-                .getByRole('heading', {
-                  name: 'Project Libraries',
-                  exact: true,
-                })
-                .isVisible()
-            )
-              await new HomePageFixture(page).projectsLoaded()
-          })
-          .then(() => ({
-            dir: projectDirName,
-          }))
-      }
-    }
-
-    await use(ret)
+    const dir = tronApp
+      ? testInfo.outputPath('electron-test-projects-dir')
+      : await fs.resolve(await fs.getPath('documents'), PROJECT_FOLDER)
+    await use(async (prepare: (dir: string) => Promise<void>) => {
+      await prepare(dir)
+      await page.reload()
+      await waitForAppLoad(page)
+      if (!tronApp) await selectBrowserProjectLibrary(page)
+      // The global canvas mounts before its lazy Areas. Let projectsLoaded
+      // wait for the composer or library instead of sampling them mid-mount.
+      if (await homeWorkspace(page).isVisible())
+        await new HomePageFixture(page).projectsLoaded()
+      return { dir }
+    })
   },
   _globalAfterEach: [
     async (

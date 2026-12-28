@@ -26,6 +26,8 @@ These are principles we try to follow as a team working on this product. Anyone 
       - WASM instance
       - File system (off disk)
 
+6. A resource can participate in a higher-level operation without exposing that operation through its public interface. Keep coordination with the owner of the broader operation. For example, each Editor reports document edits and can undo its own changes. Project History orders those edits across files and chooses which resource to undo when the user invokes Undo.
+
 ## 1. UX Design
 
 1. Animate sparingly

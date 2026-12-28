@@ -133,7 +133,7 @@ export function getProjectDefaultFileFromProjectTomlContents(contents: string) {
 /** Parse descriptive metadata without creating configuration or applying app settings. */
 export function readProjectMetadataFromToml(
   contents: string
-): { title?: string; defaultFile?: string } | Error {
+): { title?: string; defaultFile?: string; hasSettings?: true } | Error {
   const table = parseProjectToml(contents)
   if (!table) return new Error('Unable to parse project.toml')
   if (table.title !== undefined && typeof table.title !== 'string') {
@@ -142,6 +142,9 @@ export function readProjectMetadataFromToml(
   const defaultFile = getNonEmptyString(table.default_file)
   return {
     title: getNonEmptyString(table.title),
+    ...(isTomlTable(table.settings) && !isEmptyTomlTable(table.settings)
+      ? { hasSettings: true as const }
+      : {}),
     ...(defaultFile
       ? { defaultFile: normalizeProjectTomlPath(defaultFile) }
       : {}),

@@ -1,0 +1,8 @@
+@settings(kclVersion = "4.0-preview")
+
+fn passThrough(@definition: AssemblyDefinition): AssemblyDefinition {
+  return definition
+}
+
+empty = assembly() {}
+result = passThrough(empty)

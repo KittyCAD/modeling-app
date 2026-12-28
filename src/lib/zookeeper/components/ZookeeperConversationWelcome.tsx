@@ -1,112 +1,153 @@
-import { CustomIcon } from '@src/components/CustomIcon'
-import { isDesktop } from '@src/lib/isDesktop'
-import type { PropsWithChildren, ReactNode } from 'react'
+import { type RefObject, useId, useRef, useState } from 'react'
+import { ActionButton } from '@src/components/ActionButton'
+import { MarkdownText } from '@src/components/MarkdownText'
+import { reportRejection } from '@src/lib/trap'
+import { useAnnouncements } from '@src/lib/announcements/useAnnouncements'
+import { useApp } from '@src/lib/boot'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import mascot from '@src/lib/zookeeper/components/mel.png'
+import styles from './ZookeeperConversationWelcome.module.css'
 
-/**
- * Local authoring surface for the Zookeeper welcome message.
- *
- * When this content needs to come from a remote source, resolve that content
- * before rendering `ZookeeperConversation` and pass it through the
- * `welcomeMessage` prop. That keeps the conversation layout logic unchanged
- * while swapping the content source.
- */
-export const ZookeeperConversationWelcome = () => {
+type WelcomeProps = {
+  announcement?: 'simulations' | 'feed'
+}
+
+type GreetingProps = {
+  home?: boolean
+  heading: RefObject<HTMLHeadingElement | null>
+}
+
+export function ZookeeperConversationWelcome(props: WelcomeProps) {
+  const heading = useRef<HTMLHeadingElement>(null)
   return (
-    <div data-testid="ml-ephant-conversation-welcome" className="px-4 py-3">
-      <div className="bg-img-mel w-16 h-16 rounded mb-4" />
-      <h2 className="text-lg font-semibold my-2">
-        Hello there, I’m Zookeeper.
-      </h2>
-      <p className="text-2 text-sm">
-        I'm here to help you create and edit real, parametric CAD geometry
-        through incremental, structured commands.
-      </p>
-
-      <WelcomeItem
-        graphic={
-          <video
-            className="w-16 h-16 object-cover object-center"
-            muted
-            autoPlay
-            loop
-          >
-            <source src={`${isDesktop() ? '.' : ''}/zookeeper-idle-1.webm`} />
-          </video>
-        }
-        heading="Ask me anything"
-      >
-        <p>
-          From designing parts to giving manufacturing feedback, I’m ready to
-          help.
-        </p>
-      </WelcomeItem>
-      <WelcomeItem
-        graphic={
-          <video
-            className="w-16 h-16 object-cover object-center"
-            muted
-            autoPlay
-            loop
-          >
-            <source src={`${isDesktop() ? '.' : ''}/zookeeper-idle-2.webm`} />
-          </video>
-        }
-        heading="Turn thoughts into geometry"
-      >
-        <p>
-          I create structured, fully editable geometry by building features step
-          by step.
-        </p>
-      </WelcomeItem>
-      <WelcomeItem
-        graphic={
-          <video
-            className="w-16 h-16 object-cover object-center"
-            muted
-            autoPlay
-            loop
-          >
-            <source src={`${isDesktop() ? '.' : ''}/zookeeper-idle-3.webm`} />
-          </video>
-        }
-        heading="Supplemental analysis"
-      >
-        <p>
-          Beyond geometry creation, I can help you with model-derived properties
-          like center of mass, volume, and surface area.
-        </p>
-      </WelcomeItem>
-      <WelcomeItem
-        graphic={
-          <CustomIcon
-            name="paperclip"
-            className="w-8 h-8 m-4 text-2 flex-none"
-          />
-        }
-        heading="Upload your image to work from real references"
-      >
-        <p>
-          Upload an image and I’ll interpret it, extract intent, and help you
-          design or improve the geometry step by step.
-        </p>
-      </WelcomeItem>
+    <div className={styles.projectWelcome}>
+      <ZookeeperGreeting heading={heading} />
+      <ZookeeperAnnouncements {...props} heading={heading} />
     </div>
   )
 }
 
-interface WelcomeItemProps extends PropsWithChildren {
-  graphic: ReactNode
-  heading: string
+export function ZookeeperGreeting({ home, heading }: GreetingProps) {
+  return (
+    <div
+      data-zookeeper-welcome=""
+      data-testid="ml-ephant-conversation-welcome"
+      className={styles.greeting}
+    >
+      <img className={styles.mascot} src={mascot} alt="Zookeeper" />
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        className={home ? 'text-2xl' : 'text-[21px]'}
+      >
+        Hello, I’m Zookeeper.
+      </h2>
+      <p className="mt-2 text-xs text-2">
+        {home ? (
+          <>
+            Describe what you want to design. <br />
+            Refine it with me or edit it directly in CAD.
+          </>
+        ) : (
+          <>
+            Describe a part and I’ll model it. <br />
+            You can edit it directly in CAD.
+          </>
+        )}
+      </p>
+    </div>
+  )
 }
 
-function WelcomeItem(props: WelcomeItemProps) {
+export function ZookeeperAnnouncements({
+  home,
+  heading,
+  announcement = 'simulations',
+}: GreetingProps & WelcomeProps) {
+  const { registry } = useApp()
+  const titleId = useId()
+  const [dismissed, setDismissed] = useState(false)
   return (
-    <div className="flex gap-4 my-4">
-      {props.graphic}
-      <div>
-        <h2 className="text-2 font-semibold text-sm">{props.heading}</h2>
-        <div className="text-3 text-sm">{props.children}</div>
+    <section
+      aria-labelledby={titleId}
+      inert={dismissed}
+      aria-hidden={dismissed}
+      className={styles.announcements}
+    >
+      <div className={styles.banner}>
+        <h3
+          id={titleId}
+          aria-label={
+            home && announcement === 'simulations'
+              ? 'New Simulations are available on Pro and up.'
+              : undefined
+          }
+        >
+          {announcement === 'feed' ? (
+            "Here's what's new in Zoo:"
+          ) : (
+            <>
+              <span className={styles.badge}>New</span>
+              <span>
+                {home ? 'Simulations are available on ' : 'Simulations on '}
+                <button
+                  type="button"
+                  className="m-0 border-0 bg-transparent p-0 text-link underline underline-offset-2 [font:inherit] hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                  onClick={() => {
+                    void registry
+                      .required(workspaceTabsService)
+                      .openGlobal('account', 'account.billing')
+                      .catch(reportRejection)
+                  }}
+                >
+                  Pro and up
+                </button>
+                {home && '.'}
+              </span>
+            </>
+          )}
+        </h3>
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="ghost"
+          size="sm"
+          iconOnly
+          iconStart={{ icon: 'close' }}
+          aria-label="Dismiss announcements"
+          onClick={() => {
+            setDismissed(true)
+            heading.current?.focus({ preventScroll: true })
+          }}
+        />
       </div>
+      {announcement === 'feed' && <AnnouncementFeed />}
+    </section>
+  )
+}
+
+function AnnouncementFeed() {
+  const token = useApp().auth.useToken()
+  const { banners, loading, failed } = useAnnouncements(token)
+  return (
+    <div
+      className="max-h-32 overflow-y-auto px-2 py-2 text-[13px] leading-5 text-2"
+      aria-live="polite"
+    >
+      {loading
+        ? 'Loading announcements…'
+        : failed
+          ? 'Couldn’t load announcements.'
+          : banners.length === 0
+            ? 'No announcements right now.'
+            : banners.map(({ id, title, body }) => (
+                <article key={id} className="mb-3 last:mb-0">
+                  <h4 className="text-sm font-medium text-default">{title}</h4>
+                  {body && (
+                    <MarkdownText as="div" text={body} allowImages={false} />
+                  )}
+                </article>
+              ))}
     </div>
   )
 }

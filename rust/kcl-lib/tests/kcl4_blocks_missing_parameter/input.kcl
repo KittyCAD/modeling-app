@@ -1,0 +1,4 @@
+@settings(kclVersion = "4.0-preview")
+
+fn both(code: Block, another: Block) { return code }
+both() {}

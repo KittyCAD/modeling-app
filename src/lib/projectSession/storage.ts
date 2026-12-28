@@ -27,6 +27,8 @@ export interface ProjectStorage {
   /** Project permissions, independent of temporary write availability. */
   readonly readOnly?: ReadonlySignal<boolean>
   readonly writeAvailability: ReadonlySignal<ProjectWriteAvailability>
+  /** The revision of the mounted files when cloud storage has acknowledged all writes. */
+  savedRevision?: () => string | undefined
   readonly saveState?: ReadonlySignal<
     | {
         readonly state: 'saved' | 'saving' | 'failed'
@@ -48,8 +50,7 @@ export interface ProjectStorage {
   ) => Promise<T>
   /** Report when adopted contents need the project to rebuild its Rust snapshot. */
   refresh: (
-    isCurrent: () => boolean,
-    revision?: string
+    isCurrent: () => boolean
   ) => Promise<{ readonly refreshed: boolean } | undefined>
   retry: () => Promise<void>
   editorChanged: (path: string) => void

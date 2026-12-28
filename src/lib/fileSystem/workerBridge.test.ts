@@ -17,6 +17,7 @@ describe('worker filesystem bridge', () => {
         path === '/missing' ? Promise.reject(new Error('Missing file')) : bytes,
       exists: async (path) => path !== '/missing',
       readDirectory: async () => ['main.kcl', 'parts'],
+      listFiles: async () => ['/main.kcl', '/parts/part.kcl'],
     })
     const client = createFileReadClient(worker)
     try {
@@ -28,6 +29,10 @@ describe('worker filesystem bridge', () => {
       expect(await client.readFile('/main.kcl')).toEqual(new Uint8Array([2]))
       expect(await client.exists('/missing')).toBe(false)
       expect(await client.readDirectory('/')).toEqual(['main.kcl', 'parts'])
+      expect(await client.listFiles?.('/')).toEqual([
+        '/main.kcl',
+        '/parts/part.kcl',
+      ])
       await expect(client.readFile('/missing')).rejects.toThrow('Missing file')
     } finally {
       stop()

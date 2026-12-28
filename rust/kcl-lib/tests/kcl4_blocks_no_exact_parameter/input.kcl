@@ -1,0 +1,4 @@
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+
+fn choose(a: any, b?: Block | none) { return 1 }
+choose() {}

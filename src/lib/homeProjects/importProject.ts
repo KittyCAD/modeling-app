@@ -27,6 +27,12 @@ export type ProjectImportSource =
   | { kind: 'directory-entry'; name: string; entry: FileSystemDirectoryEntry }
   | { kind: 'zip'; name: string; file: File }
 
+export function projectImportSourceFromZip(
+  file: File
+): ProjectImportSource | undefined {
+  if (/\.zip$/i.test(file.name)) return { kind: 'zip', name: file.name, file }
+}
+
 export function projectImportSourceFromDrop(
   dataTransfer: DataTransfer
 ): ProjectImportSource | Error {
@@ -43,13 +49,9 @@ export function projectImportSourceFromDrop(
       }
     }
   }
-  const file = dataTransfer.files[0]
-  if (
-    items.length <= 1 &&
-    dataTransfer.files.length === 1 &&
-    /\.zip$/i.test(file.name)
-  ) {
-    return { kind: 'zip', name: file.name, file }
+  if (items.length <= 1 && dataTransfer.files.length === 1) {
+    const source = projectImportSourceFromZip(dataTransfer.files[0])
+    if (source) return source
   }
   return new Error('Drop one project folder or ZIP archive at a time.')
 }

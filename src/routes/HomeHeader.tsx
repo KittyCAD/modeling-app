@@ -1,10 +1,14 @@
+import { settingsLink } from '@src/lib/settings/navigation'
+import { ListSortControls } from '@src/lib/designAreas/ListSort'
+import { libraryListStyles } from '@src/lib/designAreas/libraryListStyles'
+import { libraryLink } from '@src/lib/home/libraryLink'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
-import Tooltip from '@src/components/Tooltip'
+import { RefreshProjectsButton } from '@src/lib/homeProjects/RefreshProjectsButton'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   getProjectLibraryDetailsDescription,
@@ -12,8 +16,8 @@ import {
 } from '@src/lib/projectLibraries'
 import { getNextSearchParams, getSortIcon } from '@src/lib/sorting'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
-import { type HTMLProps, type ReactNode, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { type HTMLProps, type ReactNode } from 'react'
+import { Link } from '@src/lib/navigation/NavigationView'
 
 type ReadWriteProjectState = {
   value: boolean
@@ -21,43 +25,56 @@ type ReadWriteProjectState = {
 }
 
 interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
+  selectLibrary?: (id?: string) => void
+  compact?: boolean
   title: string
-  onRefresh?: () => void
+  onCreateProject?: () => void
+  onRefresh?: () => void | Promise<void>
   isRefreshing?: boolean
   library?: ProjectLibrary
   isOverview?: boolean
   showLibraryBackLink?: boolean
+  allLibrariesHref?: string
+  query?: string
   setQuery: (query: string) => void
   sort: string
   setSearchParams: (params: Record<string, string>) => void
   readWriteProjectDir: ReadWriteProjectState
   projectSearchKeybinding?: string
+  librarySettings?: ReturnType<typeof settingsLink>
   libraryDetails?: ReactNode
   libraryMenu?: ReactNode
+  viewControls?: ReactNode
 }
 
 export function HomeHeader({
+  compact: list = false,
+  selectLibrary,
   title,
+  onCreateProject,
   onRefresh,
   isRefreshing = false,
   library,
   isOverview = false,
   showLibraryBackLink = false,
+  allLibrariesHref = PATHS.HOME,
+  query,
   setQuery,
   sort,
   setSearchParams,
   readWriteProjectDir,
   projectSearchKeybinding,
+  librarySettings = settingsLink(
+    { pathname: PATHS.HOME, search: '' },
+    { tab: 'user', target: 'libraries' }
+  ),
   libraryDetails,
   libraryMenu,
+  viewControls,
   ...rest
 }: HomeHeaderProps) {
-  const [refreshCoolingDown, setRefreshCoolingDown] = useState(false)
-  useEffect(() => {
-    if (!refreshCoolingDown) return
-    const timeout = setTimeout(() => setRefreshCoolingDown(false), 5_000)
-    return () => clearTimeout(timeout)
-  }, [refreshCoolingDown])
+  const showAll = libraryLink(selectLibrary)
+
   const isSortByModified = sort?.includes('modified') || !sort || sort === null
   const canManageLocalLibraries = isDesktop()
   const libraryDetailsDescription = library
@@ -65,14 +82,49 @@ export function HomeHeader({
     : undefined
   const descriptionMarkdown = library?.presentation?.descriptionMarkdown
 
+  const search = (
+    <ProjectSearchBar
+      query={query}
+      setQuery={setQuery}
+      keybinding={projectSearchKeybinding}
+    />
+  )
+  const refresh = onRefresh && (
+    <RefreshProjectsButton
+      onRefresh={onRefresh}
+      refreshing={isRefreshing}
+      className={list ? undefined : '!ml-auto'}
+    />
+  )
+  const create = onCreateProject && (
+    <ActionButton
+      variant="primary"
+      size="sm"
+      Element="button"
+      type="button"
+      onClick={onCreateProject}
+      className="shrink-0"
+      data-library-create
+      aria-label="Create project"
+      title="Create project"
+    >
+      <CustomIcon name="plus" aria-hidden="true" />
+      <span>Create project</span>
+    </ActionButton>
+  )
+
   return (
     <section {...rest}>
-      <div className="flex flex-col md:flex-row gap-4 justify-between md:items-center select-none">
+      <div
+        data-library-header
+        className="flex flex-col md:flex-row gap-4 justify-between md:items-center select-none"
+      >
         <div className={isOverview ? 'sr-only' : 'flex gap-8 items-center'}>
           <div className="flex flex-col gap-1">
             {library && showLibraryBackLink && (
               <Link
-                to={PATHS.HOME}
+                to={allLibrariesHref}
+                onClick={showAll}
                 className="inline-flex items-center gap-1 text-sm text-chalkboard-70 underline underline-offset-2 dark:text-chalkboard-30"
               >
                 <CustomIcon
@@ -101,84 +153,73 @@ export function HomeHeader({
             </div>
           </div>
         </div>
-        <div
-          className={`flex flex-col gap-2 sm:flex-row sm:items-center ${
-            isOverview ? 'w-full sm:justify-end' : ''
-          }`}
-        >
-          <ProjectSearchBar
-            setQuery={setQuery}
-            keybinding={projectSearchKeybinding}
-          />
-          <div className="flex gap-2 items-center">
-            <small>Sort by</small>
-            <ActionButton
-              Element="button"
-              data-testid="home-sort-by-name"
-              className={`text-xs border-primary/10 ${
-                !sort.includes('name')
-                  ? 'text-chalkboard-80 dark:text-chalkboard-40'
-                  : ''
-              }`}
-              onClick={() => setSearchParams(getNextSearchParams(sort, 'name'))}
-              iconStart={{
-                icon: getSortIcon(sort, 'name'),
-                bgClassName: 'bg-transparent',
-                iconClassName: !sort.includes('name')
-                  ? '!text-chalkboard-90 dark:!text-chalkboard-30'
-                  : '',
+        {list ? (
+          <div data-library-controls className={libraryListStyles.toolbar}>
+            <ListSortControls
+              sort={isSortByModified ? 'recent' : 'name'}
+              reversed={!!sort && !sort.includes(':desc')}
+              onChange={(next, reversed) => {
+                const field = next === 'name' ? 'name' : 'modified'
+                setSearchParams({ sort_by: reversed ? field : field + ':desc' })
               }}
-            >
-              Name
-            </ActionButton>
-            <ActionButton
-              Element="button"
-              data-testid="home-sort-by-modified"
-              className={`text-xs border-primary/10 ${
-                !isSortByModified
-                  ? 'text-chalkboard-80 dark:text-chalkboard-40'
-                  : ''
-              }`}
-              onClick={() =>
-                setSearchParams(getNextSearchParams(sort, 'modified'))
-              }
-              iconStart={{
-                icon: sort ? getSortIcon(sort, 'modified') : 'arrowDown',
-                bgClassName: 'bg-transparent',
-                iconClassName: !isSortByModified
-                  ? '!text-chalkboard-90 dark:!text-chalkboard-30'
-                  : '',
-              }}
-            >
-              Last Modified
-            </ActionButton>
-            {onRefresh && (
+            />
+            <div className="flex flex-1 basis-52 flex-wrap items-center gap-1">
+              {search}
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                {refresh}
+                {viewControls}
+                {create}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div
+            data-library-controls
+            className={`flex flex-col gap-2 sm:flex-row sm:items-center ${
+              isOverview ? 'w-full sm:justify-end' : ''
+            }`}
+          >
+            {create}
+            {search}
+            <div className="flex gap-2 items-center">
+              <small>Sort by</small>
               <ActionButton
+                variant={isSortByModified ? 'ghost' : 'secondary'}
+                size="sm"
                 Element="button"
-                type="button"
-                tabIndex={0}
-                onClick={() => {
-                  setRefreshCoolingDown(true)
-                  onRefresh()
-                }}
-                disabled={isRefreshing || refreshCoolingDown}
-                aria-label="Refresh projects"
-                aria-busy={isRefreshing}
-                className="ml-auto w-6 shrink-0 justify-center border-primary/10 !p-0"
+                data-testid="home-sort-by-name"
+                aria-pressed={!isSortByModified}
+                onClick={() =>
+                  setSearchParams(getNextSearchParams(sort, 'name'))
+                }
                 iconStart={{
-                  icon: 'arrowRotateRight',
-                  bgClassName: 'bg-transparent',
-                  iconClassName: isRefreshing ? 'animate-spin' : '',
+                  icon: getSortIcon(sort, 'name'),
                 }}
               >
-                <Tooltip position="bottom-right">Refresh projects</Tooltip>
+                Name
               </ActionButton>
-            )}
+              <ActionButton
+                variant={isSortByModified ? 'secondary' : 'ghost'}
+                size="sm"
+                Element="button"
+                data-testid="home-sort-by-modified"
+                aria-pressed={isSortByModified}
+                onClick={() =>
+                  setSearchParams(getNextSearchParams(sort, 'modified'))
+                }
+                iconStart={{
+                  icon: sort ? getSortIcon(sort, 'modified') : 'arrowDown',
+                }}
+              >
+                Last Modified
+              </ActionButton>
+              {refresh}
+            </div>
           </div>
-        </div>
+        )}
       </div>
       {library ? (
-        <div className="my-4">
+        <div data-library-details className="my-4">
           <p className="m-0 break-words text-sm text-chalkboard-80 dark:text-chalkboard-30">
             {libraryDetailsDescription ? `${libraryDetailsDescription} ` : null}
             {canManageLocalLibraries &&
@@ -187,7 +228,7 @@ export function HomeHeader({
                   Folder:{' '}
                   <Link
                     data-testid="project-directory-settings-link"
-                    to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                    {...librarySettings}
                     className="text-chalkboard-90 dark:text-chalkboard-20 underline underline-offset-2"
                   >
                     {library.path}
@@ -214,7 +255,7 @@ export function HomeHeader({
               {canManageLocalLibraries && (
                 <Link
                   data-testid="project-directory-settings-link"
-                  to={`${PATHS.HOME + PATHS.SETTINGS_USER}#libraries`}
+                  {...librarySettings}
                   className="py-1 text-white underline underline-offset-2 text-sm"
                 >
                   Manage Project Libraries

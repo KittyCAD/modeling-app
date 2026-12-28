@@ -289,7 +289,9 @@ description: Artifact commands bracket.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -314,7 +316,9 @@ description: Artifact commands bracket.kcl
         },
         "tolerance": 0.0000001,
         "strategy": "automatic",
-        "extra_face_ids": []
+        "extra_face_ids": [],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -361,7 +365,9 @@ description: Artifact commands bracket.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -1344,7 +1350,7 @@ description: Artifact commands bracket.kcl
       "command": {
         "type": "make_plane",
         "origin": {
-          "x": 9.775347184188837,
+          "x": 9.775347184188835,
           "y": 38.099999999999994,
           "z": 0.0
         },
@@ -1581,7 +1587,7 @@ description: Artifact commands bracket.kcl
       "command": {
         "type": "make_plane",
         "origin": {
-          "x": 9.775347184188837,
+          "x": 9.775347184188835,
           "y": -38.099999999999994,
           "z": 0.0
         },

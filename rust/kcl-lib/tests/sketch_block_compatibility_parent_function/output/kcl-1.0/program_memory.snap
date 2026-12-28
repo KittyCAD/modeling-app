@@ -199,10 +199,10 @@ description: Variables in memory after executing sketch_block_compatibility_pare
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 283,
-                    "end": 287,
+                    "commentStart": 307,
+                    "end": 311,
                     "moduleId": 0,
-                    "start": 283,
+                    "start": 307,
                     "type": "TagDeclarator",
                     "value": "edge"
                   },

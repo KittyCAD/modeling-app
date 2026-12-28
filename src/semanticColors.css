@@ -1,5 +1,37 @@
 /* Semantic roles resolve the palette once, so component utilities work in either theme. */
+:root[data-chat-color-scheme="blue"] {
+  --chat-accent: var(--primary);
+  --chat-on-accent: white;
+  --chat-activity: var(--chat-accent);
+}
+
 :root {
+  --zookeeper-green: #29ffa4;
+  --chat-accent: var(--zookeeper-green);
+  --chat-on-accent: black;
+  --chat-activity: #34d399;
+  --chat-action-bg: #12392f;
+  --chat-unread-check: #007554;
+  --chat-drop-bg: #cbffe9;
+  --chat-drop-text: #005038;
+
+  --status-slate: #404e63;
+  --status-slate-bg: #e9eff6;
+  --status-rose: #982c44;
+  --status-rose-bg: #fde9ee;
+  --toast-success: #06392b;
+  --toast-error: #650324;
+  --toast-error-bg: #ff8eab;
+
+  --plane-label-xz: #275bb8;
+  --plane-label-xy: #b33440;
+  --plane-label-yz: #147252;
+  --link-text: #265ac1;
+  --launch-badge: #2859de;
+  --network-ok: #004e63;
+  --network-ok-bg: #d0f7fd;
+  --network-ok-ping: #00566a;
+
   --_surface-default: var(--_chalkboard-10);
   --_surface-2: var(--_chalkboard-20);
   --_surface-3: var(--_chalkboard-30);
@@ -20,6 +52,25 @@
 }
 
 .dark {
+  --chat-action-bg: #256148;
+  --chat-send-hover: #23704f;
+  --chat-send-edge: #46a97c;
+
+  --status-slate: #cdd6e2;
+  --status-slate-bg: #2a3039;
+  --status-rose: #ffb2c4;
+  --status-rose-bg: #482533;
+  --toast-error: white;
+  --toast-error-bg: #ff4b4b;
+
+  --plane-label-xz: #88acff;
+  --plane-label-xy: #fb8b8b;
+  --plane-label-yz: #55ce85;
+  --link-text: color-mix(in srgb, var(--primary) 55%, var(--chalkboard-10));
+  --network-ok: #a3f2fc;
+  --network-ok-bg: #123840;
+  --network-ok-ping: #89deeb;
+
   --_surface-default: var(--_chalkboard-100);
   --_surface-2: var(--_chalkboard-90);
   --_surface-3: var(--_chalkboard-70);
@@ -37,4 +88,64 @@
   --_border-3: var(--_chalkboard-50);
   --_border-4: var(--_chalkboard-80);
   --_border-5: var(--_chalkboard-90);
+}
+
+.dark .workspaceDropdown {
+  --_surface-default: 26% 0 var(--primary-hue);
+  --_surface-2: var(--_chalkboard-90);
+  --_surface-3: 35.5% 0 var(--primary-hue);
+  --_foreground-2: var(--_chalkboard-50);
+  --_border-4: 36% 0 var(--primary-hue);
+}
+
+@layer components {
+  .network-ok-label {
+    color: #003a4a;
+    background-color: #67e1ee;
+  }
+
+  .status-iris {
+    color: #6146a3;
+    background-color: #f1edfc;
+  }
+  .dark .status-iris {
+    color: #cfbeff;
+    background-color: #332a48;
+  }
+  .status-slate {
+    color: var(--status-slate);
+    background-color: var(--status-slate-bg);
+  }
+  .status-blue,
+  .status-production {
+    color: #2b54a5;
+    background-color: #eaf1fe;
+  }
+  .dark .status-blue {
+    color: #adc8ff;
+    background-color: #202f4e;
+  }
+  .dark .status-production {
+    @apply bg-blue-500/10 text-blue-300;
+  }
+  .status-pine {
+    color: #176148;
+    background-color: #e3f4ec;
+  }
+  .dark .status-pine {
+    color: #90dbba;
+    background-color: #17392e;
+  }
+  .status-mint {
+    color: #00684a;
+    background-color: #daf5e9;
+  }
+  .dark .status-mint {
+    color: #9fe6c7;
+    background-color: #19372d;
+  }
+  .status-rose {
+    color: var(--status-rose);
+    background-color: var(--status-rose-bg);
+  }
 }
