@@ -113,7 +113,10 @@ const account = factory({
               (org ? 'Organization' : 'Personal account'),
             org?.id,
             () => 'account' in state.peek(),
-            userId
+            userId,
+            () =>
+              !org ||
+              auth.current.value?.organization?.current.value?.role === 'admin'
           )
           const next = { view, userId, account, generation: ++generation }
           session.value = next

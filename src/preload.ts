@@ -354,6 +354,13 @@ const menuOn = (callback: (payload: WebContentSendPayload) => void) => {
 contextBridge.exposeInMainWorld('electron', {
   drainElectronLifecycleReports,
   onElectronLifecycleReportAvailable,
+  verifyFactoryCard: (
+    clientSecret: string,
+    environment: 'production' | 'development'
+  ): Promise<boolean> =>
+    ipcRenderer.invoke('verifyFactoryCard', clientSecret, environment),
+  cancelFactoryCardVerification: () =>
+    ipcRenderer.send('cancelFactoryCardVerification'),
   startDeviceFlow,
   loginWithDeviceFlow,
   cancelDeviceFlow,

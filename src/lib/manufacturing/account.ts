@@ -101,7 +101,8 @@ export function createFactoryAccount(
   owner: string | (() => string),
   orgId?: string,
   verified: () => boolean = () => true,
-  userId = ''
+  userId = '',
+  canManageBilling = () => !org
 ) {
   const lifetime = new AbortController()
   const draft = signal<FactoryDraft>({})
@@ -200,6 +201,7 @@ export function createFactoryAccount(
     },
     org,
     orgId,
+    canManageBilling,
     quotes: createQuoteService({
       org,
       orgId,

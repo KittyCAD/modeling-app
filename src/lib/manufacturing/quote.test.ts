@@ -3,7 +3,7 @@ import {
   type FactoryCustomerJobDetail,
   type FactoryQuoteDetail,
 } from '@kittycad/lib'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createQuoteService } from '@src/lib/manufacturing/quote'
 
 const date = '2026-12-10T00:00:00Z'
@@ -51,13 +51,26 @@ const preview: FactoryQuoteDetail = {
     amount_due_cents: 100,
   },
 }
-function setup(org = false) {
+const checkout: FactoryQuoteDetail = {
+  ...preview,
+  pricing: { ...preview.pricing, tax_calculation_id: 'reviewed' },
+  default_payment_method: {
+    id: 'saved',
+    type: 'card',
+    billing_info: {},
+    created_at: date,
+    card: { exp_year: 2099, exp_month: 1, last4: '1234' },
+  },
+}
+afterEach(() => vi.unstubAllGlobals())
+
+function setup(org = false, userId = 'user') {
   const lifetime = new AbortController()
   const request = vi.fn<typeof fetch>(async () => Response.json(preview))
   const detail = vi.fn(async () => job)
   const verified = vi.fn(() => true)
   const service = createQuoteService({
-    userId: 'user',
+    userId,
     org,
     orgId: org ? 'org' : undefined,
     lifetime: lifetime.signal,
@@ -69,7 +82,7 @@ function setup(org = false) {
   return { lifetime, request, detail, service, verified }
 }
 
-it('shares a preview across panes without caching the website purchase ID', async () => {
+it('shares an attempt across panes and follows a purchase started elsewhere', async () => {
   const { service, request } = setup()
   const load = () => service.load(job, new AbortController().signal)
   const [a, b] = await Promise.all([load(), load()])
@@ -88,7 +101,7 @@ it('shares a preview across panes without caching the website purchase ID', asyn
   )
   expect(await load()).toMatchObject({ attemptId: id })
   await load()
-  expect(request.mock.calls[3][0]).toEqual(request.mock.calls[0][0])
+  expect(String(request.mock.calls[3][0])).toContain('payment_attempt_id=' + id)
 })
 
 it('rechecks the job and allows one org decline across panes', async () => {
@@ -168,4 +181,248 @@ it('reports an uncertain decline without leaking server text or replaying the wr
   expect(result?.message).toContain('Could not confirm')
   expect(result?.message).not.toContain('private')
   expect(request).toHaveBeenCalledTimes(2)
+})
+
+const signal = new AbortController().signal
+
+async function reviewed(org = false) {
+  const context = setup(org)
+  context.request.mockImplementation(async () => Response.json(checkout))
+  const review = await context.service.review(job, signal)
+  if (review instanceof Error) throw review
+  const body = {
+    payment_attempt_id: review.attemptId,
+    authorized_amount_cents: 100,
+    expected_payment_method_id: 'saved',
+    tax_calculation_id: 'reviewed',
+    use_credits: false,
+  }
+  return { ...context, review, body }
+}
+
+it.each([false, true])(
+  'uses reviewed tax and card and locks other actions (org: %s)',
+  async (org) => {
+    const { service, review, request, body, detail } = await reviewed(org)
+    request
+      .mockResolvedValueOnce(
+        Response.json({
+          ...checkout,
+          pricing: { ...checkout.pricing, tax_calculation_id: 'refreshed' },
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          status: 'paid',
+          payment_attempt_id: review.attemptId,
+          credits_cents: 0,
+        })
+      )
+    const paying = service.pay(job, review)
+    expect(await service.pay(job, review)).toBeInstanceOf(Error)
+    expect(await service.decline(job)).toBeInstanceOf(Error)
+    expect(await paying).toMatchObject({ status: 'paid' })
+    expect(detail).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenCalledTimes(3)
+    const [url, options] = request.mock.calls[2]
+    expect(new URL(String(url)).pathname).toBe(
+      '/' + (org ? 'org' : 'user') + '/factory/jobs/job/quotes/offer/pay'
+    )
+    expect(options?.method).toBe('POST')
+    expect(JSON.parse(String(options?.body))).toEqual(body)
+  }
+)
+
+it.each([
+  {
+    default_payment_method: {
+      ...checkout.default_payment_method,
+      id: 'different',
+    },
+  },
+  {
+    default_payment_method: {
+      ...checkout.default_payment_method,
+      card: { exp_year: 2000, exp_month: 6, last4: '1234' },
+    },
+  },
+  {
+    pricing: {
+      ...checkout.pricing,
+      tax_cents: 6,
+      total_cents: 106,
+      amount_due_cents: 101,
+    },
+  },
+  {
+    pricing: {
+      ...checkout.pricing,
+      amount_due_cents: 49,
+      account_balance_adjustment_cents: -56,
+    },
+  },
+  { pricing: { ...checkout.pricing, tax_calculation_id: undefined } },
+  { quote: { ...quote, expires_at: '2001-01-01T00:00:00Z' } },
+  { payment_status: 'processing' },
+])('requires a fresh review if checkout changes: %#', async (change) => {
+  const { service, review, request } = await reviewed()
+  request.mockResolvedValueOnce(Response.json({ ...checkout, ...change }))
+  expect(await service.pay(job, review)).toBeInstanceOf(Error)
+  expect(request).toHaveBeenCalledTimes(2)
+})
+
+it('does not charge after an account switch mid-confirmation', async () => {
+  const { service, review, request, verified } = await reviewed()
+  request.mockImplementationOnce(async () => {
+    verified.mockReturnValue(false)
+    return Response.json(checkout)
+  })
+  expect(await service.pay(job, review)).toBeInstanceOf(Error)
+  expect(request).toHaveBeenCalledTimes(2)
+  expect(await setup(true).service.pay(job, review)).toBeInstanceOf(Error)
+})
+
+it('keeps only the scoped attempt ID after a lost response and requires another review', async () => {
+  const store = new Map<string, string>()
+  vi.stubGlobal('sessionStorage', {
+    getItem: store.get.bind(store),
+    setItem: store.set.bind(store),
+  })
+  const { service, review, request } = await reviewed()
+  request
+    .mockResolvedValueOnce(Response.json(checkout))
+    .mockRejectedValueOnce(new Error('private'))
+  expect(await service.pay(job, review)).toMatchObject({
+    message: expect.stringContaining('Could not confirm'),
+  })
+  expect(await service.pay(job, review)).toBeInstanceOf(Error)
+  expect(request).toHaveBeenCalledTimes(3)
+  expect([...store.values()]).toEqual([review.attemptId])
+  expect(await setup().service.load(job, signal)).toMatchObject({
+    attemptId: review.attemptId,
+  })
+  for (const other of [setup(true), setup(false, 'other')]) {
+    expect(await other.service.load(job, signal)).not.toMatchObject({
+      attemptId: review.attemptId,
+    })
+  }
+})
+
+it('resumes the reserved payment after bank verification without switching cards', async () => {
+  const { service, review, request, body } = await reviewed()
+  const outcome = { payment_attempt_id: review.attemptId, credits_cents: 0 }
+  request.mockResolvedValueOnce(Response.json(checkout)).mockResolvedValueOnce(
+    Response.json({
+      ...outcome,
+      status: 'requires_action',
+      client_secret: 'verification',
+    })
+  )
+  expect(await service.pay(job, review)).toMatchObject({
+    status: 'requires_action',
+    client_secret: 'verification',
+  })
+  const active = {
+    ...preview,
+    payment_status: 'requires_action',
+    payment_attempt: body,
+  }
+  request
+    .mockResolvedValueOnce(Response.json(active))
+    .mockResolvedValueOnce(Response.json({ ...outcome, status: 'processing' }))
+  expect(await service.resume(job, review)).toMatchObject({
+    status: 'processing',
+  })
+  expect(request.mock.calls[4][1]?.body).toBe(request.mock.calls[2][1]?.body)
+  expect(await service.resume(job, review)).toBeInstanceOf(Error)
+  expect(request).toHaveBeenCalledTimes(6)
+})
+
+it.each(['declined', 'requires_review', '402'])(
+  'starts a fresh review after a definitive payment rejection (%s)',
+  async (status) => {
+    const { service, review, request } = await reviewed()
+    request
+      .mockResolvedValueOnce(Response.json(checkout))
+      .mockResolvedValueOnce(
+        status === '402'
+          ? Response.json({ message: 'private' }, { status: 402 })
+          : Response.json({
+              payment_attempt_id: review.attemptId,
+              credits_cents: 0,
+              status,
+            })
+      )
+    const result = await service.pay(job, review)
+    if (status === '402') expect(result).toBeInstanceOf(Error)
+    else expect(result).toMatchObject({ status })
+    request.mockImplementationOnce(async (url) =>
+      String(url).includes(review.attemptId)
+        ? Response.json({ message: 'void' }, { status: 409 })
+        : Response.json(checkout)
+    )
+    const next = await service.review(job, signal)
+    expect(request.mock.calls[3][0]).not.toContain(review.attemptId)
+    expect(next).toMatchObject({ attemptId: expect.any(String) })
+    expect(next).not.toMatchObject({ attemptId: review.attemptId })
+  }
+)
+
+it('accepts a zero-dollar order without a card or tax calculation', async () => {
+  const { service, request, detail } = setup()
+  const free = { ...quote, subtotal_cents: 0, total_before_tax_cents: 0 }
+  const order = { ...job, quote: free }
+  detail.mockResolvedValue(order)
+  const freeQuote = async () =>
+    Response.json({
+      quote: free,
+      pricing: {
+        ...preview.pricing,
+        subtotal_cents: 0,
+        tax_cents: 0,
+        amount_due_cents: 0,
+        total_cents: 0,
+        account_balance_adjustment_cents: 0,
+      },
+    })
+  request.mockImplementation(freeQuote)
+  const review = await service.review(order, signal)
+  if (review instanceof Error) throw review
+  request.mockImplementationOnce(freeQuote).mockResolvedValueOnce(
+    Response.json({
+      status: 'paid',
+      payment_attempt_id: review.attemptId,
+      credits_cents: 0,
+    })
+  )
+  expect(await service.pay(order, review)).toMatchObject({ status: 'paid' })
+  expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toEqual({
+    payment_attempt_id: review.attemptId,
+    authorized_amount_cents: 0,
+    use_credits: false,
+  })
+})
+
+it('recovers a lost decline via a read-only probe and adopts a concurrent reservation', async () => {
+  const { service, review, request, body } = await reviewed()
+  request
+    .mockResolvedValueOnce(Response.json(checkout))
+    .mockRejectedValueOnce(new Error('offline'))
+  expect(await service.pay(job, review)).toBeInstanceOf(Error)
+  const activeId = crypto.randomUUID()
+  request
+    .mockResolvedValueOnce(Response.json({ message: 'void' }, { status: 409 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...checkout,
+        payment_status: 'processing',
+        payment_attempt: { ...body, payment_attempt_id: activeId },
+      })
+    )
+  expect(await service.load(job, signal)).toMatchObject({ attemptId: activeId })
+  expect(request.mock.calls[3][0]).toContain(review.attemptId)
+  expect(request.mock.calls[4][0]).not.toContain(review.attemptId)
+  expect(
+    request.mock.calls.filter(([, init]) => init?.method === 'POST')
+  ).toHaveLength(1)
 })

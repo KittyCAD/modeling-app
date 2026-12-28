@@ -33,6 +33,7 @@ import {
   Manufacturing,
 } from '@src/lib/manufacturing/JobsList'
 import { QuotePanel, QuoteRowAction } from '@src/lib/manufacturing/QuotePanel'
+import { Link as BillingLink } from '@src/lib/account/resources'
 import { Portal } from '@src/lib/manufacturing/Portal'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
@@ -307,11 +308,24 @@ function JobDetail({
         <>
           <JobSummary job={row} />
           {notice && <p role="status">{notice}</p>}
+          {notice === 'Quote accepted' && (
+            <BillingLink
+              to={
+                '/account/manufacturing/invoice?' +
+                new URLSearchParams({
+                  job: id,
+                  scope: account.org ? 'org' : 'user',
+                }).toString()
+              }
+            >
+              View paid invoice
+            </BillingLink>
+          )}
           {!detail.quote && ['new', 'quoting'].includes(detail.job.status) && (
             <p className="m-0 rounded-lg bg-2 p-3">
               When your quote is ready, open this job in Manufacturing and
               choose <strong>View quote</strong>. You can review it here, then
-              approve and pay on the Zoo website.
+              approve and pay here or on the Zoo website.
             </p>
           )}
           {detail.quote && (

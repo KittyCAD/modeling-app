@@ -1,5 +1,6 @@
 import { desktopLaunchPath } from '@src/lib/navigation/desktop'
 import os from 'node:os'
+import { pathToFileURL } from 'node:url'
 import path from 'path'
 // Some of the following was taken from bits and pieces of the vite-typescript
 // template that ElectronJS provides.
@@ -58,6 +59,7 @@ import {
 import { getAllowedExternalURL } from '@src/lib/externalUrls'
 import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
 import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
+import { registerCardVerification } from '@src/lib/manufacturing/cardVerificationWindow'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -380,6 +382,12 @@ const createWindow = (
   const startIndex = path.join(
     __dirname,
     `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
+  )
+  registerCardVerification(
+    newWindow,
+    MAIN_WINDOW_VITE_DEV_SERVER_URL
+      ? `${MAIN_WINDOW_VITE_DEV_SERVER_URL}/`
+      : pathToFileURL(startIndex).href
   )
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     newWindow
