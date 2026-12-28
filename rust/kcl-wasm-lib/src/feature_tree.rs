@@ -35,6 +35,20 @@ impl WasmFeatureTreeReader {
     pub fn get_operation(&self, id: JsValue) -> Result<JsValue, JsValue> {
         serialize(&node_id(id).and_then(|id| self.0.operation(id)))
     }
+
+    #[wasm_bindgen(js_name = isHidden)]
+    pub fn is_hidden(&self, id: &str) -> bool {
+        uuid::Uuid::parse_str(id).is_ok_and(|id| self.0.hide_operation(id.into()).is_some())
+    }
+
+    #[wasm_bindgen(js_name = getHideOperation)]
+    pub fn get_hide_operation(&self, id: &str) -> Result<JsValue, JsValue> {
+        serialize(
+            &uuid::Uuid::parse_str(id)
+                .ok()
+                .and_then(|id| self.0.hide_operation(id.into())),
+        )
+    }
 }
 
 // Keep JSON serialization: serde_wasm_bindgen changes the shape of maps.

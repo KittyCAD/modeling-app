@@ -2,8 +2,10 @@
 //! React controls presentation and expansion.
 
 use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::collections::HashSet;
 
+use kcl_api::ArtifactId;
 use kcl_api::Group;
 use kcl_api::NodePath;
 use kcl_api::ObjectId;
@@ -19,6 +21,7 @@ pub use crate::execution::OperationsByModule;
 pub struct FeatureTreeReader {
     history: OperationsByModule,
     tree: OnceCell<FeatureTree>,
+    hides: OnceCell<HashMap<ArtifactId, OperationRef>>,
 }
 
 impl FeatureTreeReader {
@@ -26,6 +29,7 @@ impl FeatureTreeReader {
         Self {
             history,
             tree: OnceCell::new(),
+            hides: OnceCell::new(),
         }
     }
 
@@ -56,6 +60,26 @@ impl FeatureTreeReader {
 
     pub fn operation(&self, id: FeatureTreeNodeId) -> Option<&Operation> {
         self.tree().nodes.get(id.0)?.operation(&self.history)
+    }
+
+    /// First matching call in raw history, including hidden groups and imports.
+    pub fn hide_operation(&self, id: ArtifactId) -> Option<&Operation> {
+        let hides = self.hides.get_or_init(|| {
+            let mut hides = HashMap::new();
+            // Match Object.values on numeric module keys regardless of insertion order.
+            let mut modules: Vec<_> = self.history.map.iter().collect();
+            modules.sort_unstable_by_key(|&(&id, _)| id);
+            for (&module_id, operations) in modules {
+                for (index, operation) in operations.iter().enumerate() {
+                    crate::execution::visit_hide_ids(operation, |id| {
+                        hides.entry(id).or_insert(OperationRef { module_id, index });
+                    });
+                }
+            }
+            hides
+        });
+        let position = hides.get(&id)?;
+        self.history.map.get(&position.module_id)?.get(position.index)
     }
 }
 
@@ -571,6 +595,37 @@ mod tests {
             assert_eq!(node.id, FeatureTreeNodeId(index));
         }
         tree
+    }
+
+    #[test]
+    fn hide_lookup_uses_first_call_in_numeric_module_order_without_building_rows() {
+        let id = ArtifactId::placeholder();
+        let hide = |offset| {
+            let mut op = call("hide");
+            if let Operation::StdLibCall {
+                unlabeled_arg,
+                source_range,
+                ..
+            } = &mut op
+            {
+                *source_range = [offset, offset + 1, 0].into();
+                *unlabeled_arg = Some(kcl_api::OpArg::new(
+                    OpKclValue::Array {
+                        value: vec![OpKclValue::Helix {
+                            value: Box::new(kcl_api::OpHelix::new(id)),
+                        }],
+                    },
+                    *source_range,
+                ));
+            }
+            op
+        };
+        let reader = FeatureTreeReader::new(history([
+            (2, vec![hide(2)]),
+            (1, vec![function(), hide(1), Operation::GroupEnd, hide(3)]),
+        ]));
+        assert_eq!(reader.hide_operation(id), Some(&hide(1)));
+        assert!(reader.tree.get().is_none());
     }
 
     #[test]

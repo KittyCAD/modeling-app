@@ -84,7 +84,13 @@ it('queries open module branches, leaves sketches closed and scrolls references 
   const getOperation = vi.fn(() => null)
   const operations = {
     map: {},
-    featureTree: { getRoots, getChildren, getOperation },
+    featureTree: {
+      isHidden: vi.fn(),
+      getHideOperation: vi.fn(),
+      getRoots,
+      getChildren,
+      getOperation,
+    },
   }
   const { container, rerender } = render(
     <FeatureTreeRows operations={operations} code="" />

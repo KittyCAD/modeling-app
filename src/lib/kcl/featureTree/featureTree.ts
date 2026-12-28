@@ -1,4 +1,3 @@
-import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import type { KclManager } from '@src/lang/KclManager'
@@ -14,11 +13,15 @@ import {
   getArtifactsMatchingPathToNode,
   getGdtAnnotationsFromRange,
 } from '@src/lang/std/artifactGraph'
-import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
+import type {
+  Artifact,
+  ArtifactGraph,
+  ArtifactVisibilityReader,
+  SourceRange,
+} from '@src/lang/wasm'
 import {
   type EnterEditFlowProps,
   enterEditFlow,
-  getHideOpByArtifactId,
   type HideOperation,
   type DisplayOperation,
 } from '@src/lib/operations'
@@ -31,29 +34,25 @@ import type { ActorRefFrom } from 'xstate'
 
 export interface FeatureTreeVisibilityState {
   canToggleVisibility: boolean
-  hideOperation?: HideOperation
+  getHideOperation?: () => HideOperation | null
   targetArtifact?: Artifact
 }
 
 export function resolveFeatureTreeVisibility(input: {
   item: DisplayOperation
-  getVisibilityOperations: () => Operation[]
+  reader: ArtifactVisibilityReader
   artifactGraph: ArtifactGraph
 }): FeatureTreeVisibilityState {
-  const { item, artifactGraph } = input
+  const { item, artifactGraph, reader } = input
+  const lookup = (id: string) =>
+    reader.isHidden(id) ? () => reader.getHideOperation(id) : undefined
 
   if (item.type === 'StdLibCall' && item.name === 'helix') {
-    const operationArtifact = findOperationArtifact(item, artifactGraph)
-    const hideOperation = operationArtifact
-      ? getHideOpByArtifactId(
-          input.getVisibilityOperations(),
-          operationArtifact.id
-        )
-      : undefined
+    const artifact = findOperationArtifact(item, artifactGraph)
     return {
       canToggleVisibility: true,
-      hideOperation,
-      targetArtifact: operationArtifact ?? undefined,
+      getHideOperation: artifact ? lookup(artifact.id) : undefined,
+      targetArtifact: artifact ?? undefined,
     }
   }
 
@@ -63,49 +62,25 @@ export function resolveFeatureTreeVisibility(input: {
       return { canToggleVisibility: false }
     }
 
+    let getHideOperation = lookup(artifact.id)
+    if (!getHideOperation) {
+      for (const sibling of getArtifactsMatchingPathToNode(
+        artifact.codeRef.pathToNode,
+        artifactGraph
+      )) {
+        if (sibling.id === artifact.id) continue
+        getHideOperation = lookup(sibling.id)
+        if (getHideOperation) break
+      }
+    }
     return {
       canToggleVisibility: true,
-      hideOperation: findSketchHideOperation({
-        sketchBlockArtifact: artifact,
-        operations: input.getVisibilityOperations(),
-        artifactGraph,
-      }),
+      getHideOperation,
       targetArtifact: artifact,
     }
   }
 
   return { canToggleVisibility: false }
-}
-
-function findSketchHideOperation(input: {
-  sketchBlockArtifact: Extract<Artifact, { type: 'sketchBlock' }>
-  operations: Operation[]
-  artifactGraph: ArtifactGraph
-}): HideOperation | undefined {
-  const { sketchBlockArtifact, operations, artifactGraph } = input
-  const directSketchHide = getHideOpByArtifactId(
-    operations,
-    sketchBlockArtifact.id
-  )
-  if (directSketchHide) {
-    return directSketchHide
-  }
-
-  for (const artifact of getArtifactsMatchingPathToNode(
-    sketchBlockArtifact.codeRef.pathToNode,
-    artifactGraph
-  )) {
-    if (artifact.id === sketchBlockArtifact.id) {
-      continue
-    }
-
-    const hideOperation = getHideOpByArtifactId(operations, artifact.id)
-    if (hideOperation) {
-      return hideOperation
-    }
-  }
-
-  return undefined
 }
 
 export function sendDeleteCommand(input: {
