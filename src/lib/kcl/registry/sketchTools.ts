@@ -5,11 +5,13 @@ import { centerArc } from '@src/lib/kcl/sketch/centerArc'
 import { CircleTool } from '@src/lib/kcl/sketch/circleTool'
 import { rectangles } from '@src/lib/kcl/sketch/rectangle'
 import { line } from '@src/lib/kcl/sketch/line'
+import { point } from '@src/lib/kcl/sketch/point'
 import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
 
 /** The file route uses the same contributions as a Modeling Area without a registry. */
 export const builtInSketchTools: readonly SketchTool[] = [
   line,
+  point,
   CircleTool,
   tangentialArc,
   threePointArc,

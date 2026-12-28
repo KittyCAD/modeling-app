@@ -74,7 +74,6 @@ import {
 } from '@src/machines/sketchSolve/sketchSolveErrors'
 import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
-import { machine as pointTool } from '@src/machines/sketchSolve/tools/pointTool'
 import { machine as trimTool } from '@src/machines/sketchSolve/tools/trimToolDiagram'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 import {
@@ -260,7 +259,7 @@ export const equipTools = Object.freeze({
   centerRectTool: workflowActor,
   cornerRectTool: workflowActor,
   dimensionTool,
-  pointTool,
+  pointTool: workflowActor,
   lineTool: workflowActor,
   splineTool: workflowActor,
   centerArcTool: workflowActor,
