@@ -294,9 +294,9 @@ export function createWorkspaceTabs(
   const releases = new Map<string, () => void>()
   let visit = 0
   function activate(tab: WorkspaceTab) {
-    visitOrder.set(tab, ++visit)
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
     const previous = items.peek()
+    visitOrder.set(tab, ++visit)
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
         ? previous.map((item) => (item.id === tab.id ? tab : item))
