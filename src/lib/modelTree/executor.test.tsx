@@ -1,3 +1,8 @@
+import { signal } from '@preact/signals-core'
+import {
+  type AuthRegistryService,
+  authService,
+} from '@src/lib/auth/registry/contract'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
@@ -28,9 +33,9 @@ import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { settingsService } from '@src/registry/contracts/settings'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import userFeaturesExtension from '@src/registry/extensions/userFeatures'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
-import { assert, beforeAll, expect, it, vi } from 'vitest'
+import { assert, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('@src/lib/kcl/scene/open', () => ({
   openKclGeometryExecution: vi.fn(),
@@ -44,7 +49,7 @@ beforeAll(async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
 })
 
-it('offers Model Tree for KCL files and shares one geometry session across Areas', async () => {
+async function setup() {
   const resource = createTestKclScene()
   vi.mocked(openKclScene).mockClear()
   resource.runtime.state.value = {
@@ -67,7 +72,7 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
     resource.runtime.state.value = next
     return next
   })
-  vi.mocked(openKclGeometryExecution).mockResolvedValue({
+  vi.mocked(openKclGeometryExecution).mockReset().mockResolvedValue({
     send: vi.fn(),
     isConnected: resource.isConnected,
     runtime: resource.runtime,
@@ -75,6 +80,9 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
     presentation: 'geometry-only',
   })
   const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const token = signal('first')
+  const wasm = signal(new Promise<ModuleType>(() => {}))
   const kcl = slot(kclExtension)
   await registry.configure([
     editorsExtension,
@@ -84,17 +92,55 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
     userFeaturesExtension,
     provide(fileOperationsService, testFileOperations),
     provide(settingsService, createTestSettings()),
-    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+    provide(authService, { token } as AuthRegistryService),
+    contribute(wasmPromiseFacet, () => wasm.value),
   ])
+  await setFeatures(registry, ifcFeature)
+  const toggle = registry.required(ifcPlugin(registry).service)
+  await toggle.enable()
+  await waitForProjectShellSettled(registry)
+  const editors = registry.required(editorsService)
+  const editor = requireSuccess(editors.createEditor('answer = 42'))
+  return { resource, registry, editors, editor, kcl, wasm, token }
+}
+
+it('settles an explicit request when the last tree closes but its executor survives', async () => {
+  const { resource, registry, editors, editor } = await setup()
+  requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+  const lease = requireSuccess(
+    registry.required(executorsService).acquireExecutor(editor)
+  )
+  onTestFinished(lease.release)
+  requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
+  const pending =
+    Promise.withResolvers<ReturnType<typeof resource.runtime.state.peek>>()
+  vi.mocked(resource.runtime.execute).mockReturnValueOnce(pending.promise)
+  const tree = requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  const capability = registry
+    .get(executorCapabilityFacet)
+    .find((c) => c.id === 'kcl.model-tree')
+  assert.isDefined(capability)
+  await vi.waitFor(() =>
+    expect(resource.runtime.execute).toHaveBeenCalledOnce()
+  )
+  const request = lease.executor.run(capability)
+  expect(lease.executor.result(capability).peek().running).toBe(true)
+  editors.closeAreaGroup(tree.id)
+  expect(editor.signal.aborted).toBe(false)
+  await vi.waitFor(() =>
+    expect(lease.executor.result(capability).peek().running).toBe(false)
+  )
+  await request
+  expect(lease.executor.result(capability).peek().data).toBeUndefined()
+  pending.resolve(resource.runtime.state.peek())
+})
+
+it('offers Model Tree for KCL and untitled files and shares one session across Areas', async () => {
+  const { resource, registry, editors, editor, kcl, wasm, token } =
+    await setup()
   let mounted: ReturnType<typeof render> | undefined
   try {
-    await setFeatures(registry, ifcFeature)
-    const toggle = registry.required(ifcPlugin(registry).service)
-    await toggle.enable()
-    await waitForProjectShellSettled(registry)
-    const editors = registry.required(editorsService)
-    const editor = requireSuccess(editors.createEditor('answer = 42'))
-    requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+    expect(editor.classification.peek()).toBeUndefined()
     const tree = requireSuccess(
       editors.createAreaGroup(editor, 'kcl.model-tree')
     )
@@ -179,9 +225,6 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
       expect(resource.runtime.execute).toHaveBeenCalledTimes(2)
     )
     expect(openKclGeometryExecution).toHaveBeenCalledOnce()
-    act(() => {
-      editors.closeAreaGroup(sibling.id)
-    })
     expect(resource.dispose).not.toHaveBeenCalled()
     // The scene can move on independently of the editor's last source capture.
     await act(async () => {
@@ -194,16 +237,51 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
     expect(openKclGeometryExecution).toHaveBeenCalledOnce()
     expect(openKclScene).not.toHaveBeenCalled()
     expect(executor.result(capability).peek().error).toBeUndefined()
+    const pending =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof resource.runtime.exportModel>>
+      >()
+    vi.mocked(resource.runtime.exportModel).mockReturnValueOnce(pending.promise)
+    fireEvent.click(screen.getByRole('button', { name: 'Write IFC' }))
+    expect(resource.runtime.exportModel).toHaveBeenCalledOnce()
+    await act(async () => {
+      wasm.value = new Promise<ModuleType>(() => {})
+    })
+    await vi.waitFor(() =>
+      expect(resource.runtime.execute).toHaveBeenCalledTimes(4)
+    )
+    expect(resource.dispose).toHaveBeenCalledOnce()
+    await act(async () =>
+      pending.resolve([{ name: 'retired.glb', contents: new Uint8Array() }])
+    )
+    expect(
+      await screen.findByText('The current scene could not be exported.')
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Write IFC' })).toBeEnabled()
+    await act(async () => {
+      token.value = 'second'
+    })
+    await vi.waitFor(() =>
+      expect(resource.runtime.execute).toHaveBeenCalledTimes(5)
+    )
+    expect(vi.mocked(openKclGeometryExecution).mock.lastCall?.[0].token).toBe(
+      'second'
+    )
+    expect(screen.getByRole('button', { name: 'Write IFC' })).toBeEnabled()
+    act(() => {
+      editors.closeAreaGroup(sibling.id)
+    })
+    expect(resource.dispose).toHaveBeenCalledTimes(2)
     await act(async () => {
       await registry.replace(kcl, [])
     })
-    await vi.waitFor(() => expect(resource.dispose).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(resource.dispose).toHaveBeenCalledTimes(3))
     expect(registry.get(executorCapabilityFacet)).not.toContain(capability)
     await act(async () => {
       await registry.replace(kcl, kclExtension)
     })
     await vi.waitFor(() =>
-      expect(openKclGeometryExecution).toHaveBeenCalledTimes(2)
+      expect(openKclGeometryExecution).toHaveBeenCalledTimes(4)
     )
     expect(
       await screen.findByRole('button', { name: 'Write IFC' })
@@ -211,7 +289,7 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
     await act(async () => {
       await setFeatures(registry)
     })
-    await vi.waitFor(() => expect(resource.dispose).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(resource.dispose).toHaveBeenCalledTimes(4))
     expect(
       editors
         .areaState(tree)
@@ -221,6 +299,5 @@ it('offers Model Tree for KCL files and shares one geometry session across Areas
     expect(editor.contents.peek()).toBe('answer = 43')
   } finally {
     mounted?.unmount()
-    await registry.dispose()
   }
 })

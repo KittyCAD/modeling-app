@@ -1,6 +1,9 @@
 import type { Feature } from '@kittycad/lib'
 import { computed } from '@preact/signals-core'
-import { executorCapabilityFacet } from '@src/lib/executors/registry/contract'
+import {
+  executorCapabilityFacet,
+  executorsService,
+} from '@src/lib/executors/registry/contract'
 import { editorGeometryService } from '@src/lib/kcl/registry/contract'
 import { createIfcExecutor } from '@src/lib/modelTree/executor'
 import { legacyModelTreeExtension } from '@src/lib/modelTree/registry/legacyRegistry'
@@ -14,10 +17,15 @@ const pluginId = 'ifc-model-tree'
 export const ifcFeature = 'ifc_model_tree' satisfies Feature
 
 const modelTreeExecutor = factory({
-  dependencies: { geometry: observeService(editorGeometryService) },
-  create: ({ geometry }) => {
+  dependencies: {
+    geometry: observeService(editorGeometryService),
+    executors: observeService(executorsService),
+  },
+  create: ({ geometry, executors }) => {
     const tree = computed(() =>
-      createIfcExecutor(geometry.current.value?.acquire)
+      createIfcExecutor(geometry.current.value?.acquire, () =>
+        executors.required()
+      )
     )
     return {
       items: [

@@ -3,9 +3,11 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import type { Editor } from '@src/lib/editors/registry/contract'
+import { executionContext } from '@src/lib/executors/context'
 import {
   defineExecutorCapability,
   type ExecutorRunContext,
+  type ExecutorsService,
 } from '@src/lib/executors/registry/contract'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
@@ -37,10 +39,13 @@ async function evaluation(view: View, signal: AbortSignal) {
   }
 }
 
-export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
+export function createIfcExecutor(
+  acquire: AcquireEditorGeometry | undefined,
+  getExecutors: () => ExecutorsService
+) {
   const documents = new WeakMap<
     Editor,
-    { view: View; copies: number; dispose: () => void }
+    { view: View; copies: number; signal: AbortSignal; dispose: () => void }
   >()
   const unavailable = () => new Error('KCL execution is unavailable.')
   const capability = defineExecutorCapability({
@@ -57,18 +62,18 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
       }
       const temporary = createEditorCleanup()
       try {
-        const view =
-          documents.get(editor)?.view ??
-          acquire(editor, temporary.onDispose, 'live')
+        const doc = documents.get(editor)
+        const lifetime = doc ? AbortSignal.any([signal, doc.signal]) : signal
+        const view = doc?.view ?? acquire(editor, temporary.onDispose, 'live')
         if (isErr(view)) {
           return view
         }
         const previous = view.execution.peek()
         if (previous.stale && !previous.running) {
-          await view.render()
+          void view.render()
         }
-        const state = await evaluation(view, signal)
-        signal.throwIfAborted()
+        const state = await evaluation(view, lifetime)
+        lifetime.throwIfAborted()
         if (state.error) {
           return state.error
         }
@@ -91,9 +96,15 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
       }
     },
   })
-  const area = defineEditorArea(({ editor, onDispose }) => {
+  const bindExecution = executionContext(capability, getExecutors)
+  const area = defineEditorArea((host) => {
+    const { editor, onDispose } = host
     if (!acquire) {
       return unavailable()
+    }
+    const execution = bindExecution(host)
+    if (isErr(execution)) {
+      return execution
     }
     let doc = documents.get(editor)
     if (!doc) {
@@ -103,7 +114,14 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
         cleanup.dispose()
         return view
       }
-      doc = { view, copies: 0, dispose: cleanup.dispose }
+      const lifetime = new AbortController()
+      cleanup.onDispose(() => lifetime.abort(new Error('Model Tree closed.')))
+      doc = {
+        view,
+        copies: 0,
+        signal: lifetime.signal,
+        dispose: cleanup.dispose,
+      }
       documents.set(editor, doc)
       let last: KclViewExecutionState['result']
       cleanup.onDispose(
@@ -131,7 +149,7 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
         owner.dispose()
       }
     })
-    return owner.view
+    return { ...owner.view, result: execution.result }
   })({
     id: capability.id,
     label: 'Model Tree',
@@ -142,7 +160,7 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
     Component: function TreeWorkspace({ context, editor }) {
       useSignals()
       const { executor, session, execution, runtimeFor } = context
-      const result = executor.result(capability).value
+      const result = context.result.value
       const state = execution.value
       const data = result.data
       const runtime = data && runtimeFor(data.model)
@@ -171,7 +189,7 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
         (connection === 'connecting' && !error)
       return (
         <ModelTreeSurface
-          source={result.input?.contents ?? ''}
+          source={result.contents}
           program={runtime?.ast.peek() ?? undefined}
           items={data?.items}
           executionError={error}
@@ -179,6 +197,7 @@ export function createIfcExecutor(acquire: AcquireEditorGeometry | undefined) {
             reconnect ? <KclConnectionStatus session={session} /> : undefined
           }
           stale={!current()}
+          needsRender={state.stale && !state.running && !result.running}
           readOnly={editor.readOnly.value}
           save={(changes) => {
             if (!current() || editor.readOnly.peek()) {

@@ -827,6 +827,8 @@ export class App implements AppSubsystems {
         if (desiredActive) {
           try {
             await toggle.enable()
+            // Newly mounted feature gates may publish their own registry changes.
+            await waitForProjectShellSettled(this.registry)
           } catch (error) {
             failedLoads.add(plugin.id)
             reportRejection(error)

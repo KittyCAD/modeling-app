@@ -33,7 +33,7 @@ export function createReadOnlyGeometry({
   capability: KclExecutionCapability
   getExecutors: () => ExecutorsService
   getSettings: () => SettingsRegistryService
-  getWasm: () => Promise<ModuleType>
+  getWasm: () => Promise<ModuleType> | undefined
   getToken: () => string | undefined
   nativeSettings: SceneExecutionSettings
   attachRender: (editor: Editor, render: () => Promise<void>) => () => void
@@ -43,7 +43,7 @@ export function createReadOnlyGeometry({
     onDispose: (dispose: () => void) => void,
     mode: 'read-only' | 'live' = 'read-only'
   ) => {
-    const lease = getExecutors().acquireExecutor(editor)
+    const lease = getExecutors().acquireExecutor(editor, capability)
     if (isErr(lease)) {
       return lease
     }
@@ -59,6 +59,9 @@ export function createReadOnlyGeometry({
     const session = createKclSession(
       async (size, signal, onDisconnect) => {
         const wasm = getWasm()
+        if (!wasm) {
+          return new Error('KCL runtime is unavailable')
+        }
         const version = await readKclVersion(
           executor.result(capability).peek().requested?.contents ??
             editor.contents.peek(),
@@ -101,9 +104,29 @@ export function createReadOnlyGeometry({
       )
     )
     if (mode === 'live') {
+      const view = viewExecution
+      // A replacement connection cannot use the old native model, even if
+      // the document did not change. Borrowers need only refresh their lease.
+      let initialized = false
+      onDispose(
+        effect(() => {
+          void getWasm()
+          void getToken()
+          if (initialized) {
+            untracked(() => {
+              const connection = session.state.peek().type
+              if (connection === 'preparing') {
+                view.refresh(automatic())
+              } else if (connection !== 'idle') {
+                session.replaceScene()
+              }
+            })
+          }
+          initialized = true
+        })
+      )
       // A borrowed scene can close or move to another model before our source
       // changes. Reacquire geometry once without publishing a new file render.
-      const view = viewExecution
       let recovering = false
       onDispose(
         effect(() => {

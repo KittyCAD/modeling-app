@@ -11,7 +11,8 @@ import * as trap from '@src/lib/trap'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
 import { act, render, screen } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { plugins } from 'plankton'
+import { assert, expect, it, vi } from 'vitest'
 import { waitFor } from 'xstate'
 
 vi.mock('@src/lib/boot', () => ({ useApp: vi.fn(), useSingletons: vi.fn() }))
@@ -75,7 +76,15 @@ it('keeps IFC opt-in and reconciles saved settings when access changes', async (
     expect(app.settings.get().plugins[plugin.id].current).toBe(true)
     expect(toggle.active.value).toBe(false)
     await refresh()
+    // Reconcile two saved preferences in the same pass.
+    const publish = registry.get(plugins).find((p) => p.id === 'publish')
+    assert.isDefined(publish)
+    const other = registry.required(publish.service)
+    await act(async () => {
+      await other.disable()
+    })
     await refresh(ifcFeature)
+    expect(other.active.value).toBe(true)
     await refresh()
     await refresh(ifcFeature)
     await refresh()
