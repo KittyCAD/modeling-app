@@ -1,20 +1,8 @@
 import type { FunctionDefinition } from '@src/lib/kcl/featureTree/functionDefinitions'
 import type { FeatureTreeRow } from '@rust/kcl-lib/bindings/FeatureTreeRow'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
-import {
-  ROOT_MODULE_ID,
-  type FeatureTreeReader,
-  type OperationsByModule,
-} from '@src/lang/wasm'
-import {
-  buildOperationTree,
-  getOperationKey,
-  getOperationTreeNodeKey,
-  isOperationTreeBranch,
-  type OperationTreeNode,
-} from '@src/lib/kcl/featureTree/featureTreeOperationTree'
+import type { FeatureTreeReader } from '@src/lang/wasm'
 import type { DisplayOperation } from '@src/lib/operations'
-import { isArray } from '@src/lib/utils'
 
 export interface TreeRow {
   item: DisplayOperation
@@ -33,11 +21,16 @@ export interface RowNode {
   getChildren?: () => RowNode[]
 }
 
-export function featureTreeRoots(operations: OperationsByModule): RowNode[] {
-  const reader = operations.featureTree
-  return reader
-    ? queryRows(reader, reader.getRoots())
-    : buildOperationTree(operations, ROOT_MODULE_ID).map(legacyNode)
+export function featureTreeRoots(
+  reader: FeatureTreeReader | undefined
+): RowNode[] {
+  return reader ? queryRows(reader, reader.getRoots()) : []
+}
+
+function getOperationKey(operation: DisplayOperation): string {
+  return `${operation.type}-${
+    'name' in operation ? operation.name : 'anonymous'
+  }-${'sourceRange' in operation ? operation.sourceRange.join('-') : 'start'}`
 }
 
 function queryRows(
@@ -76,48 +69,4 @@ function queryRows(
       },
     }
   })
-}
-
-function legacyRow(item: Operation): TreeRow {
-  return { item, getOperation: () => item }
-}
-
-function legacyNode(node: OperationTreeNode, index: number): RowNode {
-  const key = getOperationTreeNodeKey(node, index)
-  if (isArray(node)) {
-    const items = node.filter((item) => item.type !== 'GroupEnd')
-    const parent =
-      items[0]?.type === 'GroupBegin' && items.length < node.length
-        ? items.shift()
-        : undefined
-    return {
-      key,
-      row: parent && legacyRow(parent),
-      childCount: items.length,
-      getChildren: () =>
-        items.map((item, i) => ({
-          key: getOperationTreeNodeKey(item, i),
-          row: legacyRow(item),
-          childCount: 0,
-        })),
-    }
-  }
-  if (isOperationTreeBranch(node)) {
-    return {
-      key,
-      row: legacyRow(node.parent),
-      moduleId: node.parent.moduleId,
-      childCount: node.children.length,
-      getChildren: () => node.children.map(legacyNode),
-    }
-  }
-  return {
-    key,
-    childCount: 0,
-    row: {
-      ...legacyRow(node),
-      referenceModuleId:
-        node.type === 'ModuleInstance' ? node.moduleId : undefined,
-    },
-  }
 }

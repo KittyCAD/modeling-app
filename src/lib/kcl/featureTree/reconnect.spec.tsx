@@ -1,15 +1,15 @@
 import { computed, signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { assertParse, defaultNodePath } from '@src/lang/wasm'
-import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
+import { buildModelingMachineInput } from '@src/unitTestUtils'
+import { executeBracketProject } from '@src/lib/kcl/featureTree/testFixtures'
 import { FeatureTreeEditorView } from '@src/lib/kcl/featureTree/FeatureTreeEditorView'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 
 it('keeps the last module tree expandable while its Modeling scene reconnects', async () => {
-  const wasm = await loadAndInitialiseWasmInstance(
-    'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'
+  const { code, ast, result } = await executeBracketProject(
+    await buildModelingMachineInput()
   )
   const view = modelingTestContext()
   const scene = signal<typeof view.resource | undefined>(view.resource)
@@ -19,38 +19,11 @@ it('keeps the last module tree expandable while its Modeling scene reconnects', 
     execution: view.areaState,
   })
   const runtime = view.resource.runtime
-  runtime.state.value = {
-    ...runtime.state.peek(),
-    operations: {
-      map: {
-        0: [
-          {
-            type: 'ModuleInstance',
-            name: 'hardware',
-            moduleId: 1,
-            nodePath: defaultNodePath(),
-            sourceRange: [0, 8, 0],
-          },
-        ],
-        1: [
-          {
-            type: 'StdLibCall',
-            name: 'extrude',
-            nodePath: defaultNodePath(),
-            sourceRange: [0, 7, 1],
-            labeledArgs: {},
-            unlabeledArg: null,
-            isError: false,
-          },
-        ],
-      },
-    },
-  }
-  const source = 'import "hardware.kcl"\nfn size() { return 2mm }'
-  runtime.ast.value = assertParse(source, wasm)
+  runtime.ast.value = ast
+  runtime.state.value = result
   runtime.sources.value = {
     src: '/main.kcl',
-    files: new Map([['/main.kcl', new TextEncoder().encode(source)]]),
+    files: new Map([['/main.kcl', new TextEncoder().encode(code)]]),
   }
   const presentation = () => <p>Connected Modeling view</p>
   const mounted = render(
@@ -78,13 +51,17 @@ it('keeps the last module tree expandable while its Modeling scene reconnects', 
       screen.getByRole('button', { name: 'size Function definition' })
     ).toBeDisabled()
     const caret = screen.getByRole('button', {
-      name: /hardware/i,
+      name: /bracket/i,
       expanded: true,
     })
     fireEvent.click(caret)
     expect(screen.queryByRole('button', { name: 'Extrude' })).toBeNull()
     fireEvent.click(caret)
     expect(screen.getByRole('button', { name: 'Extrude' })).toBeDisabled()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sketch', expanded: false })
+    )
+    expect(screen.getByRole('button', { name: 'Circle' })).toBeDisabled()
     act(() => {
       scene.value = view.resource
     })

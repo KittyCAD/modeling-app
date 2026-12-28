@@ -3676,7 +3676,6 @@ export function getOperationLabel(op: DisplayOperation): string {
 
 export {
   filterOperations,
-  groupNestedOperations,
   groupOperationTypeStreaks,
 } from '@src/lib/operationGrouping'
 
