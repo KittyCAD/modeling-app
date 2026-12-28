@@ -307,47 +307,14 @@ use it like any other object. The `cube` variable is now a reference to the
 result of the module. This means that if you change the module, the `cube`
 variable will change as well.
 
-In `cube.kcl`, you cannot have multiple objects. It has to be a single part. If
-you have multiple objects, you will get an error. This is because the module is
-expected to return a single object that can be used as a variable.
-
-The last expression or variable definition becomes the module's return value.
-The module is expected to return a single object that can be used as a variable
-by whatever imports it.
-
-So for example, this is allowed:
-
-```kcl,norun
-... a bunch of code to create cube and cube2 ...
-
-myUnion = union([cube, cube2])
-```
-
-You can also do this:
-
-```kcl,norun
-... a bunch of code to create cube and cube2 ...
-
-union([cube, cube2])
-```
-
-Either way, the last line will return the union of the two objects.
-
-Or what you could do instead is:
-
-```kcl,norun
-... a bunch of code to create cube and cube2 ...
-
-myUnion = union([cube, cube2])
-myUnion
-```
-
-This will assign the union of the two objects to a variable, and then return it
-on the last statement. It's simply another way of doing the same thing.
-
-The final statement is what's important because it's the return value of the
-entire module. The module is expected to return a single object that can be used
-as a variable by the file that imports it.
+A module can define multiple top-level bodies. A whole-module import exposes
+the module's final value; it does not collect every body automatically. The
+last expression or variable definition determines that value. To place several
+bodies together, end the file with an array such as
+`allBodies = [bodyA, bodyB]`. To place them independently, `export` each body
+and use named imports. An array keeps the bodies separate; use
+[`union`](/docs/kcl-std/functions/std-solid-union) only when you intend to fuse
+them.
 
 The name of the file or subdirectory is used as the name of the variable within the importing program.
 An alias is the local variable name you choose after `as`, such as `block` below.
