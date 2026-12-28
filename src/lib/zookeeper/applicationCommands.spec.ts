@@ -297,6 +297,42 @@ it('can show a view proactively but cannot run a scoped command that has become 
   expect(submit).toHaveBeenCalledOnce()
 })
 
+it.each([
+  ['Export', 'type'],
+  ['Make', 'machine'],
+])('describes %s inputs without running it', async (name, field) => {
+  const options = vi.fn(() => [])
+  const prepared: Command = {
+    name,
+    groupId: 'modeling',
+    scopes: ['base'],
+    needsReview: true,
+    args: { [field]: { inputType: 'options', required: true, options } },
+    onSubmit: vi.fn(),
+  }
+  const { ask, actor, activity } = await palette({
+    ...prepared,
+    args: undefined,
+    prepare: () => prepared,
+  })
+
+  const id = `modeling:${name}`
+  expect(await ask('application.search', { query: id })).toMatchObject({
+    commands: [
+      {
+        id,
+        permission: 'explicit',
+        review: true,
+        args: [{ name: field, type: 'options', required: true }],
+      },
+    ],
+  })
+  expect(options).not.toHaveBeenCalled()
+  expect(prepared.onSubmit).not.toHaveBeenCalled()
+  expect(actor.getSnapshot().matches('Closed')).toBe(true)
+  expect(activity).not.toHaveBeenCalled()
+})
+
 it('does not expose personal choices or local files in command discovery', async () => {
   const { ask, run, submit } = await palette({
     args: {
