@@ -1,14 +1,14 @@
 import { Dialog } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
-import type { Delivery } from '@src/lib/manufacturing/api'
+import type { AddressContent } from '@kittycad/lib'
 import type { AddressSuggestion } from '@src/lib/manufacturing/submission'
 
 export function MailingAddress({
   postal,
   contact,
 }: {
-  postal: Delivery['postal']
-  contact?: Delivery['contact']
+  postal: AddressContent['postal']
+  contact?: AddressContent['contact']
 }) {
   return (
     <div className="min-w-0 [overflow-wrap:anywhere]">

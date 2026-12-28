@@ -25,7 +25,7 @@ import {
 import { routerService } from '@src/lib/navigation/registry/contract'
 
 type Destination =
-  | { job: string }
+  | { job: string; quote?: boolean }
   | { action: 'all-jobs' }
   | { action: 'new-job' | 'resume'; placementId?: string }
 
@@ -160,7 +160,10 @@ export function useOpenManufacture() {
         { kind: 'destination', workspace: 'manufacture' },
         'manufacturing',
         'job' in destination
-          ? jobNavigation.publish(destination.job)
+          ? {
+              ...jobNavigation.publish(destination.job),
+              ...(destination.quote && { quote: 'true' }),
+            }
           : undefined
       )
     }

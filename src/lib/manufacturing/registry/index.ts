@@ -5,7 +5,7 @@ import {
 } from '@src/lib/projectSession/next/contract'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { lazy } from 'react'
-import { jobNavigation } from '@src/lib/manufacturing/navigation'
+import { isJobResource, jobNavigation } from '@src/lib/manufacturing/navigation'
 import { contribute, factory, provide } from 'plankton'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
@@ -112,7 +112,8 @@ const account = factory({
               auth.current.value?.organization?.current.value?.name ||
               (org ? 'Organization' : 'Personal account'),
             org?.id,
-            () => 'account' in state.peek()
+            () => 'account' in state.peek(),
+            userId
           )
           const next = { view, userId, account, generation: ++generation }
           session.value = next
@@ -186,10 +187,7 @@ const browsing = factory({
         const tab = store?.items.value.find((t) => t.id === active.tabId)
         // History can restore job details without invoking the open-job action.
         // Dismiss only this tab's form. Its draft still belongs to the account.
-        if (
-          tab?.scope === 'global' &&
-          tab.resource?.kind === 'manufacturing.job'
-        ) {
+        if (tab?.scope === 'global' && isJobResource(tab.resource?.kind)) {
           const view = manufacturing.current.value?.value.view
           if (view?.target.peek()?.tabId === tab.id) view.close()
           return
