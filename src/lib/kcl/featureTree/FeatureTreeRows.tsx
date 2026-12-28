@@ -39,12 +39,10 @@ interface TreeRowContext {
 export function FeatureTreeRows({
   operations,
   program,
-  beforeRows,
   ...context
 }: TreeRowContext & {
   operations: OperationsByModule
   program?: Program | null
-  beforeRows?: (hasRows: boolean) => ReactNode
 }) {
   const reader = operations.featureTree
   const roots = useMemo(() => featureTreeRoots(reader), [reader])
@@ -52,22 +50,16 @@ export function FeatureTreeRows({
     () => withFunctionDefinitions(roots, program),
     [roots, program]
   )
+  if (!tree.length) return null
   return (
-    <>
-      {beforeRows?.(tree.length > 0)}
-      {tree.length > 0 && (
-        <div data-feature-tree>
-          {!context.renderRow && (
-            <p className="mb-2 text-sm">
-              Last executed Feature Tree (read-only)
-            </p>
-          )}
-          {tree.map((node) => (
-            <OperationTreeNodeItem key={node.key} node={node} {...context} />
-          ))}
-        </div>
+    <div data-feature-tree>
+      {!context.renderRow && (
+        <p className="mb-2 text-sm">Last executed Feature Tree (read-only)</p>
       )}
-    </>
+      {tree.map((node) => (
+        <OperationTreeNodeItem key={node.key} node={node} {...context} />
+      ))}
+    </div>
   )
 }
 

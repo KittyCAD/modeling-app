@@ -266,7 +266,7 @@ fn unused(value) { return value }
     const rows = withFunctionDefinitions(
       featureTreeRoots(operations.featureTree),
       program
-    ).map(({ definition, row }) => definition ?? row?.item)
+    ).map((node) => node.definition ?? node.row?.item)
     const call = {
       type: 'GroupBegin',
       group: { type: 'FunctionCall', name: 'makePlane' },

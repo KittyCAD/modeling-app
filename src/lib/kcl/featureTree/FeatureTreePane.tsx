@@ -68,7 +68,10 @@ import {
   sendSelectionEvent,
 } from '@src/lib/kcl/featureTree'
 import { buildFeatureTreeModel } from '@src/lib/kcl/featureTree/model'
-import type { TreeRow } from '@src/lib/kcl/featureTree/rows'
+import {
+  featureTreeOperationCount,
+  type TreeRow,
+} from '@src/lib/kcl/featureTree/rows'
 import { FeatureTreeMenu } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
 import {
   type AreaTypeComponentProps,
@@ -416,17 +419,15 @@ export function FeatureTreeContents({
               </div>
             </div>
           )}
+          {hasParseErrors && (
+            <ParseFailureNotice
+              hasReference={featureTreeOperationCount(model.operations) > 0}
+              message={parseMessage}
+              showError={showError}
+              quickFix={quickFix}
+            />
+          )}
           <FeatureTreeRows
-            beforeRows={(hasReference) =>
-              hasParseErrors && (
-                <ParseFailureNotice
-                  hasReference={hasReference}
-                  message={parseMessage}
-                  showError={showError}
-                  quickFix={quickFix}
-                />
-              )
-            }
             operations={model.operations}
             program={program}
             renderDefinition={(definition) => (

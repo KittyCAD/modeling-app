@@ -2,7 +2,11 @@ import { computed, signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
-import { executeBracketProject } from '@src/lib/kcl/featureTree/testFixtures'
+import { KCLError, KclParseFailure } from '@src/lang/errors'
+import {
+  countedExecution,
+  executeBracketProject,
+} from '@src/lib/kcl/featureTree/testFixtures'
 import { FeatureTreeEditorView } from '@src/lib/kcl/featureTree/FeatureTreeEditorView'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
@@ -68,6 +72,76 @@ it('keeps the last module tree expandable while its Modeling scene reconnects', 
     expect(screen.getByText('Connected Modeling view')).toBeVisible()
   } finally {
     mounted.unmount()
+    execution.dispose()
+    view.dispose()
+  }
+})
+
+it('selects partial operations and retains the prior reader for empty failures and parse diagnostics', () => {
+  const view = modelingTestContext()
+  const previous = countedExecution(3)
+  const partial = countedExecution(1)
+  const sources = {
+    src: '/main.kcl',
+    files: new Map([
+      ['/main.kcl', new TextEncoder().encode(view.editor.contents.value)],
+    ]),
+  }
+  const runtime = view.resource.runtime
+  runtime.state.value = { ...runtime.state.value, operations: previous }
+  runtime.sources.value = sources
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.areaState,
+  })
+  const fail = (error: Error) => {
+    view.areaState.value = {
+      ...view.areaState.value,
+      error,
+      failedSources: sources,
+      stale: true,
+    }
+  }
+  const failure = (operations: typeof partial) =>
+    new KCLError(
+      'name',
+      'missing',
+      [0, 1, 0],
+      [],
+      [],
+      {},
+      operations,
+      new Map(),
+      {},
+      null
+    )
+  try {
+    fail(failure(partial))
+    expect(execution.state.value.operations).toBe(partial)
+    fail(failure(countedExecution(0)))
+    expect(execution.state.value.operations).toBe(previous)
+    expect(partial.featureTree.getRoots).not.toHaveBeenCalled()
+    expect(previous.featureTree.getRoots).not.toHaveBeenCalled()
+    fail(new KclParseFailure([]))
+    const mounted = render(
+      <FeatureTreeEditorView
+        context={{
+          modelingOpen: signal(false),
+          openModeling: () => {},
+          surface: signal({
+            execution: execution.state,
+            fileOperations: view.context.fileOperations,
+            tree: signal(undefined),
+          }),
+        }}
+      />
+    )
+    expect(
+      screen.getByText(/Showing the last successful feature tree/)
+    ).toBeVisible()
+    mounted.unmount()
+  } finally {
     execution.dispose()
     view.dispose()
   }
