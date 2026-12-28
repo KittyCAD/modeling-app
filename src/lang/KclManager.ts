@@ -40,16 +40,13 @@ import { CommandLogType } from '@src/lang/std/commandLog'
 import { isSketchBlock, isTopLevelModule } from '@src/lang/util'
 import type {
   ArtifactGraph,
-  ExecCallbacks,
   ExecState,
-  OperationCallbackArgs,
   OperationsByModule,
   PathToNode,
   Program,
   VariableMap,
 } from '@src/lang/wasm'
 import {
-  applyOperationCallbackToOperationsByModule,
   emptyExecState,
   emptyOperationsByModule,
   execStateFromRust,
@@ -69,7 +66,6 @@ import {
   PROJECT_IMAGE_NAME,
 } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
-import { getOperationKey } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { markdownMessageElement } from '@src/lib/markdown'
 import { markOnce } from '@src/lib/performance'
@@ -551,15 +547,6 @@ export class KclManager extends File {
     afterGeneration: number
     resolve: (result: ExecutionCompletionResult) => void
   }[] = []
-  private _liveOperationsByModule = signal<OperationsByModule>(
-    emptyOperationsByModule()
-  )
-  private _showLiveOperationsByModule = signal(false)
-  /** The module that received the most recent live operation callback. */
-  private _liveActiveModuleId = signal<number | null>(null)
-  /** Operation key (from getOperationKey) of the most recent live operation. */
-  private _liveLatestOperationKey = signal<string | null>(null)
-  private activeLiveOperationExecutionId: number | null = null
   private executionGeneration = 0
 
   private _variables = signal<VariableMap>({})
@@ -619,15 +606,7 @@ export class KclManager extends File {
     })
   }
   get operationsByModule() {
-    return this._showLiveOperationsByModule.value
-      ? this._liveOperationsByModule.value
-      : this.execState.operations
-  }
-  get liveActiveModuleId() {
-    return this._liveActiveModuleId.value
-  }
-  get liveLatestOperationKey() {
-    return this._liveLatestOperationKey.value
+    return this.execState.operations
   }
   /**
    * A client-side representation of the commands that have been sent,
@@ -866,7 +845,6 @@ export class KclManager extends File {
     const emptyState = emptyExecState()
     this.execState = emptyState
     this.lastSuccessfulOperations = emptyState.operations
-    this.endLiveOperationUpdates()
     this.setArtifactGraphState(emptyState.artifactGraph)
     this.lastExecutedCode = ''
     this.lastSuccessfulCode = ''
@@ -921,64 +899,6 @@ export class KclManager extends File {
     this.stopNamedViewInvalidation = this.rustContext.namedViewsInvalidated.add(
       () => this.clearNamedViews()
     )
-  }
-
-  private beginLiveOperationUpdates(executionId: number) {
-    this.activeLiveOperationExecutionId = executionId
-    this._liveOperationsByModule.value = emptyOperationsByModule()
-    this._liveActiveModuleId.value = null
-    this._liveLatestOperationKey.value = null
-    this._showLiveOperationsByModule.value = true
-  }
-
-  private endLiveOperationUpdates() {
-    this.activeLiveOperationExecutionId = null
-    this._showLiveOperationsByModule.value = false
-    this._liveActiveModuleId.value = null
-    this._liveLatestOperationKey.value = null
-    this._liveOperationsByModule.value = emptyOperationsByModule()
-  }
-
-  private createExecutionCallbacks(executionId: number): ExecCallbacks {
-    let liveOperationUpdatesFailed = false
-
-    return {
-      onOperation: (callback: OperationCallbackArgs) => {
-        try {
-          if (
-            liveOperationUpdatesFailed ||
-            this.activeLiveOperationExecutionId !== executionId ||
-            this._cancelTokens.get(executionId)
-          ) {
-            return
-          }
-
-          this._liveActiveModuleId.value = callback.moduleId
-          this._liveLatestOperationKey.value = getOperationKey(
-            callback.operation
-          )
-
-          const operationsByModule = applyOperationCallbackToOperationsByModule(
-            {
-              operationsByModule: this._liveOperationsByModule.value,
-              callback,
-            }
-          )
-          this._liveOperationsByModule.value = operationsByModule
-        } catch (error) {
-          // An exception escaping into WASM can strand its async execution.
-          // Stop progressive updates for this run and let finalization continue.
-          liveOperationUpdatesFailed = true
-          const message =
-            error instanceof Error
-              ? (error.stack ?? error.message)
-              : String(error)
-          queueMicrotask(() =>
-            reportRejection(`Live operation updates failed: ${message}`)
-          )
-        }
-      },
-    }
   }
 
   get execState() {
@@ -2152,7 +2072,6 @@ export class KclManager extends File {
     // if the user returns to that path before an old execution finishes.
     providedEditor.executionGeneration += 1
     providedEditor.fileSelectionGeneration += 1
-    providedEditor.endLiveOperationUpdates()
     providedEditor.isExecuting = false
     providedEditor.editorOwnershipVersion += 1
     providedEditor.pendingEditorExecution.value = undefined
@@ -2573,7 +2492,6 @@ export class KclManager extends File {
       this.errors = []
       this.logs = []
       this.setSketchSolveDiagnostics([])
-      this.beginLiveOperationUpdates(currentExecutionId)
       this.captureProjectThumbnail = undefined
 
       const codeThatExecuted = this.code
@@ -2581,7 +2499,6 @@ export class KclManager extends File {
         ast,
         path: this.path,
         rustContext: this.rustContext,
-        callbacks: this.createExecutionCallbacks(currentExecutionId),
         source: this.modelingState?.matches('sketchSolveMode')
           ? undefined
           : args.source,
@@ -2626,7 +2543,6 @@ export class KclManager extends File {
 
       // Check the cancellation token for this execution before applying side effects
       if (this._cancelTokens.get(currentExecutionId)) {
-        this.endLiveOperationUpdates()
         this._cancelTokens.delete(currentExecutionId)
         markOnce('code/endExecuteAst')
         completion = 'cancelled'
@@ -2680,7 +2596,6 @@ export class KclManager extends File {
         this.lastSuccessfulOperations = execState.operations
         this.lastSuccessfulCode = codeThatExecuted
       }
-      this.endLiveOperationUpdates()
       this.ast = structuredClone(ast)
       // updateArtifactGraph relies on updated executeState/variables
       await this.updateArtifactGraph(execState.artifactGraph)
@@ -2859,7 +2774,6 @@ export class KclManager extends File {
    * to properly restore the TS application state.
    */
   executeAstCleanUp() {
-    this.endLiveOperationUpdates()
     // Discard queued execution before the setter can start it.
     this.executeIsStale = null
     this.isExecuting = false

@@ -34,7 +34,6 @@ interface TreeRowContext {
   code: string
   renderRow?: (row: TreeRow) => ReactNode
   renderDefinition?: (definition: FunctionDefinition) => ReactNode
-  liveActiveModuleId?: number | null
 }
 
 export function FeatureTreeRows({
@@ -181,7 +180,6 @@ function OpenChildren({
 
 function OperationTreeNodeItem({
   node,
-  liveActiveModuleId,
   ...context
 }: NodeContext & { node: RowNode }) {
   if (node.definition) {
@@ -213,16 +211,8 @@ function OperationTreeNodeItem({
   if (!row)
     return <ParameterGroup count={childCount}>{children}</ParameterGroup>
 
-  // During live execution, only expand the branch whose module received the
-  // latest operation.  Outside live execution every branch defaults open.
-  // Changing the key forces a Disclosure remount with the new defaultOpen
-  // (headlessui v1 does not support a controlled `open` prop).
-  const shouldBeOpen =
-    moduleId != null &&
-    (liveActiveModuleId == null || liveActiveModuleId === moduleId)
-
   return (
-    <Disclosure key={`${moduleId}-${shouldBeOpen}`} defaultOpen={shouldBeOpen}>
+    <Disclosure defaultOpen={moduleId != null}>
       <div className="flex items-start gap-1" data-module-branch={moduleId}>
         <Disclosure.Button
           aria-label={getOperationLabel(row.item)}
