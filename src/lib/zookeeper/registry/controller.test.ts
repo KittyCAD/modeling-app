@@ -259,10 +259,11 @@ function createHarness({
   const notifyDesktop = vi.fn()
   const showToast = vi.fn()
   const history = createHistory()
-  const publisher = createNotifications(
-    { show: showToast, dismiss: vi.fn() },
-    notifyDesktop
-  )
+  const publisher = createNotifications({
+    show: showToast,
+    dismiss: vi.fn(),
+    showDesktop: notifyDesktop,
+  })
   publisher.connect(history)
   const conversationStore: ZookeeperConversationStore = {
     readHistory: vi.fn(() =>

@@ -3,9 +3,8 @@ import { createNotifications } from '@src/lib/notifications/notifications'
 import { createHistory } from '@src/lib/notifications/history'
 
 it('adds a desktop alert to the same toast and Activity entry when requested', () => {
-  const presenter = { show: vi.fn(), dismiss: vi.fn() }
-  const desktop = vi.fn()
-  const publisher = createNotifications(presenter, desktop)
+  const presenter = { show: vi.fn(), dismiss: vi.fn(), showDesktop: vi.fn() }
+  const publisher = createNotifications(presenter)
   const history = createHistory()
   publisher.connect(history)
   const message = 'Your export is ready.'
@@ -18,7 +17,7 @@ it('adds a desktop alert to the same toast and Activity entry when requested', (
   publisher.notifications.success('Saved')
   publisher.dispose()
   publisher.notifications.error('Disposed', { desktop: true })
-  expect(desktop).toHaveBeenCalledExactlyOnceWith({
+  expect(presenter.showDesktop).toHaveBeenCalledExactlyOnceWith({
     title: 'Design Studio',
     body: message,
   })

@@ -13,29 +13,26 @@ type Outcome = NotificationEntry['kind']
 export interface Presenter {
   show(id: string, kind: Outcome | 'loading', message: string): void
   dismiss(id: string): void
+  showDesktop?(notification: DesktopNotification): void
 }
 
 /** Publish results directly, even when no React view is mounted. An operation
  * belongs to the account and environment where it began. */
-export function createNotifications(
-  presenter: Presenter,
-  showDesktop?: (notification: DesktopNotification) => void
-) {
+export function createNotifications(presenter: Presenter) {
   let history: NotificationHistory | undefined
   const pending = new Set<string>()
   let disposed = false
   function publish(
     kind: Outcome,
     message: string,
-    options?: NotificationOptions,
+    { toast = true, desktop }: NotificationOptions = {},
     id: string = crypto.randomUUID()
   ) {
     if (disposed) return
     history?.add({ kind, message, id, time: Date.now() })
-    if (options?.toast !== false) presenter.show(id, kind, message)
-    const desktop = options?.desktop
+    if (toast) presenter.show(id, kind, message)
     if (desktop) {
-      showDesktop?.(
+      presenter.showDesktop?.(
         desktop === true ? { title: APP_NAME, body: message } : desktop
       )
     }
@@ -51,7 +48,7 @@ export function createNotifications(
         presenter.show(id, 'loading', message)
       }
       function finish(kind: Outcome, text: string) {
-        if (pending.delete(id)) publish(kind, text, undefined, id)
+        if (pending.delete(id)) publish(kind, text, {}, id)
       }
       return {
         update(text) {

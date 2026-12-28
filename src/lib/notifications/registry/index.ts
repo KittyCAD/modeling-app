@@ -49,10 +49,13 @@ export const notificationHistory = factory({
 export const notificationPublisher = factory({
   dependencies: { history: observeService(notificationHistoryService) },
   create: ({ history }) => {
-    const publisher = createNotifications(toastPresenter, (notification) => {
-      void globalThis.window?.electron
-        ?.showDesktopNotification(notification)
-        .catch(reportRejection)
+    const publisher = createNotifications({
+      ...toastPresenter,
+      showDesktop(notification) {
+        void globalThis.window?.electron
+          ?.showDesktopNotification(notification)
+          .catch(reportRejection)
+      },
     })
     return {
       items: [provide(notificationsService, publisher.notifications)],
