@@ -72,7 +72,6 @@ import {
   toastSketchSolveError,
   toastSketchSolveExecOutcomeErrors,
 } from '@src/machines/sketchSolve/sketchSolveErrors'
-import { machine as centerArcTool } from '@src/machines/sketchSolve/tools/centerArcToolDiagram'
 import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
 import { machine as pointTool } from '@src/machines/sketchSolve/tools/pointTool'
@@ -267,7 +266,7 @@ export const equipTools = Object.freeze({
   pointTool,
   lineTool: workflowActor,
   splineTool,
-  centerArcTool,
+  centerArcTool: workflowActor,
   // Temporary while the machine dispatches tools. The catalog owns Circle.
   circleTool: workflowActor,
   tangentialArcTool,
