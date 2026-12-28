@@ -11,9 +11,11 @@ import {
   useRef,
   useState,
 } from 'react'
+import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import type { DraftRequest } from '@src/lib/zookeeper/composerDrafts'
@@ -80,6 +82,7 @@ function ChatRow({
   return (
     <button
       type="button"
+      data-chat-key={row.key}
       onClick={onOpen}
       aria-current={active ? 'true' : undefined}
       className={`m-0 flex w-full items-center gap-2 rounded-md border-none text-left text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${active ? 'bg-3/80 hover:bg-3' : 'bg-transparent hover:bg-2'}`}
@@ -159,20 +162,21 @@ function groupCount(count: number, searching: boolean, hasMore: boolean) {
 }
 
 function ProjectGroup({
-  name,
+  row,
   count,
   unread,
   initiallyOpen,
   reveal,
   children,
 }: {
-  name: string
+  row: RecentChat
   count: string
   unread: boolean
   initiallyOpen: boolean
   reveal?: DraftRequest
   children: ReactNode
 }) {
+  const name = row.projectName
   const [expanded, setExpanded] = useState(initiallyOpen)
   useLayoutEffect(() => {
     if (reveal) setExpanded(true)
@@ -181,6 +185,7 @@ function ProjectGroup({
     <li className={chatStyles.project}>
       <button
         type="button"
+        data-chat-key={row.key}
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
         className="m-0 w-full items-center gap-1 rounded-md border-none bg-transparent text-left text-sm font-medium text-default hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
@@ -214,6 +219,8 @@ export function RecentChats() {
   useSignals()
   const { registry } = useApp()
   const { openChat, newChat, activeKey } = useRecentChatNavigation()
+  const tabs = registry.optional(workspaceTabsService)
+  const menuProject = useRef<RecentChat['project']>(undefined)
   const inbox = registry.required(recentChatsService)
   const history = registry.optional(zookeeperHomeService)?.history
   const visible = useAreaVisibility()
@@ -345,7 +352,7 @@ export function RecentChats() {
               ? Array.from(chatsByProject(rows), ([key, group], index) => (
                   <ProjectGroup
                     key={key}
-                    name={group[0].projectName}
+                    row={group[0]}
                     count={groupCount(
                       group.filter((row) => row.id).length,
                       searching,
@@ -390,6 +397,40 @@ export function RecentChats() {
               </li>
             )}
           </ul>
+          {tabs && (
+            <ContextMenu
+              className="studio-menu !w-max p-1 text-sm"
+              menuTargetElement={area}
+              guard={({ target }) => {
+                if (!(target instanceof Element)) return false
+                const key =
+                  target.closest<HTMLElement>('[data-chat-key]')?.dataset
+                    .chatKey
+                if (!key) return false
+                // Bind the menu to the project even if new activity reorders the list.
+                menuProject.current = inbox.rows
+                  .peek()
+                  .find((row) => row.key === key)?.project
+                return !!menuProject.current
+              }}
+              items={[
+                <ContextMenuItem
+                  key="open-project"
+                  disabled={!tabs.canNavigate.value}
+                  onClick={() => {
+                    const project = menuProject.current
+                    if (project) {
+                      void tabs
+                        .openProjectInNewTab(project, 'modeling')
+                        .catch(reportRejection)
+                    }
+                  }}
+                >
+                  Open project in new design tab
+                </ContextMenuItem>,
+              ]}
+            />
+          )}
         </div>
       )}
     </div>

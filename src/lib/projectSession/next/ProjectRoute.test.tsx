@@ -44,6 +44,7 @@ import ModalContainer from 'react-modal-promise'
 import userEvent from '@testing-library/user-event'
 import {
   newWorkspaceTabHistory,
+  selectedTab,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import {
@@ -980,6 +981,8 @@ describe('project screen', () => {
     })
     expect(reveal).toHaveAttribute('title', 'other.txt')
     const bar = screen.getByRole('region', { name: 'Workspace status' })
+    expect(within(bar).getByText('Bracket')).toBeVisible()
+    expect(reveal).not.toHaveTextContent('Bracket')
     expect(screen.getByTestId('app-header').nextElementSibling).toBe(bar)
     expect(bar.nextElementSibling).toContainElement(
       screen.getByRole('main', { name: 'Editor views' })
@@ -2561,7 +2564,7 @@ describe('project screen', () => {
     await userEvent.click(main)
     expect(await screen.findByText('Bound viewer // first')).toBeVisible()
     expect(within(status).getByText('main.kcl')).toBeVisible()
-    expect(within(status).queryByText('Bracket')).toBeNull()
+    expect(within(status).getByText('Bracket')).toBeVisible()
     expect(viewer().getByText('main.kcl').closest('header')).toBeVisible()
     expect(leaves(layout.get()).map((a) => a.areaId)).toEqual([
       'cad',
@@ -4494,6 +4497,58 @@ describe('project screen', () => {
         expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
       const replacement = await screen.findByRole('region', { name: area })
       expect(within(replacement).getByText(name)).toBeVisible()
+    }
+  )
+  it.for([
+    ['modeling', 'main.kcl'],
+    ['modeling', 'part.kcl'],
+    ['code', 'notes.md'],
+  ] as const)(
+    'opens a separate Design tab for a project already open in %s on %s',
+    async ([workspace, file], { onTestFinished }) => {
+      await services.replace(menuEntries, [modelingArea])
+      const session = openProject(
+        'Bracket',
+        ['main.kcl', 'part.kcl', 'notes.md'].map((name) => ({
+          name,
+          path: `/projects/Bracket/${name}`,
+          children: null,
+        }))
+      )
+      const search = `?file=${file}&workspace=${workspace}`
+      const router = createFileRouter(
+        session,
+        `/local/%2Fprojects%2FBracket${search}`
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const tabs = services.required(workspaceTabsService)
+      await waitFor(() =>
+        expect(tabs.selection.peek()?.workspace.id).toBe(workspace)
+      )
+      const original = selectedTab(tabs)
+      if (!original) {
+        throw new Error('Missing project tab')
+      }
+      const arrangement = tabs.selection.peek()?.arrangement
+      const entry = { localProjectPath: '/projects/Bracket' }
+      await act(() => tabs.openProjectInNewTab(entry, 'modeling'))
+      const next = selectedTab(tabs)
+      if (next?.scope !== 'project') {
+        throw new Error('Missing Design file tab')
+      }
+      expect(next.id).not.toBe(original.id)
+      expect(next.file).toBe('main.kcl')
+      expect(next.opening).toBe(session)
+      expect(tabs.selection.peek()?.workspace.id).toBe('modeling')
+      expect(tabs.selection.peek()?.arrangement).not.toBe(arrangement)
+      expect(tabs.items.peek()).toContain(original)
+      await act(() => tabs.selectTab(original))
+      expect(tabs.activeId.peek()).toBe(original.id)
+      expect(tabs.selection.peek()?.arrangement).toBe(arrangement)
+      expect(router.entry.search).toBe(search)
     }
   )
   it('opens Design from Home and reuses the same tab across different projects', async () => {
