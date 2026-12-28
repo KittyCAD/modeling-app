@@ -73,7 +73,7 @@ export function useProjectNativeMenu(
     const items: Partial<Record<MenuLabels, () => void>> = {
       'File.Duplicate project': () => {
         const project = findCatalogProjectByPath(
-          inputs.homeProjects.peek(),
+          inputs.projectCatalogEntries.peek(),
           session.project.peek().contents.path
         )
         selectCommand(commands.actor, {

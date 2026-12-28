@@ -14,14 +14,18 @@ export function useProjectSearch<T extends SearchableProject>(
   query: string
 ) {
   const currentProjects = projects ?? []
-  const searchableProjects = currentProjects.map(({ name, title }) => ({
-    name,
-    title,
-  }))
-  const searchKey = JSON.stringify(searchableProjects)
+  const searchableProjects =
+    query.length === 0
+      ? undefined
+      : currentProjects.map(({ name, title }) => ({
+          name,
+          title,
+        }))
+  const searchKey = searchableProjects && JSON.stringify(searchableProjects)
   // biome-ignore lint/correctness/useExhaustiveDependencies: searchKey contains the ordered fields Fuse indexes, excluding metadata-only changes.
   const fuse = useMemo(
     () =>
+      searchableProjects &&
       new Fuse(searchableProjects, {
         keys: [
           { name: 'title', weight: 0.8 },
@@ -33,10 +37,7 @@ export function useProjectSearch<T extends SearchableProject>(
     [searchKey]
   )
   const matchingIndices = useMemo(
-    () =>
-      query.length === 0
-        ? []
-        : fuse.search(query).map((result) => result.refIndex),
+    () => (!fuse ? [] : fuse.search(query).map((result) => result.refIndex)),
     [fuse, query]
   )
   // Matching depends on text; cards and sorting need the current metadata.

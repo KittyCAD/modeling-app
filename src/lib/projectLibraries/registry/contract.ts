@@ -199,12 +199,6 @@ export interface ProjectLibraryTypeContribution {
     onProgress?: (realizations: DirectoryProjectSummary[]) => void
   }) => Promise<DirectoryProjectSummary[]>
 }
-export function getHomeProjectEntriesForLibrary(
-  projects: readonly ProjectCatalogEntry[],
-  libraryId: string
-) {
-  return projects.filter((project) => project.libraryIds?.includes(libraryId))
-}
 export function combineProjectLibraryTypes(
   contributions: readonly ProjectLibraryTypeContribution[]
 ) {

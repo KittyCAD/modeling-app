@@ -3,7 +3,11 @@ import type { settingsLink } from '@src/lib/settings/navigation'
 import styles from './LibrariesArea.module.css'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
-import { homeLibraries as filterVisibleLibraries } from '@src/lib/homeProjects/visibility'
+import {
+  homeLibraries as filterVisibleLibraries,
+  projectsInLibraries,
+  projectsByLibrary,
+} from '@src/lib/homeProjects/visibility'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
@@ -47,10 +51,7 @@ import {
   keymapScopesFacet,
   keymapService,
 } from '@src/registry/contracts/keymap'
-import {
-  getHomeProjectEntriesForLibrary,
-  type ProjectLibraryTypeContribution,
-} from '@src/lib/projectLibraries/registry/contract'
+import { type ProjectLibraryTypeContribution } from '@src/lib/projectLibraries/registry/contract'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {
@@ -123,10 +124,10 @@ export default function Libraries() {
     }
   }, [app, directory])
   const apiToken = auth.useToken()
-  const homeProjectEntries = registry.observe(projectCatalogEntriesFacet).value
+  const catalogEntries = registry.observe(projectCatalogEntriesFacet).value
   const projectStatuses = useProjectStatuses(
     registry.required(cloudStorageService),
-    homeProjectEntries,
+    catalogEntries,
     apiToken
   )
   const homeProjectActions = registry.required(homeProjectActionsService)
@@ -174,16 +175,15 @@ export default function Libraries() {
       reportRejection
     )
   }
-  const scopedHomeProjectEntries =
+  const scopedProjects =
     libraryId && !selectedProjectLibrary
       ? []
-      : homeProjectEntries.filter((project) =>
-          project.libraryIds?.some((id) =>
-            visibleLibraries.some((library) => library.id === id)
-          )
+      : projectsInLibraries(
+          catalogEntries,
+          new Set(visibleLibraries.map(({ id }) => id))
         )
   const { query, setQuery } = useMemo(() => librarySearch(registry), [registry])
-  const searchResults = useProjectSearch(scopedHomeProjectEntries, query)
+  const searchResults = useProjectSearch(scopedProjects, query)
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
       ? findKeymapItemForCommand(
@@ -235,7 +235,7 @@ export default function Libraries() {
     [commands]
   )
   const projectLibraryDrag = useProjectLibraryDrag({
-    projects: homeProjectEntries,
+    projects: catalogEntries,
     projectActions: homeProjectActions,
     onDuplicateToLibrary: duplicateProjectToLibrary,
     canImportToLibrary: canCreateInLibrary,
@@ -347,7 +347,7 @@ export default function Libraries() {
                 !onHome || query ? undefined : navigation.focusProjectId
               }
               searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
+              projects={scopedProjects}
               projectsLoaded={projectsInitiallyLoaded}
               query={query}
               sort={sort}
@@ -362,7 +362,7 @@ export default function Libraries() {
               selectLibrary={selectLibrary}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
+              projects={scopedProjects}
               projectsLoaded={projectsInitiallyLoaded}
               settledLibraryIds={settledLibraryIds}
               query={query}
@@ -445,13 +445,11 @@ function ProjectLibraryOverview({
 
   const displayedProjects = query.length > 0 ? searchResults : projects
   const sortProjects = getSortFunction(sort)
+  const rows = projectsByLibrary(displayedProjects)
   const libraryRows = libraries
     .map((library) => ({
       library,
-      projects: getHomeProjectEntriesForLibrary(
-        displayedProjects,
-        library.id
-      ).toSorted(sortProjects),
+      projects: (rows.get(library.id) ?? []).toSorted(sortProjects),
     }))
     .filter(
       ({ library, projects }) =>

@@ -23,6 +23,23 @@ function renderProjectSearch(projects: Project[] | undefined) {
 }
 
 describe('useProjectSearch compatibility', () => {
+  test('skips reading search fields until there is a query', () => {
+    let reads = 0
+    const project = {
+      id: 'project',
+      get title() {
+        reads++
+        return 'Bracket'
+      },
+    }
+    const { result } = renderProjectSearch([project])
+    expect(result.current.searchResults[0]).toBe(project)
+    expect(reads).toBe(0)
+    act(() => result.current.setQuery('bracket'))
+    expect(result.current.searchResults[0]).toBe(project)
+    expect(reads).toBeGreaterThan(0)
+  })
+
   test('returns current project objects after metadata-only updates', () => {
     const projects: Project[] = [
       {

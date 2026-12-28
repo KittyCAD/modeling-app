@@ -25,7 +25,6 @@ import {
   combineProjectLibrarySettingDefaultPolicies,
   combineProjectLibrarySettingDefaults,
   combineProjectLibraryTypes,
-  getHomeProjectEntriesForLibrary,
   getProjectLibraryOperation,
   resolveProjectLibrarySettingDefaults,
 } from '@src/lib/projectLibraries/registry/contract'
@@ -630,38 +629,6 @@ describe('combineProjectLibrarySettingDefaults', () => {
         path: '/projects',
         type: 'directory',
       },
-    ])
-  })
-})
-
-describe('getHomeProjectEntriesForLibrary', () => {
-  test('returns entries that belong to the requested library', () => {
-    expect(
-      getHomeProjectEntriesForLibrary(
-        [
-          {
-            id: 'local:/projects/bracket',
-            source: 'local',
-            status: 'local',
-            libraryIds: ['default-project-directory'],
-            name: 'bracket',
-            readWriteAccess: true,
-          },
-          {
-            id: 'local:/projects/shared-bracket',
-            source: 'local',
-            status: 'synced',
-            libraryIds: ['default-project-directory', 'external'],
-            name: 'shared-bracket',
-            readWriteAccess: true,
-          },
-        ],
-        'external'
-      )
-    ).toEqual([
-      expect.objectContaining({
-        id: 'local:/projects/shared-bracket',
-      }),
     ])
   })
 })

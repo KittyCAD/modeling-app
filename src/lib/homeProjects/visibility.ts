@@ -34,6 +34,19 @@ export function projectsInLibraries(
   )
 }
 
+/** Build the overview rows in one pass, sharing entries across overlapping libraries. */
+export function projectsByLibrary(projects: readonly ProjectCatalogEntry[]) {
+  const rows = new Map<string, ProjectCatalogEntry[]>()
+  for (const project of projects) {
+    for (const id of project.libraryIds ?? []) {
+      const row = rows.get(id)
+      if (row) row.push(project)
+      else rows.set(id, [project])
+    }
+  }
+  return rows
+}
+
 export function visibleHomeLibraries(registry: Registry) {
   const types = registry.observe(projectLibraryTypesFacet).value
   const settings = registry.required(settingsService).current.value

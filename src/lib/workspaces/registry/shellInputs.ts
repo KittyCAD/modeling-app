@@ -45,7 +45,7 @@ export function workspaceShellInputs(registry: Registry) {
     definitions: registry.observe(workspaceDefinitionsFacet),
     visibility: computed(() => registry.optional(workspaceVisibilityService)),
     auth: computed(() => registry.optional(authService)),
-    homeProjects: registry.observe(projectCatalogEntriesFacet),
+    projectCatalogEntries: registry.observe(projectCatalogEntriesFacet),
     projectMenu: registry.observe(projectMenuItemsFacet),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
