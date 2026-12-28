@@ -229,11 +229,12 @@ function ProjectRow({
   const labelId = useId()
   const anchorName =
     '--project-actions-' + labelId.replace(/[^a-zA-Z0-9_-]/g, '')
-  const [editing, setEditing] = useState(false)
+  const [renameFrom, setRenameFrom] = useState<string>()
+  const editing = renameFrom !== undefined
   const renameInput = useRef<HTMLInputElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!expanded) setEditing(false)
+    if (!expanded) setRenameFrom(undefined)
     else if (editing) {
       queueMicrotask(() => {
         renameInput.current?.focus()
@@ -308,7 +309,7 @@ function ProjectRow({
       : undefined)
 
   function dismissRename() {
-    setEditing(false)
+    setRenameFrom(undefined)
     requestAnimationFrame(() => {
       if (document.activeElement === document.body) menuButton.current?.focus()
     })
@@ -326,7 +327,9 @@ function ProjectRow({
       input.reportValidity()
       return
     }
-    if (next !== name) await actions.rename(project, next)
+    if (next !== name && next !== renameFrom?.trim()) {
+      await actions.rename(project, next)
+    }
     dismissRename()
   }
 
@@ -394,7 +397,7 @@ function ProjectRow({
               <ProjectCardRenameForm
                 className={styles.renameForm}
                 ref={renameInput}
-                projectName={name}
+                projectName={renameFrom}
                 onDismiss={dismissRename}
                 onInput={() => renameInput.current?.setCustomValidity('')}
                 onSubmit={(event) => {
@@ -500,7 +503,7 @@ function ProjectRow({
                       label: 'Rename Project',
                       icon: 'sketch',
                       reason: renameDisabledReason,
-                      run: () => setEditing(true),
+                      run: () => setRenameFrom(name),
                     },
                     {
                       label: 'Manage in Libraries...',
