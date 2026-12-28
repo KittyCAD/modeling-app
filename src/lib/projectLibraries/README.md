@@ -19,15 +19,20 @@ presentation.
 
 ## Local discovery
 
-Both configured libraries and Project Operations use [the directory scanner](directoryScanner.ts).
-Only the library root is enumerated. For each visible immediate subdirectory,
-check for a root `project.toml` or `main.kcl`. Keep inaccessible folders visible
-so Home can explain access problems. A configured entrypoint is a hint. Resolving
-it, counting files and computing the latest edit across a tree require opening
-the project. Leave those facts unknown during discovery.
+Home and Project Operations query [known local projects](../knownProjects/knownProjects.ts)
+by path under the current library. Registration, refresh and search never list
+the library folder. The [directory scanner](directoryScanner.ts) checks known
+paths for availability, title and entrypoint hints. Missing paths stay in the
+index so reconnecting a drive restores its projects.
 
-Use **Open Folder** on desktop for a project without either marker. The command
-navigates directly to the chosen folder without adding it to a library.
+**Find Projects** explicitly lists one library's immediate children and remembers
+readable, non-hidden folders containing `project.toml` or `main.kcl`. On desktop,
+**Open Folder** also works for nested projects and folders without either marker.
+
+The device-local index stores one address per normalized path. Successful creates,
+imports, duplicates and clones add addresses. Deleting a project removes its
+address. Only selecting an opened local workspace records a visit, so a future
+Recent projects view can use the same records independently of library settings.
 
 ## How Home assembles the list
 

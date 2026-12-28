@@ -1,3 +1,5 @@
+import { rememberVisits } from '@src/lib/projectLibraries/registry/visits'
+import { knownProjects } from '@src/lib/knownProjects/registry'
 import { computed, effect, signal } from '@preact/signals-core'
 import { writeProjectTitleToProjectToml } from '@src/lib/desktop'
 import {
@@ -17,6 +19,7 @@ import {
 } from '@src/lib/projectLibraries'
 import {
   type DirectoryProjectSummary,
+  readKnownProjects,
   readProjectsFromProjectDirectory,
 } from '@src/lib/projectLibraries/directoryScanner'
 import {
@@ -619,10 +622,17 @@ function reportDirectoryProjectStatFailures({
 const directoryProjectLibraryType: Factory = defineFactory({
   dependencies: {
     fileOperations: fileOperationsObservations,
+    known: knownProjects,
+    libraries: projectLibrariesObservations,
     wasm: wasmObservations,
   },
   key: 'project-libraries.directory-library-type',
-  create: ({ fileOperations: fileOperationsInputs, wasm: wasmInputs }) => {
+  create: ({
+    known,
+    libraries,
+    fileOperations: fileOperationsInputs,
+    wasm: wasmInputs,
+  }) => {
     const fileOperations = () =>
       fileOperationsInputs.fileOperationsService.required()
     const getWasmPromise = () =>
@@ -642,6 +652,29 @@ const directoryProjectLibraryType: Factory = defineFactory({
       }
     }
     const operations: ProjectLibraryTypeOperations = {
+      discover: {
+        run: async ({ library, signal }) => {
+          const found = await readProjectsFromProjectDirectory({
+            fileOperations: fileOperations(),
+            projectDirectoryPath: library.path,
+            signal,
+            onProjectStatFailures: reportDirectoryProjectStatFailures,
+          })
+          signal.throwIfAborted()
+          await known.remember(found.map((project) => project.path))
+          refreshLocalProjectRealizations(library)
+          // The command bar still consumes the active directory's listing.
+          if (
+            libraries.projectLibrariesService.current.value
+              ?.projectDirectoryPath === library.path
+          ) {
+            await fileOperationsInputs.projectOperationsService.current.value
+              ?.listProjects(library.path)
+              .catch(reportRejection)
+          }
+          return found.length
+        },
+      },
       refresh: {
         run: ({ library }) => {
           refreshLocalProjectRealizations(library)
@@ -669,6 +702,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
             initialKclFile,
             initialProject,
           })
+          await known.remember([project.path]).catch(reportRejection)
           refreshLocalProjectRealizations(library)
           return { ...project, address: { type: 'local', path: project.path } }
         },
@@ -708,6 +742,9 @@ const directoryProjectLibraryType: Factory = defineFactory({
             requestedProjectTitle: getHomeProjectDisplayName(project),
             wasmInstance: await wasmInstancePromise,
           })
+          await known
+            .remember([fsZds.join(library.path, result.name)])
+            .catch(reportRejection)
           refreshLocalProjectRealizations(library)
           return result
         },
@@ -731,6 +768,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
             return
           }
           await fileOperations().remove(project.localProjectPath)
+          await known.forget(project.localProjectPath).catch(reportRejection)
           refreshLocalProjectRealizations(library)
         },
       },
@@ -758,6 +796,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
               requestedProjectTitle ?? getHomeProjectDisplayName(project),
             wasmInstancePromise,
           })
+          await known.remember([result.localProjectPath]).catch(reportRejection)
           refreshLocalProjectRealizations(library)
           return {
             ...result,
@@ -785,7 +824,8 @@ const directoryProjectLibraryType: Factory = defineFactory({
           run: async () => {
             const toRealization = (project: DirectoryProjectSummary) =>
               projectLibraryRealizationFromProject(project, library)
-            const projects = await readProjectsFromProjectDirectory({
+            const projects = await readKnownProjects({
+              known,
               fileOperations: fileOperations(),
               projectDirectoryPath: library.path,
               signal,
@@ -833,6 +873,7 @@ const directoryProjectLibraryDefaultPolicy = [
   ),
 ]
 const projectLibrariesExtension = [
+  rememberVisits,
   projectLibrariesRegistryService,
   configuredProjectLibraryRealizations,
   directoryProjectLibraryDefaultPolicy,

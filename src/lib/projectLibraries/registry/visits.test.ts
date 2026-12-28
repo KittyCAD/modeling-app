@@ -1,0 +1,69 @@
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
+import { provide, Registry } from 'plankton'
+import { expect, it, vi } from 'vitest'
+import { createKnownProjects } from '@src/lib/knownProjects/knownProjects'
+import { rememberVisits } from '@src/lib/projectLibraries/registry/visits'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { createArrangement } from '@src/lib/workspaces/layout'
+import { homeComposer } from '@src/lib/workspaces/presets'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+
+it('records an opened local folder outside any library only after its workspace commits', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+  const known = createKnownProjects(indexedDB)
+  const registry = new Registry()
+  const tabs = createWorkspaceTabs()
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  try {
+    await registry.configure([
+      provide(
+        workspaceTabsService,
+        Object.assign(
+          tabs,
+          createTabActions(
+            tabs,
+            () => undefined,
+            () => undefined,
+            () => undefined
+          )
+        )
+      ),
+      rememberVisits,
+    ])
+    const path = '/Other/Part'
+    const opening = projects.openProject({
+      contents: { name: 'Part', path, children: [] },
+      metadata: { title: 'Part', readWriteAccess: true },
+    })
+    tabs.visitProject(
+      { scope: 'project', project: { kind: 'local', path } },
+      opening,
+      projects.retain
+    )
+    expect(await known.inDirectory('/Other')).toEqual([])
+    tabs.connectSelection(() => ({
+      entryKey: 'committed',
+      tabId: tabs.activeId.value!,
+      workspace: homeComposer,
+      arrangement: createArrangement(homeComposer),
+      select: vi.fn(),
+      options: [homeComposer],
+    }))
+    await expect
+      .poll(() => known.inDirectory('/Other'))
+      .toEqual([
+        { address: { type: 'local', path }, lastOpenedAt: expect.any(Number) },
+      ])
+  } finally {
+    await registry.dispose()
+    tabs.dispose()
+    await known.dispose()
+    vi.unstubAllGlobals()
+  }
+})

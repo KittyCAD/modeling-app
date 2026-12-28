@@ -1,3 +1,6 @@
+import { mountedCloudPath } from '@src/lib/cloudProjects/runtime/paths'
+import { reportRejection } from '@src/lib/trap'
+import type { KnownProjects } from '@src/lib/knownProjects/knownProjects'
 import type { DirectoryProjectSummary } from '@src/lib/projectLibraries/directoryScanner'
 import { type ReadonlySignal, signal } from '@preact/signals-core'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
@@ -24,6 +27,7 @@ export interface CreateProjectOptions {
 }
 
 export interface ProjectOperationsDependencies {
+  readonly known?: Pick<KnownProjects, 'inDirectory' | 'remember' | 'forget'>
   readonly operations: FileOperationsRegistryService
   readonly wasm: () => Promise<ModuleType>
   /** Own a bulk edit's persistence boundary, when supplied by a backend. */
@@ -82,11 +86,12 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
     pending,
     listProjects: (directory: string) =>
       run(async () => {
-        const { readProjectsFromProjectDirectory } = await import(
+        const { readKnownProjects } = await import(
           '@src/lib/projectLibraries/directoryScanner'
         )
         const generation = ++listGeneration
-        const result = await readProjectsFromProjectDirectory({
+        const result = await readKnownProjects({
+          known: deps.known ?? { inDirectory: async () => [] },
           fileOperations: operations,
           projectDirectoryPath: directory,
         })
@@ -98,7 +103,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
         const { createProjectInLocalDirectory } = await import(
           '@src/lib/projectLibraries/operations'
         )
-        return createProjectInLocalDirectory({
+        const project = await createProjectInLocalDirectory({
           fileOperations: operations,
           projectDirectoryPath: options.directory,
           requestedProjectName: options.name,
@@ -106,6 +111,8 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
           wasmInstancePromise: deps.wasm(),
           initialProject: options.initialProject,
         })
+        await deps.known?.remember([project.path]).catch(reportRejection)
+        return project
       }),
     renameProject: (path: string, title: string) =>
       run(async () => {
@@ -138,9 +145,14 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
           wasmInstance: await deps.wasm(),
         })
         const path = fsZds.join(fsZds.dirname(project.path), result.name)
+        await deps.known?.remember([path]).catch(reportRejection)
         return { ...result, path }
       }),
-    deleteProject: (path: string) => run(() => operations.remove(path)),
+    deleteProject: (path: string) =>
+      run(async () => {
+        await operations.remove(path)
+        await deps.known?.forget(path).catch(reportRejection)
+      }),
     writeFiles: (
       root: string,
       files: readonly { path: string; contents: FileContents }[],
@@ -190,7 +202,12 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
           }
           return paths
         }
-        return deps.batch ? deps.batch(root, work) : work(operations)
+        const paths = await (deps.batch
+          ? deps.batch(root, work)
+          : work(operations))
+        if (paths.length && !mountedCloudPath(root))
+          await deps.known?.remember([root]).catch(reportRejection)
+        return paths
       })
     },
     applyEdits: (

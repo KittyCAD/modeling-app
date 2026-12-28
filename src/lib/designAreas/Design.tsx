@@ -1,3 +1,4 @@
+import { DiscoverProjects } from '@src/lib/homeProjects/DiscoverProjects'
 import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import {
@@ -660,6 +661,14 @@ export default function Projects() {
       }}
     />
   )
+  const discover = (
+    <DiscoverProjects
+      registry={registry}
+      libraries={visible.libraries.filter((library) =>
+        selected.has(library.id)
+      )}
+    />
+  )
   const importProject = (
     <ActionButton
       Element="button"
@@ -696,6 +705,7 @@ export default function Projects() {
           }
         >
           {create}
+          {discover}
           {importProject}
           <ActionButton
             Element="button"
@@ -733,6 +743,7 @@ export default function Projects() {
             />
             {libraryFilter}
             <div className={styles.projectActions}>
+              {discover}
               {importProject}
               {create}
             </div>

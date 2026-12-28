@@ -3,7 +3,7 @@ import { createProjectOperations } from '@src/lib/projectSession/projectOperatio
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import noopfs from '@src/lib/fs-zds/noopfs'
-import { readProjectsFromProjectDirectory } from '@src/lib/projectLibraries/directoryScanner'
+import { readKnownProjects } from '@src/lib/projectLibraries/directoryScanner'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import type { Project } from '@src/lib/project'
 import fc from 'fast-check'
@@ -15,14 +15,14 @@ vi.mock('@src/lib/desktop', () => ({
   ensureProjectTomlTitle: vi.fn(async () => {}),
 }))
 vi.mock('@src/lib/projectLibraries/directoryScanner', () => ({
-  readProjectsFromProjectDirectory: vi.fn(),
+  readKnownProjects: vi.fn(),
 }))
 
 let memory: ReturnType<typeof createMemoryFileSystem>
 let scheduler: ReturnType<typeof createFileOperationsScheduler>
 
 beforeEach(async () => {
-  vi.mocked(readProjectsFromProjectDirectory).mockReset()
+  vi.mocked(readKnownProjects).mockReset()
   memory = createMemoryFileSystem({ ...noopfs.impl, ...posix })
   await memory.mkdir('/project', { recursive: true })
   await memory.mkdir('/outside', { recursive: true })
@@ -46,6 +46,32 @@ const invalidPaths = fc.constantFrom(
 )
 
 describe('project file operations on MemoryFS', () => {
+  it('remembers a successful local import until deletion and ignores failed writes and cloud mounts', async () => {
+    const known = {
+      inDirectory: vi.fn(),
+      remember: vi.fn(async () => true),
+      forget: vi.fn(async () => {}),
+    }
+    const projects = createProjectOperations({
+      known,
+      operations: scheduler.operations,
+      wasm: vi.fn(),
+    })
+    await expect(
+      projects.writeFiles('/project', [
+        { path: '../outside/model.kcl', contents: 'bad' },
+      ])
+    ).rejects.toThrow()
+    const files = [{ path: 'model.kcl', contents: 'ok' }]
+    await memory.mkdir('/__zoo_cloud__/id', { recursive: true })
+    await projects.writeFiles('/__zoo_cloud__/id', files)
+    expect(known.remember).not.toHaveBeenCalled()
+    await projects.writeFiles('/project', files)
+    expect(known.remember).toHaveBeenCalledWith(['/project'])
+    await projects.deleteProject('/project')
+    expect(known.forget).toHaveBeenCalledWith('/project')
+  })
+
   it('rejects an invalid path anywhere in an edit batch without changing storage', async () => {
     const projects = createProjectOperations({
       operations: scheduler.operations,
@@ -88,7 +114,7 @@ describe('project file operations on MemoryFS', () => {
   it('keeps the newer project listing when an older request finishes last', async () => {
     const older = Promise.withResolvers<Project[]>()
     const newer = Promise.withResolvers<Project[]>()
-    vi.mocked(readProjectsFromProjectDirectory)
+    vi.mocked(readKnownProjects)
       .mockReturnValueOnce(older.promise)
       .mockReturnValueOnce(newer.promise)
     const projects = createProjectOperations({
@@ -97,7 +123,7 @@ describe('project file operations on MemoryFS', () => {
     })
     const first = projects.listProjects('/older')
     await vi.waitFor(() =>
-      expect(readProjectsFromProjectDirectory).toHaveBeenCalledWith(
+      expect(readKnownProjects).toHaveBeenCalledWith(
         expect.objectContaining({ projectDirectoryPath: '/older' })
       )
     )
@@ -114,9 +140,7 @@ describe('project file operations on MemoryFS', () => {
 
   it('deletes a project while unrelated discovery is still pending', async () => {
     const listing = Promise.withResolvers<Project[]>()
-    vi.mocked(readProjectsFromProjectDirectory).mockReturnValueOnce(
-      listing.promise
-    )
+    vi.mocked(readKnownProjects).mockReturnValueOnce(listing.promise)
     const projects = createProjectOperations({
       operations: scheduler.operations,
       wasm: vi.fn(),

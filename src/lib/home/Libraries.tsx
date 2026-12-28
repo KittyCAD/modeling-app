@@ -1,3 +1,4 @@
+import { DiscoverProjects } from '@src/lib/homeProjects/DiscoverProjects'
 import type { settingsLink } from '@src/lib/settings/navigation'
 import styles from './LibrariesArea.module.css'
 import { libraryView } from '@src/lib/workspaces/presets'
@@ -296,7 +297,15 @@ export default function Libraries() {
         <HomeHeader
           librarySettings={directorySettings}
           compact
-          viewControls={viewControls}
+          viewControls={
+            <>
+              <DiscoverProjects
+                registry={registry}
+                libraries={visibleLibraries}
+              />
+              {viewControls}
+            </>
+          }
           onCreateProject={openCreateProjectCommand}
           allLibrariesHref={PATHS.HOME + '?workspace=' + libraryView.id}
           selectLibrary={selectLibrary}

@@ -2,11 +2,8 @@ import {
   PROJECT_ENTRYPOINT,
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
-import {
-  readProjectTomlMetadata,
-  isPathNotFoundError,
-  mkdirOrNOOP,
-} from '@src/lib/desktop'
+import { readProjectTomlMetadata, isPathNotFoundError } from '@src/lib/desktop'
+import type { KnownProjects } from '@src/lib/knownProjects/knownProjects'
 import type { FileStat } from '@src/lib/fileSystem/fileOperations'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import fsZds from '@src/lib/fs-zds'
@@ -42,20 +39,44 @@ function sortProjectDirectoryEntriesByModifiedDesc(
   )
 }
 
-/** List projects in one directory library without changing their storage paths. */
-export async function readProjectsFromProjectDirectory({
-  fileOperations,
-  projectDirectoryPath,
-  signal,
-  onProgress,
-  onProjectStatFailures,
-}: {
+interface Listing {
   fileOperations: FileOperationsRegistryService
   projectDirectoryPath: string
   signal?: AbortSignal
   onProgress?: (projects: DirectoryProjectSummary[]) => void
   onProjectStatFailures?: (failure: { error: unknown; count: number }) => void
-}) {
+}
+
+/** Only the explicit Find Projects action may enumerate the library root. */
+export async function readProjectsFromProjectDirectory(input: Listing) {
+  const { fileOperations, projectDirectoryPath } = input
+  const names = await fileOperations.readDirectory(projectDirectoryPath)
+  const paths = names
+    .filter((name) => !name.startsWith('.'))
+    .map((name) => fsZds.join(projectDirectoryPath, name))
+  return summaries(input, paths, 'discover')
+}
+
+export async function readKnownProjects(
+  input: Listing & { known: Pick<KnownProjects, 'inDirectory'> }
+) {
+  const rows = await input.known.inDirectory(input.projectDirectoryPath)
+  return summaries(
+    input,
+    rows
+      .map((row) => row.address.path)
+      .filter((path) =>
+        getRelativePathIfContained(input.projectDirectoryPath, path)
+      ),
+    'known'
+  )
+}
+
+async function summaries(
+  { fileOperations, signal, onProgress, onProjectStatFailures }: Listing,
+  paths: readonly string[],
+  mode: 'known' | 'discover'
+) {
   const projects: DirectoryProjectSummary[] = []
 
   const sendProgress = (folders: DirectoryProjectSummary[]) => {
@@ -76,24 +97,12 @@ export async function readProjectsFromProjectDirectory({
     }
   }
 
-  await mkdirOrNOOP(fileOperations, projectDirectoryPath)
   const entries: ProjectDirectoryEntry[] = []
   let firstProjectStatFailure: unknown
   let projectStatFailureCount = 0
 
-  // Gotcha: readdir will list folders even without read/write access to the
-  // parent directory path. Each candidate still needs to be stat/read checked.
-  for (const entry of await fileOperations.readDirectory(
-    projectDirectoryPath
-  )) {
-    if (signal?.aborted) {
-      return projects
-    }
-    if (entry.startsWith('.')) {
-      continue
-    }
-
-    const projectPath = fsZds.join(projectDirectoryPath, entry)
+  for (const projectPath of paths) {
+    if (signal?.aborted) return projects
     let stat: FileStat
     try {
       stat = await fileOperations.stat(projectPath)
@@ -106,7 +115,7 @@ export async function readProjectsFromProjectDirectory({
     }
     if (stat.kind === 'directory') {
       entries.push({
-        name: entry,
+        name: fsZds.basename(projectPath),
         path: projectPath,
         modified: stat.modifiedAt,
       })
@@ -121,6 +130,7 @@ export async function readProjectsFromProjectDirectory({
     const readWriteAccess = await fileOperations
       .canReadWrite(entry.path)
       .catch(() => false)
+    if (!readWriteAccess && mode === 'discover') continue
     let metadata
     let defaultFile: string | undefined
     if (readWriteAccess) {
@@ -137,7 +147,7 @@ export async function readProjectsFromProjectDirectory({
         if (!defaultFile) {
           const main = fsZds.join(entry.path, PROJECT_ENTRYPOINT)
           if (await isFile(main)) defaultFile = main
-          else if (!metadata) continue
+          else if (!metadata && mode === 'discover') continue
         }
       } catch (error) {
         if (projectStatFailureCount === 0) firstProjectStatFailure = error

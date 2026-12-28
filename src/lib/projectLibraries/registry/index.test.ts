@@ -1,8 +1,3 @@
-import { posix } from '@chainner/node-path'
-import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
-import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
-import noopfs from '@src/lib/fs-zds/noopfs'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { signal } from '@preact/signals-core'
 import {
   type ProjectLibrarySetting,
@@ -25,7 +20,6 @@ import { settingsService } from '@src/registry/contracts/settings'
 import { waitFor } from '@testing-library/react'
 import { contribute, type InputOf, provide, Registry } from 'plankton'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
 function createSettingsService(libraries: readonly ProjectLibrarySetting[]) {
   const current = signal({
@@ -54,44 +48,6 @@ describe('project library realizations registry service', () => {
     registry = undefined
     vi.restoreAllMocks()
     vi.useRealTimers()
-  })
-  it('lists and refreshes a configured library without WASM or project directory reads', async () => {
-    const memory = createMemoryFileSystem({ ...noopfs.impl, ...posix })
-    await memory.mkdir('/projects/bracket/parts', { recursive: true })
-    await memory.writeFile('/projects/bracket/main.kcl', new Uint8Array())
-    await memory.writeFile('/projects/bracket/parts/bolt.kcl', new Uint8Array())
-    const scheduler = createFileOperationsScheduler(memory)
-    const readDirectory = vi.fn(scheduler.operations.readDirectory)
-    const directory = { title: 'Local', path: '/projects', type: 'directory' }
-    const app = new Registry()
-    try {
-      await app.configure([
-        provide(fileOperationsService, {
-          ...scheduler.operations,
-          readDirectory,
-        }),
-        provide(settingsService, createSettingsService([directory])),
-        projectLibrariesExtension,
-      ])
-      const rows = () => app.get(projectLibraryRealizationsFacet)
-      await vi.waitFor(() =>
-        expect(rows().map((row) => row.localProjectPath)).toEqual([
-          '/projects/bracket',
-        ])
-      )
-      await memory.writeFile(
-        '/projects/bracket/project.toml',
-        new TextEncoder().encode('title = "New title"')
-      )
-      app.required(projectLibraryRealizationsService).invalidate()
-      await vi.waitFor(() => expect(rows()[0]?.title).toBe('New title'))
-      expect(new Set(readDirectory.mock.calls.map(([path]) => path))).toEqual(
-        new Set(['/projects'])
-      )
-    } finally {
-      await app.dispose()
-      await scheduler.dispose()
-    }
   })
   it('keeps directory scans cached when the cloud catalog changes', async () => {
     const readRealizations = vi.fn(async () => [])
