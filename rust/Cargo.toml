@@ -96,6 +96,7 @@ redundant_clone = "warn"
 result_large_err = "allow"
 significant_drop_in_scrutinee = "warn"
 suspicious_operation_groupings = "warn"
+todo = "warn"
 unused_result_ok = "warn"
 unwrap_in_result = "warn"
 
