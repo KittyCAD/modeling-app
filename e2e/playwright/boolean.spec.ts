@@ -80,10 +80,7 @@ test.describe('Point and click for boolean workflows', { tag: '@web' }, () => {
         await expect(targets).toHaveText('1 sweep')
 
         // For subtract, select the tool separately.
-        if (operationName !== 'subtract') {
-          // should down shift key to select multiple objects
-          await page.keyboard.down('Shift')
-        } else {
+        if (operationName === 'subtract') {
           await modelingDialog.selection('Tools').click()
           await expect(modelingDialog.selection('Tools')).toHaveAttribute(
             'aria-pressed',
@@ -91,32 +88,22 @@ test.describe('Point and click for boolean workflows', { tag: '@web' }, () => {
           )
         }
 
-        // Local selection resolves asynchronously; keep Shift held until both
-        // bodies are selected rather than releasing it on the first pixel diff.
-        try {
-          // Select second object
-          const [clickSecondObject] = await scene.makeSelectionHelpers({
-            kind: 'bodyFace',
-            id: await getEndCapId(page, 'extrude002'),
-          })
-          await clickSecondObject({ pixelDiff: 50 })
+        // Select second object
+        const [clickSecondObject] = await scene.makeSelectionHelpers({
+          kind: 'bodyFace',
+          id: await getEndCapId(page, 'extrude002'),
+        })
+        await clickSecondObject({ pixelDiff: 50 })
 
-          if (operationName === 'subtract') {
-            await expect(modelingDialog.selection('Solids')).toHaveText(
-              '1 sweep'
+        if (operationName === 'subtract') {
+          await expect(modelingDialog.selection('Solids')).toHaveText('1 sweep')
+          await expect(modelingDialog.selection('Tools')).toHaveText('1 sweep')
+        } else {
+          await expect(
+            modelingDialog.selection(
+              operationName === 'split' ? 'Targets' : 'Solids'
             )
-            await expect(modelingDialog.selection('Tools')).toHaveText(
-              '1 sweep'
-            )
-          } else {
-            await expect(
-              modelingDialog.selection(
-                operationName === 'split' ? 'Targets' : 'Solids'
-              )
-            ).toHaveText('2 sweeps')
-          }
-        } finally {
-          await page.keyboard.up('Shift')
+          ).toHaveText('2 sweeps')
         }
         await modelingDialog.submit()
         await scene.settled()
