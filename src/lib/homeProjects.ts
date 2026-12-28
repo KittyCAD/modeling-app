@@ -39,6 +39,13 @@ export function homeProjectDisplayNameExists({
   projectId: string
 }) {
   const selected = entries?.find((project) => project.id === projectId)
+  const pending = selected && { ...selected, title: requestedName }
+  if (pending?.source === 'local') {
+    pending.title = getProjectDisplayName(pending)
+  }
+  const namesToCheck = pending
+    ? [requestedName, getHomeProjectDisplayName(pending)]
+    : [requestedName]
   return Boolean(
     entries?.some(
       (project) =>
@@ -46,7 +53,7 @@ export function homeProjectDisplayNameExists({
         (!selected?.libraryIds?.length ||
           !project.libraryIds?.length ||
           project.libraryIds.some((id) => selected.libraryIds!.includes(id))) &&
-        getHomeProjectDisplayName(project) === requestedName
+        namesToCheck.includes(getHomeProjectDisplayName(project))
     )
   )
 }
