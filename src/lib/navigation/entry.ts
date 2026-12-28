@@ -14,8 +14,6 @@ export type Destination = string | Partial<Address>
 export type NavigationOptions = {
   replace?: boolean
   state?: Entry['state']
-  /** Leave an in-flight navigation alone when an async action finishes. */
-  ifIdle?: boolean
   /** Run only after this destination commits, never on failure, cancellation or redirect. */
   onCommit?: () => void
 }

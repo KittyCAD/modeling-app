@@ -118,8 +118,7 @@ const extension = factory({
               ?.currentSession.peek()
             if (current !== session || router.selection.peek() !== selection)
               return
-            const target = projectRoute({ type: 'cloud', projectId })
-            await router.navigate(target, { ifIdle: !canEdit })
+            await router.navigate(projectRoute({ type: 'cloud', projectId }))
           },
         })
       }

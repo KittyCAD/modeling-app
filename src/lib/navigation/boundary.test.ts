@@ -262,19 +262,6 @@ function switchingTabs(loader: NonNullable<Screen['loader']>) {
   return { tabs, actions, slow, current, navigation, push }
 }
 
-it('ignores a late copy while another project opens', async () => {
-  const pending = Promise.withResolvers<undefined>()
-  const { service } = mount('/project/original', [
-    { path: '/project/next', loader: () => pending.promise },
-  ])
-  const switching = service.navigate('/project/next')
-  await service.navigate('/project/copy', { ifIdle: true })
-  expect(location.pathname).toBe('/project/original')
-  pending.resolve(undefined)
-  await switching
-  expect(location.pathname).toBe('/project/next')
-})
-
 it('cancels the pending selection when the user reselects the displayed tab', async () => {
   const pending = Promise.withResolvers<undefined>()
   const { tabs, actions, slow, current, push } = switchingTabs(
