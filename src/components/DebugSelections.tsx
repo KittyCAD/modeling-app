@@ -1,19 +1,8 @@
 import { EditorSelection } from '@codemirror/state'
-import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { getCodeRefsByArtifactId } from '@src/lang/std/artifactGraph'
-import {
-  ROOT_MODULE_ID,
-  countOperations,
-  emptyOperationsByModule,
-  getOperationsForModule,
-} from '@src/lang/wasm'
 import type { ArtifactGraph, SourceRange } from '@src/lang/wasm'
 import type { KclManager } from '@src/lang/KclManager'
-import {
-  filterOperations,
-  groupOperationTypeStreaks,
-} from '@src/lib/operations'
 import { processCodeMirrorRanges } from '@src/lib/selections'
 import { reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
@@ -28,11 +17,8 @@ type DebugSelectionModel = Pick<
   | 'artifactIndex'
   | 'ast'
   | 'engineCommandManager'
-  | 'errors'
-  | 'execState'
   | 'highlightRange'
   | 'isShiftDown'
-  | 'lastSuccessfulOperations'
   | 'sceneEntitiesManager'
   | 'selectRange'
   | 'setHighlightRange'
@@ -73,29 +59,11 @@ function formatArtifactGraph(
     let codeRefToIds: string[] = []
     let sourceRanges: SourceRange[] = []
     let range: SourceRange | null = null
-    let featureTreeFromSourceRange: ReturnType<typeof computeOperationList> = []
     if ('codeRef' in artifact && artifact.codeRef) {
       const codeRef = artifact.codeRef
       range = codeRef.range
       codeRefToIds = codeRangeToIds(codeRef.range, wasmInstance, deps)
       sourceRanges = idToCodeRange(id, deps) || []
-      const result = computeOperationList(
-        generateOperationList(deps),
-        wasmInstance,
-        deps
-      )
-      const featureTrees = result.filter((feature) => {
-        if ('sourceRange' in feature) {
-          return (
-            codeRef?.range[0] === feature.sourceRange[0] &&
-            codeRef?.range[1] === feature.sourceRange[1] &&
-            codeRef?.range[2] === feature.sourceRange[2]
-          )
-        } else {
-          return false
-        }
-      })
-      featureTreeFromSourceRange = featureTrees
     }
     return {
       id,
@@ -103,7 +71,6 @@ function formatArtifactGraph(
       range,
       codeRefToIds,
       sourceRanges,
-      featureTreeFromSourceRange,
     }
   })
   return idsWithTypes
@@ -210,56 +177,6 @@ function idToCodeRange(id: string, deps: SelectionDeps) {
   }
 }
 
-// Ported from the feature tree codebase
-function generateOperationList(deps: SelectionDeps) {
-  const { kclManager } = deps
-  // If there are parse errors we show the last successful operations
-  // and overlay a message on top of the pane
-  const parseErrors = kclManager.errors.filter((e) => e.kind !== 'engine')
-
-  // If there are engine errors we show the successful operations
-  // Errors return an operation list, so use the longest one if there are multiple
-  const longestErrorOperationList = kclManager.errors.reduce((acc, error) => {
-    return countOperations(error.operations) > countOperations(acc)
-      ? error.operations
-      : acc
-  }, emptyOperationsByModule())
-
-  const unfilteredOperationList = !parseErrors.length
-    ? !kclManager.errors.length
-      ? kclManager.execState.operations
-      : longestErrorOperationList
-    : kclManager.lastSuccessfulOperations
-
-  // We filter out operations that are not useful to show in the feature tree
-  const operationList = groupOperationTypeStreaks(
-    filterOperations(
-      getOperationsForModule(unfilteredOperationList, ROOT_MODULE_ID)
-    ),
-    ['VariableDeclaration']
-  )
-
-  return operationList.flat()
-}
-
-// A helper function that will append more data from reading the operation list
-// This will be used for rendering in the DOM
-function computeOperationList(
-  operationList: Operation[],
-  wasmInstance: ModuleType,
-  deps: SelectionDeps
-) {
-  const idsWithTypes = operationList.map((operation) => {
-    let codeRefToIds: string[] = []
-    if ('sourceRange' in operation) {
-      const sourceRange: SourceRange = operation.sourceRange
-      codeRefToIds = codeRangeToIds(sourceRange, wasmInstance, deps)
-    }
-    return { codeRefToIds, ...operation }
-  })
-  return idsWithTypes
-}
-
 export function DebugSelections({ kclManager }: SelectionDeps) {
   const deps: SelectionDeps = useMemo(
     () => ({
@@ -285,10 +202,6 @@ export function DebugSelections({ kclManager }: SelectionDeps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [kclManager.artifactGraph])
 
-  const operationList = useMemo(() => {
-    return computeOperationList(generateOperationList(deps), wasmInstance, deps)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [kclManager.artifactGraph])
   return (
     <details data-testid="debug-selections" className="relative">
       <summary>Selections Debugger</summary>
@@ -387,110 +300,6 @@ export function DebugSelections({ kclManager }: SelectionDeps) {
                   )
                 })}
               </div>
-              <div className="ml-2 text-xs">Range to Feature Tree item(s)</div>
-              <div className="ml-4 text-xs flex flex-col justify-between">
-                {artifact.featureTreeFromSourceRange.map((operation) => {
-                  let highlightMyRange = false
-                  let range: SourceRange = defaultSourceRange()
-                  let name: string = '[name not found]'
-                  if ('sourceRange' in operation) {
-                    highlightMyRange =
-                      operation.sourceRange.join(',') === selectedRange
-                    range = operation.sourceRange
-                  }
-                  if ('name' in operation) {
-                    name = operation.name
-                  }
-                  return (
-                    <div className="text-xs flex flex-col justify-between">
-                      <div className="flex flex-row justify-between">
-                        <div>{name}</div>
-                        <div>{operation.type}</div>
-                        <div
-                          className={`ml-2 cursor-pointer ${highlightMyRange ? highlightMinor : ''}`}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => {
-                            selectCodeMirrorRange(range, deps).catch(
-                              reportRejection
-                            )
-                            const rangeString = range.join(',')
-                            setSelectedRange(rangeString)
-                          }}
-                        >
-                          {`[${range}]` || ''}
-                        </div>
-                      </div>
-                      {operation?.codeRefToIds?.map((id) => {
-                        const highlightMyId = id === selectedId
-                        return (
-                          <div
-                            className={`ml-4 cursor-pointer ${highlightMyId ? highlightMinor : ''}`}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => {
-                              selectionFromId(id, deps).catch(reportRejection)
-                              setSelectedId(id)
-                            }}
-                          >
-                            {id}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
-        <div>Feature Tree</div>
-        {operationList.map((operation) => {
-          let highlightMyRange = false
-          let range: SourceRange = defaultSourceRange()
-          let name: string = '[name not found]'
-          if ('sourceRange' in operation) {
-            highlightMyRange =
-              operation?.sourceRange?.join(',') === selectedRange
-            range = operation.sourceRange
-          }
-          if ('name' in operation) {
-            name = operation.name
-          }
-          return (
-            <div className="text-xs flex flex-col justify-between">
-              <div className="flex flex-row justify-between">
-                <div>{name}</div>
-                <div>{operation.type}</div>
-                <div
-                  className={`ml-2 cursor-pointer ${highlightMyRange ? highlightMinor : ''}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    selectCodeMirrorRange(range, deps).catch(reportRejection)
-                    const rangeString = range.join(',')
-                    setSelectedRange(rangeString)
-                  }}
-                >
-                  {`[${range}]` || ''}
-                </div>
-              </div>
-              {operation.codeRefToIds.map((id) => {
-                const highlightMyId = id === selectedId
-                return (
-                  <div
-                    className={`ml-4 cursor-pointer ${highlightMyId ? highlightMinor : ''}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      selectionFromId(id, deps).catch(reportRejection)
-                      setSelectedId(id)
-                    }}
-                  >
-                    {id}
-                  </div>
-                )
-              })}
             </div>
           )
         })}
