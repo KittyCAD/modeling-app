@@ -11,7 +11,7 @@ Compute the cosine of a number.
 cos(@num: number(Angle)): number
 ```
 
-
+Call `cos(30deg)` directly, without an import or a module prefix.
 
 ### Arguments
 

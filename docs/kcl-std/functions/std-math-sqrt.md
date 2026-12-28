@@ -11,7 +11,7 @@ Compute the square root of a number.
 sqrt(@input: number): number
 ```
 
-
+Call `sqrt(25)` directly, without an import or a module prefix.
 
 ### Arguments
 

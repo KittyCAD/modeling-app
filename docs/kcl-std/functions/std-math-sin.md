@@ -11,7 +11,7 @@ Compute the sine of a number.
 sin(@num: number(Angle)): number
 ```
 
-
+Call `sin(30deg)` directly, without an import or a module prefix.
 
 ### Arguments
 

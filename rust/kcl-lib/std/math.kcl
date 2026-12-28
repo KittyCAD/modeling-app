@@ -1,4 +1,11 @@
 /// Functions for mathematical operations and some useful constants.
+///
+/// KCL makes the functions and constants in `std::math` available by default.
+/// Use names like `sin`, `cos`, `tan`, `sqrt`, and `PI` directly, without an import
+/// or a module prefix.
+///
+/// For example, `reach = armLength * cos(tilt)` gives the horizontal reach of
+/// an arm tilted up from horizontal. Changing `tilt` updates `reach`.
 
 @no_std
 @settings(defaultLengthUnit = mm, experimentalFeatures = allow)
@@ -59,6 +66,8 @@ export TAU = 6.28318530717958647692528676655900577_
 
 /// Compute the cosine of a number.
 ///
+/// Call `cos(30deg)` directly, without an import or a module prefix.
+///
 /// ```kcl,legacySketch
 /// exampleSketch = startSketchOn(XZ)
 ///   |> startProfile(at = [0, 0])
@@ -76,6 +85,8 @@ export fn cos(@num: number(Angle)): number {}
 
 /// Compute the sine of a number.
 ///
+/// Call `sin(30deg)` directly, without an import or a module prefix.
+///
 /// ```kcl,legacySketch
 /// exampleSketch = startSketchOn(XZ)
 ///   |> startProfile(at = [0, 0])
@@ -92,6 +103,8 @@ export fn cos(@num: number(Angle)): number {}
 export fn sin(@num: number(Angle)): number {}
 
 /// Compute the tangent of a number.
+///
+/// Call `tan(30deg)` directly, without an import or a module prefix.
 ///
 /// ```kcl,legacySketch
 /// exampleSketch = startSketchOn(XZ)
@@ -220,6 +233,8 @@ export fn rem(
 ): number {}
 
 /// Compute the square root of a number.
+///
+/// Call `sqrt(25)` directly, without an import or a module prefix.
 ///
 /// ```kcl,legacySketch
 /// exampleSketch = startSketchOn(XZ)

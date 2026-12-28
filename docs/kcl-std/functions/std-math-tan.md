@@ -11,7 +11,7 @@ Compute the tangent of a number.
 tan(@num: number(Angle)): number
 ```
 
-
+Call `tan(30deg)` directly, without an import or a module prefix.
 
 ### Arguments
 

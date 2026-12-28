@@ -7,6 +7,12 @@ layout: manual
 
 Functions for mathematical operations and some useful constants. 
 
+KCL makes the functions and constants in `std::math` available by default.
+Use names like `sin`, `cos`, `tan`, `sqrt`, and `PI` directly, without an import
+or a module prefix.
+
+For example, `reach = armLength * cos(tilt)` gives the horizontal reach of
+an arm tilted up from horizontal. Changing `tilt` updates `reach`.
 
 
 
