@@ -836,6 +836,32 @@ describe('keymap extension', () => {
     target.remove()
     await registry.dispose()
   })
+  it('leaves Escape to an open sketch menu before canceling the sketch action', async () => {
+    const send = vi.fn()
+    const scope = MODE_SKETCH_SOLVE_KEYMAP_SCOPE
+    const registry = await createRegistryWithKeymapItems([], {
+      commands: [createTestCommand('zds.toolbar.sketch.cancel', [scope])],
+      send,
+    })
+    const keymap = registry.required(keymapService)
+    keymap.applyScope(scope)
+    const toolbar = document.createElement('div')
+    toolbar.dataset.currentMode = 'sketchSolve'
+    const trigger = document.createElement('button')
+    trigger.setAttribute('aria-controls', 'constraints')
+    toolbar.append(trigger)
+    const escape = () =>
+      createKeyboardEventWithTarget('Escape', trigger, { cancelable: true })
+    trigger.setAttribute('aria-expanded', 'true')
+    const first = escape()
+    expect(keymap.handleKeyDown(first, { source: 'global' })).toBe(false)
+    expect(first.defaultPrevented).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+    trigger.setAttribute('aria-expanded', 'false')
+    expect(keymap.handleKeyDown(escape(), { source: 'global' })).toBe(true)
+    expect(send).toHaveBeenCalledOnce()
+    await registry.dispose()
+  })
   it('ignores unmodified global shortcuts from input targets', async () => {
     const registry = await createRegistryWithKeymapItems([
       {

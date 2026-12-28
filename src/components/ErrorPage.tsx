@@ -155,16 +155,14 @@ export const ErrorPage = ({ error }: { error: unknown }) => {
             </>
           ) : (
             <>
-              {isDesktop() && (
-                <ActionButton
-                  Element="link"
-                  to={PATHS.INDEX}
-                  iconStart={{ icon: 'arrowShortLeft' }}
-                  data-testid="unexpected-error-home"
-                >
-                  Go Home
-                </ActionButton>
-              )}
+              <ActionButton
+                Element="link"
+                to={isDesktop() ? PATHS.INDEX : PATHS.HOME}
+                iconStart={{ icon: 'arrowShortLeft' }}
+                data-testid="unexpected-error-home"
+              >
+                Go Home
+              </ActionButton>
               <ActionButton
                 Element="button"
                 iconStart={{ icon: 'arrowRotateFullRight' }}

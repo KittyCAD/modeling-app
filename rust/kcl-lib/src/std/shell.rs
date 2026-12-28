@@ -82,7 +82,7 @@ async fn inner_shell(
     // once.
     if !solids.iter().all(|eg| eg.id == solids[0].id) {
         return Err(KclError::new_type(KclErrorDetails::new(
-            "All solids stem from the same root object, like multiple sketch on face extrusions, etc.".to_owned(),
+            "Select faces from one solid at a time. Run Shell separately for each solid.".to_owned(),
             vec![args.source_range],
         )));
     }
