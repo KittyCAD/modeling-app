@@ -18,7 +18,6 @@ import {
   type PathToNode,
   type VariableDeclarator,
   changeDefaultUnits,
-  getAllOperations,
   isPathToNode,
   parse,
   pathToNodeFromRustNodePath,
@@ -441,14 +440,13 @@ export function editParameterCommand(
         },
         required: true,
         options() {
-          return getAllOperations(
-            commandProps.kclManager.execState.operations
-          ).flatMap((op) => {
-            if (op.type !== 'VariableDeclaration') return []
-            if (op.value.type !== 'Number') return []
-            const value = pathToNodeFromRustNodePath(op.nodePath).slice(0, -1)
-            return { name: op.name, value }
-          })
+          const reader = commandProps.kclManager.operationsByModule.featureTree
+          return (
+            reader?.getNumericVariables().map(({ name, nodePath }) => ({
+              name,
+              value: pathToNodeFromRustNodePath(nodePath).slice(0, -1),
+            })) ?? []
+          )
         },
       },
       value: {

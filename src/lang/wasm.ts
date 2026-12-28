@@ -323,9 +323,15 @@ export interface ArtifactVisibilityReader {
   ): (Operation & { type: 'StdLibCall'; name: 'hide' }) | null
 }
 
+export interface NumericVariable {
+  name: string
+  nodePath: NodePath
+}
+
 /** IDs belong to this reader only. The snapshot owns the shared WASM handle. */
 export interface FeatureTreeReader extends ArtifactVisibilityReader {
   getOperationCount(): number
+  getNumericVariables(): NumericVariable[]
   getRoots(): FeatureTreeRow[]
   getChildren(
     nodeId: FeatureTreeNodeId,

@@ -26,6 +26,11 @@ impl WasmFeatureTreeReader {
         self.0.operation_count()
     }
 
+    #[wasm_bindgen(js_name = getNumericVariables)]
+    pub fn get_numeric_variables(&self) -> Result<JsValue, JsValue> {
+        serialize(&self.0.numeric_variables())
+    }
+
     #[wasm_bindgen(js_name = getRoots)]
     pub fn get_roots(&self) -> Result<JsValue, JsValue> {
         serialize(&self.0.roots())
