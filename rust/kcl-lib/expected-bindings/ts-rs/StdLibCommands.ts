@@ -8280,7 +8280,7 @@ export default {
     "moduleName": "sketch",
     "returnType": "[Solid; 1+]",
     "addedIn": null,
-    "summary": "Rotate a sketch around some provided axis, creating a solid from its extent.",
+    "summary": "Rotate a profile around an axis in its sketch plane to create a solid or surface.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": false,
@@ -8301,7 +8301,7 @@ export default {
       {
         "name": "axis",
         "ty": "Axis2d | Edge | Segment | any",
-        "docs": "Axis of revolution. Can be an Axis2d, an Edge, a solved Segment, or an edge reference object. Edge reference objects use `sideFaces`, e.g. `{ sideFaces = [faceTag1, faceTag2] }`.",
+        "docs": "Axis in the sketch plane. On `XZ`, use `Y` for world Z. Supply an `Axis2d`, an edge, a solved line segment with `construction = false`, or an edge reference object. Edge reference objects use `sideFaces`, e.g. `{ sideFaces = [faceTag1, faceTag2] }`.",
         "required": true,
         "special": false,
         "experimental": false,

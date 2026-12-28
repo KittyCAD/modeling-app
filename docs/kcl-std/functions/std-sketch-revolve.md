@@ -1,11 +1,11 @@
 ---
 title: "revolve"
 subtitle: "Function in std::sketch"
-excerpt: "Rotate a sketch around some provided axis, creating a solid from its extent."
+excerpt: "Rotate a profile around an axis in its sketch plane to create a solid or surface."
 layout: manual
 ---
 
-Rotate a sketch around some provided axis, creating a solid from its extent.
+Rotate a profile around an axis in its sketch plane to create a solid or surface.
 
 ```kcl
 revolve(
@@ -21,26 +21,26 @@ revolve(
 ): [Solid; 1+]
 ```
 
-This, like extrude, is able to create a 3-dimensional solid from a
-2-dimensional sketch. However, unlike extrude, this creates a solid
-by using the extent of the sketch as its revolved around an axis rather
-than using the extent of the sketch linearly translated through a third
-dimension.
+Choose the axis in the sketch's 2D coordinates. On the standard `XZ` plane,
+sketch X points along world X and sketch Y points along world Z. To revolve
+a profile on that plane around world Z, use `revolve(profile, axis = Y)`.
+Passing `axis = Z` leaves a zero vector because a 2D axis ignores the Z component.
 
-Revolve occurs around a local sketch axis rather than a global axis.
+For an offset axis, use a line in the sketch plane with `construction = false`.
+If you want to keep a construction line as a guide, pass the axis explicitly.
+For example, `axis = { origin = [2mm, 0mm], direction = [0, 1] }` defines a
+line parallel to sketch Y at x = 2 mm. Reversing the direction reverses
+the sweep of a partial revolve.
 
-You can provide more than one sketch to revolve, and they will all be
-revolved around the same axis.
-
-**NOTE:** Currently,, revolved bodies don't support being scaled in a non-uniform
-way (i.e. scaled differently along each axis).
+Multiple sketches revolve around the same axis. Revolved bodies support
+only uniform scaling.
 
 ### Arguments
 
 | Name | Type | Description | Required |
 |----------|------|-------------|----------|
 | `sketches` | [[`Sketch`](/docs/kcl-std/types/std-types-Sketch) or [`Segment`](/docs/kcl-std/types/std-types-Segment); 1+] | The sketch or set of sketches that should be revolved, or solved sketch segments for a surface revolve. | Yes |
-| `axis` | [`Axis2d`](/docs/kcl-std/types/std-types-Axis2d) or [`Edge`](/docs/kcl-std/types/std-types-Edge) or [`Segment`](/docs/kcl-std/types/std-types-Segment) or [`any`](/docs/kcl-std/types/std-types-any) | Axis of revolution. Can be an Axis2d, an Edge, a solved Segment, or an edge reference object. Edge reference objects use `sideFaces`, e.g. `{ sideFaces = [faceTag1, faceTag2] }`. | Yes |
+| `axis` | [`Axis2d`](/docs/kcl-std/types/std-types-Axis2d) or [`Edge`](/docs/kcl-std/types/std-types-Edge) or [`Segment`](/docs/kcl-std/types/std-types-Segment) or [`any`](/docs/kcl-std/types/std-types-any) | Axis in the sketch plane. On `XZ`, use `Y` for world Z. Supply an [`Axis2d`](/docs/kcl-std/types/std-types-Axis2d), an edge, a solved line segment with `construction = false`, or an edge reference object. Edge reference objects use `sideFaces`, e.g. `{ sideFaces = [faceTag1, faceTag2] }`. | Yes |
 | `angle` | [`number(Angle)`](/docs/kcl-std/types/std-types-number) | Angle to revolve (in degrees). Default is 360. | No |
 | `tolerance` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | Defines the smallest distance below which two entities are considered coincident, intersecting, coplanar, or similar. For most use cases, it should not be changed from its default value of 10^-7 millimeters. | No |
 | `symmetric` | [`bool`](/docs/kcl-std/types/std-types-bool) | If true, the extrusion will happen symmetrically around the sketch. Otherwise, the extrusion will happen on only one side of the sketch. | No |
@@ -499,6 +499,7 @@ ringProfile = sketch(on = XZ) {
 }
 
 ringRegion = region(segments = [ringProfile.edge1, ringProfile.edge2])
+// On the XZ plane, sketch Y is world Z.
 ring = revolve(ringRegion, axis = Y)
 
 ```
@@ -557,7 +558,7 @@ revolve(
 </model-viewer>
 
 ```kcl
-// Use a solved constraint line as the axis of a revolve.
+// Revolve around a line in the sketch plane.
 sketch001 = sketch(on = XZ) {
   line1 = line(start = [var -3.34mm, var -1.89mm], end = [var -1.62mm, var -1.89mm])
   line2 = line(start = [var -1.62mm, var -1.89mm], end = [var -1.62mm, var 0.56mm])
@@ -574,6 +575,7 @@ sketch001 = sketch(on = XZ) {
   line5 = line(start = [var 0.94mm, var -3.66mm], end = [var 0.05mm, var 4.57mm])
 }
 region001 = region(segments = [sketch001.line1, sketch001.line2])
+// On XZ, axis = Y would revolve around world Z. Here line5 tilts the axis.
 revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)
 
 ```
