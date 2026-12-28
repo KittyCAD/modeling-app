@@ -161,7 +161,9 @@ describe('project title uniqueness within libraries', () => {
             readWriteAccess: true,
           }
           const entries = [local, cloud]
-          const requestedName = title.replace(/\.kcl$/, '')
+          const stem = title.replace(/\.kcl$/, '')
+          const requestedName = /\S/.test(stem) ? stem : title
+          expect(getHomeProjectDisplayName(cloud)).toBe(requestedName)
           expect(
             getHomeProjectDisplayName({ ...cloud, title: '', name: title })
           ).toBe(requestedName)
@@ -187,6 +189,11 @@ describe('project title uniqueness within libraries', () => {
           ['Rotor.kcl backup', 'local', 'cloud'],
           ['Rotor.kcl.v2.kcl', 'local', 'cloud'],
           ['Rotor.kcl', 'local', 'cloud'],
+          ['.kcl', 'local', 'cloud'],
+          ['A.kcl', 'local', 'cloud'],
+          ['.kcl.kcl', 'local', 'cloud'],
+          ['  .kcl', 'local', 'cloud'],
+          [' A .kcl', 'local', 'cloud'],
         ],
       }
     )
