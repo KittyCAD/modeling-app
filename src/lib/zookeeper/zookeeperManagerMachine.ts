@@ -184,6 +184,7 @@ export enum ZookeeperManagerStates {
 export enum ZookeeperManagerTransitions {
   AuthTokenChanged = 'auth-token-changed',
   MessageSend = 'message-send',
+  ResumeRequested = 'resume-requested',
   UserReceive = 'user-receive',
   ResponseReceive = 'response-receive',
   EditApplied = 'edit-applied',
@@ -343,9 +344,9 @@ export type ZookeeperManagerEvents =
       artifactGraph: ArtifactGraph
       engineApiCallId?: string
     } & PromptSelection)
+  | { type: ZookeeperManagerTransitions.ResumeRequested }
   | {
       type: ZookeeperManagerStates.ContinueCheck
-      resume?: 'manual' | 'auto'
       projectId?: string
       projectName: string
       projectFiles: FileMeta[]
@@ -2839,14 +2840,10 @@ export const zookeeperManagerMachine = setup({
     // Must wait because other systems have the data we need for the check.
     [ZookeeperManagerStates.WaitForContinueCheck]: {
       on: {
-        [ZookeeperManagerStates.ContinueCheck]: {
-          target: ZookeeperManagerStates.ContinueCheck,
-          actions: assign({
-            localTurn: ({ context, event }) =>
-              event.resume === 'manual' && !context.awaitingResponse
-                ? 'current'
-                : context.localTurn,
-          }),
+        ...transitions([ZookeeperManagerStates.ContinueCheck]),
+        [ZookeeperManagerTransitions.ResumeRequested]: {
+          guard: ({ context }) => !context.awaitingResponse,
+          actions: assign({ localTurn: 'current' }),
         },
         [ZookeeperManagerTransitions.AttachmentFetch]:
           fetchAttachmentTransition,

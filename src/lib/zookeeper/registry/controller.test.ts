@@ -1718,7 +1718,6 @@ describe('Zookeeper session controller', () => {
 
     expect(sentEvents(actor, ZookeeperManagerStates.ContinueCheck)).toEqual([
       expect.objectContaining({
-        resume: 'manual',
         engineApiCallId: 'engine-call-id',
         projectFiles: [],
         projectName: 'bracket',
@@ -1755,7 +1754,6 @@ describe('Zookeeper session controller', () => {
 
     expect(sentEvents(actor, ZookeeperManagerStates.ContinueCheck)).toEqual([
       expect.objectContaining({
-        resume: 'auto',
         projectName: 'bracket',
         projectFiles: [],
       }),

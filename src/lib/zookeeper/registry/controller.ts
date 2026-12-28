@@ -372,7 +372,7 @@ class SessionController implements ZookeeperSessionController {
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private autoResumeAfterDisconnect = false
   private autoResumeAttemptedForTurn = false
-  private pendingResume?: 'manual' | 'auto'
+  private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
   private savedConversationId: string | undefined
@@ -492,7 +492,8 @@ class SessionController implements ZookeeperSessionController {
 
       untracked(() => {
         const snapshot = this.actor.getSnapshot()
-        if (project || scoped) this.continueCheck(snapshot)
+        if (project || scoped)
+          this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
         this.flushQueue(snapshot)
       })
     })
@@ -589,7 +590,7 @@ class SessionController implements ZookeeperSessionController {
         this.writingFiles.value = false
         const snapshot = this.actor.getSnapshot()
         this.refreshDetachedThumbnail(snapshot)
-        this.continueCheck(snapshot)
+        this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
         this.flushQueue(snapshot)
       },
       onEditApplied: (response) => {
@@ -688,7 +689,7 @@ class SessionController implements ZookeeperSessionController {
         this.rebindInFlight = undefined
         if (this.active) {
           const snapshot = this.actor.getSnapshot()
-          this.continueCheck(snapshot)
+          this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
           this.flushQueue(snapshot)
         }
       }
@@ -1038,7 +1039,7 @@ class SessionController implements ZookeeperSessionController {
     this.requestedResumeId = undefined
     this.userStoppedTurn = true
     this.autoResumeAfterDisconnect = false
-    this.pendingResume = undefined
+    this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     this.continueCheckGeneration += 1
     this.continueCheckInFlight = false
@@ -1093,9 +1094,10 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     this.userStoppedTurn = false
-    this.pendingResume = 'manual'
+    this.actor.send({ type: ZookeeperManagerTransitions.ResumeRequested })
+    this.resumeInterruptedTurnPending = true
     this.isResumingInterruptedTurnSignal.value = true
-    this.continueCheck(snapshot)
+    this.continueCheck(snapshot, true)
   }
 
   private resumeCurrentConversation(
@@ -1141,7 +1143,7 @@ class SessionController implements ZookeeperSessionController {
     this.continueCheckInFlight = false
     this.autoResumeAfterDisconnect = false
     this.autoResumeAttemptedForTurn = false
-    this.pendingResume = undefined
+    this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     this.requestedResumeId = undefined
     this.reconnectAfterLookup = false
@@ -1221,7 +1223,7 @@ class SessionController implements ZookeeperSessionController {
     this.stopProjectEffect?.()
     this.stopFileWriteProgressEffect?.()
     toast.dismiss(this.fileWriteToastId)
-    this.pendingResume = undefined
+    this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     if (typeof window !== 'undefined') {
       window.removeEventListener('offline', this.handleOffline)
@@ -1833,7 +1835,10 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
-  private continueCheck(snapshot: ZookeeperSnapshot) {
+  private continueCheck(
+    snapshot: ZookeeperSnapshot,
+    resumeInterruptedTurn = false
+  ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
     }
@@ -1842,7 +1847,7 @@ class SessionController implements ZookeeperSessionController {
         this.continueCheckGeneration += 1
       }
       this.continueCheckInFlight = false
-      this.pendingResume = undefined
+      this.resumeInterruptedTurnPending = false
       this.isResumingInterruptedTurnSignal.value = false
       return
     }
@@ -1856,7 +1861,7 @@ class SessionController implements ZookeeperSessionController {
     ) {
       this.autoResumeAfterDisconnect = false
       this.autoResumeAttemptedForTurn = true
-      this.pendingResume = 'auto'
+      this.resumeInterruptedTurnPending = true
       this.isResumingInterruptedTurnSignal.value = true
     }
     if (
@@ -1879,8 +1884,9 @@ class SessionController implements ZookeeperSessionController {
       })
       return
     }
-    const resume = this.pendingResume
-    if (!resume) return
+    if (!resumeInterruptedTurn && !this.resumeInterruptedTurnPending) {
+      return
+    }
 
     const context = this.projectInputs(this.lastReadyProjectContext)
     if (!context) return
@@ -1915,10 +1921,9 @@ class SessionController implements ZookeeperSessionController {
         ) {
           return
         }
-        this.pendingResume = undefined
+        this.resumeInterruptedTurnPending = false
         this.actor.send({
           type: ZookeeperManagerStates.ContinueCheck,
-          resume,
           projectName: project.name,
           projectId: project.cloudProjectId
             ? `cloud:${project.cloudProjectId}`
@@ -1937,7 +1942,7 @@ class SessionController implements ZookeeperSessionController {
           return
         }
         if (!isCurrentProject()) return
-        this.pendingResume = undefined
+        this.resumeInterruptedTurnPending = false
         this.continueCheckInFlight = false
         reportRejection(error)
       })
@@ -1945,9 +1950,12 @@ class SessionController implements ZookeeperSessionController {
         if (this.continueCheckGeneration === generation) {
           this.continueCheckInFlight = false
           this.isResumingInterruptedTurnSignal.value = false
-          if (this.pendingResume && this.getReadyZdsProject() !== undefined) {
+          if (
+            this.resumeInterruptedTurnPending &&
+            this.getReadyZdsProject() !== undefined
+          ) {
             queueMicrotask(() => {
-              this.continueCheck(this.actor.getSnapshot())
+              this.continueCheck(this.actor.getSnapshot(), true)
             })
           }
         }

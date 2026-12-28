@@ -3338,9 +3338,9 @@ describe('mirrored conversation messages', () => {
         actor.getSnapshot().context.conversation?.exchanges ?? []
       )
     ).toBe(true)
+    actor.send({ type: ZookeeperManagerTransitions.ResumeRequested })
     actor.send({
       type: ZookeeperManagerStates.ContinueCheck,
-      resume: 'manual',
       projectName: 'demo',
       projectFiles: [],
     })
