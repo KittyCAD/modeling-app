@@ -22,7 +22,7 @@ function setup() {
       { title: 'Projects', type: 'directory', path: '/configured' },
     ],
     getDefaultProjectName: () => 'untitled',
-    getRealizations: () => [],
+    getEntries: () => [],
     waitForDirectoryProjects: vi.fn(async (_directory: string) => undefined),
     refreshProject: vi.fn(async () => undefined),
     navigateHome: vi.fn(async () => {}),
@@ -66,14 +66,18 @@ describe('project library selection and refresh', () => {
       '/parts/shop/plate',
       '/parts-other/plate',
       '/parts/locked',
+      '/parts/cloud-mount',
     ].map((localProjectPath) => ({
+      source: localProjectPath.endsWith('cloud-mount')
+        ? ('remote' as const)
+        : ('local' as const),
       localProjectPath,
       title: 'Plate',
       readWriteAccess: !localProjectPath.endsWith('locked'),
     }))
     const service = createProjectLibraries({
       ...dependencies,
-      getRealizations: () => rows,
+      getEntries: () => rows,
     })
     project.projectIORefSignal.value = {
       path: '/parts/plate',

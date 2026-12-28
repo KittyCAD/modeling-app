@@ -1,3 +1,4 @@
+import type { DirectoryProjectSummary } from '@src/lib/projectLibraries/directoryScanner'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
@@ -10,10 +11,7 @@ import type {
   ProjectLibrarySetting,
   ProjectLibraryType,
 } from '@src/lib/projectLibraries'
-import {
-  mergeProjectLibrarySettings,
-  normalizeLibraryPath,
-} from '@src/lib/projectLibraries'
+import { mergeProjectLibrarySettings } from '@src/lib/projectLibraries'
 import { isArray } from '@src/lib/utils'
 import { contract, Facet, type Registry, service } from 'plankton'
 
@@ -44,62 +42,6 @@ export interface ProjectLibrarySettingDefaultPolicy {
 export type ProjectLibrarySettingDefaultPolicyContribution =
   | ProjectLibrarySettingDefaultPolicy
   | readonly ProjectLibrarySettingDefaultPolicy[]
-export type ProjectLibraryRealizationThumbnail = {
-  type: 'local'
-  path: string
-}
-export type ProjectLibraryRealizationSyncFailure = {
-  message: string
-  at?: string
-  kind?: string
-}
-export type ProjectLibraryRealizationLibraryRef = Pick<
-  ProjectLibrary,
-  'id' | 'title' | 'path' | 'type' | 'order'
->
-
-/**
- * A project library is a configured source that can discover and operate on
- * project storage.
- *
- * A local realization is one concrete project folder on disk. The same local
- * realization may be visible through multiple libraries when library paths
- * overlap. Cloud projects are contributed separately from the server; legacy
- * cloud metadata never causes a local realization to be synchronized or removed.
- */
-export interface ProjectLibraryRealization {
-  id: string
-  libraryIds: readonly string[]
-  libraryRefs: readonly ProjectLibraryRealizationLibraryRef[]
-  localProjectPath: string
-  localProjectName: string
-  name: string
-  title?: string
-  /** Local identity stored in project.toml under settings.meta.id. */
-  projectId?: string
-  cloudProjectId?: string
-  modified?: number
-  defaultFile?: string
-  kclFileCount?: number
-  directoryCount?: number
-  readWriteAccess: boolean
-  thumbnail?: ProjectLibraryRealizationThumbnail
-  conflict?: unknown
-  syncFailure?: ProjectLibraryRealizationSyncFailure
-}
-export type ProjectLibraryRealizationContribution = Omit<
-  ProjectLibraryRealization,
-  'id' | 'libraryIds' | 'libraryRefs'
-> & {
-  id?: string
-  library?: ProjectLibrary
-  libraryId?: string
-  libraryIds?: readonly string[]
-  libraryRefs?: readonly ProjectLibraryRealizationLibraryRef[]
-}
-export type ProjectLibraryRealizationContributionGroup =
-  | ProjectLibraryRealizationContribution
-  | readonly ProjectLibraryRealizationContribution[]
 export type ProjectLibraryRealizationsInvalidationInput = {
   libraryId?: string
 }
@@ -256,16 +198,8 @@ export interface ProjectLibraryTypeContribution {
     library: ProjectLibrary
     signal: AbortSignal
     /** Publish the observations gathered so far during discovery. */
-    onProgress?: (realizations: ProjectLibraryRealizationContribution[]) => void
-  }) => Promise<ProjectLibraryRealizationContribution[]>
-}
-export function getProjectLibraryRealizationsForLibrary(
-  realizations: readonly ProjectLibraryRealization[],
-  libraryId: string
-) {
-  return realizations.filter((realization) =>
-    realization.libraryIds.includes(libraryId)
-  )
+    onProgress?: (realizations: DirectoryProjectSummary[]) => void
+  }) => Promise<DirectoryProjectSummary[]>
 }
 export function getHomeProjectEntriesForLibrary(
   projects: readonly HomeProjectEntry[],
@@ -370,109 +304,6 @@ export function resolveProjectLibrarySettingDefaults(
   }
   return []
 }
-function projectLibraryRealizationStableId(
-  realization: ProjectLibraryRealizationContribution
-) {
-  return `local:${normalizeLibraryPath(realization.localProjectPath)}`
-}
-function projectLibraryRealizationLibraryIds(
-  realization: ProjectLibraryRealizationContribution
-) {
-  return Array.from(
-    new Set(
-      [
-        realization.library?.id,
-        realization.libraryId,
-        ...(realization.libraryIds ?? []),
-        ...(realization.libraryRefs?.map((library) => library.id) ?? []),
-      ].filter((libraryId): libraryId is string => Boolean(libraryId))
-    )
-  )
-}
-function projectLibraryRealizationLibraryRefs(
-  realization: ProjectLibraryRealizationContribution
-) {
-  const refsById = new Map<string, ProjectLibraryRealizationLibraryRef>()
-  for (const ref of realization.libraryRefs ?? []) {
-    refsById.set(ref.id, ref)
-  }
-  if (realization.library) {
-    refsById.set(realization.library.id, {
-      id: realization.library.id,
-      title: realization.library.title,
-      path: realization.library.path,
-      type: realization.library.type,
-      order: realization.library.order,
-    })
-  } else if (realization.libraryId) {
-    refsById.set(realization.libraryId, {
-      id: realization.libraryId,
-      title: realization.libraryId,
-      path: '',
-      type: '',
-    })
-  }
-  return Array.from(refsById.values())
-}
-function projectLibraryRealizationFromContribution(
-  contribution: ProjectLibraryRealizationContribution
-): ProjectLibraryRealization {
-  const {
-    id,
-    library: _library,
-    libraryId: _libraryId,
-    libraryIds: _libraryIds,
-    libraryRefs: _libraryRefs,
-    localProjectPath,
-    ...realization
-  } = contribution
-  return {
-    ...realization,
-    id: id ?? projectLibraryRealizationStableId(contribution),
-    libraryIds: projectLibraryRealizationLibraryIds(contribution),
-    libraryRefs: projectLibraryRealizationLibraryRefs(contribution),
-    localProjectPath: normalizeLibraryPath(localProjectPath),
-  }
-}
-
-/**
- * Combines realization observations by normalized local path only. Overlapping
- * libraries preserve all memberships on a single realization; separate folders
- * that reference the same cloud project remain separate for cloudSync policy.
- */
-export function combineProjectLibraryRealizationContributions(
-  contributionGroups: readonly ProjectLibraryRealizationContributionGroup[]
-) {
-  const realizationsByPath = new Map<string, ProjectLibraryRealization>()
-  for (const contribution of contributionGroups.flatMap((group) =>
-    isArray(group) ? group : [group]
-  )) {
-    const realization = projectLibraryRealizationFromContribution(contribution)
-    const pathKey = normalizeLibraryPath(realization.localProjectPath)
-    const existing = realizationsByPath.get(pathKey)
-    realizationsByPath.set(
-      pathKey,
-      existing
-        ? {
-            ...existing,
-            ...realization,
-            libraryIds: Array.from(
-              new Set([...existing.libraryIds, ...realization.libraryIds])
-            ),
-            libraryRefs: Array.from(
-              new Map(
-                [...existing.libraryRefs, ...realization.libraryRefs].map(
-                  (library) => [library.id, library]
-                )
-              ).values()
-            ),
-          }
-        : realization
-    )
-  }
-  return Array.from(realizationsByPath.values())
-}
-
 /** Directory selection and refresh behavior shared by project-library consumers. */
 export interface ProjectLibrariesService {
   readonly projectDirectoryPath: string
@@ -508,13 +339,6 @@ export const projectLibrariesContract = contract({
     'project-library-setting-default-policies',
     combineProjectLibrarySettingDefaultPolicies
   ),
-  projectLibraryRealizationsFacet: new Facet<
-    ProjectLibraryRealizationContributionGroup,
-    ProjectLibraryRealization[]
-  >(
-    'project-library-realizations',
-    combineProjectLibraryRealizationContributions
-  ),
 })
 export const {
   projectLibrariesService,
@@ -522,13 +346,11 @@ export const {
   projectLibraryTypesFacet,
   projectLibrarySettingDefaultsFacet,
   projectLibrarySettingDefaultPoliciesFacet,
-  projectLibraryRealizationsFacet,
 } = projectLibrariesContract
 
 export const observations = inputs({
   projectLibraryTypesFacet: observe(projectLibraryTypesFacet),
   projectLibrariesService: observeService(projectLibrariesService),
-  projectLibraryRealizationsFacet: observe(projectLibraryRealizationsFacet),
   projectLibrarySettingDefaultsFacet: observe(
     projectLibrarySettingDefaultsFacet
   ),

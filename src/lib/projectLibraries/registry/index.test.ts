@@ -1,3 +1,4 @@
+import type { DirectoryProjectSummary } from '@src/lib/projectLibraries/directoryScanner'
 import { signal } from '@preact/signals-core'
 import {
   type ProjectLibrarySetting,
@@ -5,13 +6,12 @@ import {
 } from '@src/lib/projectLibraries'
 import projectLibrariesExtension from '@src/lib/projectLibraries/registry'
 import {
+  homeProjectEntriesFacet,
   homeProjectLoadingLibraryIdsFacet,
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
 import {
-  type ProjectLibraryRealizationContribution,
   type ProjectLibraryTypeContribution,
-  projectLibraryRealizationsFacet,
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
 } from '@src/lib/projectLibraries/registry/contract'
@@ -100,10 +100,8 @@ describe('project library realizations registry service', () => {
     const settings = createSettingsService([
       { title: 'Local projects', path: '/projects', type: 'custom-directory' },
     ])
-    const first =
-      Promise.withResolvers<ProjectLibraryRealizationContribution[]>()
-    const refresh =
-      Promise.withResolvers<ProjectLibraryRealizationContribution[]>()
+    const first = Promise.withResolvers<DirectoryProjectSummary[]>()
+    const refresh = Promise.withResolvers<DirectoryProjectSummary[]>()
     const readRealizations = vi
       .fn<NonNullable<ProjectLibraryTypeContribution['readRealizations']>>()
       .mockReturnValueOnce(first.promise)
@@ -122,15 +120,13 @@ describe('project library realizations registry service', () => {
     await vi.waitFor(() => expect(readRealizations).toHaveBeenCalledOnce())
     const [{ library, onProgress }] = readRealizations.mock.calls[0]
     const project = {
-      library,
-      localProjectPath: '/projects/ready',
-      localProjectName: 'ready',
+      path: '/projects/ready',
       name: 'Ready project',
       readWriteAccess: true,
     }
     const paths = () =>
       current
-        .get(projectLibraryRealizationsFacet)
+        .get(homeProjectEntriesFacet)
         .map(({ localProjectPath }) => localProjectPath)
 
     try {
@@ -140,7 +136,7 @@ describe('project library realizations registry service', () => {
 
       current.required(projectLibraryRealizationsService).invalidate()
       await vi.waitFor(() => expect(readRealizations).toHaveBeenCalledTimes(2))
-      onProgress?.([{ ...project, localProjectPath: '/projects/stale' }])
+      onProgress?.([{ ...project, path: '/projects/stale' }])
       expect(paths()).toEqual(['/projects/ready'])
       refresh.resolve([project])
       await vi.waitFor(() =>
@@ -186,9 +182,7 @@ describe('project library realizations registry service', () => {
         projectLibrariesExtension,
       ])
       try {
-        expect(registry.observe(projectLibraryRealizationsFacet).value).toEqual(
-          []
-        )
+        expect(registry.observe(homeProjectEntriesFacet).value).toEqual([])
         const loading = registry.observe(homeProjectLoadingLibraryIdsFacet)
         const settled = registry.observe(homeProjectSettledLibraryIdsFacet)
         // No request is running yet; this must still be an unknown, not empty, library.

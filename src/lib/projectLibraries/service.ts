@@ -1,3 +1,4 @@
+import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import { isPathNotFoundError } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
 import {
@@ -6,10 +7,7 @@ import {
 } from '@src/lib/projectLibraries'
 import type { Project } from '@src/lib/project'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import type {
-  ProjectLibraryRealization,
-  ProjectLibrariesService,
-} from '@src/lib/projectLibraries/registry/contract'
+import type { ProjectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
 
 /** The session identity guards missing-path navigation after asynchronous refreshes. */
@@ -23,7 +21,7 @@ export function createProjectLibraries({
   getProject,
   getLibraries,
   getDefaultProjectName,
-  getRealizations,
+  getEntries,
   waitForDirectoryProjects,
   refreshProject,
   navigateHome,
@@ -31,9 +29,9 @@ export function createProjectLibraries({
   getProject: () => LibraryProject | undefined
   getLibraries: () => readonly ProjectLibrarySetting[]
   getDefaultProjectName: () => string
-  getRealizations: () => readonly Pick<
-    ProjectLibraryRealization,
-    'localProjectPath' | 'title' | 'readWriteAccess'
+  getEntries: () => readonly Pick<
+    HomeProjectEntry,
+    'source' | 'localProjectPath' | 'title' | 'readWriteAccess'
   >[]
   waitForDirectoryProjects: (
     directory: string,
@@ -57,10 +55,11 @@ export function createProjectLibraries({
       if (!directory) return []
       // Commands join the selected value to the active directory. Preserve
       // nested paths even when two projects share a basename.
-      return getRealizations().flatMap(
-        ({ localProjectPath: path, title, readWriteAccess }) => {
+      return getEntries().flatMap(
+        ({ source, localProjectPath: path, title, readWriteAccess }) => {
+          if (source !== 'local' || !path || !readWriteAccess) return []
           const name = getRelativePathIfContained(directory, path)
-          return name && readWriteAccess ? [{ name, title, path }] : []
+          return name ? [{ name, title, path }] : []
         }
       )
     },

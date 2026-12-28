@@ -2,7 +2,7 @@ import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import { observations as openings } from '@src/lib/projectSession/next/contract'
 import { collectProjectFilesForClone } from '@src/lib/projectSession/projectFiles'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
-import { factory as defineFactory, provide, contribute } from 'plankton'
+import { factory as defineFactory, provide } from 'plankton'
 import { computed } from '@preact/signals-core'
 import {
   findHomeProjectByPath,
@@ -20,73 +20,16 @@ import {
   observations as homeProjectsObservations,
   type HomeProjectActionsService,
   type HomeProjectEntry,
-  type HomeProjectEntryContribution,
   type HomeProjectDuplicateToLibraryTarget,
   homeProjectActionsService,
-  homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
 import {
   observations as projectLibrariesObservations,
   getProjectLibraryOperation,
-  type ProjectLibraryRealization,
   type ProjectLibraryTypeOperations,
 } from '@src/lib/projectLibraries/registry/contract'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
 import toast from 'react-hot-toast'
-import { NIL as uuidNIL } from 'uuid'
-function duplicateProjectIdPathsByLocalPath(
-  realizations: readonly ProjectLibraryRealization[]
-) {
-  const projectPathsById = new Map<string, Set<string>>()
-  for (const realization of realizations) {
-    if (!realization.projectId || realization.projectId === uuidNIL) {
-      continue
-    }
-    const projectPaths =
-      projectPathsById.get(realization.projectId) ?? new Set()
-    projectPaths.add(realization.localProjectPath)
-    projectPathsById.set(realization.projectId, projectPaths)
-  }
-  const duplicatePathsByLocalPath = new Map<string, string[]>()
-  for (const projectPathSet of projectPathsById.values()) {
-    if (projectPathSet.size < 2) {
-      continue
-    }
-    const projectPaths = Array.from(projectPathSet)
-    for (const projectPath of projectPaths) {
-      duplicatePathsByLocalPath.set(
-        projectPath,
-        projectPaths.filter((candidatePath) => candidatePath !== projectPath)
-      )
-    }
-  }
-  return duplicatePathsByLocalPath
-}
-export function deriveHomeProjectEntryContributions({
-  realizations,
-}: {
-  realizations: readonly ProjectLibraryRealization[]
-}): HomeProjectEntryContribution[] {
-  const duplicatePaths = duplicateProjectIdPathsByLocalPath(realizations)
-  return realizations.map((project) => ({
-    duplicateProjectIdPaths: duplicatePaths.get(project.localProjectPath),
-    id: `local:${project.localProjectPath}`,
-    source: 'local',
-    status: 'local',
-    libraryIds: project.libraryIds,
-    name: project.name,
-    title: project.title,
-    localProjectPath: project.localProjectPath,
-    localProjectName: project.localProjectName,
-    defaultFile: project.defaultFile,
-    modified: project.modified,
-    kclFileCount: project.kclFileCount,
-    directoryCount: project.directoryCount,
-    readWriteAccess: project.readWriteAccess,
-    thumbnail: project.thumbnail,
-    deleteRemoteOnDelete: false,
-  }))
-}
 const homeProjectActions = defineFactory({
   dependencies: {
     settings: settingsObservations,
@@ -447,31 +390,4 @@ const homeProjectActions = defineFactory({
   },
 })
 
-/**
- * Sole Home entry producer for project cards. External extensions contribute
- * local realizations, and cloudSync publishes explicit relationships through
- * its singleton service. Home derives view models from those domain models.
- */
-const homeProjectEntryViewModels = defineFactory({
-  dependencies: {
-    projectLibraries: projectLibrariesObservations,
-  },
-  key: 'home-projects.view-models',
-  create: ({ projectLibraries: projectLibrariesInputs }) => {
-    const realizations = projectLibrariesInputs.projectLibraryRealizationsFacet
-    const entries = computed(() =>
-      deriveHomeProjectEntryContributions({
-        realizations: realizations.value,
-      })
-    )
-    return {
-      items: [
-        contribute(homeProjectEntriesFacet, () => entries.value, {
-          key: 'home-projects.view-models',
-        }),
-      ],
-    }
-  },
-})
-const homeProjectsExtension = [homeProjectActions, homeProjectEntryViewModels]
-export default homeProjectsExtension
+export default homeProjectActions

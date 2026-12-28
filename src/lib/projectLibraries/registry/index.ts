@@ -27,7 +27,7 @@ import {
   cloneProjectIntoLocalDirectory,
   createProjectInLocalDirectory,
 } from '@src/lib/projectLibraries/operations'
-import { projectLibraryRealizationFromProject } from '@src/lib/projectLibraries/realizations'
+import { localCatalogEntries } from '@src/lib/projectLibraries/localCatalog'
 import {
   invalidateProjectLibraryRealizations,
   type ProjectLibraryRealizationsInvalidationSnapshot,
@@ -40,17 +40,16 @@ import { reportRejection } from '@src/lib/trap'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
   type HomeProjectEntry,
+  homeProjectEntriesFacet,
   homeProjectLoadingLibraryIdsFacet,
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
 import {
   observations as projectLibrariesObservations,
   type ProjectLibraryOperation,
-  type ProjectLibraryRealizationContribution,
   type ProjectLibraryRealizationsService,
   type ProjectLibraryTypeContribution,
   type ProjectLibraryTypeOperations,
-  projectLibraryRealizationsFacet,
   projectLibraryRealizationsService,
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibraryTypesFacet,
@@ -83,7 +82,7 @@ type ConfiguredProjectLibraryScanState = {
   pending?: Promise<void>
   abortController?: AbortController
   settled: boolean
-  realizations: ProjectLibraryRealizationContribution[]
+  realizations: DirectoryProjectSummary[]
 }
 function configuredProjectLibraryScanInputIsEqual(
   left: ConfiguredProjectLibraryScanInput | undefined,
@@ -127,11 +126,6 @@ function warnMissingProjectLibraryTypeHandler(
   )
 }
 
-/**
- * Reads one configured library for one discovery pass. The result is still only
- * a set of local observations; the ValueSpec combiner later merges observations
- * of the same normalized path. Cloud entries are contributed from the server.
- */
 async function readConfiguredProjectLibraryRealizations({
   library,
   readRealizations,
@@ -143,8 +137,8 @@ async function readConfiguredProjectLibraryRealizations({
     ProjectLibraryTypeContribution['readRealizations']
   >
   signal: AbortSignal
-  onProgress?: (realizations: ProjectLibraryRealizationContribution[]) => void
-}): Promise<ProjectLibraryRealizationContribution[] | undefined> {
+  onProgress?: (realizations: DirectoryProjectSummary[]) => void
+}): Promise<DirectoryProjectSummary[] | undefined> {
   try {
     return await readRealizations({
       library,
@@ -179,7 +173,9 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
       () => settingsInputs.settingsService.current.value?.current.value
     )
     const libraryTypes = projectLibrariesInputs.projectLibraryTypesFacet
-    const realizations = signal<ProjectLibraryRealizationContribution[]>([])
+    const directoryListings = signal<
+      { libraryId: string; projects: DirectoryProjectSummary[] }[]
+    >([])
     const warnedMissingTypeLibraryIds = new Set<string>()
     const scanStates = new Map<string, ConfiguredProjectLibraryScanState>()
     const loadingLibraryIds = signal<readonly string[]>([])
@@ -200,9 +196,10 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
       loadingLibraryIds.value = currentLibraryIds.filter((libraryId) =>
         Boolean(scanStates.get(libraryId)?.abortController)
       )
-      realizations.value = currentLibraryIds.flatMap(
-        (libraryId) => scanStates.get(libraryId)?.realizations ?? []
-      )
+      directoryListings.value = currentLibraryIds.map((libraryId) => ({
+        libraryId,
+        projects: scanStates.get(libraryId)?.realizations ?? [],
+      }))
     }
     const scanLibrary = (
       library: ProjectLibrary,
@@ -357,9 +354,13 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
             key: 'project-libraries.loading',
           }
         ),
-        contribute(projectLibraryRealizationsFacet, () => realizations.value, {
-          key: 'project-libraries.configured-realizations',
-        }),
+        contribute(
+          homeProjectEntriesFacet,
+          () => localCatalogEntries(directoryListings.value),
+          {
+            key: 'project-libraries.configured-realizations',
+          }
+        ),
       ],
       dispose: () => {
         disposed = true
@@ -675,30 +676,19 @@ const directoryProjectLibraryType: Factory = defineFactory({
       title: 'Directory',
       icon: 'folder',
       order: 0,
-      /**
-       * Directory libraries return concrete folders on disk. Any cloud
-       * project ID found in project metadata is carried as an observation,
-       * not used here to merge or discard local realizations.
-       */
       readRealizations: async ({ library, signal, onProgress }) => {
         return runReportedDirectoryProjectOperation({
           operation: 'list projects',
           risk: 'read',
-          run: async () => {
-            const toRealization = (project: DirectoryProjectSummary) =>
-              projectLibraryRealizationFromProject(project, library)
-            const projects = await readKnownProjects({
+          run: () =>
+            readKnownProjects({
               known: currentProjects.peek(),
               fileOperations: fileOperations(),
               projectDirectoryPath: library.path,
               signal,
-              onProgress: onProgress
-                ? (projects) => onProgress(projects.map(toRealization))
-                : undefined,
+              onProgress,
               onProjectStatFailures: reportDirectoryProjectStatFailures,
-            })
-            return projects.map(toRealization)
-          },
+            }),
         })
       },
       operations: withReportedDirectoryProjectOperations(operations),
