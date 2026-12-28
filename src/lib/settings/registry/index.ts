@@ -5,7 +5,10 @@ import { prepareProjectSettings } from '@src/lib/settings/project'
 import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { signal } from '@preact/signals-core'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
-import { createSettings } from '@src/lib/settings/initialSettings'
+import {
+  coreDefinitions,
+  createSettings,
+} from '@src/lib/settings/initialSettings'
 import {
   getOnlySettingsFromContext,
   type SettingsActorType,
@@ -18,9 +21,10 @@ import { fileOperationsExtension } from '@src/registry/extensions/fileOperations
 import { observations as projectLibrariesObservations } from '@src/registry/contracts/projectLibraries'
 import {
   observations as settingsObservations,
+  settingsFacet,
   type SettingsRegistryService,
   settingsService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { useSelector } from '@xstate/react'
 import {
@@ -114,6 +118,7 @@ export const createSettingsExtension = ({
       return {
         exports: serviceImpl,
         items: [
+          contribute(settingsFacet, coreDefinitions),
           contribute(urlPersistenceFacet, () => settingsPersistence),
           provide(settingsService, serviceImpl),
           provide(projectSettingsService, {

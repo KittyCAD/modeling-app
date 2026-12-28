@@ -6,7 +6,7 @@ import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFil
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 
 /** Render the saved project in a separate engine session without touching the active editor. */
 export async function renderProjectThumbnail({

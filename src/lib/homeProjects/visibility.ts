@@ -12,7 +12,7 @@ import {
   type ProjectLibraryTypeContribution,
   projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 
 export function homeLibraries(
   libraries: ProjectLibrary[],

@@ -1,5 +1,5 @@
 import { SNAP_TO_GRID_HOTKEY } from '@src/lib/hotkeys'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import {
   cameraViewDefinitions,
   type CameraShortcutHints,

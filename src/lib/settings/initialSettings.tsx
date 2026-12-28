@@ -1,3 +1,9 @@
+import { editorPreferences } from '@src/lib/codeEditor/registry/settings'
+import {
+  defineSetting,
+  instantiateSettings,
+} from '@src/lib/settings/extensionSettings'
+import { autosavePreferences } from '@src/lib/save/autosave/registry/settings'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
@@ -18,10 +24,7 @@ import {
 } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
-import type {
-  DynamicSettingsCategories,
-  ResolvedExtensionSettings,
-} from '@src/lib/settings/extensionSettings'
+import type { ResolvedExtensionSettings } from '@src/lib/settings/extensionSettings'
 import type {
   BaseUnit,
   SettingComponentProps,
@@ -32,7 +35,7 @@ import { Themes } from '@src/lib/theme'
 import { isEnumMember } from '@src/lib/types'
 import { capitaliseFC, isArray } from '@src/lib/utils'
 import { hexToRgba } from '@src/lib/utils'
-import { Setting } from '@src/lib/settings/Setting'
+import type { Setting } from '@src/lib/settings/Setting'
 import {
   isViewportRendering,
   viewportRenderingOptions,
@@ -64,7 +67,8 @@ function BackfaceColorInput({
   )
 }
 
-function createCoreSettings() {
+/** Temporary contributor for settings that have yet to move to their domains. */
+export function coreDefinitions() {
   const settings = {
     // Gotcha: Only settings that must be understood by Rust/KCL/CLI need a
     // matching schema in rust/kcl-lib. App-owned settings can stay TS-only if
@@ -73,7 +77,7 @@ function createCoreSettings() {
       /**
        * The overall appearance of the app: light, dark, or system
        */
-      theme: new Setting<Themes>({
+      theme: defineSetting<Themes>({
         hideOnLevel: 'project',
         defaultValue: Themes.System,
         description: 'The overall appearance of the app.',
@@ -92,7 +96,7 @@ function createCoreSettings() {
             })),
         },
       }),
-      shininess: new Setting<'flat' | 'subtle' | 'polished'>({
+      shininess: defineSetting<'flat' | 'subtle' | 'polished'>({
         hideOnLevel: 'project',
         defaultValue: 'subtle',
         description: 'How shiny the appearance of the app is.',
@@ -108,7 +112,7 @@ function createCoreSettings() {
           ],
         },
       }),
-      chatColorScheme: new Setting<'blue' | 'green'>({
+      chatColorScheme: defineSetting<'blue' | 'green'>({
         title: 'Chat color scheme',
         hideOnLevel: 'project',
         defaultValue: 'green',
@@ -125,7 +129,7 @@ function createCoreSettings() {
           ],
         },
       }),
-      reduceMotion: new Setting<boolean>({
+      reduceMotion: defineSetting<boolean>({
         defaultValue: false,
         hideOnLevel: 'project',
         description:
@@ -133,7 +137,7 @@ function createCoreSettings() {
         validate: (value) => typeof value === 'boolean',
         commandConfig: { inputType: 'boolean' },
       }),
-      machineApi: new Setting<boolean>({
+      machineApi: defineSetting<boolean>({
         defaultValue: false,
         hideOnLevel: 'project',
         hideOnPlatform: 'web',
@@ -147,7 +151,7 @@ function createCoreSettings() {
       /**
        * Zookeeper reasoning mode
        */
-      zookeeperMode: new Setting<string | undefined>({
+      zookeeperMode: defineSetting<string | undefined>({
         defaultValue: undefined,
         hideOnPlatform: 'both',
         validate: (v) =>
@@ -157,7 +161,7 @@ function createCoreSettings() {
       /**
        * Stream resource saving behavior toggle
        */
-      streamIdleMode: new Setting<number | undefined>({
+      streamIdleMode: defineSetting<number | undefined>({
         defaultValue: 1 * MS_IN_MINUTE,
         hideOnLevel: 'project',
         hideOnPlatform: 'both',
@@ -196,14 +200,14 @@ function createCoreSettings() {
             })),
         },
       }),
-      allowOrbitInSketchMode: new Setting<boolean>({
+      allowOrbitInSketchMode: defineSetting<boolean>({
         /** Unhide this once we make sketch mode unbreakable */
         hideOnPlatform: 'both',
         defaultValue: false,
         description: 'Toggle free camera while in sketch mode.',
         validate: (v) => typeof v === 'boolean',
       }),
-      projectDirectory: new Setting<string>({
+      projectDirectory: defineSetting<string>({
         defaultValue: '', // gets set async in settingsUtils.ts
         description: 'The directory to save and load projects from.',
         hideOnLevel: 'project',
@@ -211,12 +215,12 @@ function createCoreSettings() {
         validate: (v) =>
           typeof v === 'string' && (v.length > 0 || !isDesktop()),
       }),
-      namedViews: new Setting<{ [key in string]: NamedView }>({
+      namedViews: defineSetting<{ [key in string]: NamedView }>({
         defaultValue: {},
         validate: (_v) => true,
         hideOnLevel: 'user',
       }),
-      showAllFiles: new Setting<boolean>({
+      showAllFiles: defineSetting<boolean>({
         defaultValue: false,
         hideOnLevel: 'project',
         description:
@@ -235,7 +239,7 @@ function createCoreSettings() {
        * Whether to show the Variables, Logs, and Debug panes, which let you
        * inspect app and execution state while developing.
        */
-      showPanel: new Setting<boolean>({
+      showPanel: defineSetting<boolean>({
         defaultValue: false,
         description:
           'Whether to show the Variables, Logs, and Debug pane development tools.',
@@ -247,7 +251,7 @@ function createCoreSettings() {
       /**
        * Whether to show the current modeling machine state in the status bar.
        */
-      showModelingMachineState: new Setting<boolean>({
+      showModelingMachineState: defineSetting<boolean>({
         defaultValue: false,
         description:
           'Whether to show the current modeling machine state in the status bar.',
@@ -264,7 +268,7 @@ function createCoreSettings() {
       /**
        * The default unit to use in modeling dimensions
        */
-      defaultUnit: new Setting<BaseUnit>({
+      defaultUnit: defineSetting<BaseUnit>({
         defaultValue: DEFAULT_DEFAULT_LENGTH_UNIT,
         description:
           'Set the default length unit setting value to give any new files.',
@@ -285,7 +289,7 @@ function createCoreSettings() {
             })),
         },
       }),
-      enableSSAO: new Setting<boolean>({
+      enableSSAO: defineSetting<boolean>({
         defaultValue: true,
         hideOnLevel: 'project',
         description:
@@ -299,7 +303,7 @@ function createCoreSettings() {
        * from the engine. Read once when the scene mounts, because each renderer
        * needs its own kind of engine session.
        */
-      useLocalRenderer: new Setting<boolean>({
+      useLocalRenderer: defineSetting<boolean>({
         defaultValue: true,
         hideOnLevel: 'project',
         description:
@@ -313,7 +317,7 @@ function createCoreSettings() {
           engineCommandManager.connection !== undefined &&
           engineCommandManager.geometryOnly !== value,
       }),
-      viewportRendering: new Setting<ViewportRendering>({
+      viewportRendering: defineSetting<ViewportRendering>({
         title: 'Rendering style',
         hideOnLevel: 'project',
         defaultValue: 'default',
@@ -334,7 +338,7 @@ function createCoreSettings() {
             })),
         },
       }),
-      backfaceColor: new Setting<string>({
+      backfaceColor: defineSetting<string>({
         defaultValue: DEFAULT_BACKFACE_COLOR,
         description: 'Default backface color for surfaces.',
         hideOnLevel: 'project',
@@ -349,7 +353,7 @@ function createCoreSettings() {
       /**
        * The controls for how to navigate the 3D view
        */
-      mouseControls: new Setting<CameraSystem>({
+      mouseControls: defineSetting<CameraSystem>({
         defaultValue: 'Zoo',
         description: 'The controls for how to navigate the 3D view.',
         validate: (v) => cameraSystems.includes(v),
@@ -409,7 +413,7 @@ function createCoreSettings() {
       /** Whether to enable the touch listeners for controlling the camera, which run separate from the mouse control listeners
        *
        */
-      enableTouchControls: new Setting<boolean>({
+      enableTouchControls: defineSetting<boolean>({
         defaultValue: true,
         hideOnLevel: 'project',
         description:
@@ -422,7 +426,7 @@ function createCoreSettings() {
       /**
        * Projection method applied to the 3D view, perspective or orthographic
        */
-      cameraProjection: new Setting<CameraProjectionType>({
+      cameraProjection: defineSetting<CameraProjectionType>({
         defaultValue: 'orthographic',
         hideOnLevel: 'project',
         description:
@@ -452,7 +456,7 @@ function createCoreSettings() {
       /**
        * What methodology to use for orbiting the camera
        */
-      cameraOrbit: new Setting<CameraOrbitType>({
+      cameraOrbit: defineSetting<CameraOrbitType>({
         defaultValue: 'spherical',
         hideOnLevel: 'project',
         description: 'What methodology to use for orbiting the camera.',
@@ -476,7 +480,7 @@ function createCoreSettings() {
       /**
        * Which type of orientation gizmo to use
        */
-      gizmoType: new Setting<'cube' | 'axis'>({
+      gizmoType: defineSetting<'cube' | 'axis'>({
         defaultValue: 'cube',
         hideOnLevel: 'project',
         description: 'Which type of orientation gizmo to use.',
@@ -500,7 +504,7 @@ function createCoreSettings() {
       /**
        * Whether to highlight edges of 3D objects
        */
-      highlightEdges: new Setting<boolean>({
+      highlightEdges: defineSetting<boolean>({
         defaultValue: true,
         description: 'Whether to highlight edges of 3D objects.',
         validate: (v) => typeof v === 'boolean',
@@ -512,7 +516,7 @@ function createCoreSettings() {
       /**
        * Whether to show a scale grid in the 3D modeling view
        */
-      showScaleGrid: new Setting<boolean>({
+      showScaleGrid: defineSetting<boolean>({
         defaultValue: false,
         description: 'Whether to show a scale grid in the 3D modeling view.',
         validate: (v) => typeof v === 'boolean',
@@ -521,7 +525,7 @@ function createCoreSettings() {
         },
         hideOnLevel: 'project',
       }),
-      showSketchGrid: new Setting<boolean>({
+      showSketchGrid: defineSetting<boolean>({
         defaultValue: false,
         description: 'Whether to show a grid while sketching.',
         validate: (v) => typeof v === 'boolean',
@@ -529,7 +533,7 @@ function createCoreSettings() {
           inputType: 'boolean',
         },
       }),
-      fixedSizeGrid: new Setting<boolean>({
+      fixedSizeGrid: defineSetting<boolean>({
         defaultValue: true,
         description:
           'When enabled, the grid will use a fixed size based on your selected units rather than automatically scaling with zoom level.',
@@ -538,7 +542,7 @@ function createCoreSettings() {
           inputType: 'boolean',
         },
       }),
-      majorGridSpacing: new Setting<number>({
+      majorGridSpacing: defineSetting<number>({
         defaultValue: 1,
         description:
           'The space between major grid lines, specified in the current unit.',
@@ -548,7 +552,7 @@ function createCoreSettings() {
           min: 0,
         },
       }),
-      minorGridsPerMajor: new Setting<number>({
+      minorGridsPerMajor: defineSetting<number>({
         defaultValue: 4,
         description: 'Number of minor grid lines per major grid line.',
         validate: (v) => typeof v === 'number',
@@ -558,7 +562,7 @@ function createCoreSettings() {
           integer: true,
         },
       }),
-      snapToGrid: new Setting<boolean>({
+      snapToGrid: defineSetting<boolean>({
         defaultValue: false,
         description:
           'Snap the cursor to the unit grid when drawing lines, arcs, and other segment-based tools.',
@@ -567,7 +571,7 @@ function createCoreSettings() {
           inputType: 'boolean',
         },
       }),
-      snapsPerMinor: new Setting<number>({
+      snapsPerMinor: defineSetting<number>({
         defaultValue: 1,
         description:
           'Number of snaps between minor grid lines. 1 means snapping to every minor grid line.',
@@ -583,7 +587,7 @@ function createCoreSettings() {
        * TODO: This setting is not yet implemented.
        * Whether to turn off animations and other motion effects
        */
-      // reduceMotion: new Setting<boolean>({
+      // reduceMotion: defineSetting<boolean>({
       //   defaultValue: false,
       //   description: 'Whether to turn off animations and other motion effects.',
       //   validate: (v) => typeof v === 'boolean',
@@ -597,7 +601,7 @@ function createCoreSettings() {
        * Whether to move to view the sketch plane orthogonally
        * when creating entering or creating a sketch.
        */
-      // moveOrthoginalToSketch: new Setting<boolean>({
+      // moveOrthoginalToSketch: defineSetting<boolean>({
       //   defaultValue: false,
       //   description: 'Whether to move to view sketch planes orthogonally.',
       //   validate: (v) => typeof v === 'boolean',
@@ -605,41 +609,6 @@ function createCoreSettings() {
       //     inputType: 'boolean',
       //   },
       // }),
-    },
-    /**
-     * App-owned editor settings.
-     *
-     * These are intentionally defined only in TypeScript and round-trip through
-     * the settings TOML as an opaque `text_editor` section. That keeps the Rust
-     * schema focused on CLI/KCL concerns and makes this group easier to move
-     * behind a bundled editor/plugin later.
-     */
-    textEditor: {
-      /**
-       * Whether to wrap text in the editor or overflow with scroll
-       */
-      textWrapping: new Setting<boolean>({
-        hideOnLevel: 'project',
-        defaultValue: true,
-        description:
-          'Whether to wrap text in the editor or overflow with scroll.',
-        validate: (v) => typeof v === 'boolean',
-        commandConfig: {
-          inputType: 'boolean',
-        },
-      }),
-      /**
-       * Whether to make the cursor blink in the editor
-       */
-      blinkingCursor: new Setting<boolean>({
-        hideOnLevel: 'project',
-        defaultValue: true,
-        description: 'Whether to make the cursor blink in the editor.',
-        validate: (v) => typeof v === 'boolean',
-        commandConfig: {
-          inputType: 'boolean',
-        },
-      }),
     },
     /**
      * App-owned project-management settings.
@@ -652,7 +621,7 @@ function createCoreSettings() {
       /**
        * The default project name to use when creating a new project
        */
-      defaultProjectName: new Setting<string>({
+      defaultProjectName: defineSetting<string>({
         defaultValue: DEFAULT_PROJECT_NAME,
         description:
           'The default project name to use when creating a new project.',
@@ -671,7 +640,7 @@ function createCoreSettings() {
        * non-existent file. This setting is currently hardcoded to PROJECT_ENTRYPOINT.
        * The default file to open when a project is loaded
        */
-      // entryPointFileName: new Setting<string>({
+      // entryPointFileName: defineSetting<string>({
       //   defaultValue: PROJECT_ENTRYPOINT,
       //   description: 'The default file to open when a project is loaded.',
       //   validate: (v) => typeof v === 'string' && v.length > 0,
@@ -693,7 +662,7 @@ function createCoreSettings() {
       /**
        * Whether to include settings in the command bar
        */
-      includeSettings: new Setting<boolean>({
+      includeSettings: defineSetting<boolean>({
         defaultValue: true,
         description: 'Whether to include settings in the command bar.',
         validate: (v) => typeof v === 'boolean',
@@ -709,7 +678,7 @@ function createCoreSettings() {
      * file with other TypeScript-only settings.
      */
     layout: {
-      paneOpenBehavior: new Setting<PaneOpenBehavior>({
+      paneOpenBehavior: defineSetting<PaneOpenBehavior>({
         defaultValue: 'multiple',
         description:
           'Open multiple tabs together or a single tab at a time in each panel group.',
@@ -725,7 +694,7 @@ function createCoreSettings() {
           ],
         },
       }),
-      configs: new Setting<LayoutsWithMetadata>({
+      configs: defineSetting<LayoutsWithMetadata>({
         defaultValue: {},
         hideOnLevel: 'project',
         hideOnPlatform: 'both',
@@ -751,7 +720,7 @@ function createCoreSettings() {
      *  NIL uuid, which is the default value.
      */
     meta: {
-      id: new Setting<string>({
+      id: defineSetting<string>({
         hideOnLevel: 'user',
         hideOnPlatform: 'both',
         defaultValue: uuidNIL,
@@ -777,30 +746,20 @@ function createCoreSettings() {
   return settings
 }
 
-function instantiateExtensionSettings(
-  resolved: ResolvedExtensionSettings
-): DynamicSettingsCategories {
-  return Object.fromEntries(
-    Object.entries(resolved).map(([category, settings]) => [
-      category,
-      Object.fromEntries(
-        Object.entries(settings).map(([settingName, definition]) => [
-          settingName,
-          definition.createSetting(),
-        ])
-      ),
-    ])
-  )
+type CoreDefinitions = ReturnType<typeof coreDefinitions>
+type CoreSettingsType = {
+  [K in keyof CoreDefinitions]: ReturnType<
+    typeof instantiateSettings<CoreDefinitions[K]>
+  >
 }
-
-type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
   layout: CoreSettingsType['layout'] & {
     startupWorkspace: Setting<string | undefined>
     workspaces: Setting<readonly Workspace[]>
   }
-  textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }
+  textEditor: ReturnType<typeof instantiateSettings<typeof editorPreferences>> &
+    ReturnType<typeof instantiateSettings<typeof autosavePreferences>>
   app: CoreSettingsType['app'] & {
     libraries: Setting<ProjectLibrarySetting[]>
   }
@@ -810,23 +769,20 @@ export type SettingsType = CoreSettingsType & {
 export function createSettings(
   extensionSettings: ResolvedExtensionSettings = {}
 ): SettingsType {
-  const settings = createCoreSettings() as SettingsType
-  settings.plugins = {}
-
-  // For now, core settings remain defined here and extension-provided settings
-  // are merged into the same mutable settings object during app bootstrap.
-  // A narrower follow-up can invert this so the signal output becomes the
-  // canonical registry and core settings are just another contribution.
-  Object.entries(instantiateExtensionSettings(extensionSettings)).forEach(
-    ([category, categorySettings]) => {
-      ;(settings as Record<string, Record<string, Setting<any>>>)[category] = {
-        ...((settings as Record<string, Record<string, Setting<any>>>)[
-          category
-        ] ?? {}),
-        ...categorySettings,
-      }
-    }
-  )
-
-  return settings
+  // Standalone callers (including KCL fixtures) run without a Registry. Supply
+  // the same definitions there, and instantiate each field exactly once.
+  const definitions: ResolvedExtensionSettings = {
+    ...coreDefinitions(),
+    textEditor: { ...editorPreferences, ...autosavePreferences },
+    plugins: {},
+  }
+  for (const [category, fields] of Object.entries(extensionSettings)) {
+    definitions[category] = { ...definitions[category], ...fields }
+  }
+  return Object.fromEntries(
+    Object.entries(definitions).map(([category, fields]) => [
+      category,
+      instantiateSettings(fields),
+    ])
+  ) as SettingsType
 }

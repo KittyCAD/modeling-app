@@ -10,7 +10,7 @@ import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSetting
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import {
   authService,
   type AuthRegistryService,

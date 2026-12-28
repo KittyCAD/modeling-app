@@ -4,7 +4,7 @@ import type {
   HideOnPlatformValue,
   SettingsLevel,
 } from '@src/lib/settings/settingsTypes'
-import { settingsFacet } from '@src/registry/contracts/settings'
+import { settingsFacet } from '@src/lib/settings/registry/contract'
 import {
   contribute,
   createPlugin,

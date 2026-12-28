@@ -9,8 +9,8 @@ export type ExtensionSettingTomlBinding = {
   toToml: (value: unknown) => JsonValue | undefined
 }
 
-export interface ExtensionSettingDefinition {
-  createSetting: () => Setting<any>
+export interface ExtensionSettingDefinition<T = any> {
+  createSetting: () => Setting<T>
   userToml?: ExtensionSettingTomlBinding
   projectToml?: ExtensionSettingTomlBinding
 }
@@ -22,24 +22,44 @@ export type ExtensionSettingsContribution = Record<
 
 export type ResolvedExtensionSettings = ExtensionSettingsContribution
 
-export type DynamicSettingsCategories = Record<
-  string,
-  Record<string, Setting<any>>
->
+/** Domain contributions carry constructors, never shared mutable Setting instances. */
+export function defineSetting<T>(
+  props: SettingProps<T>,
+  storage: Pick<ExtensionSettingDefinition<T>, 'userToml' | 'projectToml'> = {}
+): ExtensionSettingDefinition<T> {
+  return { createSetting: () => new Setting(props), ...storage }
+}
 
 export function mergeExtensionSettings(
   inputs: readonly ExtensionSettingsContribution[]
 ): ResolvedExtensionSettings {
   return inputs.reduce<ResolvedExtensionSettings>((merged, contribution) => {
     Object.entries(contribution).forEach(([category, settings]) => {
-      merged[category] = {
-        ...(merged[category] ?? {}),
-        ...settings,
+      const entries = (merged[category] ??= Object.create(null))
+      for (const [name, definition] of Object.entries(settings)) {
+        if (Object.hasOwn(entries, name)) {
+          // A facet cannot publish a partial configuration when identities conflict.
+          // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+          throw new Error(`Duplicate setting: ${category}.${name}`)
+        }
+        entries[name] = definition
       }
     })
 
     return merged
-  }, {})
+  }, Object.create(null))
+}
+
+/** Each instance gets independent user and project signals. */
+export function instantiateSettings<
+  D extends Record<string, ExtensionSettingDefinition>,
+>(definitions: D) {
+  return Object.fromEntries(
+    Object.entries(definitions).map(([key, definition]) => [
+      key,
+      definition.createSetting(),
+    ])
+  ) as { [K in keyof D]: ReturnType<D[K]['createSetting']> }
 }
 
 function createBooleanTomlBinding({
@@ -64,16 +84,17 @@ export function defineBooleanExtensionSetting({
 }: Omit<SettingProps<boolean>, 'validate'> & {
   userToml?: { sectionKey: string; tomlKey: string }
   projectToml?: { sectionKey: string; tomlKey: string }
-}): ExtensionSettingDefinition {
-  return {
-    createSetting: () =>
-      new Setting<boolean>({
-        ...props,
-        validate: (value) => typeof value === 'boolean',
-      }),
-    userToml: userToml ? createBooleanTomlBinding(userToml) : undefined,
-    projectToml: projectToml
-      ? createBooleanTomlBinding(projectToml)
-      : undefined,
-  }
+}): ExtensionSettingDefinition<boolean> {
+  return defineSetting<boolean>(
+    {
+      ...props,
+      validate: (value) => typeof value === 'boolean',
+    },
+    {
+      userToml: userToml ? createBooleanTomlBinding(userToml) : undefined,
+      projectToml: projectToml
+        ? createBooleanTomlBinding(projectToml)
+        : undefined,
+    }
+  )
 }

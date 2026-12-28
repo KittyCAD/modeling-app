@@ -4,7 +4,7 @@ import { signal } from '@preact/signals-core'
 import {
   settingsService,
   type SettingsRegistryService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import {
   projectOperationsService,
   type ProjectOperationsService,

@@ -1,3 +1,4 @@
+import { editorPreferences } from '@src/lib/codeEditor/registry/settings'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
@@ -25,7 +26,7 @@ import {
   settingsFacet,
   settingsService,
   type SettingsRegistryService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { useSelector } from '@xstate/react'
@@ -188,4 +189,7 @@ const codeEditor = createZdsPlugin({
   items: [codeEditorSettingsItem, renderHeaderItem],
   defaultSetting: 'core',
 })
-export default codeEditor
+export default [
+  contribute(settingsFacet, () => ({ textEditor: editorPreferences })),
+  codeEditor,
+]

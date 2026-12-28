@@ -20,7 +20,7 @@ import type { ProjectWorkspaceSelection } from '@src/lib/workspaces/projectWorks
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 
 export function ProjectLayout({

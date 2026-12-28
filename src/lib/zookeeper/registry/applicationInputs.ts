@@ -27,7 +27,7 @@ import {
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import { routerService } from '@src/lib/navigation/registry/contract'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 
 export function canRunCommand(command: Command) {
   return !disabled(command)

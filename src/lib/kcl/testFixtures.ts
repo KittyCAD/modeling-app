@@ -10,7 +10,7 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createCommandBar } from '@src/lib/commands/commandBar'
 import { settingsMachine } from '@src/machines/settingsMachine'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import { onTestFinished, vi } from 'vitest'
 import { createActor } from 'xstate'
 

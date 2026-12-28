@@ -61,7 +61,7 @@ import { provideKeymapItem } from '@src/registry/contracts/keymap'
 import {
   settingsFacet,
   settingsService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import { userFeaturesService } from '@src/registry/contracts/userFeatures'
 import { observe, observeService } from '@src/registry/inputs'
 import { Effect, Schema } from 'effect'

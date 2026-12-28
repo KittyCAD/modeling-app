@@ -31,7 +31,7 @@ import {
   type ProjectLibraryRealization,
   type ProjectLibraryTypeOperations,
 } from '@src/registry/contracts/projectLibraries'
-import { observations as settingsObservations } from '@src/registry/contracts/settings'
+import { observations as settingsObservations } from '@src/lib/settings/registry/contract'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 function duplicateProjectIdPathsByLocalPath(

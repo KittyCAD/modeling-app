@@ -4,7 +4,7 @@ import { observations as fileOperationsObservations } from '@src/registry/contra
 import { projectLibrariesService } from '@src/registry/contracts/projectLibraries'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
-import { observations as settingsObservations } from '@src/registry/contracts/settings'
+import { observations as settingsObservations } from '@src/lib/settings/registry/contract'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
 
 /** Resolve dependencies when used so library discovery does not eagerly open a session. */

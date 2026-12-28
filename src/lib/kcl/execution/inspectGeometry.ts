@@ -2,7 +2,7 @@ import type { ExecState } from '@src/lang/wasm'
 import type { ModelingCmd, ModelingCmdReq } from '@kittycad/lib'
 import type { SceneConnection } from '@src/lib/kcl/scene/connection'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {

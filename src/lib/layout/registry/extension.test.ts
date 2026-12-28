@@ -23,7 +23,7 @@ import {
   type RuntimeInfo,
   runtimeService,
 } from '@src/registry/contracts/runtime'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import type { UserFeaturesRegistryService } from '@src/registry/contracts/userFeatures'
 import {
   factory as defineFactory,

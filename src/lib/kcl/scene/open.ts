@@ -51,7 +51,7 @@ import { isRecord } from '@src/lib/utils'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import type {
   ConnectionDisposition,
   SceneConnectionPolicy,

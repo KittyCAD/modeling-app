@@ -24,7 +24,7 @@ import {
   settingsService,
   settingsFacet,
   type SettingsRegistryService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 const extra = slot()
 const policies = slot()
 let registry: Registry

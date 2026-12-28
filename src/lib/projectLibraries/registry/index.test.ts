@@ -15,8 +15,8 @@ import {
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import { settingsService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import { waitFor } from '@testing-library/react'
 import { contribute, type InputOf, provide, Registry } from 'plankton'
 import { afterEach, describe, expect, it, vi } from 'vitest'

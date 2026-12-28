@@ -14,7 +14,7 @@ import type {
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { isErr, reportRejection } from '@src/lib/trap'
 

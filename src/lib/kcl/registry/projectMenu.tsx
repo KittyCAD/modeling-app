@@ -32,7 +32,7 @@ import {
   commandKey,
   commandsFacet,
 } from '@src/registry/contracts/commands'
-import { observations as settings } from '@src/registry/contracts/settings'
+import { observations as settings } from '@src/lib/settings/registry/contract'
 import { contribute, factory } from 'plankton'
 
 type ExportView = Pick<ModelingBehaviorHost, 'presentation'>

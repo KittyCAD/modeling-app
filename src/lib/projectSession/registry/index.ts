@@ -7,7 +7,7 @@ import { localAddress } from '@src/lib/projectSession/registry/localAddress'
 import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
 import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import {
   createProjectHistory,
   projectHistoryService,

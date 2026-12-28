@@ -56,7 +56,7 @@ import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 
 type FileOpenIntent = 'open' | 'revealCode' | 'newTab'
 

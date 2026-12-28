@@ -53,7 +53,7 @@ import {
 import {
   observations as settingsObservations,
   settingsFacet,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import {
   factory as defineFactory,

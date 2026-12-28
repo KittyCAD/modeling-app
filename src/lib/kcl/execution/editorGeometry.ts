@@ -14,7 +14,7 @@ import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSetting
 import { openKclGeometryExecution } from '@src/lib/kcl/scene/open'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 
 /** Read-only views follow the shared executor. Opening a geometry-only
  * connection is deferred until no matching evaluation can serve a request. */

@@ -12,7 +12,7 @@ import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths
 import { openProjectFile } from '@src/lib/navigation/selection'
 import { PATHS } from '@src/lib/navigation/paths'
 import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
-import { observations as settingsObservations } from '@src/registry/contracts/settings'
+import { observations as settingsObservations } from '@src/lib/settings/registry/contract'
 
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { ExpectedFileOperationError } from '@src/lib/fileSystem/operationErrors'

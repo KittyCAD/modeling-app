@@ -1,11 +1,11 @@
 import { factory, contribute } from 'plankton'
 import { observations as savingObservations } from '@src/lib/save/registry/contract'
-import { observations as settingsObservations } from '@src/registry/contracts/settings'
+import { observations as settingsObservations } from '@src/lib/settings/registry/contract'
 import { editorCapabilityFacet } from '@src/lib/editors/registry/contract'
 import { editorMatchContext, matchesEditor } from '@src/lib/editors/matching'
 import { attachAutosave } from '@src/lib/save/autosave/autosave'
-import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
-import { settingsFacet } from '@src/registry/contracts/settings'
+import { autosavePreferences } from '@src/lib/save/autosave/registry/settings'
+import { settingsFacet } from '@src/lib/settings/registry/contract'
 
 const extension = factory({
   key: 'save.autosave',
@@ -41,16 +41,6 @@ const extension = factory({
 export default [
   extension,
   contribute(settingsFacet, () => ({
-    textEditor: {
-      autosave: defineBooleanExtensionSetting({
-        defaultValue: true,
-        title: 'Autosave',
-        commandConfig: { inputType: 'boolean' },
-        description:
-          'Automatically save named editor buffers after 1.5 seconds without changes. Always enabled for cloud projects.',
-        hideOnLevel: 'project',
-        userToml: { sectionKey: 'text_editor', tomlKey: 'autosave' },
-      }),
-    },
+    textEditor: autosavePreferences,
   })),
 ]

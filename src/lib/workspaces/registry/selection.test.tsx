@@ -20,7 +20,7 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   settingsFacet,
   settingsService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { createNavigationService } from '@src/lib/navigation/registry/service'

@@ -18,7 +18,7 @@ import {
 import {
   type SettingsRegistryService,
   settingsService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import homeProjectsExtension from '@src/registry/extensions/homeProjects'
 import { contribute, type InputOf, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'

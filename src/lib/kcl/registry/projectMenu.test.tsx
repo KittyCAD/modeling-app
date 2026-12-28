@@ -21,7 +21,7 @@ import {
   contextualCommandsService,
   MODE_MODELING_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { createCommandsExtension } from '@src/registry/extensions/commands'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'

@@ -58,7 +58,7 @@ import {
   readKclVersion,
 } from '@src/lib/kcl/execution/nativeInputs'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'

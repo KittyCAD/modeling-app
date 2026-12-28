@@ -13,9 +13,12 @@ import {
   commandSystemService,
 } from '@src/registry/contracts/commands'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import { settingsService } from '@src/registry/contracts/settings'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import {
+  settingsFacet,
+  settingsService,
+} from '@src/lib/settings/registry/contract'
 import { vi } from 'vitest'
 
 // Toolbar commands load generated WASM; this suite exercises the extension's own behavior.
@@ -24,6 +27,18 @@ vi.mock('@src/registry/extensions/commands/toolbarCommands', () => ({
 }))
 
 describe('settings extension', () => {
+  it('publishes built-in fields as independent definitions before starting the actor', async () => {
+    const registry = new Registry()
+    try {
+      await registry.configure([settingsRegistryItem])
+      const unit = registry.get(settingsFacet).modeling.defaultUnit
+      const first = unit.createSetting()
+      first.project = 'cm'
+      expect(unit.createSetting().project).toBeUndefined()
+    } finally {
+      await registry.dispose()
+    }
+  })
   it('leaves the status bar free of Settings controls', async () => {
     const registry = new Registry()
     await registry.configure([settingsRegistryItem])

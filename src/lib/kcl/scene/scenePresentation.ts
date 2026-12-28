@@ -27,7 +27,7 @@ import type {
   ScenePresentation,
 } from '@src/lib/kcl/scene/connection'
 import { isErr, reportRejection } from '@src/lib/trap'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 
 /** The DOM attached by `KclSession`; video, the Three.js canvas, and labels share its bounds. */
 export function createSceneElement() {

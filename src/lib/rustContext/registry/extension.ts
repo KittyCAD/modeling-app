@@ -6,7 +6,7 @@ import {
   rustContextService,
 } from '@src/lib/rustContext/registry/contract'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import { settingsExtension } from '@src/lib/settings/registry'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { factory as defineFactory, provide, type Factory } from 'plankton'

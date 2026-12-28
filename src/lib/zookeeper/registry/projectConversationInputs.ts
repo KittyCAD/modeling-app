@@ -20,7 +20,7 @@ import {
   type EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import { commandSystemService } from '@src/registry/contracts/commands'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import {
   fileOperationsService,
   projectOperationsService,

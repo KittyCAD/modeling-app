@@ -113,7 +113,7 @@ The application's [input helpers](../../src/registry/inputs.ts) declare observat
 ```ts
 import { effect } from '@preact/signals-core'
 import { factory } from 'plankton'
-import { observations } from '@src/registry/contracts/settings'
+import { observations } from '@src/lib/settings/registry/contract'
 
 const reportTheme = factory({
   dependencies: { settings: observations },

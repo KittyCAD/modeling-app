@@ -16,7 +16,7 @@ import type {
 } from '@src/lib/kcl/modeling/interactions'
 import type { ModelingInteractionViewDefinition } from '@src/lib/kcl/modeling/interactionViews'
 import type { SelectionSource } from '@src/lib/kcl/modeling/selection'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { Facet, contract, service } from 'plankton'
 import type { ReadonlySignal } from '@preact/signals-core'

@@ -9,7 +9,7 @@ import {
   commandSystemService,
   commandsFacet,
 } from '@src/registry/contracts/commands'
-import { settingsFacet } from '@src/registry/contracts/settings'
+import { settingsFacet } from '@src/lib/settings/registry/contract'
 import {
   EXPORT_TO_SLICER_ACTION_TYPE,
   EXPORT_TO_SLICER_COMMAND_GROUP_ID,

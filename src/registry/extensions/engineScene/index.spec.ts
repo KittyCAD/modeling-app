@@ -29,7 +29,7 @@ import {
 import { keymapFacet } from '@src/registry/contracts/keymap'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { projectSession } from '@src/registry/contracts/projectSession'
-import { settingsFacet } from '@src/registry/contracts/settings'
+import { settingsFacet } from '@src/lib/settings/registry/contract'
 import { plugins, provide, Registry } from 'plankton'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import engineSceneExtension, { ENGINE_SCENE_COMMAND_IDS } from '.'

@@ -15,7 +15,7 @@ import userEvent from '@testing-library/user-event'
 import { Registry } from 'plankton'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
-import { settingsFacet } from '@src/registry/contracts/settings'
+import { settingsFacet } from '@src/lib/settings/registry/contract'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry

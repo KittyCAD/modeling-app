@@ -4,7 +4,7 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   settingsFacet,
   settingsService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import viewer from '@src/lib/viewer/registry'

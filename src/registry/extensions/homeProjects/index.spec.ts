@@ -19,7 +19,7 @@ import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibrari
 import {
   type SettingsRegistryService,
   settingsService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import {
   projectSession,
   type ProjectSessionService,

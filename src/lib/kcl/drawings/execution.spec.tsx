@@ -24,7 +24,7 @@ import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
 import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import {
   type UserFeaturesRegistryService,
   userFeaturesService,

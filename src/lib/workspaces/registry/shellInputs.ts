@@ -20,7 +20,7 @@ import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibil
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import { commandSystemService } from '@src/registry/contracts/commands'
 import { computed } from '@preact/signals-core'
 import type { Registry } from 'plankton'

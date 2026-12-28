@@ -3,7 +3,7 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import {
   type SettingsRegistryService,
   settingsService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import {
   factory as defineFactory,
   provide,

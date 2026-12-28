@@ -1,6 +1,6 @@
 import { factory, provide } from 'plankton'
 import { observe } from '@src/registry/inputs'
-import { observations as settingsObservations } from '@src/registry/contracts/settings'
+import { observations as settingsObservations } from '@src/lib/settings/registry/contract'
 import { createSceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import {
   kclExecutionInputsFacet,

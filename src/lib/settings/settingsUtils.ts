@@ -1,3 +1,4 @@
+import { editorPreferences } from '@src/lib/codeEditor/registry/settings'
 import type { Feature } from '@kittycad/lib'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
@@ -323,6 +324,14 @@ function writeAppOnlySettingsSections(
   )
 }
 
+// Configuration helpers also run outside an assembled application registry.
+function withEditorDefaults(settings: ResolvedExtensionSettings) {
+  return {
+    ...settings,
+    textEditor: { ...editorPreferences, ...settings.textEditor },
+  }
+}
+
 function readExtensionSettingsPayload(
   settings: unknown,
   extensionSettings: ResolvedExtensionSettings,
@@ -331,7 +340,9 @@ function readExtensionSettingsPayload(
   const payload = {} as DeepPartial<SaveSettingsPayload>
   const payloadRecord = payload as Record<string, Record<string, unknown>>
 
-  for (const [category, settingDefs] of Object.entries(extensionSettings)) {
+  for (const [category, settingDefs] of Object.entries(
+    withEditorDefaults(extensionSettings)
+  )) {
     for (const [settingName, definition] of Object.entries(settingDefs)) {
       const binding =
         level === 'user' ? definition.userToml : definition.projectToml
@@ -364,7 +375,9 @@ function writeExtensionSettingsSections(
   const groupedSections = new Map<string, TomlJsonObject>()
   const payloadRecord = payload as Record<string, Record<string, unknown>>
 
-  for (const [category, settingDefs] of Object.entries(extensionSettings)) {
+  for (const [category, settingDefs] of Object.entries(
+    withEditorDefaults(extensionSettings)
+  )) {
     for (const [settingName, definition] of Object.entries(settingDefs)) {
       const binding =
         level === 'user' ? definition.userToml : definition.projectToml
@@ -569,16 +582,6 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
       'include_settings'
     ),
   ]),
-  defineAppOnlySection('text_editor', [
-    defineBooleanAppOnlyField(
-      { category: 'textEditor', field: 'textWrapping' },
-      'text_wrapping'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'textEditor', field: 'blinkingCursor' },
-      'blinking_cursor'
-    ),
-  ]),
   defineAppOnlySection('layout', [
     defineMappedAppOnlyField(
       { category: 'layout', field: 'paneOpenBehavior' },
@@ -640,16 +643,6 @@ const PROJECT_APP_ONLY_SETTINGS_SECTIONS = [
     defineBooleanAppOnlyField(
       { category: 'commandBar', field: 'includeSettings' },
       'include_settings'
-    ),
-  ]),
-  defineAppOnlySection('text_editor', [
-    defineBooleanAppOnlyField(
-      { category: 'textEditor', field: 'textWrapping' },
-      'text_wrapping'
-    ),
-    defineBooleanAppOnlyField(
-      { category: 'textEditor', field: 'blinkingCursor' },
-      'blinking_cursor'
     ),
   ]),
 ] as const

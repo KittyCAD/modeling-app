@@ -27,7 +27,7 @@ import {
   projectLibraryTypesFacet,
 } from '@src/registry/contracts/projectLibraries'
 import { routerService } from '@src/lib/navigation/registry/contract'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
 import { signal } from '@preact/signals-core'
 import { ProjectSearchBar } from '@src/components/ProjectSearchBar'

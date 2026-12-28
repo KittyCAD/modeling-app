@@ -91,7 +91,7 @@ import {
 import {
   type SettingsRegistryService,
   settingsService,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import {
   act,
   fireEvent,

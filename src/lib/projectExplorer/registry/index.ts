@@ -26,7 +26,7 @@ import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { projectExplorerRowContextMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { commandSystemService } from '@src/registry/contracts/commands'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import { keymapService } from '@src/registry/contracts/keymap'
 
 const Pane = lazy(async () => ({

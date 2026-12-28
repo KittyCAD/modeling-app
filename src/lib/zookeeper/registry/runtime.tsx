@@ -107,7 +107,7 @@ import {
 import {
   type SettingsRegistryService,
   observations as settingsObservations,
-} from '@src/registry/contracts/settings'
+} from '@src/lib/settings/registry/contract'
 import {
   factory as defineFactory,
   contribute,

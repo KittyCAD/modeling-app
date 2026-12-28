@@ -4,6 +4,12 @@ import { shouldShowSettingInput } from '@src/lib/settings/settingsUtils'
 import { Themes } from '@src/lib/theme'
 import { describe, expect, it } from 'vitest'
 
+it('supplies independent autosave defaults without a registry', () => {
+  const first = createSettings()
+  first.textEditor.autosave.user = false
+  expect(createSettings().textEditor.autosave.current).toBe(true)
+})
+
 describe('renderer settings', () => {
   it('shows the same controls for both renderers and keeps both preferences', () => {
     const settings = createSettings()

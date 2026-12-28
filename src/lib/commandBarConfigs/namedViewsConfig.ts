@@ -1,5 +1,5 @@
 import { deferOperation } from '@src/lib/commands/operation'
-import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import type {
   CameraViewState,
   Point3d,

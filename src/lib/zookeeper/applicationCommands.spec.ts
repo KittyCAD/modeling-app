@@ -19,7 +19,7 @@ import {
   contextualCommandsService,
 } from '@src/registry/contracts/commands'
 import { routerService } from '@src/lib/navigation/registry/contract'
-import { settingsService } from '@src/registry/contracts/settings'
+import { settingsService } from '@src/lib/settings/registry/contract'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { signal } from '@preact/signals-core'
 import { settingsMachine } from '@src/machines/settingsMachine'
