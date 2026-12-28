@@ -289,3 +289,21 @@ it('edits one search entry and restores the previous topic when cleared', () => 
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))
   expect(screen.getByRole('heading', { name: 'Browse by topic' })).toBeVisible()
 })
+
+it('returns keyboard focus to the exact Docs result on Back', () => {
+  render(<Docs />)
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'Modeling' },
+  })
+  const results = () => screen.getAllByRole('button', { name: 'Modeling' })
+  const back = screen.getByRole('button', { name: 'Back' })
+  fireEvent.click(results()[1])
+  back.focus()
+  fireEvent.click(back, { detail: 0 })
+  expect(results()[1]).toHaveFocus()
+
+  fireEvent.click(results()[0])
+  back.focus()
+  fireEvent.click(back, { detail: 1 })
+  expect(back).toHaveFocus()
+})

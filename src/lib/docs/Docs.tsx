@@ -160,6 +160,17 @@ export default function Docs({
     const found = byPath.get(path)
     if (found) open({ kind: 'article', page: found })
   }
+  const results = useRef<HTMLUListElement>(null)
+  const returnPath = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const path = returnPath.current
+    returnPath.current = null
+    if (!path || (view.kind !== 'search' && view.kind !== 'topic')) return
+    const index = hits.findIndex((hit) => hit.path === path)
+    if (index >= 0 && index < view.limit) {
+      results.current?.children[index]?.querySelector('button')?.focus()
+    }
+  }, [hits, view])
   return (
     <div ref={root} className={styles.area} data-reading-surface>
       <div className={styles.toolbar}>
@@ -171,7 +182,13 @@ export default function Docs({
             iconOnly
             aria-label="Back"
             title="Back"
-            onClick={() => open({ kind: 'back' })}
+            onClick={(event) => {
+              // Keyboard and assistive clicks have no pointer click count.
+              if (event.detail === 0 && view.kind === 'article') {
+                returnPath.current = view.page.path
+              }
+              open({ kind: 'back' })
+            }}
           >
             <CustomIcon name="arrowLeft" aria-hidden="true" />
           </ActionButton>
@@ -233,7 +250,7 @@ export default function Docs({
                   </span>
                 </div>
                 {hits.length ? (
-                  <ul className={styles.list}>
+                  <ul ref={results} className={styles.list}>
                     {hits.slice(0, limit).map((hit) => (
                       <li key={hit.path}>
                         <button
