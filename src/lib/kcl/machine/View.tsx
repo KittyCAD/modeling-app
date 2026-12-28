@@ -22,6 +22,7 @@ import usePlatform from '@src/hooks/usePlatform'
 import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
 import { commandKey, isModelingDialogCommand } from '@src/lib/commandUtils'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
+import { EditorDialogsHost } from '@src/lib/editors/dialogs/EditorDialogsHost'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
 import type { LegacyProjectMetadata } from '@src/lib/project'
@@ -108,6 +109,7 @@ export function MachineModelingView({
         cameraControls={settings.modeling.mouseControls.current}
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
+      <EditorDialogsHost dialogs={context.tools.dialogs} />
       {hidden && (
         <ShowToolbarButton
           show={() => {
