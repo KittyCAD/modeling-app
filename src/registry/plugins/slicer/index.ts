@@ -24,7 +24,7 @@ import {
 import { observeService } from '@src/registry/inputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
-import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { createZdsPlugin } from '@src/lib/settings/registry/createZdsPlugin'
 import {
   EXPORT_TO_SLICER_ACTION_TYPE,
   EXPORT_TO_SLICER_COMMAND_GROUP_ID,

@@ -37,6 +37,8 @@ export type ZdsPluginFeatureActivationPolicy = {
   disableWithoutFeature?: boolean
 }
 export type ZdsPluginActivationSetting = {
+  /** A bundled plugin can also default to off. Origin determines its management page. */
+  origin?: 'bundled' | 'local'
   pluginId: string
   category: ZdsPluginActivationSettingCategory
   settingName: string
@@ -84,6 +86,7 @@ type ZdsPluginSpec = {
   title: string
   description: string
   items: readonly Extension[]
+  origin?: ZdsPluginActivationSetting['origin']
   defaultSetting?: ZdsPluginDefault
   activationSetting?: ZdsPluginActivationSettingSpec
 }
@@ -97,6 +100,7 @@ type ZdsPluginSpec = {
  * back into the plugin toggle service after load.
  */
 export function createZdsPlugin({
+  origin = 'bundled',
   defaultSetting = 'core',
   ...spec
 }: ZdsPluginSpec): readonly Extension[] {
@@ -142,6 +146,7 @@ export function createZdsPlugin({
       () =>
         ({
           pluginId: spec.id,
+          origin,
           category: activationSetting.category,
           settingName: activationSetting.settingName,
           featurePolicy: activationSetting.featurePolicy,

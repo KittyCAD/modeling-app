@@ -60,7 +60,7 @@ shared contracts in `src/registry/contracts` without moving unrelated files.
 The app [discovers registry entrypoints](../../../src/registry/registry.ts)
 through `src/lib/*/registry/index.ts`. Its default export is an Extension,
 often an array. Include plugins there explicitly. Subdirectories aren't
-installed automatically. Use the [ZDS plugin helper](../../../src/registry/createZdsPlugin.ts)
+installed automatically. Use the [ZDS plugin helper](../../../src/lib/settings/registry/createZdsPlugin.ts)
 for settings and feature-controlled activation.
 
 Keep the domain implementation usable without the Registry. Supply ordinary

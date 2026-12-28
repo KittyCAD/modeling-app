@@ -13,7 +13,7 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Registry } from 'plankton'
-import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { createZdsPlugin } from '@src/lib/settings/registry/createZdsPlugin'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
 import { settingsFacet } from '@src/lib/settings/registry/contract'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -158,6 +158,7 @@ it('links a registered plugin search result to its actual toggle row', async () 
     }),
     ...createZdsPlugin({
       id: 'sample-plugin',
+      origin: 'local',
       title: 'Sample plugin',
       description: 'Test extension',
       items: [],
@@ -186,6 +187,7 @@ it('links a registered plugin search result to its actual toggle row', async () 
             <SettingsSearchBar hasOpenProject />
           </SettingsNavigation>
           <PluginsList />
+          <PluginsList page="community" />
         </>
       ),
     },
@@ -202,9 +204,11 @@ it('links a registered plugin search result to its actual toggle row', async () 
   await screen.findByRole('option', { name: /plugins.*first plugin/i })
   expect(screen.queryByRole('option', { name: /hidden plugin/i })).toBeNull()
   await user.click(
-    await screen.findByRole('option', { name: /plugins.*sample plugin/i })
+    await screen.findByRole('option', {
+      name: /community plugins.*sample plugin/i,
+    })
   )
-  expect(router.entry.search).toBe('?settings=plugins')
+  expect(router.entry.search).toBe('?settings=community')
   const checkbox = screen.getByRole('checkbox', { name: 'Sample plugin' })
   expect(document.getElementById(router.entry.hash.slice(1))).toContainElement(
     checkbox

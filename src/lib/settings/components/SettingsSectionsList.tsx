@@ -1,15 +1,19 @@
+import { pluginPages } from '@src/lib/settings/preferences'
 import { capitaliseFC } from '@src/lib/utils'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { formatSettingsLabel } from '@src/lib/settings/settingsUtils'
 
 // CSS text-transform alone leaves a lowercase accessible name.
 export function categoryLabel(category: string) {
+  if (category === 'plugins' || category === 'community')
+    return pluginPages[category]
   return formatSettingsLabel(category).split(' ').map(capitaliseFC).join(' ')
 }
 
 const categoryIcons: Record<string, CustomIconName> = {
   keybindings: 'keyboard',
   plugins: 'function',
+  community: 'person',
   app: 'gear',
   debug: 'bug',
   modeling: 'model',

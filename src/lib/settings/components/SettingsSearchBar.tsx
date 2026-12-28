@@ -18,6 +18,7 @@ import {
   keymapService,
 } from '@src/registry/contracts/keymap'
 import {
+  pluginPages,
   availableCategories,
   zookeeperPreferences,
 } from '@src/lib/settings/preferences'
@@ -98,13 +99,15 @@ export function SettingsSearchBar({
           })
         )
       ),
-      ...pluginPreferences.map(({ id, plugin: { title, description } }) => ({
-        category: 'Plugins',
-        name: id,
-        description,
-        displayName: title,
-        level: 'plugins' as const,
-      })),
+      ...pluginPreferences.map(
+        ({ id, page, plugin: { title, description } }) => ({
+          category: pluginPages[page],
+          name: id,
+          description,
+          displayName: title,
+          level: page,
+        })
+      ),
       ...(accountId ? zookeeperPreferences : []),
       ...keybindingRows.map(
         (keybinding) =>

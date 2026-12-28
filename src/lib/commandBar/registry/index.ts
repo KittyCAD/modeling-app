@@ -16,7 +16,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { observe, observeService } from '@src/registry/inputs'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
-import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { createZdsPlugin } from '@src/lib/settings/registry/createZdsPlugin'
 import { contribute, factory } from 'plankton'
 import { createElement } from 'react'
 

@@ -81,6 +81,7 @@ export const AllSettingsFields = forwardRef(
       'zookeeper',
       'keybindings',
       'plugins',
+      'community',
       'resets',
       'about',
     ]
@@ -133,7 +134,11 @@ export const AllSettingsFields = forwardRef(
           categories={categories}
           selected={activeLevel ? selected : (section.tab ?? selected)}
           onSelect={(category) => {
-            if (category === 'keybindings' || category === 'plugins')
+            if (
+              category === 'keybindings' ||
+              category === 'plugins' ||
+              category === 'community'
+            )
               select({ tab: category })
             else select({ tab: level, target: sectionId(category) })
           }}

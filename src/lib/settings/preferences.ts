@@ -6,7 +6,7 @@ import {
   shouldShowSettingInput,
   shouldHideSetting,
 } from '@src/lib/settings/settingsUtils'
-import type { ZdsPluginActivationSetting } from '@src/registry/createZdsPlugin'
+import type { ZdsPluginActivationSetting } from '@src/lib/settings/registry/createZdsPlugin'
 import type { PluginRecord } from 'plankton'
 
 /** List each editor once, including project-only fields only in a project. */
@@ -27,6 +27,12 @@ export function availableCategories(
   })
 }
 
+export const pluginPages = {
+  plugins: 'Core plugins',
+  community: 'Community plugins',
+} as const
+export type PluginPage = keyof typeof pluginPages
+
 /** A plugin's activation key can differ from its ID, or live in Modeling. */
 export function availablePlugins(
   context: SettingsType,
@@ -38,13 +44,17 @@ export function availablePlugins(
     const activation = activations.find((entry) => entry.pluginId === plugin.id)
     const category = activation?.category ?? 'plugins'
     const settingName = activation?.settingName ?? plugin.id
-    const setting = Object.entries(context[category]).find(
+    const setting = Object.entries(context[category] ?? {}).find(
       ([key]) => key === settingName
     )?.[1]
     if (setting && shouldHideSetting(setting, 'user', context, hasFeature))
       return []
     return [
       {
+        page:
+          activation && activation.origin !== 'local'
+            ? ('plugins' as const)
+            : ('community' as const),
         plugin,
         category,
         settingName,

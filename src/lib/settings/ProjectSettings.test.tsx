@@ -92,7 +92,7 @@ it('uses captured project settings without reading a legacy project or modeling 
   fireEvent.click(screen.getByText('Keybindings'))
   expect(screen.getByText('Custom keybindings')).toBeVisible()
   expect(new URLSearchParams(router.entry.search).get('pool')).toBe('existing')
-  fireEvent.click(screen.getByText('Plugins'))
+  fireEvent.click(screen.getByText('Core plugins'))
   expect(screen.getByText('Installed plugins')).toBeVisible()
   act(() => {
     selected.value = undefined
@@ -155,7 +155,7 @@ it.each(['Close', 'Back'])(
     render(<TestView router={router} />)
     fireEvent.click(screen.getByText('Manage Workspaces'))
     expect(router.entry.hash).toBe('#workspaces')
-    fireEvent.click(await screen.findByText('Plugins'))
+    fireEvent.click(await screen.findByText('Core plugins'))
     fireEvent.click(screen.getByText('Keybindings'))
     fireEvent.click(screen.getByRole('button', { name: 'Projects' }))
     expect(router.entry.search).toBe(

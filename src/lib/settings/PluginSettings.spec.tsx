@@ -1,6 +1,6 @@
 import { App } from '@src/lib/app'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { createZdsPlugin } from '@src/lib/settings/registry/createZdsPlugin'
 import { SettingsView } from '@src/routes/Settings'
 import { TestNavigation } from '@src/test-setup/navigation'
 import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
@@ -74,6 +74,47 @@ it('keeps the saved preference on after a load failure and clears the warning on
     })
     expect(controller.active.value).toBe(true)
     expect(screen.queryByRole('alert')).toBeNull()
+    view.unmount()
+  } finally {
+    await app.dispose()
+  }
+})
+
+it('separates local plugins from bundled plugins and saves a local toggle', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const example = createZdsPlugin({
+    id: 'local-example',
+    title: 'Local example',
+    origin: 'local',
+    description: 'A local plugin',
+    defaultSetting: 'off',
+    items: [],
+  })
+  app = App.fromProvided({
+    registryOverrides: [createTestWasmRegistryItem(loadWasm()), example],
+  })
+  try {
+    await app.settings.store.whenIdle()
+    await app.registryReady
+    const view = render(
+      <TestNavigation initialEntries={['/home?settings=plugins']}>
+        <SettingsView projectPath={undefined} />
+      </TestNavigation>
+    )
+    const user = userEvent.setup()
+    expect(screen.getByRole('checkbox', { name: 'Code editor' })).toBeVisible()
+    expect(screen.queryByRole('checkbox', { name: 'Local example' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Community plugins' }))
+    expect(screen.queryByRole('checkbox', { name: 'Code editor' })).toBeNull()
+    const toggle = screen.getByRole('checkbox', { name: 'Local example' })
+    expect(toggle).not.toBeChecked()
+    await user.click(toggle)
+    await act(async () => {
+      await app.settings.store.whenIdle()
+      await app.registryReady
+    })
+    expect(toggle).toBeChecked()
+    expect(app.settings.get().plugins['local-example'].user).toBe(true)
     view.unmount()
   } finally {
     await app.dispose()

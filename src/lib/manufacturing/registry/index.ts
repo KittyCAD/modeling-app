@@ -22,7 +22,7 @@ import {
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 import { observe, observeService } from '@src/registry/inputs'
-import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { createZdsPlugin } from '@src/lib/settings/registry/createZdsPlugin'
 import {
   createFactoryAccount,
   hasSubmissionChanges,

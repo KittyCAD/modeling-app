@@ -1,3 +1,5 @@
+import { pluginPages, type PluginPage } from '@src/lib/settings/preferences'
+import { reportRejection } from '@src/lib/trap'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Toggle } from '@src/components/Toggle/Toggle'
 import { useApp } from '@src/lib/boot'
@@ -9,19 +11,36 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { forwardRef, useId } from 'react'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
 
-export const PluginsList = forwardRef<HTMLDivElement>((_, scrollRef) => {
-  const inputs = usePreferenceInputs()
-  const preferences = usePluginPreferences(inputs)
-  return (
-    <div className="relative overflow-y-auto text-sm text-left">
-      <div ref={scrollRef} className="flex min-w-0 flex-col px-6 py-5">
-        {preferences.map((item) => (
-          <PluginItem key={item.id} {...item} />
-        ))}
+export const PluginsList = forwardRef<HTMLDivElement, { page?: PluginPage }>(
+  ({ page = 'plugins' }, scrollRef) => {
+    const inputs = usePreferenceInputs()
+    const preferences = usePluginPreferences(inputs).filter(
+      (item) => item.page === page
+    )
+    return (
+      <div className="relative overflow-y-auto text-sm text-left">
+        <div ref={scrollRef} className="flex min-w-0 flex-col px-6 py-5">
+          <h2 className="text-lg font-semibold">{pluginPages[page]}</h2>
+          <p className="mt-1 mb-4 text-sm text-2">
+            {page === 'plugins'
+              ? 'Choose which built-in features to use in Design Studio.'
+              : 'Manage plugins installed from local sources.'}
+          </p>
+          {!preferences.length && (
+            <p className="rounded-lg border b-5 px-4 py-6 text-center text-sm text-2">
+              {page === 'plugins'
+                ? 'No core plugins available.'
+                : 'No community plugins installed.'}
+            </p>
+          )}
+          {preferences.map((item) => (
+            <PluginItem key={item.id} {...item} />
+          ))}
+        </div>
       </div>
-    </div>
-  )
-})
+    )
+  }
+)
 
 function PluginItem({
   plugin,
@@ -40,7 +59,7 @@ function PluginItem({
 
   return (
     <SettingsSection
-      stacked
+      className="!grid-cols-[minmax(0,1fr)_auto] border-b b-5 last:border-b-0 !py-4"
       id={id}
       headingId={headingId}
       headingClassName="text-sm font-medium"
@@ -52,6 +71,13 @@ function PluginItem({
         name={`plugin-toggle-${plugin.id}`}
         checked={checked}
         onChange={(event) => {
+          if (!setting) {
+            const controller = app.registry.required(plugin.service)
+            void (
+              event.target.checked ? controller.enable() : controller.disable()
+            ).catch(reportRejection)
+            return
+          }
           app.settings.edit(
             `${category}.${settingName}`,
             'user',

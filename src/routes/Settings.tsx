@@ -122,8 +122,8 @@ const SettingsDialog = ({
           <div className="min-w-0 min-h-0 p-4 pr-10">
             <AllKeybindingsFields ref={setScrollContainer} />
           </div>
-        ) : tab === 'plugins' ? (
-          <PluginsList ref={setScrollContainer} />
+        ) : tab === 'plugins' || tab === 'community' ? (
+          <PluginsList key={tab} page={tab} ref={setScrollContainer} />
         ) : null}
         <div className="absolute top-2 right-2">
           <ActionButton

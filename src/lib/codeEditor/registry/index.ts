@@ -27,7 +27,7 @@ import {
   settingsService,
   type SettingsRegistryService,
 } from '@src/lib/settings/registry/contract'
-import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { createZdsPlugin } from '@src/lib/settings/registry/createZdsPlugin'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { observe, observeService } from '@src/registry/inputs'
 import { contribute, factory, type InputOf } from 'plankton'

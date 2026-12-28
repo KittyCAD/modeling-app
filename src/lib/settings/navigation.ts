@@ -6,7 +6,13 @@ import { workspaceTabId } from '@src/lib/workspaces/tabs'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { Entry } from '@src/lib/navigation/entry'
 
-const settingsTab = Schema.Literal('user', 'project', 'keybindings', 'plugins')
+const settingsTab = Schema.Literal(
+  'user',
+  'project',
+  'keybindings',
+  'plugins',
+  'community'
+)
 export type SettingsTab = typeof settingsTab.Type
 export const isSettingsTab = Schema.is(settingsTab)
 

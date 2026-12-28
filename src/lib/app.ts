@@ -76,7 +76,7 @@ import {
 import {
   type ZdsPluginActivationSetting,
   zdsPluginActivationSettingsFacet,
-} from '@src/registry/createZdsPlugin'
+} from '@src/lib/settings/registry/createZdsPlugin'
 import {
   appRegistryOverridesSlot,
   coreRegistryItems,
