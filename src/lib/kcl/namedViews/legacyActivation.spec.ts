@@ -46,7 +46,7 @@ import {
 } from '@src/lib/kcl/namedViews/NamedViewsContents'
 import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 
 import { filterArtifacts } from '@src/lang/std/artifactGraph'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
@@ -206,11 +206,9 @@ function fakes({ isReady = true }: { isReady?: boolean } = {}) {
 
   const raw = {
     rustContext: {
-      settingsActor: {
-        getSnapshot: () => ({
-          context: {
-            modeling: { cameraProjection: { current: 'orthographic' } },
-          },
+      settingsStore: {
+        current: signal({
+          modeling: { cameraProjection: { current: 'orthographic' } },
         }),
       },
     },
@@ -289,8 +287,8 @@ function modelingTab(result: ExecState) {
     resource,
     execution: signal({ running: false, stale: false }),
     sketchOpen: () => false,
-    settingsActor: controls.raw.rustContext
-      .settingsActor as unknown as SettingsActorType,
+    settingsStore: controls.raw.rustContext
+      .settingsStore as unknown as SettingsStore,
   })
   return { controls, runtime, views, framingCamera }
 }

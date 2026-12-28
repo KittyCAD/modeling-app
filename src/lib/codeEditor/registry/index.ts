@@ -29,7 +29,6 @@ import {
 } from '@src/lib/settings/registry/contract'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { useSelector } from '@xstate/react'
 import { observe, observeService } from '@src/registry/inputs'
 import { contribute, factory, type InputOf } from 'plankton'
 import { createElement } from 'react'
@@ -63,8 +62,8 @@ function RenderButton({
 }) {
   useSignals()
   const renderHotkeyLabel = keymapKeystrokesDisplay(keystrokes, usePlatform())
-  const automaticallyRenderEnabled = useSelector(settings.actor, (state) =>
-    getAutomaticallyRenderEnabledFromSettings(state.context)
+  const automaticallyRenderEnabled = getAutomaticallyRenderEnabledFromSettings(
+    settings.current.value
   )
   const hasEditsSinceLastExecution =
     executionService.hasEditsSinceLastExecution.value

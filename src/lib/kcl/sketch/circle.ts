@@ -98,7 +98,7 @@ export function updateDraftCircle(
     0,
     input.sketchId,
     [{ id: input.circleId, ctor: circleSegment(input) }],
-    jsAppSettings(input.rustContext.settingsActor),
+    jsAppSettings(input.rustContext.settingsStore),
     false
   )
 }
@@ -128,7 +128,7 @@ async function createOrUpdateCircle(
   try {
     const segmentCtor = circleSegment(input)
 
-    const settings = jsAppSettings(rustContext.settingsActor)
+    const settings = jsAppSettings(rustContext.settingsStore)
     if (circleId === undefined) await rustContext.prepareForSketchInsertion()
     const result =
       circleId === undefined

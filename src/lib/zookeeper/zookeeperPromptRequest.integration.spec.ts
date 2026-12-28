@@ -67,7 +67,7 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
       initiatedBy: 'client',
     })
     world.commandBar.dispose()
-    world.settingsActor.stop()
+    world.settingsStore.dispose()
   })
 
   const currentFileEntry: FileEntry = {

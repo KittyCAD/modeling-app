@@ -4,15 +4,15 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const send = vi.fn()
+const edit = vi.fn()
 let context: ReturnType<typeof createSettings>
 vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({ settings: { send, useSettings: () => context } }),
+  useApp: () => ({ settings: { edit, useSettings: () => context } }),
 }))
 
 beforeEach(() => {
   context = createSettings()
-  send.mockClear()
+  edit.mockClear()
 })
 
 it('defaults to Subtle and saves the selected shininess for the user', () => {
@@ -27,10 +27,11 @@ it('defaults to Subtle and saves the selected shininess for the user', () => {
   expect(screen.getByRole('radio', { name: 'Subtle' })).toBeChecked()
   for (const name of ['Flat', 'Polished']) {
     fireEvent.click(screen.getByRole('radio', { name }))
-    expect(send).toHaveBeenLastCalledWith({
-      type: 'set.app.shininess',
-      data: { level: 'user', value: name.toLowerCase() },
-    })
+    expect(edit).toHaveBeenLastCalledWith(
+      'app.shininess',
+      'user',
+      name.toLowerCase()
+    )
   }
 })
 
@@ -45,8 +46,5 @@ it('defaults to Zookeeper Green and saves Zoo blue as a user preference', () => 
   )
   expect(screen.getByRole('radio', { name: 'Zookeeper Green' })).toBeChecked()
   fireEvent.click(screen.getByRole('radio', { name: 'Zoo blue' }))
-  expect(send).toHaveBeenCalledWith({
-    type: 'set.app.chatColorScheme',
-    data: { level: 'user', value: 'blue' },
-  })
+  expect(edit).toHaveBeenCalledWith('app.chatColorScheme', 'user', 'blue')
 })

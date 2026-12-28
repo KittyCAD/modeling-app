@@ -101,7 +101,7 @@ vi.mock('@src/lib/boot', () => ({
     registry,
 
     settings: {
-      actor: { send: mocks.settingsSend },
+      store: { edit: mocks.settingsSend },
       useSettings: () => mocks.settings,
     },
   }),
@@ -198,10 +198,11 @@ describe('ZookeeperConversationPaneWrapper', () => {
     ) => void
     changeMode('text-to-cad')
 
-    expect(mocks.settingsSend).toHaveBeenCalledWith({
-      type: 'set.app.zookeeperMode',
-      data: { level: 'project', value: 'text-to-cad' },
-    })
+    expect(mocks.settingsSend).toHaveBeenCalledWith(
+      'app.zookeeperMode',
+      'project',
+      'text-to-cad'
+    )
   })
 
   test.each([

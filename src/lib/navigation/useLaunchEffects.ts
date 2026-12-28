@@ -20,7 +20,6 @@ import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { err } from '@src/lib/trap'
 import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
-import { waitFor } from 'xstate'
 
 // For initializing the command arguments, we actually want `method` to be undefined
 // so that we don't skip it in the command palette.
@@ -35,7 +34,7 @@ const DEFAULT_WEB_PROJECT_NAME = 'demo-project'
 
 async function createFreshWebLayoutProject(app: App) {
   await app.projectLibraries.refreshProjects()
-  await waitFor(app.settings.actor, (state) => state.matches('idle'))
+  await app.settings.store.whenIdle()
 
   const targets = app.getCreateProjectLibraryTargets()
   const projectLibraryTarget =
@@ -98,7 +97,7 @@ export function useLaunchEffects() {
       // The desktop picker snapshots the project list when the argument opens.
       // Authentication can finish before settings supply the local directory.
       if (isDesktop()) {
-        await waitFor(app.settings.actor, (state) => state.matches('idle'))
+        await app.settings.store.whenIdle()
         if (cancelled) return
         await app.projectLibraries.refreshProjects()
       }
@@ -110,8 +109,7 @@ export function useLaunchEffects() {
       }
       if (!isDesktop())
         argDefaultValues.projectName =
-          app.settings.actor.getSnapshot().context.currentProject?.name ??
-          DEFAULT_WEB_PROJECT_NAME
+          app.settings.store.project.peek()?.name ?? DEFAULT_WEB_PROJECT_NAME
       file.consume(() =>
         selectLaunchCommand(app, {
           groupId: 'projects',
@@ -139,7 +137,7 @@ export function useLaunchEffects() {
         return
       }
 
-      await waitFor(app.settings.actor, (state) => state.matches('idle'))
+      await app.settings.store.whenIdle()
       if (cancelled) {
         return
       }
@@ -265,7 +263,7 @@ export function useLaunchEffects() {
           return
         }
 
-        await waitFor(app.settings.actor, (state) => state.matches('idle'))
+        await app.settings.store.whenIdle()
         if (cancelled) {
           return
         }
@@ -316,8 +314,7 @@ export function useLaunchEffects() {
 
     // Web-only: prefill command data to automatically add to the demo project
     if (!isDesktop() && commandData.name === 'add-kcl-file-to-project') {
-      const currentProjectName =
-        app.settings.actor.getSnapshot().context.currentProject?.name
+      const currentProjectName = app.settings.store.project.peek()?.name
       const requestedBrowserProject =
         commandData.argDefaultValues?.projectName === 'browser' ||
         commandData.argDefaultValues?.projectName === DEFAULT_WEB_PROJECT_NAME

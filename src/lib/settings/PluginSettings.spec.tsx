@@ -39,9 +39,7 @@ it('keeps the saved preference on after a load failure and clears the warning on
     registryOverrides: [createTestWasmRegistryItem(loadWasm()), example],
   })
   try {
-    await expect
-      .poll(() => app.settings.actor.getSnapshot().matches('idle'))
-      .toBe(true)
+    await expect.poll(() => app.settings.store.idle.peek()).toBe(true)
     await app.registryReady
     const plugin = app.registry
       .get(plugins)

@@ -21,7 +21,7 @@ import {
   EngineConnectionManagerEvents,
   type EngineDisconnectEventDetail,
 } from '@src/lib/engineConnection/utils'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import { SettingsStore } from '@src/lib/settings/store'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { getNormalisedCoordinates, promiseFactory } from '@src/lib/utils'
 import { getThemeColorForEngine, Themes } from '@src/lib/theme'
@@ -55,9 +55,7 @@ function createConnectionManager(
 ) {
   return new ConnectionManager({
     onModelingVisibility,
-    settingsActor: {
-      getSnapshot: () => ({ context: settings }),
-    } as unknown as SettingsActorType,
+    settingsStore: new SettingsStore(settings),
   })
 }
 

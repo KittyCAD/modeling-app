@@ -99,7 +99,7 @@ export const createProjectSessionExtension = (
       settings,
     }) => {
       const reloadSettings = () => {
-        settings.current.value?.send({ type: 'reload.settings' })
+        settings.current.value?.store.reload()
       }
       const service = createProjectSessionService(files.operations)
       const histories = new WeakMap<OpenProjectSession, ProjectHistory>()

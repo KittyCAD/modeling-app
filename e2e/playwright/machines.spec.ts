@@ -15,13 +15,7 @@ async function setMachineApiEnabled(page: Page, enabled: boolean) {
       }
     }
 
-    appWindow.app.settings.send({
-      type: 'set.app.machineApi',
-      data: {
-        level: 'user',
-        value: enabled,
-      },
-    })
+    appWindow.app.settings.edit('app.machineApi', 'user', enabled)
   }, enabled)
 
   await expect

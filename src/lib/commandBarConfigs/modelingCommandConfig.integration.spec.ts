@@ -703,7 +703,7 @@ describe('Transform arguments', () => {
   }) => {
     const world = await buildTheWorldAndNoEngineConnection()
     onTestFinished(() => {
-      world.settingsActor.stop()
+      world.settingsStore.dispose()
     })
     const wasmInstance = world.instance
     const value = async (text: string) => {

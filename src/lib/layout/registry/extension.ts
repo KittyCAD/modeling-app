@@ -15,7 +15,6 @@ import {
   setLayoutSaveHandler,
   togglePaneLayoutNode,
 } from '@src/lib/layout/utils'
-import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
 import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
 import type { RuntimeRegistryService } from '@src/registry/contracts/runtime'
 import { runtimeExtension } from '@src/registry/extensions/runtime'
@@ -24,7 +23,6 @@ import { settingsExtension } from '@src/lib/settings/registry'
 import type { UserFeaturesRegistryService } from '@src/registry/contracts/userFeatures'
 import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
-import type { SnapshotFrom } from 'xstate'
 
 const DEFAULT_LAYOUT_CONFIG_NAME = 'default'
 const PLAYWRIGHT_LAYOUT_CONFIG_NAME = 'test'
@@ -54,7 +52,7 @@ export const createLayoutExtension = (
         if (layout) {
           return layout
         }
-        const settingsActor = settings.actor
+        const settingsStore = settings.store
         const usePlaywrightLayout = runtime.get().isPlaywright
         const layoutConfigName = usePlaywrightLayout
           ? PLAYWRIGHT_LAYOUT_CONFIG_NAME
@@ -171,32 +169,22 @@ export const createLayoutExtension = (
           layoutSignal.value = nextLayout
           lastUserFeatureValues = featureValues
         }
-        const hydrateLayoutFromSettings = (
-          snapshot: SnapshotFrom<typeof settingsActor>
-        ) => {
-          if (hasHydratedLayout || snapshot.value !== 'idle') {
+        const hydrateLayoutFromSettings = (idle: boolean) => {
+          if (hasHydratedLayout || !idle || !settingsStore.ready.peek()) {
             return
           }
 
           setLayoutSaveHandler(({ layout, layoutName }) => {
-            const currentLayouts = getOnlySettingsFromContext(
-              settingsActor.getSnapshot().context
-            ).layout.configs.current
-
-            settingsActor.send({
-              type: 'set.layout.configs',
-              data: {
-                level: 'user',
-                value: {
-                  ...currentLayouts,
-                  [layoutName ?? DEFAULT_LAYOUT_CONFIG_NAME]:
-                    createLayoutWithMetadata(layout),
-                },
-              },
+            const currentLayouts =
+              settingsStore.current.peek().layout.configs.current
+            settingsStore.edit('layout.configs', 'user', {
+              ...currentLayouts,
+              [layoutName ?? DEFAULT_LAYOUT_CONFIG_NAME]:
+                createLayoutWithMetadata(layout),
             })
           })
 
-          const settingsSnapshot = getOnlySettingsFromContext(snapshot.context)
+          const settingsSnapshot = settingsStore.current.peek()
           const settingsLayout =
             settingsSnapshot.layout.configs.current[layoutConfigName] ??
             settingsSnapshot.layout.configs.current.default
@@ -219,10 +207,9 @@ export const createLayoutExtension = (
           syncUserFeatureLayout()
         }
 
-        const settingsSubscription = settingsActor.subscribe(
+        const settingsSubscription = settingsStore.idle.subscribe(
           hydrateLayoutFromSettings
         )
-        hydrateLayoutFromSettings(settingsActor.getSnapshot())
         const stopUserFeatureLayoutEffect = effect(() => {
           syncUserFeatureLayout()
         })
@@ -250,7 +237,7 @@ export const createLayoutExtension = (
 
         layout = coreLayoutService
         disposeLayout = () => {
-          settingsSubscription.unsubscribe()
+          settingsSubscription()
           stopPanePreferenceEffect()
           stopUserFeatureLayoutEffect()
           stopLayoutContributionsEffect()

@@ -23,7 +23,7 @@ export function GlobalWorkspaceEffects() {
   const app = useApp()
   const { auth, commands, settings, registry } = app
   const keymap = registry.optional(keymapService)
-  const settingsActor = settings.actor
+  const settingsStore = settings.store
   useEffect(() => {
     if (!keymap) {
       return
@@ -102,7 +102,7 @@ export function GlobalWorkspaceEffects() {
         name: 'Rename project',
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
+      const currentProject = settingsStore.project.peek()
       selectCommand(commands, {
         groupId: 'projects',
         name: 'Delete project',

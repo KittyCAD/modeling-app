@@ -13,21 +13,15 @@ test(
   { tag: '@web' },
   async ({ page, folderSetupFn, fs, homePage, scene }) => {
     await page.evaluate(() => {
-      const actor = window.app.settings.actor
-      actor.send({
-        type: 'set.modeling.enableSSAO',
-        data: { level: 'user', value: true },
-      })
-      actor.send({
-        type: 'set.app.theme',
-        data: { level: 'user', value: 'light' },
-      })
+      const store = window.app.settings.store
+      store.edit('modeling.enableSSAO', 'user', true)
+      store.edit('app.theme', 'user', 'light')
     })
     await page.waitForFunction(() => {
-      const snapshot = window.app.settings.actor.getSnapshot()
+      const preferences = window.app.settings.store
       return (
-        snapshot.matches('idle') &&
-        snapshot.context.modeling.enableSSAO.current === true
+        preferences.idle.peek() &&
+        preferences.current.peek().modeling.enableSSAO.current === true
       )
     })
 
@@ -202,19 +196,11 @@ test(
     // With SSAO on, the background was white in dark mode. The web fixture's
     // seeded settings are not read, so set both explicitly.
     await page.evaluate(() => {
-      const settings = window.app.settings.actor
-      settings.send({
-        type: 'set.app.theme',
-        data: { level: 'user', value: 'dark' },
-      })
-      settings.send({
-        type: 'set.modeling.enableSSAO',
-        data: { level: 'user', value: true },
-      })
+      const settings = window.app.settings.store
+      settings.edit('app.theme', 'user', 'dark')
+      settings.edit('modeling.enableSSAO', 'user', true)
     })
-    await page.waitForFunction(() =>
-      window.app.settings.actor.getSnapshot().matches('idle')
-    )
+    await page.waitForFunction(() => window.app.settings.store.idle.peek())
     await folderSetupFn(async (dir) => {
       const project = await fs.join(dir, 'local-ssao-background')
       await fs.mkdir(project, { recursive: true })

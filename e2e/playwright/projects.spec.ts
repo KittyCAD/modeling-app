@@ -131,43 +131,32 @@ test(
     })
     await homePage.projectsLoaded()
     await page.evaluate(() => {
-      window.app.settings.actor.send({
-        type: 'set.modeling.defaultUnit',
-        data: { level: 'user', value: 'in' },
-      })
+      window.app.settings.store.edit('modeling.defaultUnit', 'user', 'in')
     })
-    await page.waitForFunction(() =>
-      window.app.settings.actor.getSnapshot().matches('idle')
-    )
+    await page.waitForFunction(() => window.app.settings.store.idle.peek())
     await page.evaluate(
       (libraries) => {
-        window.app.settings.actor.send({
-          type: 'set.app.libraries',
-          data: { level: 'user', value: libraries },
-        })
+        window.app.settings.store.edit('app.libraries', 'user', libraries)
       },
       [
         { title: 'Local Projects', path: dir, type: 'directory' },
         { title: 'Other Projects', path: otherLibraryPath, type: 'directory' },
       ]
     )
-    await page.waitForFunction(() =>
-      window.app.settings.actor.getSnapshot().matches('idle')
-    )
+    await page.waitForFunction(() => window.app.settings.store.idle.peek())
 
     await homePage.createAndGoToProject('user-units')
     await editor.expectEditor.toContain('defaultLengthUnit = in')
 
     await page.evaluate(() => {
-      window.app.settings.actor.send({
-        type: 'set.modeling.defaultUnit',
-        data: { level: 'project', value: 'ft' },
-        doNotPersist: true,
-      })
+      window.app.settings.store.edit(
+        'modeling.defaultUnit',
+        'project',
+        'ft',
+        false
+      )
     })
-    await page.waitForFunction(() =>
-      window.app.settings.actor.getSnapshot().matches('idle')
-    )
+    await page.waitForFunction(() => window.app.settings.store.idle.peek())
     await cmdBar.openCmdBar()
     await cmdBar.cmdSearchInput.fill('Create project')
     await cmdBar.chooseCommand('Create project')
@@ -1092,10 +1081,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       })
       await homePage.projectsLoaded()
       await page.evaluate((libraries) => {
-        window.app.settings.actor.send({
-          type: 'set.app.libraries',
-          data: { level: 'user', value: libraries },
-        })
+        window.app.settings.store.edit('app.libraries', 'user', libraries)
       }, libraries)
       await homePage.goToHomePageFromModeling()
       await expect(
@@ -2053,7 +2039,7 @@ test(
 
       await page.waitForFunction(
         () =>
-          window.app.settings.actor.getSnapshot().matches('idle') &&
+          window.app.settings.store.idle.peek() &&
           window.app.settings.get().app.theme.user === 'light'
       )
     })

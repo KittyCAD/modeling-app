@@ -20,7 +20,7 @@ export const createEngineConnectionExtension = (
           return service
         }
         const manager = new ConnectionManager({
-          settingsActor: settings.actor,
+          settingsStore: settings.store,
         })
         service = { manager }
         return service

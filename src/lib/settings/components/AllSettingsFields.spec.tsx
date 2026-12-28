@@ -5,7 +5,7 @@ import { Setting } from '@src/lib/settings/Setting'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 
-const send = vi.fn()
+const edit = vi.fn()
 const unit = new Setting<string>({ defaultValue: 'mm', validate: () => true })
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
@@ -17,7 +17,7 @@ vi.mock('@src/lib/boot', () => ({
     },
     registry: { optional: () => undefined, get: () => [] },
     settings: {
-      send,
+      edit,
       useSettings: () => ({
         app: {
           theme: new Setting<unknown>({
@@ -178,10 +178,11 @@ test('reset clears a project override even when it matches the user setting', ()
     fireEvent.click(
       screen.getByRole('button', { name: /reset to user preference/i })
     )
-    expect(send).toHaveBeenCalledWith({
-      type: 'set.modeling.defaultUnit',
-      data: { level: 'project', value: undefined },
-    })
+    expect(edit).toHaveBeenCalledWith(
+      'modeling.defaultUnit',
+      'project',
+      undefined
+    )
   } finally {
     unit.user = undefined
     unit.project = undefined

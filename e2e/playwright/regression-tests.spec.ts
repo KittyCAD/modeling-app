@@ -108,10 +108,7 @@ extrude001 = extrude(sketch001, length = 50)
     await test.step('Check arrow up works', async () => {
       // Force dark so the current option is the second entry and ArrowUp selects light.
       await page.evaluate(() => {
-        window.app.settings.actor.send({
-          type: 'set.app.theme',
-          data: { level: 'user', value: 'dark' },
-        })
+        window.app.settings.store.edit('app.theme', 'user', 'dark')
       })
       await cmdBar.cmdBarOpenBtn.click()
 
@@ -136,10 +133,7 @@ extrude001 = extrude(sketch001, length = 50)
 
     await homePage.goToModelingScene()
     await page.evaluate(() => {
-      window.app.settings.actor.send({
-        type: 'set.debug.showPanel',
-        data: { level: 'user', value: true },
-      })
+      window.app.settings.store.edit('debug.showPanel', 'user', true)
     })
     await expect(page.getByTestId('area-toggle-kcl.variables')).toBeVisible()
     await toolbar.openPane(DefaultLayoutPaneID.Code)
@@ -180,10 +174,7 @@ extrude001 = extrude(sketch001, length = 50)
 
     await homePage.goToModelingScene()
     await page.evaluate(() => {
-      window.app.settings.actor.send({
-        type: 'set.debug.showPanel',
-        data: { level: 'user', value: true },
-      })
+      window.app.settings.store.edit('debug.showPanel', 'user', true)
     })
     await expect(page.getByTestId('area-toggle-kcl.variables')).toBeVisible()
     await toolbar.openPane(DefaultLayoutPaneID.Code)

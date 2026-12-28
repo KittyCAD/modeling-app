@@ -11,36 +11,30 @@ import { OpenInDesktopAppHandler } from '@src/components/OpenInDesktopAppHandler
 import { installScrollbars } from '@src/lib/scrollbars'
 import { useApp } from '@src/lib/boot'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
-import { useSelector } from '@xstate/react'
 import { useLayoutEffect } from 'react'
 import type { ReactNode } from 'react'
 
 function RootLayout({ children }: { children: ReactNode }) {
   useEffect(installScrollbars, [])
   const app = useApp()
-  const shininess = useSelector(
-    app.settings.actor,
-    (state) => state.context.app.shininess.current
-  )
+  const preferences = app.settings.useSettings().app
+  const shininess = preferences.shininess.currentSignal.value
   useLayoutEffect(() => {
     const root = document.documentElement
     root.dataset.shininess = shininess
     return () => root.removeAttribute('data-shininess')
   }, [shininess])
 
-  const chatColorScheme = useSelector(
-    app.settings.actor,
-    (state) => state.context.app.chatColorScheme.current
-  )
+  const chatColorScheme = preferences.chatColorScheme.currentSignal.value
   useLayoutEffect(() => {
     const root = document.documentElement
     root.dataset.chatColorScheme = chatColorScheme
     return () => root.removeAttribute('data-chat-color-scheme')
   }, [chatColorScheme])
 
-  const reduceMotion = useSelector(app.settings.actor, (state) =>
-    state.matches('loadingUser') ? null : state.context.app.reduceMotion.current
-  )
+  const reduceMotion = app.settings.store.ready.value
+    ? preferences.reduceMotion.currentSignal.value
+    : null
   useLayoutEffect(() => {
     const root = document.documentElement
     root.toggleAttribute('data-reduce-motion', reduceMotion !== false)
@@ -71,7 +65,7 @@ export default RootLayout
 // they wait for the user's choice, and watch settings across project switches.
 function RouteEffects() {
   const app = useApp()
-  const settingsActor = app.settings.actor
+  const settingsStore = app.settings.store
   useAuthNavigation()
   const [settingsPath, setSettingsPath] = useState<string | undefined>(
     undefined
@@ -83,9 +77,7 @@ function RouteEffects() {
   useFileSystemWatcher(
     async (eventType) => {
       if (eventType !== 'change') return
-      settingsActor.send({
-        type: 'reload.settings',
-      })
+      settingsStore.reload()
     },
     settingsPath ? [settingsPath] : []
   )

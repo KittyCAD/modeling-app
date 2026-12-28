@@ -283,7 +283,7 @@ async function createArc(
       sketchId,
       segmentCtor,
       'arc-segment',
-      jsAppSettings(rustContext.settingsActor)
+      jsAppSettings(rustContext.settingsStore)
     )
   } catch (error) {
     console.error('Failed to create tangential arc:', error)
@@ -332,7 +332,7 @@ export async function finalizeArc(
       error: 'Could not solve a tangential arc center for this endpoint',
     }
   try {
-    const settings = jsAppSettings(rustContext.settingsActor)
+    const settings = jsAppSettings(rustContext.settingsStore)
     const arcEditResult = await rustContext.editSegments(
       0,
       sketchId,
@@ -449,7 +449,7 @@ export const tangentialArc: SketchTool = {
         yield* session.discardDraft
         return
       }
-      const settings = jsAppSettings(rustContext.settingsActor)
+      const settings = jsAppSettings(rustContext.settingsStore)
       while (true) {
         const end = yield* session.pick({
           kind: 'preview',

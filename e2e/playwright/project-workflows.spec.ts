@@ -2548,13 +2548,10 @@ for (const kind of storageKinds) {
             .toBe(0)
           const uploads = storage.remote.uploads.length
           await page.evaluate(() =>
-            window.app.settings.actor.send({
-              type: 'set.app.theme',
-              data: { level: 'user', value: 'dark' },
-            })
+            window.app.settings.store.edit('app.theme', 'user', 'dark')
           )
           await page.waitForFunction(() =>
-            window.app.settings.actor.getSnapshot().matches('idle')
+            window.app.settings.store.idle.peek()
           )
           expect(storage.remote.uploads).toHaveLength(uploads)
           await storage.replace(

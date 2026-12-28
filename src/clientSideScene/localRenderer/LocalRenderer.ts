@@ -2760,7 +2760,7 @@ export class LocalRenderer {
     this.host.sceneInfra.camControls.cancelZoomToFit()
     return resetCameraPosition({
       sceneInfra: this.host.sceneInfra,
-      settingsActor: this.host.settingsActor,
+      settingsStore: this.host.settingsStore,
     })
   }
 }

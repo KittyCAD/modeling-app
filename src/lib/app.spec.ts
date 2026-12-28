@@ -45,18 +45,7 @@ afterAll(() => {
   vi.restoreAllMocks()
 })
 async function waitForSettingsIdle(app: App) {
-  if (app.settings.actor.getSnapshot().matches('idle')) {
-    return app.registryReady
-  }
-  await new Promise<void>((resolve) => {
-    const subscription = app.settings.actor.subscribe((snapshot) => {
-      if (!snapshot.matches('idle')) {
-        return
-      }
-      subscription.unsubscribe()
-      resolve()
-    })
-  })
+  await app.settings.store.whenIdle()
   await app.registryReady
 }
 async function waitForAuthSettled(app: App) {
@@ -180,8 +169,8 @@ describe('project system', () => {
         },
         closeProject: () => app.closeProject(),
         settings: {
-          actor: {
-            send: vi.fn(),
+          store: {
+            clearProject: vi.fn(),
           },
         },
       })
@@ -350,14 +339,7 @@ describe('project system', () => {
       expect(syncActivePlugins).toHaveBeenCalledWith(
         expect.arrayContaining([pluginId])
       )
-      app.settings.actor.send({
-        type: `set.plugins.${pluginId}`,
-        data: {
-          level: 'user',
-          value: false,
-        },
-        doNotPersist: true,
-      } as never)
+      app.settings.store.edit(`plugins.${pluginId}`, 'user', false, false)
       await waitForSettingsIdle(app)
       expect(pluginToggle.active.value).toBe(false)
       expect(syncActivePlugins.mock.calls.at(-1)?.[0]).not.toContain(pluginId)
@@ -366,14 +348,7 @@ describe('project system', () => {
       ).toEqual({
         [pluginId]: false,
       })
-      app.settings.actor.send({
-        type: `set.plugins.${pluginId}`,
-        data: {
-          level: 'user',
-          value: true,
-        },
-        doNotPersist: true,
-      } as never)
+      app.settings.store.edit(`plugins.${pluginId}`, 'user', true, false)
       await waitForSettingsIdle(app)
       expect(pluginToggle.active.value).toBe(true)
       expect(syncActivePlugins.mock.calls.at(-1)?.[0]).toContain(pluginId)
@@ -483,11 +458,9 @@ describe('project system', () => {
           session.signal
         )
       expect(prepared.applyToSession(session.signal)).toBeUndefined()
-      app.settings.actor.send({ type: 'reload.settings' })
+      app.settings.store.reload()
       await waitForSettingsIdle(app)
-      expect(
-        app.settings.actor.getSnapshot().context.currentProject?.path
-      ).toBe(path)
+      expect(app.settings.store.project.peek()?.path).toBe(path)
       await expect(fsZds.readFile(file, 'utf8')).resolves.toBe(contents)
     } finally {
       session.abort()
@@ -507,9 +480,7 @@ describe('project system', () => {
       if (!plugin) {
         throw new Error(`Missing ${pluginId} plugin registry item`)
       }
-      app.settings.actor.send({
-        type: 'reload.settings',
-      } as never)
+      app.settings.store.reload()
       await waitForSettingsIdle(app)
       expect(app.settings.get().plugins[pluginId].current).toBe(true)
       expect(app.registry.required(plugin.service).active.value).toBe(true)

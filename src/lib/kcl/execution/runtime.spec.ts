@@ -971,8 +971,8 @@ function linkedAreas() {
   const acquire = createLocalExecutions()
   const transports: ConnectionManager[] = []
   const executor = {}
-  const settingsActor = createTestSettings().actor
-  const manager = () => new ConnectionManager({ settingsActor })
+  const settingsStore = createTestSettings().store
+  const manager = () => new ConnectionManager({ settingsStore })
   const released = vi.fn()
   const replaceScene = vi.fn()
   const detachFromPresentation = vi.fn()

@@ -38,7 +38,7 @@ describe('useCalculateKclExpression calculation ownership', () => {
 
   afterAll(() => {
     world.commandBar.dispose()
-    world.settingsActor.stop()
+    world.settingsStore.dispose()
     world.engineCommandManager.tearDown({
       route: 'user-requested',
       initiatedBy: 'client',
@@ -175,7 +175,7 @@ describe('useCalculateKclExpression calculation ownership', () => {
       expect(result.current.isExecuting).toBe(false)
     } finally {
       replacement.commandBar.dispose()
-      replacement.settingsActor.stop()
+      replacement.settingsStore.dispose()
       replacement.engineCommandManager.tearDown({
         route: 'user-requested',
         initiatedBy: 'client',

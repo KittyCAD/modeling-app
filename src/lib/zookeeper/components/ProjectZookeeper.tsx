@@ -420,10 +420,7 @@ export function ProjectZookeeperPane({
           zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
           onMlCopilotModeChange={(mode) => {
             if (preview && sessions) return sessions.setReasoning(mode)
-            chat.settings.value.send({
-              type: 'set.app.zookeeperMode',
-              data: { level: 'project', value: mode },
-            })
+            chat.settings.value.edit('app.zookeeperMode', 'project', mode)
           }}
           selectionRanges={selections}
           canMigrateKcl={document?.editor.kclVersion === '2.0'}

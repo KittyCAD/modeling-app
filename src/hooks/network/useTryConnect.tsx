@@ -22,7 +22,7 @@ import {
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import type RustContext from '@src/lib/rustContext'
 import { isErr, reportRejection } from '@src/lib/trap'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import { useCallback, useRef } from 'react'
 
 /**
@@ -98,12 +98,12 @@ const attemptToConnectToEngine = async ({
 
 const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
   sceneInfra,
-  settingsActor,
+  settingsStore,
   engineCommandManager,
   kclManager,
 }: {
   sceneInfra: SceneInfra
-  settingsActor: SettingsActorType
+  settingsStore: SettingsStore
   engineCommandManager: ConnectionManager
   kclManager: ReconnectModel
 }) => {
@@ -152,7 +152,7 @@ const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
       if (engineCommandManager.connection !== connection) return
 
       if (!cameraState && !restoredNamedViewCamera) {
-        await resetCameraPosition({ sceneInfra, settingsActor })
+        await resetCameraPosition({ sceneInfra, settingsStore })
         if (engineCommandManager.connection !== connection) return
       }
       sceneInfra.camControls.clearOldCameraState()
@@ -184,7 +184,7 @@ export async function tryConnecting({
   videoRef,
   setIsSceneReady,
   timeToConnect,
-  settingsActor,
+  settingsStore,
   setShowManualConnect,
   sceneInfra,
   engineCommandManager,
@@ -201,7 +201,7 @@ export async function tryConnecting({
   videoRef: React.RefObject<HTMLVideoElement | null>
   setIsSceneReady: React.Dispatch<React.SetStateAction<boolean>>
   timeToConnect: number
-  settingsActor: SettingsActorType
+  settingsStore: SettingsStore
   setShowManualConnect: React.Dispatch<React.SetStateAction<boolean>>
   sceneInfra: SceneInfra
   engineCommandManager: ConnectionManager
@@ -244,7 +244,7 @@ export async function tryConnecting({
           // Do not count the 30 second timer to connect within the kcl execution and scene setup
           await setupSceneAndExecuteCodeAfterOpenedEngineConnection({
             sceneInfra,
-            settingsActor,
+            settingsStore,
             engineCommandManager,
             kclManager,
           })

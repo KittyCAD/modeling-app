@@ -2,9 +2,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
 const waitForSettingsIdle = (page: Page) =>
-  page.waitForFunction(() =>
-    window.app.settings.actor.getSnapshot().matches('idle')
-  )
+  page.waitForFunction(() => window.app.settings.store.idle.peek())
 
 test.describe(
   'Modern sketch snap to grid',

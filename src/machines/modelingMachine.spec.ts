@@ -186,7 +186,7 @@ body = profile |> sweep(path = path)
 
         const reloaded = await rustContextInThisFile.hackSetProgram(
           assertParse(kclManagerInThisFile.code, instanceInThisFile),
-          jsAppSettings(rustContextInThisFile.settingsActor)
+          jsAppSettings(rustContextInThisFile.settingsStore)
         )
         expect(reloaded.type).toBe('Success')
         if (reloaded.type === 'Success') {
@@ -941,8 +941,7 @@ sketch001 = sketch(on = YZ) {
           commandBar,
           machineManager,
         })
-        const settings =
-          kclManager.rustContext.settingsActor.getSnapshot().context
+        const settings = kclManager.rustContext.settingsStore.current.peek()
         settings.modeling.cameraProjection.user = projection
         context.store.defaultUnit = settings.modeling.defaultUnit
         context.store.cameraProjection = settings.modeling.cameraProjection

@@ -12,7 +12,6 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { getPropertyByPath } from '@src/lib/objectPropertyByPath'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import type {
-  SetEventTypes,
   SettingsLevel,
   SettingsPaths,
 } from '@src/lib/settings/settingsTypes'
@@ -61,7 +60,7 @@ interface CreateSettingsArgs {
   type: SettingsPaths
   context: SettingsType
   isProjectAvailable: boolean
-  send: (event: SetEventTypes) => void
+  edit: (path: string, level: SettingsLevel, value: unknown) => void
 }
 
 // Takes a Setting with a commandConfig and creates a Command
@@ -70,7 +69,7 @@ export function createSettingsCommand({
   type,
   context,
   isProjectAvailable,
-  send,
+  edit,
 }: CreateSettingsArgs) {
   type S = PathValue<SettingsType, typeof type>
 
@@ -146,11 +145,12 @@ export function createSettingsCommand({
         data !== undefined &&
         data !== null &&
         'value' in data &&
-        'level' in data
+        'level' in data &&
+        (data.level === 'user' ||
+          (data.level === 'project' && isProjectAvailable)) &&
+        data.level !== setting.hideOnLevel
       ) {
-        // TS would not let me get this to type properly
-        const coercedData = data as unknown as SetEventTypes['data']
-        send({ type: `set.${type}`, data: coercedData })
+        edit(type, data.level, data.value)
       } else {
         console.error('Invalid data submitted to settings command', data)
         return new Error('Invalid data submitted to settings command', data)
@@ -170,7 +170,7 @@ export function settingsCommands(
   context: SettingsType,
   definitions: ResolvedExtensionSettings,
   isProjectAvailable: boolean,
-  send: CreateSettingsArgs['send']
+  edit: CreateSettingsArgs['edit']
 ) {
   if (!context.commandBar?.includeSettings.currentSignal.value) return []
   return settingsWithCommandConfigs(context).flatMap((type) => {
@@ -180,7 +180,7 @@ export function settingsCommands(
       type,
       context,
       isProjectAvailable,
-      send,
+      edit,
     })
     return command ? [command] : []
   })

@@ -77,7 +77,7 @@ export const EditingConstraintInputView = ({
         rustContext,
         editingConstraintId: editingConstraintId!,
         value,
-        settings: jsAppSettings(rustContext.settingsActor),
+        settings: jsAppSettings(rustContext.settingsStore),
       })
     },
     [sketchSolveActor, rustContext, editingConstraintId]

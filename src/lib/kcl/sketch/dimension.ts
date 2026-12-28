@@ -643,7 +643,7 @@ async function deleteInactivePreviewConstraint(
     context.sketchId,
     [constraintId],
     [],
-    jsAppSettings(context.rustContext.settingsActor),
+    jsAppSettings(context.rustContext.settingsStore),
     false
   )
 }
@@ -655,7 +655,7 @@ async function editDimensionConstraint(
   createCheckpoint: boolean,
   commitSolverResults: boolean
 ) {
-  const settings = jsAppSettings(context.rustContext.settingsActor)
+  const settings = jsAppSettings(context.rustContext.settingsStore)
   if (constraint.type === 'Angle') {
     return context.rustContext.editAngleConstraint(
       SKETCH_FILE_VERSION,
@@ -700,7 +700,7 @@ async function updateDraftConstraint(
     return
   }
 
-  const settings = jsAppSettings(context.rustContext.settingsActor)
+  const settings = jsAppSettings(context.rustContext.settingsStore)
   const existingConstraintId = runtime.draftConstraintId
   const result =
     existingConstraintId === null
@@ -788,7 +788,7 @@ async function commitDraftConstraint(
 
   try {
     deactivateRuntime(runtime)
-    const settings = jsAppSettings(context.rustContext.settingsActor)
+    const settings = jsAppSettings(context.rustContext.settingsStore)
     // This is normally never null, except for edge cases:
     // - click is faster than draft preview creation
     // - draft preview creation failed

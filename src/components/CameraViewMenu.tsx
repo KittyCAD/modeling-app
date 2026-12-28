@@ -86,7 +86,7 @@ export function createCameraViewMenuItems({
 }
 
 export function sketchGridMenuItems(
-  settings: Pick<SettingsRegistryService, 'send'>,
+  settings: Pick<SettingsRegistryService, 'edit'>,
   sketching: boolean,
   showSketchGrid: boolean,
   snapToGrid: boolean
@@ -98,13 +98,7 @@ export function sketchGridMenuItems(
           key="show-sketch-grid"
           icon={showSketchGrid ? 'checkmark' : undefined}
           onClick={() => {
-            settings.send({
-              type: 'set.modeling.showSketchGrid',
-              data: {
-                level: 'project',
-                value: !showSketchGrid,
-              },
-            })
+            settings.edit('modeling.showSketchGrid', 'project', !showSketchGrid)
           }}
         >
           Show Sketch Grid
@@ -114,13 +108,7 @@ export function sketchGridMenuItems(
           icon={snapToGrid ? 'checkmark' : undefined}
           hotkey={SNAP_TO_GRID_HOTKEY}
           onClick={() => {
-            settings.send({
-              type: 'set.modeling.snapToGrid',
-              data: {
-                level: 'project',
-                value: !snapToGrid,
-              },
-            })
+            settings.edit('modeling.snapToGrid', 'project', !snapToGrid)
           }}
         >
           Snap to Grid

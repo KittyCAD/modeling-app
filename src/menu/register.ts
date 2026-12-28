@@ -16,7 +16,7 @@ import { reportRejection } from '@src/lib/trap'
 import { activeFocusIsInput } from '@src/lib/utils'
 import type { authMachine } from '@src/machines/authMachine'
 import type { CommandBar } from '@src/lib/commands/commandBar'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import type { WebContentSendPayload } from '@src/menu/channels'
 import type { ActorRefFrom } from 'xstate'
 
@@ -27,7 +27,7 @@ export function modelingMenuCallbackMostActions({
   commandBar,
   currentProject,
   kclManager,
-  settingsActor,
+  settingsStore,
   getHomeProjectEntries,
 }: {
   settings: SettingsType
@@ -38,7 +38,7 @@ export function modelingMenuCallbackMostActions({
   kclManager: Pick<SceneInput, 'sceneInfra'> & {
     source: Pick<ModelingSource, 'redo' | 'undo'>
   }
-  settingsActor: SettingsActorType
+  settingsStore: SettingsStore
   getHomeProjectEntries: () => readonly HomeProjectEntry[]
 }) {
   // Menu listeners
@@ -83,7 +83,7 @@ export function modelingMenuCallbackMostActions({
         argDefaultValues: project ? { oldName: project.id } : undefined,
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
+      const currentProject = settingsStore.project.peek()
       selectCommand(commandBar, {
         groupId: 'projects',
         name: 'Delete project',
@@ -104,7 +104,7 @@ export function modelingMenuCallbackMostActions({
         name: 'app.theme',
       })
     } else if (data.menuLabel === 'File.Add file to project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
+      const currentProject = settingsStore.project.peek()
       selectCommand(commandBar, {
         name: 'add-kcl-file-to-project',
         groupId: 'application',
@@ -144,21 +144,9 @@ export function modelingMenuCallbackMostActions({
         kclManager.source.redo()
       }
     } else if (data.menuLabel === 'View.Orthographic view') {
-      settingsActor.send({
-        type: 'set.modeling.cameraProjection',
-        data: {
-          level: 'user',
-          value: 'orthographic',
-        },
-      })
+      settingsStore.edit('modeling.cameraProjection', 'user', 'orthographic')
     } else if (data.menuLabel === 'View.Perspective view') {
-      settingsActor.send({
-        type: 'set.modeling.cameraProjection',
-        data: {
-          level: 'user',
-          value: 'perspective',
-        },
-      })
+      settingsStore.edit('modeling.cameraProjection', 'user', 'perspective')
     } else if (data.menuLabel === 'View.Standard views.Right view') {
       kclManager.sceneInfra.camControls
         .updateCameraToAxis(AxisNames.X)

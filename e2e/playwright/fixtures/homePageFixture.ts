@@ -169,11 +169,10 @@ export class HomePageFixture {
       await this.waitForAuthentication()
     // Library defaults are applied during settings initialization after a reload.
     await this.page.waitForFunction(() =>
-      window.app?.settings.actor.getSnapshot().matches('idle')
+      window.app?.settings.store.idle.peek()
     )
     const libraries = await this.page.evaluate(
-      () =>
-        window.app.settings.actor.getSnapshot().context?.app.libraries.current
+      () => window.app.settings.store.current.peek()?.app.libraries.current
     )
     const directory = getDefaultDirectoryProjectLibrarySetting(libraries)
     const libraryLink = this.page

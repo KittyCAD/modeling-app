@@ -1,38 +1,24 @@
+import { createSettings } from '@src/lib/settings/initialSettings'
 import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import { signal } from '@preact/signals-core'
 import { emptyExecState } from '@src/lang/wasm'
-import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
-import { createSettings } from '@src/lib/settings/initialSettings'
-import { settingsMachine } from '@src/machines/settingsMachine'
+import { SettingsStore } from '@src/lib/settings/store'
 import type { SettingsRegistryService } from '@src/lib/settings/registry/contract'
 import { onTestFinished, vi } from 'vitest'
-import { createActor } from 'xstate'
 
-/** Unstarted actors supply real settings contracts without persistence or native initialization. */
 export function createTestSettings() {
-  const current = signal(createSettings())
-  const actor = createActor(settingsMachine, {
-    input: {
-      ...current.peek(),
-      defaultProjectLibraries: [],
-      projectLibrarySettingDefaultPolicies: [],
-      extensionSettings: {},
-      fileOperations: testFileOperations,
-    },
-  })
-  onTestFinished(() => {
-    actor.stop()
-  })
+  const store = new SettingsStore()
+  onTestFinished(() => store.dispose())
   return {
-    current,
-    actor,
-    get: () => current.value,
-    send: (event) => actor.send(event),
-    useSettings: () => current.value,
+    store,
+    current: store.current,
+    get: () => store.current.value,
+    edit: store.edit,
+    useSettings: () => store.current.value,
   } satisfies SettingsRegistryService
 }
 

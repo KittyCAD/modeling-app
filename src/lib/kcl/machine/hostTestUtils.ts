@@ -199,7 +199,7 @@ export async function openMachineTestView(
       () => ({})
     )
   const open = async () => ({
-    manager: new ConnectionManager({ settingsActor: world.settingsActor }),
+    manager: new ConnectionManager({ settingsStore: world.settingsStore }),
     connection: {
       id: 'local',
       presentation: 'local' as const,
@@ -272,8 +272,15 @@ export async function openMachineTestView(
     preferences,
   }
   view.context.session.resource.value = scene
-  // Keep the real settings actor used by SceneInfra and the borrowed native adapter.
-  view.context.settings.actor = world.settingsActor
+  // Share the settings used by SceneInfra and the borrowed native adapter.
+  const store = world.settingsStore
+  Object.assign(view.context.settings, {
+    store,
+    current: store.current,
+    edit: store.edit,
+    get: () => store.current.value,
+    useSettings: () => store.current.value,
+  })
   view.context.wasm = Promise.resolve(world.instance)
   const invalidated = vi.fn(async () => {})
   const commandEnv =
@@ -321,7 +328,7 @@ export async function openMachineTestView(
       world.sceneInfra.dispose()
       world.rustContext.destroy()
       world.commandBar.dispose()
-      world.settingsActor.stop()
+      world.settingsStore.dispose()
     },
   }
 }

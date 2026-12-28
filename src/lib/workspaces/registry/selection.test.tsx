@@ -3,7 +3,6 @@ import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import settingsExtension from '@src/lib/settings/registry'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { waitFor } from 'xstate'
 import { libraryResource } from '@src/lib/projectLibraries/navigation'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { act, render, screen, cleanup, fireEvent } from '@testing-library/react'
@@ -146,7 +145,7 @@ it('edits the active Home layout through Settings without mounting a header or a
   ])
   onTestFinished(() => registry.dispose())
   const context = createSettings(registry.get(settingsFacet))
-  settings.current.value = context
+  settings.store.apply(context)
   const field = context.layout.workspaces
   field.user = [
     {
@@ -348,7 +347,7 @@ it('offers compatible contributed workspaces and clears the ID for Automatic', a
   const settings = createTestSettings()
   await registry.configure([workspaces, provide(settingsService, settings)])
   const context = createSettings(registry.get(settingsFacet))
-  settings.current.value = context
+  settings.store.apply(context)
   const field = context.layout.startupWorkspace
   expect(field.hideOnLevel).toBe('project')
   expect(field.current).toBeUndefined()
@@ -424,9 +423,7 @@ async function startWithPendingSettings(registry: Registry) {
       finish: async (id?: string) => {
         context.layout.startupWorkspace.user = id
         pending.resolve({ settings: context, configuration: {} })
-        await waitFor(settings.actor, (state) => state.matches('idle'), {
-          timeout: 1000,
-        })
+        await settings.store.whenIdle()
       },
     }
   } finally {

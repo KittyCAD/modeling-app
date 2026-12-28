@@ -1,18 +1,16 @@
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 
-/** Run once after the first user read, including when it falls back to defaults. */
-export function onUserSettingsReady(
-  actor: SettingsActorType,
-  ready: () => void
-) {
-  if (!actor.getSnapshot().matches('loadingUser')) {
+/** Run once after the first read, including a fallback to defaults. */
+export function onUserSettingsReady(store: SettingsStore, ready: () => void) {
+  if (store.ready.peek()) {
     ready()
     return
   }
-  const subscription = actor.subscribe((snapshot) => {
-    if (snapshot.matches('loadingUser')) return
-    subscription.unsubscribe()
-    ready()
+  const stop = store.ready.subscribe((loaded) => {
+    if (loaded) {
+      stop()
+      ready()
+    }
   })
-  return () => subscription.unsubscribe()
+  return stop
 }

@@ -228,7 +228,7 @@ export function scenePicks(
                 },
               },
             ],
-            jsAppSettings(rustContext.settingsActor)
+            jsAppSettings(rustContext.settingsStore)
           )
           pending = preview.then(
             () => undefined,

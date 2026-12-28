@@ -9,7 +9,7 @@ import {
 } from '@src/clientSideScene/localRenderer/faceBatches'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import type { EntityType } from '@kittycad/lib'
 import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
@@ -218,7 +218,7 @@ function fixture(
       executionIsStale: false,
     },
     rustContext: {
-      settingsActor: {},
+      settingsStore: {},
       defaultPlanes: { xy: 'plane-xy', yz: 'plane-yz', xz: 'plane-xz' },
       export: vi
         .fn<() => Promise<ModelingAppFile[] | undefined>>()
@@ -583,7 +583,7 @@ describe('local GLB loading', () => {
   it('lets the new picking adapter use the existing local GPU handler through ConnectionManager', async () => {
     const f = planeFixture()
     const commands = new ConnectionManager({
-      settingsActor: {} as SettingsActorType,
+      settingsStore: {} as SettingsStore,
     })
     commands.streamDimensions = { width: 800, height: 600 }
     const release = commands.setLocalSelectionCommandHandler(
@@ -922,7 +922,7 @@ describe('local GLB loading', () => {
       expect(mesh.material.roughness).toBe(0.4)
       expect(resetCameraPosition).toHaveBeenCalledExactlyOnceWith({
         sceneInfra: f.manager.sceneInfra,
-        settingsActor: f.manager.rustContext.settingsActor,
+        settingsStore: f.manager.rustContext.settingsStore,
       })
       expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
       f.renderer.dispose()

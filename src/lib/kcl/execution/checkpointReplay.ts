@@ -96,7 +96,7 @@ export function bindSketchReplay(
           rebuild: async () => {
             const program = programFor(code)
             if (program)
-              return [program, jsAppSettings(rustContext.settingsActor)]
+              return [program, jsAppSettings(rustContext.settingsStore)]
           },
         })
         if (!current() || data === undefined) return

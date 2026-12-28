@@ -101,18 +101,11 @@ function scopedInitScript(script: unknown, arg: unknown, testScope: string) {
 async function selectBrowserProjectLibrary(page: Page) {
   // Browser storage does not read the localStorage TOML seed as an app
   // settings file. Select the local library used by this fixture explicitly.
-  await page.waitForFunction(() =>
-    window.app?.settings.actor.getSnapshot().matches('idle')
-  )
+  await page.waitForFunction(() => window.app?.settings.store.idle.peek())
   await page.evaluate((libraries) => {
-    window.app.settings.actor.send({
-      type: 'set.app.libraries',
-      data: { level: 'user', value: libraries },
-    })
+    window.app.settings.store.edit('app.libraries', 'user', libraries)
   }, playwrightProjectLibraries())
-  await page.waitForFunction(() =>
-    window.app.settings.actor.getSnapshot().matches('idle')
-  )
+  await page.waitForFunction(() => window.app.settings.store.idle.peek())
 }
 
 export class AuthenticatedApp {
@@ -194,24 +187,18 @@ export interface ElectronZooLaunchOptions {
 
 /** Persist local rendering before a test opens a modeling scene. */
 export async function applyTestSceneMode(page: Page) {
-  await page.waitForFunction(() =>
-    window.app?.settings.actor.getSnapshot().matches('idle')
-  )
+  await page.waitForFunction(() => window.app?.settings.store.idle.peek())
   const changed = await page.evaluate(() => {
-    const actor = window.app.settings.actor
-    const changed =
-      !actor.getSnapshot().context.modeling.useLocalRenderer.current
-    actor.send({
-      type: 'set.modeling.useLocalRenderer',
-      data: { level: 'user', value: true },
-    })
+    const store = window.app.settings.store
+    const changed = !store.current.peek().modeling.useLocalRenderer.current
+    store.edit('modeling.useLocalRenderer', 'user', true)
     return changed
   })
   await page.waitForFunction(() => {
-    const snapshot = window.app.settings.actor.getSnapshot()
+    const preferences = window.app.settings.store
     return (
-      snapshot.matches('idle') &&
-      snapshot.context.modeling.useLocalRenderer.current === true
+      preferences.idle.peek() &&
+      preferences.current.peek().modeling.useLocalRenderer.current === true
     )
   })
   return changed
@@ -690,15 +677,13 @@ const fixturesForWeb = {
           settings.modeling.fixedSizeGrid.user = false
           settings.modeling.gizmoType.user = 'axis'
           settings.textEditor.textWrapping.user = true
-          window.app.settings.send({ type: 'Set all settings', settings })
-          window.app.settings.send({
-            type: 'set.app.theme',
-            data: { level: 'user', value: theme },
-          })
+          window.app.settings.store.apply(
+            settings,
+            window.app.settings.store.project.peek()
+          )
+          window.app.settings.edit('app.theme', 'user', theme)
         }, Themes.Dark)
-        await page.waitForFunction(() =>
-          window.app.settings.actor.getSnapshot().matches('idle')
-        )
+        await page.waitForFunction(() => window.app.settings.store.idle.peek())
       }
 
       // Web settings live in OPFS; the localStorage seed alone cannot select

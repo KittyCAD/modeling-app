@@ -195,7 +195,7 @@ export class CameraControls {
   getSettings: () => SettingsType
   private readonly getLocalScene: () => LocalCameraScene | null
 
-  // NOTE: Duplicated state across Provider and singleton. Mapped from settingsMachine
+  // NOTE: Duplicated state across Provider and singleton. Mapped from SettingsStore
   _setting_allowOrbitInSketchMode = false
   get isPerspective() {
     return this.camera instanceof PerspectiveCamera

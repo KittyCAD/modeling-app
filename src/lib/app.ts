@@ -26,7 +26,6 @@ import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { onActiveWasmInstance } from '@src/lib/wasmLifecycle'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
 import {
   UserFeaturesTransition,
   userFeaturesContextHas,
@@ -230,7 +229,10 @@ export class App implements AppSubsystems {
         ],
       ])
     )
-    this.settings.actor.subscribe(this.syncPluginSettings)
+    this.stopSettingsSync = this.settings.store.idle.subscribe((idle) => {
+      if (idle && this.settings.store.ready.peek())
+        this.syncPluginSettingsFromCurrent()
+    })
     this.syncPluginSettingsFromCurrent()
   }
 
@@ -378,9 +380,7 @@ export class App implements AppSubsystems {
   }
   getCreateProjectLibraryTargets = () => {
     const libraryTypes = this.registry.get(projectLibraryTypesFacet)
-    const settings = getOnlySettingsFromContext(
-      this.settings.actor.getSnapshot().context
-    )
+    const settings = this.settings.get()
     const libraries = projectLibrariesFromSettings(
       settings.app.libraries.current,
       libraryTypes
@@ -440,18 +440,18 @@ export class App implements AppSubsystems {
             projectSession: this.projectSession,
             projectLibraries: this.projectLibraries,
             getCurrentProjectDirectoryName: () =>
-              this.settings.actor.getSnapshot().context.currentProject?.name,
+              this.settings.store.project.peek()?.name,
             getCurrentProjectPath: () =>
-              this.settings.actor.getSnapshot().context.currentProject?.path,
+              this.settings.store.project.peek()?.path,
             getCurrentProjectLibraryId: () =>
               this.currentProjectLibraryIdSignal.value,
             getDefaultProjectUnits: () =>
-              this.settings.actor
-                .getSnapshot()
-                .context.modeling.defaultUnit.getFallback('project'),
+              this.settings.store.current
+                .peek()
+                .modeling.defaultUnit.getFallback('project'),
             getProjectLibraries: () =>
               projectLibrariesFromSettings(
-                this.settings.actor.getSnapshot().context.app.libraries.current,
+                this.settings.store.current.peek().app.libraries.current,
                 this.registry.get(projectLibraryTypesFacet)
               ),
             getCreateProjectLibraryTargets: this.getCreateProjectLibraryTargets,
@@ -468,18 +468,19 @@ export class App implements AppSubsystems {
       ])
     )
   }
+  private stopSettingsSync?: () => void
   syncPluginSettingsFromCurrent = () => {
-    this.syncPluginSettings(this.settings.actor.getSnapshot())
+    this.syncPluginSettings(this.settings.store.current.peek())
   }
   private getPluginActivationSettingValue = (
-    snapshot: SnapshotFrom<typeof this.settings.actor>,
+    snapshot: ReturnType<typeof this.settings.get>,
     activationSetting: {
       category: string
       settingName: string
     }
   ) => {
     return (
-      snapshot.context as unknown as Record<
+      snapshot as unknown as Record<
         string,
         | Record<
             string,
@@ -522,10 +523,10 @@ export class App implements AppSubsystems {
    * required infrastructure on the current platform.
    */
   private maybeApplyPluginActivationPolicy = (
-    snapshot: SnapshotFrom<typeof this.settings.actor>,
+    snapshot: ReturnType<typeof this.settings.get>,
     pluginActivationSettings: Map<string, ZdsPluginActivationSetting>
   ) => {
-    if (!snapshot.matches('idle')) {
+    if (!this.settings.store.idle.peek() || !this.settings.store.ready.peek()) {
       return false
     }
     const platform = this.getPluginActivationPlatform()
@@ -554,13 +555,11 @@ export class App implements AppSubsystems {
       if (!forceEnabled && settingValue.user !== undefined) {
         continue
       }
-      this.settings.actor.send({
-        type: `set.${activationSetting.category}.${activationSetting.settingName}`,
-        data: {
-          level: 'user',
-          value: true,
-        },
-      } as never)
+      this.settings.store.edit(
+        `${activationSetting.category}.${activationSetting.settingName}`,
+        'user',
+        true
+      )
       return true
     }
     return false
@@ -592,7 +591,7 @@ export class App implements AppSubsystems {
       .finally(() => {
         // Registry-owned consumers release their command subscriptions before the
         // actors stop. The final stop also covers explicitly supplied subsystems.
-        this.settings.actor.stop()
+        this.stopSettingsSync?.()
         this.auth.actor.stop()
         this.billing.actor.stop()
         this.userFeatures.actor.stop()
@@ -606,13 +605,13 @@ export class App implements AppSubsystems {
    * projection of settled settings, and activation policy is applied here so
    * plugins do not mutate settings while the registry graph is being built.
    */
-  syncPluginSettings = (snapshot: SnapshotFrom<typeof this.settings.actor>) => {
+  syncPluginSettings = (snapshot: ReturnType<typeof this.settings.get>) => {
     const pluginActivationSettings = new Map(
       this.registry
         .get(zdsPluginActivationSettingsFacet)
         .map((setting) => [setting.pluginId, setting])
     )
-    if (!snapshot.matches('idle')) {
+    if (!this.settings.store.idle.peek() || !this.settings.store.ready.peek()) {
       return
     }
     if (

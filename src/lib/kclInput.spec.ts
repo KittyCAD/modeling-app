@@ -123,7 +123,7 @@ innerRadius = 1mm`
       if (!ast) throw new Error('Expected a valid program')
       const result = await kclManager.rustContext.hackSetProgram(
         ast,
-        jsAppSettings(kclManager.rustContext.settingsActor)
+        jsAppSettings(kclManager.rustContext.settingsStore)
       )
       if (result.type !== 'Success' || result.checkpointId == null) {
         throw new Error('Expected a sketch checkpoint')

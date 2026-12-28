@@ -64,7 +64,6 @@ import {
 } from '@src/lib/kcSdkGuards'
 import type RustContext from '@src/lib/rustContext'
 import type { SettingsViaQueryString } from '@src/lib/settings/settingsTypes'
-import { getSettingsFromActorContext } from '@src/lib/settings/settingsUtils'
 import {
   getViewportBackgroundColor,
   getViewportPostEffect,
@@ -86,7 +85,7 @@ import {
   uuidv4,
 } from '@src/lib/utils'
 import { engineWebSocketURL } from '@src/lib/engineConnection/endpoint'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 
 // A replacement connection must not request the encoding that triggered recovery.
@@ -149,7 +148,7 @@ const GRAPHICS_ONLY_COMMANDS: ReadonlySet<ModelingCmdReq['cmd']['type']> =
   ])
 
 export type ConnectionSystemDeps = {
-  settingsActor: SettingsActorType
+  settingsStore: SettingsStore
   onModelingVisibility?: (objectId: string, hidden: boolean) => void
 }
 
@@ -239,7 +238,7 @@ export class ConnectionManager extends EventTarget {
     height: 256,
   }
   get settings(): SettingsViaQueryString {
-    const s = getSettingsFromActorContext(this.systemDeps.settingsActor)
+    const s = this.systemDeps.settingsStore.current.peek()
     return {
       theme: s.app.theme.current,
       highlightEdges: s.modeling.highlightEdges.current,
@@ -528,8 +527,7 @@ export class ConnectionManager extends EventTarget {
       unitTestGeometryOnly,
       handleMessage,
       getCloudProjectId: () =>
-        this.systemDeps.settingsActor.getSnapshot().context.currentProject
-          ?.cloudProjectId,
+        this.systemDeps.settingsStore.project.peek()?.cloudProjectId,
     })
 
     this.connection = connection
@@ -733,8 +731,8 @@ export class ConnectionManager extends EventTarget {
     const connection = this.connection
     const useLocalRenderer =
       connection?.geometryOnly ??
-      getSettingsFromActorContext(this.systemDeps.settingsActor).modeling
-        .useLocalRenderer.current
+      this.systemDeps.settingsStore.current.peek().modeling.useLocalRenderer
+        .current
     if (useLocalRenderer) return
     if (!connection) {
       return

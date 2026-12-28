@@ -36,7 +36,7 @@ import { appThemeToTheme } from '@src/lib/theme'
 import { err } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
 import { isArray } from '@src/lib/utils'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
 import { resolveProjectLibrarySettingDefaults } from '@src/registry/contracts/projectLibraries'
@@ -526,6 +526,7 @@ export interface AppSettings {
 }
 
 export interface SettingsLoadOptions {
+  onUserReadFailure?: 'defaults' | 'reject'
   defaultProjectLibraries?: readonly ProjectLibrarySetting[]
   projectLibrarySettingDefaultPolicies?: readonly ProjectLibrarySettingDefaultPolicy[]
   extensionSettings?: ResolvedExtensionSettings
@@ -552,7 +553,10 @@ export async function readAndValidateSettings(
   } = options
 
   // Load the app settings from the file system or localStorage.
-  const appSettingsPayload = await readAppSettingsFile(fileOperations)
+  const appSettingsPayload = await readAppSettingsFile(
+    fileOperations,
+    options.onUserReadFailure
+  )
 
   if (err(appSettingsPayload)) {
     return Promise.reject(appSettingsPayload)
@@ -995,17 +999,12 @@ export function getSettingInputType(setting: Setting) {
   return typeof setting.default as 'string' | 'boolean' | 'number'
 }
 
-export function getSettingsFromActorContext(
-  s: SettingsActorType
-): SettingsType {
-  return s.getSnapshot().context.values.current.peek()
-}
-
 export function jsAppSettings(
-  s: SettingsType | SettingsActorType,
+  s: SettingsType | SettingsStore,
   options: { reactive?: boolean } = {}
 ) {
-  const settings = 'send' in s ? getSettingsFromActorContext(s) : s
+  const settings =
+    'current' in s ? (options.reactive ? s.current.value : s.current.peek()) : s
   const payload = getAllCurrentSettings(settings, options)
   // Rust uses SSAO for streaming only. The local renderer reads the saved
   // preference directly, including while a renderer restart is pending.

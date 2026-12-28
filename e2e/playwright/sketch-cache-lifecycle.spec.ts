@@ -93,31 +93,14 @@ test.describe('Rust-owned sketch cache lifecycle', { tag: '@web' }, () => {
       )
     })
     await page.evaluate(() => {
-      const settings = window.app.settings.actor
-      settings.send({
-        type: 'set.modeling.defaultUnit',
-        data: { level: 'user', value: 'in' },
-      })
-      settings.send({
-        type: 'set.modeling.enableSSAO',
-        data: { level: 'user', value: false },
-      })
-      settings.send({
-        type: 'set.modeling.fixedSizeGrid',
-        data: { level: 'user', value: false },
-      })
-      settings.send({
-        type: 'set.modeling.backfaceColor',
-        data: { level: 'user', value: '#123456' },
-      })
-      settings.send({
-        type: 'set.modeling.showScaleGrid',
-        data: { level: 'user', value: false },
-      })
+      const settings = window.app.settings.store
+      settings.edit('modeling.defaultUnit', 'user', 'in')
+      settings.edit('modeling.enableSSAO', 'user', false)
+      settings.edit('modeling.fixedSizeGrid', 'user', false)
+      settings.edit('modeling.backfaceColor', 'user', '#123456')
+      settings.edit('modeling.showScaleGrid', 'user', false)
     })
-    await page.waitForFunction(() =>
-      window.app.settings.actor.getSnapshot().matches('idle')
-    )
+    await page.waitForFunction(() => window.app.settings.store.idle.peek())
     await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.openProject('sketch-cache-lifecycle')
     await scene.settled()

@@ -20,8 +20,7 @@ export function attachAutosave(
     clearTimeout(timer)
     timer = undefined
   }
-  // The settings actor publishes a snapshot on every transition. Watch the
-  // resulting boolean so unrelated settings cannot postpone a pending save.
+  // Observe only the boolean so unrelated edits cannot postpone a pending save.
   const autosaveEnabled = computed(() => enabled(editor))
   const eligible = () =>
     !closed &&

@@ -19,9 +19,7 @@ export async function prepareHome({
   homePage,
 }: Pick<ScenarioFixtures, 'page' | 'homePage'>) {
   await homePage.waitForAuthentication()
-  await page.waitForFunction(() =>
-    window.app.settings.actor.getSnapshot().matches('idle')
-  )
+  await page.waitForFunction(() => window.app.settings.store.idle.peek())
   await expect(page).toHaveURL(/#\/$/)
   await expect(homeWorkspace(page)).toBeVisible()
   expect(
@@ -67,9 +65,7 @@ export async function prepareModeling({
     )
   })
   await homePage.waitForAuthentication()
-  await page.waitForFunction(() =>
-    window.app.settings.actor.getSnapshot().matches('idle')
-  )
+  await page.waitForFunction(() => window.app.settings.store.idle.peek())
   // Select the scored viewport before loading the model.
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setBodyDimensions({ width: 1200, height: 800 })

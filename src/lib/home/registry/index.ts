@@ -76,10 +76,7 @@ export default [
         return {
           dismiss,
           makeDefault() {
-            service.send({
-              type: 'set.layout.startupWorkspace',
-              data: { level: 'user', value: 'home.dashboard' },
-            })
+            service.edit('layout.startupWorkspace', 'user', 'home.dashboard')
             dismiss()
           },
         }

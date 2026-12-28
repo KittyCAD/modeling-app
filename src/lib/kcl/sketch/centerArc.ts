@@ -95,7 +95,7 @@ export async function createArc(
   const { startPoint, centerSnapTarget, rustContext, sketchId } = input
   try {
     const segmentCtor = arcCtor(input, startPoint, startPoint)
-    const settings = jsAppSettings(rustContext.settingsActor)
+    const settings = jsAppSettings(rustContext.settingsStore)
     await rustContext.prepareForSketchInsertion()
     const result = await rustContext.addSegment(
       0,
@@ -186,7 +186,7 @@ export async function finalizeArc(
         )
       : undefined
 
-    const settings = jsAppSettings(rustContext.settingsActor)
+    const settings = jsAppSettings(rustContext.settingsStore)
     const hasSnapConstraints = [startSnapTarget, endSnapTarget].some(
       (snapTarget) => getConstraintsForSnapTarget(0, snapTarget).length > 0
     )
@@ -369,7 +369,7 @@ export const centerArc: SketchTool = {
           previousEnd = end
           return end
         }
-        const settings = jsAppSettings(rustContext.settingsActor)
+        const settings = jsAppSettings(rustContext.settingsStore)
         while (true) {
           const end = yield* session.pick({
             kind: 'preview',

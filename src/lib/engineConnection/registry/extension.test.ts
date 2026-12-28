@@ -1,3 +1,4 @@
+import { SettingsStore } from '@src/lib/settings/store'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { Themes } from '@src/lib/theme'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -23,14 +24,14 @@ describe('engine connection extension', () => {
     const preferences = createSettings()
     preferences.app.theme.user = Themes.Dark
     const settings = {
-      actor: { getSnapshot: () => ({ context: preferences }) },
+      store: new SettingsStore(preferences),
     } as SettingsRegistryService
     const injected = createEngineConnectionExtension(
       factory({ create: () => ({ exports: settings }) })
     )
     registry = new Registry()
     await registry.configure([
-      provide(settingsService, { actor: {} } as SettingsRegistryService),
+      provide(settingsService, { store: {} } as SettingsRegistryService),
       injected,
     ])
     const manager = registry.required(engineConnectionService).manager
@@ -44,7 +45,7 @@ describe('engine connection extension', () => {
   })
   it('tears down the ConnectionManager when disposed', async () => {
     const settings = {
-      actor: {},
+      store: {},
     } as SettingsRegistryService
 
     registry = new Registry()

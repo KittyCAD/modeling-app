@@ -23,10 +23,7 @@ import {
   revealInFileExplorer,
 } from '@src/lib/revealInFileExplorer'
 import type { Setting } from '@src/lib/settings/Setting'
-import type {
-  SetEventTypes,
-  SettingsLevel,
-} from '@src/lib/settings/settingsTypes'
+import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { formatSettingsLabel } from '@src/lib/settings/settingsUtils'
 import { reportRejection } from '@src/lib/trap'
 import { capitaliseFC, toSync } from '@src/lib/utils'
@@ -116,13 +113,7 @@ export const AllSettingsFields = forwardRef(
           settingHasChanged={setting[level] !== undefined}
           parentLevel={setting.getParentLevel(level)}
           onFallback={() =>
-            settings.send({
-              type: `set.${selected}.${settingName}`,
-              data: {
-                level,
-                value: undefined,
-              },
-            } as SetEventTypes)
+            settings.edit(`${selected}.${settingName}`, level, undefined)
           }
         >
           <SettingsFieldInput
@@ -228,10 +219,7 @@ export const AllSettingsFields = forwardRef(
                             size="sm"
                             Element="button"
                             onClick={() => {
-                              settings.send({
-                                type: 'Reset settings',
-                                level,
-                              })
+                              settings.store.reset(level)
                             }}
                             iconStart={{ icon: 'refresh' }}
                           >

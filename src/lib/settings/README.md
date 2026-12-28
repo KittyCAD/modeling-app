@@ -7,8 +7,13 @@ and [Autosave](../save/autosave/registry/settings.ts).
 
 [SettingsValues](values.ts) owns the current signals, previews and serialized
 writes. Each write captures its project and accepted values before waiting.
-The settings actor still orders legacy events, loads, commands and effects.
-The [extension](registry/index.ts) exposes the same signals to other domains.
+The [store](store.ts) orders loads, edits and project switches. The
+[extension](registry/index.ts) owns its lifetime and contributes commands for
+installed definitions. A domain can observe a field through
+`settings.current.value.modeling.defaultUnit.currentSignal.value` and change
+an override with `settings.edit('modeling.defaultUnit', 'project', 'cm')`.
+Passing `undefined` clears the override. Use `settings.store.whenIdle(signal)`
+when a subsequent read depends on pending writes.
 
 Studio reads and writes TOML without initializing WASM. Saving replaces owned
 keys and retains unrelated CLI fields and inactive plugin data. Removing a
@@ -22,7 +27,7 @@ You might wonder why the `projectSettingsService` doesn't take in the `projectSe
 ## Reading and saving project settings
 
 Project settings preparation waits for pending saves before reading. If the
-settings actor changes during the read, preparation reads again. Applying a
+store revision changes during the read, preparation reads again. Applying a
 prepared result refuses to overwrite a newer edit to that same project's settings;
 the caller must prepare again. User-setting changes are kept when applying the
 project settings.

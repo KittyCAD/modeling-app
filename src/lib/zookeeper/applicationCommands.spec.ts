@@ -4,12 +4,14 @@ import { act, renderHook } from '@testing-library/react'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { useComposerCompletions } from '@src/lib/zookeeper/components/ComposerCompletions'
 import { factory, provide, Registry, slot } from 'plankton'
-import { createActor, fromPromise, waitFor } from 'xstate'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Command } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
-import { createSettings } from '@src/lib/settings/initialSettings'
+import { settingsCommands } from '@src/lib/settings/registry/commands'
+import {
+  withDomainDefaults,
+  createSettings,
+} from '@src/lib/settings/initialSettings'
 import { createCommandBar } from '@src/lib/commands/commandBar'
 import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
 import { executeApplicationCommand } from '@src/lib/zookeeper/applicationCommands'
@@ -22,7 +24,7 @@ import { routerService } from '@src/lib/navigation/registry/contract'
 import { settingsService } from '@src/lib/settings/registry/contract'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { signal } from '@preact/signals-core'
-import { settingsMachine } from '@src/machines/settingsMachine'
+import { SettingsStore } from '@src/lib/settings/store'
 
 let registry: Registry
 afterEach(() => registry.dispose())
@@ -32,8 +34,17 @@ async function palette(
 ) {
   registry = new Registry()
   const submit = vi.fn(command.complete ?? (() => undefined))
+  const settings = createSettings()
+  const settingsStore = new SettingsStore(settings)
+  const current = settingsStore.current
   const actor = createCommandBar({
     commands: [
+      ...settingsCommands(
+        settings,
+        withDomainDefaults({}),
+        false,
+        settingsStore.edit
+      ),
       {
         name: 'New file',
         groupId: 'files',
@@ -54,26 +65,6 @@ async function palette(
     search: '?pool=existing',
   })
   router.connect(navigate)
-  const settings = createSettings()
-  const current = signal(settings)
-  const settingsActor = createActor(
-    settingsMachine.provide({
-      actors: {
-        loadUserSettings: fromPromise(async () => settings),
-        persistSettings: fromPromise(async () => undefined),
-      },
-    }),
-    {
-      input: {
-        ...settings,
-        defaultProjectLibraries: [],
-        projectLibrarySettingDefaultPolicies: [],
-        extensionSettings: {},
-        fileOperations: testFileOperations,
-      },
-    }
-  ).start()
-  await waitFor(settingsActor, (state) => state.matches('idle'))
   const contextual = createContextualCommands()
   const commandBar = slot([provide(commandSystemService, actor)])
   await registry.configure([
@@ -84,8 +75,8 @@ async function palette(
           provide(contextualCommandsService, contextual),
           provide(routerService, router),
           provide(settingsService, {
-            actor: settingsActor,
-            send: (event) => settingsActor.send(event),
+            store: settingsStore,
+            edit: settingsStore.edit,
             current,
             get: () => current.peek(),
             useSettings: () => current.peek(),
@@ -93,7 +84,7 @@ async function palette(
         ],
         dispose: () => {
           contextual.dispose()
-          settingsActor.stop()
+          settingsStore.dispose()
           actor.dispose()
         },
       }),
@@ -128,7 +119,7 @@ async function palette(
     isCurrent,
     canUndo,
     settings,
-    settingsActor,
+    settingsStore,
     contextual,
     withdrawCommandBar: () => registry.replace(commandBar, []),
   }
@@ -245,7 +236,7 @@ it('opens the instructions section within the active project', async () => {
 })
 
 it('only changes approved preferences by request and restores the prior override', async () => {
-  const { run, activity, settings, settingsActor, isCurrent } = await palette()
+  const { run, activity, settings, settingsStore, isCurrent } = await palette()
   const preference = {
     id: 'settings:app.reduceMotion',
     arguments_json: '{"value":"On"}',
@@ -256,14 +247,14 @@ it('only changes approved preferences by request and restores the prior override
   expect(settings.app.reduceMotion.user).toBeUndefined()
   expect(await run(preference)).toMatchObject({ status: 'submitted' })
   expect(settings.app.reduceMotion.user).toBe(true)
-  await waitFor(settingsActor, (state) => state.matches('idle'))
+  await settingsStore.whenIdle()
   isCurrent.mockReturnValue(false)
   expect(await activity.mock.calls[0]?.[1]?.()).toBe(true)
   isCurrent.mockReturnValue(true)
-  await waitFor(settingsActor, (state) => state.matches('idle'))
+  await settingsStore.whenIdle()
   expect(settings.app.reduceMotion.user).toBeUndefined()
   await run(preference)
-  await waitFor(settingsActor, (state) => state.matches('idle'))
+  await settingsStore.whenIdle()
   settings.app.reduceMotion.user = false
   expect(await activity.mock.calls[1]?.[1]?.()).toBe(false)
   expect(settings.app.reduceMotion.user).toBe(false)

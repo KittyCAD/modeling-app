@@ -188,7 +188,7 @@ export async function addDraftPoint(
 ): Promise<AddDraftPointOutput | ErrorOutput> {
   const { point, snapTarget, rustContext, fileSettings, sketchId } = input
   const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
 
   const result = await rustContext.addSegment(
     0,
@@ -248,7 +248,7 @@ async function createArc(
 ): Promise<CreateArcOutput | ErrorOutput> {
   const { startPoint, throughPoint, rustContext, fileSettings, sketchId } =
     input
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
   const segmentCtor = arcCtor(
     { fileSettings, centerPoint: lerp2d(startPoint, throughPoint, 0.5) },
     startPoint,
@@ -302,7 +302,7 @@ export async function finalizeArc(
     sketchId,
   } = input
 
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
   const editResult = await editArcWithThreePoints({
     arcId,
     startPoint,
@@ -469,7 +469,7 @@ export const threePointArc: SketchTool = {
             obj.kind.segment.start,
             obj.kind.segment.end,
           ]
-          const settings = jsAppSettings(rustContext.settingsActor)
+          const settings = jsAppSettings(rustContext.settingsStore)
           while (true) {
             const end = yield* session.pick({
               kind: 'preview',

@@ -375,7 +375,7 @@ function setUpMoveToolCallbacks({
       deleteObjects: vi.fn(),
       restoreSketchCheckpoint: vi.fn(),
       sketchExecuteMock: vi.fn(),
-      settingsActor: {
+      settingsStore: {
         send: vi.fn(),
         getSnapshot: vi.fn(() => ({
           context: settings,

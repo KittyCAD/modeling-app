@@ -83,7 +83,7 @@ export function useViewControlMenuItems({
         reset: () =>
           resetCameraPosition({
             sceneInfra: fields.sceneInfra,
-            settingsActor: settings.actor,
+            settingsStore: settings.store,
           }),
         center: async () => {
           modelingSend({ type: 'Center camera on selection' })
@@ -118,13 +118,11 @@ export function useViewControlMenuItems({
       <ContextMenuDivider />,
       <ContextMenuItem
         onClick={() => {
-          settings.send({
-            type: 'set.modeling.gizmoType',
-            data: {
-              level: 'user',
-              value: gizmoType === 'axis' ? 'cube' : 'axis',
-            },
-          })
+          settings.edit(
+            'modeling.gizmoType',
+            'user',
+            gizmoType === 'axis' ? 'cube' : 'axis'
+          )
         }}
       >
         {gizmoType === 'axis' ? 'Use cube gizmo' : 'Use axis gizmo'}

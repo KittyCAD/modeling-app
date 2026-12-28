@@ -150,12 +150,12 @@ export function homeWorkspace(page: Page) {
 }
 
 // Drain the current save and stop layout writes before replacing the settings
-// file or tearing down the Electron document. Reload starts a fresh actor.
+// file or tearing down the Electron document. Reload starts a fresh store.
 export async function stopSettingsWrites(page: Page) {
   await page.waitForFunction(() => {
-    const actor = window.app?.settings.actor
-    if (!actor?.getSnapshot().matches('idle')) return false
-    actor.stop()
+    const store = window.app?.settings.store
+    if (!store?.idle.peek()) return false
+    store.dispose()
     return true
   })
 }
@@ -174,9 +174,9 @@ export async function waitForAppLoad(page: Page) {
   if (await continueInBrowser.isVisible()) await continueInBrowser.click()
   await expect(ready).toBeVisible({ timeout: 20_000 })
   // A completed document navigation does not await the deferred app bootstrap
-  // or its settings I/O. Fixture callers need the current, loaded actor.
+  // or its settings I/O. Fixture callers need the current, loaded store.
   await page.waitForFunction(
-    () => window.app?.settings.actor.getSnapshot().matches('idle'),
+    () => window.app?.settings.store.idle.peek(),
     undefined,
     { timeout: 20_000 }
   )

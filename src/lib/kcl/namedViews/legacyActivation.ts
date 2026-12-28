@@ -88,7 +88,7 @@ async function applyAndTrackCamera(
     } else {
       await resetCameraPosition({
         sceneInfra: kclManager.sceneInfra,
-        settingsActor: kclManager.rustContext.settingsActor,
+        settingsStore: kclManager.rustContext.settingsStore,
       })
     }
   } finally {

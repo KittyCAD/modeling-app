@@ -90,7 +90,7 @@ function createLocalPresentation({
       selectionFilter: computed(() => [...selection.filter.value]),
       commands: manager,
       sceneInfra,
-      settingsActor: settings.actor,
+      settingsStore: settings.store,
       artifacts: () => model.state.peek().artifactGraph,
       defaultView: () => model.state.peek().namedViews?.batch.defaultView ?? {},
       defaultPlanes: () => model.state.peek().defaultPlanes,
@@ -134,7 +134,7 @@ function createStreamedPresentation({
         manager.setViewportRendering(next.viewportRendering)
     },
     frameModel: () =>
-      resetCameraPosition({ sceneInfra, settingsActor: settings.actor }),
+      resetCameraPosition({ sceneInfra, settingsStore: settings.store }),
     resume: () => {
       void video.play().catch(reportRejection)
     },

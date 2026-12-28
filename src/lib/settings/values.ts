@@ -36,11 +36,23 @@ export class SettingsValues {
     this.current = this.state
   }
 
-  replace(settings: SettingsType) {
+  replace(settings: SettingsType, changed?: ReadonlySet<string>) {
+    const previous = this.state.peek()
+    if (changed) {
+      for (const [category, group] of Object.entries(settings)) {
+        for (const name of Object.keys(group)) {
+          const path = category + '.' + name
+          if (changed.has(path)) continue
+          const field = lookup(previous, path)
+          if (field) Object.assign(group, { [name]: field.setting })
+        }
+      }
+    }
     return batch(() => {
       for (const preview of this.previews.values()) {
         const field = lookup(settings, preview.path)
-        if (!field) continue
+        if (!field || field.setting === lookup(previous, preview.path)?.setting)
+          continue
         preview.accepted = field.setting[preview.level]
         field.setting[preview.level] = preview.value
       }
@@ -64,6 +76,15 @@ export class SettingsValues {
       }
       return (this.state.value = { ...settings })
     })
+  }
+
+  accepts(path: string, value: unknown) {
+    return lookup(this.state.peek(), path)?.setting.accepts(value)
+  }
+
+  canPreview(path: string, value: unknown) {
+    const field = lookup(this.state.peek(), path)
+    return field?.setting.preview && field.setting.accepts(value)
   }
 
   preview(path: string, level: SettingsLevel, value: unknown, token: object) {

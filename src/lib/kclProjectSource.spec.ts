@@ -86,7 +86,7 @@ it.each(['ready', 'recovering'])(
       kclManager.close()
       rustContext.destroy()
       world.commandBar.dispose()
-      world.settingsActor.stop()
+      world.settingsStore.dispose()
       world.machineManager.stop()
     }
   }

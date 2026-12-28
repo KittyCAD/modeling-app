@@ -45,7 +45,7 @@ export async function executeAst({
   callbacks?: ExecCallbacks
 }): Promise<ExecutionResult> {
   try {
-    const settings = jsAppSettings(rustContext.settingsActor)
+    const settings = jsAppSettings(rustContext.settingsStore)
     const execState = await rustContext.execute(ast, settings, path, callbacks)
     await rustContext.waitForAllEngineModelingCommands()
     return {

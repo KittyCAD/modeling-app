@@ -490,7 +490,7 @@ export const kclEditorsExtension = factory({
         execution: viewExecution.state,
         sketchOpen: () =>
           context.interactions.active.value?.id === 'kcl.sketch',
-        settingsActor: settings.actor,
+        settingsStore: settings.store,
       })
       onDispose(views.dispose)
       onDispose(namedViews.attach(instance, { views, behavior }))

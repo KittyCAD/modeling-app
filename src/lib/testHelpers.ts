@@ -89,7 +89,7 @@ export async function enginelessExecutor(
   usePrevMemory?: boolean,
   path?: string
 ): Promise<ExecState> {
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
   return await rustContext.executeMock(ast, settings, path, usePrevMemory)
 }
 
@@ -112,7 +112,7 @@ export async function runTestAst(
     const { rustContext } = kclManager
     const state = await rustContext.execute(
       ast,
-      jsAppSettings(rustContext.settingsActor),
+      jsAppSettings(rustContext.settingsStore),
       kclManager.path
     )
     await rustContext.waitForAllEngineModelingCommands()

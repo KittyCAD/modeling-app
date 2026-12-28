@@ -22,6 +22,7 @@ export class Setting<T = unknown> {
   public restartRequired: SettingProps<T>['restartRequired']
   public description?: string
   public title?: string
+  public readonly preview: boolean
   accepts(value: unknown) {
     return value === undefined || this.validate(value as T)
   }
@@ -69,6 +70,7 @@ export class Setting<T = unknown> {
     this.isEnabled = props.isEnabled || (() => true)
     this.hideWhenDisabled = props.hideWhenDisabled
     this.title = props.title
+    this.preview = props.preview ?? false
     this.feedback = props.feedback
     this.description = props.description
     this.hideOnLevel = props.hideOnLevel

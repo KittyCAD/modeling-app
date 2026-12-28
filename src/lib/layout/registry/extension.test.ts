@@ -1,3 +1,4 @@
+import { SettingsStore } from '@src/lib/settings/store'
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
@@ -46,10 +47,6 @@ const webRuntime: RuntimeInfo = {
   ...playwrightRuntime,
   isPlaywright: false,
 }
-type TestSettingsSnapshot = {
-  value: string
-  context: ReturnType<typeof createSettings>
-}
 type TestSettingsRegistryService = SettingsRegistryService & {
   resolve: () => void
 }
@@ -60,37 +57,18 @@ function createSettingsService({
   settings?: ReturnType<typeof createSettings>
   initialValue?: string
 } = {}): TestSettingsRegistryService {
-  let snapshot: TestSettingsSnapshot = {
-    value: initialValue,
-    context: settings,
-  }
-  const subscribers = new Set<(snapshot: TestSettingsSnapshot) => void>()
-  const actor = {
-    getSnapshot: () => snapshot,
-    subscribe: vi.fn((subscriber: (snapshot: TestSettingsSnapshot) => void) => {
-      subscribers.add(subscriber)
-      return {
-        unsubscribe: vi.fn(() => subscribers.delete(subscriber)),
-      }
-    }),
-    send: vi.fn(),
-  }
+  const store = new SettingsStore(settings)
+  store.idle.value = initialValue === 'idle'
   return {
-    actor,
-    current: signal(settings),
+    store,
+    current: store.current,
     get: () => settings,
-    send: actor.send,
+    edit: store.edit,
     useSettings: () => settings,
     resolve: () => {
-      snapshot = {
-        value: 'idle',
-        context: settings,
-      }
-      for (const subscriber of subscribers) {
-        subscriber(snapshot)
-      }
+      store.idle.value = true
     },
-  } as unknown as TestSettingsRegistryService
+  }
 }
 function createRuntimeService(runtimeInfo = playwrightRuntime) {
   const current = signal(runtimeInfo)

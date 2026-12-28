@@ -15,7 +15,7 @@ export async function executeTrim(
     0,
     sketchId,
     points,
-    jsAppSettings(rustContext.settingsActor)
+    jsAppSettings(rustContext.settingsStore)
   )
   return result.operationsPerformed ? result : undefined
 }

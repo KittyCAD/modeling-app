@@ -386,10 +386,7 @@ export default [
                   .map(({ workspace }) => workspace)
                   .filter((w) => !w.id.startsWith('user.')),
                 update: (value) =>
-                  service.send({
-                    type: 'set.layout.workspaces',
-                    data: { level: 'user', value },
-                  }),
+                  service.edit('layout.workspaces', 'user', value),
               }
             }
           ),
@@ -442,14 +439,14 @@ export default [
             const provider = settings.current.value
             // Only provider replacement should restart the initial read.
             return untracked(() => {
-              if (!provider?.current.peek().layout.startupWorkspace) {
+              if (!provider) {
                 launch.value = { id: undefined }
                 return
               }
               launch.value = undefined
-              return onUserSettingsReady(provider.actor, () => {
+              return onUserSettingsReady(provider.store, () => {
                 launch.value = {
-                  id: provider.current.peek().layout.startupWorkspace.current,
+                  id: provider.current.peek().layout.startupWorkspace?.current,
                 }
               })
             })

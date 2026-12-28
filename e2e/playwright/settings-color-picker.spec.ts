@@ -24,24 +24,15 @@ test(
     for (const color of ['#00ff00', '#0000ff']) {
       await page.waitForFunction(
         (previous) =>
-          window.app.settings.actor.getSnapshot().matches('idle') &&
+          window.app.settings.store.idle.peek() &&
           window.app.settings.get().modeling.backfaceColor.current ===
             previous.toUpperCase(),
         previousColor
       )
       await page.evaluate(async () => {
-        const actor = window.app.settings.actor
-        await new Promise<void>((resolve) => {
-          let reloading = false
-          const subscription = actor.subscribe((snapshot) => {
-            if (snapshot.matches('reloadingSettings')) reloading = true
-            if (reloading && snapshot.matches('idle')) {
-              subscription.unsubscribe()
-              resolve()
-            }
-          })
-          actor.send({ type: 'reload.settings' })
-        })
+        const store = window.app.settings.store
+        store.reload()
+        await store.whenIdle()
       })
 
       await picker.fill(color)

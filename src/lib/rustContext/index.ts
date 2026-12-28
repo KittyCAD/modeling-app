@@ -51,7 +51,7 @@ import type { DeepPartial } from '@src/lib/types'
 import { isRecord } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createNativeContext } from '@src/lib/wasmRuntime'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import toast from 'react-hot-toast'
 
 interface ProjectSnapshot {
@@ -156,7 +156,7 @@ class RustContext {
     key: typeof constructionKey,
     private modulePromise: Promise<ModuleType>,
     private readonly engineCommandManager: ConnectionManager,
-    public readonly settingsActor: SettingsActorType,
+    public readonly settingsStore: SettingsStore,
     private projectId = 0,
     private readonly beforeSketchInsertion?: () => Promise<void>,
     private readonly nativeHost?: NativeContextHost
@@ -496,7 +496,7 @@ class RustContext {
       try {
         const result = await instance.evaluateExpression(
           JSON.stringify(node),
-          JSON.stringify(jsAppSettings(this.settingsActor))
+          JSON.stringify(jsAppSettings(this.settingsStore))
         )
         return execStateFromRust(result)
       } catch (e: any) {
@@ -710,7 +710,7 @@ class RustContext {
         } = await instance.sketch_execute_mock(
           JSON.stringify(version),
           JSON.stringify(sketch),
-          JSON.stringify(jsAppSettings(this.settingsActor))
+          JSON.stringify(jsAppSettings(this.settingsStore))
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {
@@ -767,7 +767,7 @@ class RustContext {
           JSON.stringify(file),
           JSON.stringify(version),
           JSON.stringify(sketchArgs),
-          JSON.stringify(jsAppSettings(this.settingsActor))
+          JSON.stringify(jsAppSettings(this.settingsStore))
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {
@@ -805,7 +805,7 @@ class RustContext {
           JSON.stringify(file),
           JSON.stringify(version),
           JSON.stringify(sketch),
-          JSON.stringify(jsAppSettings(this.settingsActor))
+          JSON.stringify(jsAppSettings(this.settingsStore))
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {
@@ -832,7 +832,7 @@ class RustContext {
         const result: SceneGraphDelta = await instance.exit_sketch(
           JSON.stringify(version),
           JSON.stringify(sketch),
-          JSON.stringify(jsAppSettings(this.settingsActor))
+          JSON.stringify(jsAppSettings(this.settingsStore))
         )
         return result
       } catch (e: any) {
@@ -1391,7 +1391,7 @@ export type { RustContext as default }
 export function createRustContext(
   module: Promise<ModuleType>,
   manager: ConnectionManager,
-  settings: SettingsActorType,
+  settings: SettingsStore,
   projectId = 0,
   beforeSketchInsertion?: () => Promise<void>,
   nativeHost?: NativeContextHost

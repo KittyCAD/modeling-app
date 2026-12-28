@@ -11,13 +11,13 @@ import {
   type ResolvedExtensionSettings,
 } from '@src/lib/settings/extensionSettings'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import { contract, Facet, service } from 'plankton'
 export type SettingsRegistryService = {
-  actor: SettingsActorType
+  store: SettingsStore
   current: ReadonlySignal<SettingsType>
   get: () => SettingsType
-  send: SettingsActorType['send']
+  edit: SettingsStore['edit']
   useSettings: () => SettingsType
 }
 
@@ -25,7 +25,7 @@ export type SettingsRegistryService = {
  * App-owned settings extension point.
  *
  * The facet combines domain definitions. The service exposes the live value
- * signals and adapts legacy commands and project events through the actor.
+ * signals, scoped edits and project lifetimes owned by the store.
  */
 export const settingsContract = contract({
   settingsService: service<SettingsRegistryService>('settings.service'),

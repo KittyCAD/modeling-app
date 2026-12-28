@@ -959,7 +959,7 @@ it('shows stale tabs with Automatically Render Off and refreshes through the Ren
       automaticallyRender: automatic,
     },
   }
-  settingsProvider.current.value = settings
+  settingsProvider.store.apply(settings)
   const resource = createTestKclScene('streamed')
   const initialExecution =
     Promise.withResolvers<ReturnType<typeof resource.runtime.state.peek>>()

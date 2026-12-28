@@ -29,7 +29,7 @@ let allowLegacyProject = false
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
-    settings: { send: save, useSettings: () => ({}) },
+    settings: { edit: save, useSettings: () => ({}) },
     get project() {
       if (!allowLegacyProject)
         throw new Error('The new screen accessed the legacy project')
@@ -183,10 +183,11 @@ it.each(['Close', 'Back'])(
       fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
     else await act(() => router.navigate(-1))
     await screen.findByText('Manage Workspaces')
-    expect(save).toHaveBeenCalledExactlyOnceWith({
-      type: 'set.projects.defaultProjectName',
-      data: { level: 'user', value: 'Workbench' },
-    })
+    expect(save).toHaveBeenCalledExactlyOnceWith(
+      'projects.defaultProjectName',
+      'user',
+      'Workbench'
+    )
     expect(router.entry).toMatchObject({ ...initial, key: original })
     await act(() => router.navigate(1))
     expect(await screen.findByText('Editing user settings')).toBeVisible()

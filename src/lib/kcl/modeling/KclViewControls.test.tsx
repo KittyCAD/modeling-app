@@ -21,7 +21,7 @@ import { Themes } from '@src/lib/theme'
 
 function setup(id: string) {
   const settings = createTestSettings()
-  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const manager = new ConnectionManager({ settingsStore: settings.store })
   const camera = new CameraControls(
     document.createElement('canvas'),
     manager,
@@ -144,14 +144,15 @@ it('offers selection actions from the viewport that opened the menu', () => {
 it('offers project grid controls in the sketch menu', () => {
   const { resource } = setup('sketch')
   const settings = createTestSettings()
-  const send = vi.spyOn(settings, 'send').mockImplementation(() => {})
+  const send = vi.spyOn(settings, 'edit').mockImplementation(() => {})
   const before = settings.current.peek().modeling.showSketchGrid.current
   render(<View resource={resource} id="sketch" settings={settings} sketching />)
   fireEvent.mouseUp(screen.getByTestId('sketch'), { button: 2 })
   expect(screen.getByRole('button', { name: /Snap to Grid/ })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Show Sketch Grid' }))
-  expect(send).toHaveBeenCalledWith({
-    type: 'set.modeling.showSketchGrid',
-    data: { level: 'project', value: !before },
-  })
+  expect(send).toHaveBeenCalledWith(
+    'modeling.showSketchGrid',
+    'project',
+    !before
+  )
 })

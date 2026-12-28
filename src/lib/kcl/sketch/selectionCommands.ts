@@ -200,7 +200,7 @@ export function applyConstraint(
         context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || [],
       rustContext: context.rustContext,
       sketchId: context.sketchId,
-      settings: jsAppSettings(context.rustContext.settingsActor),
+      settings: jsAppSettings(context.rustContext.settingsStore),
       equipConstraintTool: (nextToolName) => {
         sendToActorIfActive(self, {
           type: 'equip tool',
@@ -321,7 +321,7 @@ export function applyDimension(
           0,
           context.sketchId,
           constraint,
-          jsAppSettings(context.rustContext.settingsActor),
+          jsAppSettings(context.rustContext.settingsStore),
           true
         )
         sendToolbarConstraintOutcome(self, result, keepSelection)
@@ -379,7 +379,7 @@ export function applyDimension(
           is_literal: true,
         },
       },
-      jsAppSettings(context.rustContext.settingsActor),
+      jsAppSettings(context.rustContext.settingsStore),
       true
     )
     sendToolbarConstraintOutcome(self, result, keepSelection)
@@ -483,7 +483,7 @@ export function toggleConstruction(
         0,
         context.sketchId,
         segmentsToEdit,
-        jsAppSettings(context.rustContext.settingsActor),
+        jsAppSettings(context.rustContext.settingsStore),
         true,
         []
       )
@@ -539,7 +539,7 @@ export function deleteSelected({ self, context }: SolveActionArgs) {
         context.sketchId,
         constraintIds,
         segmentIds,
-        jsAppSettings(context.rustContext.settingsActor),
+        jsAppSettings(context.rustContext.settingsStore),
         true
       )
       .catch((err) => {

@@ -31,7 +31,7 @@ export function legacyLocalRendererHost(
     selectionFilter: manager.selectionFilter,
     commands: manager.engineCommandManager,
     sceneInfra: manager.sceneInfra,
-    settingsActor: manager.rustContext.settingsActor,
+    settingsStore: manager.rustContext.settingsStore,
     artifacts: () => manager.artifactGraph,
     defaultView: () => manager.execState.namedViews?.batch.defaultView ?? {},
     defaultPlanes: () => manager.rustContext.defaultPlanes,
@@ -39,7 +39,7 @@ export function legacyLocalRendererHost(
     exportModel: (format) =>
       manager.rustContext.export(
         format,
-        jsAppSettings(manager.rustContext.settingsActor)
+        jsAppSettings(manager.rustContext.settingsStore)
       ),
   }
 }

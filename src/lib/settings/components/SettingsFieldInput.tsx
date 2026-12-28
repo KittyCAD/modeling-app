@@ -1,5 +1,5 @@
 import { trackProjectEdit } from '@src/lib/settings/project'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   useCallback,
@@ -8,17 +8,12 @@ import {
   useRef,
   type ComponentProps,
 } from 'react'
-import type { EventFrom } from 'xstate'
 
 import { Toggle } from '@src/components/Toggle/Toggle'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type { Setting } from '@src/lib/settings/Setting'
-import type {
-  SetEventTypes,
-  SettingsLevel,
-  WildcardSetEvent,
-} from '@src/lib/settings/settingsTypes'
+import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import {
   formatSettingsLabel,
   getSettingInputType,
@@ -42,7 +37,7 @@ export function SettingsFieldInput({
   useSignals()
   const { settings, registry } = useApp()
   const context = settings.useSettings()
-  const send = settings.send
+  const edit = settings.edit
   const options = useMemo(() => {
     return setting.commandConfig &&
       'options' in setting.commandConfig &&
@@ -71,13 +66,7 @@ export function SettingsFieldInput({
           <setting.Component
             value={effectiveValue}
             updateValue={(newValue) => {
-              send({
-                type: `set.${category}.${settingName}`,
-                data: {
-                  level: settingsLevel,
-                  value: newValue,
-                },
-              } as unknown as EventFrom<WildcardSetEvent>)
+              edit(`${category}.${settingName}`, settingsLevel, newValue)
             }}
             category={category}
             settingName={settingName}
@@ -93,13 +82,11 @@ export function SettingsFieldInput({
           offLabel="Off"
           onLabel="On"
           onChange={(e) =>
-            send({
-              type: `set.${category}.${settingName}`,
-              data: {
-                level: settingsLevel,
-                value: Boolean(e.target.checked),
-              },
-            } as SetEventTypes)
+            edit(
+              `${category}.${settingName}`,
+              settingsLevel,
+              Boolean(e.target.checked)
+            )
           }
           checked={Boolean(effectiveValue)}
           name={`${category}-${settingName}`}
@@ -112,13 +99,11 @@ export function SettingsFieldInput({
       const value = String(effectiveValue)
       const disabled = !setting.isEnabled(context)
       const changeOption = (next: string) =>
-        send({
-          type: `set.${category}.${settingName}`,
-          data: {
-            level: settingsLevel,
-            value: next === 'undefined' ? undefined : next,
-          },
-        } as unknown as EventFrom<WildcardSetEvent>)
+        edit(
+          `${category}.${settingName}`,
+          settingsLevel,
+          next === 'undefined' ? undefined : next
+        )
 
       if (options.length > 0 && options.length <= 3) {
         return (
@@ -169,7 +154,7 @@ export function SettingsFieldInput({
     case 'string': {
       return (
         <CommitInput
-          actor={settingsLevel === 'project' ? settings.actor : undefined}
+          store={settingsLevel === 'project' ? settings.store : undefined}
           {...noAutofillInputProps}
           // When reverting to default value then the input doesn't update without a key change.
           // Another fix for this would be to make this a controlled component.
@@ -183,13 +168,7 @@ export function SettingsFieldInput({
           defaultValue={String(effectiveValue)}
           onCommit={(input) => {
             if (effectiveValue !== input.value) {
-              send({
-                type: `set.${category}.${settingName}`,
-                data: {
-                  level: settingsLevel,
-                  value: input.value,
-                },
-              } as unknown as EventFrom<WildcardSetEvent>)
+              edit(`${category}.${settingName}`, settingsLevel, input.value)
             }
           }}
         />
@@ -202,7 +181,7 @@ export function SettingsFieldInput({
           : undefined
       return (
         <CommitInput
-          actor={settingsLevel === 'project' ? settings.actor : undefined}
+          store={settingsLevel === 'project' ? settings.store : undefined}
           // When reverting to default value then the input doesn't update without a key change.
           // Another fix for this would be to make this a controlled component.
           key={`${category}-${settingName}-${settingsLevel}-${String(
@@ -236,13 +215,7 @@ export function SettingsFieldInput({
             }
             if (!Number.isNaN(updatedValue)) {
               if (effectiveValue !== updatedValue) {
-                send({
-                  type: `set.${category}.${settingName}`,
-                  data: {
-                    level: settingsLevel,
-                    value: updatedValue,
-                  },
-                } as unknown as EventFrom<WildcardSetEvent>)
+                edit(`${category}.${settingName}`, settingsLevel, updatedValue)
               }
             }
           }}
@@ -260,11 +233,11 @@ export function SettingsFieldInput({
 
 /** Back can remove a focused field without dispatching blur. Flush an outstanding edit once. */
 function CommitInput({
-  actor,
+  store,
   onCommit,
   ...props
 }: ComponentProps<'input'> & {
-  actor?: SettingsActorType
+  store?: SettingsStore
   onCommit: (input: HTMLInputElement) => void
 }) {
   const pending = useRef<(() => void) | undefined>(undefined)
@@ -281,17 +254,16 @@ function CommitInput({
         // Read the final value from the same input when the edit commits.
         if (pending.current) return
         const input = event.currentTarget
-        if (!actor) {
+        if (!store) {
           pending.current = () => onCommit(input)
           return
         }
-        const project = actor.getSnapshot().context.currentProject
+        const project = store.project.peek()
         if (!project) return
         const release = trackProjectEdit(project, flush)
         pending.current = () => {
           release()
-          if (actor.getSnapshot().context.currentProject === project)
-            onCommit(input)
+          if (store.project.peek() === project) onCommit(input)
         }
       }}
       onBlur={flush}

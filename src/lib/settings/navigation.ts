@@ -10,7 +10,7 @@ const settingsTab = Schema.Literal('user', 'project', 'keybindings', 'plugins')
 export type SettingsTab = typeof settingsTab.Type
 export const isSettingsTab = Schema.is(settingsTab)
 
-/** The only shareable Settings state is where to look. Edits stay with the settings actor. */
+/** The only shareable Settings state is where to look. Edits stay with the settings store. */
 export type SettingsSection = { tab?: SettingsTab; target?: string }
 type Address = Pick<Entry, 'pathname' | 'search'> &
   Partial<Pick<Entry, 'hash' | 'state' | 'key'>>
@@ -102,7 +102,7 @@ export function openSettings(
   return router.navigate(to, options)
 }
 
-/** Only a section is shareable. Never serialize the Settings actor or its edits. */
+/** Only a section is shareable. Never serialize the Settings store or its edits. */
 export const settingsPersistence: EntryField = {
   kind: 'entry',
   owner: 'settings.dialog',

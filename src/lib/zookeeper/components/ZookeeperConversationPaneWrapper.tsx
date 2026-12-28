@@ -77,10 +77,7 @@ export function ZookeeperConversationPaneWrapper(
       selectionRanges={props.selectionRanges ?? null}
       zookeeperMode={settingsValues.app.zookeeperMode}
       onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>
-        settings.actor.send({
-          type: 'set.app.zookeeperMode',
-          data: { level: 'project', value: mode },
-        })
+        settings.store.edit('app.zookeeperMode', 'project', mode)
       }
     />
   )

@@ -72,7 +72,7 @@ function createGridSelf({
     getSnapshot: () => ({
       context: {
         rustContext: {
-          settingsActor: {
+          settingsStore: {
             getSnapshot: () => ({
               context: {
                 modeling: {

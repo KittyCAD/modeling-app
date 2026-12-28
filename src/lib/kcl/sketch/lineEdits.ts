@@ -65,7 +65,7 @@ export const beginLine = async (input: {
       },
     }
 
-    const settings = jsAppSettings(rustContext.settingsActor)
+    const settings = jsAppSettings(rustContext.settingsStore)
     await rustContext.prepareForSketchInsertion()
     input.signal.throwIfAborted()
     const result = await rustContext.addSegment(
@@ -163,7 +163,7 @@ export const commitLine = async (input: {
   } = input
   const [x, y] = pointData
   const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
 
   try {
     // Note: x and y come from intersectionPoint.unscaledTwoD which is in world coordinates, and always mm
@@ -286,7 +286,7 @@ export const constrainDraftLine = async (input: {
     }
 > => {
   const { plan, draftEntities, rustContext, sketchId } = input
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
 
   try {
     let result = null
@@ -390,7 +390,7 @@ export const startNextDraftLine = async (input: {
   const [startX, startY] = pointToCoords2d(graphPoint)
   const [endX, endY] = draftPointData
   const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
 
   try {
     const newLineCtor: SegmentCtor = {

@@ -75,7 +75,7 @@ function scene(presentation: ScenePresentation) {
   const settings = createTestSettings()
   const camera = new CameraControls(
     document.createElement('canvas'),
-    new ConnectionManager({ settingsActor: settings.actor }),
+    new ConnectionManager({ settingsStore: settings.store }),
     () => settings.current.peek()
   )
   onTestFinished(() => camera.dispose())

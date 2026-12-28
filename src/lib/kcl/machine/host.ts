@@ -174,7 +174,7 @@ export async function openMachineModelingOwner(
     const rust = createRustContext(
       context.wasm,
       manager,
-      context.settings.actor,
+      context.settings.store,
       0,
       async () => {
         if (!deps.refreshSketchSource) return
@@ -461,13 +461,11 @@ export async function openMachineModelingOwner(
           context.settings.get().modeling.cameraProjection.current
         ),
       toggleSnapToGrid: () =>
-        context.settings.send({
-          type: 'set.modeling.snapToGrid',
-          data: {
-            level: 'project',
-            value: !context.settings.get().modeling.snapToGrid.current,
-          },
-        }),
+        context.settings.edit(
+          'modeling.snapToGrid',
+          'project',
+          !context.settings.get().modeling.snapToGrid.current
+        ),
       automaticallyRenderEnabled: () =>
         getAutomaticallyRenderEnabledFromSettings(context.settings.get()),
     }

@@ -128,14 +128,16 @@ async function setup(
     actor.stop()
   })
   const settings = createTestSettings()
-  settings.current.value = createSettings({
-    textEditor: {
-      automaticallyRender: defineBooleanExtensionSetting({
-        defaultValue: false,
-        description: 'Automatically render changes',
-      }),
-    },
-  })
+  settings.store.apply(
+    createSettings({
+      textEditor: {
+        automaticallyRender: defineBooleanExtensionSetting({
+          defaultValue: false,
+          description: 'Automatically render changes',
+        }),
+      },
+    })
+  )
   input.kclManager.source.updateCodeEditor('a = 1')
   const execute = vi.fn(async () => {})
   const executingEditor = signal({

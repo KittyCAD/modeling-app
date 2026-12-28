@@ -30,7 +30,7 @@ import { updateSnappingPreviewSprite } from '@src/machines/sketchSolve/snappingP
 type SnappingContext = {
   getSnapshot?: () => {
     context?: {
-      rustContext?: Pick<SketchSolveContext['rustContext'], 'settingsActor'>
+      rustContext?: Pick<SketchSolveContext['rustContext'], 'settingsStore'>
       sketchExecOutcome?: Partial<
         NonNullable<SketchSolveContext['sketchExecOutcome']>
       >
@@ -81,7 +81,7 @@ export function getGridSnapOptions(
 ): GridSnapOptions | undefined {
   const modelingSettings = self
     .getSnapshot?.()
-    .context?.rustContext?.settingsActor?.getSnapshot?.().context?.modeling
+    .context?.rustContext?.settingsStore?.current?.peek()?.modeling
   return getGridSnapOptionsFromModelingSettings(modelingSettings, sceneInfra)
 }
 

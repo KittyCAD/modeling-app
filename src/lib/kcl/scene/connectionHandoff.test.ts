@@ -14,9 +14,9 @@ afterEach(() => vi.useRealTimers())
 function fixture(presentation: 'local' | 'streamed' = 'local') {
   const project = new AbortController()
   const handoff = createSceneConnectionHandoff(project.signal)
-  const settingsActor = createTestSettings().actor
+  const settingsStore = createTestSettings().store
   const open = vi.fn(async (_signal: AbortSignal): Promise<SceneTransport> => {
-    const manager = new ConnectionManager({ settingsActor })
+    const manager = new ConnectionManager({ settingsStore })
     const current = new Connection({
       url: manager.generateWebsocketURL(presentation === 'local'),
       token: 'token',

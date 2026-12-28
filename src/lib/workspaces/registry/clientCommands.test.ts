@@ -151,13 +151,13 @@ async function projectCommands(
   const settings = createTestSettings()
   const field = workspaceSettings.layout.workspaces.createSetting()
   settings.current.value.layout.workspaces = field
-  vi.spyOn(settings, 'send').mockImplementation((event) => {
+  vi.spyOn(settings, 'edit').mockImplementation((path, level, value) => {
     if (
-      event.type === 'set.layout.workspaces' &&
-      event.data.level === 'user' &&
-      isWorkspaceLibrary(event.data.value)
+      path === 'layout.workspaces' &&
+      level === 'user' &&
+      isWorkspaceLibrary(value)
     )
-      field.user = event.data.value
+      field.user = value
   })
   const provider = slot([provide(settingsService, settings)])
   await registry.configure([workspaces, provider])

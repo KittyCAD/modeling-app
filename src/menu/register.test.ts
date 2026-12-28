@@ -58,7 +58,7 @@ test('native Rename selects the cloud project without overriding its title', () 
   const callback = modelingMenuCallbackMostActions({
     currentProject,
     commandBar: { send },
-    settingsActor: { getSnapshot: () => ({ context: { currentProject } }) },
+    settingsStore: { project: { peek: () => currentProject } },
     getHomeProjectEntries: () => [
       {
         id: 'local:/projects/cloud-id',

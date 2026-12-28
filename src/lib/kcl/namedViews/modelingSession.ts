@@ -19,7 +19,7 @@ import {
 } from '@src/lib/kcl/namedViews/activation'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { reportRejection } from '@src/lib/trap'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import toast from 'react-hot-toast'
 
 /** Each Modeling tab remembers which named view to reapply when KCL runs again or the scene changes. */
@@ -27,12 +27,12 @@ export function createModelingNamedViews({
   resource,
   execution,
   sketchOpen,
-  settingsActor,
+  settingsStore,
 }: {
   resource: ReadonlySignal<KclSceneResource | undefined>
   execution: ReadonlySignal<KclViewExecutionState>
   sketchOpen: () => boolean
-  settingsActor: SettingsActorType
+  settingsStore: SettingsStore
 }) {
   const active = signal<ActiveView | null>('kclDefault')
   const pending = signal(false)
@@ -116,7 +116,7 @@ export function createModelingNamedViews({
           } else {
             await resetCameraPosition({
               sceneInfra: current.infra,
-              settingsActor,
+              settingsStore,
             })
           }
         }

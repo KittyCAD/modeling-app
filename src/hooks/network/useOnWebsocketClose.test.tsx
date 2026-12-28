@@ -2,7 +2,7 @@ import { useOnWebsocketClose } from '@src/hooks/network/useOnWebsocketClose'
 import { Connection } from '@src/lib/engineConnection/connection'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import { signal } from '@preact/signals-core'
 import { renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -22,7 +22,7 @@ function setup(geometryOnly = true) {
     .spyOn(document, 'visibilityState', 'get')
     .mockReturnValue('hidden')
   const manager = new ConnectionManager({
-    settingsActor: {} as SettingsActorType,
+    settingsStore: {} as SettingsStore,
   })
   const connection = new Connection({
     url: 'ws://localhost',
@@ -140,7 +140,7 @@ it('does not reconnect a replacement manager', () => {
   const { callback, close, show, rerender, options } = setup()
   close()
   const replacement = new ConnectionManager({
-    settingsActor: {} as SettingsActorType,
+    settingsStore: {} as SettingsStore,
   })
   rerender({ ...options, engineCommandManager: replacement })
   show()

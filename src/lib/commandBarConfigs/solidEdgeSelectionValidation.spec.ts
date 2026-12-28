@@ -16,7 +16,7 @@ beforeAll(async () => {
 })
 afterAll(() => {
   world?.commandBar.dispose()
-  world?.settingsActor.stop()
+  world?.settingsStore.dispose()
 })
 
 const viewportEdge: Selections = {

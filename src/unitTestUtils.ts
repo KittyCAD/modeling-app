@@ -48,10 +48,9 @@ import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { createRustContext } from '@src/lib/rustContext'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { createSettings } from '@src/lib/settings/initialSettings'
-import { getSettingsFromActorContext } from '@src/lib/settings/settingsUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createCommandBar } from '@src/lib/commands/commandBar'
-import { settingsMachine } from '@src/machines/settingsMachine'
+import { SettingsStore } from '@src/lib/settings/store'
 import {
   type UserFeaturesSettleService,
   UserFeaturesState,
@@ -59,7 +58,6 @@ import {
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { join } from 'path'
 import { onTestFinished } from 'vitest'
-import { createActor } from 'xstate'
 
 export { createProjectForTest } from '@src/lib/projectTestUtils'
 
@@ -133,22 +131,14 @@ export async function buildTheWorldAndConnectToEngine({
     commands: [],
     wasmInstancePromise: instancePromise,
   })
-  const settingsActor = createActor(settingsMachine, {
-    input: {
-      fileOperations: testFileOperations,
-      defaultProjectLibraries: [],
-      projectLibrarySettingDefaultPolicies: [],
-      extensionSettings: {},
-      ...createSettings(),
-    },
-  })
+  const settingsStore = new SettingsStore(createSettings())
   const engineCommandManager = new ConnectionManager({
-    settingsActor,
+    settingsStore,
   })
   const rustContext = createRustContext(
     instancePromise,
     engineCommandManager,
-    settingsActor
+    settingsStore
   )
   const kclManager = createTestInteraction({
     fileOperations: testFileOperations,
@@ -166,7 +156,7 @@ export async function buildTheWorldAndConnectToEngine({
     })
     rustContext.destroy()
     commandBar.dispose()
-    settingsActor.stop()
+    settingsStore.dispose()
     machineManager.stop()
   }
   try {
@@ -229,7 +219,7 @@ export async function buildTheWorldAndConnectToEngine({
       rustContext,
       kclManager,
       commandBar,
-      settingsActor,
+      settingsStore,
       machineManager,
       dispose,
     }
@@ -278,22 +268,14 @@ export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
     commands: [],
     wasmInstancePromise: instancePromise,
   })
-  const settingsActor = createActor(settingsMachine, {
-    input: {
-      fileOperations: testFileOperations,
-      defaultProjectLibraries: [],
-      projectLibrarySettingDefaultPolicies: [],
-      extensionSettings: {},
-      ...createSettings(),
-    },
-  })
+  const settingsStore = new SettingsStore(createSettings())
   const engineCommandManager = new ConnectionManager({
-    settingsActor,
+    settingsStore,
   })
   const rustContext = createRustContext(
     instancePromise,
     engineCommandManager,
-    settingsActor
+    settingsStore
   )
   const kclManager = createTestInteraction({
     fileOperations: testFileOperations,
@@ -303,7 +285,7 @@ export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
     rustContext,
     project: signal(createProjectForTest()),
   })
-  settingsActor.start()
+
   return {
     instance: await instancePromise,
     engineCommandManager: kclManager.engineCommandManager,
@@ -319,7 +301,7 @@ export async function buildTheWorldAndNoEngineConnection(mockWasm = false) {
     sketchDocument: kclManager,
     sceneEntitiesManager: kclManager.sceneEntitiesManager,
     commandBar,
-    settingsActor,
+    settingsStore,
     machineManager,
   }
 }
@@ -337,7 +319,7 @@ export async function buildModelingMachineInput(): Promise<
     world.kclManager.close()
     world.rustContext.destroy()
     world.sceneInfra.dispose()
-    world.settingsActor.stop()
+    world.settingsStore.dispose()
     world.commandBar.dispose()
   })
   return {
@@ -376,7 +358,7 @@ export function createTestInteraction(deps: InteractionInputs, initial = '') {
   const sceneInfra = new SceneInfra(
     deps.engineCommandManager,
     deps.wasmInstancePromise,
-    () => getSettingsFromActorContext(deps.rustContext.settingsActor)
+    () => deps.rustContext.settingsStore.current.peek()
   )
   const entities = sceneInfra.acquireSketchEntities()
   const state = signal(emptyExecState())

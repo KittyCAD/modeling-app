@@ -4,9 +4,7 @@ type HomeProjectsHost = {
   projectLibraries: { refreshProjects: () => Promise<unknown> }
   closeProject: () => void
   settings: {
-    actor: {
-      send: (event: { type: 'clear.project' }) => void
-    }
+    store: { clearProject: () => void }
   }
 }
 
@@ -16,7 +14,5 @@ export function loadHomeProjects(
 ) {
   close()
   app.projectLibraries.refreshProjects().catch(reportRejection)
-  app.settings.actor.send({
-    type: 'clear.project',
-  })
+  app.settings.store.clearProject()
 }

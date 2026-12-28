@@ -4,7 +4,6 @@ import { SettingRestartButton } from '@src/lib/settings/components/SettingRestar
 import { Setting } from '@src/lib/settings/Setting'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { createActor, createMachine } from 'xstate'
 
 vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 
@@ -20,23 +19,15 @@ function setup({ connected = true } = {}) {
       engineCommandManager.connection !== undefined &&
       engineCommandManager.geometryOnly !== value,
   })
-  const actor = createActor(
-    createMachine({
-      initial: 'persisting settings',
-      states: {
-        'persisting settings': { on: { saved: 'idle' } },
-        idle: {},
-      },
-    })
-  ).start()
   const events: string[] = []
+  const saved = Promise.withResolvers<undefined>()
   const router = createNavigationService()
   void router.navigate('/local/some-project?settings=user')
   router.connect(async (to) => {
     events.push(`navigate ${to}`)
   })
   vi.mocked(useApp).mockReturnValue({
-    settings: { actor },
+    settings: { store: { whenSaved: () => saved.promise } },
     registry: { required: () => router },
     engineCommandManager: {
       connection: connected ? {} : undefined,
@@ -47,7 +38,7 @@ function setup({ connected = true } = {}) {
     events.push('reload')
   })
   render(<SettingRestartButton setting={setting as Setting<unknown>} />)
-  return { setting, actor, reload, events }
+  return { setting, saved, reload, events }
 }
 
 test('is hidden while the live session already uses the saved value', () => {
@@ -69,7 +60,7 @@ test('is hidden when there is no engine session to restart', () => {
 })
 
 test('saves the change and closes settings before restarting', async () => {
-  const { setting, actor, reload, events } = setup()
+  const { setting, saved, reload, events } = setup()
   act(() => {
     setting.user = false
   })
@@ -77,7 +68,7 @@ test('saves the change and closes settings before restarting', async () => {
   await Promise.resolve()
   expect(events).toEqual([])
 
-  actor.send({ type: 'saved' })
+  saved.resolve(undefined)
   await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
   expect(events).toEqual(['navigate /local/some-project', 'reload'])
 })

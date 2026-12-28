@@ -540,7 +540,7 @@ export function runConstraint(
       if (input.type !== 'confirmed' || !batch.apply) return
       const { payloads, selectionIds } = batch.apply
 
-      const settings = jsAppSettings(rustContext.settingsActor)
+      const settings = jsAppSettings(rustContext.settingsStore)
       let result: SketchEdit | undefined
       for (const [index, payload] of payloads.entries()) {
         const applied = yield* Effect.either(

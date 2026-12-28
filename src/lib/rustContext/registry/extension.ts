@@ -43,7 +43,7 @@ export const createRustContextExtension = ({
           context: createRustContext(
             wasmPromise,
             engineConnection.manager,
-            settings.actor,
+            settings.store,
             0,
             async () => {
               await projectSessionInputs.projectSession.current.value

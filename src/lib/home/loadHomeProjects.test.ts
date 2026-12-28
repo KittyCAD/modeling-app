@@ -8,8 +8,8 @@ describe('Home projects', () => {
       projectLibraries: { refreshProjects: vi.fn(async () => undefined) },
       closeProject,
       settings: {
-        actor: {
-          send: vi.fn(),
+        store: {
+          clearProject: vi.fn(),
         },
       },
     }
@@ -18,8 +18,6 @@ describe('Home projects', () => {
 
     expect(app.projectLibraries.refreshProjects).toHaveBeenCalledOnce()
     expect(closeProject).toHaveBeenCalled()
-    expect(app.settings.actor.send).toHaveBeenCalledWith({
-      type: 'clear.project',
-    })
+    expect(app.settings.store.clearProject).toHaveBeenCalledOnce()
   })
 })

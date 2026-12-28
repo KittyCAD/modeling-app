@@ -205,7 +205,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
     await rustContext.clearSketchCheckpoints()
     await rustContext.hackSetProgram(
       kclManager.ast,
-      jsAppSettings(rustContext.settingsActor)
+      jsAppSettings(rustContext.settingsStore)
     )
     editSketchResult = await rustContext.editSketch(
       0,
@@ -534,7 +534,7 @@ export const beginSketch = async ({
   }
   const setProgramOutcome = await rustContext.hackSetProgram(
     kclManager.ast,
-    jsAppSettings(rustContext.settingsActor)
+    jsAppSettings(rustContext.settingsStore)
   )
   if (result.type === 'defaultPlane') {
     if (
@@ -605,7 +605,7 @@ export const beginSketch = async ({
   } catch (error) {
     await rustContext.hackSetProgram(
       kclManager.ast,
-      jsAppSettings(rustContext.settingsActor)
+      jsAppSettings(rustContext.settingsStore)
     )
     return reject(
       error instanceof Error ? error : new Error('Failed to create sketch')

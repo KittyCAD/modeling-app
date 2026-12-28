@@ -437,8 +437,7 @@ export function createZookeeperRuntime(
     const projectRef = project?.projectIORefSignal?.value
     const projectPath = projectRef?.path
     const activation = active.peek()
-    const settingsProjectPath =
-      settings?.actor.getSnapshot().context.currentProject?.path
+    const settingsProjectPath = settings?.store.project.value?.path
     const settingsProjectId = settings?.current.value.meta.id.current
     const settingsMatchProject = settingsProjectPath === projectPath
     // Settings can lead the project signal during navigation, while folder

@@ -1,7 +1,7 @@
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { isPlaywright } from '@src/lib/isPlaywright'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 
 /**
  * Reset the camera position to a baseline, which is isometric for
@@ -13,14 +13,14 @@ import type { SettingsActorType } from '@src/machines/settingsMachine'
  */
 export async function resetCameraPosition({
   sceneInfra,
-  settingsActor,
+  settingsStore,
 }: {
   sceneInfra: SceneInfra
-  settingsActor: SettingsActorType
+  settingsStore: SettingsStore
 }) {
   return resetCameraForProjection(
     sceneInfra,
-    settingsActor.getSnapshot().context.modeling.cameraProjection.current
+    settingsStore.current.peek().modeling.cameraProjection.current
   )
 }
 
@@ -47,11 +47,11 @@ export async function resetCameraForProjection(
  */
 export async function resetCameraAfterExecution({
   sceneInfra,
-  settingsActor,
+  settingsStore,
   respectManualInteraction = false,
 }: {
   sceneInfra: SceneInfra
-  settingsActor: SettingsActorType
+  settingsStore: SettingsStore
   respectManualInteraction?: boolean
 }) {
   if (sceneInfra.localRenderer) {
@@ -59,6 +59,6 @@ export async function resetCameraAfterExecution({
       respectManualInteraction,
     })
   } else {
-    await resetCameraPosition({ sceneInfra, settingsActor })
+    await resetCameraPosition({ sceneInfra, settingsStore })
   }
 }

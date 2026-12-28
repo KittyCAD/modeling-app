@@ -963,14 +963,9 @@ for (const { project, reduceMotion } of [
       })
       await page.goto('/home')
       if (reduceMotion === 'app') {
-        await page.waitForFunction(() =>
-          window.app?.settings.actor.getSnapshot().matches('idle')
-        )
+        await page.waitForFunction(() => window.app?.settings.store.idle.peek())
         await page.evaluate(() => {
-          window.app.settings.actor.send({
-            type: 'set.app.reduceMotion',
-            data: { level: 'user', value: true },
-          })
+          window.app.settings.store.edit('app.reduceMotion', 'user', true)
         })
         await expect(page.locator('html')).toHaveAttribute(
           'data-reduce-motion',

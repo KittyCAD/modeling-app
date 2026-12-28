@@ -19,7 +19,6 @@ import {
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import type { ApplicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
-import { waitFor } from 'xstate'
 
 type Dependencies = {
   inputs: Pick<
@@ -276,14 +275,14 @@ function settingChange(
   const service = deps.inputs.settings()
   if (!path || !service || (level !== 'user' && level !== 'project'))
     return new ClientCommandError('This preference needs user input.')
-  const context = service.actor.getSnapshot().context
+  const project = service.store.project.peek()
   const setting = getPropertyByPath(service.current.peek(), path)
   if (
     !(setting instanceof Setting) ||
     setting.hideOnLevel === level ||
     !setting.isEnabled(service.current.peek()) ||
-    (level === 'project' && !context.currentProject?.readWriteAccess) ||
-    !service.actor.getSnapshot().matches('idle')
+    (level === 'project' && !project?.readWriteAccess) ||
+    !service.store.idle.peek()
   )
     return new ClientCommandError(
       'This setting is unavailable or still being saved.'
@@ -294,11 +293,9 @@ function settingChange(
     applied: () => setting[level] === after,
     undo: async () => {
       // Undo all can reverse several preferences while the previous write is still pending.
-      if (service.actor.getSnapshot().matches('persisting settings')) {
+      if (!service.store.idle.peek()) {
         try {
-          await waitFor(service.actor, (state) => state.matches('idle'), {
-            timeout: 5000,
-          })
+          await service.store.whenIdle(AbortSignal.timeout(5000))
         } catch {
           return false
         }
@@ -306,12 +303,10 @@ function settingChange(
       if (
         !(deps.canUndo ?? deps.isCurrent)() ||
         deps.inputs.settings() !== service ||
-        !service.actor.getSnapshot().matches('idle') ||
+        !service.store.idle.peek() ||
         getPropertyByPath(service.current.peek(), path) !== setting ||
         setting[level] !== after ||
-        (level === 'project' &&
-          service.actor.getSnapshot().context.currentProject !==
-            context.currentProject)
+        (level === 'project' && service.store.project.peek() !== project)
       )
         return false
       void runCommand(command, { level, value: before })

@@ -26,7 +26,7 @@ const addPoint = async (input: {
   try {
     // Get the current unit from file settings, defaulting to mm if not set
     const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
-    const settings = jsAppSettings(rustContext.settingsActor)
+    const settings = jsAppSettings(rustContext.settingsStore)
 
     // Note: x and y come from intersectionPoint.twoD which is in world coordinates and scaled to match current units
     const segmentCtor: SegmentCtor = {

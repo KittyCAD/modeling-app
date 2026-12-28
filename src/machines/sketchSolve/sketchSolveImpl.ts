@@ -1427,7 +1427,7 @@ async function removeDraft(context: SketchSolveContext) {
       context.sketchId,
       constraintIds,
       segmentIds,
-      jsAppSettings(context.rustContext.settingsActor)
+      jsAppSettings(context.rustContext.settingsStore)
     )
   } catch (error) {
     toastSketchSolveError(error)

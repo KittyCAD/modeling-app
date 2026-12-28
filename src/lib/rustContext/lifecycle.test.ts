@@ -12,22 +12,14 @@ import { Context } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
 import { createNativeContext } from '@src/lib/wasmRuntime'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { getModule, type ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { settingsMachine } from '@src/machines/settingsMachine'
+import { SettingsStore } from '@src/lib/settings/store'
 import { assert, describe, expect, it, vi } from 'vitest'
-import { Actor } from 'xstate'
 
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({
   getModule: () => ({}),
 }))
 vi.mock('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib', () => ({ Context: class {} }))
 vi.mock('@src/lib/wasmRuntime', () => ({ createNativeContext: vi.fn() }))
-vi.mock('@src/machines/settingsMachine', async () => {
-  const { createMachine } = await import('xstate')
-  const { createSettings } = await import('@src/lib/settings/initialSettings')
-  return {
-    settingsMachine: createMachine({ context: () => createSettings() }),
-  }
-})
 vi.mock('@src/lang/std/fileSystemManager', () => ({ projectFsManager: {} }))
 vi.mock('@src/lang/wasm', () => ({
   ParseResult: class {},
@@ -119,9 +111,9 @@ const importedFile: ApiFile = {
 }
 
 function createTestRustContext(module: Promise<ModuleType>) {
-  const settingsActor = new Actor(settingsMachine)
-  const manager = new ConnectionManager({ settingsActor })
-  return createRustContext(module, manager, settingsActor)
+  const settingsStore = new SettingsStore()
+  const manager = new ConnectionManager({ settingsStore })
+  return createRustContext(module, manager, settingsStore)
 }
 
 describe('RustContext export', () => {
@@ -200,12 +192,12 @@ function parsedSourceWithPlanes(
 
 function planeOwner() {
   const first = createNativeModule('planes')
-  const settingsActor = new Actor(settingsMachine)
-  const manager = new ConnectionManager({ settingsActor })
+  const settingsStore = new SettingsStore()
+  const manager = new ConnectionManager({ settingsStore })
   const context = createRustContext(
     Promise.resolve(first.module),
     manager,
-    settingsActor
+    settingsStore
   )
   const notification = vi.fn()
   context.planesCreated.add(notification)
@@ -346,12 +338,12 @@ describe('RustContext module lifecycle', () => {
     async (operation) => {
       vi.useFakeTimers()
       const native = createNativeModule('insertion')
-      const settings = new Actor(settingsMachine)
+      const settings = new SettingsStore()
       const gate = Promise.withResolvers<undefined>()
       const before = vi.fn(() => gate.promise)
       const context = createRustContext(
         Promise.resolve(native.module),
-        new ConnectionManager({ settingsActor: settings }),
+        new ConnectionManager({ settingsStore: settings }),
         settings,
         0,
         before
@@ -434,12 +426,12 @@ describe('RustContext module lifecycle', () => {
     async (operation) => {
       const native = createNativeModule('settings')
       const context = createTestRustContext(Promise.resolve(native.module))
-      const { modeling } = context.settingsActor.getSnapshot().context
+      const { modeling } = context.settingsStore.current.peek()
       modeling.defaultUnit.user = 'in'
       modeling.enableSSAO.user = false
       modeling.fixedSizeGrid.user = false
       modeling.backfaceColor.user = '#123456'
-      expect(jsAppSettings(context.settingsActor)).toMatchObject({
+      expect(jsAppSettings(context.settingsStore)).toMatchObject({
         settings: {
           modeling: {
             base_unit: 'in',
@@ -452,7 +444,7 @@ describe('RustContext module lifecycle', () => {
       // Stop at the native boundary: this test owns the arguments, while the
       // real-engine lifecycle case owns successful geometry and cache behavior.
       const invoke = async () => {
-        const settings = JSON.stringify(jsAppSettings(context.settingsActor))
+        const settings = JSON.stringify(jsAppSettings(context.settingsStore))
         if (operation === 'newSketch') {
           await context
             .newSketch(0, 0, 0, { on: { default: 'xy' } })
@@ -650,8 +642,8 @@ describe('borrowed native context hosts', () => {
       label,
       vi.fn<ContextOpen>(() => pendingOpen ?? Promise.resolve())
     )
-    const settingsActor = new Actor(settingsMachine)
-    const manager = new ConnectionManager({ settingsActor })
+    const settingsStore = new SettingsStore()
+    const manager = new ConnectionManager({ settingsStore })
     createNativeContext(native.module, manager, {}, undefined)
     const context = native.instances[0]
     assert(context, 'Expected the borrowed native fixture to be allocated')
@@ -659,7 +651,7 @@ describe('borrowed native context hosts', () => {
     const adapter = createRustContext(
       Promise.resolve(native.module),
       manager,
-      settingsActor,
+      settingsStore,
       0,
       undefined,
       {

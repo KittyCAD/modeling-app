@@ -1,3 +1,4 @@
+import { editorPreferences } from '@src/lib/codeEditor/registry/settings'
 import type { Setting } from '@src/lib/settings/Setting'
 import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
 import {
@@ -11,9 +12,8 @@ import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { prepareProjectSettings } from '@src/lib/settings/project'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
-import { settingsMachine } from '@src/machines/settingsMachine'
+import { SettingsStore } from '@src/lib/settings/store'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createActor, fromPromise, waitFor } from 'xstate'
 
 const stop: (() => void)[] = []
 afterEach(() => {
@@ -23,51 +23,51 @@ afterEach(() => {
 
 async function setup() {
   const initial = createSettings()
-  const actor = createActor(
-    settingsMachine.provide({
-      actors: {
-        loadUserSettings: fromPromise(async () => initial),
-      },
-    }),
-    {
-      input: {
-        ...initial,
-
-        fileOperations: testFileOperations,
-        defaultProjectLibraries: [],
-        projectLibrarySettingDefaultPolicies: [],
-        extensionSettings: {},
-      },
-    }
-  ).start()
-  stop.push(() => actor.stop())
-  await waitFor(actor, (state) => state.matches('idle'))
+  const store = new SettingsStore(initial, { files: testFileOperations })
+  stop.push(() => store.dispose())
+  await store.whenIdle()
   vi.spyOn(settingsUtils, 'saveSettings').mockResolvedValue(undefined)
-  return actor
+  return store
 }
 const target = { name: 'Part', path: '/projects/part', readWriteAccess: true }
 
+it('rejects a prepared project after a plugin installs new settings', async () => {
+  const store = await setup()
+  const read = vi.spyOn(store, 'read').mockResolvedValue(createSettings())
+  store.configure({})
+  await store.whenIdle()
+  const signal = new AbortController().signal
+  const prepared = await prepareProjectSettings(
+    store,
+    target,
+    async () => createSettings(),
+    signal
+  )
+  const catalog = { example: editorPreferences }
+  read.mockResolvedValue(createSettings(catalog))
+  store.configure(catalog)
+  await store.whenIdle()
+  expect(prepared.applyToSession(signal)).toBeInstanceOf(Error)
+  expect(store.current.peek()).toHaveProperty('example.textWrapping')
+})
+
 it('logs a project load failure before replaying queued edits', async () => {
-  const actor = await setup()
+  const store = await setup()
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(settingsUtils, 'loadAndValidateSettings').mockRejectedValueOnce(
     'Invalid TOML with private project data'
   )
-  actor.send({ type: 'load.project', project: target })
-  actor.send({
-    type: 'set.modeling.defaultUnit',
-    data: { level: 'user', value: 'in' },
-  })
-  await waitFor(actor, (state) => state.matches('idle'))
+  store.open(target)
+  store.edit('modeling.defaultUnit', 'user', 'in')
+  await store.whenIdle()
 
   expect(log).toHaveBeenCalledExactlyOnceWith('Error loading project settings')
   expect(log).toHaveBeenCalledBefore(vi.mocked(settingsUtils.saveSettings))
-  expect(actor.getSnapshot().context.modeling.defaultUnit.user).toBe('in')
-  expect(actor.getSnapshot().context.deferredEvents).toEqual([])
+  expect(store.current.peek().modeling.defaultUnit.user).toBe('in')
 })
 
 it('keeps cancelled project loads quiet', async () => {
-  const actor = await setup()
+  const store = await setup()
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   const controller = new AbortController()
   controller.abort(new Error('Project closed'))
@@ -75,58 +75,51 @@ it('keeps cancelled project loads quiet', async () => {
     .mockRejectedValueOnce(controller.signal.reason)
     .mockRejectedValueOnce(new DOMException('Superseded', 'AbortError'))
 
-  actor.send({
-    type: 'load.project',
-    project: { ...target, signal: controller.signal },
-  })
-  await waitFor(actor, (state) => state.matches('idle'))
-  actor.send({ type: 'load.project', project: target })
-  await waitFor(actor, (state) => state.matches('idle'))
+  store.open({ ...target, signal: controller.signal })
+  await store.whenIdle()
+  store.open(target)
+  await store.whenIdle()
   expect(log).not.toHaveBeenCalled()
 })
 
 it('applies loaded settings to a project session while keeping newer user edits', async () => {
-  const actor = await setup()
+  const store = await setup()
   let finishRead!: (settings: ReturnType<typeof createSettings>) => void
   const reading = new Promise<ReturnType<typeof createSettings>>((resolve) => {
     finishRead = resolve
   })
   const prepared = prepareProjectSettings(
-    actor,
+    store,
     target,
     () => reading,
     new AbortController().signal
   )
-  actor.send({ type: 'set.app.theme', data: { level: 'user', value: 'dark' } })
-  await waitFor(actor, (state) => state.matches('idle'))
+  store.edit('app.theme', 'user', 'dark')
+  await store.whenIdle()
   const loaded = createSettings()
   loaded.modeling.defaultUnit.project = 'in'
   loaded.app.theme.user = Themes.Light
   finishRead(loaded)
   const pending = await prepared
-  expect(
-    actor.getSnapshot().context.modeling.defaultUnit.project
-  ).toBeUndefined()
+  expect(store.current.peek().modeling.defaultUnit.project).toBeUndefined()
   const session = new AbortController()
   expect(pending.applyToSession(session.signal)).toBeUndefined()
-  expect(actor.getSnapshot().context.app.theme.user).toBe('dark')
-  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('in')
+  expect(store.current.peek().app.theme.user).toBe('dark')
+  expect(store.current.peek().modeling.defaultUnit.current).toBe('in')
   session.abort()
-  expect(
-    actor.getSnapshot().context.modeling.defaultUnit.project
-  ).toBeUndefined()
-  expect(actor.getSnapshot().context.app.theme.user).toBe('dark')
+  expect(store.current.peek().modeling.defaultUnit.project).toBeUndefined()
+  expect(store.current.peek().app.theme.user).toBe('dark')
 })
 
 it('does not apply settings whose navigation was cancelled during the read', async () => {
-  const actor = await setup()
+  const store = await setup()
   const navigation = new AbortController()
   let finishRead!: (settings: ReturnType<typeof createSettings>) => void
   const reading = new Promise<ReturnType<typeof createSettings>>((resolve) => {
     finishRead = resolve
   })
   const pending = prepareProjectSettings(
-    actor,
+    store,
     target,
     () => reading,
     navigation.signal
@@ -134,15 +127,15 @@ it('does not apply settings whose navigation was cancelled during the read', asy
   navigation.abort()
   finishRead(createSettings())
   await expect(pending).rejects.toBeInstanceOf(Error)
-  expect(actor.getSnapshot().context.currentProject).toBeUndefined()
+  expect(store.project.peek()).toBeUndefined()
 })
 
 it('keeps a replacement project when the previous project session closes', async () => {
-  const actor = await setup()
+  const store = await setup()
   const first = new AbortController()
   const second = new AbortController()
   const initial = await prepareProjectSettings(
-    actor,
+    store,
     target,
     async () => createSettings(),
     new AbortController().signal
@@ -151,34 +144,29 @@ it('keeps a replacement project when the previous project session closes', async
   const loaded = createSettings()
   loaded.modeling.defaultUnit.project = 'ft'
   const replacement = await prepareProjectSettings(
-    actor,
+    store,
     { ...target, path: '/projects/second' },
     async () => loaded,
     new AbortController().signal
   )
   replacement.applyToSession(second.signal)
   first.abort()
-  expect(actor.getSnapshot().context.currentProject?.path).toBe(
-    '/projects/second'
-  )
-  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('ft')
+  expect(store.project.peek()?.path).toBe('/projects/second')
+  expect(store.current.peek().modeling.defaultUnit.current).toBe('ft')
 })
 
 it('saves project edits using the captured path and project session lifetime', async () => {
-  const actor = await setup()
+  const store = await setup()
   const session = new AbortController()
   const prepared = await prepareProjectSettings(
-    actor,
+    store,
     target,
     async () => createSettings(),
     new AbortController().signal
   )
   prepared.applyToSession(session.signal)
-  actor.send({
-    type: 'set.modeling.defaultUnit',
-    data: { level: 'project', value: 'in' },
-  })
-  await waitFor(actor, (state) => state.matches('idle'))
+  store.edit('modeling.defaultUnit', 'project', 'in')
+  await store.whenIdle()
   expect(settingsUtils.saveSettings).toHaveBeenLastCalledWith(
     testFileOperations,
     expect.objectContaining({
@@ -186,53 +174,50 @@ it('saves project edits using the captured path and project session lifetime', a
         defaultUnit: expect.objectContaining({ project: 'in' }),
       }),
     }),
-    {},
+    undefined,
     '/projects/part',
     session.signal
   )
 })
 
 it('loads read-only project values without allowing project edits or resets', async () => {
-  const actor = await setup()
+  const store = await setup()
   const loaded = createSettings()
   loaded.modeling.defaultUnit.project = 'in'
   const prepared = await prepareProjectSettings(
-    actor,
+    store,
     { ...target, readWriteAccess: false },
     async () => loaded,
     new AbortController().signal
   )
   prepared.applyToSession(new AbortController().signal)
-  actor.send({
-    type: 'set.modeling.defaultUnit',
-    data: { level: 'project', value: 'mm' },
-  })
-  await waitFor(actor, (state) => state.matches('idle'))
-  actor.send({ type: 'Reset settings', level: 'project' })
-  await waitFor(actor, (state) => state.matches('idle'))
-  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('in')
+  store.edit('modeling.defaultUnit', 'project', 'mm')
+  await store.whenIdle()
+  store.reset('project')
+  await store.whenIdle()
+  expect(store.current.peek().modeling.defaultUnit.current).toBe('in')
   expect(settingsUtils.saveSettings).not.toHaveBeenCalled()
 })
 
-it('rejects prepared settings after their settings actor has been disposed', async () => {
-  const actor = await setup()
+it('rejects prepared settings after their settings store has been disposed', async () => {
+  const store = await setup()
   const prepared = await prepareProjectSettings(
-    actor,
+    store,
     target,
     async () => createSettings(),
     new AbortController().signal
   )
-  actor.stop()
+  store.dispose()
   expect(prepared.applyToSession(new AbortController().signal)).toBeInstanceOf(
     Error
   )
 })
 
 it('waits for a pending save before reading the same project again', async () => {
-  const actor = await setup()
+  const store = await setup()
   const session = new AbortController()
   const first = await prepareProjectSettings(
-    actor,
+    store,
     target,
     async () => createSettings(),
     new AbortController().signal
@@ -244,12 +229,9 @@ it('waits for a pending save before reading the same project again', async () =>
     await saving.promise
     savedUnit = 'in'
   })
-  actor.send({
-    type: 'set.modeling.defaultUnit',
-    data: { level: 'project', value: 'in' },
-  })
+  store.edit('modeling.defaultUnit', 'project', 'in')
   const next = prepareProjectSettings(
-    actor,
+    store,
     target,
     async () => {
       const loaded = createSettings()
@@ -261,13 +243,13 @@ it('waits for a pending save before reading the same project again', async () =>
   saving.resolve(undefined)
   const prepared = await next
   expect(prepared.applyToSession(new AbortController().signal)).toBeUndefined()
-  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('in')
+  expect(store.current.peek().modeling.defaultUnit.current).toBe('in')
 })
 
 it('rereads a project if a save starts while its settings are being loaded', async () => {
-  const actor = await setup()
+  const store = await setup()
   const first = await prepareProjectSettings(
-    actor,
+    store,
     target,
     async () => createSettings(),
     new AbortController().signal
@@ -283,7 +265,7 @@ it('rereads a project if a save starts while its settings are being loaded', asy
   })
   let reads = 0
   const next = prepareProjectSettings(
-    actor,
+    store,
     target,
     async () => {
       if (++reads === 1) {
@@ -297,71 +279,62 @@ it('rereads a project if a save starts while its settings are being loaded', asy
     new AbortController().signal
   )
   await startedReading.promise
-  actor.send({
-    type: 'set.modeling.defaultUnit',
-    data: { level: 'project', value: 'in' },
-  })
+  store.edit('modeling.defaultUnit', 'project', 'in')
   firstRead.resolve(createSettings())
   saving.resolve(undefined)
   const prepared = await next
   expect(prepared.applyToSession(new AbortController().signal)).toBeUndefined()
-  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('in')
+  expect(store.current.peek().modeling.defaultUnit.current).toBe('in')
 })
 
 it('refuses a prepared snapshot if the same project was edited before publication', async () => {
-  const actor = await setup()
+  const store = await setup()
   const first = await prepareProjectSettings(
-    actor,
+    store,
     target,
     async () => createSettings(),
     new AbortController().signal
   )
   first.applyToSession(new AbortController().signal)
   const prepared = await prepareProjectSettings(
-    actor,
+    store,
     target,
     async () => createSettings(),
     new AbortController().signal
   )
-  actor.send({
-    type: 'set.modeling.defaultUnit',
-    data: { level: 'project', value: 'in' },
-  })
-  await waitFor(actor, (state) => state.matches('idle'))
+  store.edit('modeling.defaultUnit', 'project', 'in')
+  await store.whenIdle()
   expect(prepared.applyToSession(new AbortController().signal)).toBeInstanceOf(
     Error
   )
-  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('in')
+  expect(store.current.peek().modeling.defaultUnit.current).toBe('in')
 })
 
 it('keeps later user defaults without treating unchanged project overrides as stale', async () => {
-  const actor = await setup()
+  const store = await setup()
   const load = async () => {
     const settings = createSettings()
     settings.modeling.defaultUnit.project = 'mm'
     return settings
   }
   const first = await prepareProjectSettings(
-    actor,
+    store,
     target,
     load,
     new AbortController().signal
   )
   first.applyToSession(new AbortController().signal)
   const prepared = await prepareProjectSettings(
-    actor,
+    store,
     target,
     load,
     new AbortController().signal
   )
-  actor.send({
-    type: 'set.modeling.defaultUnit',
-    data: { level: 'user', value: 'in' },
-  })
-  await waitFor(actor, (state) => state.matches('idle'))
+  store.edit('modeling.defaultUnit', 'user', 'in')
+  await store.whenIdle()
   expect(prepared.applyToSession(new AbortController().signal)).toBeUndefined()
-  expect(actor.getSnapshot().context.modeling.defaultUnit.user).toBe('in')
-  expect(actor.getSnapshot().context.modeling.defaultUnit.current).toBe('mm')
+  expect(store.current.peek().modeling.defaultUnit.user).toBe('in')
+  expect(store.current.peek().modeling.defaultUnit.current).toBe('mm')
 })
 
 const useApp = vi.fn()
@@ -370,17 +343,17 @@ vi.mock('@src/lib/boot', () => ({ useApp: () => useApp() }))
 it('saves a focused project edit to its owner before Back applies another project', async ({
   onTestFinished,
 }) => {
-  const actor = await setup()
+  const store = await setup()
   useApp.mockReturnValue({
     settings: {
-      actor,
-      send: actor.send.bind(actor),
-      useSettings: () => actor.getSnapshot().context,
+      store,
+      edit: store.edit.bind(store),
+      useSettings: () => store.current.peek(),
     },
   })
   async function load(path: string) {
     const prepared = await prepareProjectSettings(
-      actor,
+      store,
       { ...target, path },
       async () => createSettings(),
       new AbortController().signal
@@ -402,7 +375,7 @@ it('saves a focused project edit to its owner before Back applies another projec
               settingName="majorGridSpacing"
               settingsLevel="project"
               setting={
-                actor.getSnapshot().context.modeling
+                store.current.peek().modeling
                   .majorGridSpacing as Setting<unknown>
               }
             />
@@ -433,7 +406,5 @@ it('saves a focused project edit to its owner before Back applies another projec
   const saved = vi.mocked(settingsUtils.saveSettings).mock.calls[0]
   expect(saved[3]).toBe('/projects/A')
   expect(saved[1].modeling.majorGridSpacing.project).toBe(42)
-  expect(
-    actor.getSnapshot().context.modeling.majorGridSpacing.project
-  ).toBeUndefined()
+  expect(store.current.peek().modeling.majorGridSpacing.project).toBeUndefined()
 })

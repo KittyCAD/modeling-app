@@ -29,7 +29,7 @@ test(
       expect(
         await page.evaluate(
           () =>
-            window.app.settings.actor.getSnapshot().context.modeling.defaultUnit
+            window.app.settings.store.current.peek().modeling.defaultUnit
               .current
         )
       ).toBe('in')
@@ -47,7 +47,7 @@ test(
       expect(
         await page.evaluate(
           () =>
-            window.app.settings.actor.getSnapshot().context.modeling.defaultUnit
+            window.app.settings.store.current.peek().modeling.defaultUnit
               .current
         )
       ).toBe('in')

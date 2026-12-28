@@ -79,7 +79,7 @@ export async function deleteSelectionPromise({
         }
       | undefined = undefined
     try {
-      const settings = jsAppSettings(systemDeps.rustContext.settingsActor)
+      const settings = jsAppSettings(systemDeps.rustContext.settingsStore)
       switch (artifact.type) {
         case 'sketchBlock':
           result = await systemDeps.rustContext.deleteSketch(

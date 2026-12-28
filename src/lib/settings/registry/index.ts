@@ -2,17 +2,11 @@ import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
 import { settingsPersistence } from '@src/lib/settings/navigation'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { prepareProjectSettings } from '@src/lib/settings/project'
-import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
-import { createCatalogSettings } from '@src/lib/settings/initialSettings'
-import {
-  getOnlySettingsFromContext,
-  type SettingsActorType,
-  settingsMachine,
-} from '@src/machines/settingsMachine'
+import { SettingsStore } from '@src/lib/settings/store'
+import { effect, untracked } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { settingsCommands } from '@src/lib/settings/registry/commands'
-import { signal } from '@preact/signals-core'
-import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { fileOperationsExtension } from '@src/registry/extensions/fileOperations'
 import { observations as projectLibrariesObservations } from '@src/registry/contracts/projectLibraries'
@@ -21,14 +15,12 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/lib/settings/registry/contract'
-import { useSelector } from '@xstate/react'
 import {
   factory as defineFactory,
   provide,
   contribute,
   type Factory,
 } from 'plankton'
-import { createActor } from 'xstate'
 export const createSettingsExtension = ({
   files = fileOperationsExtension,
 }: {
@@ -46,73 +38,50 @@ export const createSettingsExtension = ({
       projectLibraries: projectLibrariesInputs,
       files,
     }) => {
-      const project = signal<ProjectSettingsTarget>()
-      const active = signal<SettingsActorType>()
-      let settingsActor: SettingsActorType | undefined
-      const ensureActor = () => {
-        if (settingsActor) {
-          return settingsActor
-        }
-        const extensionSettings = settingsInputs.settingsFacet.value
-        const defaultProjectLibraries =
-          projectLibrariesInputs.projectLibrarySettingDefaultsFacet.value
-        const projectLibrarySettingDefaultPolicies =
-          projectLibrariesInputs.projectLibrarySettingDefaultPoliciesFacet.value
-        const actor = createActor(settingsMachine, {
-          input: {
-            ...createCatalogSettings(extensionSettings),
-            defaultProjectLibraries,
-            projectLibrarySettingDefaultPolicies,
-            extensionSettings,
-            fileOperations: files.operations,
-          },
-        }).start()
-        settingsActor = actor
-        return settingsActor
-      }
+      const store = new SettingsStore(undefined, {
+        files: files.operations,
+        options: () => ({
+          extensionSettings: settingsInputs.settingsFacet.peek(),
+          defaultProjectLibraries:
+            projectLibrariesInputs.projectLibrarySettingDefaultsFacet.peek(),
+          projectLibrarySettingDefaultPolicies:
+            projectLibrariesInputs.projectLibrarySettingDefaultPoliciesFacet.peek(),
+        }),
+      })
       const serviceImpl: SettingsRegistryService = {
-        get actor() {
-          return ensureActor()
+        store,
+        current: store.current,
+        get: () => store.current.value,
+        edit: store.edit,
+        useSettings: () => {
+          useSignals()
+          return store.current.value
         },
-        get current() {
-          return ensureActor().getSnapshot().context.values.current
-        },
-        get: () => ensureActor().getSnapshot().context.values.current.value,
-        send: (...args: Parameters<SettingsActorType['send']>) =>
-          ensureActor().send(...args),
-        useSettings: () =>
-          useSelector(ensureActor(), (state) => {
-            return getOnlySettingsFromContext(state.context)
-          }),
       }
       return {
         exports: serviceImpl,
         start() {
-          const actor = ensureActor()
-          active.value = actor
-          const subscription = actor.subscribe((snapshot) => {
-            project.value = snapshot.context.currentProject
+          return effect(() => {
+            const catalog = settingsInputs.settingsFacet.value
+            untracked(() => store.configure(catalog))
           })
-          return () => subscription.unsubscribe()
         },
         items: [
           contribute(commandsFacet, () => {
-            const actor = active.value
-            if (!actor) return []
-            const target = project.value
+            const target = store.project.value
             return settingsCommands(
               serviceImpl.current.value,
               settingsInputs.settingsFacet.value,
               !!target?.readWriteAccess,
-              (event) => {
+              (path, level, value) => {
                 if (
-                  event.data.level === 'project' &&
+                  level === 'project' &&
                   (!target?.readWriteAccess ||
                     target.signal?.aborted ||
-                    project.peek() !== target)
+                    store.project.peek() !== target)
                 )
                   return
-                actor.send(event)
+                store.edit(path, level, value)
               }
             )
           }),
@@ -121,29 +90,15 @@ export const createSettingsExtension = ({
           provide(projectSettingsService, {
             prepare: (target, signal) =>
               prepareProjectSettings(
-                ensureActor(),
+                store,
                 target,
-                async () =>
-                  (
-                    await readAndValidateSettings(files.operations, {
-                      defaultProjectLibraries:
-                        projectLibrariesInputs
-                          .projectLibrarySettingDefaultsFacet.value,
-                      projectLibrarySettingDefaultPolicies:
-                        projectLibrariesInputs
-                          .projectLibrarySettingDefaultPoliciesFacet.value,
-                      extensionSettings: settingsInputs.settingsFacet.value,
-                      projectPath: target.path,
-                      projectReadOnly: !target.readWriteAccess,
-                      projectSignal: signal,
-                    })
-                  ).settings,
+                () => store.read({ ...target, signal }),
                 signal
               ),
           }),
         ],
         dispose: () => {
-          settingsActor?.stop()
+          store.dispose()
         },
       }
     },

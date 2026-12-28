@@ -1019,7 +1019,8 @@ export async function readStoredUserSettings(
 }
 
 export const readAppSettingsFile = async (
-  fileOperations: FileOperationsRegistryService
+  fileOperations: FileOperationsRegistryService,
+  onFailure: 'defaults' | 'reject' = 'defaults'
 ): Promise<DeepPartial<Configuration>> => {
   const initialProjectDirConfig: { [key: string]: JsonValue } = {
     directory: await getInitialDefaultDir(),
@@ -1029,6 +1030,7 @@ export const readAppSettingsFile = async (
   try {
     configuration = await readStoredUserSettings(fileOperations)
   } catch (error) {
+    if (onFailure === 'reject') return Promise.reject(error)
     toast.error(
       `Could not load ${SETTINGS_FILE_NAME}. Using defaults.\n${String(error)}`,
       { id: 'app-settings-load-error' }

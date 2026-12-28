@@ -12,7 +12,7 @@ import type { ConnectionManager } from '@src/lib/engineConnection/connectionMana
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { Themes } from '@src/lib/theme'
-import type { AtLeast, Paths, PathValue } from '@src/lib/types'
+import type { AtLeast, Paths } from '@src/lib/types'
 import type { Registry } from 'plankton'
 export type RgbaColor = {
   r: number
@@ -56,31 +56,6 @@ export const warningLevels: WarningLevel[] = [
 ]
 export type Toggle = 'On' | 'Off'
 export type SettingsPaths = Exclude<Paths<SettingsType, 1>, keyof SettingsType>
-type SetEvent<T extends SettingsPaths> = {
-  type: `set.${T}`
-  data: {
-    level: SettingsLevel
-    /** Clearing an override restores inheritance from the parent level. */
-    value: PathValue<SettingsType, T>['default'] | undefined
-  }
-}
-export type SetEventTypes = SetEvent<SettingsPaths>
-export type WildcardSetEvent<T extends SettingsPaths = SettingsPaths> = {
-  type: `*`
-  data: {
-    path: T
-    level: SettingsLevel
-    value: PathValue<SettingsType, T>['default']
-  }
-}
-export type DynamicBooleanSetEvent = {
-  type: `set.${'modeling' | 'plugins'}.${string}`
-  data: {
-    level: SettingsLevel
-    value: boolean
-  }
-}
-
 /** Platform values for hiding settings */
 export type HideOnPlatformValue = 'web' | 'desktop' | 'both'
 export interface SettingComponentProps<T = unknown> {
@@ -95,6 +70,7 @@ export interface SettingComponentProps<T = unknown> {
 export interface SettingProps<T = unknown> {
   /** Override the default edit notification, or silence frequent updates. */
   feedback?: string | false
+  preview?: boolean
   /**
    * The default value of the setting, used if no user or project value is set
    */

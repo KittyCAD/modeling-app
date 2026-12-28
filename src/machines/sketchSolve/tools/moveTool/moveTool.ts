@@ -2013,7 +2013,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
 
   const getCurrentGridSnapOptions = () =>
     getGridSnapOptionsFromModelingSettings(
-      context.rustContext.settingsActor.getSnapshot().context.modeling,
+      context.rustContext.settingsStore.current.peek().modeling,
       context.sceneInfra
     )
 
@@ -2106,7 +2106,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
                 context.sketchId,
                 draggedConstraintLabelId,
                 labelPosition,
-                jsAppSettings(context.rustContext.settingsActor),
+                jsAppSettings(context.rustContext.settingsStore),
                 true
               )
 
@@ -2151,7 +2151,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
                   snappingCandidate.target
                 )
               : []
-          const settings = jsAppSettings(context.rustContext.settingsActor)
+          const settings = jsAppSettings(context.rustContext.settingsStore)
           let result: {
             kclSource: SourceDelta
             sceneGraphDelta: SceneGraphDelta
@@ -2588,7 +2588,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
       getDefaultLengthUnit: () =>
         context.document.fileSettings.defaultLengthUnit,
       getJsAppSettings: async () =>
-        jsAppSettings(context.rustContext.settingsActor),
+        jsAppSettings(context.rustContext.settingsStore),
       getGridSnapOptions: getCurrentGridSnapOptions,
       sceneInfra: context.sceneInfra,
       onClearDragSnapping: clearDragSnappingState,

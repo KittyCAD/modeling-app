@@ -4,8 +4,7 @@ import { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { Themes } from '@src/lib/theme'
-import { settingsMachine } from '@src/machines/settingsMachine'
-import { createActor } from 'xstate'
+import { SettingsStore } from '@src/lib/settings/store'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import fsZds from '@src/lib/fs-zds'
@@ -47,27 +46,18 @@ function sceneFixture() {
   const settings = createSettings()
   const files = createFileOperationsServices(fsZds)
   // Unstarted actors provide typed snapshots without loading persisted settings or WASM.
-  const settingsActor = createActor(settingsMachine, {
-    input: {
-      ...settings,
-
-      defaultProjectLibraries: [],
-      projectLibrarySettingDefaultPolicies: [],
-      extensionSettings: {},
-      fileOperations: files.operations,
-    },
-  })
-  const manager = new ConnectionManager({ settingsActor })
+  const settingsStore = new SettingsStore(settings)
+  const manager = new ConnectionManager({ settingsStore })
   const sceneInfra = new SceneInfra(manager, wasm, () => settings)
   // The test's shared WebGL mock omits these browser cleanup operations.
   sceneInfra.renderer.clear = vi.fn()
   sceneInfra.renderer.forceContextLoss = vi.fn()
   return {
     sceneInfra,
-    settingsActor,
+    settingsStore,
     dispose: () => {
       sceneInfra.dispose()
-      settingsActor.stop()
+      settingsStore.dispose()
       return files.dispose()
     },
   }
@@ -96,7 +86,7 @@ it('mounts from a host, defers thumbnails past the viewport frame, and cleans up
       setLocalSelectionCommandHandler: vi.fn(),
     },
     sceneInfra: scene.sceneInfra,
-    settingsActor: scene.settingsActor,
+    settingsStore: scene.settingsStore,
     artifacts: () => new Map(),
     defaultView: () => ({}),
     defaultPlanes: () => ({

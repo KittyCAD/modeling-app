@@ -17,7 +17,7 @@ it('updates existing backfaces without rebuilding the native scene', async () =>
   const settings = createTestSettings()
   settings.current.peek().modeling.backfaceColor.user = '#ff0000'
   const inputs = createTestKclExecutionSettings(() => settings.current.peek())
-  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const manager = new ConnectionManager({ settingsStore: settings.store })
   onTestFinished(() =>
     manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
   )

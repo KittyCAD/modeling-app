@@ -298,7 +298,7 @@ export function createMockRustContext(): RustContext {
     editDistanceConstraint: vi.fn(),
     editDistanceConstraintLabelPosition: vi.fn(),
     deleteObjects: vi.fn(),
-    settingsActor: {
+    settingsStore: {
       send: vi.fn(),
       getSnapshot: vi.fn(() => ({
         context: settings,

@@ -21,7 +21,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 let registry: Registry
 let router: ReturnType<typeof testNavigation> | undefined
 let settings = createSettings()
-const send = vi.fn()
+const edit = vi.fn()
 const account = signal<{ id: string } | undefined>(undefined)
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
@@ -33,7 +33,7 @@ vi.mock('@src/lib/boot', () => ({
         context: { user: account.value },
       }),
     },
-    settings: { actor: { send }, useSettings: () => settings },
+    settings: { edit, useSettings: () => settings },
     userFeatures: { useContext: () => ({ featureIds: new Set() }) },
   }),
 }))
@@ -41,7 +41,7 @@ vi.mock('@src/lib/boot', () => ({
 afterEach(async () => {
   cleanup()
   settings = createSettings()
-  send.mockClear()
+  edit.mockClear()
   account.value = undefined
   router?.dispose()
   router = undefined
@@ -208,10 +208,11 @@ it('links a registered plugin search result to its actual toggle row', async () 
   expect(checkbox).not.toBeChecked()
   checkbox.focus()
   await user.keyboard(' ')
-  expect(send).toHaveBeenCalledExactlyOnceWith({
-    type: 'set.plugins.customKey',
-    data: { level: 'user', value: true },
-  })
+  expect(edit).toHaveBeenCalledExactlyOnceWith(
+    'plugins.customKey',
+    'user',
+    true
+  )
 })
 
 it.each([

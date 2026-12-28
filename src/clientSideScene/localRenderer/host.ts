@@ -4,7 +4,7 @@ import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type RustContext from '@src/lib/rustContext'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 
 /** Execution and interaction inputs consumed by the local presentation, independent of editor ownership. */
 export interface LocalRendererHost {
@@ -34,7 +34,7 @@ export interface LocalRendererHost {
     | 'connection'
   >
   readonly sceneInfra: SceneInfra
-  readonly settingsActor: SettingsActorType
+  readonly settingsStore: SettingsStore
   artifacts: () => ArtifactGraph
   /** Object visibility in the program's default view, by engine ID; true means hidden. */
   defaultView: () => Record<string, boolean>

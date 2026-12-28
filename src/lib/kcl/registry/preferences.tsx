@@ -142,6 +142,7 @@ export const kclPreferences = {
       })
     ),
     backfaceColor: defineSetting<string>({
+      preview: true,
       defaultValue: DEFAULT_BACKFACE_COLOR,
       description: 'Default backface color for surfaces.',
       hideOnLevel: 'project',

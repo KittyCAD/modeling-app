@@ -6,7 +6,6 @@ import { selectionEntry } from '@src/lib/navigation/selection'
 import { withoutSettings } from '@src/lib/settings/navigation'
 import type { Setting } from '@src/lib/settings/Setting'
 import { reportRejection } from '@src/lib/trap'
-import { waitFor } from 'xstate'
 
 /** Offers a restart while a setting's saved value is not yet in effect. */
 export function SettingRestartButton({
@@ -34,7 +33,8 @@ export function SettingRestartButton({
       onClick={() => {
         const router = registry.required(routerService)
         // Reloading before the change is saved would start with the old value.
-        waitFor(settings.actor, (state) => state.matches('idle'))
+        settings.store
+          .whenSaved()
           // The settings dialog is a route, so leave it or the reload reopens it.
           .then(() => {
             const { pathname, search, state } = withoutSettings(

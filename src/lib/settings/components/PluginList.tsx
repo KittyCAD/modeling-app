@@ -5,7 +5,6 @@ import {
   usePreferenceInputs,
   usePluginPreferences,
 } from '@src/lib/settings/components/usePreferences'
-import type { DynamicBooleanSetEvent } from '@src/lib/settings/settingsTypes'
 import { useSignals } from '@preact/signals-react/runtime'
 import { forwardRef, useId } from 'react'
 import { SettingsSection } from '@src/lib/settings/components/SettingsSection'
@@ -53,15 +52,11 @@ function PluginItem({
         name={`plugin-toggle-${plugin.id}`}
         checked={checked}
         onChange={(event) => {
-          const change: DynamicBooleanSetEvent = {
-            type: `set.${category}.${settingName}`,
-            data: {
-              level: 'user',
-              value: event.target.checked,
-            },
-          }
-
-          app.settings.actor.send(change)
+          app.settings.edit(
+            `${category}.${settingName}`,
+            'user',
+            event.target.checked
+          )
         }}
       />
       {checked && app.failedPluginLoads.value.has(plugin.id) && (

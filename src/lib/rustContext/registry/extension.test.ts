@@ -23,7 +23,7 @@ describe('rust context extension', () => {
   it('provides a RustContext instance through the registry', async () => {
     const wasmPromise = new Promise<ModuleType>(() => {})
     const settings = {
-      actor: {},
+      store: {},
     } as SettingsRegistryService
     const engineConnection = {
       manager: {},
@@ -34,7 +34,7 @@ describe('rust context extension', () => {
     await registry.configure([
       [
         provideWasmPromise(() => wasmPromise),
-        provide(settingsService, { actor: {} } as SettingsRegistryService),
+        provide(settingsService, { store: {} } as SettingsRegistryService),
         provide(engineConnectionService, engineConnection),
       ],
       createRustContextExtension({
@@ -47,6 +47,6 @@ describe('rust context extension', () => {
     const context = registry.required(rustContextService).context
     expect(registry.required(rustContextService).context).toBe(context)
     expect(context.wasmInstancePromise).toBe(wasmPromise)
-    expect(context.settingsActor).toBe(settings.actor)
+    expect(context.settingsStore).toBe(settings.store)
   })
 })

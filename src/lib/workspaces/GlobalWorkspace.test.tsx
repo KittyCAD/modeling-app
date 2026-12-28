@@ -318,9 +318,9 @@ it('offers Home only after an invitation commits and never replays the prompt', 
   const { router, providers } = await setup()
   const settings = createTestSettings()
   const context = createSettings(registry.get(settingsFacet))
-  settings.current.value = context
+  settings.store.apply(context)
   context.layout.startupWorkspace.user = 'home.library'
-  const save = vi.spyOn(settings, 'send').mockImplementation(() => {})
+  const save = vi.spyOn(settings, 'edit').mockImplementation(() => {})
   await act(async () => {
     await registry.replace(providers, [provide(settingsService, settings)])
     await router.navigate('/home?workspace=home.library')
@@ -352,8 +352,9 @@ it('offers Home only after an invitation commits and never replays the prompt', 
     await invitation.tryHome(tabs.selection.peek()!)
   })
   invitation.prompt.value?.makeDefault()
-  expect(save).toHaveBeenCalledExactlyOnceWith({
-    type: 'set.layout.startupWorkspace',
-    data: { level: 'user', value: 'home.dashboard' },
-  })
+  expect(save).toHaveBeenCalledExactlyOnceWith(
+    'layout.startupWorkspace',
+    'user',
+    'home.dashboard'
+  )
 })

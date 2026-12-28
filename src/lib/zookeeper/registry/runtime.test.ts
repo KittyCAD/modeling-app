@@ -156,19 +156,13 @@ function createServices({
     project: currentProject,
     storageFor: () => ({ readOnly }),
   } as unknown as ProjectSessionService
-  let settingsProjectPath = projectPath
+  const settingsProject = signal({ path: projectPath })
   const currentSettings = signal({
     app: { libraries: { current: librarySettings } },
     meta: { id: { current: projectId } },
   } as SettingsRegistryService['current']['value'])
   const settings = {
-    actor: {
-      getSnapshot: () => ({
-        context: {
-          currentProject: { path: settingsProjectPath },
-        },
-      }),
-    },
+    store: { project: settingsProject },
     current: currentSettings,
   } as unknown as SettingsRegistryService
 
@@ -190,7 +184,7 @@ function createServices({
     },
     isLoggedIn,
     setSettingsProject: (path: string, id: string) => {
-      settingsProjectPath = path
+      settingsProject.value = { path }
       currentSettings.value = {
         ...currentSettings.value,
         meta: {

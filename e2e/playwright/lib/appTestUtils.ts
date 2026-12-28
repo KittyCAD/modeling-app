@@ -31,18 +31,11 @@ export async function selectProjectLibraries(
   libraries: ProjectLibrarySetting[]
 ) {
   await waitForAppLoad(page)
-  await page.waitForFunction(() =>
-    window.app.settings.actor.getSnapshot().matches('idle')
-  )
+  await page.waitForFunction(() => window.app.settings.store.idle.peek())
   await page.evaluate((libraries) => {
-    window.app.settings.actor.send({
-      type: 'set.app.libraries',
-      data: { level: 'user', value: libraries },
-    })
+    window.app.settings.store.edit('app.libraries', 'user', libraries)
   }, libraries)
-  await page.waitForFunction(() =>
-    window.app.settings.actor.getSnapshot().matches('idle')
-  )
+  await page.waitForFunction(() => window.app.settings.store.idle.peek())
 }
 
 export async function installPausedClock(page: Page) {

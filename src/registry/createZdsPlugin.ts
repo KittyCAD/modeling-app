@@ -93,7 +93,7 @@ type ZdsPluginSpec = {
  *
  * Each plugin automatically contributes a TS-only boolean setting at
  * `plugins.<plugin-id>` unless a custom activation setting is supplied. The
- * settings actor remains the source of truth and the app syncs that setting
+ * settings store remains the source of truth and the app syncs that setting
  * back into the plugin toggle service after load.
  */
 export function createZdsPlugin({
@@ -112,6 +112,17 @@ export function createZdsPlugin({
         tomlKey: spec.id,
       },
     }
+  const activationDefinition = defineBooleanExtensionSetting({
+    defaultValue: enabledByDefault,
+    title: activationSetting.title,
+    description: activationSetting.description,
+    commandConfig: activationSetting.commandConfig,
+    hideOnLevel: activationSetting.hideOnLevel,
+    hideOnPlatform: activationSetting.hideOnPlatform,
+    hideWithoutFeature: activationSetting.hideWithoutFeature,
+    userToml: activationSetting.userToml,
+    projectToml: activationSetting.projectToml,
+  })
   return [
     createPlugin({
       ...spec,
@@ -122,17 +133,7 @@ export function createZdsPlugin({
       () =>
         ({
           [activationSetting.category]: {
-            [activationSetting.settingName]: defineBooleanExtensionSetting({
-              defaultValue: enabledByDefault,
-              title: activationSetting.title,
-              description: activationSetting.description,
-              commandConfig: activationSetting.commandConfig,
-              hideOnLevel: activationSetting.hideOnLevel,
-              hideOnPlatform: activationSetting.hideOnPlatform,
-              hideWithoutFeature: activationSetting.hideWithoutFeature,
-              userToml: activationSetting.userToml,
-              projectToml: activationSetting.projectToml,
-            }),
+            [activationSetting.settingName]: activationDefinition,
           },
         }) satisfies InputOf<typeof settingsFacet>
     ),

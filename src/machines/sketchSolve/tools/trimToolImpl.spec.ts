@@ -110,7 +110,7 @@ async function executeTrimFlow({
   const ast = assertParse(kclCode, instanceInThisFile)
   const setProgramOutcome = await rustContextInThisFile.hackSetProgram(
     ast,
-    jsAppSettings(rustContextInThisFile.settingsActor)
+    jsAppSettings(rustContextInThisFile.settingsStore)
   )
   if (setProgramOutcome.type !== 'Success') {
     return new Error(setProgramOutcome.error.error.details.msg)

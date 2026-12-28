@@ -96,7 +96,7 @@ function cameraViewStateToNamedView(
 
 export function createNamedViewsCommand(
   camControls: Pick<CameraControls, 'getCameraView' | 'setCameraView'>,
-  preferences: Pick<SettingsRegistryService, 'get' | 'send'>,
+  preferences: Pick<SettingsRegistryService, 'get' | 'edit'>,
   isCurrent: () => boolean
 ) {
   // Creates a command to be registered in the command bar.
@@ -140,16 +140,15 @@ export function createNamedViewsCommand(
           ...namedViews,
           [uniqueUuidV4]: requestedView,
         }
-        preferences.send({
-          type: `set.app.namedViews`,
-          data: {
-            level: 'project',
-            value: requestedNamedViews,
-            toastCallback: () => {
-              toast.success(`Named view ${requestedView.name} created.`)
-            },
-          },
-        })
+        preferences.edit(
+          `app.namedViews`,
+          'project',
+          requestedNamedViews,
+          true,
+          () => {
+            toast.success(`Named view ${requestedView.name} created.`)
+          }
+        )
       }
       invokeAndForgetCreateNamedView().catch(reportRejection)
     }),
@@ -190,15 +189,8 @@ export function createNamedViewsCommand(
       // Find the named view in the array
       if (idToDelete && viewToDelete) {
         // Update global state with the new computed state
-        preferences.send({
-          type: `set.app.namedViews`,
-          data: {
-            level: 'project',
-            value: rest,
-            toastCallback: () => {
-              toast.success(`Named view ${viewToDelete.name} removed.`)
-            },
-          },
+        preferences.edit(`app.namedViews`, 'project', rest, true, () => {
+          toast.success(`Named view ${viewToDelete.name} removed.`)
         })
       } else {
         toast.error(`Unable to delete, could not find the named view.`)
@@ -268,13 +260,11 @@ export function createNamedViewsCommand(
           const isPerspective = !engineViewData.is_ortho
 
           // Update the GUI for orthographic and projection
-          preferences.send({
-            type: 'set.modeling.cameraProjection',
-            data: {
-              level: 'user',
-              value: isPerspective ? 'perspective' : 'orthographic',
-            },
-          })
+          preferences.edit(
+            'modeling.cameraProjection',
+            'user',
+            isPerspective ? 'perspective' : 'orthographic'
+          )
 
           toast.success(`Named view ${name} loaded.`)
         } else {

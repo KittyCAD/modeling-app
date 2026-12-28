@@ -38,7 +38,7 @@ describe('modeling dialog arguments', () => {
 
   afterAll(() => {
     world.commandBar.dispose()
-    world.settingsActor.stop()
+    world.settingsStore.dispose()
     world.engineCommandManager.tearDown({
       route: 'user-requested',
       initiatedBy: 'client',

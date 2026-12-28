@@ -104,7 +104,7 @@ it('executes Drawings through a geometry-only connection and releases it when ac
     ...settings.current.peek(),
     textEditor: { ...settings.current.peek().textEditor, automaticallyRender },
   }
-  settings.current.value = settingsWithAutomaticRendering
+  settings.store.apply(settingsWithAutomaticRendering)
   const signalForSetup = new AbortController().signal
   const drawingModeAvailable = () =>
     registry.get(workspaceAreasFacet).some(({ id }) => id === 'drawings.sheet')

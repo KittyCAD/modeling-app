@@ -37,7 +37,7 @@ describe('modeling command KCL versions', () => {
   afterEach(() => {
     actor.stop()
     world.commandBar.dispose()
-    world.settingsActor.stop()
+    world.settingsStore.dispose()
   })
 
   async function parseCode(code: string) {

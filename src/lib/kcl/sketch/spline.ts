@@ -267,7 +267,7 @@ async function constrain(
     0,
     sketchId,
     constraint,
-    jsAppSettings(rustContext.settingsActor),
+    jsAppSettings(rustContext.settingsStore),
     checkpoint
   )
   return {
@@ -306,7 +306,7 @@ export const spline: SketchTool = {
     )
     const { rustContext, sketchId, sceneInfra, fileSettings, signal } = session
     const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
-    const settings = jsAppSettings(rustContext.settingsActor)
+    const settings = jsAppSettings(rustContext.settingsStore)
     function curve(points: Coords2d[], construction = false) {
       return {
         type: 'ControlPointSpline' as const,

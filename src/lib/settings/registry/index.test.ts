@@ -1,3 +1,7 @@
+import * as settingsUtils from '@src/lib/settings/settingsUtils'
+import { createSettings } from '@src/lib/settings/initialSettings'
+import { slot } from 'plankton'
+import { defineSetting } from '@src/lib/settings/extensionSettings'
 import { commandBarPreferences } from '@src/lib/commandBar/registry/preferences'
 import { kclPreferences } from '@src/lib/kcl/registry/preferences'
 import { contribute } from 'plankton'
@@ -28,7 +32,7 @@ vi.mock('@src/registry/extensions/commands/toolbarCommands', () => ({
 }))
 
 describe('settings extension', () => {
-  it('publishes built-in fields as independent definitions before starting the actor', async () => {
+  it('publishes built-in fields as independent definitions with independent values', async () => {
     const registry = new Registry()
     try {
       await registry.configure([
@@ -80,9 +84,7 @@ describe('settings extension', () => {
         contribute(settingsFacet, () => commandBarPreferences),
         contribute(settingsFacet, () => kclPreferences),
       ])
-      const context = registry
-        .required(settingsService)
-        .actor.getSnapshot().context
+      const context = registry.required(settingsService).get()
       const names = () =>
         registry.get(commandsFacet).map((command) => command.name)
       expect(names()).toContain('modeling.defaultUnit')
@@ -90,11 +92,45 @@ describe('settings extension', () => {
       expect(names()).toEqual([])
       context.commandBar.includeSettings.user = true
       expect(names()).toContain('modeling.defaultUnit')
-      expect(context.fileOperations).toBe(testFileOperations)
       expect(registry.optional(commandSystemService)).toBeUndefined()
       expect(registry.optional(fileOperationsService)).toBeUndefined()
     } finally {
       await registry.dispose()
     }
+  })
+  it('adds and removes plugin fields without replacing unrelated live values', async () => {
+    await using registry = new Registry()
+    using read = vi
+      .spyOn(settingsUtils, 'readAndValidateSettings')
+      .mockImplementation(async (_, options) => {
+        const settings = createSettings(
+          typeof options === 'object' ? options.extensionSettings : {}
+        )
+        if (settings.plugins.sample) settings.plugins.sample.user = true
+        return { settings, configuration: {} }
+      })
+    const plugin = slot([])
+    await registry.configure([settingsRegistryItem, plugin])
+    const { store } = registry.required(settingsService)
+    await store.whenIdle()
+    const unit = store.current.peek().modeling.defaultUnit
+    store.edit('modeling.defaultUnit', 'user', 'cm', false)
+    const contribution = contribute(settingsFacet, () => ({
+      plugins: {
+        sample: defineSetting({
+          defaultValue: false,
+          validate: (v) => typeof v === 'boolean',
+        }),
+      },
+    }))
+    await registry.replace(plugin, [contribution])
+    await store.whenIdle()
+    expect(read).toHaveBeenCalled()
+    expect(store.current.peek().plugins.sample.current).toBe(true)
+    await registry.replace(plugin, [])
+    await store.whenIdle()
+    expect(store.current.peek().plugins.sample).toBeUndefined()
+    expect(store.current.peek().modeling.defaultUnit).toBe(unit)
+    expect(unit.current).toBe('cm')
   })
 })

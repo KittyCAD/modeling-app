@@ -173,7 +173,7 @@ export async function openKclScene({
     const open = async (
       lifetime: AbortSignal
     ): Promise<SceneTransportLease | Error> => {
-      const manager = new ConnectionManager({ settingsActor: settings.actor })
+      const manager = new ConnectionManager({ settingsStore: settings.store })
       const connection = await connectScene({
         manager,
         token: token ?? '',
@@ -252,7 +252,7 @@ export async function openKclScene({
       return transport
     }
     const manager = local
-      ? new ConnectionManager({ settingsActor: settings.actor })
+      ? new ConnectionManager({ settingsStore: settings.store })
       : transport.manager
     const connected = local
       ? {
@@ -396,18 +396,15 @@ export async function openKclScene({
           () => settings.current.value.modeling.gizmoType.currentSignal.value
         ),
         toggleGizmo: () =>
-          settings.send({
-            type: 'set.modeling.gizmoType',
-            data: {
-              level: 'user',
-              value:
-                settings.current.peek().modeling.gizmoType.current === 'axis'
-                  ? 'cube'
-                  : 'axis',
-            },
-          }),
+          settings.edit(
+            'modeling.gizmoType',
+            'user',
+            settings.current.peek().modeling.gizmoType.current === 'axis'
+              ? 'cube'
+              : 'axis'
+          ),
         reset: () =>
-          resetCameraPosition({ sceneInfra, settingsActor: settings.actor }),
+          resetCameraPosition({ sceneInfra, settingsStore: settings.store }),
       },
       snapshotCamera: () => sceneInfra.camControls.snapshotCameraView(),
       restoreCamera: (cameraView) => {
@@ -448,7 +445,7 @@ export async function captureDetachedKclThumbnail({
   src: string
   files: ReadonlyMap<string, Uint8Array>
 }): Promise<Uint8Array | undefined> {
-  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const manager = new ConnectionManager({ settingsStore: settings.store })
   const scene = await connectScene({
     manager,
     token,
@@ -580,7 +577,7 @@ export async function openKclGeometryExecution({
   onModelingVisibility?: ConnectionSystemDeps['onModelingVisibility']
 }): Promise<(KclGeometryResource & Pick<SceneConnection, 'send'>) | Error> {
   const manager = new ConnectionManager({
-    settingsActor: settings.actor,
+    settingsStore: settings.store,
     onModelingVisibility,
   })
   const connection = await connectScene({

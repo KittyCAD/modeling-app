@@ -125,7 +125,7 @@ export async function createDraftRectangle({
   // replace the Rust model before the combined source reaches the editor.
   await rustContext.prepareForSketchInsertion()
   const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
   const draftCorners = getInitialDraftRectangleCorners(origin, mode)
 
   const centerPoint =
@@ -476,7 +476,7 @@ export async function updateDraftRectangleAligned({
   sceneGraphDelta: SceneGraphDelta
 }> {
   const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
 
   return updateDraftRectangleFromCorners({
     createCheckpoint,
@@ -606,7 +606,7 @@ export async function updateDraftRectangleAngled({
   sceneGraphDelta: SceneGraphDelta
 }> {
   const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
-  const settings = jsAppSettings(rustContext.settingsActor)
+  const settings = jsAppSettings(rustContext.settingsStore)
 
   return updateDraftRectangleFromCorners({
     createCheckpoint,

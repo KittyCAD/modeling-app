@@ -22,7 +22,7 @@ function setup(presentation: ScenePresentation) {
   const settings = createTestSettings()
   settings.current.peek().modeling.mouseControls.user = 'Zoo'
   settings.current.peek().modeling.cameraOrbit.user = 'spherical'
-  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const manager = new ConnectionManager({ settingsStore: settings.store })
   manager.streamDimensions = { width: 800, height: 600 }
   const send = vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue(null)
   const preferences = createScenePresentationPreferences(

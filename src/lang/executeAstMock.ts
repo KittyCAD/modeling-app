@@ -58,7 +58,7 @@ export async function executeAstMock({
   callbacks?: ExecCallbacks
 }): Promise<ExecutionResultMock> {
   try {
-    const settings = jsAppSettings(rustContext.settingsActor)
+    const settings = jsAppSettings(rustContext.settingsStore)
     const execState = await rustContext.executeMock(
       ast,
       settings,

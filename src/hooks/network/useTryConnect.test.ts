@@ -18,7 +18,7 @@ import {
 } from '@src/lib/engineConnection/utils'
 import { preflightEngineVideoCodecSupport } from '@src/lib/engineConnection/videoCodecSupport'
 import type RustContext from '@src/lib/rustContext'
-import type { SettingsActorType } from '@src/machines/settingsMachine'
+import type { SettingsStore } from '@src/lib/settings/store'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/engineConnection/videoCodecSupport', () => ({
@@ -36,7 +36,6 @@ vi.mock('@src/lib/resetCameraPosition', () => ({
   resetCameraPosition: vi.fn(),
 }))
 vi.mock('@src/lib/settings/settingsUtils', () => ({
-  getSettingsFromActorContext: vi.fn(),
   jsAppSettings: vi.fn(),
 }))
 vi.mock(import('@src/lib/trap'), async (importOriginal) => ({
@@ -103,7 +102,7 @@ describe('tryConnecting', () => {
           setAppState: vi.fn(),
           setIsSceneReady: vi.fn(),
           timeToConnect: 1_000,
-          settingsActor: {} as SettingsActorType,
+          settingsStore: {} as SettingsStore,
           setShowManualConnect: vi.fn(),
           sceneInfra,
         })
@@ -165,7 +164,7 @@ describe('tryConnecting', () => {
         videoRef: { current: null },
         setIsSceneReady: vi.fn(),
         timeToConnect: 1_000,
-        settingsActor: {} as SettingsActorType,
+        settingsStore: {} as SettingsStore,
         setShowManualConnect,
         sceneInfra: {} as SceneInfra,
         engineCommandManager: manager as unknown as ConnectionManager,
@@ -223,7 +222,7 @@ describe('tryConnecting', () => {
           videoRef: { current: null },
           setIsSceneReady: vi.fn(),
           timeToConnect: 1_000,
-          settingsActor: {} as SettingsActorType,
+          settingsStore: {} as SettingsStore,
           setShowManualConnect,
           sceneInfra: {} as SceneInfra,
           engineCommandManager: manager as unknown as ConnectionManager,
@@ -316,7 +315,7 @@ describe('reconnect camera restoration', () => {
         videoRef: { current: {} as HTMLVideoElement },
         setIsSceneReady: vi.fn(),
         timeToConnect: 1000,
-        settingsActor: {} as SettingsActorType,
+        settingsStore: {} as SettingsStore,
         setShowManualConnect: vi.fn(),
         sceneInfra: { camControls } as unknown as SceneInfra,
         engineCommandManager: manager as unknown as ConnectionManager,

@@ -1,4 +1,4 @@
-import { SettingsValues } from '@src/lib/settings/values'
+import { Setting } from '@src/lib/settings/Setting'
 import { effect } from '@preact/signals-core'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
@@ -7,17 +7,11 @@ import type { BaseUnit, SettingsLevel } from '@src/lib/settings/settingsTypes'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import { area } from '@src/lib/workspaces/presets'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
-import {
-  getOnlySettingsFromContext,
-  settingsMachine,
-  type SettingsMachineContext,
-  type SettingsMachineEvent,
-} from '@src/machines/settingsMachine'
+import { SettingsStore } from '@src/lib/settings/store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createActor, fromPromise, waitFor } from 'xstate'
 
 const { mockToast } = vi.hoisted(() => ({
-  mockToast: { success: vi.fn() },
+  mockToast: { success: vi.fn(), error: vi.fn() },
 }))
 
 vi.mock('react-hot-toast', () => ({ default: mockToast }))
@@ -58,55 +52,104 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
   let finishReload: (settings: SettingsType) => void = () => {
     throw new Error('Reload has not started')
   }
-  const actor = createActor(
-    settingsMachine.provide({
-      actors: {
-        loadUserSettings: fromPromise(async () => initialSettings),
-        loadProjectSettings: fromPromise(async () => createSettings()),
-        reloadSettings: fromPromise(
-          () =>
-            new Promise<SettingsType>((resolve) => {
-              finishReload = resolve
-            })
-        ),
-      },
-    }),
-    {
-      input: {
-        ...initialSettings,
-        currentProject: {
-          path: '/projects/first',
-          name: 'first',
-          readWriteAccess: true,
-        },
-        defaultProjectLibraries: [],
-        projectLibrarySettingDefaultPolicies: [],
-        extensionSettings: {},
-        fileOperations: testFileOperations,
-      },
-    }
-  ).start()
+  const store = new SettingsStore(initialSettings, {
+    files: testFileOperations,
+  })
+  store.project.value = {
+    path: '/projects/first',
+    name: 'first',
+    readWriteAccess: true,
+  }
+  const read = vi.spyOn(store, 'read').mockImplementation((_target, legacy) =>
+    legacy
+      ? Promise.resolve(createSettings())
+      : new Promise((resolve) => {
+          finishReload = resolve
+        })
+  )
   return {
-    actor,
+    store,
+    read,
     writes,
     setColor(
       value: string,
       level: SettingsLevel = 'user',
       doNotPersist = false
     ) {
-      actor.send({
-        type: 'set.modeling.backfaceColor',
-        data: { level, value },
-        doNotPersist,
-      })
+      store.edit('modeling.backfaceColor', level, value, !doNotPersist)
     },
     finishReload: (settings: SettingsType) => finishReload(settings),
     maximumActiveWrites: () => maximumActiveWrites,
     stop: () => {
-      actor.stop()
+      store.dispose()
     },
   }
 }
+
+it('uses the same dotted plugin key for editing and feedback', () => {
+  const store = new SettingsStore(
+    createSettings({
+      plugins: {
+        'local.sample': {
+          createSetting: () =>
+            new Setting({
+              defaultValue: false,
+              validate: (value) => typeof value === 'boolean',
+              feedback: 'Sample enabled',
+            }),
+        },
+      },
+    })
+  )
+  mockToast.success.mockClear()
+  store.edit('plugins.local.sample', 'user', true)
+  expect(store.current.peek().plugins['local.sample'].current).toBe(true)
+  expect(mockToast.success).toHaveBeenCalledWith('Sample enabled', {
+    id: 'set.plugins.local.sample.success',
+  })
+  store.dispose()
+})
+
+it('blocks restart and withholds success until a failed save is retried', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const save = vi
+    .spyOn(settingsUtils, 'saveSettings')
+    .mockRejectedValueOnce(new Error('read only'))
+    .mockResolvedValue(undefined)
+  const store = new SettingsStore(createSettings(), {
+    files: testFileOperations,
+  })
+  mockToast.success.mockClear()
+  store.reset('user')
+  await expect(store.whenSaved()).rejects.toThrow('could not be saved')
+  expect(mockToast.success).not.toHaveBeenCalled()
+  expect(mockToast.error).toHaveBeenCalled()
+  store.reset('user')
+  await store.whenSaved()
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(mockToast.success).toHaveBeenCalledOnce()
+  store.dispose()
+})
+
+it('keeps the last loaded values when a refresh cannot read user TOML', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const read = vi
+    .spyOn(settingsUtils, 'readAndValidateSettings')
+    .mockRejectedValue(new Error('invalid TOML'))
+  const store = new SettingsStore(createSettings(), {
+    files: testFileOperations,
+  })
+  store.ready.value = true
+  store.current.peek().modeling.defaultUnit.user = 'cm'
+  store.reload()
+  await store.whenIdle()
+  expect(read).toHaveBeenCalledWith(
+    testFileOperations,
+    expect.objectContaining({ onUserReadFailure: 'reject' })
+  )
+  expect(store.current.peek().modeling.defaultUnit.user).toBe('cm')
+  store.dispose()
+})
 
 describe('backface color persistence', () => {
   it.each([false, true])(
@@ -119,9 +162,8 @@ describe('backface color persistence', () => {
       const previews: string[] = []
       let stopWatching = () => {}
       try {
-        await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
-        const setting =
-          harness.actor.getSnapshot().context.modeling.backfaceColor
+        await harness.store.whenIdle()
+        const setting = harness.store.current.peek().modeling.backfaceColor
         stopWatching = effect(() => {
           previews.push(setting.currentSignal.value)
         })
@@ -142,8 +184,7 @@ describe('backface color persistence', () => {
         expect(setting.current).toBe('#0000FF')
         expect(previews).toEqual(['#FF0000', '#00FF00', '#0000FF'])
         harness.writes[1].finish()
-        await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
-        expect(harness.actor.getSnapshot().context.deferredEvents).toEqual([])
+        await harness.store.whenIdle()
         expect(harness.maximumActiveWrites()).toBe(1)
         expect(consoleError).toHaveBeenCalledTimes(rejectFirst ? 1 : 0)
       } finally {
@@ -156,28 +197,28 @@ describe('backface color persistence', () => {
   it('keeps the latest preview across a reload triggered by the active write', async () => {
     const harness = createColorSettingsHarness()
     const previews: string[] = []
-    const subscription = harness.actor.subscribe((snapshot) => {
-      previews.push(snapshot.context.modeling.backfaceColor.current)
+    const subscription = effect(() => {
+      previews.push(
+        harness.store.current.value.modeling.backfaceColor.currentSignal.value
+      )
     })
     try {
-      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      await harness.store.whenIdle()
       harness.setColor('#FF0000')
       await vi.waitFor(() => expect(harness.writes).toHaveLength(1))
-      harness.actor.send({ type: 'reload.settings' })
+      harness.store.reload()
       harness.setColor('#00FF00')
       harness.setColor('#0000FF')
-      expect(
-        harness.actor.getSnapshot().context.modeling.backfaceColor.current
-      ).toBe('#0000FF')
+      expect(harness.store.current.peek().modeling.backfaceColor.current).toBe(
+        '#0000FF'
+      )
       previews.length = 0
       harness.writes[0].finish()
-      await waitFor(harness.actor, (snapshot) =>
-        snapshot.matches('reloadingSettings')
-      )
+      await vi.waitFor(() => expect(harness.read).toHaveBeenCalledOnce())
       harness.setColor('#FFFFFF')
-      expect(
-        harness.actor.getSnapshot().context.modeling.backfaceColor.current
-      ).toBe('#FFFFFF')
+      expect(harness.store.current.peek().modeling.backfaceColor.current).toBe(
+        '#FFFFFF'
+      )
       previews.length = 0
 
       const diskSettings = createSettings()
@@ -188,10 +229,10 @@ describe('backface color persistence', () => {
       expect(previews).toContain('#FFFFFF')
       expect(previews.every((color) => color === '#FFFFFF')).toBe(true)
       harness.writes[1].finish()
-      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      await harness.store.whenIdle()
       expect(harness.maximumActiveWrites()).toBe(1)
     } finally {
-      subscription.unsubscribe()
+      subscription()
       harness.stop()
     }
   })
@@ -199,24 +240,24 @@ describe('backface color persistence', () => {
   it('does not persist a later preview marked doNotPersist', async () => {
     const harness = createColorSettingsHarness()
     try {
-      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      await harness.store.whenIdle()
       harness.setColor('#FF0000')
       harness.setColor('#00FF00')
       harness.setColor('#0000FF', 'user', true)
-      expect(
-        harness.actor.getSnapshot().context.modeling.backfaceColor.current
-      ).toBe('#0000FF')
+      expect(harness.store.current.peek().modeling.backfaceColor.current).toBe(
+        '#0000FF'
+      )
       await vi.waitFor(() => expect(harness.writes).toHaveLength(1))
       expect(harness.writes[0].user).toBe('#FF0000')
       harness.writes[0].finish()
       await vi.waitFor(() => expect(harness.writes).toHaveLength(2))
       expect(harness.writes[1].user).toBe('#00FF00')
       harness.writes[1].finish()
-      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      await harness.store.whenIdle()
       expect(harness.writes).toHaveLength(2)
-      expect(
-        harness.actor.getSnapshot().context.modeling.backfaceColor.current
-      ).toBe('#0000FF')
+      expect(harness.store.current.peek().modeling.backfaceColor.current).toBe(
+        '#0000FF'
+      )
     } finally {
       harness.stop()
     }
@@ -229,25 +270,22 @@ describe('backface color persistence', () => {
       const previews: string[] = []
       let stopWatching = () => {}
       try {
-        await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
-        const setting =
-          harness.actor.getSnapshot().context.modeling.backfaceColor
+        await harness.store.whenIdle()
+        const setting = harness.store.current.peek().modeling.backfaceColor
         stopWatching = effect(() => {
           previews.push(setting.currentSignal.value)
         })
         harness.setColor('#FF0000')
-        if (colorAfterReset)
-          harness.actor.send({ type: 'Reset settings', level: 'user' })
+        if (colorAfterReset) harness.store.reset('user')
         harness.setColor('#0000FF', 'user', true)
-        if (!colorAfterReset)
-          harness.actor.send({ type: 'Reset settings', level: 'user' })
+        if (!colorAfterReset) harness.store.reset('user')
         previews.length = 0
         await vi.waitFor(() => expect(harness.writes).toHaveLength(1))
         harness.writes[0].finish()
         await vi.waitFor(() => expect(harness.writes).toHaveLength(2))
         expect(harness.writes[1].user).toBeUndefined()
         harness.writes[1].finish()
-        await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+        await harness.store.whenIdle()
         const expected = colorAfterReset ? '#0000FF' : setting.default
         expect(setting.current).toBe(expected)
         expect(previews.every((color) => color === expected)).toBe(true)
@@ -269,7 +307,7 @@ describe('backface color persistence', () => {
     default_file: '/projects/second/main.kcl',
     readWriteAccess: true,
   }
-  const boundaries: SettingsMachineEvent[] = [
+  const boundaries = [
     { type: 'clear.project' },
     { type: 'load.project', project: nextProject },
   ]
@@ -278,10 +316,11 @@ describe('backface color persistence', () => {
     async (boundary) => {
       const harness = createColorSettingsHarness()
       try {
-        await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+        await harness.store.whenIdle()
         harness.setColor('#FF0000', 'project')
         harness.setColor('#00FF00', 'project')
-        harness.actor.send(boundary)
+        if (boundary.project) harness.store.open(boundary.project)
+        else harness.store.clearProject()
         harness.setColor(
           '#0000FF',
           boundary.type === 'load.project' ? 'project' : 'user'
@@ -305,12 +344,12 @@ describe('backface color persistence', () => {
             : { user: '#0000FF', project: undefined, path: undefined }
         )
         harness.writes[2].finish()
-        await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
-        expect(harness.actor.getSnapshot().context.currentProject?.path).toBe(
+        await harness.store.whenIdle()
+        expect(harness.store.project.peek()?.path).toBe(
           boundary.type === 'load.project' ? nextProject.path : undefined
         )
         expect(
-          harness.actor.getSnapshot().context.modeling.backfaceColor.current
+          harness.store.current.peek().modeling.backfaceColor.current
         ).toBe('#0000FF')
         expect(harness.maximumActiveWrites()).toBe(1)
       } finally {
@@ -320,7 +359,7 @@ describe('backface color persistence', () => {
   )
 })
 
-describe('settingsMachine', () => {
+describe('settings store', () => {
   it.each([
     ['retrocad', true],
     ['phosphor', true],
@@ -336,37 +375,22 @@ describe('settingsMachine', () => {
         ssao: boolean
         level?: string
       }> = []
-      const actor = createActor(
-        settingsMachine.provide({
-          actors: {
-            loadUserSettings: fromPromise(async () => initialSettings),
-            persistSettings: fromPromise(async ({ input }) => {
-              persisted.push({
-                style: input.context.modeling.viewportRendering.current,
-                ssao: input.context.modeling.enableSSAO.current,
-                level: input.level,
-              })
-              return undefined
-            }),
-          },
-        }),
-        {
-          input: {
-            ...initialSettings,
-            defaultProjectLibraries: [],
-            projectLibrarySettingDefaultPolicies: [],
-            extensionSettings: {},
-            fileOperations: testFileOperations,
-          },
+      const store = new SettingsStore(initialSettings, {
+        files: testFileOperations,
+      })
+      vi.spyOn(settingsUtils, 'saveSettings').mockImplementation(
+        async (_files, settings, _definitions, path) => {
+          persisted.push({
+            style: settings.modeling.viewportRendering.current,
+            ssao: settings.modeling.enableSSAO.current,
+            level: path ? 'project' : 'user',
+          })
         }
-      ).start()
+      )
       try {
-        await waitFor(actor, (snapshot) => snapshot.matches('idle'))
-        actor.send({
-          type: 'set.modeling.viewportRendering',
-          data: { level: 'user', value: style },
-        })
-        await waitFor(actor, (snapshot) => snapshot.matches('idle'))
+        await store.whenIdle()
+        store.edit('modeling.viewportRendering', 'user', style)
+        await store.whenIdle()
         expect(persisted.at(-1)).toEqual({
           style,
           ssao: enabled,
@@ -374,11 +398,8 @@ describe('settingsMachine', () => {
         })
 
         for (const local of [true, false]) {
-          actor.send({
-            type: 'set.modeling.useLocalRenderer',
-            data: { level: 'user', value: local },
-          })
-          await waitFor(actor, (snapshot) => snapshot.matches('idle'))
+          store.edit('modeling.useLocalRenderer', 'user', local)
+          await store.whenIdle()
           expect(persisted.at(-1)).toEqual({
             style,
             ssao: enabled,
@@ -386,21 +407,15 @@ describe('settingsMachine', () => {
           })
         }
 
-        actor.send({
-          type: 'set.modeling.enableSSAO',
-          data: { level: 'user', value: !enabled },
-        })
-        await waitFor(actor, (snapshot) => snapshot.matches('idle'))
+        store.edit('modeling.enableSSAO', 'user', !enabled)
+        await store.whenIdle()
         expect(persisted.at(-1)).toEqual({
           style,
           ssao: !enabled,
           level: 'user',
         })
-        actor.send({
-          type: 'set.modeling.viewportRendering',
-          data: { level: 'user', value: 'default' },
-        })
-        await waitFor(actor, (snapshot) => snapshot.matches('idle'))
+        store.edit('modeling.viewportRendering', 'user', 'default')
+        await store.whenIdle()
         expect(persisted.at(-1)).toEqual({
           style: 'default',
           ssao: !enabled,
@@ -410,15 +425,13 @@ describe('settingsMachine', () => {
         const restored = createSettings()
         restored.modeling.viewportRendering.user = style
         restored.modeling.enableSSAO.user = enabled
-        actor.send({ type: 'Set all settings', settings: restored })
-        expect(actor.getSnapshot().context.modeling.enableSSAO.current).toBe(
-          enabled
+        store.apply(restored)
+        expect(store.current.peek().modeling.enableSSAO.current).toBe(enabled)
+        expect(store.current.peek().modeling.viewportRendering.current).toBe(
+          style
         )
-        expect(
-          actor.getSnapshot().context.modeling.viewportRendering.current
-        ).toBe(style)
       } finally {
-        actor.stop()
+        store.dispose()
       }
     }
   )
@@ -428,7 +441,7 @@ describe('settingsMachine', () => {
       createSettings(workspaceSettings)
     )
     try {
-      await waitFor(harness.actor, (snapshot) => snapshot.matches('idle'))
+      await harness.store.whenIdle()
       mockToast.success.mockClear()
       const workspace = {
         id: 'user.global.review',
@@ -437,11 +450,7 @@ describe('settingsMachine', () => {
         defaultVersion: 1,
         layout: area('files', 'global'),
       }
-      harness.actor.send({
-        type: 'set.layout.workspaces',
-        data: { level: 'user', value: [workspace] },
-        doNotPersist: true,
-      })
+      harness.store.edit('layout.workspaces', 'user', [workspace], false)
       expect(mockToast.success).toHaveBeenLastCalledWith(
         'Updated personal Workspaces.',
         { id: 'set.layout.workspaces.success' }
@@ -453,20 +462,11 @@ describe('settingsMachine', () => {
 
   it('keeps service dependencies out of settings values', () => {
     const settings = createSettings()
-    const context: SettingsMachineContext = {
-      ...settings,
-      defaultProjectLibraries: [],
-      projectLibrarySettingDefaultPolicies: [],
-      extensionSettings: {},
-      fileOperations: testFileOperations,
-      deferredEvents: [],
-      values: new SettingsValues(settings),
-    }
-
-    expect(getOnlySettingsFromContext(context)).toEqual(settings)
+    const store = new SettingsStore(settings, { files: testFileOperations })
+    expect(store.current.value).toBe(settings)
   })
 
-  it('serializes settings events received while persistence is pending', async () => {
+  it('serializes edits received while persistence is pending', async () => {
     mockToast.success.mockClear()
     const persistedUnits: Array<BaseUnit | undefined> = []
     const persistedProjectPaths: Array<string | undefined> = []
@@ -490,84 +490,58 @@ describe('settingsMachine', () => {
         })
       }
     )
-    const actor = createActor(
-      settingsMachine.provide({
-        actors: {
-          loadUserSettings: fromPromise(async () => initialSettings),
-        },
-      }),
-      {
-        input: {
-          currentProject: {
-            path: projectPath,
-            name: 'bracket',
-            readWriteAccess: true,
-          },
-          defaultProjectLibraries: [],
-          projectLibrarySettingDefaultPolicies: [],
-          extensionSettings: {},
-          fileOperations: testFileOperations,
-          ...initialSettings,
-        },
-      }
-    ).start()
-
-    await waitFor(actor, (snapshot) => snapshot.matches('idle'))
-
-    actor.send({
-      type: 'set.modeling.defaultUnit',
-      data: { level: 'project', value: 'mm' },
+    const store = new SettingsStore(initialSettings, {
+      files: testFileOperations,
     })
-    actor.send({
-      type: 'set.modeling.defaultUnit',
-      data: { level: 'project', value: 'yd' },
-    })
-    actor.send({
-      type: 'set.modeling.defaultUnit',
-      data: { level: 'project', value: 'cm' },
-    })
-    actor.send({ type: 'Reset settings', level: 'user' })
+    store.project.value = {
+      path: projectPath,
+      name: 'bracket',
+      readWriteAccess: true,
+    }
+    await store.whenIdle()
 
-    expect(actor.getSnapshot().context.deferredEvents).toHaveLength(3)
+    store.edit('modeling.defaultUnit', 'project', 'mm')
+    store.edit('modeling.defaultUnit', 'project', 'yd')
+    store.edit('modeling.defaultUnit', 'project', 'cm')
+    store.reset('user')
+
     expect(persistedUnits).toEqual(['mm'])
     expect(mockToast.success).not.toHaveBeenCalledWith(
       'Your user-level settings were reset.'
     )
 
     finishPersisting.shift()?.()
-    await waitFor(
-      actor,
-      (snapshot) =>
-        snapshot.matches('persisting settings') &&
-        snapshot.context.modeling.defaultUnit.project === 'yd'
+    await vi.waitFor(() =>
+      expect(store.current.peek().modeling.defaultUnit.project === 'yd').toBe(
+        true
+      )
     )
     expect(persistedUnits).toEqual(['mm', 'yd'])
 
     finishPersisting.shift()?.()
-    await waitFor(
-      actor,
-      (snapshot) =>
-        snapshot.matches('persisting settings') &&
-        snapshot.context.modeling.defaultUnit.project === 'cm'
+    await vi.waitFor(() =>
+      expect(store.current.peek().modeling.defaultUnit.project === 'cm').toBe(
+        true
+      )
     )
     expect(persistedUnits).toEqual(['mm', 'yd', 'cm'])
 
     finishPersisting.shift()?.()
-    await waitFor(
-      actor,
-      (snapshot) =>
-        snapshot.matches('persisting settings') &&
-        snapshot.context.modeling.defaultUnit.user === undefined
+    await vi.waitFor(() =>
+      expect(store.current.peek().modeling.defaultUnit.user === undefined).toBe(
+        true
+      )
     )
+    expect(mockToast.success).not.toHaveBeenCalledWith(
+      'Your user-level settings were reset.'
+    )
+    finishPersisting.shift()?.()
+    await store.whenIdle()
     expect(mockToast.success).toHaveBeenCalledWith(
       'Your user-level settings were reset.'
     )
 
-    finishPersisting.shift()?.()
-    await waitFor(actor, (snapshot) => snapshot.matches('idle'))
-
-    expect(actor.getSnapshot().context.deferredEvents).toEqual([])
-    expect(actor.getSnapshot().context.modeling.defaultUnit.project).toBe('cm')
+    expect(store.current.peek().modeling.defaultUnit.project).toBe('cm')
     expect(persistedProjectPaths).toEqual([
       projectPath,
       projectPath,
@@ -576,7 +550,7 @@ describe('settingsMachine', () => {
     ])
     expect(maximumActiveWrites).toBe(1)
 
-    actor.stop()
+    store.dispose()
   })
 })
 
@@ -597,51 +571,29 @@ describe('settings edits during a disk reload', () => {
       const consoleError = vi
         .spyOn(console, 'error')
         .mockImplementation(() => {})
-      const actor = createActor(
-        settingsMachine.provide({
-          actors: {
-            loadUserSettings: fromPromise(async () => createSettings()),
-            reloadSettings: fromPromise(() => reload),
-            persistSettings: fromPromise(async ({ input }) => {
-              persistedUnits.push(input.context.modeling.defaultUnit.project)
-              return undefined
-            }),
-          },
-        }),
-        {
-          input: {
-            ...createSettings(),
-
-            defaultProjectLibraries: [],
-            projectLibrarySettingDefaultPolicies: [],
-            extensionSettings: {},
-            fileOperations: testFileOperations,
-          },
+      const store = new SettingsStore(createSettings(), {
+        files: testFileOperations,
+      })
+      vi.spyOn(store, 'read').mockReturnValue(reload)
+      vi.spyOn(settingsUtils, 'saveSettings').mockImplementation(
+        async (_files, settings) => {
+          persistedUnits.push(settings.modeling.defaultUnit.project)
         }
-      ).start()
+      )
       try {
-        await waitFor(actor, (snapshot) => snapshot.matches('idle'))
-        actor.send({ type: 'reload.settings' })
-        expect(actor.getSnapshot().matches('reloadingSettings')).toBe(true)
-        actor.send({
-          type: 'set.modeling.defaultUnit',
-          data: { level: 'project', value: 'in' },
-        })
-        actor.send({
-          type: 'set.modeling.defaultUnit',
-          data: { level: 'project', value: 'ft' },
-        })
+        await store.whenIdle()
+        store.reload()
+        expect(!store.idle.peek()).toBe(true)
+        store.edit('modeling.defaultUnit', 'project', 'in')
+        store.edit('modeling.defaultUnit', 'project', 'ft')
         expect(persistedUnits).toEqual([])
         finishReload()
-        await waitFor(actor, (snapshot) => snapshot.matches('idle'))
+        await store.whenIdle()
         expect(persistedUnits).toEqual(['in', 'ft'])
-        expect(actor.getSnapshot().context.modeling.defaultUnit.project).toBe(
-          'ft'
-        )
-        expect(actor.getSnapshot().context.deferredEvents).toEqual([])
+        expect(store.current.peek().modeling.defaultUnit.project).toBe('ft')
         expect(consoleError).toHaveBeenCalledTimes(rejectReload ? 1 : 0)
       } finally {
-        actor.stop()
+        store.dispose()
         consoleError.mockRestore()
       }
     }
