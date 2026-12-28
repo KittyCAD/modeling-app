@@ -3,8 +3,6 @@ import { Effect, Schema } from 'effect'
 /** Preparation may decode or validate, but only running its result commits work. */
 export interface Operation<Input = unknown, Output = unknown> {
   prepare: (raw: Input) => Effect.Effect<PreparedOperation<Output>, Error>
-  /** Only operations with observable completion opt into sequencing. */
-  sequenceTarget?: () => object | undefined
 }
 export type PreparedOperation<A = unknown> = Effect.Effect<A, Error>
 

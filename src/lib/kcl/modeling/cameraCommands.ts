@@ -61,7 +61,6 @@ export function createCameraCommands(preserveFocus: () => boolean) {
   }
   return {
     attach,
-    readReadyScene,
     focused,
     releaseIfOutside: () => {
       const target = focused.peek()

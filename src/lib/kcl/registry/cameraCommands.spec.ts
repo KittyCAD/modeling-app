@@ -162,7 +162,6 @@ it.each(['streamed', 'local'] as const)(
     const center = registry
       .get(commandsFacet)
       .find((command) => command.id === 'kcl.camera.center')
-    expect(center?.operation.sequenceTarget?.()).toBe(replacement.resource)
     expect(center?.disabled).toBe(true)
     press(secondElement, 'c')
     expect(replacement.center).not.toHaveBeenCalled()
@@ -172,12 +171,10 @@ it.each(['streamed', 'local'] as const)(
     expect(replacement.center).toHaveBeenCalledOnce()
 
     firstElement.focus()
-    expect(center?.operation.sequenceTarget?.()).toBe(first.resource)
     press(firstElement, 'x')
     expect(first.reset).toHaveBeenCalledOnce()
     expect(replacement.reset).not.toHaveBeenCalled()
     detachFirst()
-    expect(center?.operation.sequenceTarget?.()).toBeUndefined()
     expect(keymap.getCurrentScopes()).not.toContain(MODELING_VIEW_FOCUSED_SCOPE)
     press(firstElement, 'x')
     expect(first.reset).toHaveBeenCalledOnce()
@@ -296,7 +293,7 @@ it.each(['streamed', 'local'] as const)(
   }
 )
 
-it('exposes the live scene and awaits camera movement before the next operation', async () => {
+it('waits for the original camera movement even if the view changes scenes', async () => {
   const { registry, attach } = await setup()
   const first = scene('local')
   const second = scene('local')
@@ -308,7 +305,6 @@ it('exposes the live scene and awaits camera movement before the next operation'
     .get(commandsFacet)
     .find((c) => c.id === 'kcl.camera.top')?.operation
   if (!top) throw new Error('Expected a camera operation')
-  expect(top.sequenceTarget?.()).toBe(first.resource)
   const done = Promise.withResolvers<undefined>()
   first.axis.mockReturnValueOnce(done.promise)
   const move = await Effect.runPromise(top.prepare({}))
@@ -320,7 +316,6 @@ it('exposes the live scene and awaits camera movement before the next operation'
   expect(first.axis).toHaveBeenCalledOnce()
   expect(next).not.toHaveBeenCalled()
   current.value = second.resource
-  expect(top.sequenceTarget?.()).toBe(second.resource)
   done.resolve(undefined)
   await result
   expect(next).toHaveBeenCalledOnce()

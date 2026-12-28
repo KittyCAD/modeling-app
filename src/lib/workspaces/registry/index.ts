@@ -307,8 +307,7 @@ export default [
       ).flatMap(([action, title, chord]) => {
         const id = 'workspaces.' + action
         // A tab ID survives rebinding. Capture the actual destination for Close
-        // and the whole set for Close All. Navigation can still prompt for saves,
-        // so these actions do not opt into sequence playback.
+        // and the whole set for Close All.
         function target() {
           if (disposed) return
           const owner = router.current.value

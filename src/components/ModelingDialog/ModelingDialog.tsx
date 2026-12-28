@@ -1,6 +1,6 @@
 import type { Themes } from '@src/lib/theme'
 import type { CommandDialog } from '@src/lib/commands/commandBar'
-import { EditorDialogFrame } from '@src/lib/editorDialogs/EditorDialogFrame'
+import { EditorDialogFrame } from '@src/lib/editors/dialogs/EditorDialogFrame'
 import { CommandHelp } from '@src/components/ModelingDialog/CommandHelp'
 import { ModelingDialogFields } from '@src/components/ModelingDialog/ModelingDialogView'
 import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'

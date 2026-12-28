@@ -2277,7 +2277,6 @@ describe('project screen', () => {
     tabs.visitHome('/home', 'home')
     expect(close.disabled).toBe(false)
     for (const command of [close, all, open]) {
-      expect(command.operation.sequenceTarget).toBeUndefined()
       expect(await runCommand(command, { id: 'unexpected' })).toBeInstanceOf(
         Error
       )

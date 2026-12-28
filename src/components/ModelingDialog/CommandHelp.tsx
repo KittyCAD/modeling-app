@@ -1,4 +1,4 @@
-import { CommandHelpView } from '@src/lib/editorDialogs/CommandHelpView'
+import { CommandHelpView } from '@src/lib/editors/dialogs/CommandHelpView'
 import { modelingStdLibCommandDocsLink } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import type { Command } from '@src/lib/commandTypes'
 

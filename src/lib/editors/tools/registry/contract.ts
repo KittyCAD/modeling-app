@@ -1,5 +1,5 @@
-import { editorDialogViewsFacet } from '@src/lib/editorDialogs/registry/contract'
-import type { EditorTool, Refactoring } from '@src/lib/editorTools/tools'
+import { editorDialogViewsFacet } from '@src/lib/editors/dialogs/registry/contract'
+import type { EditorTool, Refactoring } from '@src/lib/editors/tools/tools'
 import { inputs, observe } from '@src/registry/inputs'
 import { Facet } from 'plankton'
 

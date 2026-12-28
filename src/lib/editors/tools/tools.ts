@@ -5,12 +5,12 @@ import {
   type Operation,
   type PreparedOperation,
 } from '@src/lib/commands/operation'
-import { createEditorDialogs } from '@src/lib/editorDialogs/dialogs'
+import { createEditorDialogs } from '@src/lib/editors/dialogs/dialogs'
 import type {
   CollectDialog,
   EditorDialogView,
-} from '@src/lib/editorDialogs/registry/contract'
-import { rewriteAction } from '@src/lib/editorTools/codeAction'
+} from '@src/lib/editors/dialogs/registry/contract'
+import { rewriteAction } from '@src/lib/editors/tools/codeAction'
 import type { EditorSelection } from '@codemirror/state'
 import { isolateHistory } from '@codemirror/commands'
 import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
