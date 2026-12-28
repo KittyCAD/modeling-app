@@ -4,9 +4,7 @@ import viewer from '@src/lib/viewer/registry'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
-import { createActor } from 'xstate'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
-import { MachineManager } from '@src/lib/MachineManager'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import {
   commandSystemService,
@@ -100,25 +98,18 @@ const testKeymap = factory({
 // the real command extension in machine/host.spec.tsx, where native code is available.
 const testCommands = factory({
   create: () => {
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [],
-        machineManager: new MachineManager(),
-        wasmInstancePromise: new Promise<ModuleType>(() => {}),
-      },
+    const actor = createCommandBar({
+      commands: [],
+      wasmInstancePromise: new Promise<ModuleType>(() => {}),
     })
     const contextual = createContextualCommands()
     return {
       items: [
-        provide(commandSystemService, {
-          actor,
-          send: (event) => actor.send(event),
-          useState: () => actor.getSnapshot(),
-        }),
+        provide(commandSystemService, actor),
         provide(contextualCommandsService, contextual),
       ],
       dispose: () => {
-        actor.stop()
+        actor.dispose()
         contextual.dispose()
       },
     }

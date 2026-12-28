@@ -1,4 +1,3 @@
-import { useSelector } from '@xstate/react'
 import { LatestAnnouncementPopup } from '@src/components/Announcements'
 import { librarySearch } from '@src/lib/home/librarySearch'
 import { libraryView } from '@src/lib/workspaces/presets'
@@ -53,9 +52,7 @@ export function GlobalWorkspaceEffects() {
   const workspace =
     registry.required(workspaceTabsService).selection.value?.workspace.id
   const search = useMemo(() => librarySearch(registry), [registry])
-  const commandsClosed = useSelector(commands.actor, (state) =>
-    state.matches('Closed')
-  )
+  const commandsClosed = commands.phase.value === 'Closed'
   const userId = auth.useUser()?.id
   const showPopup =
     navigation.dashboard &&

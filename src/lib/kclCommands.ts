@@ -46,7 +46,7 @@ import type { FileEntry, Project } from '@src/lib/project'
 import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { err, reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
 import { FILE_AND_CODE_EDITOR_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 

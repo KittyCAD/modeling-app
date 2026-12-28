@@ -1,3 +1,4 @@
+import type { Themes } from '@src/lib/theme'
 import type { Completion } from '@codemirror/autocomplete'
 import {
   closeBrackets,
@@ -45,7 +46,6 @@ export interface KclExpressionInputContext {
 import { getNodeFromPath } from '@src/lang/queryAst'
 import type { SourceRange, VariableDeclarator } from '@src/lang/wasm'
 import { formatNumberValue, isPathToNode } from '@src/lang/wasm'
-import type { AppSettingsSystem } from '@src/lib/app'
 import type {
   CommandArgument,
   CommandInputValidationState,
@@ -85,7 +85,7 @@ function getKclEditorContentAttributes(labelId: string) {
 
 export function CommandKclInput({
   kclManager,
-  settings,
+  theme,
   wasmPromise,
   commandScopes,
   name,
@@ -107,7 +107,7 @@ export function CommandKclInput({
   onValidationChange,
 }: {
   kclManager: KclExpressionInputContext
-  settings: AppSettingsSystem
+  theme: Themes
   wasmPromise: Promise<ModuleType>
   commandScopes?: CommandScopeService
   name: string
@@ -130,7 +130,7 @@ export function CommandKclInput({
 }) {
   useSignals()
   const wasmInstance = use(wasmPromise)
-  const settingsValues = settings.useSettings()
+
   const sourceRangeForPrevVariables = useMemo<SourceRange | undefined>(() => {
     const pathToNode = isPathToNode(nodeToEdit) ? nodeToEdit : undefined
     const node = pathToNode
@@ -256,7 +256,7 @@ export function CommandKclInput({
     labelId,
     placeholderText,
     autoFocus,
-    theme: settingsValues.app.theme.current,
+    theme: theme,
     varMentionData,
   })
 
@@ -349,10 +349,10 @@ export function CommandKclInput({
     }
     miniEditor.dispatch({
       effects: compartmentsRef.current.theme.reconfigure(
-        editorTheme[getResolvedTheme(settingsValues.app.theme.current)]
+        editorTheme[getResolvedTheme(theme)]
       ),
     })
-  }, [settingsValues.app.theme])
+  }, [theme])
 
   useEffect(() => {
     const miniEditor = miniEditorRef.current

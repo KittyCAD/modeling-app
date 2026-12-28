@@ -9,24 +9,43 @@ import type { ModelingCommand } from '@src/lib/kcl/modeling/commands'
 export type ModelingDialogContext = Pick<
   ModelingMachineInput,
   'fields' | 'results' | 'wasmInstance' | 'canExportSolidWorks'
-> & { store: Store; selectionRanges: Selections }
-
-/** The command bar handles unrelated command sources. Only this snapshot
- * carries a Modeling view's fields, selection and unit preferences. */
-export class ModelingDialogSnapshot {
+> & {
+  store: Store
+  selectionRanges: Selections
+  machineManager: Pick<ModelingMachineInput['machineManager'], 'machines'>
+}
+// Command arguments share the same signal API across unrelated tools.
+// Only a Modeling view provides the fields and selections read by its dialog.
+export class ModelingDialogSnapshot implements ModelingDialogContext {
+  readonly fields
+  readonly results
+  readonly wasmInstance
+  readonly canExportSolidWorks
+  readonly store
+  readonly machineManager
   constructor(
-    readonly context: ModelingDialogContext,
-    readonly can: (event: { type: string }) => boolean
-  ) {}
+    inputs: Omit<ModelingDialogContext, 'selectionRanges'>,
+    readonly selectionRanges: Selections
+  ) {
+    this.fields = inputs.fields
+    this.results = inputs.results
+    this.wasmInstance = inputs.wasmInstance
+    this.canExportSolidWorks = inputs.canExportSolidWorks
+    this.store = inputs.store
+    this.machineManager = inputs.machineManager
+  }
 }
 
-export function modelingContext(snapshot: unknown) {
-  return snapshot instanceof ModelingDialogSnapshot
-    ? snapshot.context
-    : undefined
+export function modelingContext(value: unknown) {
+  return value instanceof ModelingDialogSnapshot ? value : undefined
 }
 
 export type ModelingCommands = {
   id: string
-  transition: (state: never, event: ModelingCommand) => ModelingDialogSnapshot
+  event: ModelingCommand
+  review: Pick<
+    ModelingMachineInput,
+    'geometry' | 'rustContext' | 'engineCommandManager'
+  >
+  context: ModelingDialogContext
 }

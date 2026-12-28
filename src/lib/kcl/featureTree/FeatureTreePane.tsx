@@ -77,7 +77,7 @@ import {
 } from '@src/lib/kcl/featureTree'
 import type { buildFeatureTreeModel } from '@src/lib/kcl/featureTree/model'
 import type RustContext from '@src/lib/rustContext'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
+import type { CommandBar } from '@src/lib/commands/commandBar'
 
 export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
@@ -106,7 +106,7 @@ export type SystemDeps = {
       | 'lastSuccessfulCode'
     >
   activateEditSource?: () => boolean
-  commandBarActor: Pick<CommandBarActorType, 'send'>
+  commandBar: Pick<CommandBar, 'send'>
 }
 
 // IMPORTANT: Edit after auto-fix is only correct if auto-fix doesn't change the
@@ -489,13 +489,13 @@ async function applyZ0006FixAndReselectFeatureTreeOperation({
 async function prepareFeatureTreeEditCommand({
   operation,
   artifact,
-  commandBarActor,
+  commandBar,
   selectOperation,
   systemDeps,
 }: {
   operation: Operation
   artifact: ReturnType<typeof getArtifactFromRange> | undefined
-  commandBarActor: Pick<CommandBarActorType, 'send'>
+  commandBar: Pick<CommandBar, 'send'>
   selectOperation: () => Promise<void>
   systemDeps: SystemDeps
 }) {
@@ -533,7 +533,7 @@ async function prepareFeatureTreeEditCommand({
     ast: systemDeps.kclManager.ast,
     artifactGraph: systemDeps.kclManager.artifactGraph,
     code: systemDeps.kclManager.code,
-    commandBarActor,
+    commandBar,
     activateEditSource: systemDeps.activateEditSource,
     operation: operationToEdit,
     rustContext: systemDeps.kclManager.rustContext,
@@ -562,7 +562,7 @@ export const OperationItem = ({
   liveLatestOperationKey,
 }: OperationProps) => {
   useSignals()
-  const { kclManager, commandBarActor } = systemDeps
+  const { kclManager, commandBar } = systemDeps
   const { fileOperations, revealSource } = rowHost
   const diagnostics = kclManager.diagnosticsSignal.value
   const ast = kclManager.astSignal.value
@@ -687,7 +687,7 @@ export const OperationItem = ({
       prepareFeatureTreeEditCommand({
         operation: item,
         artifact,
-        commandBarActor,
+        commandBar,
         selectOperation,
         systemDeps,
       }).catch((e) => {
@@ -702,7 +702,7 @@ export const OperationItem = ({
     isModuleOwned,
     item,
     actions,
-    commandBarActor,
+    commandBar,
     selectOperation,
     systemDeps,
     rowHost,
@@ -716,7 +716,7 @@ export const OperationItem = ({
           item.type === 'StdLibCall' ||
           (item.type === 'GroupBegin' && item.group.type === 'FunctionCall')
         ) {
-          selectCommand(commandBarActor, {
+          selectCommand(commandBar, {
             name: 'Appearance',
             groupId: 'modeling',
           })
@@ -730,7 +730,7 @@ export const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          selectCommand(commandBarActor, {
+          selectCommand(commandBar, {
             name: 'Translate',
             groupId: 'modeling',
           })
@@ -744,7 +744,7 @@ export const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          selectCommand(commandBarActor, {
+          selectCommand(commandBar, {
             name: 'Rotate',
             groupId: 'modeling',
           })
@@ -758,7 +758,7 @@ export const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          selectCommand(commandBarActor, { name: 'Scale', groupId: 'modeling' })
+          selectCommand(commandBar, { name: 'Scale', groupId: 'modeling' })
         }
       })
       .catch((e) => toast.error(e))
@@ -769,7 +769,7 @@ export const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          selectCommand(commandBarActor, { name: 'Clone', groupId: 'modeling' })
+          selectCommand(commandBar, { name: 'Clone', groupId: 'modeling' })
         }
       })
       .catch((e) => toast.error(e))

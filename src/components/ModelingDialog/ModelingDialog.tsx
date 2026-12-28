@@ -1,3 +1,5 @@
+import type { Themes } from '@src/lib/theme'
+import type { CommandDialog } from '@src/lib/commands/commandBar'
 import { CommandHelp } from '@src/components/ModelingDialog/CommandHelp'
 import {
   ModelingDialogView,
@@ -11,7 +13,6 @@ import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelect
 import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import type { SelectionFieldScene } from '@src/hooks/useSelectionLifecycle'
 import type { SelectionReferenceHost } from '@src/hooks/useSelectionReferences'
-import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
 import type { CommandInputValidationState } from '@src/lib/commandTypes'
 import { isErr, trap } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -32,8 +33,8 @@ export default function ModelingDialog({
   containerRef,
   model,
   cameraControls,
-  commands,
-  settings,
+  dialog,
+  theme,
   wasmPromise,
   commandScopes,
   selectionRanges,
@@ -47,8 +48,8 @@ export default function ModelingDialog({
   cameraControls: ComponentProps<
     typeof ModelingArgumentFields
   >['cameraControls']
-  commands: AppCommandSystem
-  settings: AppSettingsSystem
+  dialog: CommandDialog
+  theme: Themes
   wasmPromise: Promise<ModuleType>
   commandScopes?: CommandScopeService
   selectionRanges: Selections
@@ -59,17 +60,17 @@ export default function ModelingDialog({
   }) => () => void
 }) {
   useSignals()
-  const state = commands.useState()
-  const { selectedCommand: command } = state.context
+  const commandContext = dialog.context.value
+  const { selectedCommand: command } = commandContext
   const [values, setValues] = useState<Record<string, unknown>>({})
   const [validity, setValidity] = useState<Record<string, boolean>>({})
   const [initializing, setInitializing] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const mounted = useRef(true)
-  const initialContext = useRef(state.context)
+  const initialContext = useRef(commandContext)
   const fields = getDialogFields({
-    ...state.context,
-    argumentsToSubmit: { ...state.context.argumentsToSubmit, ...values },
+    ...commandContext,
+    argumentsToSubmit: { ...commandContext.argumentsToSubmit, ...values },
   })
   const save = (name: string, value: unknown) =>
     setValues((previous) => ({ ...previous, [name]: value }))
@@ -81,7 +82,7 @@ export default function ModelingDialog({
         : { ...previous, [name]: canSubmit }
     })
   const selection = useDialogSelection({
-    context: state.context,
+    context: commandContext,
     fields,
     values,
     save,
@@ -97,15 +98,15 @@ export default function ModelingDialog({
       })
   }, [bindSelectionField, selection.activeName, selection.activeArg])
   const context = {
-    ...state.context,
+    ...commandContext,
     argumentsToSubmit: {
-      ...state.context.argumentsToSubmit,
+      ...commandContext.argumentsToSubmit,
       ...selection.draft,
     },
   }
   useEffect(() => {
-    commands.actor.send({ type: 'Dialog draft changed' })
-  }, [commands.actor, selection.draft])
+    dialog.changed()
+  }, [dialog, selection.draft])
   const visible = getDialogFields(context)
   const firstFieldName = visible.find(
     ({ arg }) =>
@@ -135,7 +136,7 @@ export default function ModelingDialog({
     }
   }, [])
 
-  const checking = state.matches('Checking Arguments for Dialog')
+  const checking = dialog.checking.value
   const invalid = visible.some(({ name, arg, required }) => {
     switch (arg.inputType) {
       case 'kcl':
@@ -164,17 +165,17 @@ export default function ModelingDialog({
     event.preventDefault()
     if (!command || initializing || submitting || checking || invalid) return
     const isCurrent = () => {
-      const current = commands.actor.getSnapshot().context
+      const current = dialog.context.peek()
       return (
         mounted.current &&
         current.selectedCommand === command &&
-        current.argumentsToSubmit === state.context.argumentsToSubmit
+        current.argumentsToSubmit === commandContext.argumentsToSubmit
       )
     }
     setSubmitting(true)
     try {
       const resolved = await resolveArguments(
-        state.context,
+        commandContext,
         selection.draft,
         model.rustContext,
         model.astSignal.value,
@@ -185,10 +186,7 @@ export default function ModelingDialog({
         trap(resolved)
         return
       }
-      commands.send({
-        type: 'Submit command from dialog',
-        data: { argumentsToSubmit: resolved },
-      })
+      dialog.submit(resolved)
     } catch (error) {
       if (isCurrent()) trap(error)
     } finally {
@@ -200,10 +198,10 @@ export default function ModelingDialog({
     <ModelingArgumentFields
       fields={fields}
       context={context}
-      submittedValues={state.context.argumentsToSubmit}
+      submittedValues={commandContext.argumentsToSubmit}
       model={model}
       artifactGraph={model.artifactGraph}
-      settings={settings}
+      theme={theme}
       wasmPromise={wasmPromise}
       commandScopes={commandScopes}
       selection={selection}
@@ -229,8 +227,8 @@ export default function ModelingDialog({
       commandHelp={<CommandHelp command={command} />}
       canSubmit={!initializing && !submitting && !checking && !invalid}
       checking={checking || submitting}
-      error={state.context.reviewValidationError}
-      onCancel={() => commands.send({ type: 'Close' })}
+      error={commandContext.reviewValidationError}
+      onCancel={dialog.close}
       onSubmit={(event) => {
         void submit(event)
       }}

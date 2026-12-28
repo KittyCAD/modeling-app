@@ -10,7 +10,7 @@ vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     wasmPromise: mocks.wasmPromise,
     commands: {
-      useState: () => ({ context: { argumentsToSubmit: {} } }),
+      context: { value: { argumentsToSubmit: {} } },
     },
   }),
 }))

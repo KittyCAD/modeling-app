@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals-core'
 import { partialFixture } from '@src/test-setup/partialFixture'
+import { Themes } from '@src/lib/theme'
 import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import type { CommandKclArgument } from '@src/components/CommandBar/CommandKclInput'
 import type { CommandKclChange } from '@src/components/CommandBar/CommandKclInput'
@@ -76,7 +77,7 @@ const dependencies = {
     codeSignal: signal(''),
     variablesSignal: signal({}),
   }),
-  settings: app.settings,
+  theme: Themes.Light,
   wasmPromise: app.wasmPromise,
 }
 

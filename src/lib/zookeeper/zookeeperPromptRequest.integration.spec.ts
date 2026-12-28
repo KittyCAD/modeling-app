@@ -66,7 +66,7 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
       route: 'user-requested',
       initiatedBy: 'client',
     })
-    world.commandBarActor.stop()
+    world.commandBar.dispose()
     world.settingsActor.stop()
   })
 
@@ -108,7 +108,7 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
       rustContext: world.rustContext,
       wasmInstance: world.instance,
       engineCommandManager: world.engineCommandManager,
-      commandBarActor: world.commandBarActor,
+      commandBar: world.commandBar,
       machineManager: world.machineManager,
     })
 

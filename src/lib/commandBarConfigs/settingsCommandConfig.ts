@@ -1,12 +1,12 @@
 import { deferOperation } from '@src/lib/commands/operation'
-import type { ActorRefFrom, AnyStateMachine } from 'xstate'
+import { signal } from '@preact/signals-core'
 
 import type {
   Command,
   CommandArgument,
   CommandArgumentConfig,
 } from '@src/lib/commandTypes'
-import { buildCommandArgument } from '@src/lib/createMachineCommand'
+import { buildCommandArgument } from '@src/lib/commands/defineCommand'
 import { isDesktop } from '@src/lib/isDesktop'
 import { getPropertyByPath } from '@src/lib/objectPropertyByPath'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
@@ -20,7 +20,6 @@ import {
   hiddenOnPlatform,
 } from '@src/lib/settings/settingsUtils'
 import type { PathValue } from '@src/lib/types'
-import type { settingsMachine } from '@src/machines/settingsMachine'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type { Setting } from '@src/lib/settings/Setting'
 
@@ -33,11 +32,10 @@ export const settingsWithCommandConfigs = (s: SettingsType) =>
       .map(([settingName]) => `${categoryName}.${settingName}`)
   ) as SettingsPaths[]
 
-const levelArgConfig = <T extends AnyStateMachine = AnyStateMachine>(
-  actor: ActorRefFrom<T>,
+const levelArgConfig = (
   isProjectAvailable: boolean,
   hideOnLevel?: SettingsLevel
-): CommandArgument<SettingsLevel, T> => ({
+): CommandArgument<SettingsLevel> => ({
   inputType: 'options' as const,
   required: true,
   defaultValue:
@@ -54,23 +52,25 @@ const levelArgConfig = <T extends AnyStateMachine = AnyStateMachine>(
           },
         ]
       : [{ name: 'User', value: 'user', isCurrent: true }],
-  machineActor: actor,
 })
 
 interface CreateSettingsArgs {
   type: SettingsPaths
-  actor: ActorRefFrom<typeof settingsMachine>
+  context: SettingsType
+  isProjectAvailable: boolean
+  send: (event: SetEventTypes) => void
 }
 
 // Takes a Setting with a commandConfig and creates a Command
 // that can be used in the CommandBar component.
-export function createSettingsCommand({ type, actor }: CreateSettingsArgs) {
+export function createSettingsCommand({
+  type,
+  context,
+  isProjectAvailable,
+  send,
+}: CreateSettingsArgs) {
   type S = PathValue<SettingsType, typeof type>
 
-  const context = actor.getSnapshot().context
-  const isProjectAvailable =
-    context.currentProject !== undefined &&
-    context.currentProject.readWriteAccess !== false
   const setting = getPropertyByPath(context, type) as Setting<S['default']>
   const valueArgPartialConfig = setting.commandConfig
   const shouldHideOnThisLevel =
@@ -117,7 +117,11 @@ export function createSettingsCommand({ type, actor }: CreateSettingsArgs) {
   }
 
   // @ts-ignore - TODO figure out this typing for valueArgConfig
-  const valueArg = buildCommandArgument(valueArgConfig, context, actor)
+  const valueArg = buildCommandArgument(
+    valueArgConfig,
+    context,
+    signal(context)
+  )
 
   const command: Command = {
     scopes: GLOBAL_COMMAND_SCOPES,
@@ -143,14 +147,14 @@ export function createSettingsCommand({ type, actor }: CreateSettingsArgs) {
       ) {
         // TS would not let me get this to type properly
         const coercedData = data as unknown as SetEventTypes['data']
-        actor.send({ type: `set.${type}`, data: coercedData })
+        send({ type: `set.${type}`, data: coercedData })
       } else {
         console.error('Invalid data submitted to settings command', data)
         return new Error('Invalid data submitted to settings command', data)
       }
     }),
     args: {
-      level: levelArgConfig(actor, isProjectAvailable, setting.hideOnLevel),
+      level: levelArgConfig(isProjectAvailable, setting.hideOnLevel),
       value: valueArg,
     },
   }

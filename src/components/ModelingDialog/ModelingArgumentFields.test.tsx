@@ -45,7 +45,7 @@ function setup(submittedValues: Record<string, unknown> = {}) {
       argumentsToSubmit: { profiles: picked, length: 5 },
     },
     submittedValues,
-    settings: createTestSettings(),
+    theme: createTestSettings().current.value.app.theme.current,
     wasmPromise: new Promise(() => {}),
     selection: {
       selectionRanges: picked,

@@ -58,10 +58,8 @@ import {
 import { PATHS } from '@src/lib/navigation/paths'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
-import { createActor } from 'xstate'
+import { createCommandBar } from '@src/lib/commands/commandBar'
 
 vi.mock('@src/lib/fs-zds', async () => ({
   default: (await import('@chainner/node-path')).posix,
@@ -197,12 +195,9 @@ it.each(['success', 'failure', 'superseded success'] as const)(
         return []
       })
     const navigate = vi.fn()
-    const commandBar = createActor(commandBarMachine, {
-      input: {
-        commands: [],
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
+    const commandBar = createCommandBar({
+      commands: [],
+      wasmInstancePromise: Promise.resolve({} as ModuleType),
     })
     const send = vi.spyOn(commandBar, 'send')
     registry = new Registry()
@@ -310,7 +305,7 @@ it.each(['success', 'failure', 'superseded success'] as const)(
       })
     }
     await vi.waitFor(() => expect(command().disabled).toBe(false))
-    commandBar.start()
+
     try {
       commandBar.send({
         type: 'Add commands',
@@ -319,12 +314,10 @@ it.each(['success', 'failure', 'superseded success'] as const)(
       const enabledDelete = await deleteItem()
       expect(enabledDelete).toBeEnabled()
       fireEvent.click(enabledDelete)
-      expect(commandBar.getSnapshot().context.selectedCommand?.name).toBe(
+      expect(commandBar.context.peek().selectedCommand?.name).toBe(
         DELETE_CLOUD_LIBRARY_COMMAND
       )
-      expect(commandBar.getSnapshot().context.argumentsToSubmit.library).toBe(
-        'empty'
-      )
+      expect(commandBar.context.peek().argumentsToSubmit.library).toBe('empty')
       commandBar.send({ type: 'Close' })
       act(() => {
         projects.value = [{ id: 'project', library_id: 'empty' }]
@@ -334,7 +327,7 @@ it.each(['success', 'failure', 'superseded success'] as const)(
         'Move or delete all projects in this library first.'
       )
       const expectPrefilledName = () => {
-        const { context } = commandBar.getSnapshot()
+        const context = commandBar.context.peek()
         const name = context.currentArgument
         expect(name?.name).toBe('name')
         expect(
@@ -346,7 +339,7 @@ it.each(['success', 'failure', 'superseded success'] as const)(
       fireEvent.click(screen.getByRole('menuitem', { name: /Rename library/ }))
       expectPrefilledName()
 
-      const renameCommand = commandBar.getSnapshot().context.selectedCommand!
+      const renameCommand = commandBar.context.peek().selectedCommand!
       expect(
         isCommandSearchable(renameCommand, new Set([BASE_COMMAND_SCOPE]))
       ).toBe(true)
@@ -356,7 +349,7 @@ it.each(['success', 'failure', 'superseded success'] as const)(
         type: 'Select command',
         data: { command: renameCommand },
       })
-      const libraryArg = commandBar.getSnapshot().context.currentArgument
+      const libraryArg = commandBar.context.peek().currentArgument
       expect(libraryArg?.name).toBe('library')
       expect(
         libraryArg?.inputType === 'options' && libraryArg.options
@@ -383,15 +376,13 @@ it.each(['success', 'failure', 'superseded success'] as const)(
           type: 'Select command',
           data: { command: descriptionCommand },
         })
-        expect(commandBar.getSnapshot().context.currentArgument?.name).toBe(
-          'library'
-        )
+        expect(commandBar.context.peek().currentArgument?.name).toBe('library')
         commandBar.send({
           type: 'Submit argument',
           data: { library: remoteLibrary.id },
         })
         await vi.waitFor(() => {
-          const { context } = commandBar.getSnapshot()
+          const context = commandBar.context.peek()
           const description = context.currentArgument
           expect(description?.name).toBe('description')
           expect(
@@ -425,13 +416,12 @@ it.each(['success', 'failure', 'superseded success'] as const)(
             name: /Set library description/,
           })
         )
-        const { currentArgument, argumentsToSubmit } =
-          commandBar.getSnapshot().context
+        const { currentArgument, argumentsToSubmit } = commandBar.context.peek()
         expect(currentArgument?.name).toBe('description')
         expect(argumentsToSubmit.library).toBe(remoteLibrary.id)
       }
     } finally {
-      commandBar.stop()
+      commandBar.dispose()
     }
     act(() => {
       projects.value = []

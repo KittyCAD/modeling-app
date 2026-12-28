@@ -3,9 +3,8 @@ import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import { commandKey } from '@src/lib/commandUtils'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
+import type { CommandBar } from '@src/lib/commands/commandBar'
 import { contract, contribute, Facet, service } from 'plankton'
-import type { SnapshotFrom } from 'xstate'
 
 export { commandKey } from '@src/lib/commandUtils'
 
@@ -162,12 +161,7 @@ export type CommandScopeService = {
   }
 }
 
-export type CommandSystemService = {
-  actor: CommandBarActorType
-  send: CommandBarActorType['send']
-  useState: () => SnapshotFrom<CommandBarActorType>
-}
-
+export type CommandSystemService = Omit<CommandBar, 'dispose'>
 export function normalizeCommandScopeIds(
   scopes: readonly string[] | undefined
 ): readonly string[] {

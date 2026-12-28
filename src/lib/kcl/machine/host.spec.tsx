@@ -408,7 +408,7 @@ it('retires the dialog and picking capabilities of a closed view', async () => {
   try {
     const { fields: bindings, actor } = view.owner
     const controller = bindings.controller
-    const { fields, results } = view.owner.dialogTarget.getSnapshot().context
+    const { fields, results } = view.owner.dialogTarget.peek()
     expect(view.owner).not.toHaveProperty('model')
     expect(view.owner.results).not.toHaveProperty('source')
     expect(view.owner.results).not.toHaveProperty('controller')
@@ -871,8 +871,7 @@ it.each(['streamed', 'local'] as const)(
       })
       await vi.waitFor(() =>
         expect(
-          first.commandEnv.commands.actor.getSnapshot().context.selectedCommand
-            ?.machineActor
+          first.commandEnv.commands.context.peek().selectedCommand?.target
         ).toBe(original.dialogTarget)
       )
       first.commandEnv.commands.send({ type: 'Close' })
@@ -1404,9 +1403,9 @@ it('toggles the full Home toolbar and promotes matching tools when collapsed', a
       toolbar().getByRole('button', { name: 'Start Sketch' })
     ).toBeEnabled()
     fireEvent.click(toolbar().getByRole('button', { name: 'Extrude' }))
-    const selected = owner.commands.actor.getSnapshot().context.selectedCommand
+    const selected = owner.commands.selectedCommand.peek()
     expect(selected?.name).toBe('Extrude')
-    expect(selected?.machineActor).toBe(owner.dialogTarget)
+    expect(selected?.target).toBe(owner.dialogTarget)
     await act(async () => owner.commands.send({ type: 'Close' }))
     fireEvent.click(less())
     expect(more()).toHaveAttribute('aria-expanded', 'false')
@@ -1506,14 +1505,12 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     await vi.waitFor(() =>
       expect(view.scene.selection.pickingArgument.peek()).toBeDefined()
     )
-    const shared = view.commandEnv.commands.actor
-    expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
+    const shared = view.commandEnv.commands
+    expect(shared.context.peek().selectedCommand?.target).toBe(
       view.owner.dialogTarget
     )
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await vi.waitFor(() =>
-      expect(shared.getSnapshot().matches('Closed')).toBe(true)
-    )
+    await vi.waitFor(() => expect(shared.phase.peek() === 'Closed').toBe(true))
     await vi.waitFor(() =>
       expect(view.scene.selection.pickingArgument.peek()).toBeUndefined()
     )
@@ -1524,13 +1521,11 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
     })
     await screen.findByRole('region', { name: 'Extrude' })
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await vi.waitFor(() =>
-      expect(shared.getSnapshot().matches('Closed')).toBe(true)
-    )
+    await vi.waitFor(() => expect(shared.phase.peek() === 'Closed').toBe(true))
     expect(
-      shared
-        .getSnapshot()
-        .context.commands.some(
+      shared.commands
+        .peek()
+        .some(
           (command) => command.groupId === 'modeling' && command.name === 'Loft'
         )
     ).toBe(true)
@@ -1541,7 +1536,7 @@ it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogu
       })
     )
     await screen.findByRole('region', { name: 'Loft' })
-    expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
+    expect(shared.context.peek().selectedCommand?.target).toBe(
       view.owner.dialogTarget
     )
   } finally {
@@ -1562,12 +1557,12 @@ it('honors shortcut recording, remapped chords, and viewport availability throug
     render(<KclScene context={view.view.context} />)
     await screen.findByRole('toolbar', { name: 'Modeling tools' })
     const canvas = view.scene.sceneInfra.renderer.domElement
-    const shared = view.commandEnv.commands.actor
+    const shared = view.commandEnv.commands
     const keymap = view.commandEnv.keymap
     act(() => canvas.focus())
     const resume = keymap.suspendListening()
     fireEvent.keyDown(canvas, { key: 'e', bubbles: true })
-    expect(shared.getSnapshot().matches('Closed')).toBe(true)
+    expect(shared.phase.peek() === 'Closed').toBe(true)
     resume()
     await act(async () =>
       keymap.savePersistedKeymap({
@@ -1582,25 +1577,23 @@ it('honors shortcut recording, remapped chords, and viewport availability throug
       })
     )
     fireEvent.keyDown(canvas, { key: 'e', bubbles: true })
-    expect(shared.getSnapshot().matches('Closed')).toBe(true)
+    expect(shared.phase.peek() === 'Closed').toBe(true)
     fireEvent.keyDown(canvas, { key: 'g', bubbles: true })
     expect(keymap.partialMatch.peek()).toBe(true)
-    expect(shared.getSnapshot().matches('Closed')).toBe(true)
+    expect(shared.phase.peek() === 'Closed').toBe(true)
     fireEvent.keyDown(canvas, { key: 'e', bubbles: true })
     await screen.findByRole('region', { name: 'Extrude' })
-    expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
+    expect(shared.context.peek().selectedCommand?.target).toBe(
       view.owner.dialogTarget
     )
     expect(keymap.partialMatch.peek()).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await vi.waitFor(() =>
-      expect(shared.getSnapshot().matches('Closed')).toBe(true)
-    )
+    await vi.waitFor(() => expect(shared.phase.peek() === 'Closed').toBe(true))
     act(() => canvas.focus())
     act(() => outside.focus())
     fireEvent.keyDown(outside, { key: 'g', bubbles: true })
     fireEvent.keyDown(outside, { key: 'e', bubbles: true })
-    expect(shared.getSnapshot().matches('Closed')).toBe(true)
+    expect(shared.phase.peek() === 'Closed').toBe(true)
     expect(keymap.partialMatch.peek()).toBe(false)
   } finally {
     outside.remove()
@@ -1806,31 +1799,27 @@ it('routes commands to the focused view and preserves an open palette or dialog 
     )
     const firstCanvas = first.scene.sceneInfra.renderer.domElement
     const secondCanvas = second.scene.sceneInfra.renderer.domElement
-    const shared = first.owner.commands.actor
+    const shared = first.owner.commands
     act(() => firstCanvas.focus())
     fireEvent.keyDown(firstCanvas, { key: 'e', bubbles: true })
     await screen.findByRole('region', { name: 'Extrude' })
-    expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
+    expect(shared.context.peek().selectedCommand?.target).toBe(
       first.owner.dialogTarget
     )
     act(() => secondCanvas.focus())
-    expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
+    expect(shared.context.peek().selectedCommand?.target).toBe(
       first.owner.dialogTarget
     )
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await vi.waitFor(() =>
-      expect(shared.getSnapshot().matches('Closed')).toBe(true)
-    )
+    await vi.waitFor(() => expect(shared.phase.peek() === 'Closed').toBe(true))
     act(() => secondCanvas.focus())
     fireEvent.keyDown(secondCanvas, { key: 'e', bubbles: true })
     await screen.findByRole('region', { name: 'Extrude' })
-    expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
+    expect(shared.context.peek().selectedCommand?.target).toBe(
       second.owner.dialogTarget
     )
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await vi.waitFor(() =>
-      expect(shared.getSnapshot().matches('Closed')).toBe(true)
-    )
+    await vi.waitFor(() => expect(shared.phase.peek() === 'Closed').toBe(true))
     act(() => firstCanvas.focus())
     act(() => first.owner.commands.send({ type: 'Open' }))
     act(() => paletteInput.focus())
@@ -1841,17 +1830,18 @@ it('routes commands to the focused view and preserves an open palette or dialog 
       })
     )
     await screen.findByRole('region', { name: 'Loft' })
-    expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
+    expect(shared.context.peek().selectedCommand?.target).toBe(
       first.owner.dialogTarget
     )
     await act(async () => second.owner.dispose())
-    expect(shared.getSnapshot().context.selectedCommand?.machineActor).toBe(
+    expect(shared.context.peek().selectedCommand?.target).toBe(
       first.owner.dialogTarget
     )
-    expect(shared.getSnapshot().matches('Closed')).toBe(false)
+    expect(shared.phase.peek() === 'Closed').toBe(false)
     await act(async () => first.owner.dispose())
-    expect(shared.getSnapshot().matches('Closed')).toBe(true)
-    expect(shared.getSnapshot().status).toBe('active')
+    expect(shared.phase.peek() === 'Closed').toBe(true)
+    shared.send({ type: 'Open' })
+    expect(shared.phase.peek()).toBe('Selecting command')
   } finally {
     paletteInput.remove()
     cleanupReact()
@@ -2223,13 +2213,10 @@ it('closes the palette when the prepared export loses its Modeling owner', async
     view.commandEnv.commands.send({ type: 'Open' })
     view.commandEnv.commands.send({ type: 'Select command', data: { command } })
     expect(
-      view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
-        ?.machineActor
+      view.commandEnv.commands.context.peek().selectedCommand?.target
     ).toBe(view.owner.dialogTarget)
     await view.owner.dispose()
-    expect(view.commandEnv.commands.actor.getSnapshot().matches('Closed')).toBe(
-      true
-    )
+    expect(view.commandEnv.commands.phase.peek() === 'Closed').toBe(true)
     expect(view.owner.modelExportActions.prepare('Export')).toBeUndefined()
   } finally {
     await view.dispose()
@@ -2441,8 +2428,7 @@ it('keeps model export available in a read-only project without enabling editing
     view.commandEnv.commands.send({ type: 'Open' })
     view.commandEnv.commands.send({ type: 'Select command', data: { command } })
     expect(
-      view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
-        ?.machineActor
+      view.commandEnv.commands.context.peek().selectedCommand?.target
     ).toBe(owner.dialogTarget)
     await runCommand(command, { type: 'step', up: 'y', scale: 'mm' })
     await vi.waitFor(() => expect(exported).toHaveBeenCalled())
@@ -2623,9 +2609,9 @@ it('opens an edit in the originating Modeling view when the row loses focus duri
       screen.getByRole('button', { name: 'Rail' }).focus()
     })
     await vi.waitFor(() =>
-      expect(
-        owner.commands.actor.getSnapshot().context.selectedCommand?.name
-      ).toBe('parameter.edit')
+      expect(owner.commands.context.peek().selectedCommand?.name).toBe(
+        'parameter.edit'
+      )
     )
   } finally {
     cleanupReact()
@@ -2641,9 +2627,7 @@ it('opens Import for the preview destination while Files owns focus', async () =
     owner.commandSource.deactivate()
     machinePresentation(owner, behavior).importFile('cube.step')
     await vi.waitFor(() =>
-      expect(
-        owner.commands.actor.getSnapshot().context.selectedCommand?.name
-      ).toBe('Import')
+      expect(owner.commands.context.peek().selectedCommand?.name).toBe('Import')
     )
   } finally {
     await opened.dispose()

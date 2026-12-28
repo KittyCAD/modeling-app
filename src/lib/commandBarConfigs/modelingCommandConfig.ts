@@ -29,7 +29,7 @@ import type {
   CommandArgumentConfig,
   CommandArgumentOption,
   KclCommandValue,
-  StateMachineCommandSetConfig,
+  CommandSetConfig,
 } from '@src/lib/commandTypes'
 import { isKclCommandValue } from '@src/lib/commandUtils'
 import {
@@ -64,7 +64,7 @@ import { isEnginePrimitiveSelection, isSelections } from '@src/lib/selections'
 import { baseUnitLabels, baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { STEP_SCHEMA_LABELS, StepSchema } from '@src/lib/stepSchema'
 import { hasProperty } from '@src/lib/utils'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { CommandBarContext } from '@src/lib/commands/commandBar'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { ModelingDialogContext } from '@src/lib/kcl/modeling/dialogContext'
 
@@ -387,7 +387,7 @@ const gdtFrameArgOverrides = {
   ...gdtFrameDisplayArgOverrides,
 } as const
 
-export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
+export const modelingCommandConfig: CommandSetConfig<
   ModelingCommands,
   ModelingCommandSchema
 > = {
@@ -544,7 +544,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           ),
         defaultValue: (commandContext) => {
           const machineContext = modelingContext(
-            commandContext.selectedCommand?.machineActor?.getSnapshot()
+            commandContext.selectedCommand?.target?.peek()
           )
           return (
             machineContext?.store.defaultUnit?.current ??
@@ -588,42 +588,40 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           machine.make_model.model ||
           machine.make_model.manufacturer ||
           'Unknown Machine',
-        options: (commandBarContext) => {
-          return Object.values(
-            commandBarContext.machineManager?.machines || []
-          ).map((machine: components['schemas']['MachineInfoResponse']) => ({
-            name:
-              `${machine.id} (${
-                machine.make_model.model || machine.make_model.manufacturer
-              }) (${machine.state.state})` +
-              (machine.hardware_configuration &&
-              machine.hardware_configuration.type !== 'none' &&
-              machine.hardware_configuration.config.nozzle_diameter
-                ? ` - Nozzle Diameter: ${machine.hardware_configuration.config.nozzle_diameter}`
-                : '') +
-              (machine.hardware_configuration &&
-              machine.hardware_configuration.type !== 'none' &&
-              machine.hardware_configuration.config.filaments &&
-              machine.hardware_configuration.config.filaments[0]
-                ? ` - ${
-                    machine.hardware_configuration.config.filaments[0].name
-                  } #${
-                    machine.hardware_configuration.config &&
-                    machine.hardware_configuration.config.filaments[0].color?.slice(
-                      0,
-                      6
-                    )
-                  }`
-                : ''),
-            isCurrent: false,
-            disabled: machine.state.state !== 'idle',
-            value: machine,
-          }))
+        options: (_, modeling) => {
+          return (modeling?.machineManager.machines ?? []).map(
+            (machine: components['schemas']['MachineInfoResponse']) => ({
+              name:
+                `${machine.id} (${
+                  machine.make_model.model || machine.make_model.manufacturer
+                }) (${machine.state.state})` +
+                (machine.hardware_configuration &&
+                machine.hardware_configuration.type !== 'none' &&
+                machine.hardware_configuration.config.nozzle_diameter
+                  ? ` - Nozzle Diameter: ${machine.hardware_configuration.config.nozzle_diameter}`
+                  : '') +
+                (machine.hardware_configuration &&
+                machine.hardware_configuration.type !== 'none' &&
+                machine.hardware_configuration.config.filaments &&
+                machine.hardware_configuration.config.filaments[0]
+                  ? ` - ${
+                      machine.hardware_configuration.config.filaments[0].name
+                    } #${
+                      machine.hardware_configuration.config &&
+                      machine.hardware_configuration.config.filaments[0].color?.slice(
+                        0,
+                        6
+                      )
+                    }`
+                  : ''),
+              isCurrent: false,
+              disabled: machine.state.state !== 'idle',
+              value: machine,
+            })
+          )
         },
-        defaultValue: (commandBarContext) => {
-          return Object.values(
-            commandBarContext.machineManager.machines || []
-          )[0]
+        defaultValue: (_, modeling) => {
+          return (modeling?.machineManager.machines ?? [])[0]
         },
       },
     },
@@ -2358,11 +2356,11 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   },
 }
 
-// TODO: update modelingMachineCommandConfig with satisfies?
+// TODO: update modelingCommandConfig with satisfies?
 
 /** Both machine hosts apply the same machine-API visibility policy. */
 export function modelingCommandsForMachineApi(enabled: boolean) {
-  if (enabled) return modelingMachineCommandConfig
-  const { Make: _make, ...commands } = modelingMachineCommandConfig
+  if (enabled) return modelingCommandConfig
+  const { Make: _make, ...commands } = modelingCommandConfig
   return commands
 }

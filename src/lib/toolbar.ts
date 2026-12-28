@@ -16,8 +16,8 @@ export {
 } from '@src/components/Toolbar/presentation'
 import { selectCommand } from '@src/lib/commandUtils'
 import type { CustomIconName } from '@src/components/CustomIcon'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import type { CommandBar } from '@src/lib/commands/commandBar'
+import { modelingCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import {
   modelingStdLibCommandName,
   modelingStdLibCommandStatus,
@@ -313,7 +313,7 @@ const sketchSolveConstraintItems: ToolbarItem[] = [
   }),
 ]
 
-type ToolbarCommands = Pick<CommandBarActorType, 'send'>
+type ToolbarCommands = Pick<CommandBar, 'send'>
 
 /** Resolve the label and click target together from the same editor selection. */
 export function sketchButton(
@@ -368,7 +368,7 @@ export function buildToolbarConfig(
     }
   ): ToolbarItem & { title: string } => {
     const stdLibName = modelingStdLibCommandName(name)
-    const config = modelingMachineCommandConfig[name]
+    const config = modelingCommandConfig[name]
     const commandConfig = isArray(config) ? undefined : config
     const status = commandConfig?.status ?? modelingStdLibCommandStatus(name)
     return {

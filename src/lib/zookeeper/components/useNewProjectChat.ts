@@ -1,3 +1,4 @@
+import { effect } from '@preact/signals-core'
 import {
   type RefObject,
   useState,
@@ -78,7 +79,7 @@ function createProjectChatStarter({
 
   function askForProject(title?: string) {
     const commands = app.commands
-    if (!commands.actor.getSnapshot().matches('Closed')) {
+    if (commands.phase.peek() !== 'Closed') {
       onError?.('Finish the current command, then try again.')
       return
     }
@@ -92,14 +93,11 @@ function createProjectChatStarter({
       onSubmit: details.resolve,
     })
     commands.send({ type: 'Open' })
-    const subscription = commands.actor.subscribe((snapshot) => {
-      if (snapshot.matches('Closed')) {
-        subscription.unsubscribe()
-        details.resolve(undefined)
-      }
+    const stop = effect(() => {
+      if (commands.phase.value === 'Closed') details.resolve(undefined)
     })
     commands.send({ type: 'Select command', data: { command } })
-    return details.promise
+    return details.promise.finally(stop)
   }
 
   return async function start(
