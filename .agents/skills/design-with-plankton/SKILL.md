@@ -108,6 +108,19 @@ accepting a plain function value would be ambiguous with a source to execute.
 
 ## Give each shared interaction one owner
 
+Keep workflow decisions outside React. A component can render choices, manage
+focus and menu state, start a request, and cancel it when the view goes away.
+Put eligibility, ranking, target selection, and writes in ordinary functions
+that a command or test can call without mounting the component. Pass the
+operation its target and cancellation signal. After an await, check that the
+target still matches before changing it.
+
+When several surfaces show the same facts, compute them once for the resource
+they describe. For example, the status bar, Area headers, and CodeMirror share
+[one diagnostic report per Editor Area group](../../../src/lib/editorProblems/diagnostics.ts).
+Each surface can choose which details to display. Test provider removal with
+two surfaces open and test cancellation directly on the operation.
+
 Let contributors report facts or supply operations. The system coordinating
 the interaction combines those inputs and decides what the user sees. Keep
 predicates synchronous and free of side effects when the answer is already

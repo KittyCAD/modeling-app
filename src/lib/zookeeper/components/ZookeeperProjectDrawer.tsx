@@ -106,6 +106,8 @@ function ProjectDrawerView({
   }) {
   useSignals()
   const railRef = useRef<HTMLElement>(null)
+  const railHasKeyboardFocus = () =>
+    Boolean(railRef.current?.querySelector(':focus-visible'))
   const [showProjectChats, setShowProjectChats] = useState(() => {
     try {
       return window.localStorage.getItem(projectChatsVisibleKey) !== 'false'
@@ -120,13 +122,14 @@ function ProjectDrawerView({
   const [expanded, setExpanded] = useState(false)
   const [projectCount, setProjectCount] = useState(PROJECT_PAGE_SIZE)
   const railHovered = useRef(false)
-  const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
-    key: string
-    source: ConversationPreviewSource
-    anchor?: HTMLElement
-  }>(() => {
-    if (!railHovered.current) setExpanded(false)
-  })
+  const { preview, setPreview, keep, close, dismiss, replyInput } =
+    useConversationPreview<{
+      key: string
+      source: ConversationPreviewSource
+      anchor?: HTMLElement
+    }>(() => {
+      if (!railHovered.current && !railHasKeyboardFocus()) setExpanded(false)
+    })
   useLayoutEffect(() => {
     if (!expanded || !preview || preview.anchor) return
     const anchor = railRef.current?.querySelector<HTMLElement>(
@@ -204,7 +207,7 @@ function ProjectDrawerView({
   const question = composing || previewed?.question ? previewed : undefined
   const leaveDrawer = () => {
     if (question) close()
-    else setExpanded(false)
+    else if (!railHasKeyboardFocus()) setExpanded(false)
   }
 
   const activate = (item: RailConversation) => {
@@ -323,7 +326,12 @@ function ProjectDrawerView({
                   if (source === 'thumbnail' && preview.source === 'summary')
                     return
                 }
-                if (source !== 'compose' && !question) return
+                if (
+                  source !== 'compose' &&
+                  (!question || replyInput.current === document.activeElement)
+                ) {
+                  return
+                }
                 if (source === 'thumbnail') setExpanded(false)
                 setPreview({ key, anchor, source })
               }}
@@ -376,6 +384,7 @@ function ProjectDrawerView({
               key={question.key}
               question={composing ? undefined : question.question}
               anchor={preview.anchor}
+              replyInputRef={replyInput}
               onReply={(answer) =>
                 runAction(question.project, question.id, {
                   type: 'prompt',

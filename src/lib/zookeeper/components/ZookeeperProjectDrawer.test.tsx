@@ -11,6 +11,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 
 const registry = vi.hoisted(() => ({
@@ -258,6 +259,47 @@ it('expands only the loaded chats with the project row’s More button', () => {
   ).toBeNull()
 })
 
+it('keeps the drawer open while tabbing between chats until focus leaves', async () => {
+  registry.required.mockReturnValue({})
+  registry.observe.mockReturnValue(signal([historyProject]))
+  render(
+    <ZookeeperProjectDrawer
+      paneToggle={null}
+      activeId={signal(undefined)}
+      currentProject={signal(undefined)}
+      projectModificationTimes={signal(new Map())}
+      history={{
+        hasMore: signal(false),
+        loading: signal(false),
+        loadMore: vi.fn(),
+      }}
+      home={drawerHome(() => [
+        summary('one', 'First'),
+        summary('two', 'Second'),
+      ])}
+      open={signal(false)}
+      openProject={vi.fn()}
+      selectedKey={signal(undefined)}
+    />
+  )
+
+  const user = userEvent.setup()
+  act(() => screen.getByRole('button', { name: 'Open History' }).focus())
+  await user.tab()
+  expect(screen.getByRole('button', { name: /History: First/ })).toHaveFocus()
+  await user.tab()
+  await user.tab()
+  const second = () => screen.queryByRole('button', { name: /History: Second/ })
+  expect(second()).toHaveFocus()
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  })
+  expect(second()).toHaveFocus()
+
+  act(() => second()?.blur())
+  expect(second()).toBeNull()
+})
+
 it('shows project More at the bottom only when another project has conversations', () => {
   registry.required.mockReturnValue({})
   const eligible = Array.from(
@@ -370,6 +412,130 @@ it('loads older chats even when their project has no drawer row yet', async () =
     screen.getByRole('group', { name: 'History conversations' })
   ).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Load older chats' })).toBeNull()
+})
+
+it.each(['question', 'complete'] as const)(
+  'keeps the focused reply when the pointer leaves the popup (%s)',
+  async (status) => {
+    registry.required.mockReturnValue({})
+    registry.observe.mockReturnValue(signal([historyProject]))
+    const home = drawerHome(() => [
+      {
+        ...summary('saved', 'Thickness'),
+        status,
+        question: status === 'question' ? 'How thick?' : undefined,
+      },
+    ])
+    const runConversationAction = vi.fn(async () => undefined)
+    home.runConversationAction = runConversationAction
+    render(
+      <ZookeeperProjectDrawer
+        paneToggle={null}
+        activeId={signal(undefined)}
+        currentProject={signal(undefined)}
+        projectModificationTimes={signal(new Map())}
+        history={{
+          hasMore: signal(false),
+          loading: signal(false),
+          loadMore: vi.fn(),
+        }}
+        home={home}
+        open={signal(false)}
+        openProject={vi.fn()}
+        selectedKey={signal(undefined)}
+      />
+    )
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Open History' }))
+    if (status === 'complete') {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Reply to Thickness' })
+      )
+    }
+    const reply = screen.getByRole('textbox', { name: 'Reply to Zookeeper' })
+    act(() => reply.focus())
+    fireEvent.change(reply, { target: { value: 'Use 3' } })
+    vi.useFakeTimers()
+    try {
+      fireEvent.mouseLeave(reply)
+      act(() => {
+        vi.runOnlyPendingTimers()
+      })
+      expect(reply).toHaveFocus()
+      expect(reply).toHaveValue('Use 3')
+    } finally {
+      vi.useRealTimers()
+    }
+
+    fireEvent.change(reply, { target: { value: 'Use 3 mm' } })
+    fireEvent.keyDown(reply, { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(runConversationAction).toHaveBeenCalledExactlyOnceWith(
+      historyProject,
+      'saved',
+      expect.any(Function),
+      { type: 'prompt', prompt: 'Use 3 mm' }
+    )
+    expect(
+      screen.queryByRole('button', { name: 'New chat in History' })
+    ).toBeNull()
+  }
+)
+
+it('switches question previews on hover until the reply has focus', () => {
+  registry.required.mockReturnValue({})
+  registry.observe.mockReturnValue(signal([historyProject]))
+  const home = drawerHome(() => [
+    {
+      ...summary('width', 'Width'),
+      status: 'question',
+      question: 'How wide?',
+    },
+    {
+      ...summary('thickness', 'Thickness'),
+      status: 'question',
+      question: 'How thick?',
+    },
+  ])
+  render(
+    <ZookeeperProjectDrawer
+      paneToggle={null}
+      activeId={signal(undefined)}
+      currentProject={signal(undefined)}
+      projectModificationTimes={signal(new Map())}
+      history={{
+        hasMore: signal(false),
+        loading: signal(false),
+        loadMore: vi.fn(),
+      }}
+      home={home}
+      open={signal(false)}
+      openProject={vi.fn()}
+      selectedKey={signal(undefined)}
+    />
+  )
+
+  fireEvent.focus(screen.getByRole('button', { name: 'Open History' }))
+  const width = screen.getByRole('button', { name: /History: Width/ })
+  act(() => width.focus())
+  expect(screen.getByText('How wide?')).toBeVisible()
+  fireEvent.mouseEnter(
+    screen.getByRole('button', { name: /History: Thickness/ })
+  )
+  expect(screen.getByText('How thick?')).toBeVisible()
+
+  const reply = screen.getByRole('textbox', { name: 'Reply to Zookeeper' })
+  act(() => reply.focus())
+  fireEvent.change(reply, { target: { value: 'Use 3' } })
+  fireEvent.mouseEnter(width)
+  expect(reply).toHaveFocus()
+  expect(reply).toHaveValue('Use 3')
+  expect(screen.getByText('How thick?')).toBeVisible()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reply to Width' }))
+  expect(
+    screen.getByRole('dialog', { name: 'Conversation from History' })
+  ).toBeVisible()
 })
 
 it('remembers hidden projects and keeps the chat pane available', () => {

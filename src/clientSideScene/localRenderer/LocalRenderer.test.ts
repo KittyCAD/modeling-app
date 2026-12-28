@@ -171,6 +171,7 @@ function fakeGpu() {
       updateView: vi.fn(),
       setTheme: vi.fn(),
       getBounds: vi.fn(() => new Box3()),
+      getVisibleBounds: vi.fn(() => new Box3()),
       getSelectionBounds: vi.fn(() => new Box3()),
       getPickTargets: vi.fn(() => []),
       setHovered: vi.fn(() => false),
@@ -1118,7 +1119,7 @@ describe('local GLB loading', () => {
         expect(camControls.zoomToFit).toHaveBeenCalledOnce()
         f.done(false)
         expect(f.state.nativePreviewNotice?.textContent).toBe(
-          'Model couldn’t be updated'
+          'Preview only · model update failed'
         )
         if (manualZoom) camControls.zoomInteractionRevision += 1
         camControls.zoomToFit.mockClear()
@@ -1133,6 +1134,29 @@ describe('local GLB loading', () => {
       }
     }
   )
+
+  it('frames visible callouts in camera coordinates and excludes them from execution previews', async () => {
+    const f = fixture()
+    try {
+      f.done()
+      await f.renderer.modelLoadSettled
+      f.renderer.setDefaultPlaneVisibility({ xy: false, xz: false, yz: false })
+      const model = f.renderer.getFitBounds()
+      if (!model) throw new Error('Missing model bounds')
+      const callout = new Box3(new Vector3(2, 3, 4), new Vector3(3, 5, 6))
+      f.gpu.mbdRenderer.getVisibleBounds.mockReturnValue(callout)
+      const expected = new Box3(
+        new Vector3(2000, -6000, 3000),
+        new Vector3(3000, -4000, 5000)
+      )
+      expect(model.containsBox(expected)).toBe(false)
+      expect(f.renderer.getFitBounds()).toEqual(model.clone().union(expected))
+      f.state.executionPreviewModel = new Group()
+      expect(f.renderer.getFitBounds()).toBeUndefined()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
 
   it('keeps planes in fit bounds until their visibility update follows the model load', async () => {
     const f = fixture()
@@ -1969,7 +1993,7 @@ describe('local GLB loading', () => {
     f.done(false)
     expect(f.state.executionPreviewModel).toBe(preview)
     expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Model couldn’t be updated'
+      'Preview only · model update failed'
     )
     f.renderer.setPickingEnabled(true)
     expect(await f.pick(true)).toEqual({})
@@ -2162,6 +2186,55 @@ describe('local GLB loading', () => {
     }
   })
 
+  it.each(['visible', 'worker', 'export'])(
+    'refreshes surviving solids when an earlier preview is %s at failure',
+    async (phase) => {
+      const worker = stubPreviewWorker()
+      const f = fixture()
+      try {
+        const send = f.manager.engineCommandManager.sendCommand
+        const first =
+          Promise.withResolvers<ReturnType<typeof nativeExportResponse>>()
+        send.mockResolvedValue(nativeExportResponse())
+        if (phase === 'export') send.mockReturnValueOnce(first.promise)
+        f.manager.isExecutingSignal.value = true
+        f.state.nextExecutionPreviewAt = 0
+        const early = f.state.captureExecutionPreview(previewCheckpoint)
+        expect(send).toHaveBeenCalledOnce()
+        if (phase !== 'export') await early
+        if (phase === 'visible') {
+          worker.onmessage?.(previewWorkerResult(worker))
+          expect(f.state.executionPreviewModel).not.toBeNull()
+        }
+        f.state.nextExecutionPreviewAt = performance.now() + 2000
+        await f.state.captureExecutionPreview(previewCheckpoint)
+        expect(send).toHaveBeenCalledOnce()
+        f.manager.execState.engineSceneGeneration = 1
+        f.done(false)
+        if (phase === 'export') {
+          first.resolve(nativeExportResponse())
+          await early
+        }
+        if (phase !== 'visible') worker.onmessage?.(previewWorkerResult(worker))
+        const partial = f.state.executionPreviewModel
+        await vi.waitFor(() =>
+          expect(worker.postMessage).toHaveBeenCalledTimes(2)
+        )
+        expect(send).toHaveBeenCalledTimes(2)
+        worker.onmessage?.(previewWorkerResult(worker))
+        expect(f.state.executionPreviewModel).not.toBeNull()
+        expect(f.state.executionPreviewModel).not.toBe(partial)
+        expect(send).toHaveBeenCalledTimes(2)
+        expect(f.manager.rustContext.export).not.toHaveBeenCalled()
+        expect(f.state.nativePreviewNotice?.textContent).toBe(
+          'Preview only · model update failed'
+        )
+      } finally {
+        f.renderer.dispose()
+      }
+    }
+  )
+
   it('captures surviving geometry for an early failure without requesting final GLTF', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()
@@ -2177,7 +2250,7 @@ describe('local GLB loading', () => {
     onmessage(result)
     expect(f.state.executionPreviewModel).not.toBeNull()
     expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Model couldn’t be updated'
+      'Preview only · model update failed'
     )
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
     f.manager.path = '/other.kcl'

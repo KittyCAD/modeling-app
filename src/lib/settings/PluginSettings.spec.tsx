@@ -1,3 +1,4 @@
+import { TestNavigation } from '@src/test-setup/navigation'
 import { App } from '@src/lib/app'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { SettingsView } from '@src/routes/Settings'
@@ -6,7 +7,6 @@ import userEvent from '@testing-library/user-event'
 import { act, render, screen } from '@testing-library/react'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { factory, plugins } from 'plankton'
-import { MemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 
 vi.mock(import('@src/lib/settings/settingsUtils'), async (original) => ({
@@ -50,9 +50,9 @@ it('keeps the saved preference on after a load failure and clears the warning on
     if (!plugin) throw new Error('Missing example plugin')
     const controller = app.registry.required(plugin.service)
     const view = render(
-      <MemoryRouter initialEntries={['/home/settings?tab=plugins']}>
+      <TestNavigation initialEntries={['/home/settings?tab=plugins']}>
         <SettingsView projectPath="/project" />
-      </MemoryRouter>
+      </TestNavigation>
     )
     const toggle = screen.getByRole('checkbox', { name: 'Example plugin' })
     expect(toggle).not.toBeChecked()

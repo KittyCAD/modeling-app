@@ -5,6 +5,7 @@ import {
 } from '@src/lib/projectSession/next/contract'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { lazy } from 'react'
+import { jobNavigation } from '@src/lib/manufacturing/navigation'
 import { contribute, factory, provide } from 'plankton'
 import { modelingStatusItemsFacet } from '@src/lib/kcl/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
@@ -15,6 +16,7 @@ import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
   workspaceTabsService,
+  navigationFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   type AreaContribution,
@@ -145,7 +147,7 @@ function manufactureWorkspace(): WorkspaceCandidate {
       id: 'manufacture',
       label: 'Manufacture',
       defaultScope: 'global',
-      scopes: ['global', 'project', 'file'],
+      scopes: ['global', 'project'],
       defaultVersion: 2,
       layout: {
         kind: 'split',
@@ -182,6 +184,16 @@ const browsing = factory({
         const active = store?.selection.value
         if (!active || active.workspace.id !== 'manufacture') return
         const tab = store?.items.value.find((t) => t.id === active.tabId)
+        // History can restore job details without invoking the open-job action.
+        // Dismiss only this tab's form. Its draft still belongs to the account.
+        if (
+          tab?.scope === 'global' &&
+          tab.resource?.kind === 'manufacturing.job'
+        ) {
+          const view = manufacturing.current.value?.value.view
+          if (view?.target.peek()?.tabId === tab.id) view.close()
+          return
+        }
         if (!tab || tab.scope === 'global' || tab.opening.signal.aborted) return
         const { arrangement, fileAreas } = active
         const previous = seen.get(arrangement)
@@ -229,8 +241,12 @@ const browsing = factory({
     },
   }),
 })
+// Keep the address recognizable while the optional workspace is disabled.
+const jobAddress = contribute(navigationFacet, () => jobNavigation)
+const workspace = contribute(workspaceDefinitionsFacet, manufactureWorkspace)
+export const manufacturingNavigation = [jobAddress, workspace]
 
-export default createZdsPlugin({
+const manufacturing = createZdsPlugin({
   id: 'factory',
   title: 'Manufacture',
   description:
@@ -239,6 +255,7 @@ export default createZdsPlugin({
     [
       account,
       browsing,
+      workspace,
       contribute(modelingStatusItemsFacet, () => ({
         id: 'factory.request',
         workspace: 'hidden' as const,
@@ -250,7 +267,8 @@ export default createZdsPlugin({
         })),
       })),
       ...areas.map((item) => contribute(workspaceAreasFacet, () => item)),
-      contribute(workspaceDefinitionsFacet, manufactureWorkspace),
     ],
   ],
 })
+
+export default [jobAddress, ...manufacturing]

@@ -1,6 +1,6 @@
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import env, {
@@ -44,7 +44,7 @@ import {
   GLOBAL_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import toast from 'react-hot-toast'
 
 // A missing library folder counts as empty; creating the project creates it.

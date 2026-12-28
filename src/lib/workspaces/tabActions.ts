@@ -1,34 +1,24 @@
-import { projectOrigin } from '@src/lib/projectSession/next/types'
+import { libraryHref } from '@src/lib/projectLibraries/navigation'
 import { computed } from '@preact/signals-core'
+import toast from 'react-hot-toast'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
-import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { libraryView } from '@src/lib/workspaces/presets'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { reportRejection } from '@src/lib/trap'
 import {
   historyForTab,
-  isReusableProjectTab,
+  findOpenProjectTab,
   isDesignDraft,
   workspaceIdForTab,
   recentProjectHref,
-  recentProjectRef,
   workspaceTabHistory,
   type RecentProject,
   type WorkspaceTab,
   type createWorkspaceTabs,
 } from '@src/lib/workspaces/tabs'
-
-function showsWorkspaceTabs(path: string | undefined) {
-  return (
-    !!path &&
-    (path === PATHS.HOME ||
-      [PATHS.LIBRARY, PATHS.PROJECT, PATHS.LOCAL].some((prefix) =>
-        path.startsWith(prefix + '/')
-      ))
-  )
-}
 
 /** The strip and keymap share one close operation, including saves for the last claim. */
 export function createTabActions(
@@ -72,6 +62,35 @@ export function createTabActions(
           return state?.dirty || state?.saving
         }) ?? []
       for (const editor of unsaved()) {
+        const explainFailure = (error: Error) => {
+          reportRejection(error)
+          const opening = editors?.openingFor(editor)
+          if (!opening) return
+          // Only the visible project has save feedback in the toolbar.
+          const items = store.items.peek()
+          const active = items.find((tab) => tab.id === store.activeId.peek())
+          if (active && active.scope !== 'global' && active.opening === opening)
+            return
+          const tab = targets.find(
+            (item) => item.scope !== 'global' && item.opening === opening
+          )
+          if (!tab) return
+          const title = opening.project.peek().metadata.title
+          const duplicate = items.some(
+            (item) =>
+              item.scope !== 'global' &&
+              item.opening !== opening &&
+              item.opening.project.peek().metadata.title.normalize() ===
+                title.normalize()
+          )
+          const label = duplicate
+            ? `tab ${items.indexOf(tab) + 1} (“${title}”)`
+            : `“${title}”`
+          toast.error(
+            `Couldn’t close ${label}. If saving still fails, choose Retry in that tab.`,
+            { id: `background-tab-save:${tab.id}` }
+          )
+        }
         const source = editor.src.peek()
         if (save && source && save.state(editor).peek().saving) {
           // Undo can match the last completed save while an older edit is still writing.
@@ -79,7 +98,7 @@ export function createTabActions(
           if (!stillCurrent()) return
           const error = waiting ?? save.state(editor).peek().error
           if (error instanceof Error) {
-            reportRejection(error)
+            explainFailure(error)
             return
           }
         }
@@ -87,7 +106,7 @@ export function createTabActions(
         const error = await save.save(editor)
         if (!stillCurrent()) return
         if (error instanceof Error) {
-          reportRejection(error)
+          explainFailure(error)
           return
         }
       }
@@ -118,8 +137,10 @@ export function createTabActions(
               ? historyForTab(neighbor)
               : { emptyWorkspace: true },
             replace: true,
+            onCommit: () => {
+              switched = true
+            },
           })
-          switched = true
         })
         if (!switched || !stillCurrent() || unsaved().length) return
       }
@@ -131,12 +152,9 @@ export function createTabActions(
 
   async function selectTab(tab: WorkspaceTab) {
     const router = getRouter()
-    if (
-      !router ||
-      store.activeId.peek() === tab.id ||
-      !store.items.peek().includes(tab)
-    )
-      return
+    if (!router || !store.items.peek().includes(tab)) return
+    // The old tab stays selected while its replacement loads.
+    if (store.activeId.peek() === tab.id) return router.cancelPending()
     await transitionTab(store, tab, () => {
       // The transition callback can run after a close, rebind or provider change.
       if (getRouter() !== router || !store.items.peek().includes(tab)) return
@@ -148,44 +166,59 @@ export function createTabActions(
   // Opening can resume any working Tab. Selection must also preserve the
   // requested Workspace, even when another Tab already owns the opening.
   function activateOpenProject(entry: RecentProject, workspace?: string) {
-    const destination = recentProjectRef(entry)
-    if (!destination) return
-    const open = store.items.peek().find((tab) => {
-      if (tab.scope === 'global' || !isReusableProjectTab(tab)) return false
-      if (workspace && workspaceIdForTab(tab) !== workspace) return false
-      const project = tab.opening.project.peek()
-      if (project.version) return false
-      const origin = projectOrigin(project)
-      return destination.kind === 'local'
-        ? origin.type === 'local' && origin.path === destination.path
-        : origin.type === 'cloud' && origin.projectId === destination.id
-    })
+    const open = findOpenProjectTab(store.items.peek(), entry, workspace)
     if (open) return selectTab(open)
   }
 
   return {
     canNavigate: computed(() => !!getRouter()),
-    visible: computed(() =>
-      showsWorkspaceTabs(getRouter()?.location.value.pathname)
-    ),
+    visible: computed(() => {
+      const shell = getRouter()?.selection.value.shell
+      return shell?.kind === 'home' || shell?.project === true
+    }),
     selectTab,
     openGlobal: async (
-      target: string | { kind: 'designDraft' },
+      target:
+        | string
+        | { kind: 'designDraft' }
+        | { kind: 'destination'; workspace: string; fresh?: boolean },
       areaId?: string,
       params?: Record<string, string>
     ) => {
       const router = getRouter()
       if (!router) return
-      const draft = typeof target !== 'string'
-      const workspace = draft ? 'design' : target
-      const existing = store.items.peek().find((tab) => {
+      const draft = typeof target !== 'string' && target.kind === 'designDraft'
+      const destination =
+        typeof target !== 'string' && target.kind === 'destination'
+          ? target
+          : undefined
+      const workspace =
+        typeof target === 'string'
+          ? target
+          : draft
+            ? 'design'
+            : target.workspace
+      const items = store.items.peek()
+      const matches = (tab: WorkspaceTab) => {
         if (draft) return isDesignDraft(tab)
         if (isDesignDraft(tab)) return false
-        if (tab.scope !== 'global') return false
-        const [path] = tab.href.split('?')
-        return path === PATHS.HOME && workspaceIdForTab(tab) === workspace
-      })
-      const search = new URLSearchParams(existing?.href.split('?')[1])
+        if (tab.scope !== 'global' || (!destination && tab.resource))
+          return false
+        return (
+          (workspaceIdForTab(tab) ?? tab.resource?.defaultWorkspace) ===
+          workspace
+        )
+      }
+      // Explicit destinations replace the resource in the current presentation.
+      // Resuming a workspace can instead keep its own guide and other options.
+      const existing = destination?.fresh
+        ? undefined
+        : (items.find(
+            (tab) => tab.id === store.activeId.peek() && matches(tab)
+          ) ?? items.find(matches))
+      const search = new URLSearchParams(
+        destination ? undefined : existing?.href.split('?')[1]
+      )
       search.set('workspace', workspace)
       // One-shot actions belong to this navigation. Keep the selected setup guide.
       search.delete('action')
@@ -242,7 +275,7 @@ export function createTabActions(
       const router = getRouter()
       if (!router) return
       const href = focus
-        ? PATHS.LIBRARY + '/' + encodeURIComponent(focus.libraryId)
+        ? libraryHref(focus.libraryId)
         : PATHS.HOME + '?workspace=' + libraryView.id
       await transitionTab(store, 'new', () =>
         router.navigate(href, {

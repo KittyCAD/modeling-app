@@ -21,8 +21,8 @@ const document = Schema.Struct({
   version: Schema.Literal(1),
   id: Schema.String.pipe(Schema.pattern(/^[a-zA-Z0-9_-]{1,80}$/)),
   label: Schema.NonEmptyTrimmedString,
-  defaultScope: Schema.Literal('file', 'project'),
-  scopes: Schema.optional(Schema.Array(Schema.Literal('file', 'project'))),
+  defaultScope: Schema.Literal('project'),
+  scopes: Schema.optional(Schema.Array(Schema.Literal('project'))),
   defaultVersion: Schema.Positive.pipe(Schema.int()),
   fileRules: Schema.optional(Schema.Array(WorkspaceFileRule)),
   layout: layoutSchema,
@@ -35,11 +35,7 @@ export function parseDefinition(text: string): Workspace | undefined {
       version: _,
       ...item
     } = Schema.decodeUnknownSync(document)(JSON.parse(text))
-    if (
-      !validLayout(item.layout) ||
-      (item.defaultScope === 'project' && item.fileRules)
-    )
-      return
+    if (!validLayout(item.layout)) return
     return { ...item, id: 'shared.' + item.defaultScope + '.' + id }
   } catch {
     return
@@ -118,8 +114,7 @@ export function projectDefinitions(
               priority: workspace.fileRules?.length ? 1 : -1,
               matches: ({ tab }) => {
                 if (tab.scope === 'global') return false
-                const project =
-                  tab.scope === 'file' ? tab.file.project : tab.project
+                const project = tab.project
                 return (
                   key ===
                   (project.kind === 'cloud'

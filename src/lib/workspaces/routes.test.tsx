@@ -1,20 +1,21 @@
 import {
+  dialogs,
   buildDialogUrl,
   buildDialogReturnUrl,
-  PATHS,
-} from '@src/lib/routePaths'
+} from '@src/lib/navigation/paths'
+import { useNavigation } from '@src/lib/navigation/NavigationView'
+import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { createWorkspaceRoutes } from '@src/lib/workspaces/routes'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
+import { registerScope } from '@src/lib/workspaces/registry/tabScopes'
 import { Registry } from 'plankton'
 import { workspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-// eslint-disable-next-line zds/no-react-router-hooks -- Exercise the dialog route's real relative close navigation.
-import { useNavigate, useLocation } from 'react-router-dom'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 
-vi.mock('@src/hooks/useQueryParamEffects', () => ({
-  useQueryParamEffects: () => {},
+vi.mock('@src/lib/navigation/useLaunchEffects', () => ({
+  useLaunchEffects: () => {},
 }))
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
@@ -43,8 +44,8 @@ function DraftEditor() {
   )
 }
 function Dialog({ name }: { name: string }) {
-  const navigate = useNavigate()
-  const location = useLocation()
+  const { navigate } = useNavigation()
+  const location = useNavigation().entry
   return (
     <section role="dialog" aria-label={name}>
       <button
@@ -52,7 +53,7 @@ function Dialog({ name }: { name: string }) {
           void navigate(
             buildDialogReturnUrl(
               location.pathname,
-              name === 'Settings' ? PATHS.SETTINGS : PATHS.TELEMETRY,
+              name === 'Settings' ? dialogs.settings : dialogs.telemetry,
               location.search
             )
           )
@@ -64,7 +65,23 @@ function Dialog({ name }: { name: string }) {
   )
 }
 
-let router: ReturnType<typeof createMemoryRouter> | undefined
+async function projectInputs() {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  await registry.configure([
+    registerScope(
+      projectScope,
+      () => {},
+      () => ({
+        connect: () => () => {},
+        read: () => ({ header: { scopes: [] }, content: null }),
+      })
+    ),
+  ])
+  return workspaceShellInputs(registry)
+}
+
+let router: ReturnType<typeof testNavigation> | undefined
 afterEach(() => {
   cleanup()
   router?.dispose()
@@ -81,15 +98,13 @@ it.each([
   async (projectUrl) => {
     const initial = new URL(projectUrl, 'https://app.zoo.dev')
     const loader = vi.fn(() => null)
-    router = createMemoryRouter(
+    router = testNavigation(
       createWorkspaceRoutes({
-        inputs: workspaceShellInputs(new Registry()),
-        project: loader,
-        local: loader,
+        inputs: await projectInputs(),
       }),
-      { initialEntries: [projectUrl] }
+      { loadProject: loader, initialEntries: [projectUrl] }
     )
-    render(<RouterProvider router={router} />)
+    render(<TestView router={router} />)
     const editor = await screen.findByRole('textbox', { name: 'Editor draft' })
     fireEvent.change(editor, { target: { value: 'unsaved code' } })
     for (const dialog of ['Settings', 'Telemetry']) {
@@ -97,7 +112,7 @@ it.each([
         router!.navigate(
           buildDialogUrl(
             initial.pathname,
-            dialog === 'Settings' ? PATHS.SETTINGS : PATHS.TELEMETRY,
+            dialog === 'Settings' ? dialogs.settings : dialogs.telemetry,
             initial.search,
             dialog === 'Settings' ? 'user' : undefined
           )
@@ -109,15 +124,13 @@ it.each([
       await act(() => router!.navigate(1))
       fireEvent.click(screen.getByRole('button', { name: `Close ${dialog}` }))
       await vi.waitFor(() =>
-        expect(
-          router!.state.location.pathname + router!.state.location.search
-        ).toBe(projectUrl)
+        expect(router!.entry.pathname + router!.entry.search).toBe(projectUrl)
       )
       expect(screen.getByRole('textbox', { name: 'Editor draft' })).toBe(editor)
       expect(editor).toHaveValue('unsaved code')
       expect(loader).toHaveBeenCalledTimes(1)
     }
-    await act(() => router!.revalidate())
+    await act(() => router!.refresh())
     expect(loader).toHaveBeenCalledTimes(2)
     await act(() =>
       router!.navigate(projectUrl.replace(/[^/]+$/, 'other-project'))
@@ -133,15 +146,13 @@ it.each([
   ['/local/%2Fprojects%2Fpart/telemetry', 'Telemetry'],
 ])('opens %s directly and returns to the same project', async (url, dialog) => {
   const loader = vi.fn(() => null)
-  router = createMemoryRouter(
+  router = testNavigation(
     createWorkspaceRoutes({
-      inputs: workspaceShellInputs(new Registry()),
-      project: loader,
-      local: loader,
+      inputs: await projectInputs(),
     }),
-    { initialEntries: [url] }
+    { loadProject: loader, initialEntries: [url] }
   )
-  render(<RouterProvider router={router} />)
+  render(<TestView router={router} />)
   expect(await screen.findByRole('dialog', { name: dialog })).toBeVisible()
   const editor = screen.getByRole('textbox', { name: 'Editor draft' })
   fireEvent.change(editor, { target: { value: 'unsaved code' } })
@@ -149,7 +160,7 @@ it.each([
   await vi.waitFor(() =>
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   )
-  expect(router.state.location.pathname).toBe(
+  expect(router.entry.pathname).toBe(
     url.replace(/\/(settings|telemetry).*$/, '')
   )
   expect(screen.getByRole('textbox', { name: 'Editor draft' })).toBe(editor)

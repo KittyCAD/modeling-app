@@ -21,9 +21,11 @@ const BUTTON_ZOOM = 1.5
 export function ImageCanvas({
   source,
   name,
+  onDecode,
 }: {
   source: Blob | string
   name: string
+  onDecode?: (success: boolean) => void
 }) {
   const viewport = useRef<HTMLDivElement>(null)
   const image = useRef<HTMLImageElement>(null)
@@ -36,6 +38,7 @@ export function ImageCanvas({
       : object?.blob === source
         ? object.url
         : undefined
+  const [dimensions, setDimensions] = useState<string>()
   const [failed, setFailed] = useState<string>()
 
   function zoomBy(ratio: number, cursor?: ReactWheelEvent) {
@@ -87,6 +90,7 @@ export function ImageCanvas({
   }, [])
 
   useEffect(() => {
+    setDimensions(undefined)
     setFailed(undefined)
     if (typeof source === 'string') return
     const url = URL.createObjectURL(source)
@@ -133,6 +137,11 @@ export function ImageCanvas({
                 draggable={false}
                 className={styles.image}
                 onLoad={({ currentTarget: img }) => {
+                  onDecode?.(true)
+                  if (typeof source !== 'string')
+                    setDimensions(
+                      img.naturalWidth + ' × ' + img.naturalHeight + ' px'
+                    )
                   // An SVG without width and height has no layout size of its own.
                   // Chrome rounds the natural width of a very narrow one down to 0.
                   img.width = img.naturalWidth || (img.naturalHeight ? 1 : 300)
@@ -141,7 +150,10 @@ export function ImageCanvas({
                   img.style.minHeight = '1px'
                   if (!fitted.current) fitImage(0)
                 }}
-                onError={() => setFailed(url)}
+                onError={() => {
+                  setFailed(url)
+                  onDecode?.(false)
+                }}
               />
             )}
           </div>
@@ -175,7 +187,15 @@ export function ImageCanvas({
                 +
               </button>
             </div>
-            <p className={styles.hint}>Drag to pan, scroll to zoom</p>
+            <p className={styles.hint}>
+              {dimensions && (
+                <>
+                  {dimensions}
+                  <br />
+                </>
+              )}
+              Drag to pan, scroll to zoom
+            </p>
           </>
         )}
       </TransformWrapper>

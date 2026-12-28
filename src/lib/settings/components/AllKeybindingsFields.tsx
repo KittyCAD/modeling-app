@@ -46,8 +46,7 @@ import {
   useMemo,
   useState,
 } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: hash-based keybinding highlighting (useLocation).
-import { useLocation } from 'react-router-dom'
+import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 
 type AllKeybindingsFieldsProps = object
 
@@ -79,7 +78,7 @@ export const AllKeybindingsFields = forwardRef(
   ) => {
     useSignals()
     const { registry } = useApp()
-    const location = useLocation()
+    const { section, select } = useSettingsNavigation()
     const keymap = registry.optional(keymapService)
     const contributedKeymap = registry.observe(keymapFacet).value
     const commands = registry.observe(commandsFacet).value
@@ -103,6 +102,18 @@ export const AllKeybindingsFields = forwardRef(
     const [isAdding, setIsAdding] = useState(false)
 
     const saveBindings = (bindings: readonly KeymapBinding[]) => {
+      if (bindings.length < persistedKeymap.bindings.length) {
+        const match = rows.find((row) => row.id === section.target)
+        if (match?.state === 'user' && match.userBindingIndex !== undefined) {
+          const index = bindings.indexOf(
+            persistedKeymap.bindings[match.userBindingIndex]
+          )
+          const row = getKeybindingRows(contributedKeymap.items, bindings).find(
+            (item) => item.userBindingIndex === index
+          )
+          select({ tab: 'keybindings', target: row?.id })
+        }
+      }
       keymap
         ?.savePersistedKeymap({
           ...persistedKeymap,
@@ -167,7 +178,7 @@ export const AllKeybindingsFields = forwardRef(
                     rows={rows}
                     keymap={keymap}
                     scopeOptions={scopeOptions}
-                    isHighlighted={location.hash === `#${row.id}`}
+                    isHighlighted={section.target === row.id}
                     onSaveBinding={(binding, index) => {
                       if (index === undefined) {
                         saveBindings([...persistedKeymap.bindings, binding])
@@ -223,6 +234,7 @@ function KeybindingTableRow({
   const [draftKeystrokes, setDraftKeystrokes] = useState<
     readonly string[] | null
   >(null)
+  const [isListening, setIsListening] = useState(false)
   const isEditing = draftKeystrokes !== null
   const visibleKeystrokes = draftKeystrokes ?? row.keystrokes
   const isUnbound = row.state === 'unbound'
@@ -314,8 +326,12 @@ function KeybindingTableRow({
             <KeystrokesField
               keymap={keymap}
               value={visibleKeystrokes}
-              isListening={isEditing}
-              onStartListening={() => setDraftKeystrokes([])}
+              isListening={isEditing && isListening}
+              onStartListening={() => {
+                setDraftKeystrokes([])
+                setIsListening(true)
+              }}
+              onStopListening={() => setIsListening(false)}
               onChange={setDraftKeystrokes}
             />
             {isEditing && (
@@ -522,6 +538,14 @@ function NewKeybindingRow({
   )
 }
 
+function containsNullArgument(value: KeymapArguments): boolean {
+  return (
+    value === null ||
+    (typeof value === 'object' &&
+      Object.values(value).some(containsNullArgument))
+  )
+}
+
 function parseArgumentsInput(
   value: string
 ): KeymapArguments | undefined | Error {
@@ -530,7 +554,10 @@ function parseArgumentsInput(
   }
 
   try {
-    return JSON.parse(value) as KeymapArguments
+    const parsed = JSON.parse(value) as KeymapArguments
+    return containsNullArgument(parsed)
+      ? new Error('Keybinding arguments cannot contain null.')
+      : parsed
   } catch {
     return new Error('Arguments must be valid JSON.')
   }
@@ -803,7 +830,9 @@ function KeystrokesField({
       event.preventDefault()
       event.stopPropagation()
       event.stopImmediatePropagation()
-      onChange([...value, chord])
+      if (!event.repeat) {
+        onChange([...value, chord])
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown, { capture: true })
