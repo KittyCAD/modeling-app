@@ -747,6 +747,38 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it.each([
+    { faces: { side_faces: [] }, expected: { entity_id: 'surface-edge' } },
+    { faces: { side_faces: ['side'] }, expected: {} },
+    { faces: { side_faces: [], end_faces: ['end'] }, expected: {} },
+  ])(
+    'returns the picked edge ID only without face IDs ($faces)',
+    async ({ faces, expected }) => {
+      const f = selectionFixture()
+      f.manager.selectionFilter.value = ['edge']
+      const edge = new Mesh()
+      edge.userData.edgeUuid = 'surface-edge'
+      f.picker.pick.mockResolvedValue({ target: edge, stale: false })
+      const reference = { type: 'edge', ...faces }
+      f.manager.engineCommandManager.sendSceneCommand.mockResolvedValue({
+        resp: {
+          type: 'modeling',
+          data: {
+            modeling_response: {
+              type: 'query_entity_type',
+              data: { reference },
+            },
+          },
+        },
+      })
+      expect((await f.pick(true))?.modelingResponse?.data).toStrictEqual({
+        reference,
+        ...expected,
+      })
+      f.renderer.dispose()
+    }
+  )
+
   it('ignores picks until the faces are merged', async () => {
     const f = selectionFixture()
     f.state.drawnFaces = null
