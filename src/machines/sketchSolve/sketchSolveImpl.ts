@@ -75,7 +75,6 @@ import {
 import { machine as centerArcTool } from '@src/machines/sketchSolve/tools/centerArcToolDiagram'
 import { constraintToolMachines } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimensionTool'
-import { machine as lineTool } from '@src/machines/sketchSolve/tools/lineToolDiagram'
 import { machine as pointTool } from '@src/machines/sketchSolve/tools/pointTool'
 import { machine as rectTool } from '@src/machines/sketchSolve/tools/rectTool'
 import { machine as splineTool } from '@src/machines/sketchSolve/tools/splineTool'
@@ -267,7 +266,7 @@ export const equipTools = Object.freeze({
   cornerRectTool: rectTool,
   dimensionTool,
   pointTool,
-  lineTool,
+  lineTool: workflowActor,
   splineTool,
   centerArcTool,
   // Temporary while the machine dispatches tools. The catalog owns Circle.
