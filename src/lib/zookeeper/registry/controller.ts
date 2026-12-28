@@ -38,7 +38,6 @@ import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperCon
 import {
   createZookeeperManagerActor,
   hasBeenInterruptedOnLast,
-  isLocalTurn,
   type MlCopilotModeId,
   stopZookeeperManagerActor,
   type ZookeeperManagerActor,
@@ -89,6 +88,7 @@ interface ConversationDetails {
 
 interface PendingTurn extends QuickPromptPreview {
   messageId: string
+  exchangeCount: number
   sending?: boolean
 }
 
@@ -259,7 +259,6 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 }
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
-
 const runningByBilling = new Map<BillingRegistryService, number>()
 
 function promptResultPreview(reply = '') {
@@ -1105,7 +1104,6 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     this.userStoppedTurn = false
-    this.actor.send({ type: ZookeeperManagerTransitions.ResumeRequested })
     this.resumeInterruptedTurnPending = true
     this.isResumingInterruptedTurnSignal.value = true
     this.continueCheck(snapshot, true)
@@ -1495,6 +1493,7 @@ class SessionController implements ZookeeperSessionController {
     this.pendingTurn.value = {
       messageId: message.id,
       conversationId,
+      exchangeCount: conversation.exchanges.length,
       summary: summarizePrompt(message.text),
     }
     this.updateConversationSignals(snapshot)
@@ -1506,7 +1505,6 @@ class SessionController implements ZookeeperSessionController {
     const {
       conversationId: id,
       conversation,
-      awaitingResponse,
       setupFailed,
       abruptlyClosed,
     } = snapshot.context
@@ -1520,10 +1518,10 @@ class SessionController implements ZookeeperSessionController {
             ZookeeperManagerTransitions.MessageSend,
         },
       })
-      // History pagination grows the transcript without starting a new turn.
       if (
         id !== pending.conversationId ||
-        awaitingResponse ||
+        (conversation &&
+          conversation.exchanges.length > pending.exchangeCount) ||
         setupFailed ||
         abruptlyClosed ||
         (pending.sending && !sending)
@@ -1543,10 +1541,9 @@ class SessionController implements ZookeeperSessionController {
     )
     if (
       this.promptRunning.peek() &&
-      !awaitingResponse &&
+      !snapshot.context.awaitingResponse &&
       !this.userStoppedTurn &&
       snapshot.matches(ZookeeperManagerStates.Ready) &&
-      isLocalTurn(snapshot.context) &&
       (status === 'complete' || status === 'question' || status === 'error')
     ) {
       this.deps.notifyDesktop?.({

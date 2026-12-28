@@ -439,19 +439,14 @@ describe('Zookeeper session controller', () => {
     [reply('  '), 'Your prompt is complete.'],
     [failure, 'Your prompt failed. Open the chat for details.'],
   ] as const)(
-    'only notifies once for a local result (#%#)',
+    'notifies once when a running prompt finishes (#%#)',
     (exchange, body) => {
       const { actor, controller, notifyDesktop } = createHarness()
       const result: Partial<SnapshotContext> = {
         conversationId: 'chat',
-        localTurn: 'current',
         conversation: { exchanges: [exchange] },
       }
-      actor.emit('ready', { awaitingResponse: true })
-      actor.emit('ready', {
-        ...result,
-        localTurn: { correlationId: 'unverified' },
-      })
+      actor.emit('ready', result)
       expect(notifyDesktop).not.toHaveBeenCalled()
 
       actor.emit('ready', { awaitingResponse: true })
