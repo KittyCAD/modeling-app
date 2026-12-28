@@ -31,10 +31,10 @@ function publicProjectClient(signal?: AbortSignal) {
   return createKCClient(undefined, undefined, { signal, cache: 'no-store' })
 }
 
-export async function getPublishedProjectInfo(
+export async function getProjectNameById(
   projectId: string,
   signal?: AbortSignal
-) {
+): Promise<string | Error> {
   const client = publicProjectClient(signal)
   const result = await kcCall(() =>
     projects.get_public_project({
@@ -47,11 +47,10 @@ export async function getPublishedProjectInfo(
     return result
   }
 
-  const title = sanitizeProjectName(
+  return sanitizeProjectName(
     result.title || DEFAULT_IMPORTED_PROJECT_NAME,
     DEFAULT_IMPORTED_PROJECT_NAME
   )
-  return { title, author: result.owner.username }
 }
 
 export async function downloadProjectById(

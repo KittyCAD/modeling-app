@@ -13,7 +13,6 @@ import { inputs, observe, observeService } from '@src/registry/inputs'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { watchCloudEditorSession } from '@src/lib/cloudProjects/next/session'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import { authService } from '@src/lib/auth/registry/contract'
 import {
   editorsService,
   editorReadOnlyPoliciesFacet,
@@ -54,7 +53,6 @@ const extension = factory({
       actions: observeService(homeProjectActionsService),
       commands: observeService(commandSystemService),
       projects: observeService(projectSessionService),
-      auth: observeService(authService),
       cloud: observeService(cloudStorageService),
       editors: observeService(editorsService),
       saving: observeService(editorSaveService),
@@ -103,24 +101,25 @@ const extension = factory({
       const { version } = project
       if (version?.versionId === PUBLISHED_VERSION) {
         const router = observed.router.current.value
-        if (!router) return null
-        const username = observed.auth.current.value?.user.value?.username
-        const needsCopy = !username || version.publishedBy !== username
+        if (!router || cloud.projectListStatus.value === 'unloaded') return null
+        const canEdit = cloud.projects.value.some(
+          (entry) => entry.id === id && entry.access?.can_edit
+        )
         return createElement(EditableCopyButton, {
           className,
-          label: needsCopy ? undefined : 'Open working copy',
+          label: canEdit ? 'Open working copy' : undefined,
           onClick: async () => {
             const selection = router.selection.peek()
-            const projectId = needsCopy
-              ? (await cloud.copyPublishedProject(project)).id
-              : id
+            const projectId = canEdit
+              ? id
+              : (await cloud.copyPublishedProject(project)).id
             const current = observed.projects.current
               .peek()
               ?.currentSession.peek()
             if (current !== session || router.selection.peek() !== selection)
               return
             const target = projectRoute({ type: 'cloud', projectId })
-            await router.navigate(target, { ifIdle: needsCopy })
+            await router.navigate(target, { ifIdle: !canEdit })
           },
         })
       }

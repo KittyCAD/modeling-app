@@ -23,7 +23,6 @@ export type Project = (
       version: {
         origin: ProjectAddress
         versionId: string
-        publishedBy?: string
         label: string
         caseSensitive: boolean
         signal: AbortSignal

@@ -115,7 +115,6 @@ export async function openProjectSession(
             label: snapshot.label,
             signal: snapshot.signal,
             caseSensitive: snapshot.caseSensitive,
-            publishedBy: snapshot.publishedBy,
           },
           metadata: {
             title: snapshot.title || loaded.metadata.title,

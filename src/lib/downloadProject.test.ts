@@ -7,7 +7,7 @@ import {
 } from '@src/lib/cloudProjects/runtime/archive'
 import {
   downloadProjectById,
-  getPublishedProjectInfo,
+  getProjectNameById,
 } from '@src/lib/cloudProjects/runtime/project'
 
 afterEach(() => {
@@ -102,7 +102,7 @@ describe('downloadProject helpers', () => {
     expect([...cloud[1].data]).toEqual([0, 128, 255])
   })
 
-  test('getPublishedProjectInfo reads and sanitizes the project title', async () => {
+  test('getProjectNameById reads and sanitizes the project title', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       Response.json({
         categories: [],
@@ -115,7 +115,7 @@ describe('downloadProject helpers', () => {
       })
     )
 
-    const result = await getPublishedProjectInfo('project-123')
+    const result = await getProjectNameById('project-123')
 
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.stringContaining('/projects/public/project-123'),
@@ -123,7 +123,7 @@ describe('downloadProject helpers', () => {
         method: 'GET',
       })
     )
-    expect(result).toEqual({ title: 'sample-project', author: 'user' })
+    expect(result).toBe('sample-project')
   })
 
   test('downloadProjectById parses a zip archive into project files', async () => {

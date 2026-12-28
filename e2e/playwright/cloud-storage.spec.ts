@@ -352,7 +352,7 @@ test(
       'a.kcl': '@settings(kclVersion = 3.0)\n',
       '.zoo/thumbnail.png': 'cached',
     }
-    await mockPublication(context, 'maker', files)
+    await mockPublication(context, remote.user.username, files)
     await setup(context, page, testInfo, [], { reload: false })
     await page.goto(`/?project-id=${projectId}&ask-open-desktop=true`)
     const copy = page
@@ -385,15 +385,21 @@ test(
 )
 
 test(
-  'an Aquarium link opens read-only until the author opens the working copy',
+  'an Aquarium link lets anyone with edit access open the working copy',
   { tag: ['@web'] },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     remote.project.files['main.kcl'] = publishedCode
-    await mockPublication(context, remote.user.username, {
-      'main.kcl': publishedCode,
-    })
+    const editable = {
+      ...cloudProjectResponse(remote.project),
+      access: { can_edit: true },
+    }
+    await context.route(
+      (url) => url.pathname === '/user/projects',
+      (route) => route.fulfill({ json: { items: [editable], next_page: null } })
+    )
+    await mockPublication(context, 'maker', { 'main.kcl': publishedCode })
     await setup(context, page, testInfo, [], { reload: false })
     await page.goto(publishedUrl)
     const draft = page.getByRole('button', { name: 'Open working copy' })

@@ -76,7 +76,6 @@ export function createCloudVersions(
       label: `@${cloudRevisionLabel(versionId)}`,
       title: version.title,
       defaultFile: version.entrypoint_path,
-      publishedBy: undefined,
     }
   }
 
@@ -129,11 +128,11 @@ export function createCloudVersions(
   }
 
   async function downloadPublished(projectId: string, signal: AbortSignal) {
-    const { getPublishedProjectInfo, downloadProjectById } = await import(
+    const { getProjectNameById, downloadProjectById } = await import(
       '@src/lib/cloudProjects/runtime/project'
     )
-    const info = await getPublishedProjectInfo(projectId, signal)
-    if (isErr(info)) return Promise.reject(info)
+    const title = await getProjectNameById(projectId, signal)
+    if (isErr(title)) return Promise.reject(title)
     signal.throwIfAborted()
     const download = await downloadProjectById(projectId, signal)
     if (isErr(download)) return Promise.reject(download)
@@ -144,9 +143,8 @@ export function createCloudVersions(
     return {
       files,
       label: 'Published',
-      title: info.title,
+      title,
       defaultFile: download.entrypointFilePath,
-      publishedBy: info.author,
     }
   }
 
