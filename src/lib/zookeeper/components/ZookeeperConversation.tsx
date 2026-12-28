@@ -757,7 +757,7 @@ export const ZookeeperConversationInput = (
     existingNames: string[]
   ): string => {
     if (!existingNames.includes(name)) return name
-    const dotIndex = name.lastIndexOf('.')
+    const dotIndex = fileNameHasExtension(name) ? name.lastIndexOf('.') : -1
     const base = dotIndex !== -1 ? name.slice(0, dotIndex) : name
     const ext = dotIndex !== -1 ? name.slice(dotIndex) : ''
     let i = 1
