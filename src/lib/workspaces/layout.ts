@@ -664,7 +664,11 @@ export function createArrangement(
       problem.value = 'Could not save the layout. Edits will stay in this Tab.'
     }
   }
-  function record(next: Snapshot, changed?: HistoryStep['changed']) {
+  function record(
+    next: Snapshot,
+    changed?: HistoryStep['changed'],
+    preserveNavigation = false
+  ) {
     const previous = current.peek()
     if (!validLayout(next.root)) return
     const compact = compactEmpty(next.root)
@@ -677,7 +681,11 @@ export function createArrangement(
     const step = { snapshot: previous, changed }
     undo.push(step)
     if (undo.length > 50) undo.shift()
-    redo.length = 0
+    // Workspace switches use the live layout. Stop at the first snapshot,
+    // which would overwrite the preview that just appeared.
+    if (preserveNavigation)
+      redo.splice(0, redo.findLastIndex((step) => !step.navigate) + 1)
+    else redo.length = 0
     if (!changed && !draft.peek()) {
       const old = leaves(previous.root)
       for (const item of leaves(next.root)) {
@@ -760,12 +768,14 @@ export function createArrangement(
       undo: () => !draft.peek() && undoStep(step),
     }
   }
-  function set(root: Layout) {
+  function set(root: Layout, options?: { preserveNavigation?: boolean }) {
     const previous = current.peek()
     record(
       root === previous.root
         ? previous
-        : { root, statusBar: pruneStatus(previous.statusBar, root) }
+        : { root, statusBar: pruneStatus(previous.statusBar, root) },
+      undefined,
+      options?.preserveNavigation
     )
   }
   return {

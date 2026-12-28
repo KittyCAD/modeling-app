@@ -108,7 +108,13 @@ export function homeModelPreview(
         ? updateLayout(layout, chat.id, (node) =>
             insertArea(node, chat.id, item, 'right')
           )
-        : insertArea(layout, chat.id, column, 'right')
+        : insertArea(layout, chat.id, column, 'right'),
+      {
+        preserveNavigation:
+          !hasViewer &&
+          workspace === newProjectHome &&
+          opening.project.peek().storage?.type === 'cloud',
+      }
     )
   }
 
