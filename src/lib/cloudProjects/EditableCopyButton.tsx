@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { trap } from '@src/lib/trap'
 import { selectCommand } from '@src/lib/commandUtils'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type {
@@ -31,26 +29,13 @@ export function getEditableCopyAction(
 export function EditableCopyButton({
   className,
   onClick,
-  label = 'Create an editable copy',
 }: {
   className?: string
-  onClick: () => void | Promise<void>
-  label?: string
+  onClick: () => void
 }) {
-  const [busy, setBusy] = useState(false)
   return (
-    <button
-      type="button"
-      className={className}
-      disabled={busy}
-      onClick={() => {
-        const pending = onClick()
-        if (!pending) return
-        setBusy(true)
-        void pending.catch(trap).finally(() => setBusy(false))
-      }}
-    >
-      {label}
+    <button type="button" className={className} onClick={onClick}>
+      Create an editable copy
     </button>
   )
 }

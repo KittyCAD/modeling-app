@@ -12,11 +12,7 @@ import { factory, contribute } from 'plankton'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { watchCloudEditorSession } from '@src/lib/cloudProjects/next/session'
-import {
-  type CloudStorageService,
-  cloudStorageService,
-} from '@src/lib/cloudProjects/registry/contract'
-import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import {
   editorsService,
   editorReadOnlyPoliciesFacet,
@@ -25,13 +21,12 @@ import {
   type OpenProjectSession,
   projectSessionService,
 } from '@src/lib/projectSession/next/contract'
-import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import {
   editorSaveService,
   editorAutosavePoliciesFacet,
 } from '@src/lib/save/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { createElement, useContext, useEffect, useState } from 'react'
+import { createElement, useContext } from 'react'
 import {
   ProjectHeaderSessionContext,
   projectHeaderControls,
@@ -41,6 +36,7 @@ import {
   type AppHeaderItemProps,
 } from '@src/lib/appHeader/registry/contract'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
+import { AquariumAction } from '@src/lib/cloudProjects/next/AquariumAction'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { selectedShell } from '@src/lib/navigation/selection'
@@ -48,57 +44,6 @@ import { projectRoute } from '@src/lib/navigation/paths'
 import { AQUARIUM_VERSION } from '@src/lib/constants'
 import { isOffline } from '@src/lib/networkStatus'
 import { reportRejection } from '@src/lib/trap'
-
-function useAquariumAccess(
-  session: OpenProjectSession | undefined,
-  cloud: CloudStorageService | undefined
-) {
-  const project = session?.project.value
-  const id =
-    project?.version?.versionId === AQUARIUM_VERSION
-      ? cloudProjectId(project)
-      : undefined
-  const status = id && cloud?.projectListStatus.value
-  const [result, setResult] = useState<{
-    session: OpenProjectSession
-    canEdit: boolean | 'failed'
-  }>()
-  const checked = result?.session === session ? result?.canEdit : undefined
-
-  useEffect(() => {
-    if (!session || !cloud || !id || status !== 'failed') {
-      setResult(undefined)
-      return
-    }
-    if (checked !== undefined) return
-    const controller = new AbortController()
-    const { signal } = controller
-    void cloud.getProjectSharingInfo(id, signal).then(
-      (info) => {
-        if (!signal.aborted && info)
-          setResult({ session, canEdit: info.access?.can_edit ?? 'failed' })
-      },
-      (error: unknown) => {
-        if (signal.aborted) return
-        const denied =
-          error instanceof CloudApiError &&
-          (error.status === 403 || error.status === 404)
-        setResult({ session, canEdit: denied ? false : 'failed' })
-      }
-    )
-    return () => controller.abort()
-  }, [session, cloud, id, status, checked])
-
-  if (status === 'loaded') {
-    const canEdit = cloud?.projects.value.some(
-      (entry) => entry.id === id && entry.access?.can_edit
-    )
-    return { canEdit }
-  }
-  if (status !== 'failed') return {}
-  if (checked === 'failed') return { retry: () => setResult(undefined) }
-  return { canEdit: checked }
-}
 
 const extension = factory({
   key: 'cloud-projects.next-session',
@@ -150,49 +95,43 @@ const extension = factory({
         observed.projects.current.value?.currentSession.value
       const project = session?.project.value
       const cloud = observed.cloud.current.value
-      const { canEdit, retry } = useAquariumAccess(session, cloud)
-      if (!session || !project || !cloud) return null
-      const id = cloudProjectId(project)
-      if (!id) return null
-      const { version, contents } = project
-      let copyPublished: (() => Promise<void>) | undefined
-      if (version) {
-        if (version.versionId !== AQUARIUM_VERSION) return null
+      if (!project || !cloud) return null
+      const { version } = project
+      if (
+        version?.versionId === AQUARIUM_VERSION &&
+        version.origin.type === 'cloud'
+      ) {
         const router = observed.router.current.value
         if (!router) return null
-        if (retry)
-          return createElement(EditableCopyButton, {
-            className,
-            label: 'Retry access check',
-            onClick: retry,
-          })
-        if (canEdit === undefined) return null
-        if (canEdit) {
-          return createElement(EditableCopyButton, {
-            className,
-            label: 'Open working copy',
-            onClick: () => router.navigate(projectRoute(version.origin)),
-          })
-        }
-        copyPublished = async () => {
-          const selection = router.selection.peek()
-          const { id: projectId } = await cloud.copyPublishedProject(project)
-          const current = observed.projects.current
-            .peek()
-            ?.currentSession.peek()
-          if (current !== session || router.selection.peek() !== selection)
-            return
-          await router.navigate(projectRoute({ type: 'cloud', projectId }))
-        }
+        return createElement(AquariumAction, {
+          key: project.contents.path,
+          className,
+          cloud,
+          projectId: version.origin.projectId,
+          onOpen: () => router.navigate(projectRoute(version.origin)),
+          onCopy: async () => {
+            const selection = router.selection.peek()
+            const { id } = await cloud.copyPublishedProject(project)
+            if (
+              observed.projects.current.peek()?.currentSession.peek() !==
+                session ||
+              router.selection.peek() !== selection
+            )
+              return
+            await router.navigate(
+              projectRoute({ type: 'cloud', projectId: id })
+            )
+          },
+        })
       }
+      const id = project.storage?.projectId
+      if (!id) return null
       if (!project.metadata.readWriteAccess) {
-        const onClick =
-          copyPublished ??
-          getEditableCopyAction(
-            findHomeProjectByPath(observed.entries.value, contents.path),
-            observed.commands.current.value,
-            observed.actions.current.value
-          )
+        const onClick = getEditableCopyAction(
+          findHomeProjectByPath(observed.entries.value, project.contents.path),
+          observed.commands.current.value,
+          observed.actions.current.value
+        )
         if (onClick)
           return createElement(EditableCopyButton, { onClick, className })
       }
