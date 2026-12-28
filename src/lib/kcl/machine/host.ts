@@ -409,6 +409,13 @@ export async function openMachineModelingOwner(
         defaultUnit: context.settings.current.peek().modeling.defaultUnit,
       },
     }
+    // The command bar reads these from the dialog target when it checks a
+    // proposed edit. Review must use the same scene as the modeling session.
+    const reviewInputs = {
+      geometry,
+      engineCommandManager: manager,
+      rustContext: rust,
+    }
     const actor = createModelingSession(
       {
         ...dialogInputsForView,
@@ -453,7 +460,7 @@ export async function openMachineModelingOwner(
         sketchTools: context.sketchTools,
         isSceneCurrent: () => context.scene.peek() === scene,
         rebuildAfterSketch: rebuild,
-        geometry,
+        ...reviewInputs,
         sketchModel: {
           ...edit,
           get code() {
@@ -478,8 +485,6 @@ export async function openMachineModelingOwner(
           flushPendingEditorExecution: replay.flush,
         },
         selectionEditor,
-        engineCommandManager: manager,
-        rustContext: rust,
         machineManager: deps.machineManager,
         isCommandOpen: () => !commandsActor.getSnapshot().matches('Closed'),
         projectRef: {
@@ -494,7 +499,10 @@ export async function openMachineModelingOwner(
           isErr(error) ? error : new Error(String(error))
         )
     )
-    const dialogTarget = modelingDialogTarget(actor, dialogInputsForView)
+    const dialogTarget = modelingDialogTarget(actor, {
+      ...dialogInputsForView,
+      ...reviewInputs,
+    })
     const preview = computed(
       () => !!context.preview?.value && actor.interaction.value === 'modeling'
     )

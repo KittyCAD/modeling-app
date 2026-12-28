@@ -112,42 +112,19 @@ its undo history. [ADR 0003](../../dev-docs/adr/0003-modeling-edits-and-interact
 explains why a tool must check its proposed edit against the document and
 the model it used.
 
-The [modeling controller](modeling/controller.ts) handles command availability,
-selection changes and sketch entry. Each Area opens an [interaction session](modeling/interactionSession.ts)
-with separate signals for selection, plane visibility, the active interaction
-and tool, and whether the view is busy. The session batches changes from one
-command before handling commands issued by signal subscribers. A plane
-visibility change leaves selection subscribers alone.
+Each [Modeling session](modeling/interactionSession.ts) owns one Area's
+selection and decides when the view can start another operation. A
+[command](modeling/commands.ts) owns the work it requests. Closing a view
+waits for that work to settle before releasing its native model.
 
-The [Feature Tree](featureTree/actions.ts) reads the current plane-picking
-signal at click time. The [toolbar](machine/toolbar.ts) receives the resolved
-sketch target and tool actions. The [sketch session](sketch/session.ts) owns
-the active tool, selected IDs and symmetry selection step. Select All uses
-the current sketch's geometry and excludes draft segments.
+The [Sketch session](sketch/session.ts) lasts only while editing one sketch.
+Its tool and draft geometry belong to that sketch. Leaving Sketch keeps
+the Modeling view open.
 
-Use the [active interaction](modeling/interactions.ts) to read selection and
-default-plane visibility. Sketch supplies these while picking or editing a
-sketch. Modeling supplies them otherwise. During startup and teardown there
-may be no active interaction. Calling `interactions.exit()` leaves Sketch and
-keeps the view open.
-
-For new tools, request the Area capabilities the tool uses. The
-[view host](machine/host.ts) connects [executor results](execution/results.ts),
-[editor transactions](modeling/source.ts) and scene input for existing tools.
-Declare live inputs beside their consumer with [liveFields](modeling/inputs.ts).
-For example, [selection](modeling/selectionChange.ts) can dispatch a cursor
-change while [geometry edits](modeling/editCommands.ts) can rewrite source.
-The view binds these inputs once. Reading an input after another execution
-returns the current value. Spreading the object would capture the old value.
-
-The [view bindings](modeling/sessionController.ts) pass the [sketch document](sketch/document.ts)
-to Sketch and file operations to Export. The [controller target](modeling/interaction.ts)
-provides separate command and pointer input routes. The [dialog target](machine/dialogTarget.ts)
-adapts live selection and the originating view's field inputs to the shared
-command bar. Switching Areas keeps an open dialog bound to that view.
-The shared Editor owns text and undo. The save extension owns persistence.
-The [document projection](modeling/document.ts) supplies prompt
-selection references and a separate export capability for view-bound commands.
+Give a tool only the operations it needs. For example, [selection](modeling/selectionChange.ts)
+can move the editor cursor without receiving permission to rewrite the source.
+The [view host](machine/host.ts) binds those operations to the originating
+Area so switching Areas leaves an open dialog attached to its model.
 
 ### Selecting geometry
 
