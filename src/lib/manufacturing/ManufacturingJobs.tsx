@@ -48,7 +48,7 @@ import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibrari
 import { selectedJob } from '@src/lib/manufacturing/navigation'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { selectionEntry } from '@src/lib/navigation/selection'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { validate } from 'uuid'
 import styles from './Factory.module.css'
 import type { Binding } from '@src/lib/manufacturing/PartPicker'
@@ -633,10 +633,12 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
     (target.placementId ?? firstPane) === pane
   const route = registry.optional(routerService)?.selection.value
   const { receipts } = state.view
-  const receiptEntry =
-    samePane && route && route.key === selection.entryKey
-      ? selectionEntry(route)
-      : undefined
+  const receiptRoute =
+    samePane && route?.key === selection.entryKey ? route : undefined
+  const receiptEntry = useMemo(
+    () => receiptRoute && selectionEntry(receiptRoute),
+    [receiptRoute]
+  )
   const restored =
     receiptEntry && pane ? receipts.job(receiptEntry, pane) : undefined
   const submitted =
@@ -644,12 +646,11 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
       ? state.account.draft.value.receipt?.id
       : undefined
   useEffect(() => {
-    const job = submitted ?? restored
-    if (receiptEntry && tabId && pane && job)
-      receipts.set(receiptEntry, tabId, pane, job)
-  }, [receiptEntry, tabId, pane, submitted, restored, receipts])
+    if (receiptEntry && pane && submitted)
+      receipts.set(receiptEntry, pane, submitted)
+  }, [receiptEntry, pane, submitted, receipts])
   function leaveReceipt() {
-    if (receiptEntry && tabId && pane) receipts.set(receiptEntry, tabId, pane)
+    if (receiptEntry && pane) receipts.set(receiptEntry, pane)
   }
   if (ownsForm) {
     return (

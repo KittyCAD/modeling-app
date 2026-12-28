@@ -428,55 +428,66 @@ it.each([
   }
 )
 
-it('publishes the receipt while another tab loads without interrupting or carrying it', async () => {
-  const { receipts } = factory.peek().view
-  receipts.setAccount('account')
-  const pending = Promise.withResolvers<undefined>()
-  const load = vi
-    .fn<Load>()
-    .mockReturnValueOnce(undefined)
-    .mockReturnValueOnce(pending.promise)
-  window.history.replaceState(null, '', '/?workspace=manufacture&job=first')
-  const boundary = createBrowserBoundary(
-    [{ path: '/home', loader: load }],
-    window,
-    false,
-    signal([receipts.persistence]),
-    testAddresses,
-    signal([])
-  )
-  const stop = boundary.start(router, () => undefined)
-  try {
-    await vi.waitFor(() =>
-      expect(window.history.state?.workspace).toBe('manufacture')
+it.each(['home', 'home:another'])(
+  'publishes the receipt without interrupting an explicit job selection in %s',
+  async (tabId) => {
+    const { receipts } = factory.peek().view
+    receipts.setAccount('account')
+    const pending = Promise.withResolvers<undefined>()
+    const load = vi
+      .fn<Load>()
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(pending.promise)
+    window.history.replaceState(null, '', '/?workspace=manufacture')
+    const boundary = createBrowserBoundary(
+      [{ path: '/home', loader: load }],
+      window,
+      false,
+      signal([receipts.persistence]),
+      testAddresses,
+      signal([])
     )
-    const entry = selectionEntry(router.selection.peek())
-    const next = router.navigate('/home?workspace=manufacture', {
-      state: { workspaceTabId: 'home:another' },
-    })
-    receipts.set(
-      entry,
-      'home',
-      'manufacturing',
-      '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
-    )
-    expect(window.location.search).toContain('receipt=')
-    const allJobs = entryFor('/home?workspace=manufacture', entry, {
-      workspaceTabId: 'home',
-    })
-    expect(receipts.persistence.publish(allJobs)?.value).toContain('26ff3cf1')
-    expect(load.mock.calls[1][0].signal.aborted).toBe(false)
-    pending.resolve(undefined)
-    await next
-    expect(load).toHaveBeenCalledTimes(2)
-    expect(window.history.state?.tabId).toBe('home:another')
-    expect(window.location.search).toBe('')
-  } finally {
-    pending.resolve(undefined)
-    stop()
-    window.history.replaceState(null, '', '/')
+    const stop = boundary.start(router, () => undefined)
+    try {
+      await vi.waitFor(() =>
+        expect(window.history.state?.workspace).toBe('manufacture')
+      )
+      const entry = selectionEntry(router.selection.peek())
+      const job = 'c2965d7f-9f7d-40c3-8f02-d3d6c53a8bad'
+      const next = router.navigate('/home?workspace=manufacture&job=' + job, {
+        state: { workspaceTabId: tabId },
+      })
+      const submittedJob = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+      receipts.set(entry, 'manufacturing', submittedJob)
+      expect(window.location.search).toContain('receipt=')
+      const receipt = initialEntry(
+        new URL(window.location.href),
+        window.history.state,
+        [receipts.persistence]
+      )
+      expect(load.mock.calls[1][0].signal.aborted).toBe(false)
+      pending.resolve(undefined)
+      await next
+      expect(load).toHaveBeenCalledTimes(2)
+      expect(window.history.state?.tabId).toBe(tabId)
+      expect(window.location.search).toBe('?job=' + job)
+      const restored = createJobView().receipts
+      expect(restored.persistence.publish(receipt)?.value).toBe(
+        'manufacturing=' + submittedJob
+      )
+      expect(restored.job(receipt, 'manufacturing')).toBeUndefined()
+      restored.setAccount('account')
+      expect(restored.job(receipt, 'manufacturing')).toBe(submittedJob)
+      restored.setAccount('other account')
+      expect(restored.persistence.publish(receipt)).toBeUndefined()
+      expect(restored.job(receipt, 'manufacturing')).toBeUndefined()
+    } finally {
+      pending.resolve(undefined)
+      stop()
+      window.history.replaceState(null, '', '/')
+    }
   }
-})
+)
 
 it('shows notes for every submitted part and marks blank notes as None', async () => {
   const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
