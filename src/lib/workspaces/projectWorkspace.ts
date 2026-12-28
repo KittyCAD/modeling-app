@@ -353,9 +353,15 @@ export function createProjectWorkspace(
         )
       ).catch(reportRejection)
     }
+    // A same-tab file change needs the same Home layout as a workspace switch.
+    const tabHistory = {
+      ...workspaceTabHistory(tabId ?? ''),
+      newHomeProject: location.state?.newHomeProject,
+    }
     return {
       root,
       ref,
+      tabHistory,
       publish,
       navigate,
       synchronize,
@@ -391,8 +397,7 @@ export function createProjectWorkspace(
           return navigate(destination, {
             replace: !onProjectRoute,
             state: {
-              ...workspaceTabHistory(tabId ?? ''),
-              newHomeProject: location.state?.newHomeProject,
+              ...tabHistory,
               ...(areaId &&
                 tabs && { revealArea: tabs.requestArea(destination, areaId) }),
             },
@@ -407,6 +412,7 @@ export function createProjectWorkspace(
     const {
       root,
       ref,
+      tabHistory,
       navigate,
       publish,
       selection: { tabs, tabId, arrangement, workspace },
@@ -435,7 +441,7 @@ export function createProjectWorkspace(
         ? openNewTab(tabs, navigate, destination, {
             newWorkspaceTab: 'independent',
           })
-        : navigate(destination, { state: workspaceTabHistory(tabId ?? '') })
+        : navigate(destination, { state: tabHistory })
     ).catch(reportRejection)
   }
   return {

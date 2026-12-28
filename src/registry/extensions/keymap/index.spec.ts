@@ -423,6 +423,45 @@ describe('keymap extension', () => {
     ).toBe(true)
     await registry.dispose()
   })
+  it.each([',', '<'])(
+    'matches the web Settings binding when Shift+Comma reports %s',
+    async (key) => {
+      const registry = await createRegistryWithKeymapItems([])
+      try {
+        const keymap = registry.required(keymapService)
+        const press = () =>
+          keymap.handleKeyDown(
+            new KeyboardEvent('keydown', {
+              key,
+              code: 'Comma',
+              shiftKey: true,
+              ctrlKey: true,
+              metaKey: true,
+              cancelable: true,
+            }),
+            { source: 'global' }
+          )
+        expect(press()).toBe(true)
+        expect(keymap.partialMatch.value).toBe(false)
+        await keymap.savePersistedKeymap({
+          version: KEYMAP_SCHEMA_VERSION,
+          bindings: [
+            { command: 'zds.settings.open', keystrokes: ['mod+shift+p'] },
+          ],
+        })
+        expect(press()).toBe(false)
+        await keymap.savePersistedKeymap({
+          version: KEYMAP_SCHEMA_VERSION,
+          bindings: [
+            { command: '-zds.settings.open', keystrokes: ['mod+shift+,'] },
+          ],
+        })
+        expect(press()).toBe(false)
+      } finally {
+        await registry.dispose()
+      }
+    }
+  )
   it.each([
     '/project/cloud-id?telemetry=',
     '/local/%2Fprojects%2Fpart?telemetry=',
@@ -834,6 +873,32 @@ describe('keymap extension', () => {
       })
     ).toBe(true)
     target.remove()
+    await registry.dispose()
+  })
+  it('leaves Escape to an open sketch menu before canceling the sketch action', async () => {
+    const send = vi.fn()
+    const scope = MODE_SKETCH_SOLVE_KEYMAP_SCOPE
+    const registry = await createRegistryWithKeymapItems([], {
+      commands: [createTestCommand('zds.toolbar.sketch.cancel', [scope])],
+      send,
+    })
+    const keymap = registry.required(keymapService)
+    keymap.applyScope(scope)
+    const toolbar = document.createElement('div')
+    toolbar.dataset.currentMode = 'sketchSolve'
+    const trigger = document.createElement('button')
+    trigger.setAttribute('aria-controls', 'constraints')
+    toolbar.append(trigger)
+    const escape = () =>
+      createKeyboardEventWithTarget('Escape', trigger, { cancelable: true })
+    trigger.setAttribute('aria-expanded', 'true')
+    const first = escape()
+    expect(keymap.handleKeyDown(first, { source: 'global' })).toBe(false)
+    expect(first.defaultPrevented).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+    trigger.setAttribute('aria-expanded', 'false')
+    expect(keymap.handleKeyDown(escape(), { source: 'global' })).toBe(true)
+    expect(send).toHaveBeenCalledOnce()
     await registry.dispose()
   })
   it('ignores unmodified global shortcuts from input targets', async () => {

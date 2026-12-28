@@ -1,7 +1,7 @@
 import type { MlCopilotFile, MlCopilotServerMessage } from '@kittycad/lib'
-import { ResponsesCard } from '@src/components/ExchangeCard'
+import { ExchangeCard, ResponsesCard } from '@src/components/ExchangeCard'
 import { ExportDownloadFiles, Thinking } from '@src/components/Thinking'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 describe('export download files', () => {
@@ -74,6 +74,50 @@ describe('export download files', () => {
     )
     expect(screen.queryByText('Zookeeper File')).not.toBeInTheDocument()
   })
+
+  test.each([
+    {
+      state: 'live',
+      contents: { data: [37, 80, 68, 70] },
+      button: /report\.pdf/,
+    },
+    {
+      state: 'replayed',
+      contents: {
+        data: [],
+        attachment_ref: { prompt_id: 'prompt', seq: 1, index: 0 },
+      },
+      button: 'report.pdf: Load attachment',
+    },
+  ])(
+    'shows a $state PDF beside the answer with activity collapsed',
+    ({ contents, button }) => {
+      const pdf: MlCopilotFile = {
+        name: 'report.pdf',
+        mimetype: 'application/pdf',
+        ...contents,
+      }
+      render(
+        <ExchangeCard
+          responses={[
+            { activity: { kind: 'commentary', text: 'Creating a PDF' } },
+            { files: { files: [pdf] } },
+            { end_of_stream: { whole_response: 'Report ready.' } },
+          ]}
+          deltasAggregated="Report ready."
+          onFetchAttachment={vi.fn()}
+          isLastResponse
+        />
+      )
+
+      const reply = screen.getByTestId('ml-response-chat-bubble')
+      const action = within(reply).getByRole('button', { name: button })
+      expect(action).toBeVisible()
+      expect(action).toBeEnabled()
+      fireEvent.click(screen.getByRole('button', { name: /View activity/ }))
+      expect(screen.getAllByText(pdf.name)).toHaveLength(1)
+    }
+  )
 
   test('shows exported files with the final response', () => {
     const items: MlCopilotServerMessage[] = [
