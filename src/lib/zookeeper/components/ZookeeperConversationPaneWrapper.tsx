@@ -1,34 +1,31 @@
-import type { Selections } from '@src/machines/modelingSharedTypes'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { Menu } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import type { LayoutPanelProps } from '@src/components/layout/Panel'
+import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
+import { useApp } from '@src/lib/boot'
+import { browserSaveFile } from '@src/lib/browserSaveFile'
 import {
   EditableCopyButton,
   getEditableCopyAction,
 } from '@src/lib/cloudProjects/EditableCopyButton'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import { ZookeeperNotice } from '@src/lib/zookeeper/components/ZookeeperNotice'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import {
+  type MlCopilotModeId,
+  ZookeeperConversationToMarkdown,
+  type ZookeeperManagerActor,
+} from '@src/lib/zookeeper/zookeeperManagerMachine'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import { commandSystemService } from '@src/registry/contracts/commands'
 import {
   homeProjectActionsService,
   homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
-import { getActionButtonClasses } from '@src/components/actionButtonStyles'
-import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
-import { useApp } from '@src/lib/boot'
-import { browserSaveFile } from '@src/lib/browserSaveFile'
-import type { LayoutPanelProps } from '@src/components/layout/Panel'
-import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
-import {
-  ZookeeperNotice,
-  zookeeperNoticeActionClassName,
-} from '@src/lib/zookeeper/components/ZookeeperNotice'
-import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import {
-  ZookeeperConversationToMarkdown,
-  type MlCopilotModeId,
-  type ZookeeperManagerActor,
-} from '@src/lib/zookeeper/zookeeperManagerMachine'
 
 export function ZookeeperConversationPaneWrapper(
   props: {
@@ -42,9 +39,8 @@ export function ZookeeperConversationPaneWrapper(
   )
 ) {
   useSignals()
-  const { auth, settings, registry } = useApp()
+  const { settings, registry } = useApp()
   const settingsValues = settings.useSettings()
-  const user = auth.useUser()
   const renderFrame = (menu: React.ReactNode, content: React.ReactNode) => (
     <LayoutPanel
       title={props.layout.label}
@@ -80,7 +76,6 @@ export function ZookeeperConversationPaneWrapper(
       canMigrateKcl={props.canMigrateKcl}
       selectionRanges={props.selectionRanges ?? null}
       zookeeperMode={settingsValues.app.zookeeperMode}
-      userAvatarSrc={user?.image}
       onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>
         settings.actor.send({
           type: 'set.app.zookeeperMode',
@@ -105,7 +100,6 @@ export function ZookeeperPane(
         | 'canMigrateKcl'
         | 'selectionRanges'
         | 'zookeeperMode'
-        | 'userAvatarSrc'
         | 'onMlCopilotModeChange'
       >)
     | { controller?: undefined; onCopy?: () => void }
@@ -122,7 +116,6 @@ export function ZookeeperPane(
       canMigrateKcl={props.canMigrateKcl}
       selectionRanges={props.selectionRanges}
       zookeeperMode={props.zookeeperMode}
-      userAvatarSrc={props.userAvatarSrc}
       onMlCopilotModeChange={props.onMlCopilotModeChange}
     />
   ) : (
@@ -136,7 +129,9 @@ export function ZookeeperPane(
           <EditableCopyButton
             onClick={props.onCopy}
             className={getActionButtonClasses({
-              className: zookeeperNoticeActionClassName,
+              variant: 'zookeeper',
+              size: 'sm',
+              className: 'w-fit',
             })}
           />
         )}

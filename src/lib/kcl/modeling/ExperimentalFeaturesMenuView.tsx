@@ -2,7 +2,7 @@ import { Popover } from '@headlessui/react'
 import toast from 'react-hot-toast'
 import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
+import { statusBarIconClasses } from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
 import { warningLevels } from '@src/lib/settings/settingsTypes'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -26,7 +26,7 @@ export function ExperimentalFeaturesMenuView({
               disabled={disabled}
               data-testid="experimental-features-menu"
               aria-label={`Experimental features: ${currentLevel.type}`}
-              className={`${defaultStatusBarItemClassNames} gap-2 m-0`}
+              className={statusBarIconClasses}
             >
               <CustomIcon name="beaker" className="w-4 h-4" />
               <Tooltip hoverOnly={true} position="top-right">

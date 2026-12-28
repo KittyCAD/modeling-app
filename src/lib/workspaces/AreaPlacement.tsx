@@ -7,7 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { emptyId, type LayoutLeaf } from '@src/lib/workspaces/layout'
+import {
+  emptyId,
+  type LayoutLeaf,
+  type Workspace,
+} from '@src/lib/workspaces/layout'
 import type { WorkspaceSelection } from '@src/lib/workspaces/tabs'
 
 const easing = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
@@ -15,11 +19,17 @@ const easing = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
 // The host remounts on navigation. The Tab selection signal survives across routes.
 const lastLayout = new WeakMap<
   WorkspaceSelection | HTMLElement,
-  { workspace: string | undefined; visible: Map<string, string> }
+  {
+    workspace: string | undefined
+    globalId: string | undefined
+    visible: Map<string, string>
+  }
 >()
 
 function isHome(id: string | undefined) {
-  return id === 'home.composer' || id === 'home.preview'
+  return (
+    id === 'home.dashboard' || id === 'home.composer' || id === 'home.preview'
+  )
 }
 
 function slideDirection(
@@ -57,8 +67,11 @@ export function createAreaPlacement() {
       items: readonly LayoutLeaf[],
       reduceMotion: boolean,
       selection?: WorkspaceSelection,
-      workspace?: string
+      definition?: Workspace
     ) {
+      const workspace = definition?.id
+      // Scope-specific presets share a picker entry but keep distinct layouts.
+      const globalId = definition?.globalId ?? workspace
       const owner = selection && workspace ? selection : surface
       const previous = lastLayout.get(owner)
       const visible = new Map<string, string>()
@@ -66,7 +79,7 @@ export function createAreaPlacement() {
         if (!item.collapsed && item.areaId !== emptyId)
           visible.set(item.id, item.areaId)
       }
-      lastLayout.set(owner, { workspace, visible })
+      lastLayout.set(owner, { workspace, globalId, visible })
       if (!previous || reduceMotion) return
       // Choosing a project adds a preview to Home and keeps its composer in place.
       const changingPreview =
@@ -77,7 +90,7 @@ export function createAreaPlacement() {
         selection &&
         previous.workspace &&
         workspace &&
-        previous.workspace !== workspace &&
+        previous.globalId !== globalId &&
         !changingPreview
       ) {
         const direction = slideDirection(
@@ -112,6 +125,7 @@ export function createAreaPlacement() {
     focus(id: string, reduceMotion: boolean) {
       const region = regionFor(id)
       if (!region?.isConnected) return false
+      // Respect focus set by a form that opened with the Area.
       if (!region.contains(document.activeElement))
         region.focus({ preventScroll: true })
       if (!reduceMotion)

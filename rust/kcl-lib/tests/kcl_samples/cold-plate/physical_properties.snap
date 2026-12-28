@@ -6,7 +6,7 @@ description: Physical properties cold-plate.kcl
   "bounding_box": {
     "center": {
       "x": 6.85800000076199,
-      "y": -0.000000000510254949404043,
+      "y": -0.0000000005102549494040431,
       "z": 16.66880746426706
     },
     "dimensions": {
@@ -18,12 +18,12 @@ description: Physical properties cold-plate.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 428774.68661966134
+    "value": 428774.38043389306
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 1894.8922148783372
+    "value": 1894.9055850987124
   }
 }

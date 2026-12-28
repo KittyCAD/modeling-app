@@ -53,8 +53,9 @@ it('loads the example only for its Project and ignores a late read from a previo
   const pick = (path: string) =>
     resolveWorkspace(shared.candidates.value, {
       tab: {
-        scope: 'file',
-        file: { project: { kind: 'local', path }, path: 'part.kcl' },
+        scope: 'project',
+        project: { kind: 'local', path },
+        file: 'part.kcl',
       },
     })
   expect(pick('/one')).toBeUndefined()
@@ -80,6 +81,7 @@ it('publishes a new project file only after writing it and rejects read-only Pro
   expect(path).toMatch(/^\/one\/.*\.workspace\.json$/)
   expect(parseDefinition(text)).toMatchObject({
     id,
+    layout: item.layout,
     label: 'Team',
     defaultScope: 'project',
   })
@@ -100,11 +102,7 @@ it('rejects future versions, broken data and invalid Area scopes', () => {
     parseDefinition(example.replace('"version": 1', '"version": 42'))
   ).toBeUndefined()
   expect(
-    parseDefinition(
-      example
-        .replace('"defaultScope": "file"', '"defaultScope": "project"')
-        .replace(/"fileRules".*\n/, '')
-    )
+    parseDefinition(example.replace('"scope": "file"', '"scope": "unknown"'))
   ).toBeUndefined()
   expect(parseDefinition('invalid')).toBeUndefined()
 })

@@ -3,7 +3,7 @@
 // Categories: Architecture & Construction
 // Sketch-solve reconstruction with matching feature order.
 
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 depth = 450
 height = 1250

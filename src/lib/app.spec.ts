@@ -1,23 +1,23 @@
-import { projectSettingsService } from '@src/lib/settings/registry/contract'
-import { executorsService } from '@src/lib/executors/registry/contract'
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { App } from '@src/lib/app'
+import {
+  appHeaderEndItemsFacet,
+  appHeaderStartItemsFacet,
+} from '@src/lib/appHeader/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
+import { executorsService } from '@src/lib/executors/registry/contract'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { loadHomeProjects } from '@src/lib/home/loadHomeProjects'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
+import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import { getChangedSettingsAtLevel } from '@src/lib/settings/settingsUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { notifyActiveWasmInstance } from '@src/lib/wasmLifecycle'
 import type { UserFeaturesContext } from '@src/machines/userFeaturesMachine'
 import { UserFeaturesState } from '@src/machines/userFeaturesMachine'
-import {
-  appHeaderEndItemsFacet,
-  appHeaderStartItemsFacet,
-} from '@src/lib/appHeader/registry/contract'
 import { billingService } from '@src/registry/contracts/billing'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { engineConnectionService } from '@src/registry/contracts/engineConnection'
@@ -28,6 +28,7 @@ import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
 import { plugins } from 'plankton'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
 // wasm-bindgen owns one module-scoped instance. Share initialization so app
 // startup cannot replace it while older Rust closures are still alive.
 let suiteWasm: Promise<ModuleType>

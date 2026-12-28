@@ -1,17 +1,21 @@
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
-import { type Signal } from '@preact/signals-core'
+import { type Signal, signal } from '@preact/signals-core'
+import {
+  type AuthRegistryService,
+  authService,
+} from '@src/lib/auth/registry/contract'
 import { type BillingRegistryService, billingService } from '@src/lib/billing'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
-import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { setKclRuntimeFlagsOnWasm } from '@src/lib/kclRuntimeFlags'
 import { layoutService } from '@src/lib/layout/registry/contract'
 import type { LayoutService } from '@src/lib/layout/types'
 import type { MachineManager } from '@src/lib/MachineManager'
+import { projectRoute } from '@src/lib/navigation/paths'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { projectLibrariesFromSettings } from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -21,15 +25,12 @@ import { takeViewportScreenshot } from '@src/lib/screenshot'
 import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { onActiveWasmInstance } from '@src/lib/wasmLifecycle'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
 import {
   UserFeaturesTransition,
   userFeaturesContextHas,
 } from '@src/machines/userFeaturesMachine'
-import {
-  type AuthRegistryService,
-  authService,
-} from '@src/lib/auth/registry/contract'
 import {
   type CommandSystemService,
   commandSystemService,
@@ -82,8 +83,8 @@ import {
   coreRegistryItems,
 } from '@src/registry/registry'
 import {
-  factory as defineFactory,
   slot as createSlot,
+  factory as defineFactory,
   type Extension,
   plugins,
   provide,
@@ -128,6 +129,7 @@ export interface AppSubsystems {
   registryReady?: Promise<void>
 }
 export class App implements AppSubsystems {
+  readonly failedPluginLoads = signal<ReadonlySet<string>>(new Set())
   public get fileOperations(): FileOperationsRegistryService {
     return this.registry.required(fileOperationsService)
   }
@@ -320,7 +322,7 @@ export class App implements AppSubsystems {
     const generation = ++this.fileRouteLoadGeneration
     return () => {
       if (signal.aborted || generation !== this.fileRouteLoadGeneration) {
-        // React Router models cancelled loaders as rejected AbortErrors.
+        // Navigation models cancelled loads as rejected AbortErrors.
         // eslint-disable-next-line suggest-no-throw/suggest-no-throw
         throw new DOMException('Superseded file route load', 'AbortError')
       }
@@ -434,6 +436,10 @@ export class App implements AppSubsystems {
             })
           ),
           ...createProjectCommands({
+            navigateToProject: (address) =>
+              this.registry
+                .required(routerService)
+                .navigate(projectRoute(address)),
             projectOperations: this.projectOperations,
             projectSession: this.projectSession,
             projectLibraries: this.projectLibraries,
@@ -621,6 +627,7 @@ export class App implements AppSubsystems {
     }
     return this.queueRegistry(async () => {
       const activePluginIds: string[] = []
+      const failedLoads = new Set<string>()
       for (const plugin of this.registry.get(plugins)) {
         const activationSetting = pluginActivationSettings.get(plugin.id)
         if (!activationSetting) {
@@ -646,10 +653,18 @@ export class App implements AppSubsystems {
           continue
         }
         if (desiredActive) {
-          await toggle.enable().catch(reportRejection)
+          try {
+            await toggle.enable()
+          } catch (error) {
+            failedLoads.add(plugin.id)
+            reportRejection(error)
+          }
           continue
         }
         await toggle.disable().catch(reportRejection)
+      }
+      if (failedLoads.size || this.failedPluginLoads.peek().size) {
+        this.failedPluginLoads.value = failedLoads
       }
       const syncActivePlugins =
         typeof window !== 'undefined'

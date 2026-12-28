@@ -13,17 +13,17 @@ description: Lints bracket_with_fillets.kcl
     },
     "description": "found 'M'",
     "pos": [
-      418,
-      419,
+      446,
+      447,
       0
     ],
     "overridden": false,
     "suggestion": {
       "title": "rename 'M' to 'm'",
-      "insert": "// Shelf Bracket\n// This is a shelf bracket made out of 6061-T6 aluminum sheet metal. The required thickness is calculated based on a point load of 300 lbs applied to the end of the shelf. There are two brackets holding up the shelf, so the moment experienced is divided by 2. The shelf is 1 foot long from the wall.\n\nsigmaAllow = 35000 // psi\nwidth = 6 // inch\np = 300 // Force on shelf - lbs\ndistance = 12 // inches\nm = 12 * 300 / 2 // Moment experienced at fixed end of bracket\nFOS = 2 // Factor of safety of 2\nshelfMountL = 8 // The length of the bracket holding up the shelf is 6 inches\nwallMountL = 8 // the length of the bracket\n\n\n// Calculate the thickness off the allowable bending stress and factor of safety\nthickness = sqrt(6 * m * FOS / (width * sigmaAllow))\n\n// 0.25 inch fillet radius\nfilletR = 0.25\n\n// Sketch the bracket and extrude with fillets\nbracket = startSketchOn(XY)\n  |> startProfile(at = [0, 0])\n  |> line(end = [0, wallMountL], tag = $outerEdge)\n  |> line(end = [-shelfMountL, 0])\n  |> line(end = [0, -thickness])\n  |> line(end = [shelfMountL - thickness, 0], tag = $innerEdge)\n  |> line(end = [0, -wallMountL + thickness])\n  |> close()\n  |> extrude(length = width)\n  |> fillet(radius = filletR, tags = [getNextAdjacentEdge(innerEdge)])\n  |> fillet(radius = filletR + thickness, tags = [getNextAdjacentEdge(outerEdge)])\n",
+      "insert": "@settings(kclVersion = 3.0)\n\n// Shelf Bracket\n// This is a shelf bracket made out of 6061-T6 aluminum sheet metal. The required thickness is calculated based on a point load of 300 lbs applied to the end of the shelf. There are two brackets holding up the shelf, so the moment experienced is divided by 2. The shelf is 1 foot long from the wall.\n\nsigmaAllow = 35000 // psi\nwidth = 6 // inch\np = 300 // Force on shelf - lbs\ndistance = 12 // inches\nm = 12 * 300 / 2 // Moment experienced at fixed end of bracket\nFOS = 2 // Factor of safety of 2\nshelfMountL = 8 // The length of the bracket holding up the shelf is 6 inches\nwallMountL = 8 // the length of the bracket\n\n\n// Calculate the thickness off the allowable bending stress and factor of safety\nthickness = sqrt(6 * m * FOS / (width * sigmaAllow))\n\n// 0.25 inch fillet radius\nfilletR = 0.25\n\n// Sketch the bracket and extrude with fillets\nbracket = startSketchOn(XY)\n  |> startProfile(at = [0, 0])\n  |> line(end = [0, wallMountL], tag = $outerEdge)\n  |> line(end = [-shelfMountL, 0])\n  |> line(end = [0, -thickness])\n  |> line(end = [shelfMountL - thickness, 0], tag = $innerEdge)\n  |> line(end = [0, -wallMountL + thickness])\n  |> close()\n  |> extrude(length = width)\n  |> fillet(radius = filletR, tags = [getNextAdjacentEdge(innerEdge)])\n  |> fillet(radius = filletR + thickness, tags = [getNextAdjacentEdge(outerEdge)])\n",
       "source_range": [
         0,
-        1347,
+        1375,
         0
       ]
     }
@@ -38,17 +38,17 @@ description: Lints bracket_with_fillets.kcl
     },
     "description": "found 'FOS'",
     "pos": [
-      481,
-      484,
+      509,
+      512,
       0
     ],
     "overridden": false,
     "suggestion": {
       "title": "rename 'FOS' to 'fos'",
-      "insert": "// Shelf Bracket\n// This is a shelf bracket made out of 6061-T6 aluminum sheet metal. The required thickness is calculated based on a point load of 300 lbs applied to the end of the shelf. There are two brackets holding up the shelf, so the moment experienced is divided by 2. The shelf is 1 foot long from the wall.\n\nsigmaAllow = 35000 // psi\nwidth = 6 // inch\np = 300 // Force on shelf - lbs\ndistance = 12 // inches\nM = 12 * 300 / 2 // Moment experienced at fixed end of bracket\nfos = 2 // Factor of safety of 2\nshelfMountL = 8 // The length of the bracket holding up the shelf is 6 inches\nwallMountL = 8 // the length of the bracket\n\n\n// Calculate the thickness off the allowable bending stress and factor of safety\nthickness = sqrt(6 * M * fos / (width * sigmaAllow))\n\n// 0.25 inch fillet radius\nfilletR = 0.25\n\n// Sketch the bracket and extrude with fillets\nbracket = startSketchOn(XY)\n  |> startProfile(at = [0, 0])\n  |> line(end = [0, wallMountL], tag = $outerEdge)\n  |> line(end = [-shelfMountL, 0])\n  |> line(end = [0, -thickness])\n  |> line(end = [shelfMountL - thickness, 0], tag = $innerEdge)\n  |> line(end = [0, -wallMountL + thickness])\n  |> close()\n  |> extrude(length = width)\n  |> fillet(radius = filletR, tags = [getNextAdjacentEdge(innerEdge)])\n  |> fillet(radius = filletR + thickness, tags = [getNextAdjacentEdge(outerEdge)])\n",
+      "insert": "@settings(kclVersion = 3.0)\n\n// Shelf Bracket\n// This is a shelf bracket made out of 6061-T6 aluminum sheet metal. The required thickness is calculated based on a point load of 300 lbs applied to the end of the shelf. There are two brackets holding up the shelf, so the moment experienced is divided by 2. The shelf is 1 foot long from the wall.\n\nsigmaAllow = 35000 // psi\nwidth = 6 // inch\np = 300 // Force on shelf - lbs\ndistance = 12 // inches\nM = 12 * 300 / 2 // Moment experienced at fixed end of bracket\nfos = 2 // Factor of safety of 2\nshelfMountL = 8 // The length of the bracket holding up the shelf is 6 inches\nwallMountL = 8 // the length of the bracket\n\n\n// Calculate the thickness off the allowable bending stress and factor of safety\nthickness = sqrt(6 * M * fos / (width * sigmaAllow))\n\n// 0.25 inch fillet radius\nfilletR = 0.25\n\n// Sketch the bracket and extrude with fillets\nbracket = startSketchOn(XY)\n  |> startProfile(at = [0, 0])\n  |> line(end = [0, wallMountL], tag = $outerEdge)\n  |> line(end = [-shelfMountL, 0])\n  |> line(end = [0, -thickness])\n  |> line(end = [shelfMountL - thickness, 0], tag = $innerEdge)\n  |> line(end = [0, -wallMountL + thickness])\n  |> close()\n  |> extrude(length = width)\n  |> fillet(radius = filletR, tags = [getNextAdjacentEdge(innerEdge)])\n  |> fillet(radius = filletR + thickness, tags = [getNextAdjacentEdge(outerEdge)])\n",
       "source_range": [
         0,
-        1347,
+        1375,
         0
       ]
     }
@@ -63,8 +63,8 @@ description: Lints bracket_with_fillets.kcl
     },
     "description": "fillet uses 'tags'; prefer edges",
     "pos": [
-      1198,
-      1263,
+      1226,
+      1291,
       0
     ],
     "overridden": false,
@@ -80,8 +80,8 @@ description: Lints bracket_with_fillets.kcl
     },
     "description": "fillet uses 'tags'; prefer edges",
     "pos": [
-      1269,
-      1346,
+      1297,
+      1374,
       0
     ],
     "overridden": false,

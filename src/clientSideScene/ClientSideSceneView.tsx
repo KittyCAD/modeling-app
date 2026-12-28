@@ -1,30 +1,29 @@
-import type { SketchHandle } from '@src/lib/kcl/sketch/session'
-import type { EquipTool } from '@src/machines/sketchSolve/sketchSolveImpl'
-import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
-import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import type { SceneInput } from '@src/lib/kcl/scene/controls'
-import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
-import type { ToolbarConfig } from '@src/lib/toolbar'
-import { selectCommand } from '@src/lib/commandUtils'
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
-
 import type { ReactCameraProperties } from '@src/clientSideScene/CameraControls'
 import { ConstraintBadgeTooltipOverlay } from '@src/clientSideScene/ConstraintBadgeTooltipOverlay'
 import { EditingConstraintInputView } from '@src/clientSideScene/EditingConstraintInputView'
 import { DEBUG_SHOW_BOTH_SCENES } from '@src/clientSideScene/sceneUtils'
 import { CustomIcon } from '@src/components/CustomIcon'
+import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
+import type { CameraSystem } from '@src/lib/cameraControls'
+import { selectCommand } from '@src/lib/commandUtils'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import { createCameraInputApplier } from '@src/lib/kcl/scene/applyPreferences'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import {
-  observeViewportSize,
   observeViewportDensity,
   resizeSceneCanvas,
 } from '@src/lib/kcl/scene/viewport'
-import type { CameraSystem } from '@src/lib/cameraControls'
+import type { SketchHandle } from '@src/lib/kcl/sketch/session'
+import { observeResize } from '@src/lib/observeResize'
+import type { ToolbarConfig } from '@src/lib/toolbar'
 import { getSketchSolveToolIconMap } from '@src/lib/toolbar'
 import { reportRejection } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
+import type { Selections } from '@src/machines/modelingSharedTypes'
+import type { EquipTool } from '@src/machines/sketchSolve/sketchSolveImpl'
 import { cleanupSketchSolveGroup } from '@src/machines/sketchSolve/sketchSolveImpl'
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 
 type ClientSceneHost = Pick<InteractionInputs, 'rustContext'> &
   Pick<SceneInput, 'sceneInfra' | 'sceneEntitiesManager'> &
@@ -111,7 +110,7 @@ export const ClientSideSceneView = ({
     element.addEventListener('mouseup', onMouseUp)
 
     const resizeCanvas = () => resizeSceneCanvas(sceneInfra)
-    const stopSize = observeViewportSize(element, resizeCanvas)
+    const stopSize = observeResize([element], resizeCanvas)
     const stopDensity = observeViewportDensity(resizeCanvas)
 
     return () => {

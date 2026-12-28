@@ -40,7 +40,7 @@ const split = withFiles(code)
 const definition: Workspace = {
   id: 'code',
   label: 'Code',
-  defaultScope: 'file',
+  defaultScope: 'project',
   defaultVersion: 1,
   layout: code,
 }
@@ -60,7 +60,7 @@ function setup(automation?: ApplicationAutomation) {
   }
   const active = createArrangement(definition, undefined, storage)
   const select = vi.fn()
-  const share = vi.fn(async (_item: Workspace) => 'shared.file.example')
+  const share = vi.fn(async (_item: Workspace) => 'shared.project.example')
   const confirm = vi.fn(() => false)
   const selection = signal<ActiveWorkspace>({
     tabId: 'one',
@@ -71,7 +71,7 @@ function setup(automation?: ApplicationAutomation) {
     share,
   })
   const context = {
-    tab: { id: 'one', file: 'main.kcl', scope: 'file' as const },
+    tab: { id: 'one', file: 'main.kcl', scope: 'project' as const },
     library,
     areas: [],
     choices: [
@@ -173,8 +173,9 @@ async function projectCommands(
   })
   tabs.visitProject(
     {
-      scope: 'file',
-      file: { project: { kind: 'local', path: '/project' }, path: 'main.kcl' },
+      scope: 'project',
+      project: { kind: 'local', path: '/project' },
+      file: 'main.kcl',
     },
     opening,
     projects.retain
@@ -379,7 +380,12 @@ it('saves a matching personal definition, renames it and respects confirmation o
   })
   const workspace_id = created.result?.id
   expect(library.definitions).toMatchObject([
-    { label: 'Review', layout: split, fileRules: rules },
+    {
+      label: 'Review',
+      defaultScope: 'project',
+      layout: split,
+      fileRules: rules,
+    },
   ])
   await request('update', {
     workspace_id,
@@ -493,19 +499,27 @@ it('rejects unadvertised fields, stale catalogs and changes to built-ins', async
   expect(library.definitions).toHaveLength(0)
 })
 
-it('authors a Global Workspace from a File Tab without leaking File Areas into Home', async () => {
+it('authors a Global Workspace with file Areas or an explicit layout', async () => {
   const { request, inspect, library } = setup()
   const args = { scope: 'global', name: 'Activity dashboard' }
   expect(
-    (await request('create', { ...args, token: await inspect() })).status
-  ).toBe('rejected')
+    (
+      await request('create', {
+        ...args,
+        name: 'Project browser',
+        token: await inspect(),
+      })
+    ).status
+  ).toBe('succeeded')
   const layout = area('feed', 'global', 'activity')
   await request('create', {
     ...args,
     token: await inspect(),
     layout_json: JSON.stringify(layout),
   })
-  const [workspace] = library.definitions
+  const workspace = library.definitions.find(
+    (item) => item.label === args.name
+  )!
   expect(workspace.layout).toEqual(layout)
   expect(matchesWorkspace({ workspace }, { tab: { scope: 'global' } })).toBe(
     true

@@ -162,6 +162,7 @@ def faqs(data):
         "zoo-pricing",
         "api-pricing",
     ):
+        base = SITE + ("/zoo-pricing" if key == "zoo-pricing" else "/docs/faq")
         for section in data["pages"][key]:
             category = section["category"]
             for item in section["questions"]:
@@ -179,7 +180,7 @@ def faqs(data):
                     "title": question,
                     "excerpt": category,
                     "keywords": key,
-                    "body": prose(answer, SITE + "/docs/faq"),
+                    "body": prose(answer, base),
                 }
 
 

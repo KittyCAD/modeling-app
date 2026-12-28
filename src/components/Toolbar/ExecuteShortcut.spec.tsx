@@ -1,10 +1,11 @@
-import { toolbarInputs, toolbarActions } from '@src/lib/kcl/machine/toolbar'
-import { treeActions } from '@src/lib/kcl/machine/treeActions'
-import { testPrograms } from '@src/lang/testHelpers/program'
 import { EditorView } from '@codemirror/view'
-import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
-import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { signal } from '@preact/signals-core'
+import { testPrograms } from '@src/lang/testHelpers/program'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { toolbarActions, toolbarInputs } from '@src/lib/kcl/machine/toolbar'
+import { treeActions } from '@src/lib/kcl/machine/treeActions'
+import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
+import { TestNavigation } from '@src/test-setup/navigation'
 import {
   act,
   cleanup,
@@ -13,8 +14,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { Suspense, type ComponentType } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { type ComponentType, Suspense } from 'react'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({
@@ -23,18 +23,16 @@ vi.mock('@src/lib/boot', () => ({
 }))
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'linux' }))
 
-import { Toolbar } from '@src/Toolbar'
+import { KclParseFailure } from '@src/lang/errors'
 import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import {
   KCL_RENDER_COMMAND,
   KCL_RENDER_SCOPE,
 } from '@src/lib/kcl/registry/renderCommands'
-import { KclParseFailure } from '@src/lang/errors'
-import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
-import type { ComponentProps } from 'react'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { createSettings } from '@src/lib/settings/initialSettings'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
+import { createSettings } from '@src/lib/settings/initialSettings'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
 import {
   DEFAULT_COMMAND_SCOPES,
@@ -42,17 +40,19 @@ import {
 } from '@src/registry/contracts/commands'
 import {
   createKeymapTree,
-  keymapService,
-  resolveKeymapItems,
   type KeymapBinding,
   type KeymapItem,
+  keymapService,
+  resolveKeymapItems,
 } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
+import { Toolbar } from '@src/Toolbar'
 import {
-  headlessSceneControls,
   buildModelingMachineInput,
+  headlessSceneControls,
 } from '@src/unitTestUtils'
+import type { ComponentProps } from 'react'
 
 function TestFeatureTree() {
   const { actor, input, app, execute, keymapTree, scopes, revealSource } =
@@ -204,11 +204,11 @@ async function setup(
 async function show(Component: ComponentType) {
   await act(async () => {
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <Suspense fallback={<p>Loading</p>}>
           <Component />
         </Suspense>
-      </MemoryRouter>
+      </TestNavigation>
     )
   })
 }

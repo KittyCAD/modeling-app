@@ -1,33 +1,63 @@
-import type { Subscription } from '@src/lib/engineConnection/utils'
-import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
-
-import { setSelectionFilter } from '@src/lib/selectionFilterUtils'
 import type { EntityReference } from '@kittycad/lib'
 import {
   computed,
   effect,
-  signal,
   type ReadonlySignal,
+  signal,
 } from '@preact/signals-core'
-import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import type { SceneInput } from '@src/lib/kcl/scene/controls'
-import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
-import type { PickingArgument } from '@src/lib/kcl/scene/selection'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import type {
-  SelectionSource,
   ActiveSelectionItem,
+  SelectionSource,
 } from '@src/lib/kcl/modeling/selection'
+import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
+import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
+import type { PickingArgument } from '@src/lib/kcl/scene/selection'
+import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
+import { setSelectionFilter } from '@src/lib/selectionFilterUtils'
 import {
-  isEngineRegionSelection,
   isDefaultPlaneSelection,
   isEnginePrimitiveSelection,
+  isEngineRegionSelection,
 } from '@src/lib/selections'
-import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
-import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import { reportRejection } from '@src/lib/trap'
+import type { Selections } from '@src/machines/modelingSharedTypes'
+
+export function observedReferences(ranges: Selections): EntityReference[] {
+  return [
+    ...ranges.graphSelections.flatMap<EntityReference>(
+      ({ entityRef, engineTopologyFallback }) => {
+        if (!entityRef) return []
+        // Point picks store topology separately. Measure needs the body and
+        // primitive index, not the index among edges sharing the same faces.
+        if (entityRef.type === 'edge' && engineTopologyFallback) {
+          return [
+            {
+              ...entityRef,
+              topology_fallback: {
+                parent_id: engineTopologyFallback.parentId,
+                primitive_index: engineTopologyFallback.primitiveIndex,
+              },
+            },
+          ]
+        }
+        return [entityRef]
+      }
+    ),
+    ...ranges.otherSelections.flatMap<EntityReference>((item) =>
+      isEngineRegionSelection(item)
+        ? [{ type: 'region', region_id: item.id }]
+        : isDefaultPlaneSelection(item)
+          ? [{ type: 'plane', plane_id: item.id }]
+          : []
+    ),
+  ]
+}
 
 /** Hand input to one machine while exposing selection through the existing mode-independent facade. Dialogs borrow picking without changing ordinary machine selection. */
 export function bindMachinePicking({

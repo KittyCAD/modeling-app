@@ -1,4 +1,5 @@
 import { Dialog, Popover } from '@headlessui/react'
+import { useSignals } from '@preact/signals-react/runtime'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
@@ -11,8 +12,9 @@ import { useApp } from '@src/lib/boot'
 import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
 import type { Command, CommandArgument } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
-import { useHotkeys } from 'react-hotkeys-hook'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
+import { useActiveDialog } from '@src/lib/navigation/routeInputs'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   commandScopeService,
   commandScopesFacet,
@@ -22,12 +24,13 @@ import {
 } from '@src/registry/contracts/commands'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: command-bar lifecycle follows pathname (useLocation).
-import { useLocation } from 'react-router-dom'
+import { useHotkeys } from 'react-hotkeys-hook'
 
 export const CommandBar = () => {
-  const { pathname } = useLocation()
+  useSignals()
+  const dialog = useActiveDialog()
   const { commands: cmd, registry } = useApp()
+  const tab = registry.optional(workspaceTabsService)?.activeId.value
   const commandScopes = registry.optional(commandScopeService)
   const commandBarState = cmd.useState()
   const isCommandBarOpen = !commandBarState.matches('Closed')
@@ -102,12 +105,12 @@ export const CommandBar = () => {
     : Dialog
 
   // Keep the global command bar inside the active route modal's focus boundary.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname changes which modal host is mounted.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dialog changes which modal host is mounted.
   useEffect(() => {
     setModalCommandBarHost(
       document.querySelector<HTMLElement>('[data-command-bar-host]')
     )
-  }, [pathname])
+  }, [dialog])
 
   // Close the command bar when navigating
   // but importantly not when the query parameters change.
@@ -118,7 +121,7 @@ export const CommandBar = () => {
     if (commandBarState.context.selectedCommand) return
     cmd.send({ type: 'Close' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [pathname])
+  }, [tab, dialog])
 
   // Hook up keyboard shortcuts
   useHotkeys(['esc'], () => cmd.send({ type: 'Close' }), {
@@ -204,7 +207,7 @@ export const CommandBar = () => {
         {...(isArgumentThatShouldBeHardToDismiss ? { static: true } : {})}
         className={`relative z-50 pointer-events-auto w-full ${
           anchor ? '' : showsCodemodReview ? 'max-w-3xl' : 'max-w-xl'
-        } pt-2 mx-auto border rounded rounded-tl-none shadow-lg bg-chalkboard-10 dark:bg-chalkboard-100 dark:border-chalkboard-70`}
+        } pt-2 mx-auto studio-menu`}
         as="div"
         data-testid="command-bar"
       >
@@ -243,16 +246,11 @@ export const CommandBar = () => {
             }
             onClick={() => cmd.send({ type: 'Close' })}
             aria-label="Cancel command"
-            className="group m-0 flex h-7 w-7 items-center justify-center border-none bg-transparent p-0 hover:bg-transparent"
+            className="m-0 flex h-7 w-7 items-center justify-center rounded-md border-none bg-default p-0 text-2 hover:bg-3/60 hover:text-default focus-visible:outline focus-visible:outline-primary"
           >
-            <CustomIcon
-              name="close"
-              aria-hidden="true"
-              className="w-5 h-5 rounded-sm bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:bg-destroy-20 dark:group-hover:bg-destroy-70"
-            />
+            <CustomIcon name="close" aria-hidden="true" className="w-5 h-5" />
             <Tooltip position="bottom">
-              Cancel{' '}
-              <kbd className="hotkey ml-4 dark:!bg-chalkboard-80">esc</kbd>
+              Cancel <kbd className="hotkey ml-4">esc</kbd>
             </Tooltip>
           </button>
         </div>

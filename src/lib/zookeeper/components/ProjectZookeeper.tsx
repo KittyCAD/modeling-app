@@ -1,36 +1,41 @@
-import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
-import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
-import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
-import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
-import { NIL as uuidNIL } from 'uuid'
 import { computed, effect, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { useApp } from '@src/lib/boot'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
-import { reportRejection, isErr } from '@src/lib/trap'
-import { ZookeeperSelectionModel } from '@src/lib/zookeeper/components/ZookeeperConversation'
-import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
+import { isErr, reportRejection } from '@src/lib/trap'
+import { AreaCaptureContext } from '@src/lib/workspaces/AreaCaptureContext'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
+import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import {
+  type ZoodleViewport,
+  ZookeeperSelectionModel,
+} from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
+import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
+import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import {
   createZookeeperSessionController,
   hasStartedConversation,
   type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
+import { createHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
+import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
-import { useContext, useLayoutEffect } from 'react'
-import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
-import { conversationKey } from '@src/lib/zookeeper/registry/contract'
-import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
-import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
-import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
+import { useContext, useLayoutEffect, useState } from 'react'
+import { NIL as uuidNIL } from 'uuid'
 
 const emptySelection = { graphSelections: [], otherSelections: [] }
 
@@ -70,7 +75,6 @@ export function ProjectZookeeperConnection({
       ? request
       : undefined
   const document = chat?.document
-  const composerOrigin = chat?.composerOrigin
   const commands = inputs.projectClientCommands?.value
   const connections = inputs.connections.value
   const projects = inputs.projects.value
@@ -148,6 +152,7 @@ export function ProjectZookeeperConnection({
       }
       const projectReference = project.peek()
       if (!projectReference) return
+      const preview = createHomeModelReveal(registry, opening, lifetime.signal)
       const controller = await connections.connect(
         {
           initialConversationId: initial,
@@ -169,11 +174,13 @@ export function ProjectZookeeperConnection({
             saving
           ),
           refreshOpening: refreshProject,
+          prepareModelReveal: preview.prepare,
           activeGroup: () => activeGroup.value,
           connectCommands:
             commands &&
             ((current) =>
               connectApplication(commands, {
+                projects,
                 accountId: currentAccount,
                 inputs: applicationInputs(registry),
                 activity,
@@ -217,7 +224,11 @@ export function ProjectZookeeperConnection({
                 path &&
                 projects.listFiles().find((entry) => entry.path === path)
               return project.value && active && file
-                ? { file, code: active.contents.value }
+                ? {
+                    file,
+                    code: active.contents.value,
+                    isBinary: !!active.binary,
+                  }
                 : undefined
             },
             activeFile: () => {
@@ -241,9 +252,8 @@ export function ProjectZookeeperConnection({
         homePrompts?.fail(selection)
         return
       }
-      if (composerOrigin && initial === null)
-        composerOrigin.current = selection?.composerTop
       output.value = controller
+      const stopCloudPreview = preview.watchCloud(controller.hasPendingWork)
       const stopKey = effect(() => {
         if (!homePrompts) return
         const started = hasStartedConversation(controller)
@@ -253,6 +263,7 @@ export function ProjectZookeeperConnection({
       lifetime.signal.addEventListener(
         'abort',
         () => {
+          stopCloudPreview?.()
           stopKey()
           if (!output.peek()) homePrompts?.setActiveKey(undefined)
         },
@@ -269,7 +280,6 @@ export function ProjectZookeeperConnection({
   }, [
     registry,
     homePrompts,
-    composerOrigin,
     selection,
     auth,
     billing,
@@ -305,13 +315,54 @@ export function ProjectZookeeperPane({
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
-  const preview = useContext(HomePreviewContext)
   const navigation = useRecentChatNavigation()
+  const preview = navigation.homeConversation
   const { registry } = useApp()
   const sessions = registry.optional(homeComposerPrompts)
-  const modeling =
-    registry.optional(workspaceTabsService)?.selection.value?.workspace.id ===
-    'modeling'
+  const tabs = registry.optional(workspaceTabsService)
+  const workspace = tabs?.selection.value
+  const modeling = workspace?.workspace.id === 'modeling'
+  const capture = useContext(AreaCaptureContext)
+  const previewCapture =
+    capture && capture.editorId === chat?.editor.value?.id
+      ? capture.source.value
+      : undefined
+  const editor = chat?.editor.value
+  const [composerElement, setComposerElement] = useState<HTMLDivElement | null>(
+    null
+  )
+  const workspaceCanvas = composerElement?.closest('[data-workspace-canvas]')
+  const modelingContexts = registry.optional(modelingViewContextsService)?.value
+  const viewports: Omit<ZoodleViewport, 'label'>[] = []
+  if (workspaceCanvas && editor) {
+    for (const [group, context] of modelingContexts ?? []) {
+      if (group.editor.id !== editor.id) continue
+      const scene = context.session.resource.value
+      const target = scene?.element.closest<HTMLElement>(
+        '[data-modeling-viewport]'
+      )
+      if (!scene || !target || !workspaceCanvas.contains(target)) continue
+      const id = target
+        .closest('[data-area-instance]')
+        ?.getAttribute('data-area-instance')
+      if (id)
+        viewports.push({
+          id,
+          target,
+          capture: scene.captureScreenshot,
+        })
+    }
+  }
+  viewports.sort((a, b) =>
+    a.target.compareDocumentPosition(b.target) &
+    Node.DOCUMENT_POSITION_FOLLOWING
+      ? -1
+      : 1
+  )
+  const zoodleViewports = viewports.map((viewport, index) => ({
+    ...viewport,
+    label: `Modeling pane ${index + 1}`,
+  }))
   const loggedIn = chat?.auth.value?.isLoggedIn.value
   const document = chat?.document.value
   const selections = document?.selectionRanges.value ?? emptySelection
@@ -343,37 +394,41 @@ export function ProjectZookeeperPane({
   const existingChat = hasStartedConversation(controller)
   return (
     <ZookeeperSelectionModel.Provider value={document?.editor}>
-      <ZookeeperPane
-        controller={controller}
-        composer={{
-          autoFocus,
-          onCommand,
-          onNewChat: navigation.newChat,
-          home: preview,
-          existingChat,
-          homeMode: preview ? sessions?.reasoning.value : undefined,
-          projectPicker:
-            (preview || modeling) && project ? (
-              <HomeProjectPicker
-                project={project}
-                locked={modeling}
-                existingChat={existingChat}
-              />
-            ) : undefined,
-        }}
-        renderFrame={autoFocus ? (_menu, content) => content : undefined}
-        userAvatarSrc={chat.auth.value?.user.value?.image}
-        zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
-        onMlCopilotModeChange={(mode) => {
-          if (preview && sessions) return sessions.setReasoning(mode)
-          chat.settings.value.send({
-            type: 'set.app.zookeeperMode',
-            data: { level: 'project', value: mode },
-          })
-        }}
-        canMigrateKcl={document?.editor.kclVersion === '2.0'}
-        selectionRanges={selections}
-      />
+      <div ref={setComposerElement} className="contents">
+        <ZookeeperPane
+          controller={controller}
+          composer={{
+            autoFocus,
+            onCommand,
+            onNewChat: navigation.newChat,
+            onFirstPrompt: preview ? navigation.focusConversation : undefined,
+            home: preview,
+            previewCapture,
+            zoodleViewports,
+            existingChat,
+            homeMode: preview ? sessions?.reasoning.value : undefined,
+            projectPicker:
+              (preview || modeling) && project ? (
+                <HomeProjectPicker
+                  project={project}
+                  locked={modeling}
+                  existingChat={existingChat}
+                />
+              ) : undefined,
+          }}
+          renderFrame={autoFocus ? (_menu, content) => content : undefined}
+          zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
+          onMlCopilotModeChange={(mode) => {
+            if (preview && sessions) return sessions.setReasoning(mode)
+            chat.settings.value.send({
+              type: 'set.app.zookeeperMode',
+              data: { level: 'project', value: mode },
+            })
+          }}
+          selectionRanges={selections}
+          canMigrateKcl={document?.editor.kclVersion === '2.0'}
+        />
+      </div>
     </ZookeeperSelectionModel.Provider>
   )
 }

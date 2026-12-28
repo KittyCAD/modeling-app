@@ -1,7 +1,8 @@
-import { HomeAppHeader } from '@src/routes/HomeAppHeader'
+import { TestNavigation } from '@src/test-setup/navigation'
+import { workspaceHeaderItems } from '@src/lib/appHeader/registry/workspaceHeaderItems'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { APP_NAME } from '@src/lib/constants'
-import { MemoryRouter } from 'react-router-dom'
 import { AppHeaderView } from '@src/lib/appHeader/AppHeaderView'
 import {
   appHeaderStartItemsFacet,
@@ -69,9 +70,9 @@ it('updates both header zones when extensions are installed and removed', async 
   const contributions = slot([])
   await registry.configure([contributions])
   render(
-    <MemoryRouter>
-      <HomeAppHeader registry={registry} />
-    </MemoryRouter>
+    <TestNavigation>
+      <AppHeader items={workspaceHeaderItems(registry)} />
+    </TestNavigation>
   )
   const start = within(screen.getByTestId('app-header-start'))
   const end = within(screen.getByTestId('app-header-end'))
