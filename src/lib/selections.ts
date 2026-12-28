@@ -2067,6 +2067,29 @@ export function handleSelectionBatch({
   codeMirrorSelection: EditorSelection
   updateSceneObjectColors: () => void
 } {
+  return {
+    ...planSelectionBatch({ selections, artifactGraph, code, systemDeps }),
+    updateSceneObjectColors: () =>
+      updateSceneObjectColors(selections.graphSelections, ast, systemDeps),
+  }
+}
+
+export function planSelectionBatch({
+  selections,
+  artifactGraph,
+  code,
+  systemDeps,
+}: {
+  selections: Selections
+  artifactGraph: ArtifactGraph
+  code: string
+  systemDeps: {
+    engineCommandManager: ConnectionManager
+  }
+}): {
+  engineEvents: WebSocketRequest[]
+  codeMirrorSelection: EditorSelection
+} {
   const ranges: ReturnType<typeof EditorSelection.cursor>[] = []
   const selectionToEngine: SelectionToEngine[] = []
   let engineEvents: WebSocketRequest[] = []
@@ -2179,8 +2202,6 @@ export function handleSelectionBatch({
     return {
       engineEvents,
       codeMirrorSelection: EditorSelection.create(ranges, ranges.length - 1),
-      updateSceneObjectColors: () =>
-        updateSceneObjectColors(selections.graphSelections, ast, systemDeps),
     }
 
   return {
@@ -2189,8 +2210,6 @@ export function handleSelectionBatch({
       0
     ),
     engineEvents,
-    updateSceneObjectColors: () =>
-      updateSceneObjectColors(selections.graphSelections, ast, systemDeps),
   }
 }
 

@@ -26,7 +26,7 @@ import {
   getSelectionTypeDisplayText,
   getStableOffsetPlaneData,
   getUnresolvedEnginePrimitiveSelections,
-  handleSelectionBatch,
+  planSelectionBatch,
   normalizeEntityReference,
   removeEnginePrimitiveSelectionFromSelections,
   removeReferenceFromSelections,
@@ -3207,7 +3207,7 @@ describe('pattern copy selection highlighting', () => {
   })
 
   test('keeps a selected copied pattern entity highlighted through selection batching', () => {
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3220,13 +3220,10 @@ describe('pattern copy selection highlighting', () => {
       },
       artifactGraph,
       code: 'patternLinear3d(body, instances = 3)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3245,20 +3242,17 @@ describe('pattern copy selection highlighting', () => {
 describe('default plane selection synchronization', () => {
   test('selects the plane in the engine and clears the code selection', () => {
     const code = 'body001 = extrude(region001, length = 10)'
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [],
         otherSelections: [{ name: 'XY', id: 'xy-plane-id' }],
       },
       artifactGraph: new Map(),
       code,
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3283,7 +3277,7 @@ describe('mixed entity-reference selection highlighting', () => {
       pathToNode: [],
     }
 
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3303,13 +3297,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph: new Map(),
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3337,7 +3328,7 @@ describe('mixed entity-reference selection highlighting', () => {
   })
 
   test('creates a valid editor selection when only some graph selections have code refs', () => {
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3355,13 +3346,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph: new Map(),
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3371,7 +3359,7 @@ describe('mixed entity-reference selection highlighting', () => {
   })
 
   test('does not send a legacy select_add for an entity-reference edge', () => {
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3390,13 +3378,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph: new Map(),
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
@@ -3432,7 +3417,7 @@ describe('mixed entity-reference selection highlighting', () => {
       [codeOnlyArtifact.id, codeOnlyArtifact],
     ])
 
-    const result = handleSelectionBatch({
+    const result = planSelectionBatch({
       selections: {
         graphSelections: [
           {
@@ -3450,13 +3435,10 @@ describe('mixed entity-reference selection highlighting', () => {
       },
       artifactGraph,
       code: 'body001 = extrude(region001, length = 10)',
-      ast: {} as any,
       systemDeps: {
         engineCommandManager: {
           connection: { pingIntervalId: 1 },
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
-        wasmInstance: {} as any,
       },
     })
 
