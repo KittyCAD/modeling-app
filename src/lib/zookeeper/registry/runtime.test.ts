@@ -1243,11 +1243,7 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
       const opened = createProject(path)
       Object.assign(opened.project, { path })
       Object.assign(opened.kclManager, {
-        sceneInfra: {
-          localRenderer: isBracket
-            ? null
-            : { modelLoadSettled: loadHousingModel.promise },
-        },
+        modelLoadSettled: isBracket ? undefined : loadHousingModel.promise,
       })
       currentProject.value = opened.project
       router.commit({

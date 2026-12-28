@@ -14,13 +14,18 @@ import {
 import { afterEach, expect, it, vi } from 'vitest'
 
 const registry = vi.hoisted(() => ({
+  wasmPromise: Promise.resolve(),
   observe: vi.fn(),
   optional: vi.fn(),
   required: vi.fn(),
 }))
 
 vi.mock('@src/lib/boot', () => ({
-  useApp: () => ({ registry, fileOperations: { readFile: vi.fn() } }),
+  useApp: () => ({
+    wasmPromise: registry.wasmPromise,
+    registry,
+    fileOperations: { readFile: vi.fn() },
+  }),
 }))
 
 afterEach(() => window.localStorage.clear())
@@ -432,7 +437,7 @@ it.each(['question', 'complete'] as const)(
     expect(runConversationAction).toHaveBeenCalledExactlyOnceWith(
       historyProject,
       'saved',
-      expect.any(Function),
+      registry.wasmPromise,
       { type: 'prompt', prompt: 'Use 3 mm' }
     )
     expect(
