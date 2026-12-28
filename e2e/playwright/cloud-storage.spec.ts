@@ -330,9 +330,9 @@ async function mockPublication(
   )
 }
 
-async function expectPublishedCode(page: Page, editable: boolean) {
+async function expectCode(page: Page, width: number, editable: boolean) {
   await openPane(page, 'code')
-  await expect.poll(() => readEditorCode(page)).toContain('width = 42')
+  await expect.poll(() => readEditorCode(page)).toContain(`width = ${width}`)
   const editor = page.locator('.cm-content').first()
   await expect(editor).toHaveAttribute('contenteditable', String(editable))
 }
@@ -358,7 +358,7 @@ test(
     await expect(copy).toBeVisible({ timeout: 30_000 })
     const file = 'file=parts%2Fplate.kcl'
     await expect(page).toHaveURL(`${publishedUrl}&${file}`)
-    await expectPublishedCode(page, false)
+    await expectCode(page, 42, false)
     expect(remote.creates).toEqual([])
     expect(remote.downloads).toEqual([])
     await page.getByTestId('app-header-project-name').click({ button: 'right' })
@@ -374,51 +374,39 @@ test(
     expect(created.files['parts/plate.kcl']).toBe(publishedCode)
     expect(created.files['.zoo/thumbnail.png']).toBeUndefined()
     await expect(page).toHaveURL(`/project/${created.id}?${file}`)
-    await expectPublishedCode(page, true)
+    await expectCode(page, 42, true)
     expect(remote.uploads).toEqual([])
     await page.goto(publishedUrl)
-    await expect.poll(() => readEditorCode(page)).toContain('width = 55')
+    await expectCode(page, 55, false)
   }
 )
 
 test(
-  'an Aquarium link keeps an author’s unpublished draft separate',
+  'an Aquarium link opens read-only until the author opens the working copy',
   { tag: ['@web'] },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
-    const isWorkingCopy = (url: URL) =>
-      isProjectUrl(url) && !url.searchParams.has('version')
-    remote.project.files['main.kcl'] = publishedCode.replace('42', '55')
-    const project = cloudProjectResponse(remote.project)
-    let published = '0'
-    let revision = published
-    await context.route(`**/user/projects/${projectId}`, (route) => {
-      const json = {
-        ...project,
-        revision,
-        access: { can_edit: true },
-        publication: {
-          last_published_version_id: published,
-          has_unpublished_changes: published !== revision,
-        },
-      }
-      // A draft is saved between checking the publication and opening the working copy.
-      revision = project.revision
-      return route.fulfill({ json })
+    remote.project.files['main.kcl'] = publishedCode
+    await mockPublication(context, remote.user.username, {
+      'main.kcl': publishedCode,
     })
-    await mockPublication(context, 'playwright', { 'main.kcl': publishedCode })
     await setup(context, page, testInfo, [], { reload: false })
     await page.goto(publishedUrl)
     const draft = page.getByRole('button', { name: 'Open working copy' })
     await expect(draft).toBeVisible({ timeout: 30_000 })
-    await expectPublishedCode(page, false)
+    await expectCode(page, 42, false)
+    expect(
+      remote.downloadRequests.flatMap((request) => request.paths)
+    ).not.toContain('main.kcl')
+
+    remote.project.revision = '2'
+    remote.project.files['main.kcl'] = publishedCode.replace('42', '55')
     await draft.click()
-    await expect(page).toHaveURL(isWorkingCopy)
-    await expect.poll(() => readEditorCode(page)).toContain('width = 55')
-    published = project.revision
-    await page.goto(publishedUrl)
-    await expect(page).toHaveURL(isWorkingCopy, { timeout: 30_000 })
+    await expect(page).toHaveURL(
+      (url) => isProjectUrl(url) && !url.searchParams.has('version')
+    )
+    await expectCode(page, 55, true)
     expect(remote.creates).toEqual([])
     expect(remote.uploads).toEqual([])
   }

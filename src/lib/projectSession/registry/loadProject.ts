@@ -49,8 +49,4 @@ export async function loadProject(
     loadProjectView(),
   ])
   if (result === 'superseded') return redirect(PATHS.HOME)
-  if (result === 'current') {
-    url.searchParams.delete('version')
-    return redirect(url.pathname + url.search + url.hash)
-  }
 }

@@ -26,7 +26,6 @@ export const cloudProjectsExtension: Factory = defineFactory({
     const services = createCloudProjectsServices(fsZds, () => ({
       enabled: true,
       token: auth.value?.token.value,
-      username: auth.value?.user.value?.username,
       accountId: auth.value?.user.value?.id || auth.value?.token.value,
     }))
     return {

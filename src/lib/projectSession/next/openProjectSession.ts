@@ -39,7 +39,7 @@ type OpeningInputs = {
   ) => Promise<Error | undefined>
 }
 
-type OpeningResult = OpenProjectSession | 'superseded' | 'current'
+type OpeningResult = OpenProjectSession | 'superseded'
 
 /** Reuse a live opening for the same source and revision. Only the caller decides
  * where to navigate if the provider or retained opening disappears during IO. */
@@ -101,7 +101,6 @@ export async function openProjectSession(
   if (source.type === 'cloud' && source.versionId) {
     const { cloud, projectId, versionId } = source
     const snapshot = await cloud.versions.open(projectId, versionId, signal)
-    if (snapshot === 'current') return snapshot
     let owner: OpenProjectSession | undefined
     try {
       const loaded = await readProject(inputs.files, snapshot.path, {
@@ -116,7 +115,7 @@ export async function openProjectSession(
             label: snapshot.label,
             signal: snapshot.signal,
             caseSensitive: snapshot.caseSensitive,
-            canOpenWorkingCopy: snapshot.canOpenWorkingCopy,
+            publishedBy: snapshot.publishedBy,
           },
           metadata: {
             title: snapshot.title || loaded.metadata.title,

@@ -23,7 +23,7 @@ export type Project = (
       version: {
         origin: ProjectAddress
         versionId: string
-        canOpenWorkingCopy?: boolean
+        publishedBy?: string
         label: string
         caseSensitive: boolean
         signal: AbortSignal

@@ -30,7 +30,7 @@ export function createCloudProjectsServices(
   config: () => CloudApiConfig
 ) {
   const fileSystem = createCloudProjectRuntime(paths, config)
-  const history = createCloudVersions(paths, config, fileSystem)
+  const history = createCloudVersions(paths, config)
   const { projects } = fileSystem
   const remoteChanges = new Set<(projectId: string) => void>()
   const scheduler = createFileOperationsScheduler(fileSystem, {

@@ -1,14 +1,9 @@
 import { cloudRevisionLabel } from '@src/lib/cloudProjects/revisionLabel'
 import { computed, effect } from '@preact/signals-core'
 import { PUBLISHED_VERSION } from '@src/lib/constants'
+import { hydrateCloudProject } from '@src/lib/cloudProjects/runtime'
 import {
-  type CloudFileSystem,
-  hydrateCloudProject,
-} from '@src/lib/cloudProjects/runtime'
-import {
-  CloudApiError,
   downloadRemoteProjectArchive,
-  getRemoteProject,
   getRemoteProjectVersion,
   listRemoteProjectVersions,
 } from '@src/lib/cloudProjects/runtime/api'
@@ -22,8 +17,7 @@ import { isErr, reportRejection } from '@src/lib/trap'
 /** A saved version must never share the live project's writable mount or save queue. */
 export function createCloudVersions(
   paths: IZooDesignStudioFS,
-  config: () => CloudApiConfig,
-  live: Pick<CloudFileSystem, 'openProject' | 'savedRevision'>
+  config: () => CloudApiConfig
 ) {
   const root = paths.resolve('/__zoo_project_versions__')
   const memory = createMemoryFileSystem(paths)
@@ -82,7 +76,7 @@ export function createCloudVersions(
       label: `@${cloudRevisionLabel(versionId)}`,
       title: version.title,
       defaultFile: version.entrypoint_path,
-      canOpenWorkingCopy: false,
+      publishedBy: undefined,
     }
   }
 
@@ -96,13 +90,11 @@ export function createCloudVersions(
     const lifetime = owner.signal
     signal = AbortSignal.any([signal, lifetime])
     signal.throwIfAborted()
-    const snapshot =
+    const { files, ...metadata } =
       versionId === PUBLISHED_VERSION
-        ? await downloadPublished(session, projectId, signal)
+        ? await downloadPublished(projectId, signal)
         : await downloadSaved(session, projectId, versionId, signal)
     signal.throwIfAborted()
-    if (snapshot === 'current') return snapshot
-    const { files, ...metadata } = snapshot
     const path = paths.join(root, crypto.randomUUID())
     let released = false
     const release = () => {
@@ -136,49 +128,13 @@ export function createCloudVersions(
     }
   }
 
-  async function downloadPublished(
-    session: CloudApiConfig,
-    projectId: string,
-    signal: AbortSignal
-  ) {
+  async function downloadPublished(projectId: string, signal: AbortSignal) {
     const { getPublishedProjectInfo, downloadProjectById } = await import(
       '@src/lib/cloudProjects/runtime/project'
     )
     const info = await getPublishedProjectInfo(projectId, signal)
     if (isErr(info)) return Promise.reject(info)
     signal.throwIfAborted()
-    let canOpenWorkingCopy = false
-    if (
-      session.username &&
-      info.author === session.username &&
-      session.accountId
-    ) {
-      const current = await getRemoteProject(session, projectId, signal).catch(
-        (error: unknown) => {
-          if (
-            error instanceof CloudApiError &&
-            [403, 404].includes(error.status)
-          )
-            return
-          return Promise.reject(error)
-        }
-      )
-      signal.throwIfAborted()
-      canOpenWorkingCopy = current?.access?.can_edit === true
-      if (
-        canOpenWorkingCopy &&
-        current?.revision &&
-        current.publication?.last_published_version_id === current.revision &&
-        !current.publication.has_unpublished_changes &&
-        session.accountId === config().accountId
-      ) {
-        // A save can land between the publication check and opening the working copy.
-        await live.openProject(projectId)
-        signal.throwIfAborted()
-        if (live.savedRevision(projectId) === current.revision)
-          return 'current' as const
-      }
-    }
     const download = await downloadProjectById(projectId, signal)
     if (isErr(download)) return Promise.reject(download)
     const files = download.files.map((file) => ({
@@ -190,7 +146,7 @@ export function createCloudVersions(
       label: 'Published',
       title: info.title,
       defaultFile: download.entrypointFilePath,
-      canOpenWorkingCopy,
+      publishedBy: info.author,
     }
   }
 

@@ -13,6 +13,7 @@ import { inputs, observe, observeService } from '@src/registry/inputs'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { watchCloudEditorSession } from '@src/lib/cloudProjects/next/session'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { authService } from '@src/lib/auth/registry/contract'
 import {
   editorsService,
   editorReadOnlyPoliciesFacet,
@@ -53,6 +54,7 @@ const extension = factory({
       actions: observeService(homeProjectActionsService),
       commands: observeService(commandSystemService),
       projects: observeService(projectSessionService),
+      auth: observeService(authService),
       cloud: observeService(cloudStorageService),
       editors: observeService(editorsService),
       saving: observeService(editorSaveService),
@@ -102,7 +104,8 @@ const extension = factory({
       if (version?.versionId === PUBLISHED_VERSION) {
         const router = observed.router.current.value
         if (!router) return null
-        const needsCopy = !version.canOpenWorkingCopy
+        const username = observed.auth.current.value?.user.value?.username
+        const needsCopy = !username || version.publishedBy !== username
         return createElement(EditableCopyButton, {
           className,
           label: needsCopy ? undefined : 'Open working copy',
