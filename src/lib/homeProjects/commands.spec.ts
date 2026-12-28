@@ -498,6 +498,27 @@ describe('project command config', () => {
     ])
   })
 
+  it('rejects a blank project title on rename and accepts a correction', async () => {
+    const commands = createProjectCommands(
+      createCommandDependencies([createProject({ name: 'pinion' })])
+    )
+    const arg = commands.find((command) => command.name === 'Rename project')
+      ?.args?.newName
+    if (arg?.inputType !== 'string' || !arg.validation) {
+      throw new Error('Missing project title validation')
+    }
+    const context = {
+      argumentsToSubmit: { oldName: 'pinion' },
+    } as unknown as ContextFrom<typeof commandBarMachine>
+
+    expect(await arg.validation({ context, data: { newName: '   ' } })).toBe(
+      'Enter a project name.'
+    )
+    expect(
+      await arg.validation({ context, data: { newName: 'Pinion 2' } })
+    ).toBe(true)
+  })
+
   it('renames project titles without replacing the project directory identifier', () => {
     const dependencies = createCommandDependencies([
       createProject({
