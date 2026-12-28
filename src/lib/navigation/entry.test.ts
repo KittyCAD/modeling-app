@@ -78,22 +78,21 @@ it.each(['/', '/home'])('opens a legacy Aquarium link from %s', (pathname) => {
   })
 })
 
-it('waits for the chooser and consumes the import before the prompt', () => {
+it('ignores the legacy desktop prompt and consumes the import before the chat prompt', () => {
   const search =
     '?ask-open-desktop&create-file&code=YQ%3D%3D&ttc-prompt=hello&pool=a&pool=b'
-  expect(readLaunch(search, false, testLaunches, [])).toBeUndefined()
-  const request = readLaunch(search, true, testLaunches, [])!
+  const bookmark = readBookmark({ pathname: '/', search })
+  const request = readLaunch(bookmark.search, testLaunches, [])!
   expect(request.owner).toBe(fileLaunch)
   expect(fileLaunch.decode(request.params)).toEqual({ kind: 'file', code: 'a' })
-  const next = readLaunch(request.rest, true, testLaunches, [])!
+  const next = readLaunch(request.rest, testLaunches, [])!
   expect(next.owner).toBe(promptLaunch)
   expect(promptLaunch.decode(next.params)).toEqual({ prompt: 'hello' })
-  expect(next.rest).toBe('ask-open-desktop=&pool=a&pool=b')
+  expect(next.rest).toBe('pool=a&pool=b')
 })
 it('separates command arguments from routing and auth fields', () => {
   const request = readLaunch(
     '?cmd=set-layout&groupId=application&layoutId=ttc&label=100%25&file=a.kcl&vercel-playwright-token=private&workspace=design',
-    false,
     testLaunches,
     []
   )!
@@ -111,7 +110,6 @@ it('separates command arguments from routing and auth fields', () => {
 it('rejects unreadable shared code without losing unrelated parameters', () => {
   const request = readLaunch(
     '?create-file&code=%25&name=x&pool=abc',
-    false,
     testLaunches,
     []
   )!

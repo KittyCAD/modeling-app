@@ -255,12 +255,6 @@ export const SIDEBAR_BUTTON_SUFFIX = '-pane-button'
 export const ZOO_STUDIO_PROTOCOL = 'zoo-studio'
 
 /**
- * A query parameter that triggers a modal
- * to "open in desktop app" when present in the URL
- */
-export const ASK_TO_OPEN_QUERY_PARAM = 'ask-open-desktop'
-
-/**
  * When no annotation is in the KCL file to specify the defaults, we use these
  * default units.
  */

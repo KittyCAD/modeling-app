@@ -56,7 +56,6 @@ async function createFreshWebLayoutProject(app: App) {
   return project.address
 }
 
-// Wait for authentication and the desktop chooser before dispatching a launch instruction.
 export function useLaunchEffects() {
   const app = useApp()
   const { auth, commands } = app

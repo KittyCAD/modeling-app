@@ -1,8 +1,4 @@
-import {
-  ASK_TO_OPEN_QUERY_PARAM,
-  PROJECT_ID_QUERY_PARAM,
-  PUBLISHED_VERSION,
-} from '@src/lib/constants'
+import { PROJECT_ID_QUERY_PARAM, PUBLISHED_VERSION } from '@src/lib/constants'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 const HOME = '/home'
 
@@ -55,10 +51,11 @@ export function readBookmark<T extends { pathname: string; search: string }>(
   const pathname = match ? (match[1] ?? HOME) : input.pathname
   const library = /^\/library\/([^/]+)\/?$/.exec(pathname)
   const params = new URLSearchParams(input.search)
+  const hadDesktopPrompt = params.has('ask-open-desktop')
+  params.delete('ask-open-desktop')
   const projectId = params.get(PROJECT_ID_QUERY_PARAM)
   if (projectId && (pathname === '/' || pathname === HOME)) {
     params.delete(PROJECT_ID_QUERY_PARAM)
-    params.delete(ASK_TO_OPEN_QUERY_PARAM)
     params.set('version', PUBLISHED_VERSION)
     return {
       ...input,
@@ -72,7 +69,7 @@ export function readBookmark<T extends { pathname: string; search: string }>(
     /^\/project\/[^/]+\/?$/.test(pathname) &&
     params.get('workspace') === 'manufacture' &&
     params.has('job')
-  if (!match && !library && !job) return input
+  if (!match && !library && !job && !hadDesktopPrompt) return input
   if (job) {
     params.delete('file')
     params.delete('version')
@@ -93,7 +90,7 @@ export function readBookmark<T extends { pathname: string; search: string }>(
   return {
     ...input,
     pathname: library || job ? HOME : pathname,
-    search: '?' + params.toString(),
+    search: params.size ? '?' + params.toString() : '',
   }
 }
 
