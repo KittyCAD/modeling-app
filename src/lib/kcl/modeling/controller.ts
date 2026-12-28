@@ -1,35 +1,4 @@
-import { signal, computed, type ReadonlySignal } from '@preact/signals-core'
-import type { SketchHandle } from '@src/lib/kcl/sketch/session'
-import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
-import { changeSelection } from '@src/lib/kcl/modeling/selectionChange'
-import {
-  exitSketch,
-  type beginSketch,
-  type editSketch,
-} from '@src/lib/kcl/modeling/sketchLifecycle'
-import {
-  deleteSelection,
-  hideGeometry,
-} from '@src/lib/kcl/modeling/editCommands'
-import {
-  type exportModel,
-  makeModel,
-} from '@src/lib/kcl/modeling/outputCommands'
-import toast from 'react-hot-toast'
-
-import type {
-  EnginePrimitiveSelection,
-  Store,
-  ModelingMachineInput,
-  PlaneVisibilityMap,
-  Selections,
-  SetSelections,
-} from '@src/machines/modelingSharedTypes'
-import {
-  applyLegacyCodemod,
-  isLegacyCodemod,
-  isCodemodRequest,
-} from '@src/lib/kcl/machine/legacyCodemods'
+import { computed, type ReadonlySignal, signal } from '@preact/signals-core'
 import { isLegacySketchSelected, resolveToCodeRef } from '@src/lang/queryAst'
 import { getSketchBlockForArtifact } from '@src/lang/std/artifactGraph'
 import type { ArtifactId } from '@src/lang/wasm'
@@ -38,25 +7,53 @@ import {
   LEGACY_SKETCH_MODE_REMOVED_MESSAGE,
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
+import {
+  applyLegacyCodemod,
+  isCodemodRequest,
+  isLegacyCodemod,
+} from '@src/lib/kcl/machine/legacyCodemods'
+import {
+  deleteSelection,
+  hideGeometry,
+} from '@src/lib/kcl/modeling/editCommands'
+import {
+  type exportModel,
+  makeModel,
+} from '@src/lib/kcl/modeling/outputCommands'
+import { changeSelection } from '@src/lib/kcl/modeling/selectionChange'
+import {
+  type beginSketch,
+  type editSketch,
+  exitSketch,
+} from '@src/lib/kcl/modeling/sketchLifecycle'
+import type { SketchSolveInput } from '@src/lib/kcl/sketch/controller'
+import type { SketchHandle } from '@src/lib/kcl/sketch/session'
 import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
 import { sanitizeProjectName } from '@src/lib/projectName'
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 import {
   getEngineTopologyFallbackNormalized,
   isEnginePrimitiveSelection,
 } from '@src/lib/selections'
 import { reportRejection } from '@src/lib/trap'
-
-import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
+import type {
+  EnginePrimitiveSelection,
+  ModelingMachineInput,
+  PlaneVisibilityMap,
+  Selections,
+  SetSelections,
+  Store,
+} from '@src/machines/modelingSharedTypes'
 import type {
   EquipTool,
-  UpdateSketchOutcomeEvent,
   SketchSourceChangedEvent,
+  UpdateSketchOutcomeEvent,
 } from '@src/machines/sketchSolve/sketchSolveImpl'
-
-import * as Effect from 'effect/Effect'
+import { isSketchBlockSelected } from '@src/machines/sketchSolve/sketchSolveImpl'
 import * as Cause from 'effect/Cause'
+import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
-import type { SketchSolveInput } from '@src/lib/kcl/sketch/controller'
+import toast from 'react-hot-toast'
 
 export type ModelingMachineEvent =
   | {
@@ -506,6 +503,7 @@ export function createModelingController(
     yz: true,
   })
   const sketch = signal<SketchHandle | undefined>(undefined)
+  let newSketchSource: SketchResult['newSketchSource']
   let operation: AbortController | undefined
   const can = ({ type }: { type: string }) =>
     available(phase.peek(), context, selection.peek(), type)
@@ -576,7 +574,8 @@ export function createModelingController(
       if (!child || child !== event.owner) return
       sketch.value = undefined
       return run('leavingSketch', async () => {
-        await exitSketch({ input: { context } })
+        await exitSketch({ input: { context }, newSketchSource })
+        newSketchSource = undefined
         return undefined
       })
     }
@@ -584,6 +583,7 @@ export function createModelingController(
       if (operation !== event.owner) return
       operation = undefined
       if (event.result) {
+        newSketchSource = event.result.newSketchSource
         const { plane, sketchSolveId, initialSceneGraphDelta } = event.result
         controls.enterSketch()
         const owner = services.openSketch(

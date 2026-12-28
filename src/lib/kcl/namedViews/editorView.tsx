@@ -1,5 +1,6 @@
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { reportRejection } from '@src/lib/trap'
 import type {
   EditorsService,
@@ -57,6 +58,11 @@ export function createNamedViewsArea(
       return { destination, owner, modeling, local: slot(instance) }
     })({
       id: 'kcl.named-views',
+      Unbound: () => (
+        <p className="m-auto p-4 text-center text-sm text-2">
+          Open a model to save camera views.
+        </p>
+      ),
       label: 'Named Views',
       icon: 'namedView',
       priority: -145,
@@ -117,7 +123,14 @@ export function createNamedViewsArea(
         }
         return (
           <div className="p-2">
-            <button type="button" onClick={showModeling}>
+            <button
+              type="button"
+              className={getActionButtonClasses({
+                variant: 'primary',
+                size: 'sm',
+              })}
+              onClick={showModeling}
+            >
               Open Modeling
             </button>
           </div>

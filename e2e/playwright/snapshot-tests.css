@@ -1,0 +1,5 @@
+/* Keep the masked execution time from resizing and shifting its neighbors. */
+[data-testid="engine-executing-status"] > span {
+  flex: none;
+  width: 48px;
+}

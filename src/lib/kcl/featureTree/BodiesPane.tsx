@@ -109,6 +109,7 @@ function BodyItem({
     }
 
     sendSelectionEvent({
+      targetArtifact: artifact,
       sourceRange,
       kclManager,
       select: actions.select,

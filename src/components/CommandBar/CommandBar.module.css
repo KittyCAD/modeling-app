@@ -1,0 +1,24 @@
+.field {
+  @apply rounded-md bg-default text-default;
+}
+
+.field:focus-within {
+  @apply outline outline-1 outline-primary;
+}
+
+.fieldLabel {
+  @apply capitalize px-2 py-1 rounded-l-md bg-3/50 text-default;
+}
+
+.option {
+  @apply flex items-center px-4 first:mt-2 last:mb-2;
+}
+
+.argument {
+  @apply flex w-fit items-center gap-2 rounded-md border b-4/50 bg-default px-2 py-1 text-default;
+  @apply enabled:hover:bg-3/60 focus-visible:outline focus-visible:outline-primary;
+}
+
+.argument[data-is-current-arg="true"]:disabled {
+  @apply bg-primary/15 border-primary text-default;
+}

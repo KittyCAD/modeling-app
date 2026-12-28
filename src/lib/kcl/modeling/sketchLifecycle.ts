@@ -1,13 +1,3 @@
-import { liveFields } from '@src/lib/kcl/modeling/inputs'
-import type { ModelingEdit } from '@src/lang/modelingWorkflows'
-import toast from 'react-hot-toast'
-import type {
-  DefaultPlane,
-  EnginePrimitiveSelection,
-  ExtrudeFacePlane,
-  ModelingMachineInput,
-  OffsetPlane,
-} from '@src/machines/modelingSharedTypes'
 import type {
   ApiObject,
   SceneGraphDelta,
@@ -15,8 +5,7 @@ import type {
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { enterSketchModeAndSyncCamera } from '@src/clientSideScene/CameraControls'
-import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
 import { getNodeFromPath } from '@src/lang/queryAst'
@@ -26,8 +15,13 @@ import {
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
 import type { Artifact, ArtifactId, PathToNode, Program } from '@src/lang/wasm'
-import { errFromErrWithOutputs } from '@src/lang/wasm'
+import { errFromErrWithOutputs, recast } from '@src/lang/wasm'
 import { EXECUTION_TYPE_REAL } from '@src/lib/constants'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import { artifactKey } from '@src/lib/kcl/machine/retainedSelection'
+import { liveFields } from '@src/lib/kcl/modeling/inputs'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { toPlaneName } from '@src/lib/planes'
 import type { LegacyProjectMetadata } from '@src/lib/project'
 import type RustContext from '@src/lib/rustContext'
@@ -40,7 +34,14 @@ import {
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { err, isErr, reject, reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type {
+  DefaultPlane,
+  EnginePrimitiveSelection,
+  ExtrudeFacePlane,
+  ModelingMachineInput,
+  OffsetPlane,
+} from '@src/machines/modelingSharedTypes'
+import toast from 'react-hot-toast'
 
 function sourceRangesEqual(
   a: [number, number, number],
@@ -200,6 +201,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
       }
     | undefined
   try {
+    await rustContext.forkForSketch?.()
     await rustContext.clearSketchCheckpoints()
     await rustContext.hackSetProgram(
       kclManager.ast,
@@ -247,6 +249,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
 }
 
 export const exitSketch = async (args: {
+  newSketchSource?: { path: string; before: string; empty: string }
   input: { context: ModelingMachineInput }
 }) => {
   const context = args.input.context
@@ -272,6 +275,15 @@ export const exitSketch = async (args: {
     // TODO: Do I need this video element?
     store?.videoElement?.pause()
 
+    const { newSketchSource } = args
+    // Restore the whole insertion, including generated face tags, only while unchanged.
+    if (
+      newSketchSource &&
+      kclManager.path === newSketchSource.path &&
+      kclManager.code === newSketchSource.empty
+    ) {
+      kclManager.source.updateCodeEditor(newSketchSource.before)
+    }
     await (context.rebuildAfterSketch?.() ?? kclManager.executeCode())
       .then(() => {
         if (
@@ -316,6 +328,7 @@ export const beginSketch = async ({
   plane: DefaultPlane | OffsetPlane | ExtrudeFacePlane
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
+  newSketchSource?: { path: string; before: string; empty: string }
 }> => {
   if (!input || !input.artifactOrPlaneId) {
     return reject(new Error('No artifact or plane ID provided.'))
@@ -425,6 +438,8 @@ export const beginSketch = async ({
       ? result
       : null
 
+  const before = kclManager.code
+  const path = kclManager.path
   if (faceRequiringSourceMaterialization) {
     // Edge-cut faces and legacy sketch V1 walls need a concrete Face
     // expression before the Rust frontend can create a sketch on them.
@@ -473,7 +488,8 @@ export const beginSketch = async ({
       )
     }
 
-    return enterSketchSolveFromSketchBlockArtifact({
+    const empty = recast(legacySketchBlock.modifiedAst, wasmInstance)
+    const sketch = await enterSketchSolveFromSketchBlockArtifact({
       sketchBlockArtifact,
       kclManager,
       rustContext,
@@ -482,12 +498,40 @@ export const beginSketch = async ({
       wasmInstance,
       signal,
     })
+    return {
+      ...sketch,
+      newSketchSource: err(empty) ? undefined : { path, before, empty },
+    }
   }
 
   // Call newSketch API
 
   // Construct SketchCtor based on the result
   let sketchArgs: SketchCtor
+  const fork = await rustContext.forkForSketch?.()
+  // A fresh engine assigns its own IDs. Faces with a source path
+  // already have a fallback in findSceneObjectForPlaneSelection.
+  if (fork && (result.type === 'offsetPlane' || primitiveFace)) {
+    const previous =
+      result.type === 'offsetPlane' ? result.planeId : primitiveFace?.solidId
+    if (previous && !fork.artifactGraph.has(previous)) {
+      const key = artifactKey(kclManager.artifactGraph, previous)
+      const matches = key
+        ? [...fork.artifactGraph.keys()].filter(
+            (id) => artifactKey(fork.artifactGraph, id) === key
+          )
+        : []
+      if (matches.length !== 1)
+        return reject(
+          new Error(
+            'Could not identify the selected geometry in the sketch model.'
+          )
+        )
+      if (result.type === 'offsetPlane')
+        result = { ...result, planeId: matches[0] }
+      else if (primitiveFace) primitiveFace.solidId = matches[0]
+    }
+  }
   const setProgramOutcome = await rustContext.hackSetProgram(
     kclManager.ast,
     jsAppSettings(rustContext.settingsActor)
@@ -592,6 +636,7 @@ export const beginSketch = async ({
 
   return {
     plane: result,
+    newSketchSource: { path, before, empty: newSketchResult.kclSource.text },
     sketchSolveId: newSketchResult.sketchId,
     initialSceneGraphDelta: newSketchResult.sceneGraphDelta,
   }
@@ -653,10 +698,11 @@ export type SketchModel = ModelingEdit &
   Pick<SceneInput, 'sceneEntitiesManager' | 'sceneInfra'> &
   Pick<
     ModelingResults,
-    'artifactGraph' | 'ast' | 'errors' | 'execState' | 'hasParseErrors'
+    'path' | 'artifactGraph' | 'ast' | 'errors' | 'execState' | 'hasParseErrors'
   > & { flushPendingEditorExecution(): Promise<void> }
 
 export const sketchInputs = liveFields(
+  'path',
   'ast',
   'code',
   'artifactGraph',

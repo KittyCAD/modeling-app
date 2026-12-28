@@ -1,110 +1,116 @@
-import { modelingDialogTarget } from '@src/lib/kcl/machine/dialogTarget'
+import {
+  computed,
+  effect,
+  type ReadonlySignal,
+  signal,
+  untracked,
+} from '@preact/signals-core'
+import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import { KCLError } from '@src/lang/errors'
+import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { deleteOperation } from '@src/lang/modifyAst/deleteSelection'
+import { getSketchVariableNameFromNodePath } from '@src/lang/queryAst'
 import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
+import { execStateFromRust, ROOT_MODULE_ID } from '@src/lang/wasm'
+import {
+  type ModelingCommandSchema,
+  modelingMachineCommandConfig,
+} from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { modelingStdLibCommandSummary } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
+import { createNamedViewsCommand } from '@src/lib/commandBarConfigs/namedViewsConfig'
+import type { ContextualCommandsService } from '@src/lib/commands/contextual'
+import { commandKey, isModelingDialogCommand } from '@src/lib/commandUtils'
+import {
+  DEFAULT_DEFAULT_LENGTH_UNIT,
+  EXPERIMENTAL_POINT_AND_CLICK_FLAG,
+} from '@src/lib/constants'
+import { createMachineCommand } from '@src/lib/createMachineCommand'
+import { isDesktop } from '@src/lib/isDesktop'
+import { bindSketchReplay } from '@src/lib/kcl/execution/checkpointReplay'
+import type { ExecuteCode } from '@src/lib/kcl/execution/results'
+import {
+  commandResults,
+  readModelingResults,
+} from '@src/lib/kcl/execution/results'
 import { codeCursor, sketchAtCursor } from '@src/lib/kcl/machine/codeSketch'
+import { createModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
+import { dialogInputs } from '@src/lib/kcl/machine/dialogPicking'
+import { modelingDialogTarget } from '@src/lib/kcl/machine/dialogTarget'
+import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
+import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
+import {
+  captureModelingSelection,
+  restoreModelingSelection,
+} from '@src/lib/kcl/machine/retainedSelection'
 import {
   toolbarActions,
   toolbarInputs,
   toolbarMode,
 } from '@src/lib/kcl/machine/toolbar'
 import { treeActions } from '@src/lib/kcl/machine/treeActions'
+import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingCommands } from '@src/lib/kcl/modeling/controller'
+import { geometryInputs } from '@src/lib/kcl/modeling/editCommands'
+import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingController } from '@src/lib/kcl/modeling/interaction'
+import type { ModelingInteractionSession } from '@src/lib/kcl/modeling/interactions'
+import type {
+  ModelExportAction,
+  ModelExportTarget,
+} from '@src/lib/kcl/modeling/modelExportActions'
+import { exportSource } from '@src/lib/kcl/modeling/outputCommands'
+import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import {
   selectionInputs,
   selectionSource,
 } from '@src/lib/kcl/modeling/selectionChange'
-import { dialogInputs } from '@src/lib/kcl/machine/dialogPicking'
+import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
 import { sketchInputs } from '@src/lib/kcl/modeling/sketchLifecycle'
-import { geometryInputs } from '@src/lib/kcl/modeling/editCommands'
-import { exportSource } from '@src/lib/kcl/modeling/outputCommands'
-import { sketchResults, sketchSource } from '@src/lib/kcl/sketch/document'
-import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
-import type { ModelingCommands } from '@src/lib/kcl/modeling/controller'
-import type { ReadClickBindings } from '@src/registry/contracts/keymap'
-import { isGeometrySubmission } from '@src/lib/kcl/registry/geometryTools'
-import { GeometryRequest, geometryToolId } from '@src/lib/kcl/tools/geometry'
-import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
-import { createModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
-import { createExperimentalFeaturesCommand } from '@src/lib/kcl/modeling/experimentalFeaturesCommand'
+import { bindModelingSource, editSource } from '@src/lib/kcl/modeling/source'
 import { setViewExperimentalFeatures } from '@src/lib/kcl/modeling/viewCommands'
-import { isModelingDialogCommand } from '@src/lib/commandUtils'
-import { createNamedViewsCommand } from '@src/lib/commandBarConfigs/namedViewsConfig'
-import type { FileEntry } from '@src/lib/project'
+import { isGeometrySubmission } from '@src/lib/kcl/registry/geometryTools'
+import { bindEngineConnectionSubscriptions } from '@src/lib/kcl/scene/modelingMachineSubscriptions'
+import { hasMachineInput, type KclSceneResource } from '@src/lib/kcl/scene/open'
+import { planeVisibility } from '@src/lib/kcl/scene/planes'
+import { sketchResults, sketchSource } from '@src/lib/kcl/sketch/document'
+import { GeometryRequest, geometryToolId } from '@src/lib/kcl/tools/geometry'
 import {
   createKclImportCommand,
   createParameterCommand,
   editParameterCommand,
 } from '@src/lib/kclCommands'
-import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
-import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
-import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
-import type { KeymapTree, KeymapScope } from '@src/registry/contracts/keymap'
-import {
-  createToolbarCommands,
-  TOOLBAR_COMMAND_IDS,
-} from '@src/registry/extensions/commands/toolbarCommands'
-import { createAppCommands } from '@src/registry/extensions/commands/appCommands'
-import {
-  computed,
-  effect,
-  untracked,
-  signal,
-  type ReadonlySignal,
-} from '@preact/signals-core'
-import { getSketchVariableNameFromNodePath } from '@src/lang/queryAst'
-import { ROOT_MODULE_ID } from '@src/lang/wasm'
-import { createModelingSession } from '@src/lib/kcl/modeling/sessionController'
-import type { ExecuteCode } from '@src/lib/kcl/execution/results'
-import type { ModelingController } from '@src/lib/kcl/modeling/interaction'
-import { planeVisibility } from '@src/lib/kcl/scene/planes'
-import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
-import {
-  readModelingResults,
-  commandResults,
-} from '@src/lib/kcl/execution/results'
-import { bindModelingSource, editSource } from '@src/lib/kcl/modeling/source'
-import { bindSketchReplay } from '@src/lib/kcl/execution/checkpointReplay'
-import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
-import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
-import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
-import type { ModelingInteractionSession } from '@src/lib/kcl/modeling/interactions'
-import { hasMachineInput, type KclSceneResource } from '@src/lib/kcl/scene/open'
-import {
-  modelingMachineCommandConfig,
-  type ModelingCommandSchema,
-} from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import { createMachineCommand } from '@src/lib/createMachineCommand'
-import { commandKey } from '@src/lib/commandUtils'
-import type {
-  ModelExportTarget,
-  ModelExportAction,
-} from '@src/lib/kcl/modeling/modelExportActions'
-import { isDesktop } from '@src/lib/isDesktop'
-import { modelingStdLibCommandSummary } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
+import type { MachineManager } from '@src/lib/MachineManager'
+import type { FileEntry } from '@src/lib/project'
 import { createMachineCommands } from '@src/lib/registerMachineCommands'
-import type { ContextualCommandsService } from '@src/lib/commands/contextual'
+import { createRustContext } from '@src/lib/rustContext'
+import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
+import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
 import {
   buildToolbarConfig,
   type ToolbarItemCallbackProps,
   toolbarModeNameToKeymapScope,
 } from '@src/lib/toolbar'
-import { bindEngineConnectionSubscriptions } from '@src/lib/kcl/scene/modelingMachineSubscriptions'
-import { createRustContext } from '@src/lib/rustContext'
+import { isErr, reportRejection } from '@src/lib/trap'
+import { isArray } from '@src/lib/utils'
 import { cleanupSketchSolveGroup } from '@src/machines/sketchSolve/sketchSolveImpl'
-import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
-import type { CommandSystemService } from '@src/registry/contracts/commands'
-import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type {
   UserFeaturesService,
   UserFeaturesSettleService,
 } from '@src/machines/userFeaturesMachine'
-import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
-import { isErr, reportRejection } from '@src/lib/trap'
-import { isArray } from '@src/lib/utils'
+import type { CommandSystemService } from '@src/registry/contracts/commands'
+import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type {
+  KeymapScope,
+  KeymapTree,
+  ReadClickBindings,
+} from '@src/registry/contracts/keymap'
+import { createAppCommands } from '@src/registry/extensions/commands/appCommands'
 import {
-  captureModelingSelection,
-  restoreModelingSelection,
-} from '@src/lib/kcl/machine/retainedSelection'
+  createToolbarCommands,
+  TOOLBAR_COMMAND_IDS,
+} from '@src/registry/extensions/commands/toolbarCommands'
 
 interface Dependencies {
   commands: CommandSystemService
@@ -236,7 +242,14 @@ export async function openMachineModelingOwner(
       options = {}
     ) => {
       if (!programFor(code)) return
-      await rebuild()
+      try {
+        await rebuild()
+        results.errorsSignal.value = []
+      } catch (error) {
+        if (!(error instanceof KCLError)) return Promise.reject(error)
+        results.errorsSignal.value = [error]
+        return
+      }
       if (programFor(code)) await options.frameScene?.()
     }
     const replay = bindSketchReplay(
@@ -319,7 +332,8 @@ export async function openMachineModelingOwner(
         sketchDocument: Object.assign(sketchResults(results), {
           source: sketchSource(editing),
           wasmInstancePromise: context.wasm,
-          syncSketchSolveOutcome: lease.publish,
+          syncSketchSolveOutcome: (text: string, delta: SceneGraphDelta) =>
+            lease.publish(text, execStateFromRust(delta.exec_outcome)),
         }),
         output: Object.assign(exportSource(model), {
           fileOperations: deps.fileOperations,
@@ -616,8 +630,9 @@ export async function openMachineModelingOwner(
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
         : actorCommands
     })
+    // Interactive previews also serve commands from companion Areas.
     const commandDefinitions = computed(() =>
-      preview.value ? [] : toolbarCommands.value
+      preview.value && !context.previewTools?.value ? [] : toolbarCommands.value
     )
     const commandScope = computed(
       () => toolbarModeNameToKeymapScope[toolbarMode(actor.interaction.value)]
@@ -665,6 +680,11 @@ export async function openMachineModelingOwner(
       defaultPlanes,
       exit: () => (closed ? Promise.resolve() : actor.exitSketch()),
     }
+    const stopRejoin = effect(() => {
+      if (!closed && (actor.idle.value || actor.pickingPlane.value))
+        scene.machineInput?.rejoin?.()?.catch(reportRejection)
+    })
+    rollback.push(stopRejoin)
     const stopInteraction = effect(() => {
       context.interactions.observe(
         actor.interaction.value === 'modeling'
@@ -884,6 +904,7 @@ export async function openMachineModelingOwner(
       closed = true
       lifetime.abort()
       picking.stopInput()
+      stopRejoin()
       stopInteraction()
       context.interactions.observe(undefined)
       commandSubscription.unsubscribe()

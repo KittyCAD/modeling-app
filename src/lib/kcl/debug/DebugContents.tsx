@@ -12,6 +12,7 @@ import { defaultSourceRange } from '@src/lang/sourceRange'
 import type { AppCommandSystem } from '@src/lib/app'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Suspense } from 'react'
+import styles from './DebugContents.module.css'
 
 export function DebugContents({
   model,
@@ -33,7 +34,7 @@ export function DebugContents({
   const { artifactGraph } = model.execStateSignal.value
 
   return (
-    <section data-testid="debug-panel" className="h-full overflow-auto p-2">
+    <section data-testid="debug-panel" className={styles.panel}>
       <div className="flex flex-col">
         <EngineCommands engine={model.engineCommandManager} />
         <CamDebugSettingsView

@@ -1,18 +1,17 @@
-import { buildDialogReturnUrl } from '@src/lib/routePaths'
+import { SettingsHeader } from '@src/lib/settings/components/SettingsHeader'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
-import { CustomIcon } from '@src/components/CustomIcon'
-import { PluginsList } from '@src/components/PluginList'
-import { AllKeybindingsFields } from '@src/components/Settings/AllKeybindingsFields'
-import { AllSettingsFields } from '@src/components/Settings/AllSettingsFields'
-import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
-import { SettingRestartButton } from '@src/components/Settings/SettingRestartButton'
-import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsList'
-import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
+import { PluginsList } from '@src/lib/settings/components/PluginList'
+import { AllKeybindingsFields } from '@src/lib/settings/components/AllKeybindingsFields'
+import { AllSettingsFields } from '@src/lib/settings/components/AllSettingsFields'
+import { SettingRestartButton } from '@src/lib/settings/components/SettingRestartButton'
 import { useApp } from '@src/lib/boot'
-import { PATHS } from '@src/lib/paths'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { platform } from '@src/lib/utils'
+import {
+  SettingsNavigation,
+  useSettingsNavigation,
+} from '@src/lib/settings/SettingsNavigation'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -20,78 +19,53 @@ import {
   keymapService,
 } from '@src/registry/contracts/keymap'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { plugins } from 'plankton'
-import { useCallback, useEffect, useRef, type ComponentType } from 'react'
+import { useCallback, useEffect, type ComponentType } from 'react'
 import type { Setting } from '@src/lib/settings/Setting'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-based tabs and hash-based scrolling (useLocation, useNavigate, useSearchParams).
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-
-type SettingsTab = SettingsLevel | 'keybindings' | 'plugins'
-
-function isSettingsTab(tab: string | null): tab is SettingsTab {
-  return (
-    tab === 'user' ||
-    tab === 'project' ||
-    tab === 'keybindings' ||
-    tab === 'plugins'
-  )
-}
-
 export const Settings = () => (
   <SettingsView projectPath={undefined} RestartButton={SettingRestartButton} />
 )
 
 /** Shared settings screen; project-level editing is available only for an owned project settings context. */
-export const SettingsView = ({
-  projectPath,
-  projectReadOnly = false,
-  RestartButton,
-}: {
+export const SettingsView = (props: SettingsViewProps) => (
+  <SettingsNavigation>
+    <SettingsDialog {...props} />
+  </SettingsNavigation>
+)
+
+type SettingsViewProps = {
   projectPath: string | undefined
   projectReadOnly?: boolean
   RestartButton?: ComponentType<{ setting: Setting<unknown> }>
-}) => {
+}
+
+const SettingsDialog = ({
+  projectPath,
+  projectReadOnly = false,
+  RestartButton,
+}: SettingsViewProps) => {
   useSignals()
   const app = useApp()
   const keymap = app.registry.optional(keymapService)
-  const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const close = () => {
-    // This makes sure input texts are saved before closing the dialog (eg. default project name).
-    if (document.activeElement instanceof HTMLInputElement) {
-      document.activeElement.blur()
-    }
-    void navigate(
-      buildDialogReturnUrl(location.pathname, PATHS.SETTINGS, location.search)
-    )
-  }
-  const location = useLocation()
+  const { section, select, close } = useSettingsNavigation()
   const hasOpenProject = projectPath !== undefined
   const defaultTab: SettingsLevel = hasOpenProject ? 'project' : 'user'
-  const requestedTab = searchParams.get('tab')
-  const requestedSettingsTab =
-    requestedTab === 'project' && !hasOpenProject
+  const tab =
+    section.tab === 'project' && !hasOpenProject
       ? 'user'
-      : isSettingsTab(requestedTab)
-        ? requestedTab
-        : defaultTab
-  const searchParamTab = requestedSettingsTab
+      : (section.tab ?? defaultTab)
+  const fieldsTab = tab === 'user' || tab === 'project' ? tab : undefined
 
-  const scrollRef = useRef<HTMLDivElement>(null)
   // The Dialog portal can mount after this component's first effect. Own hash
   // scrolling at the real fields' ref commit rather than guessing a next tick.
   const setScrollContainer = useCallback(
     (element: HTMLDivElement | null) => {
-      scrollRef.current = element
-      if (!element || !location.hash) return
-      const target = element.ownerDocument.getElementById(
-        decodeURIComponent(location.hash.slice(1))
-      )
+      if (!element || !section.target) return
+      const target = element.ownerDocument.getElementById(section.target)
       if (!target || !element.contains(target)) return
       target.scrollIntoView({ block: 'center', behavior: 'instant' })
       target.querySelector<HTMLElement>('input, select, textarea')?.focus()
     },
-    [location.hash]
+    [section.target]
   )
   const settingsSearchKeybinding = keymapKeystrokesDisplay(
     keymap
@@ -128,72 +102,37 @@ export const SettingsView = ({
       <Dialog.Panel
         data-testid="settings-dialog-panel"
         data-command-bar-host
-        className="rounded relative mx-auto bg-chalkboard-10 dark:bg-chalkboard-100 border dark:border-chalkboard-70 w-[90vw] h-[80vh] max-h-[calc(100vh-2rem)] shadow-lg flex flex-col gap-8"
+        className="studio-dialog relative mx-auto w-[min(90vw,129.44vh)] aspect-[1.618] shadow-lg flex flex-col"
       >
-        <div className="p-5 pb-0 flex justify-between items-center">
-          <h1 className="text-2xl font-bold">Settings</h1>
-          <div className="flex gap-4 items-start">
-            <SettingsSearchBar
-              keybinding={settingsSearchKeybinding}
-              hasOpenProject={hasOpenProject}
-            />
-            <button
-              type="button"
-              onClick={close}
-              className="p-0 m-0 focus:ring-0 focus:outline-none border-none hover:bg-destroy-10 focus:bg-destroy-10 dark:hover:bg-destroy-80/50 dark:focus:bg-destroy-80/50"
-              data-testid="settings-close-button"
-            >
-              <CustomIcon name="close" className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-        <SettingsTabs
-          value={searchParamTab}
-          onChange={(tab) =>
-            setSearchParams((params) => {
-              const next = new URLSearchParams(params)
-              next.set('tab', tab)
-              return next
-            })
-          }
-          showProjectTab={hasOpenProject}
+        <SettingsHeader
+          close={close}
+          value={tab}
+          hasOpenProject={hasOpenProject}
+          keybinding={settingsSearchKeybinding}
+          onChange={(tab) => select({ tab })}
         />
         <div
-          className="flex-1 grid items-stretch pl-4 pr-5 pb-5 gap-2 overflow-hidden"
-          style={{
-            gridTemplateColumns:
-              searchParamTab === 'user' || searchParamTab === 'project'
-                ? 'auto 1fr'
-                : '1fr',
-            gridTemplateRows: '1fr',
-          }}
+          className={`flex-1 grid grid-rows-1 overflow-hidden rounded-b ${
+            fieldsTab
+              ? 'grid-cols-[auto_minmax(0,1fr)] bg-2/50 dark:bg-default'
+              : tab === 'keybindings'
+                ? 'grid-cols-1 p-5'
+                : 'grid-cols-1'
+          }`}
         >
-          {searchParamTab === 'user' || searchParamTab === 'project' ? (
-            <>
-              <SettingsSectionsList
-                searchParamTab={searchParamTab}
-                scrollRef={scrollRef}
-              />
-              <fieldset
-                className="contents"
-                disabled={searchParamTab === 'project' && projectReadOnly}
-              >
-                <AllSettingsFields
-                  searchParamTab={searchParamTab}
-                  projectPath={projectPath}
-                  RestartButton={RestartButton}
-                  ref={setScrollContainer}
-                />
-              </fieldset>
-            </>
-          ) : searchParamTab === 'keybindings' ? (
-            <AllKeybindingsFields ref={setScrollContainer} />
-          ) : searchParamTab === 'plugins' ? (
-            <PluginsList
-              ref={setScrollContainer}
-              registry={app.registry}
-              plugins={app.registry.observe(plugins).value}
+          <div className={fieldsTab ? 'contents' : 'hidden'}>
+            <AllSettingsFields
+              level={fieldsTab}
+              projectPath={projectPath}
+              projectReadOnly={projectReadOnly}
+              RestartButton={RestartButton}
+              ref={fieldsTab ? setScrollContainer : null}
             />
+          </div>
+          {tab === 'keybindings' ? (
+            <AllKeybindingsFields ref={setScrollContainer} />
+          ) : tab === 'plugins' ? (
+            <PluginsList ref={setScrollContainer} />
           ) : null}
         </div>
       </Dialog.Panel>

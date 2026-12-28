@@ -83,19 +83,14 @@ export class IntegerIdPicker {
   private readonly materials = new Set<Material>()
   private readonly sourceByProxy = new Map<Mesh, Mesh>()
   // Individual line targets may be detached. The rendered batch owns their visibility and transform.
-  private readonly lineSources = new Map<
-    Mesh,
-    { source: Mesh; edge: boolean }
-  >()
+  private readonly lineSources = new Map<Mesh, Mesh>()
   private targetById: Array<Mesh | null> = [null]
   private renderTarget: RenderTarget | null = null
 
   private growthPass: EdgeGrowthPass | null = null
   private grownTarget: RenderTarget | null = null
 
-  private edgeObject: LineSegments2 | null = null
   private readonly growthSeeds = new Set<Mesh>()
-  private edgesVisible = true
   private dirty = true
   private version = 0
 
@@ -235,10 +230,7 @@ export class IntegerIdPicker {
       })
     }
     if (edges) {
-      this.edgeObject = this.addLines(edges, EdgeTargetType.BodyEdge)
-      if (this.edgeObject) {
-        this.edgeObject.visible = this.edgesVisible
-      }
+      this.addLines(edges, EdgeTargetType.BodyEdge)
     }
     if (sketchLines) {
       this.addLines(sketchLines, EdgeTargetType.SketchLine)
@@ -255,16 +247,13 @@ export class IntegerIdPicker {
     // The source numbers its targets from 1, in this order.
     const idBeforeFirstTarget = this.targetById.length - 1
     for (const { object } of targets) {
-      this.lineSources.set(object, {
-        source,
-        edge: targetType === EdgeTargetType.BodyEdge,
-      })
+      this.lineSources.set(object, source)
       this.targetById.push(object)
     }
     const segmentCount =
       source.geometry.getAttribute('instanceStart')?.count ?? 0
     if (segmentCount === 0) {
-      return null
+      return
     }
 
     const material = new Line2NodeMaterial({
@@ -302,15 +291,6 @@ export class IntegerIdPicker {
     this.sourceByProxy.set(object, source)
     this.materials.add(material)
     this.scene.add(object)
-    return object
-  }
-
-  setEdgesVisible(visible: boolean) {
-    this.edgesVisible = visible
-    if (this.edgeObject) {
-      this.edgeObject.visible = visible
-    }
-    this.invalidate()
   }
 
   invalidate() {
@@ -397,9 +377,7 @@ export class IntegerIdPicker {
     if (query.kind === 'all') {
       return this.targetById.filter((mesh): mesh is Mesh => {
         if (!mesh) return false
-        const line = this.lineSources.get(mesh)
-        if (line?.edge && !this.edgesVisible) return false
-        const source = line?.source ?? mesh
+        const source = this.lineSources.get(mesh) ?? mesh
         if (!camera.layers.test(source.layers)) return false
         for (let node: Object3D | null = source; node; node = node.parent)
           if (!node.visible) return false
@@ -439,12 +417,7 @@ export class IntegerIdPicker {
       const cached = checked.get(key)
       if (cached !== undefined) return cached
       const inside = members.every((part) =>
-        containedByWindow(
-          part,
-          camera,
-          rect,
-          this.lineSources.get(part)?.source
-        )
+        containedByWindow(part, camera, rect, this.lineSources.get(part))
       )
       checked.set(key, inside)
       return inside
@@ -490,7 +463,6 @@ export class IntegerIdPicker {
     this.lineSources.clear()
     this.sourceByProxy.clear()
     this.scene.clear()
-    this.edgeObject = null
     this.growthSeeds.clear()
     this.grownTarget = null
     this.targetById = [null]
@@ -549,8 +521,7 @@ export class IntegerIdPicker {
       source.traverseAncestors((parent) => {
         if (!parent.visible) proxy.visible = false
       })
-      proxy.visible &&=
-        source.visible && (proxy !== this.edgeObject || this.edgesVisible)
+      proxy.visible &&= source.visible
       if (
         this.growthSeeds.has(proxy) &&
         proxy.visible &&

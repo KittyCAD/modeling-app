@@ -1,8 +1,5 @@
-import type { FeatureTreeActions } from '@src/lib/kcl/featureTree/actions'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
-import type { ModelingResults } from '@src/lib/kcl/execution/results'
-import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import { artifactToEntityRef, findOperationArtifact } from '@src/lang/queryAst'
 import {
   codeRefFromRange,
@@ -11,6 +8,9 @@ import {
   getGdtAnnotationsFromRange,
 } from '@src/lang/std/artifactGraph'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { FeatureTreeActions } from '@src/lib/kcl/featureTree/actions'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import {
   type EnterEditFlowProps,
   enterEditFlow,
@@ -126,17 +126,21 @@ export function sendSelectionEvent(input: {
   kclManager: Pick<SceneInput, 'isShiftDown'> &
     Pick<ModelingResults, 'artifactGraph' | 'ast' | 'code'>
   select: FeatureTreeActions['select']
+  /** A Bodies row already identifies its artifact, even when multiple outputs share a range. */
+  targetArtifact?: Artifact
   /** When clicking an operation in the feature tree, pass e.g. 'helix' so we resolve that artifact type */
   preferredArtifactType?: Artifact['type']
   /** The current selection, which Shift adds to or removes from */
   currentSelection?: Selections
 }) {
   const artifact =
+    input.targetArtifact ??
     getArtifactFromRange(
       input.sourceRange,
       input.kclManager.artifactGraph,
       input.preferredArtifactType
-    ) ?? undefined
+    ) ??
+    undefined
   // Artifact graph uses byte-offset ranges; editor/codeRef use UTF-16. Use raw range for artifact lookup, UTF-16 for codeRef.
   const codeRef = codeRefFromRange(
     sourceRangeToUtf16(input.sourceRange, input.kclManager.code),

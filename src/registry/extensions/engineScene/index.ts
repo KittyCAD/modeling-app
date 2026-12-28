@@ -1,14 +1,7 @@
-import { deferOperation } from '@src/lib/commands/operation'
 import {
   panelCommandIds,
   panelCommands,
 } from '@src/lib/kcl/registry/panelCommands'
-import { computed } from '@preact/signals-core'
-import type { Command } from '@src/lib/commandTypes'
-import {
-  FILE_COMMAND_SCOPES,
-  provideCommand,
-} from '@src/registry/contracts/commands'
 import {
   defineEngineSceneStreamClassName,
   defineEngineSceneViewExtension,
@@ -16,17 +9,8 @@ import {
   engineSceneStreamClassNamesFacet,
   engineSceneViewExtensionsFacet,
 } from '@src/registry/contracts/engineScene'
-import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
-import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
-import {
-  nullableStatusBarItem,
-  statusBarGlobalItemsFacet,
-} from '@src/lib/statusBar/registry/contract'
-import { observations as viewportScreenshotObservations } from '@src/registry/contracts/viewportScreenshot'
-import { factory as defineFactory, contribute, type Factory } from 'plankton'
-import { createElement, lazy, Suspense } from 'react'
+import { contribute, factory as defineFactory, type Factory } from 'plankton'
 import executionIndicator from './executionIndicator'
-import { saveViewportScreenshot } from './saveViewportScreenshot'
 import {
   EngineSceneGizmoViewExtension,
   EngineSceneModelingDialogViewExtension,
@@ -35,30 +19,7 @@ import {
   SketchConstraintsToggleViewExtension,
 } from './viewExtensionControls'
 
-const ENGINE_SCENE_COMMAND_GROUP_ID = 'engineScene'
-
-export const ENGINE_SCENE_COMMAND_IDS = Object.freeze({
-  captureScreenshot: 'zds.engineScene.captureScreenshot',
-  ...panelCommandIds,
-} as const)
-
-const captureScreenshotCommand = (capture: () => unknown): Command => ({
-  scopes: FILE_COMMAND_SCOPES,
-  id: ENGINE_SCENE_COMMAND_IDS.captureScreenshot,
-  name: ENGINE_SCENE_COMMAND_IDS.captureScreenshot,
-  groupId: ENGINE_SCENE_COMMAND_GROUP_ID,
-  displayName: 'Capture screenshot',
-  description: 'Save the current modeling viewport as a PNG image.',
-  icon: 'camera',
-  needsReview: false,
-  operation: deferOperation(capture),
-})
-
-const ScreenshotStatusBarItem = lazy(async () => {
-  const { ScreenshotStatusBarItem } = await import('./ScreenshotStatusBarItem')
-  return { default: ScreenshotStatusBarItem }
-})
-
+export const ENGINE_SCENE_COMMAND_IDS = panelCommandIds
 const isSketchSolveMode = (context: EngineSceneExtensionContext) =>
   context.sketching
 
@@ -108,58 +69,12 @@ const gizmoViewExtension = defineEngineSceneViewExtension({
   wrapperClassName: 'ml-auto',
 })
 
-const EngineSceneScreenshotStatusBarItem = () =>
-  createElement(
-    Suspense,
-    { fallback: null },
-    createElement(ScreenshotStatusBarItem)
-  )
-
 const engineSceneExtension = defineFactory({
-  dependencies: {
-    projectSession: projectSessionObservations,
-    fileOperations: fileOperationsObservations,
-    viewportScreenshot: viewportScreenshotObservations,
-  },
   key: 'engine-scene-extension',
-  create: ({
-    projectSession: projectSessionInputs,
-    fileOperations: fileOperationsInputs,
-    viewportScreenshot: viewportScreenshotInputs,
-  }) => {
-    const session = computed(
-      () => projectSessionInputs.projectSession.current.value
-    )
-    const executionService = computed(
-      () => session.value?.executingEditor.value
-    )
-    const screenshotStatusBarItem = computed(() =>
-      nullableStatusBarItem(
-        executionService.value
-          ? {
-              id: 'capture-screenshot',
-              component: EngineSceneScreenshotStatusBarItem,
-              order: 8,
-              scopes: ['file'],
-            }
-          : null
-      )
-    )
+  create: () => {
     return {
       items: [
-        provideCommand(
-          captureScreenshotCommand(() =>
-            saveViewportScreenshot(
-              fileOperationsInputs.fileOperationsService.required(),
-              viewportScreenshotInputs.viewportScreenshotService.required()
-            )
-          )
-        ),
         panelCommands,
-        contribute(
-          statusBarGlobalItemsFacet,
-          () => screenshotStatusBarItem.value
-        ),
         contribute(
           engineSceneStreamClassNamesFacet,
           () => defaultStreamClassName,

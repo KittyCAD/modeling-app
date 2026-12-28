@@ -1,7 +1,8 @@
 import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
+  areaFileName,
   expectActiveFile,
   projectHistoryButtons,
   readEditorCode,
@@ -63,7 +64,7 @@ async function flushEditorAndThumbnailSaves(page: Page) {
   await page.clock.resume()
   await expect(
     page
-      .getByTestId('app-header')
+      .getByRole('region', { name: 'Workspace status' })
       .getByRole('status')
       .filter({ hasText: /Saving(?:…|\.\.\.)/ })
   ).not.toBeAttached()
@@ -271,7 +272,7 @@ test('keeps the modeling viewport stable when the save status changes @web', asy
   const root = await storage.seedAndOpen('Stable save status', solidCode)
   await new SceneFixture(page).settled()
   const viewport = page.getByTestId('stream')
-  const header = page.getByTestId('app-header')
+  const header = page.getByRole('region', { name: 'Workspace status' })
   const originalHeader = await header.boundingBox()
   const originalViewport = await viewport.boundingBox()
   // Keep the local renderer canvas mounted throughout save status changes.
@@ -1052,7 +1053,7 @@ for (const kind of storageKinds) {
         await page.clock.runFor(7_000)
         await expect(
           page
-            .getByTestId('app-header')
+            .getByRole('region', { name: 'Workspace status' })
             .getByRole('status')
             .filter({ hasText: /Saving(?:…|\.\.\.)/ })
         ).not.toBeAttached()
@@ -1783,10 +1784,12 @@ for (const kind of storageKinds) {
           gate.resolve(undefined)
           await localFailure.evaluate((f) => f.release())
           await page.clock.resume()
-          const retry = page.getByTestId('app-header').getByRole('button', {
-            name: 'Retry',
-            exact: true,
-          })
+          const retry = page
+            .getByRole('region', { name: 'Workspace status' })
+            .getByRole('button', {
+              name: 'Retry',
+              exact: true,
+            })
           await expect(retry).toBeVisible()
           await expectEditor(page, code)
           expect(await storage.read(root)).toBe(blankCode)
@@ -2139,6 +2142,11 @@ for (const kind of storageKinds) {
           'href',
           originalHref
         )
+        // Hovering the library notification pauses its dismissal over the row.
+        await page.mouse.move(0, 0)
+        await expect(
+          page.locator('[data-toast-id="set.app.libraries.success"]')
+        ).toBeHidden()
         await storage.home.openProject('Renamed project')
         await expectEditor(page, blankCode)
         await storage.refresh()
@@ -2327,8 +2335,10 @@ for (const kind of storageKinds) {
         }
         await expect(page).toHaveURL(/\/(?:project|local)\/[^/?#]+(?:\?|$)/)
         const menu = page.getByTestId('project-sidebar-toggle')
-        await expect(menu).toContainText(title)
-        await expect(menu).toContainText('main.kcl')
+        await expect(page.getByTestId('app-header-project-name')).toContainText(
+          title
+        )
+        await expect(areaFileName(page)).toContainText('main.kcl')
         const root = await menu.getAttribute('title')
         if (!root) throw new Error('Created project did not open')
         await expect
@@ -2385,8 +2395,22 @@ for (const kind of storageKinds) {
             requested[index]
           )
           roots.push(root)
+          const title = expected[index]
+          let header = title
+          if (kind === 'cloud') {
+            const project = storage.remote.projects.find(({ id }) =>
+              root.endsWith(id)
+            )
+            if (!project) {
+              throw new Error('Missing created cloud project')
+            }
+            expect(project.title).toBe(title)
+            if (expected.slice(0, index).includes(title)) {
+              header = `${project.id.slice(-8)} · ${title}`
+            }
+          }
           await expect(page.getByTestId('app-header-project-name')).toHaveText(
-            expected[index]
+            header
           )
           await expectActiveFile(page, 'main.kcl')
           const code = `${blankCode}// Project ${index}\n`

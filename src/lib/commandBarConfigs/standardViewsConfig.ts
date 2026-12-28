@@ -29,7 +29,7 @@ export function createStandardViewsCommands(
             ? 'Fits the model in the camera view'
             : `Set to ${definition.title.toLowerCase()}`,
         groupId: 'standardViews',
-        icon: 'settings',
+        icon: definition.id === 'fit' ? 'viewFrame' : 'camera',
         needsReview: false,
         operation: deferOperation(() => {
           const operation =

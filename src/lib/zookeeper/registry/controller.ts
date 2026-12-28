@@ -1,8 +1,5 @@
-import type { ZookeeperHistoryEditor } from '@src/lib/zookeeper/editorCapabilities'
-import type { ZookeeperFileEditEditor } from '@src/lib/zookeeper/editorCapabilities'
-import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
-import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
-import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { isolateHistory } from '@codemirror/commands'
+import { Transaction } from '@codemirror/state'
 import type { KclMigrationRequest } from '@kittycad/lib'
 import {
   batch,
@@ -12,28 +9,59 @@ import {
   signal,
   untracked,
 } from '@preact/signals-core'
+import {
+  activeTextFileSignal,
+  flushActiveTextFileWrite,
+  hasPendingActiveTextFileWrite,
+  openActiveTextFile,
+} from '@src/lib/activeTextFile'
+import { BillingTransition } from '@src/lib/billing'
+import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
+import fsZds from '@src/lib/fs-zds'
 import type {
   ModelingEditor,
   ResolveSelectionReferences,
 } from '@src/lib/kcl/modeling/document'
-import { type ZDSProject } from '@src/lib/projectSession'
-import { BillingTransition } from '@src/lib/billing'
-import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
-import { readTextFile } from '@src/lib/fileSystem/readTextFile'
-import fsZds from '@src/lib/fs-zds'
+import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
 import { getParentAbsolutePath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
+import { type ZDSProject } from '@src/lib/projectSession'
+import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
+import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
+import type {
+  ProjectFileEdit,
+  ProjectOperationsService,
+} from '@src/lib/projectSession/projectOperations'
 import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
+import type { EditorSave } from '@src/lib/save/registry/contract'
 import { reportRejection, trap } from '@src/lib/trap'
-import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
-import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
+import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import {
-  getConversationState,
-  getConversationPromptSummary,
-  summarizePrompt,
   type ConversationStatus,
+  getConversationPromptSummary,
+  getConversationState,
+  summarizePrompt,
 } from '@src/lib/zookeeper/conversationStatus'
+import type {
+  ZookeeperFileEditEditor,
+  ZookeeperHistoryEditor,
+} from '@src/lib/zookeeper/editorCapabilities'
+import {
+  fetchMigrationOriginal,
+  getRestorableMigrationOriginal,
+  KCL_MIGRATION_PROMPT,
+} from '@src/lib/zookeeper/kclMigrationRestore'
+import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
+import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
+import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
+import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
+import type { ZookeeperNewFileRequest } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
 import { ZookeeperFileRequestProcessor } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
+import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
   createZookeeperManagerActor,
@@ -46,37 +74,13 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
-import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
-import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
-import {
-  fetchMigrationOriginal,
-  getRestorableMigrationOriginal,
-  KCL_MIGRATION_PROMPT,
-} from '@src/lib/zookeeper/kclMigrationRestore'
-import {
-  activeTextFileSignal,
-  flushActiveTextFileWrite,
-  hasPendingActiveTextFileWrite,
-  openActiveTextFile,
-} from '@src/lib/activeTextFile'
 import { S } from '@src/machines/utils'
-import { Transaction } from '@codemirror/state'
-import { isolateHistory } from '@codemirror/commands'
-import type { Editor } from '@src/lib/editors/registry/contract'
-import type { EditorSave } from '@src/lib/save/registry/contract'
-import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
-import type {
-  ProjectFileEdit,
-  ProjectOperationsService,
-} from '@src/lib/projectSession/projectOperations'
-import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
-import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
-import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
-import { waitFor, type SnapshotFrom, type Subscription } from 'xstate'
+import { type SnapshotFrom, type Subscription, waitFor } from 'xstate'
 
 interface ConversationDetails {
   status?: ConversationStatus
@@ -129,7 +133,9 @@ interface ProjectHost {
     | { editors: readonly Editor[]; saving: EditorSave }
     | undefined
   activeFile: () => FileEntry | undefined
-  activeSource: () => { file: FileEntry; code: string } | undefined
+  activeSource: () =>
+    | { file: FileEntry; code: string; isBinary?: boolean }
+    | undefined
 }
 export type ZookeeperSessionControllerDependencies =
   | LegacyZookeeperSessionControllerDependencies
@@ -138,12 +144,18 @@ export type ZookeeperSessionControllerDependencies =
       'kclManager' | 'project' | 'session' | 'background'
     > & {
       background?: never
-      /** Omit to resume the latest chat, use null for a new chat. */
+      /** Omit to resume the selection or latest chat, use null for a new chat. */
       initialConversationId?: string | null
+      /** The prior presentation's selection, valid only while still in history. */
+      resumeConversationId?: string
       activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshOpening: () => Promise<void>
+      prepareModelReveal?: (
+        requestId: string,
+        busy: ReadonlySignal<boolean>
+      ) => ZookeeperNewFileRequest['reveal']
       savedRevision: () => string | undefined
     })
 
@@ -165,6 +177,7 @@ type QueuedProjectContext = {
   project: Project
   file: FileEntry
   code?: string
+  isBinary?: boolean
   path: string
   editor?: ModelingEditor
   fileNames: ModelingEditor['fileNames']
@@ -531,6 +544,10 @@ class SessionController implements ZookeeperSessionController {
       session: 'projectHost' in deps ? undefined : deps.session,
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
+      prepareModelReveal:
+        'projectHost' in deps
+          ? (id) => deps.prepareModelReveal?.(id, this.hasPendingWork)
+          : undefined,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       syncSavedEdits:
         'projectHost' in deps
@@ -1241,6 +1258,7 @@ class SessionController implements ZookeeperSessionController {
       file,
       path: file.path,
       code: source?.code ?? editor?.code,
+      isBinary: source?.isBinary,
       editor,
       fileNames: editor?.fileNames ?? {},
     }
@@ -1273,14 +1291,16 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private collectFiles(
-    { project, path, fileNames }: QueuedProjectContext,
+    { project, path, fileNames, isBinary }: QueuedProjectContext,
     contents: string,
     options: { kclOnly?: boolean; skipUnreadableFiles?: boolean } = {}
   ) {
     return collectProjectFiles({
+      exclude: isSavedResult,
       fileOperations: this.deps.fileOperations,
       selectedFileContents: contents,
-      selectedFilePath: path,
+      // Only text editors can override the file's stored bytes with a draft.
+      selectedFilePath: isBinary ? undefined : path,
       fileNames,
       projectContext: project,
       ...options,
@@ -1323,6 +1343,7 @@ class SessionController implements ZookeeperSessionController {
         return (
           current?.path === editorPath &&
           current.code === capturedCode &&
+          current.isBinary === context.isBinary &&
           current.editor === kclManager
         )
       }
@@ -1353,14 +1374,14 @@ class SessionController implements ZookeeperSessionController {
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
     let resolveReferences: ResolveSelectionReferences | undefined
     try {
-      // Saving the chat ID changes project.toml and advances the cloud revision.
-      if (project.cloudProjectId)
-        await this.saveConversationId(this.actor.getSnapshot(), {
-          beforePrompt: true,
-        })
+      // Save the chat ID in project.toml before capturing local files or the cloud revision.
+      const save = this.saveConversationId(this.actor.getSnapshot(), {
+        beforePrompt: true,
+      })
+      if (save) await save
       if (!this.active || !isCurrent() || !isValidContext()) return false
       revision = savedRevision()
-      if (!zdsProject && !context.shell) {
+      if (!zdsProject && !context.shell && !context.isBinary) {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([
@@ -1372,11 +1393,11 @@ class SessionController implements ZookeeperSessionController {
       ])
       projectFiles = promptInputs[0]
       if (revision) {
-        const activeBytes = await this.deps.fileOperations.readFile(editorPath)
-        if (
-          new TextDecoder().decode(activeBytes) !== editorCode ||
-          savedRevision() !== revision
-        ) {
+        const textChanged =
+          !context.isBinary &&
+          (await readTextFile(this.deps.fileOperations, editorPath)) !==
+            editorCode
+        if (textChanged || savedRevision() !== revision) {
           revision = undefined
           projectFiles = await this.collectFiles(context, editorCode)
         }
@@ -1723,7 +1744,12 @@ class SessionController implements ZookeeperSessionController {
     const applyHistory = (ids: readonly string[]) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
-      finish(this.deps.background?.conversationId ?? ids.at(-1))
+      const resume =
+        'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
+      finish(
+        this.deps.background?.conversationId ??
+          (resume && ids.includes(resume) ? resume : ids.at(-1))
+      )
     }
     if (this.deps.background) {
       applyHistory(this.deps.background.history)
@@ -1843,7 +1869,7 @@ class SessionController implements ZookeeperSessionController {
     const generation = ++this.continueCheckGeneration
     this.isResumingInterruptedTurnSignal.value = true
     const files =
-      zdsProject || context.shell
+      zdsProject || context.shell || context.isBinary
         ? this.collectFiles(context, context.code ?? '')
         : readTextFile(this.deps.fileOperations, path).then((code) =>
             this.collectFiles(context, code)

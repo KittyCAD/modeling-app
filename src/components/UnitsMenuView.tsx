@@ -21,7 +21,7 @@ export function UnitsMenuView({
             data-testid="units-menu"
             aria-label="File units"
             disabled={disabled}
-            className={`${defaultStatusBarItemClassNames} gap-2 m-0`}
+            className={defaultStatusBarItemClassNames}
           >
             <div className="w-4 h-[1px] bg-5 relative">
               <div className="absolute w-[1px] h-[1em] bg-5 left-0 top-1/2 -translate-y-1/2"></div>

@@ -1,16 +1,23 @@
+import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
-import { editorsService } from '@src/lib/editors/registry/contract'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
-import { editorSaveService } from '@src/lib/save/registry/contract'
-import { ProjectSessionPublishButton } from '@src/lib/publishing/ProjectSessionPublishButton'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import {
+  ProjectHeaderSessionContext,
+  projectHeaderControls,
+} from '@src/lib/projectSession/next/headerContext'
+import { ProjectSessionPublishButton } from '@src/lib/publishing/ProjectSessionPublishButton'
+import type { PublishDrafts } from '@src/lib/publishing/PublishControl'
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import { reportRejection } from '@src/lib/trap'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { markdownEditorService } from '@src/registry/contracts/markdownEditor'
-import { routerService } from '@src/registry/contracts/router'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { observe, observeService } from '@src/registry/inputs'
@@ -30,6 +37,7 @@ const publishHeader = factory({
     files: observeService(fileOperationsService),
     keymap: observeService(keymapService),
     markdown: observeService(markdownEditorService),
+    tabs: observeService(workspaceTabsService),
   },
   create: ({
     nextSession,
@@ -42,7 +50,15 @@ const publishHeader = factory({
     files,
     keymap,
     markdown,
+    tabs,
   }) => {
+    const drafts: PublishDrafts = signal({})
+    const onOpenAccount = () => {
+      void tabs
+        .required()
+        .openGlobal('account', 'account.profile')
+        .catch(reportRejection)
+    }
     function ProjectPublishHeaderItem() {
       useSignals()
       const header = useContext(ProjectHeaderSessionContext)
@@ -109,6 +125,8 @@ const publishHeader = factory({
         isCurrent,
         keymap: keymap.current.value,
         markdownEditor: markdown.current.value,
+        onOpenAccount,
+        drafts,
       })
     }
 
@@ -116,6 +134,8 @@ const publishHeader = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'publish.open',
+          requires: projectHeaderControls,
+          workspacePlacement: 'end' as const,
           order: 100,
           Component: ProjectPublishHeaderItem,
         })),

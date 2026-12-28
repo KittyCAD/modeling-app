@@ -10,6 +10,17 @@ Each file Area receives the same Editor and group as its siblings.
 The group exposes a primary focus target and a CodeMirror
 surface so Save, Undo, and Redo can resolve the document that received the event.
 
+Contribute a known file extension, media type, and representation through
+`editorFileFormatsFacet`. The editor checks extensions case-insensitively in
+Plankton precedence order before decoding storage bytes. Unknown files still
+go through the text reader and its size and encoding checks.
+
+A binary document keeps its bytes and media type until close, even after a
+rename or provider removal. Text documents retain live language inference
+and use the text format's media type when no language matches. File Areas
+use `matches` to select documents by representation, media type, or other
+editor metadata. Withdrawing an Area only releases its view resources.
+
 Use `defineEditorArea({ id, label, matches, Component })` for a plain file Area.
 Use `defineEditorArea(provider)({ id, label, matches, Component })` to acquire
 resources. The provider receives `editor`, `instance`, and `onDispose`. Its result
