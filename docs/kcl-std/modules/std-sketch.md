@@ -59,6 +59,7 @@ This module contains functions for creating and manipulating sketches, and makin
 * [`segStart`](/docs/kcl-std/functions/std-sketch-segStart)
 * [`segStartX`](/docs/kcl-std/functions/std-sketch-segStartX)
 * [`segStartY`](/docs/kcl-std/functions/std-sketch-segStartY)
+* [`sketch`](/docs/kcl-std/functions/std-sketch-sketch)
 * [`startProfile`](/docs/kcl-std/functions/std-sketch-startProfile)
 * [`startSketchOn`](/docs/kcl-std/functions/std-sketch-startSketchOn)
 * [`subtract2d`](/docs/kcl-std/functions/std-sketch-subtract2d)

@@ -3,7 +3,7 @@
 // Categories: Electronics & Computing; Mechanical Components
 
 // Set units
-@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 // Import all parts into assembly file
 import "fan-housing.kcl" as fanHousing

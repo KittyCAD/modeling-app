@@ -1,4 +1,3 @@
-import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { Registry, contribute, provide, slot } from 'plankton'
@@ -6,11 +5,11 @@ import editorsExtension from '@src/lib/editors/registry'
 import {
   editorNamingService,
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { LayoutType } from '@src/lib/layout/types'
@@ -129,7 +128,7 @@ function press(target: HTMLElement, key: string, modified = false) {
 it('saves an unnamed Code buffer using the contributed shortcut and actual command system', async () => {
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.createEditor('draft'))
-  editors.createView(editor)
+  editors.createAreaGroup(editor)
   pane()
   act(() => {
     codeSurface(editors, editor).focus()
@@ -152,8 +151,8 @@ it.each(['modeling', 'form'])(
   'saves a focused %s view without enabling Code-only commands',
   async (mode) => {
     await registry.replace(extraViews, [
-      contribute(editorViewsFacet, () =>
-        defineEditorView({
+      contribute(workspaceAreasFacet, () =>
+        defineEditorArea({
           id: mode,
           label: mode,
           matches: '*',
@@ -171,7 +170,7 @@ it.each(['modeling', 'form'])(
     const editor = requireSuccess(
       editors.openEditor('/project/existing.txt', 'contents')
     )
-    editors.createView(editor)
+    editors.createAreaGroup(editor)
     pane()
     const target =
       mode === 'form'
@@ -200,7 +199,7 @@ it('honors Save remapping and unbinding in Code and does not intercept Save outs
   const editor = requireSuccess(
     editors.openEditor('/project/existing.txt', 'contents')
   )
-  editors.createView(editor)
+  editors.createAreaGroup(editor)
   pane()
   const keys = registry.required(keymapService)
   await keys.addUserBinding({
@@ -251,7 +250,7 @@ it('lets the keymap govern modified Save shortcuts while a tab path input is foc
   const editor = requireSuccess(
     editors.openEditor('/project/existing.txt', 'contents')
   )
-  editors.createView(editor)
+  editors.createAreaGroup(editor)
   pane()
   act(() => {
     codeSurface(editors, editor).focus()
@@ -318,8 +317,8 @@ it('contributes global F2 and honors its unbinding when a tab has focus', async 
   const second = requireSuccess(
     editors.openEditor('/project/second.txt', 'second')
   )
-  editors.createView(first)
-  const secondView = requireSuccess(editors.createView(second))
+  editors.createAreaGroup(first)
+  const secondView = requireSuccess(editors.createAreaGroup(second))
   pane()
   const tab = screen.getByRole('tab', { name: 'second.txt' })
   act(() => {
@@ -360,7 +359,7 @@ it.each(['Linux x86_64', 'MacIntel', 'Win32'])(
       const editor = requireSuccess(
         editors.openEditor('/project/notes.txt', 'notes')
       )
-      editors.createView(editor)
+      editors.createAreaGroup(editor)
       pane()
       const code = codeSurface(editors, editor)
       act(() => code.focus())

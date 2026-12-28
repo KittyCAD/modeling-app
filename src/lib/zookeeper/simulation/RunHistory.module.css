@@ -1,0 +1,122 @@
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  padding: 20px 10px 12px;
+  background: var(--base);
+}
+.history h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.history h3 span {
+  padding: 1px 6px;
+  background: var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.history > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+}
+.history.history button {
+  display: flex;
+  gap: 11px;
+  width: 100%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  min-width: 0;
+  text-align: left;
+  align-items: center;
+  min-height: 80px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+.history.history button[aria-pressed="true"] {
+  background: var(--raised);
+}
+.thumb {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: 0 0 68px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--line);
+}
+.thumb canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+.description {
+  display: grid;
+  gap: 4px;
+  line-height: 1.35;
+  min-width: 0;
+}
+.description strong {
+  color: var(--ink);
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.description span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.description em {
+  color: var(--a);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 500;
+}
+@media (max-width: 780px) {
+  .history {
+    padding: 8px;
+    gap: 6px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .history h3 {
+    font-size: 12px;
+  }
+  .history > div {
+    flex-direction: row;
+  }
+  .history.history button {
+    width: auto;
+    flex: 0 0 225px;
+    padding: 6px;
+    min-height: 64px;
+  }
+  .thumb {
+    flex-basis: 45px;
+  }
+  .description {
+    gap: 2px;
+  }
+  .description strong {
+    white-space: nowrap;
+    display: block;
+    text-overflow: ellipsis;
+  }
+}

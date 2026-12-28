@@ -26,7 +26,6 @@ async function fixture() {
   const machine = modelingMachine.provide({
     guards: {
       'Selection is sketchBlock': () => false,
-      'Selection is on face': () => false,
       'Artifact graph is empty': () => false,
     },
     actions: {

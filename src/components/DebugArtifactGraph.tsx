@@ -5,14 +5,12 @@ import { DebugDisplayArray } from '@src/components/DebugDisplayObj'
 import type { PlaneArtifactRich } from '@src/lang/std/artifactGraph'
 import { expandPlane } from '@src/lang/std/artifactGraph'
 import type { ArtifactGraph } from '@src/lang/wasm'
-import { useSingletons } from '@src/lib/boot'
 
-export function DebugArtifactGraph() {
-  const { kclManager } = useSingletons()
+export function DebugArtifactGraph({ graph }: { graph: ArtifactGraph }) {
   const artifactGraphTree = useMemo(() => {
-    return computeTree(kclManager.artifactGraph)
+    return computeTree(graph)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [kclManager.artifactGraph])
+  }, [graph])
 
   const filterKeys: string[] = ['codeRef', 'pathToNode']
   return (

@@ -11,6 +11,7 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import { PlaceholderLine } from '@src/components/PlaceholderLine'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
+import { ZookeeperAttachmentImage } from '@src/lib/zookeeper/components/ZookeeperAttachmentImage'
 import {
   type ReactNode,
   type ReactElement,
@@ -26,7 +27,7 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   collectActivityItems,
-  legacyAttachmentWarningText,
+  legacyWarningText,
   parseZookeeperActivity,
   type ActivityItem,
   type ZookeeperActivity,
@@ -556,7 +557,10 @@ const bytesToDataUrl = (data: number[], mimetype: string): string => {
 }
 
 export const isExportDownloadFile = (file: MlCopilotFile): boolean => {
-  return file.metadata?.export_format !== undefined
+  return (
+    file.metadata?.export_format !== undefined ||
+    file.mimetype === 'application/pdf'
+  )
 }
 
 /**
@@ -675,7 +679,7 @@ const ImageFileItem = (props: {
         file={props.file}
         className="m-0 w-fit max-w-full cursor-zoom-in overflow-hidden rounded border b-4 bg-transparent p-0 text-left hover:opacity-80"
       >
-        <img
+        <ZookeeperAttachmentImage
           src={props.url}
           alt={props.file.name}
           className="block h-auto max-w-full"
@@ -1165,7 +1169,7 @@ export const Thinking = (
         if (item.kind !== 'legacy' || !('reasoning' in item.message)) {
           return [item]
         }
-        const warningText = legacyAttachmentWarningText(item.message)
+        const warningText = legacyWarningText(item.message)
         if (warningText !== undefined)
           return [{ kind: 'warning', text: warningText }]
         const reasoning = item.message.reasoning
@@ -1293,7 +1297,7 @@ export const Thinking = (
       className={
         hasStructuredActivity
           ? 'relative select-text overflow-visible text-2 text-xs bg-2 rounded-md px-3 py-2'
-          : `relative select-text overflow-auto text-2 text-xs bg-1 b-4 rounded-md pl-2 pr-2 pt-4 pb-6 border shadow-md ${!userHasManuallyScrolled ? 'scrollbar-hide' : ''}`
+          : 'relative select-text overflow-auto text-2 text-xs bg-2 rounded-md px-2 pt-4 pb-6'
       }
       onScroll={onReasoningScroll}
       onWheel={onReasoningPaneInteraction}

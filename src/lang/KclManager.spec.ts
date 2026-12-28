@@ -26,7 +26,6 @@ import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { posix } from '@chainner/node-path'
 import { KCLError } from '@src/lang/errors'
-import { EXECUTE_AST_INTERRUPT_ERROR_MESSAGE } from '@src/lib/constants'
 import { Connection } from '@src/lib/engineConnection/connection'
 import { File } from '@src/lib/projectSession'
 import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
@@ -283,7 +282,9 @@ async function startInterruptibleEditorExecution() {
           await unwind.promise
           const partial = emptyExecState()
           throw new KCLError(
-            'engine',
+            failure instanceof DOMException && failure.name === 'AbortError'
+              ? 'execution_interrupted'
+              : 'engine',
             String(failure),
             [0, 0, 0],
             [],
@@ -317,7 +318,7 @@ async function startInterruptibleEditorExecution() {
     publishedGenerations,
     maximumActive: () => maximumActive,
     async dispose() {
-      manager.rejectAllModelingCommands(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+      manager.rejectAllModelingCommands()
       unwind.resolve(undefined)
       latest.resolve(finalState)
       await Promise.allSettled([
@@ -450,7 +451,7 @@ describe('KclManager runtime API', () => {
 
 describe('KclManager settings ownership', () => {
   it.each([true, false])(
-    'uses the active renderer for sketch colors while the local preference is %s',
+    'uses light sketch colors on the black Retro CAD and Phosphor background while the local preference is %s',
     async (useLocalRenderer) => {
       const { app, kclManager } = createKclManagerTestHarness()
       try {
@@ -459,10 +460,6 @@ describe('KclManager settings ownership', () => {
         )
         const settings = app.settings.get()
         settings.modeling.useLocalRenderer.user = useLocalRenderer
-        const updateSegmentBaseColor = vi.spyOn(
-          kclManager.sceneEntitiesManager,
-          'updateSegmentBaseColor'
-        )
 
         for (const geometryOnly of [true, false]) {
           kclManager.engineCommandManager.connection = {
@@ -472,9 +469,8 @@ describe('KclManager settings ownership', () => {
           for (const mode of ['retrocad', 'phosphor'] as const) {
             settings.modeling.viewportRendering.user = mode
             await kclManager.updateTheme(Themes.Light, false)
-            expect(updateSegmentBaseColor).toHaveBeenLastCalledWith(
-              geometryOnly ? Themes.Dark : Themes.Light
-            )
+            // Both renderers draw these styles on black, so sketches get light colors.
+            expect(kclManager.sceneInfra.theme).toBe(Themes.Light)
           }
         }
       } finally {
@@ -891,7 +887,7 @@ describe('KclManager settings ownership', () => {
     }
   )
 
-  it.each(['Sketch', 'sketchSolveMode'])(
+  it.each(['sketchSolveMode'])(
     'does not reapply camera projection during %s',
     async (mode) => {
       const { app, kclManager } = createKclManagerTestHarness()
@@ -1440,6 +1436,35 @@ describe('KclManager storage checks before sketch insertion', () => {
 })
 
 describe('KclManager deferred editor ownership', () => {
+  it('keeps the latest Zookeeper edit pending when an older execution finishes', async () => {
+    vi.useFakeTimers()
+    const { app, kclManager } = createKclManagerTestHarness()
+    const first = Promise.withResolvers<undefined>()
+    const execute = vi
+      .spyOn(kclManager, 'executeCode')
+      .mockResolvedValue(undefined)
+      .mockReturnValueOnce(first.promise)
+    try {
+      kclManager.setEditorAutomaticallyRender(false)
+      kclManager.refreshAfterEdit()
+      expect(kclManager.hasPendingEditorExecution.peek()).toBe(true)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(execute).toHaveBeenCalledOnce()
+      expect(kclManager.hasPendingEditorExecution.peek()).toBe(true)
+
+      kclManager.refreshAfterEdit()
+      first.resolve(undefined)
+      await vi.advanceTimersByTimeAsync(999)
+      expect(kclManager.hasPendingEditorExecution.peek()).toBe(true)
+      await kclManager.flushPendingEditorExecution()
+      expect(execute).toHaveBeenCalledTimes(2)
+      expect(kclManager.hasPendingEditorExecution.peek()).toBe(false)
+    } finally {
+      first.resolve(undefined)
+      await app.dispose()
+    }
+  })
+
   it.each(['closed', 'different project'])(
     'drops a delayed request after its owner is %s',
     async (state) => {
@@ -1455,8 +1480,9 @@ describe('KclManager deferred editor ownership', () => {
 
         if (state === 'closed') kclManager.close()
         else {
-          kclManager.systemDeps.projectPath = signal('other-project')
+          kclManager.systemDeps.projectPath.value = 'other-project'
         }
+        expect(kclManager.hasPendingEditorExecution.peek()).toBe(false)
         await vi.advanceTimersByTimeAsync(1)
         await kclManager.flushPendingEditorExecution()
         expect(executeCode).not.toHaveBeenCalled()
@@ -1496,6 +1522,7 @@ describe('KclManager deferred editor ownership', () => {
           code,
           { shouldSyncRustOnOpen: false }
         )
+        expect(kclManager.hasPendingEditorExecution.peek()).toBe(false)
         pending.resolve(kclManager.execState)
         await rendering
         await kclManager.flushPendingEditorExecution()
@@ -1775,7 +1802,7 @@ describe('KclManager live operation updates', () => {
         const editor = await project.openEditor(
           metadata.default_file,
           undefined,
-          '',
+          '@settings(kclVersion = 3.0)\nwidth = 0\n',
           false
         )
         const writeThumbnail = vi.fn(async () => {})
@@ -1799,6 +1826,36 @@ describe('KclManager live operation updates', () => {
           const renderer = vi.mockObject(LocalRenderer.prototype)
           renderer.isLoadedSceneCurrent.mockReturnValue(true)
           editor.sceneInfra.localRenderer = renderer
+        }
+        if (cloud) {
+          const reopenWithSavedThumbnail = () =>
+            KclManager.fromFile(
+              new File(editor.path, editor.textFileIO, editor.id),
+              {
+                ...editor.systemDeps,
+                fileOperations: {
+                  ...editor.systemDeps.fileOperations,
+                  exists: async () => true,
+                },
+              },
+              editor,
+              editor.code,
+              { shouldSyncRustOnOpen: false }
+            )
+          await reopenWithSavedThumbnail()
+          await editor.executeAst({ ast: createEmptyAst() })
+          expect(editor.captureProjectThumbnail).toBeUndefined()
+          expect(thumbnail).not.toHaveBeenCalled()
+
+          await reopenWithSavedThumbnail()
+          await editor.executeAst({
+            ast: createEmptyAst(),
+            updateThumbnail: true,
+          })
+          if (localRenderer)
+            editor.captureProjectThumbnail?.(document.createElement('canvas'))
+          expect(thumbnail).toHaveBeenCalledOnce()
+          thumbnail.mockClear()
         }
         const edit = (code: string) => setEditorBuffer(editor, code)
         const onExecutionDone = vi.fn(() => {
@@ -2008,6 +2065,37 @@ describe('KclManager resolved views', () => {
     }
   }
 
+  it('leaves edited code unexecuted when pending engine commands lose their connection', async () => {
+    const done = vi.fn()
+    kclManager.addEventListener(KclManagerEvents.ExecutionDone, done)
+    setEditorBuffer(kclManager, 'answer = 42')
+    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(
+      createSceneGraphDelta([])
+    )
+    vi.spyOn(
+      kclManager.rustContext,
+      'waitForAllEngineModelingCommands'
+    ).mockRejectedValueOnce([
+      {
+        success: false,
+        errors: [
+          {
+            error_code: 'connection_problem',
+            message: 'Socket closed during execution',
+          },
+        ],
+      },
+    ])
+    await kclManager.executeAst({ ast: createEmptyAst() })
+    expect(kclManager.lastSuccessfulCode).not.toBe('answer = 42')
+    expect(kclManager.logs).toEqual([])
+    expect(done.mock.calls[0][0].detail).toMatchObject({
+      successful: false,
+      isInterrupted: true,
+      hasErrors: false,
+    })
+  })
+
   it('notifies renderer consumers only after execution becomes idle', async () => {
     const executionStates: boolean[] = []
     const onComplete = () => executionStates.push(kclManager.isExecuting)
@@ -2123,6 +2211,70 @@ describe('KclManager resolved views', () => {
     pending.resolve(emptyExecState())
     await mockExecution
     expect(kclManager.execState.namedViews).toBeNull()
+  })
+
+  it('shows parser and execution errors in Logs and clears them after a successful run', async () => {
+    const syntaxError = '@settings(kclVersion = 3.0)\nanswer = ('
+    const failureVisibleAtPublication = vi.fn()
+    const stopObserving = kclManager.diagnosticsSignal.subscribe(
+      (diagnostics) => {
+        if (diagnostics.some(({ severity }) => severity === 'error')) {
+          failureVisibleAtPublication(kclManager.hasErrors())
+        }
+      }
+    )
+    try {
+      expect(await kclManager.safeParse(syntaxError)).toBeNull()
+      expect(failureVisibleAtPublication).toHaveBeenCalledWith(true)
+      expect(failureVisibleAtPublication).not.toHaveBeenCalledWith(false)
+    } finally {
+      stopObserving()
+    }
+    expect(kclManager.logsSignal.peek()).toEqual([
+      expect.stringMatching(/Unexpected end of file/),
+    ])
+
+    const ast = await kclManager.safeParse(
+      '@settings(kclVersion = 3.0)\nanswer = 42'
+    )
+    if (!ast) return expect.fail('Expected valid KCL to parse')
+    vi.spyOn(nativeContext, 'execute').mockRejectedValueOnce(
+      engineExecutionError()
+    )
+    await kclManager.executeAst({ ast })
+    expect(kclManager.logsSignal.peek()).toEqual(['Engine execution failed'])
+
+    await executeActualViews(resolvedViews('valid-object'))
+    expect(kclManager.logsSignal.peek()).toEqual([])
+  })
+
+  it('puts successful execution warnings in Logs until the next run', async () => {
+    const delta = createSceneGraphDelta([])
+    delta.exec_outcome.issues = [
+      {
+        message: 'The value has unknown units',
+        sourceRange: [0, 0, 0],
+        severity: 'Warning',
+        suggestion: null,
+        tag: 'None',
+      },
+      {
+        message: 'A non-warning diagnostic',
+        sourceRange: [0, 0, 0],
+        severity: 'Error',
+        suggestion: null,
+        tag: 'None',
+      },
+    ]
+    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
+
+    await kclManager.executeAst({ ast: createEmptyAst() })
+    expect(kclManager.logsSignal.peek()).toEqual([
+      'The value has unknown units',
+    ])
+
+    await executeActualViews(resolvedViews('rendered-object'))
+    expect(kclManager.logsSignal.peek()).toEqual([])
   })
 
   it('does not invalidate actual results when mock execution fails', async () => {
@@ -2422,6 +2574,28 @@ describe('KclManager file switching', () => {
     )
     if (clearedEditorArtifactGraph) {
       expect(clearedEditorArtifactGraph.size).toBe(0)
+    }
+  })
+})
+
+describe('KclManager hover highlights', () => {
+  it('drops stale ranges after the editor is cleared', async () => {
+    const { app, kclManager } = createKclManagerTestHarness('x = 1')
+    try {
+      kclManager.setHighlightRange([[4, 8, 0]])
+      expect(kclManager.highlightRange).toEqual([[4, 5]])
+
+      setEditorBuffer(kclManager, '')
+      kclManager.setHighlightRange([[233, 248, 0]])
+      expect(kclManager.highlightRange).toEqual([])
+      kclManager.clearLocalHistory()
+
+      kclManager.setHighlightRange([[3040, 3055, 0]])
+      expect(kclManager.highlightRange).toEqual([])
+      kclManager.registerHotkey('Mod-Shift-F12', vi.fn())
+    } finally {
+      kclManager.close()
+      await app.dispose()
     }
   })
 })
@@ -2859,6 +3033,11 @@ describe('KclManager diagnostics', () => {
 
     expect(kclManager.code).toBe('abc')
     expect(executeCodeSpy).not.toHaveBeenCalled()
+    expect(kclManager.hasPendingEditorExecution.peek()).toBe(true)
+    kclManager.setEditorAutomaticallyRender(false)
+    expect(kclManager.hasPendingEditorExecution.peek()).toBe(false)
+    kclManager.setEditorAutomaticallyRender(true)
+    expect(kclManager.hasPendingEditorExecution.peek()).toBe(true)
 
     await vi.advanceTimersByTimeAsync(999)
     expect(executeCodeSpy).not.toHaveBeenCalled()
@@ -2893,6 +3072,46 @@ describe('KclManager diagnostics', () => {
       updateThumbnail: false,
     })
   })
+
+  it.each(['height = 10', 'height = ('])(
+    'discards the pending parse of "%s" after a programmatic file update',
+    async (source) => {
+      vi.spyOn(UserFeatures, 'waitForUserFeaturesSettled').mockResolvedValue(
+        undefined
+      )
+      const prefix = '@settings(kclVersion = 3.0)\n'
+      const { app, kclManager } = createKclManagerTestHarness(prefix + source)
+      try {
+        const instance = await kclManager.wasmInstancePromise
+        kclManager.engineCommandManager.started = true
+        const started = Promise.withResolvers<undefined>()
+        const finish = Promise.withResolvers<undefined>()
+        vi.spyOn(
+          kclManager.rustContext,
+          'parseForExecution'
+        ).mockImplementationOnce(async (code) => {
+          started.resolve(undefined)
+          await finish.promise
+          return parse(code, instance)
+        })
+        const execute = vi
+          .spyOn(kclManager, 'executeAst')
+          .mockResolvedValue(undefined)
+        const oldRun = kclManager.executeCode()
+        await started.promise
+        setEditorBuffer(kclManager, prefix + 'height = 20')
+        await kclManager.safeParse(kclManager.code)
+        finish.resolve(undefined)
+        await oldRun
+
+        expect(execute).not.toHaveBeenCalled()
+        expect(kclManager.hasParseErrors()).toBe(false)
+        expect(kclManager.hasEditsSinceLastExecutionSignal.peek()).toBe(true)
+      } finally {
+        await app.dispose()
+      }
+    }
+  )
 
   it('flushes a pending direct editor execution before starting a sketch', async () => {
     vi.useFakeTimers()
@@ -3816,12 +4035,77 @@ describe('KclManager diagnostics', () => {
     expect(kclManager.code).toBe('authoritative')
   })
 
+  it.each(['sketchSolveMode', 'idle'])(
+    'refreshes a project edit in %s',
+    (mode) => {
+      const { kclManager } = createKclManagerTestHarness('original')
+      kclManager.modelingState = {
+        matches: (value: unknown) => value === mode,
+      } as unknown as NonNullable<KclManager['modelingState']>
+      const send = vi
+        .spyOn(kclManager.engineCommandManager, 'modelingSend')
+        .mockImplementation(() => {})
+      const execute = vi
+        .spyOn(kclManager, 'scheduleCurrentCodeExecution')
+        .mockImplementation(() => {})
+      const update = vi
+        .spyOn(kclManager, 'updateCodeEditor')
+        .mockImplementation(() => {})
+      kclManager.applyProjectCode('edit', 'grouped')
+      expect(update).toHaveBeenCalledWith(
+        'edit',
+        expect.objectContaining({
+          shouldWriteToDisk: false,
+          shouldExecute: false,
+          shouldClearHistory: false,
+        })
+      )
+      const result = kclManager.refreshAfterEdit()
+      if (mode === 'sketchSolveMode') {
+        expect(result).toBe('exited-sketch')
+        expect(send).toHaveBeenCalledWith({ type: 'Exit sketch' })
+        expect(execute).not.toHaveBeenCalled()
+      } else {
+        expect(result).toBe('scheduled')
+        expect(execute).toHaveBeenCalledWith(true, { updateThumbnail: true })
+      }
+    }
+  )
+
+  it('resumes file reloads only after every writer and history group releases its hold', async () => {
+    const { kclManager } = createKclManagerTestHarness('original')
+    const first = kclManager.deferFileReload('project-write')
+    const second = kclManager.deferFileReload('project-write')
+    const history = kclManager.deferFileReload('history')
+    first()
+    first()
+    expect(kclManager.projectWriteInProgress).toBe(true)
+    second()
+    expect(kclManager.projectWriteInProgress).toBe(false)
+    kclManager.path = '/tmp/main.kcl'
+    const internals = kclManager as unknown as {
+      markFileCodeAsSynced(code: string): void
+      systemDeps: { projectPath: { value: string } }
+    }
+    internals.systemDeps.projectPath.value = '/tmp'
+    internals.markFileCodeAsSynced('original')
+    vi.spyOn(kclManager.textFileIO, 'read').mockResolvedValue('updated')
+    const watch = kclManager.onWatchEvent.at(-1)
+    watch?.('change', kclManager.path)
+    await flushPromises()
+    expect(kclManager.code).toBe('original')
+    history()
+    watch?.('change', kclManager.path)
+    await flushPromises()
+    expect(kclManager.code).toBe('updated')
+  })
+
   it('does not reload Zookeeper disk watcher updates into the active editor', async () => {
     const { kclManager } = createKclManagerTestHarness('from disk')
     const updateCodeEditorSpy = vi.spyOn(kclManager, 'updateCodeEditor')
 
     kclManager.path = '/tmp/kcl-manager-zookeeper-watch-test.kcl'
-    kclManager.zookeeperManagerMachineBulkManipulatingFileSystem = true
+    kclManager.deferFileReload('project-write')
     ;(kclManager as any).systemDeps.projectPath.value = '/tmp/project'
     ;(kclManager as any).markFileCodeAsSynced('from disk')
 
@@ -3846,7 +4130,7 @@ describe('KclManager diagnostics', () => {
     }
 
     kclManager.path = '/tmp/kcl-manager-zookeeper-watch-test.kcl'
-    kclManager.zookeeperManagerMachineBulkManipulatingFileSystem = true
+    kclManager.deferFileReload('project-write')
     testInternals.systemDeps.projectPath.value = '/tmp/project'
     testInternals.markFileCodeAsSynced('from disk')
 
@@ -3932,7 +4216,7 @@ describe('KclManager diagnostics', () => {
     }
 
     kclManager.path = '/tmp/kcl-manager-zookeeper-history-pending-test.kcl'
-    kclManager.zookeeperHistoryRecordingInProgress = true
+    kclManager.deferFileReload('history')
     testInternals.systemDeps.projectPath.value = '/tmp/project'
     testInternals.markFileCodeAsSynced('from disk')
 
@@ -4651,6 +4935,30 @@ describe('reconnect execution queue', () => {
     manager.started = false
     kclManager.executeIsStale = null
     kclManager.isExecuting = false
+  })
+
+  it('discards a queued AST if a file update replaces its source before the engine is idle', async () => {
+    const prefix = '@settings(kclVersion = 3.0)\n'
+    const { app, kclManager } = createKclManagerTestHarness(
+      prefix + 'height = 10'
+    )
+    try {
+      const manager = kclManager.engineCommandManager
+      manager.started = true
+      const ast = await kclManager.safeParse(kclManager.code)
+      if (!ast) expect.fail('Expected the original source to parse')
+      kclManager.isExecuting = true
+      await kclManager.executeAst({ ast })
+      const replay = vi
+        .spyOn(kclManager, 'executeAst')
+        .mockResolvedValue(undefined)
+      setEditorBuffer(kclManager, prefix + 'height = 20')
+      kclManager.isExecuting = false
+      expect(replay).not.toHaveBeenCalled()
+      expect(kclManager.executeIsStale).toBeNull()
+    } finally {
+      await app.dispose()
+    }
   })
 
   it('does not start the queued execution while reconnect is pending', () => {

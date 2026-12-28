@@ -212,6 +212,29 @@ describe('Draggable', () => {
     expect(draggable.style.left).toBe('70px')
   })
 
+  test('stops dragging after a right click during a left drag', () => {
+    mockComputedStyle()
+    vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(
+      createRect({ width: 300, height: 300 })
+    )
+    render(<Draggable data-testid="draggable">Drag me</Draggable>)
+
+    const draggable = screen.getByTestId('draggable')
+    const bounds = vi.spyOn(draggable, 'getBoundingClientRect')
+    bounds.mockReturnValue(createRect({ width: 40, height: 40 }))
+    fireEvent.mouseDown(draggable, { button: 0, buttons: 1, clientX: 10 })
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 60 })
+    expect(draggable.style.left).toBe('50px')
+
+    bounds.mockReturnValue(createRect({ left: 50, width: 40, height: 40 }))
+    fireEvent.mouseDown(draggable, { button: 2, buttons: 3, clientX: 60 })
+    fireEvent.mouseUp(document, { button: 2, buttons: 1 })
+    fireEvent.mouseUp(document, { button: 0, buttons: 0 })
+    fireEvent.mouseMove(document, { clientX: 110 })
+
+    expect(draggable.style.left).toBe('50px')
+  })
+
   test('stops dragging on visibilitychange', () => {
     mockComputedStyle()
     vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(
