@@ -3,6 +3,30 @@ import { setup } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
 
 test(
+  'Feature Tree can reopen Modeling after switching its area to Docs',
+  { tag: '@web' },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context)
+    await setup(context, page, info, [], {
+      reload: false,
+      useDefaultWorkspace: true,
+    })
+    await page.goto(`/project/${project.id}`)
+    const modeling = page.getByTestId('area-kcl.modeling')
+    const picker = modeling.getByRole('combobox', { name: 'Area type' })
+    await picker.fill('Docs')
+    await picker.press('Enter')
+    await expect(modeling).toHaveCount(0)
+    const tree = page.getByTestId('area-kcl.feature-tree')
+    await tree.getByRole('button', { name: 'Open Modeling' }).click()
+    await expect(modeling).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'Docs', exact: true })
+    ).toBeVisible()
+  }
+)
+
+test(
   'Docs keeps the reader and search independent in two differently sized areas',
   { tag: ['@web'] },
   async ({ page, context }, info) => {
