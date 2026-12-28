@@ -2,7 +2,7 @@ import { cloudRevisionLabel } from '@src/lib/cloudProjects/revisionLabel'
 import { computed, effect } from '@preact/signals-core'
 import { PUBLISHED_VERSION } from '@src/lib/constants'
 import {
-  type createCloudProjectRuntime,
+  type CloudFileSystem,
   hydrateCloudProject,
 } from '@src/lib/cloudProjects/runtime'
 import {
@@ -23,10 +23,7 @@ import { isErr, reportRejection } from '@src/lib/trap'
 export function createCloudVersions(
   paths: IZooDesignStudioFS,
   config: () => CloudApiConfig,
-  live: Pick<
-    ReturnType<typeof createCloudProjectRuntime>,
-    'openProject' | 'savedRevision'
-  >
+  live: Pick<CloudFileSystem, 'openProject' | 'savedRevision'>
 ) {
   const root = paths.resolve('/__zoo_project_versions__')
   const memory = createMemoryFileSystem(paths)

@@ -1,10 +1,6 @@
 import { parse } from 'smol-toml'
 import { getAppFolderName } from '@src/lib/appFolderName'
-import {
-  ASK_TO_OPEN_QUERY_PARAM,
-  PROJECT_ID_QUERY_PARAM,
-  SETTINGS_FILE_NAME,
-} from '@src/lib/constants'
+import { ASK_TO_OPEN_QUERY_PARAM, SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { resolveOPFSHandle } from '@src/lib/fs-zds/opfsHandle'
 import { webSafeJoin } from '@src/lib/pathUtils'
 import { Themes } from '@src/lib/theme'
@@ -12,12 +8,7 @@ import { isRecord } from '@src/lib/utils'
 import { IS_STAGING, IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 export function shouldShowDesktopHandoff(search: string, desktop: boolean) {
-  const params = new URLSearchParams(search)
-  return (
-    !desktop &&
-    params.has(ASK_TO_OPEN_QUERY_PARAM) &&
-    !params.get(PROJECT_ID_QUERY_PARAM)
-  )
+  return !desktop && new URLSearchParams(search).has(ASK_TO_OPEN_QUERY_PARAM)
 }
 
 /** Preview only the persisted appearance; Rust still owns settings validation. */

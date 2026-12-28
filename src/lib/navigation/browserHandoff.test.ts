@@ -13,9 +13,6 @@ describe('desktop handoff URLs', () => {
   })
 
   test('normal web and desktop links bypass the chooser', () => {
-    expect(
-      shouldShowDesktopHandoff('?project-id=p&ask-open-desktop=true', false)
-    ).toBe(false)
     expect(shouldShowDesktopHandoff('?code=abc', false)).toBe(false)
     expect(shouldShowDesktopHandoff('?code=abc', true)).toBe(false)
   })

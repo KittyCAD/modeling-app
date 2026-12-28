@@ -27,14 +27,15 @@ type DownloadedProjectArchive = {
   contentDisposition: string | null
 }
 
+function publicProjectClient(signal?: AbortSignal) {
+  return createKCClient(undefined, undefined, { signal, cache: 'no-store' })
+}
+
 export async function getPublishedProjectInfo(
   projectId: string,
   signal?: AbortSignal
 ) {
-  const client = createKCClient(undefined, undefined, {
-    signal,
-    cache: 'no-store',
-  })
+  const client = publicProjectClient(signal)
   const result = await kcCall(() =>
     projects.get_public_project({
       client,
@@ -46,13 +47,11 @@ export async function getPublishedProjectInfo(
     return result
   }
 
-  return {
-    title: sanitizeProjectName(
-      result.title || DEFAULT_IMPORTED_PROJECT_NAME,
-      DEFAULT_IMPORTED_PROJECT_NAME
-    ),
-    author: result.owner.username,
-  }
+  const title = sanitizeProjectName(
+    result.title || DEFAULT_IMPORTED_PROJECT_NAME,
+    DEFAULT_IMPORTED_PROJECT_NAME
+  )
+  return { title, author: result.owner.username }
 }
 
 export async function downloadProjectById(
@@ -83,10 +82,7 @@ async function downloadProjectArchiveById(
 ): Promise<DownloadedProjectArchive | Error> {
   const result = await kcCall(() =>
     projects.download_public_project({
-      client: createKCClient(undefined, undefined, {
-        signal,
-        cache: 'no-store',
-      }),
+      client: publicProjectClient(signal),
       id: projectId,
       format: PROJECT_DOWNLOAD_FORMAT,
     })

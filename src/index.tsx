@@ -1,4 +1,5 @@
 import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
+import { readBookmark } from '@src/lib/navigation/paths'
 import { createRoot } from 'react-dom/client'
 import { AppToaster } from '@src/components/AppToaster'
 import { OpenInDesktopApp } from '@src/components/OpenInDesktopApp'
@@ -23,7 +24,7 @@ if (!container) {
 } else {
   const root = createRoot(container)
   const entry = new URL(location.href)
-  if (shouldShowDesktopHandoff(entry.search, isDesktop())) {
+  if (shouldShowDesktopHandoff(readBookmark(entry).search, isDesktop())) {
     let theme = Themes.System
     const applyTheme = () => setThemeClass(getResolvedTheme(theme))
     const onSystemThemeChange = () => {

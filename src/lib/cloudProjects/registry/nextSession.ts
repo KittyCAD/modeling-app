@@ -102,29 +102,24 @@ const extension = factory({
       if (version?.versionId === PUBLISHED_VERSION) {
         const router = observed.router.current.value
         if (!router) return null
+        const needsCopy = !version.canOpenWorkingCopy
         return createElement(EditableCopyButton, {
           className,
-          label: version.canOpenWorkingCopy ? 'Open working copy' : undefined,
+          label: needsCopy ? undefined : 'Open working copy',
           onClick: async () => {
-            let projectId = id
-            const copying = !version.canOpenWorkingCopy
-            if (copying) {
-              const selection = router.selection.peek()
-              const copy = await cloud.copyPublishedProject(
-                project.contents.path,
-                project.metadata.title,
-                project.metadata.defaultFile
-              )
-              if (router.selection.peek() !== selection) return
-              projectId = copy.id
-            }
-            if (
-              observed.projects.current.peek()?.currentSession.peek() !==
-              session
-            )
+            const selection = router.selection.peek()
+            const { title, defaultFile } = project.metadata
+            const path = project.contents.path
+            const projectId = needsCopy
+              ? (await cloud.copyPublishedProject(path, title, defaultFile)).id
+              : id
+            const current = observed.projects.current
+              .peek()
+              ?.currentSession.peek()
+            if (current !== session || router.selection.peek() !== selection)
               return
             const target = projectRoute({ type: 'cloud', projectId })
-            await router.navigate(target, { ifIdle: copying })
+            await router.navigate(target, { ifIdle: needsCopy })
           },
         })
       }

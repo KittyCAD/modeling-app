@@ -70,20 +70,13 @@ it.each([
   })
 })
 
-it.each(['/', '/home'])(
-  'opens a legacy Aquarium link from %s as a publication',
-  (pathname) => {
-    expect(
-      readBookmark({
-        pathname,
-        search: '?project-id=123&ask-open-desktop=true&file=plate.kcl',
-      })
-    ).toEqual({
-      pathname: '/project/123',
-      search: '?file=plate.kcl&version=published',
-    })
-  }
-)
+it.each(['/', '/home'])('opens a legacy Aquarium link from %s', (pathname) => {
+  const search = '?project-id=123&ask-open-desktop=true&file=plate.kcl'
+  expect(readBookmark({ pathname, search })).toEqual({
+    pathname: '/project/123',
+    search: '?file=plate.kcl&version=published',
+  })
+})
 
 it('waits for the chooser and consumes the import before the prompt', () => {
   const search =
