@@ -9,6 +9,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
@@ -64,6 +65,7 @@ const rows = signal(chats)
 const unread = signal(new Set<string>())
 const viewPreference = signal(createChatViewPreference())
 const history = {
+  loadMore: vi.fn(async () => undefined),
   observeProjects: vi.fn(() => vi.fn()),
   discovering: signal(false),
   hasMore: signal(true),
@@ -122,6 +124,7 @@ beforeEach(() => {
   viewPreference.value = createChatViewPreference()
   unread.value = new Set()
   rows.value = chats
+  history.loadMore.mockClear()
   history.hasMore.value = true
   history.loading.value = false
   history.discovering.value = false
@@ -132,31 +135,78 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-it('keeps questions accented and tones down finished chats once read', () => {
-  const entries = ['working', 'question', 'complete'].map((status) => ({
-    key: status,
-    id: status,
-    projectName: 'Gear',
-    label: status,
-    status,
-    queuedPromptCount: status === 'working' ? 2 : 0,
-  }))
+it('shows one indicator per chat and keeps quiet statuses accessible in both views', () => {
+  const entries = ['question', 'error', 'complete', 'idle', 'unknown'].map(
+    (status) => ({
+      key: status,
+      id: status,
+      projectName: 'Gear',
+      label: status,
+      status,
+      updatedAt: Date.now(),
+    })
+  )
   rows.value = entries
-  unread.value = new Set(['question', 'complete'])
+  unread.value = new Set(['question', 'error', 'complete'])
   render(<RecentChats />)
-  const working = screen.getByRole('img', { name: 'Working' })
-  expect(working).toHaveClass('text-2')
-  expect(working).toHaveAttribute('title', 'Working')
-  expect(working).toHaveTextContent('2')
-  const finished = screen.getByRole('img', { name: 'Finished' })
-  expect(finished).toHaveClass('text-chat')
+  for (const view of ['Recent', 'By project']) {
+    fireEvent.click(screen.getByRole('button', { name: view }))
+    expect(screen.getByRole('img', { name: 'Waiting for input' })).toHaveClass(
+      'text-chat'
+    )
+    expect(screen.getByRole('img', { name: 'Error' })).toHaveClass(
+      'text-destroy-80',
+      'dark:text-destroy-40'
+    )
+    expect(screen.getAllByRole('img')).toHaveLength(3)
+    const finished = screen.getByRole('button', {
+      name: /complete Gear Finished Unread/,
+    })
+    expect(within(finished).getByRole('img', { name: 'Unread' })).toBeVisible()
+    expect(within(finished).getByText('complete')).toHaveClass('font-bold')
+    expect(within(finished).queryByRole('time') !== null).toBe(
+      view === 'Recent'
+    )
+    expect(
+      screen.getByRole('button', { name: /unknown Gear Status unavailable/ })
+    ).toBeVisible()
+  }
   act(() => {
     unread.value = new Set()
   })
-  expect(finished).toHaveClass('text-2')
-  expect(screen.getByRole('img', { name: 'Waiting for input' })).toHaveClass(
-    'text-chat'
-  )
+  const read = screen.getByRole('button', { name: /complete Gear Finished/ })
+  expect(within(read).queryByRole('img')).toBeNull()
+  expect(within(read).getByRole('time')).toBeVisible()
+  expect(within(read).getByText('complete')).toHaveClass('font-medium')
+})
+
+it('keeps the queue and unsent reply visible alongside working progress', () => {
+  const row = {
+    ...chats[0],
+    id: 'saved',
+    status: 'working',
+    queuedPromptCount: 2,
+    updatedAt: Date.now(),
+  }
+  rows.value = [row]
+  render(<RecentChats />)
+  const working = () => screen.getByRole('img', { name: 'Working' })
+  expect(working()).toHaveClass('text-2')
+  expect(working()).not.toHaveTextContent('2')
+  expect(screen.getByText('2 queued')).toBeVisible()
+  expect(screen.queryByRole('time')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'By project' }))
+  expect(working()).toHaveTextContent('2')
+  act(() => drafts.value.get(row.key).setText('One more change'))
+  expect(screen.getByText('Draft')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Recent' }))
+  expect(working()).toHaveTextContent('2')
+  expect(screen.getByText('Draft')).toBeVisible()
+  expect(
+    screen.getByRole('button', {
+      name: /Adjust teeth Gear Working 2 queued Draft/,
+    })
+  ).toBeVisible()
 })
 
 it('opens a project from the Recent menu without selecting or reading the chat', async () => {
@@ -273,6 +323,9 @@ it('reveals a requested draft in a folded group without losing the search', () =
   expect(screen.getByRole('button', { current: true })).toHaveAccessibleName(
     /New chat New project Draft/
   )
+  expect(screen.getByRole('button', { current: true })).toHaveClass(
+    'bg-chat/10'
+  )
   fireEvent.change(search, { target: { value: 'adjust' } })
   expect(screen.queryByText('Draft')).toBeNull()
   expect(screen.getByText('Adjust teeth')).toBeVisible()
@@ -295,6 +348,14 @@ it('keeps the view and search local to each Chats Area', () => {
   expect(screen.getByText('No matching chats')).toBeVisible()
   expect(screen.getByText('Adjust teeth')).toBeVisible()
   expect(screen.getByText('Load older chats')).toBeVisible()
+})
+
+it('loads older chats only when requested', () => {
+  render(<RecentChats />)
+  const load = screen.getByRole('button', { name: 'Load older chats' })
+  expect(history.loadMore).not.toHaveBeenCalled()
+  fireEvent.click(load)
+  expect(history.loadMore).toHaveBeenCalledOnce()
 })
 
 it('keeps older history accessible when there are no local chats', () => {

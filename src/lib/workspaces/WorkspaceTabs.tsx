@@ -213,6 +213,8 @@ export function WorkspaceTabs() {
                   label="Workspace"
                   buttonLabel="Show workspaces"
                   placement="inline"
+                  panelClassName="studio-menu-neutral"
+                  blurOnSelect
                   value={workspace.id}
                   options={selection.options.filter(
                     (option) =>
