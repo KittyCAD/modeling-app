@@ -662,6 +662,7 @@ async function prepareFeatureTreeEditCommand({
         )
 
   return prepareEditCommand({
+    ast: systemDeps.kclManager.ast,
     artifactGraph: systemDeps.kclManager.artifactGraph,
     code: systemDeps.kclManager.code,
     commandBarActor,
