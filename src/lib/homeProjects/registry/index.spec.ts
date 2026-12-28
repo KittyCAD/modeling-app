@@ -10,10 +10,7 @@ import {
   PERSONAL_CLOUD_PROJECT_LIBRARY_ID,
   PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
 } from '@src/lib/projectLibraries'
-import {
-  type ProjectCatalogEntry,
-  projectCatalogEntriesFacet,
-} from '@src/lib/projectLibraries/registry/catalog'
+import { type ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 import {
@@ -26,7 +23,7 @@ import {
 } from '@src/registry/contracts/projectSession'
 import homeProjectsExtension from '@src/lib/homeProjects/registry'
 import { createFileOperationsExtension } from '@src/registry/extensions/fileOperations'
-import { contribute, type InputOf, provide, Registry } from 'plankton'
+import { contribute, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
 vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
@@ -47,79 +44,6 @@ const project = {
   readWriteAccess: true,
 } satisfies ProjectCatalogEntry
 describe('home project actions', () => {
-  it('connects visible Home cards to their provider thumbnail watcher', async () => {
-    const stop = vi.fn()
-    const watchThumbnail = vi.fn(() => stop)
-    const registry = new Registry()
-    const _homeProjectEntriesContribution: InputOf<
-      typeof projectCatalogEntriesFacet
-    > = {
-      ...project,
-      watchThumbnail,
-    } satisfies InputOf<typeof projectCatalogEntriesFacet>
-    await registry.configure([
-      homeProjectsExtension,
-      [
-        contribute(
-          projectCatalogEntriesFacet,
-          () => _homeProjectEntriesContribution
-        ),
-      ],
-    ])
-    try {
-      const stopWatching = registry
-        .required(homeProjectActionsService)
-        .watchRemoteThumbnail(project.remoteProjectId)
-      expect(watchThumbnail).toHaveBeenCalledOnce()
-      expect(stop).not.toHaveBeenCalled()
-      if (!stopWatching) throw new Error('Missing thumbnail watcher cleanup')
-      stopWatching()
-      expect(stop).toHaveBeenCalledOnce()
-    } finally {
-      await registry.dispose()
-    }
-  })
-  it('allows a project library to duplicate a remote-only project', async () => {
-    const registry = new Registry()
-    const settings = signal({
-      app: {
-        libraries: {
-          current: [library],
-        },
-      },
-    })
-    const _projectLibraryTypesContribution: InputOf<
-      typeof projectLibraryTypesFacet
-    > = {
-      type: library.type,
-      title: library.title,
-      operations: {
-        duplicateProject: {
-          run: async () => undefined,
-        },
-      },
-    } satisfies InputOf<typeof projectLibraryTypesFacet>
-    await registry.configure([
-      homeProjectsExtension,
-      [
-        contribute(
-          projectLibraryTypesFacet,
-          () => _projectLibraryTypesContribution
-        ),
-        provide(settingsService, {
-          current: settings,
-          get: () => settings.value,
-        } as unknown as SettingsRegistryService),
-      ],
-    ])
-    try {
-      expect(
-        registry.required(homeProjectActionsService).canDuplicate(project)
-      ).toBe(true)
-    } finally {
-      await registry.dispose()
-    }
-  })
   it('offers the source library alongside other compatible destinations', async () => {
     const destination = projectLibraryFromSetting({
       ...library,

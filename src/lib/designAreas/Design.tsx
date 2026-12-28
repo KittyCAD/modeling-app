@@ -227,7 +227,7 @@ function ProjectRow({
   useSignals()
   const { registry, fileOperations, commands } = useApp()
   const actions = registry.required(homeProjectActionsService)
-  const watch = actions.watchRemoteThumbnail
+  const watch = project.watchThumbnail
   const row = useRef<HTMLLIElement>(null)
   const labelId = useId()
   const anchorName =
@@ -286,7 +286,6 @@ function ProjectRow({
         ? 'Sync conflict'
         : sync,
     state.hasDuplicateProjectId && 'Shared history',
-    state.hasDuplicateRealizations && 'Duplicate copies',
   ]
     .filter(Boolean)
     .join(' · ')

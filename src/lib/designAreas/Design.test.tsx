@@ -70,7 +70,6 @@ const actions = {
   rename: vi.fn(async (_project: ProjectCatalogEntry, _name: string) => {}),
   canDelete: vi.fn((_project: ProjectCatalogEntry) => true),
   delete: vi.fn(async (_project: ProjectCatalogEntry) => {}),
-  watchRemoteThumbnail: vi.fn(),
   pendingActions: signal(new Map<string, string>()),
 }
 const libraries = {

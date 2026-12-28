@@ -33,23 +33,10 @@ const cases = [
   },
   {
     label: 'Duplicating',
-    method: 'duplicate',
-    args: [project],
-    start: (actions: HomeProjectActionsService) => actions.duplicate(project),
-  },
-  {
-    label: 'Duplicating',
     method: 'duplicateToLibrary',
     args: [project, 'library', { title: 'Copy' }],
     start: (actions: HomeProjectActionsService) =>
       actions.duplicateToLibrary(project, 'library', { title: 'Copy' }),
-  },
-  {
-    label: 'Deleting',
-    method: 'deleteDuplicateRealizations',
-    args: [project, ['/copy']],
-    start: (actions: HomeProjectActionsService) =>
-      actions.deleteDuplicateRealizations(project, ['/copy']),
   },
   {
     label: 'Separating',
@@ -68,21 +55,16 @@ describe('Home project action progress', () => {
       const gate = Promise.withResolvers<undefined>()
       const work = vi.fn(() => gate.promise)
       const underlying = {
-        watchRemoteThumbnail: () => undefined,
         canOpen: () => true,
         canRename: () => true,
         canDelete: () => true,
-        canDuplicate: () => true,
         canDuplicateToLibrary: () => true,
-        canReviewDuplicateRealizations: () => true,
         canSeparateProjectCopies: () => true,
         getDuplicateToLibraryTargets: () => [],
         open: vi.fn(() => work()),
         rename: vi.fn(() => work()),
         delete: vi.fn(() => work()),
-        duplicate: vi.fn(() => work()),
         duplicateToLibrary: vi.fn(() => work()),
-        deleteDuplicateRealizations: vi.fn(() => work()),
         separateProjectCopies: vi.fn(() => work()),
       }
       const actions = withHomeProjectActionStatus(underlying)

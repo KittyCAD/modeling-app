@@ -26,19 +26,14 @@ export interface HomeProjectActionsService {
   readonly pendingActions: ReadonlySignal<
     ReadonlyMap<string, HomeProjectAction>
   >
-  /** Keep a remote thumbnail current only while its card is in view. */
-  watchRemoteThumbnail: (remoteProjectId: string) => (() => void) | undefined
   canOpen: (project: ProjectCatalogEntry) => boolean
-  canDuplicate: (project: ProjectCatalogEntry) => boolean
   canRename: (project: ProjectCatalogEntry) => boolean
   canDelete: (project: ProjectCatalogEntry) => boolean
   canDuplicateToLibrary: (project: ProjectCatalogEntry) => boolean
-  canReviewDuplicateRealizations: (project: ProjectCatalogEntry) => boolean
   canSeparateProjectCopies: (project: ProjectCatalogEntry) => boolean
   open: (
     project: ProjectCatalogEntry
   ) => Promise<HomeProjectOpenResult | undefined>
-  duplicate: (project: ProjectCatalogEntry) => Promise<void>
   rename: (
     project: ProjectCatalogEntry,
     requestedName: string,
@@ -55,10 +50,6 @@ export interface HomeProjectActionsService {
       title?: string
     }
   ) => Promise<HomeProjectOpenResult | undefined>
-  deleteDuplicateRealizations: (
-    project: ProjectCatalogEntry,
-    duplicateProjectPaths: readonly string[]
-  ) => Promise<void>
   separateProjectCopies: (
     project: ProjectCatalogEntry,
     keepProjectPath?: string

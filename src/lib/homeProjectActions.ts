@@ -42,7 +42,6 @@ export function getHomeProjectOpenState(
     hasCloudConflict: Boolean(project.conflict && project.localProjectPath),
     hasCloudSyncFailure: Boolean(project.syncFailure),
     hasDuplicateProjectId: Boolean(project.duplicateProjectIdPaths?.length),
-    hasDuplicateRealizations: Boolean(project.duplicateRealizations?.length),
   }
 }
 
@@ -82,15 +81,9 @@ export function withHomeProjectActionStatus(
       run(project, 'Renaming', () => actions.rename(project, name, options)),
     delete: (project) =>
       run(project, 'Deleting', () => actions.delete(project)),
-    duplicate: (project) =>
-      run(project, 'Duplicating', () => actions.duplicate(project)),
     duplicateToLibrary: (project, libraryId, options) =>
       run(project, 'Duplicating', () =>
         actions.duplicateToLibrary(project, libraryId, options)
-      ),
-    deleteDuplicateRealizations: (project, paths) =>
-      run(project, 'Deleting', () =>
-        actions.deleteDuplicateRealizations(project, paths)
       ),
     separateProjectCopies: (project, keep) =>
       run(project, 'Separating', () =>

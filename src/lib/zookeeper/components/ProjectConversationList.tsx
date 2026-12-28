@@ -2,7 +2,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
@@ -35,7 +34,6 @@ export type ConversationPreviewSource = 'thumbnail' | 'summary' | 'compose'
 interface ProjectConversationListProps {
   rows: readonly ProjectConversationRow[]
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
-  watchRemoteThumbnail: HomeProjectActionsService['watchRemoteThumbnail']
   selectedKey?: string
   previewKey?: string
   composingKey?: string
@@ -58,7 +56,6 @@ interface ProjectConversationListProps {
 function ProjectRow({
   row,
   fileOperations,
-  watchRemoteThumbnail,
   selectedKey,
   previewKey,
   composingKey,
@@ -86,7 +83,7 @@ function ProjectRow({
     hasConversations ? path : undefined,
     fileOperations,
     hasConversations && project.source === 'remote' && project.remoteProjectId
-      ? { id: project.remoteProjectId, watch: watchRemoteThumbnail }
+      ? { id: project.remoteProjectId, watch: project.watchThumbnail }
       : undefined
   )
   const [showAll, setShowAll] = useState(false)

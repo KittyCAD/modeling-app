@@ -114,24 +114,19 @@ function createHomeProjectActions(
 ): HomeProjectActionsService {
   return {
     pendingActions: signal(new Map()),
-    watchRemoteThumbnail: vi.fn(() => vi.fn()),
     canOpen: vi.fn(() => true),
-    canDuplicate: vi.fn(() => true),
     canRename: vi.fn(() => true),
     canDelete: vi.fn(() => true),
     canDuplicateToLibrary: vi.fn(() => false),
-    canReviewDuplicateRealizations: vi.fn(() => false),
     canSeparateProjectCopies: vi.fn(() => false),
     open: vi.fn(async (project) => ({
       address: { type: 'local' as const, path: project.localProjectPath },
       defaultFile: project.defaultFile ?? '',
     })),
-    duplicate: vi.fn(async () => undefined),
     rename: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
     getDuplicateToLibraryTargets: vi.fn(() => []),
     duplicateToLibrary: vi.fn(async () => undefined),
-    deleteDuplicateRealizations: vi.fn(async () => undefined),
     separateProjectCopies: vi.fn(async () => undefined),
     ...overrides,
   }

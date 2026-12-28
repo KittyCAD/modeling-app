@@ -3,7 +3,6 @@ import type { ProjectAddress } from '@src/lib/projectSession/address'
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { Project } from '@src/lib/project'
-import type { DuplicateProjectResult } from '@src/lib/projectDuplication'
 import type {
   ProjectLibrary,
   ProjectLibraryInitialProject,
@@ -76,7 +75,6 @@ export interface ProjectLibraryProjectInput {
   project: ProjectCatalogEntry
 }
 export type ProjectLibraryOpenProjectInput = ProjectLibraryProjectInput
-export type ProjectLibraryDuplicateProjectInput = ProjectLibraryProjectInput
 export interface ProjectLibraryRenameProjectInput
   extends ProjectLibraryProjectInput {
   requestedName: string
@@ -137,10 +135,6 @@ export interface ProjectLibraryTypeOperations {
   openProject?: ProjectLibraryOperation<
     ProjectLibraryOpenProjectInput,
     HomeProjectOpenResult | undefined
-  >
-  duplicateProject?: ProjectLibraryOperation<
-    ProjectLibraryDuplicateProjectInput,
-    DuplicateProjectResult | undefined
   >
   renameProject?: ProjectLibraryOperation<ProjectLibraryRenameProjectInput>
   deleteProject?: ProjectLibraryOperation<ProjectLibraryDeleteProjectInput>

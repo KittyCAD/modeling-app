@@ -169,22 +169,12 @@ const homeProjectActions = defineFactory({
         (target) => target.library.id === targetLibraryId
       )
     const serviceImpl: Omit<HomeProjectActionsService, 'pendingActions'> = {
-      watchRemoteThumbnail: (id) =>
-        catalog.projectCatalogEntriesFacet.value
-          .find((entry) => entry.remoteProjectId === id && entry.watchThumbnail)
-          ?.watchThumbnail?.(),
       canOpen: (project) =>
         Boolean(
           (project.readWriteAccess &&
             (project.defaultFile || project.localProjectPath) &&
             getProjectOperation(project, 'openProject')) ||
             project.remoteProjectId
-        ),
-      canDuplicate: (project) =>
-        Boolean(
-          ((project.localProjectName && project.localProjectPath) ||
-            project.remoteProjectId) &&
-            getProjectOperation(project, 'duplicateProject')
         ),
       // A local materialization is not required: cloud library operations can act
       // on a remote-only project directly. Each library type's operation guards
@@ -202,7 +192,6 @@ const homeProjectActions = defineFactory({
         ),
       canDuplicateToLibrary: (project) =>
         getDuplicateToLibraryTargets(project).length > 0,
-      canReviewDuplicateRealizations: (project) => false,
       canSeparateProjectCopies: (project) =>
         Boolean(
           project.readWriteAccess &&
@@ -215,22 +204,6 @@ const homeProjectActions = defineFactory({
           library: target.library,
           project,
         })
-      },
-      duplicate: async (project) => {
-        const duplicateProject = getProjectOperation(
-          project,
-          'duplicateProject'
-        )
-        if (!serviceImpl.canDuplicate(project) || !duplicateProject) {
-          return
-        }
-        const result = await duplicateProject.operation.run({
-          library: duplicateProject.library,
-          project,
-        })
-        if (result) {
-          toast.success(result.message)
-        }
       },
       rename: async (project, requestedName, options) => {
         const renameProject = getProjectOperation(project, 'renameProject')
@@ -362,10 +335,6 @@ const homeProjectActions = defineFactory({
             }
           : undefined
       },
-      deleteDuplicateRealizations: async () =>
-        Promise.reject(
-          new Error('Historical cloud mirrors cannot be modified.')
-        ),
       separateProjectCopies: async (project, keepProjectPath) => {
         if (!serviceImpl.canSeparateProjectCopies(project)) {
           return

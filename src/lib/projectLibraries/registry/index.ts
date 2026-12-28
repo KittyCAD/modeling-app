@@ -10,7 +10,6 @@ import {
 } from '@src/lib/fileSystem/operationErrors'
 import fsZds from '@src/lib/fs-zds'
 import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
-import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   DIRECTORY_PROJECT_LIBRARY_TYPE,
@@ -447,10 +446,6 @@ function withReportedDirectoryProjectOperations(
       operation: 'create project',
       risk: 'write',
     }),
-    duplicateProject: report(operations.duplicateProject, {
-      operation: 'duplicate project',
-      risk: 'write',
-    }),
     renameProject: report(operations.renameProject, {
       operation: 'rename project',
       risk: 'write',
@@ -581,34 +576,6 @@ const directoryProjectLibraryType: Factory = defineFactory({
             },
             defaultFile: project.defaultFile,
           }
-        },
-      },
-      duplicateProject: {
-        run: async ({ library, project }) => {
-          if (!project.localProjectName || !project.localProjectPath) {
-            return undefined
-          }
-          const known = currentProjects.peek()
-          const wasmInstancePromise = getWasmPromise()
-          if (wasmInstancePromise instanceof Error) {
-            return Promise.reject(wasmInstancePromise)
-          }
-          const result = await duplicateProjectInDirectory({
-            fileOperations: fileOperations(),
-            source: {
-              directoryName: project.localProjectName,
-              displayName: getCatalogProjectDisplayName(project),
-              path: project.localProjectPath,
-            },
-            projectDirectoryPath: library.path,
-            requestedProjectTitle: getCatalogProjectDisplayName(project),
-            wasmInstance: await wasmInstancePromise,
-          })
-          await known
-            .remember([fsZds.join(library.path, result.name)])
-            .catch(reportRejection)
-          refreshPaths([fsZds.join(library.path, result.name)])
-          return result
         },
       },
       renameProject: {

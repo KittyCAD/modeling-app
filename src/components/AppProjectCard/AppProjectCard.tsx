@@ -24,7 +24,6 @@ import {
 } from '@src/components/AquariumStatusBadge'
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import Tooltip from '@src/components/Tooltip'
 import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
@@ -37,7 +36,6 @@ import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import { reportRejection, trap } from '@src/lib/trap'
-import { toSync } from '@src/lib/utils'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
@@ -137,7 +135,6 @@ function AppProjectCard({
     hasCloudConflict,
     hasCloudSyncFailure,
     hasDuplicateProjectId,
-    hasDuplicateRealizations,
   } = getHomeProjectOpenState(
     project,
     projectActions,
@@ -145,12 +142,8 @@ function AppProjectCard({
     isOpening
   )
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false)
-  const [isReviewingDuplicates, setIsReviewingDuplicates] = useState(false)
   const [isSeparatingProjectCopies, setIsSeparatingProjectCopies] =
     useState(false)
-  const [selectedDuplicatePaths, setSelectedDuplicatePaths] = useState<
-    Set<string>
-  >(new Set())
   const aquariumStatusBadge = getAquariumStatusBadge(projectStatus)
   const projectPath = project.localProjectPath ?? project.projectPath
   const imageUrl = useProjectThumbnailUrl(
@@ -158,7 +151,7 @@ function AppProjectCard({
     projectPath,
     fileOperations,
     isInView && remoteProjectId && !hasLocalThumbnail
-      ? { id: remoteProjectId, watch: projectActions.watchRemoteThumbnail }
+      ? { id: remoteProjectId, watch: project.watchThumbnail }
       : undefined
   )
   /** "Optimistic" in that it updates before any remote/cloud sync completes, and may be rolled back on failure to sync. */
@@ -252,11 +245,8 @@ function AppProjectCard({
   const projectName = getCatalogProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
-  const canReviewDuplicateRealizations =
-    projectActions.canReviewDuplicateRealizations(project)
   const canSeparateProjectCopies =
     projectActions.canSeparateProjectCopies(project)
-  const duplicateRealizations = project.duplicateRealizations ?? []
   const projectCopyPaths = project.localProjectPath
     ? [project.localProjectPath, ...(project.duplicateProjectIdPaths ?? [])]
     : []
@@ -270,7 +260,6 @@ function AppProjectCard({
     hasCloudConflict ||
     hasCloudSyncFailure ||
     aquariumStatusBadge ||
-    hasDuplicateRealizations ||
     hasDuplicateProjectId) && (
     <>
       {readOnlyProjectDescription && (
@@ -310,14 +299,6 @@ function AppProjectCard({
           projectStatus={projectStatus}
           className="whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium leading-none shadow-sm ring-1 ring-inset"
         />
-      )}
-      {hasDuplicateRealizations && (
-        <span
-          className="rounded bg-chalkboard-20 px-1.5 py-0.5 text-[10px] font-medium text-chalkboard-90 dark:bg-chalkboard-80 dark:text-chalkboard-10"
-          data-testid="project-duplicate-copies-badge"
-        >
-          Duplicate copies
-        </span>
       )}
       {hasDuplicateProjectId && (
         <span
@@ -409,75 +390,6 @@ function AppProjectCard({
           busy={isBusy}
           onDismiss={() => setIsConfirmingDelete(false)}
         />
-      )}
-      {isReviewingDuplicates && (
-        <DeleteConfirmationDialog
-          title="Review Duplicate Copies"
-          onConfirm={toSync(
-            async () => {
-              if (isBusy) return
-              setIsReviewingDuplicates(false)
-              await projectActions.deleteDuplicateRealizations(
-                project,
-                Array.from(selectedDuplicatePaths)
-              )
-            },
-            (error) => {
-              trap(error)
-            }
-          )}
-          onDismiss={() => setIsReviewingDuplicates(false)}
-        >
-          <p className="my-4 text-wrap break-words">
-            Select duplicate local project folders to permanently delete. The
-            canonical folder will be kept.
-          </p>
-          <ul className="my-4 flex max-h-72 flex-col gap-2 overflow-y-auto text-sm">
-            {duplicateRealizations.map((duplicate) => (
-              <li key={duplicate.localProjectPath}>
-                <label className="flex items-start gap-2 rounded border border-chalkboard-30 p-2 dark:border-chalkboard-80">
-                  <span className="sr-only">Select duplicate copy</span>
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={selectedDuplicatePaths.has(
-                      duplicate.localProjectPath
-                    )}
-                    onChange={(event) => {
-                      const checked = event.currentTarget.checked
-                      const duplicatePath = duplicate.localProjectPath
-                      setSelectedDuplicatePaths((paths) => {
-                        const nextPaths = new Set(paths)
-                        if (checked) {
-                          nextPaths.add(duplicatePath)
-                        } else {
-                          nextPaths.delete(duplicatePath)
-                        }
-                        return nextPaths
-                      })
-                    }}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words font-medium">
-                      {duplicate.title ||
-                        duplicate.localProjectName ||
-                        duplicate.localProjectPath}
-                    </span>
-                    <span className="block break-all text-chalkboard-60 text-xs">
-                      {duplicate.localProjectPath}
-                    </span>
-                    <span className="block text-chalkboard-60 text-xs">
-                      {duplicate.duplicateRisk}
-                      {duplicate.libraryTitles.length > 0
-                        ? ` in ${duplicate.libraryTitles.join(', ')}`
-                        : ''}
-                    </span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </DeleteConfirmationDialog>
       )}
       {isSeparatingProjectCopies && project.localProjectPath && (
         <ProjectCopyDialog
@@ -647,32 +559,6 @@ function AppProjectCard({
             >
               Rename project
             </ContextMenuItem>,
-            ...(hasDuplicateRealizations
-              ? [
-                  <ContextMenuItem
-                    key="review-duplicate-copies"
-                    icon="glasses"
-                    disabled={!canReviewDuplicateRealizations || isBusy}
-                    disabledReason={
-                      busyReason ??
-                      'Duplicate copies cannot be reviewed from this library.'
-                    }
-                    data-testid="project-card-context-review-duplicate-copies"
-                    onClick={() => {
-                      setSelectedDuplicatePaths(
-                        new Set(
-                          duplicateRealizations.map(
-                            (duplicate) => duplicate.localProjectPath
-                          )
-                        )
-                      )
-                      setIsReviewingDuplicates(true)
-                    }}
-                  >
-                    Review duplicate copies
-                  </ContextMenuItem>,
-                ]
-              : []),
             ...(hasDuplicateProjectId
               ? [
                   <ContextMenuItem
