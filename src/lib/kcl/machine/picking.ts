@@ -5,8 +5,14 @@ import {
   type ReadonlySignal,
   signal,
 } from '@preact/signals-core'
-import type { Subscription } from '@src/lib/engineConnection/utils'
+import { attachSelectionBox } from '@src/lib/areaSelection/gesture'
+import {
+  createSelectionQueries,
+  type SelectionQuery,
+  uniqueByKey,
+} from '@src/lib/areaSelection/picking'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import { resolveBulkSelection } from '@src/lib/kcl/machine/bulkSelection'
 import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
 import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import type {
@@ -15,10 +21,13 @@ import type {
 } from '@src/lib/kcl/modeling/selection'
 import type { ModelingSession } from '@src/lib/kcl/modeling/sessionController'
 import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
+import type { ViewPointQuery } from '@src/lib/kcl/scene/modelingMachineSubscriptions'
 import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
 import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import type { PickingArgument } from '@src/lib/kcl/scene/selection'
 import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
+import { resolveSelectionClick } from '@src/lib/selectionClickBindings'
 import { setSelectionFilter } from '@src/lib/selectionFilterUtils'
 import {
   isDefaultPlaneSelection,
@@ -26,7 +35,11 @@ import {
   isEngineRegionSelection,
 } from '@src/lib/selections'
 import { reportRejection } from '@src/lib/trap'
-import type { Selections } from '@src/machines/modelingSharedTypes'
+import type {
+  ModelingMachineInput,
+  Selections,
+} from '@src/machines/modelingSharedTypes'
+import { MODE_MODELING_KEYMAP_SCOPE } from '@src/registry/contracts/keymap'
 
 export function observedReferences(ranges: Selections): EntityReference[] {
   return [
@@ -64,6 +77,9 @@ export function bindMachinePicking({
   scene,
   model,
   actor,
+  rustContext,
+  wasmInstance,
+  selectionKeymap,
   dialogOpen,
   readOnly,
   preview,
@@ -77,6 +93,9 @@ export function bindMachinePicking({
     ModelingSession,
     'selection' | 'idle' | 'sketching' | 'sketch' | 'send'
   >
+  rustContext: ModelingMachineInput['rustContext']
+  wasmInstance: ModelingMachineInput['wasmInstance']
+  selectionKeymap: ModelingMachineInput['selectionKeymap']
   dialogOpen: ReadonlySignal<boolean>
   readOnly: ReadonlySignal<boolean>
   preview?: ReadonlySignal<boolean>
@@ -84,7 +103,16 @@ export function bindMachinePicking({
   isInputBlocked: () => boolean
 }) {
   const argument = signal<PickingArgument | undefined>(undefined)
+  const key = (reference: EntityReference) =>
+    entityReferenceKey(reference) ?? JSON.stringify(reference)
+  const queries = createSelectionQueries(key)
+  let pointQueryRevision = 0
+  const cancelQueries = () => {
+    pointQueryRevision++
+    queries.cancel()
+  }
   const clear = () => {
+    cancelQueries()
     if (!isInputBlocked())
       actor.send({
         type: 'Set selection',
@@ -136,11 +164,90 @@ export function bindMachinePicking({
     void scene.selection.model.value
     picking.observe(observedReferences(selection), filter)
   })
-  let pointQueryRevision = 0
-  let pointQueryCallback:
-    | Subscription<'query_entity_type_with_point'>['callback']
-    | undefined
+  const canvas = scene.sceneInfra.renderer.domElement
+  function captureBulkPick() {
+    const renderer = scene.sceneInfra.localRenderer
+    const target = scene.selection.model.peek()
+    const field = scene.selection.pickingArgument.peek()
+    const initial = actor.selection.peek()
+    const filter = model.selectionFilter.peek()
+    const current = () =>
+      !isInputBlocked() &&
+      !readOnly.peek() &&
+      scene.selection.pickingEnabled.peek() &&
+      scene.selection.model.peek() === target &&
+      scene.sceneInfra.localRenderer === renderer &&
+      actor.idle.peek() &&
+      actor.selection.peek() === initial &&
+      model.selectionFilter.peek() === filter &&
+      scene.selection.pickingArgument.peek() === field &&
+      (!scene.selection.dialogOpen.peek() || !!field)
+    if (!renderer || !target || !current()) return
+    return (query: SelectionQuery, additive = false) => {
+      if (!current()) return
+      cancelQueries()
+      const ticket = pointQueryRevision
+      const active = () => ticket === pointQueryRevision && current()
+      void queries
+        .run(
+          query,
+          (request, signal) => renderer.pickMany(request, signal),
+          async (hits) => {
+            if (!active()) return
+            if (field) {
+              const accepted = hits.filter((ref) => field.accepts(ref))
+              if (!field.multiple && accepted.length !== 1) return
+              const values = accepted.map((reference) => ({
+                model: target,
+                reference,
+              }))
+              const next =
+                additive && field.multiple
+                  ? uniqueByKey([...field.value.peek(), ...values], (value) =>
+                      key(value.reference)
+                    )
+                  : values
+              if (next.length) scene.selection.offer(next)
+              else if (!additive) field.setValue([])
+              return
+            }
+
+            const selection = await resolveBulkSelection(
+              hits,
+              {
+                kclManager: model,
+                engineCommandManager: scene.machineInput.manager,
+                rustContext,
+                wasmInstance,
+              },
+              additive ? initial : undefined,
+              active
+            )
+            if (selection && active())
+              send({
+                type: 'Set selection',
+                data: { selectionType: 'completeSelection', selection },
+              })
+          }
+        )
+        .catch(reportRejection)
+    }
+  }
+  const box = attachSelectionBox(canvas, {
+    begin(event) {
+      if (scene.sceneInfra.camControls.getInteractionType(event) !== 'none')
+        return
+      const apply = captureBulkPick()
+      if (!apply) return
+      cancelQueries()
+      return (window, additive) => apply({ kind: 'area', window }, additive)
+    },
+    cameraMoved: () => scene.sceneInfra.camControls.wasDragging,
+    cancel: cancelQueries,
+  })
+  let pointQueryCallback: ViewPointQuery['callback'] | undefined
   const click = (event: PointerEvent) => {
+    if (box.up(event)) return
     if (
       isInputBlocked() ||
       event.button !== 0 ||
@@ -150,11 +257,21 @@ export function bindMachinePicking({
     )
       return
     if (actor.sketching.peek()) return
-    pointQueryRevision++
+    const intent = resolveSelectionClick(
+      selectionKeymap,
+      event,
+      MODE_MODELING_KEYMAP_SCOPE
+    )
+    if (!intent) return
+    cancelQueries()
     if (scene.selection.internalPicking.peek()) {
-      scene.selection.pick(event, event.shiftKey).catch(reportRejection)
+      scene.selection
+        .pick(event, intent.additive, intent.clearOnMiss)
+        .catch(reportRejection)
       return
     }
+    const target = scene.selection.model.peek()
+    const field = scene.selection.pickingArgument.peek()
     const revision = pointQueryRevision
     void sendQueryEntityTypeWithPointFromSceneClick(
       event,
@@ -171,10 +288,18 @@ export function bindMachinePicking({
           scene.selection.internalPicking.peek()
         )
           return
-        pointQueryCallback?.({
-          type: 'query_entity_type_with_point',
-          data: result,
-        })
+        pointQueryCallback?.(
+          {
+            type: 'query_entity_type_with_point',
+            data: result,
+          },
+          intent,
+          () =>
+            revision === pointQueryRevision &&
+            !isInputBlocked() &&
+            target === scene.selection.model.peek() &&
+            field === scene.selection.pickingArgument.peek()
+        )
       })
       .catch(reportRejection)
   }
@@ -200,6 +325,7 @@ export function bindMachinePicking({
     },
   }
   const modeling: SelectionSource = {
+    selectAll: () => captureBulkPick()?.({ kind: 'all' }),
     items: computed<readonly ActiveSelectionItem[]>(() => {
       const model = scene.selection.model.value
       const references: ActiveSelectionItem[] =
@@ -235,7 +361,7 @@ export function bindMachinePicking({
       if (isInputBlocked()) {
         return
       }
-      pointQueryRevision++
+      cancelQueries()
       actor.send({
         type: 'Set selection',
         data: { selectionType: 'completeSelection', selection },
@@ -244,9 +370,7 @@ export function bindMachinePicking({
     send,
     sketch,
     modeling,
-    subscribeToPointQueries: ({
-      callback,
-    }: Subscription<'query_entity_type_with_point'>) => {
+    subscribeToPointQueries: ({ callback }: ViewPointQuery) => {
       pointQueryCallback = callback
       return () => {
         pointQueryCallback = undefined
@@ -255,6 +379,7 @@ export function bindMachinePicking({
     attach: () =>
       scene.sceneInfra.renderer.domElement.addEventListener('pointerup', click),
     stopInput: () => {
+      box.dispose()
       stopSelection()
       stopFocus()
 

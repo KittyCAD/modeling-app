@@ -203,7 +203,8 @@ export function createSceneSelection(
   })
   const change = (
     reference: EntityReference | undefined,
-    additive: boolean
+    additive: boolean,
+    clearOnMiss = !additive
   ) => {
     const currentModel = model.peek()
     if (!currentModel || !pickingEnabled.peek()) return
@@ -220,9 +221,9 @@ export function createSceneSelection(
       reference &&
       previous.some((item) => entityReferenceKey(item.reference) === key)
     const next = !target
-      ? additive
-        ? previous
-        : []
+      ? clearOnMiss
+        ? []
+        : previous
       : additive && multiple
         ? exists
           ? previous.filter(
@@ -274,7 +275,13 @@ export function createSceneSelection(
               reference,
               model: target,
             }))
-            viewFilter.value = [...nextFilter]
+            // Hover snapshots must not invalidate in-flight GPU reads with an unchanged filter.
+            const current = viewFilter.peek()
+            if (
+              current.length !== nextFilter.length ||
+              current.some((value, index) => value !== nextFilter[index])
+            )
+              viewFilter.value = [...nextFilter]
           })
         },
         release: () => {
@@ -377,7 +384,8 @@ export function createSceneSelection(
     invalidate,
     pick: (
       point: Pick<MouseEvent, 'clientX' | 'clientY'>,
-      additive = false
+      additive = false,
+      clearOnMiss = !additive
     ) => {
       const owner = ownership
       if (externalOwner.peek() && !dialog.peek()) return Promise.resolve()
@@ -406,7 +414,7 @@ export function createSceneSelection(
             currentFilter === filter.peek() &&
             hit
           )
-            change(hit.reference, additive)
+            change(hit.reference, additive, clearOnMiss)
         } catch (cause) {
           if (!disposed && owner === ownership)
             error.value = isErr(cause)

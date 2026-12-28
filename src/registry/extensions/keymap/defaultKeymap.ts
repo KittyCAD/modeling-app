@@ -202,6 +202,13 @@ export const defaultKeymap: KeymapDocument = {
       command: APP_COMMAND_IDS.modeling.deleteSelection,
     })),
     {
+      id: 'modeling.select-all',
+      title: 'Select all in model',
+      when: [MODE_MODELING_KEYMAP_SCOPE],
+      keystrokes: ['mod+a'],
+      command: APP_COMMAND_IDS.modeling.selectAll,
+    },
+    {
       id: 'modeling.select-all-in-current-sketch',
       title: 'Select all in current sketch',
       when: [MODE_SKETCH_NO_FACE_KEYMAP_SCOPE, MODE_SKETCH_SOLVE_KEYMAP_SCOPE],

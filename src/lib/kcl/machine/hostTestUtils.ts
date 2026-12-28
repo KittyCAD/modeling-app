@@ -1,49 +1,50 @@
+import type { WebSocketResponse } from '@kittycad/lib'
+import { encode } from '@msgpack/msgpack'
+import { signal } from '@preact/signals-core'
+import { requireSuccess } from '@src/lib/editors/testViews'
+import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { createExecutorOutput } from '@src/lib/executors/output'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createKclRuntime } from '@src/lib/kcl/execution/runtime'
+import { openMachineModelingOwner } from '@src/lib/kcl/machine/host'
+import {
+  modelingBehaviorTestContext,
+  modelingTestContext,
+} from '@src/lib/kcl/modeling/testContext'
+import { selectionBindingsExtension } from '@src/lib/kcl/registry/selectionBindings'
+import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
 import {
   createLocalExecutions,
   localView,
 } from '@src/lib/kcl/scene/localExecution'
-import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { requireSuccess } from '@src/lib/editors/testViews'
-import { encode } from '@msgpack/msgpack'
-import { signal } from '@preact/signals-core'
-import { Registry, factory, contribute, provide } from 'plankton'
-import { assert, vi } from 'vitest'
-import type { WebSocketResponse } from '@kittycad/lib'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { MachineManager } from '@src/lib/MachineManager'
-import type { LegacyProjectMetadata } from '@src/lib/project'
-import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
 import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
-import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import {
-  buildTheWorldAndNoEngineConnection,
-  createSettledUserFeaturesForTest,
-} from '@src/unitTestUtils'
-import {
-  modelingTestContext,
-  modelingBehaviorTestContext,
-} from '@src/lib/kcl/modeling/testContext'
-import { createKclRuntime } from '@src/lib/kcl/execution/runtime'
-import { createExecutorOutput } from '@src/lib/executors/output'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
-import { openMachineModelingOwner } from '@src/lib/kcl/machine/host'
-import { createCommandsExtension } from '@src/registry/extensions/commands'
+import type { MachineManager } from '@src/lib/MachineManager'
+import type { LegacyProjectMetadata } from '@src/lib/project'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   commandSystemService,
   contextualCommandsService,
 } from '@src/registry/contracts/commands'
-import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import {
-  keymapService,
+  type FileOperationsRegistryService,
+  fileOperationsService,
+} from '@src/registry/contracts/fileOperations'
+import {
   keymapScopesFacet,
+  keymapService,
   provideKeymapItem,
 } from '@src/registry/contracts/keymap'
+import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import { createCommandsExtension } from '@src/registry/extensions/commands'
 import keymapExtension from '@src/registry/extensions/keymap'
 import {
-  fileOperationsService,
-  type FileOperationsRegistryService,
-} from '@src/registry/contracts/fileOperations'
+  buildTheWorldAndNoEngineConnection,
+  createSettledUserFeaturesForTest,
+} from '@src/unitTestUtils'
+import { contribute, factory, provide, Registry } from 'plankton'
+import { assert, vi } from 'vitest'
 
 async function commandEnvironment(
   wasm: ModuleType,
@@ -53,6 +54,7 @@ async function commandEnvironment(
   const registry = new Registry()
   await registry.configure([
     keymapExtension,
+    selectionBindingsExtension,
     [provide(fileOperationsService, fileOperations)],
     [
       provideKeymapItem({
@@ -288,6 +290,7 @@ export async function openMachineTestView(
   const deps = {
     commands: commandEnv.commands,
     contextualCommands: commandEnv.contextualCommands,
+    selectionKeymap: () => commandEnv.keymap,
     keymapTree: commandEnv.keymap.keymap,
     keymapScopes: commandEnv.keymapScopes,
     fileOperations: world.kclManager.fileOperations,

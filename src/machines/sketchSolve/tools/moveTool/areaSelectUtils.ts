@@ -1,3 +1,4 @@
+import { selectionMode } from '@src/lib/areaSelection/picking'
 import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
@@ -101,7 +102,7 @@ export function isIntersectionSelectionMode(
   startPoint: Vector2,
   currentPoint: Vector2
 ): boolean {
-  return startPoint.x > currentPoint.x
+  return selectionMode(startPoint.x, currentPoint.x) === 'crossing'
 }
 
 /**

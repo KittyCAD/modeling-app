@@ -1,35 +1,23 @@
-import { runCommand } from '@src/lib/commands/operation'
 import { StateEffect } from '@codemirror/state'
-import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
-import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
-import { createProjectForTest } from '@src/unitTestUtils'
-import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
 import { EditorView } from '@codemirror/view'
-import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
-import type {
-  EditorAreaGroup,
-  EditorsService,
-} from '@src/lib/editors/registry/contract'
-import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
-import { browserSaveFile } from '@src/lib/browserSaveFile'
-import { testCorrespondenceBridge } from '@src/lib/kcl/correspondence/testBridge'
-import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
-import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
-import { MachineModelingView } from '@src/lib/kcl/machine/View'
-import {
-  KCL_RENDER_COMMAND,
-  KCL_RENDER_SCOPE,
-} from '@src/lib/kcl/registry/renderCommands'
-import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { Suspense } from 'react'
-
-import type { WebSocketResponse } from '@kittycad/lib'
+import type { EntityReference, WebSocketResponse } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import {
   RAYCASTABLE_PLANE,
   SKETCH_SOLVE_GROUP,
 } from '@src/clientSideScene/sceneUtils'
 import { useApp } from '@src/lib/boot'
+import { browserSaveFile } from '@src/lib/browserSaveFile'
+import { runCommand } from '@src/lib/commands/operation'
+import type {
+  EditorAreaGroup,
+  EditorsService,
+} from '@src/lib/editors/registry/contract'
+import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
+import { testCorrespondenceBridge } from '@src/lib/kcl/correspondence/testBridge'
+import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
+import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
+import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import {
   machineBehavior,
   machinePresentation,
@@ -39,14 +27,24 @@ import {
   type MachineModelingOwner,
   openMachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
-import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
+import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
+import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
+import { MachineModelingView } from '@src/lib/kcl/machine/View'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import {
+  KCL_RENDER_COMMAND,
+  KCL_RENDER_SCOPE,
+} from '@src/lib/kcl/registry/renderCommands'
+import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { Themes } from '@src/lib/theme'
 import { SKETCH_SOLVE_ORIGIN_SPRITE } from '@src/machines/sketchSolve/originSprite'
 import {
-  KEYMAP_SCHEMA_VERSION,
   findKeymapItemForCommand,
+  KEYMAP_SCHEMA_VERSION,
 } from '@src/registry/contracts/keymap'
+import { createProjectForTest } from '@src/unitTestUtils'
 import {
   act,
   cleanup as cleanupReact,
@@ -55,8 +53,10 @@ import {
   screen,
   within,
 } from '@testing-library/react'
+import { Suspense } from 'react'
 import { Sprite, Vector2, Vector3 } from 'three'
 import { assert, expect, it, vi } from 'vitest'
+
 vi.mock('@src/lib/browserSaveFile', () => ({
   browserSaveFile: vi.fn(async () => {}),
 }))
@@ -1490,7 +1490,7 @@ it('honors shortcut recording, remapped chords, and viewport availability throug
 })
 
 it.each(['streamed', 'local'] as const)(
-  'adds and toggles dialog picks with Shift and prefers a newer linked Code pick in %s',
+  'toggles dialog picks, replaces with Ctrl-click and prefers a newer linked Code pick in %s',
   async (presentation) => {
     const view = await openMachineTestView(
       presentation,
@@ -1576,10 +1576,15 @@ profile = sketch(on = XY) {
           ? pointQueryGate.promise.then(reply)
           : Promise.resolve(reply())
       })
-      const pick = async (index: number) => {
+      const pick = async (index: number, ctrlKey = false) => {
         pickedIndex = index
         await act(async () => {
-          fireEvent.pointerUp(canvas, { button: 0, clientX: 100, clientY: 100 })
+          fireEvent.pointerUp(canvas, {
+            button: 0,
+            ctrlKey,
+            clientX: 100,
+            clientY: 100,
+          })
         })
       }
       await pick(0)
@@ -1588,7 +1593,6 @@ profile = sketch(on = XY) {
           1
         )
       )
-      fireEvent.keyDown(window, { key: 'Shift', shiftKey: true })
       await pick(1)
       await vi.waitFor(() =>
         expect(view.owner.actor.selection.peek().graphSelections).toHaveLength(
@@ -1604,8 +1608,7 @@ profile = sketch(on = XY) {
           1
         )
       )
-      fireEvent.keyUp(window, { key: 'Shift' })
-      await pick(0)
+      await pick(0, true)
       await vi.waitFor(() =>
         expect(
           view.owner.actor.selection
@@ -2542,6 +2545,106 @@ it('opens Import for the preview destination while Files owns focus', async () =
   }
 })
 
+it('selects model geometry from the focused local viewport and rejects stale rectangles', async () => {
+  const view = await openMachineTestView('local')
+  view.view.context.behavior = {
+    presentation: signal(machinePresentation(view.owner, view.behavior)),
+    error: signal(undefined),
+  }
+  const infra = view.scene.sceneInfra
+  const pickMany = vi.fn<() => Promise<EntityReference[]>>()
+  const face = { type: 'face', face_id: 'first' } as const
+  const second = { type: 'face', face_id: 'second' } as const
+  const selected = () =>
+    view.owner.actor.selection
+      .peek()
+      .graphSelections.map((item) => item.entityRef)
+  try {
+    render(<KclScene context={view.view.context} />)
+    await screen.findByRole('toolbar', { name: 'Modeling tools' })
+    const canvas = infra.renderer.domElement
+    Object.defineProperty(infra, 'localRenderer', {
+      configurable: true,
+      writable: true,
+      value: { pickMany },
+    })
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 200, 100)
+    )
+    canvas.setPointerCapture = vi.fn()
+    canvas.releasePointerCapture = vi.fn()
+    act(() => canvas.focus())
+    pickMany.mockResolvedValueOnce([face, face, second])
+    const shortcut = {
+      key: 'a',
+      ctrlKey: !/Mac/.test(navigator.platform),
+      metaKey: /Mac/.test(navigator.platform),
+      bubbles: true,
+    }
+    fireEvent.keyDown(canvas, shortcut)
+    await vi.waitFor(() => expect(selected()).toEqual([face, second]))
+    expect(pickMany).toHaveBeenCalledWith(
+      { kind: 'all' },
+      expect.any(AbortSignal)
+    )
+    const drag = (shiftKey = false) => {
+      fireEvent.pointerDown(canvas, {
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        clientX: 180,
+        clientY: 10,
+      })
+      fireEvent.pointerMove(canvas, {
+        buttons: 1,
+        pointerId: 1,
+        clientX: 20,
+        clientY: 90,
+      })
+      fireEvent.pointerUp(canvas, {
+        button: 0,
+        pointerId: 1,
+        clientX: 20,
+        clientY: 90,
+        shiftKey,
+      })
+    }
+    pickMany.mockResolvedValueOnce([face])
+    drag()
+    await vi.waitFor(() => expect(selected()).toEqual([face]))
+    expect(pickMany).toHaveBeenLastCalledWith(
+      {
+        kind: 'area',
+        window: {
+          left: 0.1,
+          right: 0.9,
+          top: 0.1,
+          bottom: 0.9,
+          mode: 'crossing',
+        },
+      },
+      expect.any(AbortSignal)
+    )
+    pickMany.mockResolvedValueOnce([face, second])
+    drag(true)
+    await vi.waitFor(() => expect(selected()).toEqual([face, second]))
+    const pending = Promise.withResolvers<EntityReference[]>()
+    pickMany.mockReturnValueOnce(pending.promise)
+    drag()
+    expect(pickMany).toHaveBeenCalledTimes(4)
+    act(() => view.view.context.selection.clear())
+    await act(async () => {
+      pending.resolve([face])
+      await pending.promise
+    })
+    expect(selected()).toEqual([])
+  } finally {
+    infra.localRenderer = null
+    cleanupReact()
+    await view.dispose()
+  }
+})
+
 it('edits an existing sketch on a private native context and returns to the original local model', async () => {
   const view = await openMachineTestView(
     'local',
@@ -2565,9 +2668,7 @@ profile = sketch(on = XY) {
       type: 'Edit sketch solve',
       data: { artifactId: sketch.id },
     })
-    await vi.waitFor(() =>
-      expect(initial.actor.sketching.peek()).toBe(true)
-    )
+    await vi.waitFor(() => expect(initial.actor.sketching.peek()).toBe(true))
     expect(await view.native.nativeContextHost.create()).not.toBe(context)
     initial.actor.send({ type: 'Exit sketch' })
     await vi.waitFor(() => {

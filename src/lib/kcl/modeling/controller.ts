@@ -30,6 +30,7 @@ import type { SketchSolveInput } from '@src/lib/kcl/sketch/controller'
 import type { SketchHandle } from '@src/lib/kcl/sketch/session'
 import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
 import { sanitizeProjectName } from '@src/lib/projectName'
+import type { SelectionClickIntent } from '@src/lib/selectionClickBindings'
 import {
   getEngineTopologyFallbackNormalized,
   isEnginePrimitiveSelection,
@@ -73,6 +74,7 @@ export type ModelingMachineEvent =
     }
   | {
       type: 'Set selection'
+      click?: SelectionClickIntent
       data: SetSelections
     }
   | {
@@ -412,6 +414,7 @@ export interface ModelingServices {
   openSketch(
     input: Pick<
       SketchSolveInput,
+      | 'selectionKeymap'
       | 'sketchTools'
       | 'initialSketchSolvePlane'
       | 'sketchId'
@@ -585,6 +588,7 @@ export function createModelingController(
         controls.enterSketch()
         const owner = services.openSketch(
           {
+            selectionKeymap: context.selectionKeymap,
             sketchTools: context.sketchTools,
             initialSketchSolvePlane: plane,
             sketchId: sketchSolveId,
