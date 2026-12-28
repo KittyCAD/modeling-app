@@ -247,6 +247,7 @@ export function RecentChats() {
   const byProject = view === 'By project'
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
+    // zds-performance-exception: background-polling -- Refresh relative chat timestamps once per minute.
     const timer = setInterval(() => setNow(Date.now()), 60_000)
     return () => clearInterval(timer)
   }, [])

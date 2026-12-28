@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 
-const duration = 160
+const duration = 100
 const easing = 'ease-in-out'
 
 function allowsMotion(scroll: HTMLElement) {
@@ -27,13 +27,11 @@ export function animateNewTurn(scroll: HTMLElement, first: boolean) {
       { opacity: 0, transform: `translateY(${rise}px)` },
       { opacity: 1, transform: 'translateY(0)' },
     ],
-    { duration: 180, easing }
+    { duration, easing }
   )
   reply.animate([{ opacity: 0 }, { opacity: 1 }], {
-    delay: 90,
-    duration: 90,
+    duration,
     easing,
-    fill: 'backwards',
   })
 }
 

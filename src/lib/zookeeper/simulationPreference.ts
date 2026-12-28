@@ -32,6 +32,7 @@ async function requestPreference(
         },
         cache: 'no-store',
         redirect: 'error',
+        // zds-performance-exception: network-deadline -- Stop waiting for an unresponsive permissions endpoint.
         signal: AbortSignal.timeout(10000),
         body: update ? JSON.stringify(update) : undefined,
       }

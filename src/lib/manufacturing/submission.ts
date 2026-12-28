@@ -130,6 +130,7 @@ export function createSubmission(
       if (result.jobId === undefined) {
         const signal = AbortSignal.any([
           account.lifetime,
+          // zds-performance-exception: network-deadline -- Return control if the delivery verification request stalls.
           AbortSignal.timeout(15000),
         ])
         const entered = result.delivery

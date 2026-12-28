@@ -45,17 +45,21 @@ export function createHomeModelReveal(
     return effect(() => {
       if (signal.aborted || busy.value) return
       const target = homeModelPreview(tabs, opening)
-      if (!target?.canRestore()) return
+      if (!target) return
       void sources.revision.value
       void opening.project.value
-      // A cloud revision can arrive while the first entrypoint read is
-      // pending. Serialize the retry behind it instead of dropping it.
-      const timer = setTimeout(() => {
-        if (signal.aborted || busy.peek() || !target.canRestore()) return
+      // Only observe source and tab changes here. Restoring the preview
+      // changes the layout and must not schedule another restore itself.
+      let cancelled = false
+      queueMicrotask(() => {
+        if (cancelled || signal.aborted || busy.peek() || !target.canRestore())
+          return
         if (!turn?.current()) prepare('cloud-entry', busy)
         void turn?.restore()
-      }, 100)
-      return () => clearTimeout(timer)
+      })
+      return () => {
+        cancelled = true
+      }
     })
   }
 
@@ -96,6 +100,7 @@ function createTurn(
     })
     const onClose = () => resolve(false)
     signal.addEventListener('abort', onClose, { once: true })
+    // zds-performance-exception: network-deadline -- Stop waiting if a cloud file never reaches the mounted project.
     const timeout = setTimeout(onClose, 30_000)
     try {
       return await promise

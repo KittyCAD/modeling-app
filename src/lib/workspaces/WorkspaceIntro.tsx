@@ -12,6 +12,7 @@ function NewBadge({ since }: { since: string }) {
   useEffect(() => {
     if (!Number.isFinite(nextChange) || now >= nextChange) return
     // A single 60-day timeout exceeds the browser's timer limit.
+    // zds-performance-exception: feedback-lifetime -- Recheck the New badge at its calendar boundary.
     const timer = setTimeout(
       () => setNow(Date.now()),
       Math.min(nextChange - Date.now(), DAY_MS)

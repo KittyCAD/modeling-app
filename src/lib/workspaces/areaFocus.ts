@@ -57,6 +57,7 @@ export function focusAreaControl(
     document.removeEventListener('focusin', onFocus)
     clearTimeout(timer)
   }
+  // zds-performance-exception: resource-cleanup -- Stop observing if the requested control never mounts.
   const timer = setTimeout(stop, 5000)
   document.addEventListener('focusin', onFocus)
   observer.observe(surface, {

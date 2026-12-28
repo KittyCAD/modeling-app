@@ -111,6 +111,6 @@ dialog:modal .control input {
 }
 @media (prefers-reduced-motion: no-preference) {
   .viewTools {
-    transition: opacity 140ms;
+    transition: opacity 100ms;
   }
 }

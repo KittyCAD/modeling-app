@@ -138,6 +138,7 @@ export function createComposerSessions(isPaneOpen = () => true) {
   }
   function waitForConnection(request: ChatSelection) {
     if (connectionTimeout !== undefined || selection.peek() !== request) return
+    // zds-performance-exception: network-deadline -- Report failure if the selected chat never connects.
     connectionTimeout = setTimeout(() => fail(request), connectionTimeoutMs)
   }
 

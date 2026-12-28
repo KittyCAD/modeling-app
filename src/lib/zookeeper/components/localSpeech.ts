@@ -21,6 +21,7 @@ async function loadModel() {
       client.terminate()
       reject(new Error('Could not load the English speech model.'))
     }
+    // zds-performance-exception: network-deadline -- Terminate the speech worker if its model fails to load.
     const timeout = setTimeout(fail, 120000)
     client.addEventListener('error', fail, { once: true })
     client.addEventListener(

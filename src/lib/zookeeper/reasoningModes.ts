@@ -113,6 +113,7 @@ export function createReasoningModes() {
     for (const socket of projects) {
       if (socket.readyState !== WebSocket.OPEN) continue
       pending = socket
+      // zds-performance-exception: network-deadline -- Try the next project socket if the mode request stalls.
       timeout = setTimeout(() => remove(socket), timeoutMs)
       socket.send(listModes)
       return
@@ -141,6 +142,7 @@ export function createReasoningModes() {
     const abort = new AbortController()
     home = abort
     let socket: WebSocket | undefined
+    // zds-performance-exception: network-deadline -- Abort a stalled Home mode lookup.
     const timer = setTimeout(() => abort.abort(), timeoutMs)
     abort.signal.addEventListener('abort', () => {
       clearTimeout(timer)

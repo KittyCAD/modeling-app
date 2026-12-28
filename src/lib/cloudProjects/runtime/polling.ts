@@ -39,6 +39,7 @@ export function createProjectPoller({
       requested = true
       return
     }
+    // zds-performance-exception: connection-retry -- Respect the cloud service retry deadline and coalesce checks.
     timer = setTimeout(
       () => void run(),
       Math.max(0, retryNotBefore - Date.now())

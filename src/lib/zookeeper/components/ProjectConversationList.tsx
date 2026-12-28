@@ -180,6 +180,7 @@ function ProjectRow({
           {isWorking && (
             <span
               aria-label="In progress"
+              // zds-performance-exception: activity-indicator -- Indicate a running conversation without delaying navigation.
               className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-inset ring-primary app-motion:animate-pulse"
             />
           )}

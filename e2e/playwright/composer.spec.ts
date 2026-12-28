@@ -162,7 +162,7 @@ test(
         .locator('..')
         .evaluate((field) => getComputedStyle(field).transitionDuration),
     ]
-    await expect.poll(durations).toEqual(['0.14s', '0.14s, 0.14s', '0.15s'])
+    await expect.poll(durations).toEqual(['0.1s', '0.1s, 0.1s', '0.1s'])
     async function toggleMotion() {
       await openUserSettings(page)
       await page
@@ -199,7 +199,7 @@ test(
     await expect(tabs).toHaveCount(2)
     expect(await transitions.evaluate((read) => read())).toBe(0)
     await toggleMotion()
-    await expect.poll(durations).toEqual(['0.14s', '0.14s, 0.14s', '0.15s'])
+    await expect.poll(durations).toEqual(['0.1s', '0.1s, 0.1s', '0.1s'])
     await newTab.click()
     await expect(tabs).toHaveCount(3)
     expect(await transitions.evaluate((read) => read())).toBe(
@@ -230,23 +230,44 @@ test(
     await expect(column).not.toBeInViewport()
     const outline = page.getByTestId('zookeeper-prompt-outline')
     await expect(outline).toBeHidden()
-    // Catch the incoming column between the bottom edge and its resting place.
-    await page.waitForFunction(() => {
+    const sweep = outline.evaluate(
+      (element) =>
+        new Promise<string>((resolve) => {
+          element.addEventListener(
+            'animationstart',
+            () => resolve(getComputedStyle(element).opacity),
+            { once: true }
+          )
+        })
+    )
+    // Sample both animations on the same frame instead of racing a 100 ms slide.
+    const slide = await page.waitForFunction(() => {
       const home = document.querySelector('[data-zookeeper-home="welcome"]')
       const content = home?.querySelector('[data-zookeeper-column]')
-      const mark = home?.querySelector('[data-testid="composer-intro"] svg')
-      if (!home || !content || !mark) return false
+      const logo = home?.querySelector('[data-testid="composer-intro"] span')
+      const incoming = content?.getAnimations()[0]
+      const outgoing = logo?.getAnimations()[0]
+      if (!home || !content || !logo || !incoming || !outgoing) return
+      incoming.currentTime = 55
+      outgoing.currentTime = 55
       const pane = home.getBoundingClientRect()
-      const incoming = content.getBoundingClientRect()
-      return (
-        mark.getBoundingClientRect().bottom <= pane.top + 1 &&
-        incoming.top < pane.bottom &&
-        incoming.bottom > pane.bottom
-      )
+      const column = content.getBoundingClientRect()
+      return {
+        durations: [incoming, outgoing].map(
+          (a) => a.effect?.getComputedTiming().endTime
+        ),
+        logoGone: logo.getBoundingClientRect().bottom <= pane.top + 1,
+        entering: column.top < pane.bottom && column.bottom > pane.bottom,
+      }
+    })
+    expect(await slide.jsonValue()).toEqual({
+      durations: [100, 100],
+      logoGone: true,
+      entering: true,
     })
     await expect(intro).toHaveCount(0)
     await expect(field).not.toBeFocused()
-    await expect(outline).toHaveCSS('opacity', '1')
+    expect(await sweep).toBe('1')
     await expect(
       page.getByRole('img', { name: 'Zookeeper', exact: true })
     ).toBeVisible()

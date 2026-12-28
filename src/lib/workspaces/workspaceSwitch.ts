@@ -10,6 +10,7 @@ async function selectedArrangement(
   previous: Arrangement
 ) {
   const { promise, resolve } = Promise.withResolvers<Arrangement | undefined>()
+  // zds-performance-exception: render-observation -- Stop waiting if the selected arrangement never appears.
   const timer = setTimeout(() => resolve(undefined), 3000)
   const unsubscribe = selection.subscribe((selected) => {
     if (!selected) return

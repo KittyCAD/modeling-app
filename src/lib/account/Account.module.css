@@ -186,7 +186,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .entry {
-    transition: background-color 140ms ease;
+    transition: background-color 100ms ease;
   }
 }
 :global([data-reduce-motion]) .entry {

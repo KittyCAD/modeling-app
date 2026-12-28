@@ -29,6 +29,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :global(html:not([data-reduce-motion])) .track {
-    transition: background-color 140ms ease-in-out;
+    transition: background-color 100ms ease-in-out;
   }
 }

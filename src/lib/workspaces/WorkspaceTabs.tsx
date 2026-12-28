@@ -126,10 +126,10 @@ export function WorkspaceTabs() {
               }
               style={{
                 transform: 'translateX(' + (preview?.get(tab.id) ?? 0) + 'px)',
-                transition:
-                  preview && !reduceMotion
-                    ? 'transform 140ms ease-out'
-                    : 'none',
+                ...(preview &&
+                  !reduceMotion && {
+                    transition: 'transform 100ms ease-out',
+                  }),
               }}
               className={`flex shrink-0 items-center pr-1 ${workspace && projectTab ? 'max-w-80' : tab.scope !== 'global' || workspace ? 'max-w-64' : 'max-w-48'} ${selected ? styles.activeTab + ' rounded-t-lg pb-1 text-default' : (preview ? '' : styles.inactiveTab) + ' h-7 rounded-md text-2 hover:bg-3/50 hover:text-default'}`}
             >

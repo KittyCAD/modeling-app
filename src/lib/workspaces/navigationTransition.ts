@@ -15,6 +15,7 @@ export async function navigateWithTransition(
     const transition = document.startViewTransition({
       types: [type],
       async update() {
+        // zds-performance-exception: render-observation -- Skip the snapshot if the destination never mounts. Navigation starts immediately.
         const timeout = setTimeout(() => ready.resolve(false), 150)
         try {
           navigation = Promise.resolve().then(navigate)

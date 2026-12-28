@@ -27,7 +27,7 @@
 
 :root::view-transition-old(workspace-canvas),
 :root::view-transition-new(workspace-canvas) {
-  animation: slideOut 120ms ease-in-out both;
+  animation: slideOut 100ms ease-in-out both;
   mix-blend-mode: plus-lighter;
 }
 

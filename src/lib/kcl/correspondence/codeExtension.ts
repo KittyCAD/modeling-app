@@ -85,7 +85,7 @@ export function correspondenceCodeExtension(
                 return
               }
               gesture.events.abort()
-              // CodeMirror can finalize its selection in its own mouseup handler.
+              // zds-performance-exception: input-protocol -- Read the final selection after CodeMirror handles the same mouseup.
               setTimeout(() => {
                 if (this.mouseSelection === gesture) {
                   this.mouseSelection = undefined

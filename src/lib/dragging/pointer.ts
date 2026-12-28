@@ -31,6 +31,7 @@ export function capturePointer<T>(
         once: true,
         capture: true,
       })
+      // zds-performance-exception: resource-cleanup -- Remove the drag click guard if the browser never sends a click or another pointerdown.
       setTimeout(() => {
         release()
         target.removeEventListener('pointerdown', release, true)
