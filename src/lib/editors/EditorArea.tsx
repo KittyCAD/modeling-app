@@ -19,7 +19,6 @@ export function EditorArea({
   primary = true,
   documentHistory,
   workspaceRole,
-  workspaceId,
 }: {
   config?: AreaConfig
   instance: EditorAreaGroup
@@ -30,7 +29,6 @@ export function EditorArea({
   primary?: boolean
   documentHistory?: boolean
   workspaceRole?: 'primary' | 'additional'
-  workspaceId?: string
 }) {
   useSignals()
   const root = useRef<HTMLDivElement>(null)
@@ -58,9 +56,8 @@ export function EditorArea({
   )
   const preferredId = preferred?.id
   useLayoutEffect(() => {
-    if (preferredId)
-      return editors.bindArea?.(instance, preferredId, config, workspaceId)
-  }, [editors, instance, preferredId, config, workspaceId])
+    if (preferredId) return editors.bindArea?.(instance, preferredId, config)
+  }, [editors, instance, preferredId, config])
   if (areaId && !preferred) return null
   const binding =
     preferred && preferred !== selected && requestedBinding

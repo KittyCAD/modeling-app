@@ -4,11 +4,14 @@ import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 /** Both scene transports understand native imports. Keep the import in memory
  * and give the model a fixed name so a project path never becomes KCL code. */
 export const version = '3.0'
-const program = `@settings(kclVersion = ${version})
+export function stepSnapshot(
+  bytes: Uint8Array,
+  representation: 'mesh' | 'brep'
+): KclSourceSnapshot {
+  const program = `@settings(kclVersion = ${version})
+@(targetRepresentation = ${representation})
 import "part.step" as previewModel
 `
-
-export function stepSnapshot(bytes: Uint8Array): KclSourceSnapshot {
   const entry = fsZds.join('/preview', 'main.kcl')
   return {
     src: entry,

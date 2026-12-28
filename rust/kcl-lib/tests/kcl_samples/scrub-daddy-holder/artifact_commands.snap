@@ -638,7 +638,8 @@ description: Artifact commands scrub-daddy-holder.kcl
         "tolerance": 0.0000001,
         "strategy": "automatic",
         "extra_face_ids": [],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -707,7 +708,8 @@ description: Artifact commands scrub-daddy-holder.kcl
           "[uuid]",
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     }
   ]

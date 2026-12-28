@@ -16,6 +16,7 @@ import {
   type Part,
   parseSelection,
   sameProject,
+  stepExtension,
 } from '@src/lib/manufacturing/part'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { isErr } from '@src/lib/trap'
@@ -35,6 +36,8 @@ export const emptySpecs: PartFields = {
 // a model to a new quote commits the parsed values, including numeric quantity.
 export interface DraftPart extends Part {
   dependencies?: readonly string[]
+  // Follow an explicit replacement through further edits in this revision.
+  replaces?: string
   specs: PartFields | Specifications
 }
 export function partFields({ specs }: DraftPart): PartFields {
@@ -177,7 +180,13 @@ function unfinishedPart() {
 // A multi-solid file was read successfully. Keep it selected, but never
 // confuse its reserved path with an analyzed part that can be committed.
 export function pendingEntry(card: PendingPart) {
-  if (!card.issue || card.retained || card.issue instanceof MultipleSolidsError)
+  if (
+    !card.issue ||
+    card.retained ||
+    card.part?.modelWarning ||
+    card.issue instanceof MultipleSolidsError ||
+    (card.entry && stepExtension.test(card.entry))
+  )
     return card.entry
 }
 
@@ -225,7 +234,7 @@ function withSpecs(
 
 function configuredCard(card: PendingPart, catalog: Catalog) {
   if (card.reading) return new Error('Wait for part analysis to finish.')
-  if (!card.part || card.issue) return new Error('Choose a saved KCL model.')
+  if (!card.part || card.issue) return new Error('Choose a saved model.')
   if (hasStaleDrawing(card.part))
     return new Error('Choose a supporting PDF from this project.')
   return configure(card.part, catalog)
@@ -269,10 +278,14 @@ type Review = Committed & {
   parts?: never
   receipt?: never
 }
+export type SubmissionOutcome = Outcome & {
+  detail?: Promise<FactoryCustomerJobDetail | undefined>
+}
+
 type Receipt = Committed & {
   shipping?: never
   parts: readonly DraftPart[]
-  receipt: Extract<Outcome, { kind: 'submitted' }>
+  receipt: Extract<SubmissionOutcome, { kind: 'submitted' }>
   order?: never
 }
 
@@ -424,7 +437,7 @@ export function shippingRevision(draft: FactoryDraft, catalog: Catalog) {
     : ''
 }
 
-type ReviewedParts = Pick<Order, 'helpers' | 'expedited'> & {
+type ReviewedParts = Pick<Order, 'helpers' | 'expedited' | 'reviewWarnings'> & {
   parts: [ConfiguredPart, ...ConfiguredPart[]]
 }
 export type NewOrder = ReviewedParts & { jobId?: never; delivery: Delivery }
@@ -561,7 +574,7 @@ export function selectModel(
     draft.jobId &&
     (!selected.project?.id || selected.project.id !== parts[0]?.project.id)
   )
-    return new Error('Choose a saved KCL model from the submitted project.')
+    return new Error('Choose a saved model from the submitted project.')
   if (reserved(draft, selected.entry))
     return new Error('Choose each model only once.')
   const edit = draft.editing
@@ -569,7 +582,17 @@ export function selectModel(
   if (edit && edit.part !== parts[index])
     return new Error('The quote changed in another pane. Try again.')
   const before = edit?.model ?? parts[index]
-  const next = { ...selected, specs: before?.specs ?? emptySpecs }
+  const next: DraftPart = { ...selected, specs: before?.specs ?? emptySpecs }
+  const original = before?.replaces ?? before?.entry
+  if (
+    edit &&
+    original &&
+    original !== selected.entry &&
+    draft.submittedParts?.some((part) => part.entry === original) &&
+    !parts.some((part) => part !== edit.part && part.replaces === original)
+  ) {
+    next.replaces = original
+  }
   if (
     before?.drawings?.length &&
     sameProject(before.project, selected.project)
@@ -764,6 +787,12 @@ export function draftActions(
         return stalePart()
       if (reserved(draft, entry, id))
         return new Error('Choose each model only once.')
+      // Retry the pinned revision model. A retry must never move its drawings
+      // or specifications to another project save.
+      if (draft.jobId && card.part?.modelWarning && entry === card.part.entry) {
+        replaceCard(draft, { ...card, reading }, opening)
+        return
+      }
       let retained = card.retained
       if (card.part && hasCandidateEdits(card.part)) {
         if (draft.jobId) return unfinishedPart()
@@ -787,20 +816,25 @@ export function draftActions(
           state.value = {
             ...draft,
             parts: draft.parts.map((item) =>
-              item === card ? { id, retained: card.retained } : item
+              item === card
+                ? card.part
+                  ? { ...card, reading: undefined }
+                  : { id, retained: card.retained }
+                : item
             ),
           }
         return
       }
       const { entry, retained } = card
       if (typeof result === 'string' || isErr(result)) {
-        replaceCard(draft, { id, entry, retained, issue: result })
+        replaceCard(draft, { ...card, reading: undefined, issue: result })
         return
       }
       const opening = draft.opening
       const project = opening?.project.peek()
       if (
         result.entry !== entry ||
+        (card.part && card.part.project.version !== result.project.version) ||
         opening?.signal.aborted ||
         (project &&
           !sameProject(result.project, {
@@ -808,15 +842,21 @@ export function draftActions(
             id: project.storage?.projectId,
           }))
       ) {
-        replaceCard(draft, { id, entry, retained, issue: stalePart() })
+        replaceCard(draft, { ...card, reading: undefined, issue: stalePart() })
         return
       }
       const checked = validateAddition(draft, result, id)
       replaceCard(
         draft,
         isErr(checked)
-          ? { id, entry, retained, issue: checked }
-          : { id, entry, part: { ...result, specs: emptySpecs, ...retained } }
+          ? { ...card, reading: undefined, issue: checked }
+          : {
+              id,
+              entry,
+              part: card.part
+                ? { ...card.part, modelWarning: result.modelWarning }
+                : { ...result, specs: emptySpecs, ...retained },
+            }
       )
     },
     changePendingSpecs(draft: FactoryDraft, id: string, specs: PartSpecs) {

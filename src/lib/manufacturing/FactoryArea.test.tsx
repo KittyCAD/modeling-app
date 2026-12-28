@@ -47,13 +47,13 @@ it('installs one removable Manufacture workspace without taking over file links'
     for (const id of ['home', 'modeling', 'code']) {
       const available = areaChoices(
         areas.value,
-        id === 'home' ? 'global' : 'file',
+        id === 'home' ? 'global' : 'project',
         []
       ).choices.map(({ id }) => id)
       expect(available).toContain('manufacturing')
       expect(available).toContain('cad')
     }
-    const compatible = areaChoices(areas.value, 'file', [])
+    const compatible = areaChoices(areas.value, 'project', [])
     expect(compatible.choices.map((item) => item.id)).not.toContain(
       'factory.part'
     )
@@ -86,7 +86,7 @@ it('installs one removable Manufacture workspace without taking over file links'
     if (!home) throw new Error('Missing Manufacture layout')
     expect(validLayout(home.layout)).toBe(true)
     for (const path of ['main.kcl', 'bracket.STEP', 'README.md']) {
-      const tab = { scope: 'file' as const, file: { path, project } }
+      const tab = { scope: 'project' as const, project, file: path }
       expect(resolveWorkspace(definitions.value, { tab }, 'manufacture')).toBe(
         home
       )
@@ -148,7 +148,7 @@ it('keeps placed Manufacture panes in saved and shared workspace copies', async 
       'shared.' + workspace.defaultScope + '.quote',
     ]) {
       const included = areaChoices(
-        workspaceAreas(areas, copy),
+        workspaceAreas(areas, { ...custom, id: copy }),
         workspace.defaultScope,
         []
       ).choices.map((item) => item.id)

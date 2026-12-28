@@ -80,6 +80,7 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
   test('should create new file by default, creates a second file with automatic unique name', async ({
     editor,
     page,
+    homePage,
     scene,
     cmdBar,
     folderSetupFn,
@@ -102,7 +103,6 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
       folderName: 'ball-bearing',
       folderName1: 'ball-bearing-1',
     }
-    const projectCard = page.getByRole('link', { name: 'bracket' })
     const loadSampleFromProjectMenu = async () => {
       await selectProjectAction(page, 'Add file to project')
       await cmdBar.expectCommandName('Add file to project')
@@ -117,7 +117,7 @@ test.describe('Testing loading external models', { tag: '@desktop' }, () => {
     }
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await projectCard.click()
+    await homePage.openProject('bracket')
     await scene.settled()
 
     await test.step('Load a KCL sample with the command palette', async () => {

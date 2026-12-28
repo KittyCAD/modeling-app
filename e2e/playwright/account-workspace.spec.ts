@@ -80,7 +80,7 @@ test(
     await waitForAuthentication(page)
     await page.getByTestId('user-sidebar-toggle').click()
     await page.getByRole('button', { name: 'Manage Zoo account' }).click()
-    await expect(page).toHaveURL(/\/home\?workspace=account/)
+
     await page.getByRole('button', { name: 'Edit details' }).waitFor()
     await expect(page.getByText('$16.25')).toBeVisible()
     await expect(
@@ -91,6 +91,12 @@ test(
     const home = tabs.getByRole('link', { name: 'Home', exact: true })
     const account = tabs.getByRole('link', { name: 'Account', exact: true })
     await expect(account).toHaveAttribute('aria-current', 'page')
+    await expect(page).toHaveURL('/')
+    await page.goBack()
+    await expect(home).toHaveAttribute('aria-current', 'page')
+    await page.goForward()
+    await expect(account).toHaveAttribute('aria-current', 'page')
+    await expect(page).toHaveURL('/')
     await home.click()
     await expect(home).toHaveAttribute('aria-current', 'page')
     await page.getByTestId('user-sidebar-toggle').click()

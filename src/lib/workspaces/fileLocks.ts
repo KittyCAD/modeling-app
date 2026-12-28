@@ -4,7 +4,7 @@ import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { LayoutLeaf } from '@src/lib/workspaces/layout'
 
-type FileLock = {
+export type FileLock = {
   opening: OpenProjectSession
   areaId: string
   view: EditorAreaGroup

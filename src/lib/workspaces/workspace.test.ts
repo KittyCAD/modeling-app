@@ -27,7 +27,7 @@ vi.mock('@src/lib/fs-zds', async () => ({
 const workspace: Workspace = {
   id: 'code',
   label: 'Code',
-  defaultScope: 'file',
+  defaultScope: 'project',
   defaultVersion: 1,
   layout: {
     kind: 'split',
@@ -204,7 +204,7 @@ describe('Workspace arrangements', () => {
   })
 })
 const project = { kind: 'cloud' as const, id: 'cloud-id' }
-const tab = { scope: 'file' as const, file: { project, path: 'part.kcl' } }
+const tab = { scope: 'project' as const, project, file: 'part.kcl' }
 it('keeps one Area identity across empty and bound placements', () => {
   const browser: AreaContribution = {
     scope: 'project',
@@ -214,7 +214,7 @@ it('keeps one Area identity across empty and bound placements', () => {
     Component: () => null,
     Unbound: () => null,
   }
-  for (const scope of ['global', 'project', 'file'] as const)
+  for (const scope of ['global', 'project'] as const)
     expect(areaChoices([browser], scope, []).choices).toEqual([browser])
   const plain = { ...browser, Unbound: undefined }
   expect(areaChoices([plain], 'global', []).choices).toEqual([])
@@ -255,7 +255,7 @@ it('shares only the active file and Workspace and distinguishes explicit Project
     metadata: { title: 'Gear', readWriteAccess: true },
   }
   const url = new URL(
-    projectWorkspaceHref({ ...tab, file: { project, path } }, 'modeling'),
+    projectWorkspaceHref({ ...tab, file: path }, 'modeling'),
     'https://app.zoo.dev'
   )
   expect(url.pathname).toBe('/project/cloud-id')
@@ -408,7 +408,7 @@ it('retains a browsing layout across scopes without overriding the normal file e
   const browse: Workspace = {
     ...home,
     id: 'browse',
-    scopes: ['global', 'project', 'file'],
+    scopes: ['global', 'project'],
   }
   const candidates = [{ workspace: browse }, { workspace }]
   for (const binding of [

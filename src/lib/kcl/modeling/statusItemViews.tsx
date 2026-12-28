@@ -131,6 +131,13 @@ export function ExecutionItem({
       : (context.behaviorError.value ??
         scene?.selection.error.value ??
         context.viewExecution.state.value.error)
+  if (
+    projectBar &&
+    error &&
+    error === context.viewExecution.state.value.error &&
+    context.viewExecution.state.value.failedSources
+  )
+    return null
   if (error)
     return (
       <span

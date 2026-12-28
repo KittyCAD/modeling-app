@@ -12,7 +12,7 @@ async function loadModel() {
   const client = new VoskClient({
     modelUrl: modelURL,
     workerUrl,
-    wasmUrl: new URL(wasmUrl, location.href).href,
+    wasmUrl: new URL(wasmUrl, document.baseURI).href,
     logLevel: -1,
   })
   return new Promise<VoskClient>((resolve, reject) => {
