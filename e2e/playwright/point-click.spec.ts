@@ -1,4 +1,4 @@
-import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
 import type { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
@@ -2653,15 +2653,13 @@ pattern001 = patternLinear3d(
       editor.replaceCodeByTyping('[0 -5]', '[0, -5]')
     )
     await scene.makeMouseHelpers(0.94, 0.92, { format: 'ratio' })[0]()
-    await toolbar.openFeatureTreePane()
-    const bodies = page
-      .locator('#bodies-list-pane')
-      .getByRole('button', { name: /^Body \d+$/ })
+    await openPane(page, 'bodies')
+    const bodiesPane = paneRegion(page, 'bodies')
+    const bodies = bodiesPane.getByRole('button', { name: /^Body \d+$/ })
     await expect(bodies).toHaveCount(4)
     await toolbar.selectTransform('appearance')
     await modelingDialog.selection('Objects').click()
-    await page
-      .locator('#bodies-list-pane')
+    await bodiesPane
       .getByRole('button', { name: 'Body 2', exact: true })
       .click()
     await expect(modelingDialog.selection('Objects')).toContainText('1')
@@ -2686,6 +2684,7 @@ pattern001 = patternLinear3d(
     await modelingDialog.options('axis').selectOption({ label: 'Z-axis' })
     await modelingDialog.submit()
     await scene.settled()
+    await openPane(page, 'bodies')
     await expect(bodies).toHaveCount(3)
     await editor.expectEditor.toContain('instances = 3')
     await editor.expectEditor.toContain('distance = 0.05ft')
