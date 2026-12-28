@@ -130,6 +130,7 @@ async function waitForArea(
     if (!isCurrent()) resolve('changed')
     else if (ready()) resolve('ready')
   })
+  // zds-performance-exception: render-observation -- Fail the command if its Area never becomes ready.
   const timer = setTimeout(() => resolve('timeout'), timeoutMs)
   try {
     return await promise

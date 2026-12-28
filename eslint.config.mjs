@@ -18,11 +18,42 @@ import noInternalFileSystemImports from './src/eslint/rules/no-internal-file-sys
 import browserNavigation from './src/eslint/rules/browser-navigation.mjs'
 import interactionExpectations from './src/eslint/rules/interaction-expectations.mjs'
 import preferThemeUtilities from './src/eslint/rules/prefer-theme-utilities.mjs'
-import * as cssParser from './src/eslint/css-parser.mjs'
+import noArtificialDelay from './src/eslint/rules/no-artificial-delay.mjs'
+import noLongUiAnimation from './src/eslint/rules/no-long-ui-animation.mjs'
+import performanceExceptions from './src/eslint/rules/performance-exceptions.mjs'
+import cssParser from './src/eslint/css-parser.mjs'
+import createPerformanceDirectivesProcessor from './src/eslint/performance-directives.mjs'
 
-// These are capabilities, not general-purpose utilities. Keep their import
-// surface at the runtime owners; public module objects cannot allocate contexts.
-const wasmCapabilities = [
+const zdsPlugin = {
+  rules: {
+    'prefer-theme-utilities': preferThemeUtilities,
+    'interaction-expectations': interactionExpectations,
+    'no-codemirror-printable-keymap-keystrokes':
+      noCodemirrorPrintableKeymapKeystrokes,
+    'no-direct-fszds-io': noDirectFsZdsIo,
+    'no-internal-file-system-imports': noInternalFileSystemImports,
+    'browser-navigation': browserNavigation,
+    'no-artificial-delay': noArtificialDelay,
+    'no-long-ui-animation': noLongUiAnimation,
+    'performance-exceptions': performanceExceptions,
+  },
+}
+
+// Keep each capability at its owner. Public APIs cannot allocate a new
+// runtime or replace the shared app toast renderer with the slow defaults.
+const restrictedImports = [
+  {
+    regex: '^react-hot-toast$',
+    importNames: ['Toaster'],
+    owners: ['src/components/AppToaster.tsx'],
+    message: 'Use AppToaster. The default toast animations exceed 100ms.',
+  },
+  {
+    regex: '^react-hot-toast$',
+    importNames: ['ToastBar', 'ToastIcon'],
+    owners: [],
+    message: 'Use AppToast instead of the animated library defaults.',
+  },
   {
     regex: 'kcl-wasm-lib/pkg/',
     owners: ['src/lib/wasmRuntime.ts'],
@@ -81,8 +112,8 @@ const wasmCapabilities = [
       'Node Wasm initialization belongs to startup and integration fixtures.',
   },
 ]
-const wasmOwners = [
-  ...new Set(wasmCapabilities.flatMap(({ owners }) => owners)),
+const importOwners = [
+  ...new Set(restrictedImports.flatMap(({ owners }) => owners)),
 ]
 
 const restrictedSyntax = [
@@ -151,17 +182,7 @@ export default defineConfig([
       'react-hooks': fixupPluginRules(reactHooks),
       'suggest-no-throw': suggestNoThrow,
       '@typescript-eslint': typescriptEslint,
-      zds: {
-        rules: {
-          'interaction-expectations': interactionExpectations,
-          'prefer-theme-utilities': preferThemeUtilities,
-          'no-codemirror-printable-keymap-keystrokes':
-            noCodemirrorPrintableKeymapKeystrokes,
-          'no-direct-fszds-io': noDirectFsZdsIo,
-          'no-internal-file-system-imports': noInternalFileSystemImports,
-          'browser-navigation': browserNavigation,
-        },
-      },
+      zds: zdsPlugin,
     },
 
     languageOptions: {
@@ -282,6 +303,38 @@ export default defineConfig([
     },
   },
   {
+    files: [
+      'tailwind.config.js',
+      'src/**/*.{js,jsx,ts,tsx,css}',
+      'packages/*/src/**/*.{js,jsx,ts,tsx,css}',
+      'rust/kcl-language-server/client/src/**/*.{ts,tsx}',
+    ],
+    // Assertion and fixture waits aren't product interactions.
+    ignores: [
+      '**/*.{test,spec,stories}.{js,jsx,ts,tsx}',
+      'src/setupTests.ts',
+      'src/test-setup/**',
+      'src/mocks/**',
+      'src/lib/testHelpers.ts',
+      '**/testUtils.ts',
+    ],
+    plugins: { zds: zdsPlugin },
+    processor: createPerformanceDirectivesProcessor(),
+    rules: {
+      'zds/no-artificial-delay': 'error',
+      'zds/no-long-ui-animation': 'error',
+      'zds/performance-exceptions': 'error',
+    },
+  },
+  {
+    files: ['src/**/*.jsx', 'packages/*/src/**/*.jsx'],
+    languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+  },
+  {
+    files: ['src/**/*.css', 'packages/*/src/**/*.css'],
+    languageOptions: { parser: cssParser },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     ignores: [
       'src/lib/fileSystem/**/*.{ts,tsx}',
@@ -304,7 +357,6 @@ export default defineConfig([
       'zds/no-internal-file-system-imports': 'error',
     },
   },
-
   {
     files: ['e2e/**/*.ts'],
     extends: compat.extends('plugin:testing-library/react'),
@@ -357,8 +409,12 @@ export default defineConfig([
     },
   },
   {
-    files: ['packages/plankton/src/**/*.{ts,tsx}'],
+    files: [
+      'packages/plankton/src/**/*.{ts,tsx}',
+      'packages/ui-components/src/web-components/feature-tree/feature-tree-model.ts',
+    ],
     rules: {
+      // These synchronous validation APIs reject malformed graph structures.
       'suggest-no-throw/suggest-no-throw': 'off',
     },
   },
@@ -381,30 +437,35 @@ export default defineConfig([
       'src/components/FilePaneEmptyState.module.css',
       'packages/ui-components/src/components/{Tabs,TabPicker,EmptyState}/**/*.css',
     ],
-    languageOptions: { parser: cssParser },
-    plugins: {
-      zds: { rules: { 'prefer-theme-utilities': preferThemeUtilities } },
-    },
     rules: { 'zds/prefer-theme-utilities': 'warn' },
+  },
+  {
+    files: [
+      'packages/ui-components/src/web-components/feature-tree-row/feature-tree-row.ts',
+    ],
+    rules: {
+      // Lit binds declarative event handlers to their component instance.
+      '@typescript-eslint/unbound-method': 'off',
+    },
   },
   // Disjoint scopes prevent a privileged owner from disabling unrelated rules.
   ...[
     { files: ['**/*.{ts,tsx}'], syntax: restrictedSyntax },
     { files: ['**/*.{js,jsx}'], syntax: ['error'] },
-    ...wasmOwners.map((owner) => ({
+    ...importOwners.map((owner) => ({
       files: [owner],
       owner,
       syntax: restrictedSyntax,
     })),
   ].map(({ files, owner, syntax }) => {
-    const restrictions = wasmCapabilities.filter(
+    const restrictions = restrictedImports.filter(
       ({ owners }) => !owner || !owners.includes(owner)
     )
     return {
       files,
       ignores: owner
         ? []
-        : [...wasmOwners, '**/*.{test,spec,stories}.{ts,tsx,js,jsx}'],
+        : [...importOwners, '**/*.{test,spec,stories}.{ts,tsx,js,jsx}'],
       plugins: { '@typescript-eslint': typescriptEslint },
       rules: {
         '@typescript-eslint/no-restricted-imports': [

@@ -4,7 +4,7 @@ import { useApp } from '@src/lib/boot'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { navigateWithTransition } from '@src/lib/workspaces/navigationTransition'
 
-export const homeSlideDuration = 320
+export const homeSlideDuration = 100
 type Scene = 'welcome' | 'chat'
 
 interface Departure {
@@ -63,6 +63,7 @@ export function prepareHomeChatTransition(
   }
   departures.set(owner, departure)
   // A failed or slow navigation must not animate a later, unrelated mount.
+  // zds-performance-exception: resource-cleanup -- Discard a captured departure if the destination never mounts.
   setTimeout(() => {
     if (departures.get(owner) === departure) departures.delete(owner)
   }, 1000)
@@ -122,12 +123,12 @@ export function useHomeChatTransition(scene: Scene | undefined) {
       departure.arrived?.(true)
 
       const delta = departure.top - prompt.getBoundingClientRect().top
-      const slide = { duration: homeSlideDuration, easing: 'ease-in-out' }
+      const easing = 'ease-in-out'
       if (delta)
         animations.push(
           column.animate(
             [{ transform: `translateY(${delta}px)` }, { transform: 'none' }],
-            slide
+            { duration: homeSlideDuration, easing }
           )
         )
       if (scene === 'welcome') {
@@ -139,12 +140,7 @@ export function useHomeChatTransition(scene: Scene | undefined) {
                 { opacity: 0, transform: 'translateY(-24px)' },
                 { opacity: 1, transform: 'none' },
               ],
-              {
-                delay: 80,
-                duration: 220,
-                easing: slide.easing,
-                fill: 'backwards',
-              }
+              { duration: homeSlideDuration, easing }
             )
           )
         return
@@ -171,7 +167,7 @@ export function useHomeChatTransition(scene: Scene | undefined) {
             { opacity, transform: 'none' },
             { opacity: 0, transform: 'translateY(-24px)' },
           ],
-          { duration: 150, easing: slide.easing, fill: 'forwards' }
+          { duration: homeSlideDuration, easing, fill: 'forwards' }
         )
         exit.onfinish = exit.oncancel = () => content.remove()
         animations.push(exit)
@@ -191,7 +187,7 @@ export function useHomeChatTransition(scene: Scene | undefined) {
               },
               { opacity: 1, transform: 'none', clipPath: 'inset(0)' },
             ],
-            slide
+            { duration: homeSlideDuration, easing }
           )
         )
       }

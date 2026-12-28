@@ -202,7 +202,7 @@ function transitionProjectList(
   rows.forEach((item, index) => {
     const animation = item.animate(
       [{ height: `${heights[index]}px` }, { height: `${targets[index]}px` }],
-      { id: expansionId, duration: 140, easing: 'ease-out' }
+      { id: expansionId, duration: 100, easing: 'ease-out' }
     )
     if (item === row) animation.onfinish = reveal
   })

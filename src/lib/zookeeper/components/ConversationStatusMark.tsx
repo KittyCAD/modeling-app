@@ -18,7 +18,10 @@ export function ConversationStatusMark({
     return (
       <span className="relative grid size-4 place-items-center">
         {workingIndicator ?? (
-          <span className="size-2 app-motion:animate-pulse rounded-full bg-primary" />
+          <span
+            // zds-performance-exception: activity-indicator -- Mark an active conversation until its status changes.
+            className="size-2 app-motion:animate-pulse rounded-full bg-primary"
+          />
         )}
         {queuedPromptCount > 0 && (
           <span

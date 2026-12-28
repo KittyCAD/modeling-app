@@ -75,14 +75,12 @@
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .sweep {
     display: block;
-    --sweep-duration: 1.6s;
-    --sweep: var(--sweep-duration) cubic-bezier(0.57, 0, 0.43, 1);
     --tail-travel: 50;
-    animation: fadeOutline 240ms ease-out var(--sweep-duration) backwards;
+    animation: fadeOutline 100ms ease-out;
   }
 
   .pulse {
-    animation: pulseOutline 480ms ease-in-out;
+    animation: pulseOutline 100ms ease-in-out;
   }
 
   .pulse svg {
@@ -90,7 +88,7 @@
   }
 
   .sweep rect {
-    animation: drawTrail var(--sweep);
+    animation: drawTrail 100ms cubic-bezier(0.57, 0, 0.43, 1);
   }
 
   .sweep::before,
@@ -104,7 +102,7 @@
     width: 36px;
     height: 36px;
     background: radial-gradient(closest-side, var(--trail-color), transparent);
-    animation: traceTail var(--sweep) forwards;
+    animation: traceTail 100ms cubic-bezier(0.57, 0, 0.43, 1) forwards;
   }
 
   .sweep::after {
@@ -112,12 +110,13 @@
     height: 64px;
     background: radial-gradient(closest-side, currentColor 10%, transparent);
     opacity: 0;
-    animation: traceEdge var(--sweep);
+    animation: traceEdge 100ms cubic-bezier(0.57, 0, 0.43, 1);
   }
 }
 
 @keyframes fadeOutline {
-  from {
+  from,
+  75% {
     opacity: 1;
   }
 }

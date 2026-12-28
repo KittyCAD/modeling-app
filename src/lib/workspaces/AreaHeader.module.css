@@ -158,8 +158,8 @@
   :global(:root:not([data-reduce-motion])) .area > header > [data-collapse],
   :global(:root:not([data-reduce-motion])) header.tile [data-collapse] > svg {
     transition:
-      opacity 140ms ease-out,
-      background-color 140ms ease-out;
+      opacity 100ms ease-out,
+      background-color 100ms ease-out;
   }
 }
 

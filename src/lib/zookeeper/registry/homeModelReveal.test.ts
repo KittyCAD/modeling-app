@@ -286,7 +286,7 @@ it('retries the cloud assembly after a part has already appeared', async () => {
     const original = viewers()
     main.value = 'geometry'
     revision.value++
-    await vi.runOnlyPendingTimersAsync()
+    await vi.advanceTimersByTimeAsync(0)
     expect(locked()).toEqual([undefined])
     expect(viewers()).toEqual(original)
   } finally {

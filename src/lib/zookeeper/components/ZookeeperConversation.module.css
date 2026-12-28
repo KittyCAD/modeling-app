@@ -208,7 +208,7 @@
 }
 
 .viewportChoice {
-  @apply fixed m-0 flex cursor-pointer items-center justify-center overflow-hidden rounded-md border-0 bg-primary/5 p-0 ring-2 ring-inset ring-primary/40 transition-colors;
+  @apply fixed m-0 flex cursor-pointer items-center justify-center overflow-hidden rounded-md border-0 bg-primary/5 p-0 ring-2 ring-inset ring-primary/40 transition-colors duration-100;
 }
 
 .viewportChoice > span {

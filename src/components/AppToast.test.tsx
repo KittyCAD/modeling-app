@@ -18,7 +18,9 @@ describe('AppToast', () => {
     act(() => {
       id = toast.loading('Saving')
     })
-    expect(screen.getByRole('status')).toHaveTextContent('Saving')
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('Saving')
+    expect(status.closest('.app-toaster .app-toast')).not.toBeNull()
     expect(screen.getByTestId('spinner')).toBeVisible()
     act(() => {
       vi.advanceTimersByTime(10_000)

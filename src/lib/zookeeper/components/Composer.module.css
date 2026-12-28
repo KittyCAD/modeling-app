@@ -16,7 +16,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion])::view-transition-old(zookeeper-thread) {
-    animation: threadExit 150ms ease-in-out both;
+    animation: threadExit 100ms ease-in-out both;
   }
 }
 
@@ -138,14 +138,14 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .welcome {
-    transition: opacity 180ms ease-in-out;
+    transition: opacity 100ms ease-in-out;
   }
   :global(:root:not([data-reduce-motion])) .welcome[data-busy] {
     opacity: 0;
     translate: 0 -24px;
     transition:
-      opacity 150ms ease-in-out,
-      translate 150ms ease-in-out,
-      visibility 0s linear 150ms;
+      opacity 100ms ease-in-out,
+      translate 100ms ease-in-out,
+      visibility 100ms linear;
   }
 }

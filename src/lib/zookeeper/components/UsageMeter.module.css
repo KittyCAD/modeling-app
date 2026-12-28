@@ -8,6 +8,7 @@
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   :global(:root:not([data-reduce-motion])) .trace {
+    /* zds-performance-exception: activity-indicator -- Show running usage until the active job ends. */
     animation: trace 3s linear infinite;
   }
 }

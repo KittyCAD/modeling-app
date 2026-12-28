@@ -98,7 +98,7 @@ button.historyButton:disabled:hover {
 }
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .bar {
-    animation: expand 160ms ease-out;
+    animation: expand 100ms ease-out;
   }
 }
 @keyframes expand {

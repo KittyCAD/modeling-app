@@ -110,6 +110,7 @@ function start(
         return done.promise
       }
       change('finishing')
+      // zds-performance-exception: external-protocol -- Recover the draft if speech recognition never signals completion.
       timeout = setTimeout(
         () => end('Could not finish dictation. Check your draft.'),
         10000

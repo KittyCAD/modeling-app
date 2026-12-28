@@ -41,6 +41,7 @@ export function RefreshProjectsButton({
   const [refreshCoolingDown, setRefreshCoolingDown] = useState(false)
   useEffect(() => {
     if (!refreshCoolingDown) return
+    // zds-performance-exception: external-protocol -- Rate-limit repeated refresh requests. The first one starts immediately.
     const timeout = setTimeout(() => setRefreshCoolingDown(false), 5_000)
     return () => clearTimeout(timeout)
   }, [refreshCoolingDown])
@@ -74,6 +75,7 @@ export function RefreshProjectsButton({
       iconStart={{
         icon: 'arrowRotateRight',
         className: 'overflow-hidden',
+        // zds-performance-exception: activity-indicator -- Show progress only while a library refresh is pending.
         iconClassName: isRefreshing ? 'animate-spin' : '',
       }}
     >

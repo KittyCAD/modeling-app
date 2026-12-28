@@ -27,6 +27,7 @@ export function useConversationPreview<T>(onDismiss?: () => void) {
   const close = () => {
     keep()
     if (replyInput.current === document.activeElement) return
+    // zds-performance-exception: feedback-lifetime -- Let the pointer enter the reply controls before dismissing the preview.
     timer.current = setTimeout(dismiss, 150)
   }
   return { preview, setPreview, keep, close, dismiss, replyInput }

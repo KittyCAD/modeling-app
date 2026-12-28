@@ -144,6 +144,7 @@ function download(asset: Asset) {
       new Blob([bytes.slice()], { type: 'application/octet-stream' })
     )
     a.click()
+    // zds-performance-exception: resource-cleanup -- Release the download URL after the browser has claimed it.
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   })
 }

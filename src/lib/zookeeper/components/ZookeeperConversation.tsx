@@ -1565,6 +1565,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const [waitingFor, setWaitingFor] = useState<string>()
   useEffect(() => {
     if (!firstQueued) return
+    // zds-performance-exception: activity-indicator -- Avoid flashing the initial queue during connection. Sending starts immediately.
     const timer = setTimeout(
       () => setWaitingFor(firstQueued),
       homeSlideDuration

@@ -51,6 +51,7 @@ export function ProblemButton({
   }
   const leave = () => {
     clearTimeout(timer.current)
+    // zds-performance-exception: feedback-lifetime -- Keep the preview open while the pointer crosses to it.
     timer.current = setTimeout(() => {
       if (document.activeElement !== trigger.current) setPreview(false)
     }, 140)

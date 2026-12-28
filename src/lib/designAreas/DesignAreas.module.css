@@ -66,6 +66,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .workingChase {
+    /* zds-performance-exception: activity-indicator -- Mark ongoing project work until its status changes. */
     animation: workingChase 1.6s linear infinite;
   }
 }
@@ -433,11 +434,11 @@
 
   @media (prefers-reduced-motion: no-preference) {
     :global(:root:not([data-reduce-motion])) .projectEntry .row {
-      transition: grid-template-columns 140ms ease-out;
+      transition: grid-template-columns 100ms ease-out;
     }
 
     :global(:root:not([data-reduce-motion])) .projectEntry .thumbnail {
-      transition: width 140ms ease-out;
+      transition: width 100ms ease-out;
     }
   }
 
@@ -549,6 +550,6 @@
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .entry,
   :global(:root:not([data-reduce-motion])) .history button {
-    transition: background-color 140ms ease-out;
+    transition: background-color 100ms ease-out;
   }
 }

@@ -165,6 +165,7 @@ export default function Tooltip({
     }
     const onMouseEnter = () => {
       if (hoverDelayMs <= 0) return show()
+      // zds-performance-exception: input-protocol -- Require hover intent for opt-in hints only. Focus and clicks stay immediate.
       hoverTimer = window.setTimeout(show, hoverDelayMs)
     }
     const hide = () => {

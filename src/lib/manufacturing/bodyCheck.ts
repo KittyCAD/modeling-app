@@ -178,6 +178,7 @@ async function inspectWithDeadline(
   // A pending engine command may not settle when its scene is canceled.
   const controller = new AbortController()
   const timeout = Promise.withResolvers<'timeout'>()
+  // zds-performance-exception: network-deadline -- Abort geometry inspection if the engine never replies.
   const timer = setTimeout(() => {
     timeout.resolve('timeout')
     controller.abort()
@@ -212,6 +213,7 @@ export async function checkBodies(
   for (const part of parts) {
     const signal = AbortSignal.any([
       lifetime,
+      // zds-performance-exception: network-deadline -- Bound the pending body check for each selected part.
       AbortSignal.timeout(PENDING_COMMAND_TIMEOUT),
     ])
     const problem = () =>

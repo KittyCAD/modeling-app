@@ -226,6 +226,26 @@ performance suite, so they are not enforcement measurements. Discovery is off by
 default and explicitly disabled in `playwright.performance.config.ts` to avoid
 competing recording sessions.
 
+## Delay and animation guardrails
+
+The normal lint command checks the app and shared UI, including CSS and
+Tailwind. No artificial waits, debounces, or throttles. Transitions and animations
+must start immediately and finish within 100 ms, including repeats. Only ongoing
+activity indicators can exceed that duration. Use AppToaster for notifications.
+
+Use completion events for ordering. Coalesce pointer updates on animation frames,
+flush the last drag input, and cancel stale work on owner change or unmount.
+A real deadline, retry, or feedback lifetime needs a reason at the call site, not
+an ESLint disable. Each comment covers one site:
+
+```ts
+// zds-performance-exception: network-deadline -- Fail a missing acknowledgement without delaying successful commands.
+const deadline = setTimeout(rejectMissingAck, commandDeadlineMs)
+```
+
+Lint checks known APIs and common aliases. The measurements above catch latency
+from real work even when there is no explicit wait.
+
 ## Cache lifecycle regressions
 
 JavaScript and Wasm expose no manual execution-cache reset. Rust owns file,

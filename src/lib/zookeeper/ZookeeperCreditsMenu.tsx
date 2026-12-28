@@ -27,6 +27,7 @@ function useEstimatedBillingBalance(billingContext: BillingContext) {
     }
 
     setNow(Date.now())
+    // zds-performance-exception: background-polling -- Update the estimated balance while usage is active.
     const id = setInterval(() => {
       setNow(Date.now())
     }, BILLING_BALANCE_TICK_MS)

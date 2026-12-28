@@ -1243,6 +1243,7 @@ export class KclManager extends File {
 
       this.executionStartedAtMs = Date.now()
       this._executionElapsedMs.value = 0
+      // zds-performance-exception: activity-indicator -- Update elapsed execution time without delaying model execution.
       this.executionTimerIntervalId = setInterval(() => {
         if (this.executionStartedAtMs === null) {
           return
@@ -2961,6 +2962,7 @@ export class KclManager extends File {
     clearTimeout(this.executionTimeoutId)
 
     // We consider anything taking longer than 5 minutes a long execution.
+    // zds-performance-exception: activity-indicator -- Notify users of a long-running execution without delaying that execution.
     this.executionTimeoutId = setTimeout(() => {
       if (!this.isExecuting) {
         clearTimeout(this.executionTimeoutId)
@@ -4329,6 +4331,7 @@ export class KclManager extends File {
       // change the document before the quiet period ends, without being a save.
       const snapshot = this.captureFileSave(request, 'current')
       const save = new Promise<void>((resolve, reject) => {
+        // zds-performance-exception: storage-batching -- Batch disk writes so file watchers do not observe partially written contents.
         this.timeoutWriter = setTimeout(() => {
           this.timeoutWriter = undefined
           this.fileSaveQueue.save(snapshot).then(resolve, reject)
@@ -4562,11 +4565,13 @@ export class KclManager extends File {
       this.finishFileSave(request, newCode)
 
       // Navigation saves leave the target file's watcher alone.
-      if (mode === 'current')
+      if (mode === 'current') {
+        // zds-performance-exception: external-protocol -- Ignore our own filesystem notifications before resubscribing to external edits.
         this.timeoutRewatch = setTimeout(() => {
           this.watch()
           this.timeoutRewatch = undefined
         }, 1_000)
+      }
     } catch (err: unknown) {
       // TODO: add tracing per GH issue #254 (https://github.com/KittyCAD/modeling-app/issues/254)
       if (!isCurrent()) return

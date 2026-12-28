@@ -35,8 +35,8 @@
 @media (prefers-reduced-motion: no-preference) {
   :global(:root:not([data-reduce-motion])) .announcements {
     transition:
-      opacity 140ms ease-out,
-      visibility 0s linear 140ms;
+      opacity 100ms ease-out,
+      visibility 100ms linear;
   }
 }
 

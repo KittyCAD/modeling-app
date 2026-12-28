@@ -122,6 +122,7 @@ export function createKclSession<
       document.visibilityState === 'hidden'
     )
       return
+    // zds-performance-exception: connection-retry -- Back off automatic scene reconnection after transport failures; explicit reconnect remains immediate.
     retryTimer = setTimeout(
       () => {
         recover(container)
@@ -246,6 +247,7 @@ export function createKclSession<
   const beginOpeningAttempt = (size: { width: number; height: number }) => {
     const owner = attempt
     started = true
+    // zds-performance-exception: network-deadline -- Fail a scene opening that never settles, including disposal of the previous scene; successful startup proceeds immediately.
     owner.timer = setTimeout(
       () => fail(new Error('Opening the KCL scene timed out'), owner),
       60_000
@@ -343,6 +345,7 @@ export function createKclSession<
       savedCamera = undefined
     return true
   }
+  // zds-performance-exception: idle-lifecycle -- Release an inactive streamed connection after its configured idle limit without postponing input or execution.
   const idle = setInterval(() => {
     const active = resource.peek()
     if (active?.presentation !== 'streamed') return
@@ -499,10 +502,12 @@ export function createKclSession<
             ),
             owner
           )
+        // zds-performance-exception: network-deadline -- Recover the scene if the engine stops responding.
         let timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
         const onResponse = () => {
           if (signal.aborted) return
           clearTimeout(timer)
+          // zds-performance-exception: network-deadline -- Extend the inactivity deadline only on modeling progress.
           timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
         }
         scene.runtime.events.addEventListener(

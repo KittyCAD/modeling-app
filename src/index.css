@@ -77,9 +77,12 @@ textarea,
     scrollbar-color: transparent transparent;
   }
 
+  [data-scrolling] {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
   @media (hover: hover) {
     :hover {
-      /* Keep the thumb visible even while the scroll animation fades. */
       scrollbar-color: var(--scrollbar-thumb) transparent !important;
     }
   }
@@ -697,16 +700,19 @@ code,
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .animate-shimmer {
+    /* zds-performance-exception: activity-indicator -- Mark pending content without delaying its display. */
     animation: loading-shimmer 1s infinite;
     mask: linear-gradient(90deg, #000 30%, #0001, #000 70%) right / 350% 100%;
   }
 
   :root:not([data-reduce-motion]) .zk-activity-pulse {
+    /* zds-performance-exception: activity-indicator -- Show that a response is streaming without holding its contents. */
     animation: zk-activity-pulse 1.6s ease-in-out infinite;
   }
 
   :root:not([data-reduce-motion]) .zk-activity-card-running::before,
   :root:not([data-reduce-motion]) .zk-activity-card-running::after {
+    /* zds-performance-exception: activity-indicator -- Indicate a running task until the actual completion event. */
     animation: zk-activity-border-chase 3s linear infinite;
   }
 }

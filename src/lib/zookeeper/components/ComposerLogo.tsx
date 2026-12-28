@@ -17,9 +17,9 @@ export function ComposerLogo({
     if (!container) return
     let disposed = false
     let player: AnimationItem | undefined
-    let settleTimer: number | undefined
     let exit: Animation | undefined
     let entrance: Animation | undefined
+    // zds-performance-exception: resource-cleanup -- Reveal the welcome if the logo player never finishes loading.
     const timeout = window.setTimeout(onFinish, 5000)
 
     function slide() {
@@ -33,33 +33,38 @@ export function ComposerLogo({
 
       // Split ease-in-out at peak speed. Time each half by distance so the
       // taller welcome crosses the bottom edge at the logo's exit velocity.
-      const duration = 680
-      const handoff = (duration * out) / (out + into)
+      const duration = 100
+      const handoff = out / (out + into)
+      const end = `translateY(-${out}px)`
+      const start = `translateY(${into}px)`
       exit = container.animate(
         [
-          { transform: 'translateY(0)' },
-          { transform: `translateY(-${out}px)` },
+          {
+            transform: 'translateY(0)',
+            easing: 'cubic-bezier(0.42, 0, 0.71, 0.5)',
+          },
+          { transform: end, offset: handoff },
+          { transform: end },
         ],
-        {
-          duration: handoff,
-          easing: 'cubic-bezier(0.42, 0, 0.71, 0.5)',
-          fill: 'forwards',
-        }
+        { duration, fill: 'forwards' }
       )
       entrance = content.animate(
         [
-          { transform: `translateY(${into}px)` },
+          { transform: start },
+          {
+            transform: start,
+            offset: handoff,
+            easing: 'cubic-bezier(0.29, 0.5, 0.58, 1)',
+          },
           { transform: 'translateY(0)' },
         ],
-        {
-          delay: handoff,
-          duration: duration - handoff,
-          easing: 'cubic-bezier(0.29, 0.5, 0.58, 1)',
-          fill: 'both',
-        }
+        { duration, fill: 'both' }
       )
-      settleTimer = window.setTimeout(onSettle, duration - 140)
-      entrance.onfinish = onFinish
+      entrance.onfinish = () => {
+        if (disposed) return
+        onSettle()
+        onFinish()
+      }
     }
 
     async function play(element: HTMLSpanElement) {
@@ -86,7 +91,6 @@ export function ComposerLogo({
     return () => {
       disposed = true
       window.clearTimeout(timeout)
-      window.clearTimeout(settleTimer)
       exit?.cancel()
       entrance?.cancel()
       player?.destroy()

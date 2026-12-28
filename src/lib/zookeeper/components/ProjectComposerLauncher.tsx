@@ -85,6 +85,7 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
         if (host.current)
           observer.observe(host.current, { childList: true, subtree: true })
         focus()
+        // zds-performance-exception: resource-cleanup -- Release the observer if the prompt never mounts.
         setTimeout(() => observer.disconnect(), 5000)
         return true
       }),

@@ -103,7 +103,7 @@ export function createAreaPlacement() {
             { transform: `translateX(${direction * 7}%)`, opacity: 0.35 },
             { transform: 'translateX(0)', opacity: 1 },
           ],
-          { duration: 240, easing }
+          { duration: 100, easing }
         )
         return
       }
@@ -118,7 +118,7 @@ export function createAreaPlacement() {
             { opacity: 0, transform: 'translateY(8px) scale(0.985)' },
             { opacity: 1, transform: 'none' },
           ],
-          { duration: 180, easing }
+          { duration: 100, easing }
         )
       }
     },
@@ -134,7 +134,7 @@ export function createAreaPlacement() {
             { boxShadow: 'inset 0 0 0 2px #4070ff' },
             { boxShadow: 'inset 0 0 0 2px transparent' },
           ],
-          { duration: 750 }
+          { duration: 100 }
         )
       return true
     },
