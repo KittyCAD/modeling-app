@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 use indexmap::IndexMap;
 use indexmap::IndexSet;
+use itertools::Itertools;
 use kcl_api::artifact::Artifact;
 use uuid::Uuid;
 
@@ -35,7 +36,7 @@ fn collect_ids(value: &KclValue, ids: &mut IndexSet<Uuid>) {
             }
         }
         KclValue::Object { value, .. } => {
-            for item in value.values() {
+            for (_, item) in value.iter().sorted_by(|(left, _), (right, _)| left.cmp(right)) {
                 collect_ids(item, ids);
             }
         }
