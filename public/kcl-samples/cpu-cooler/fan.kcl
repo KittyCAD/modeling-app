@@ -12,7 +12,6 @@ hubRegion = region(segments = [hubSketch.hub])
 fanCenter = extrude(hubRegion, length = fanHeight, tagEnd = $hubEnd)
   |> fillet(
        radius = 1.5,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [hubRegion.tags.hub, hubEnd]

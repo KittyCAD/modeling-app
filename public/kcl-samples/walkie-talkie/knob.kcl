@@ -14,7 +14,6 @@ knobBlank = extrude(knobRegion, length = knobHeight, tagEnd = $knobEnd)
 knob = fillet(
   knobBlank,
   radius = knobFilletRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [knobRegion.tags.knobCircle, knobEnd]

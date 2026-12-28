@@ -644,13 +644,6 @@ description: Operations executed coilover-assembly.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -1910,13 +1903,6 @@ description: Operations executed coilover-assembly.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -2595,13 +2581,6 @@ description: Operations executed coilover-assembly.kcl
                 "value": "mm"
               }
             }
-          },
-          "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
           },
           "sourceRange": []
         }
@@ -8287,13 +8266,6 @@ description: Operations executed coilover-assembly.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -9553,13 +9525,6 @@ description: Operations executed coilover-assembly.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -10231,13 +10196,6 @@ description: Operations executed coilover-assembly.kcl
                 "value": "mm"
               }
             }
-          },
-          "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
           },
           "sourceRange": []
         }

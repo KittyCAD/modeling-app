@@ -114,7 +114,6 @@ extrude003 = extrude(region003, length = 1)
 chamfer001 = chamfer(
   sketch001,
   length = 1,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [

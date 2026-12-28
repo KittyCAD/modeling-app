@@ -338,10 +338,16 @@ export const settingsMachine = setup({
         return
       }
       const eventParts = settingPath.split('.') as [keyof SettingsType, string]
-      if (settingPath === 'app.libraries') {
-        toast.success('Updated project libraries.', {
-          id: `${event.type}.success`,
-        })
+      if (
+        settingPath === 'app.libraries' ||
+        settingPath === 'layout.workspaces'
+      ) {
+        toast.success(
+          settingPath === 'layout.workspaces'
+            ? 'Updated personal Workspaces.'
+            : 'Updated project libraries.',
+          { id: `${event.type}.success` }
+        )
         return
       }
       const truncatedNewValue = event.data.value?.toString().slice(0, 28)

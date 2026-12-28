@@ -856,6 +856,36 @@ describe('zookeeperManagerMachine', () => {
       }
     )
 
+    it.each(['CLOSING', 'CLOSED'] as const)(
+      'skips a %s project socket when retrying the reasoning modes request',
+      (state) => {
+        const discovery = createReasoningModes()
+        const connect = () => {
+          const socket = new TestSocket() as TestWebSocket
+          socket.readyState = WebSocket.OPEN
+          discovery.connectProject(socket)
+          return socket
+        }
+        try {
+          const first = connect()
+          const stale = connect()
+          const next = connect()
+          const listModes = JSON.stringify({ type: 'list_modes' })
+          expect(first.sentPayloads).toEqual([listModes])
+          expect(next.sentPayloads).toEqual([])
+
+          stale.readyState = WebSocket[state]
+          first.readyState = WebSocket.CLOSED
+          first.dispatchEvent(new Event('close'))
+
+          expect(stale.sentPayloads).toEqual([])
+          expect(next.sentPayloads).toEqual([listModes])
+        } finally {
+          discovery.dispose()
+        }
+      }
+    )
+
     it('parses the modes_response envelope from the API', () => {
       expect(
         parseMlCopilotModesResult({
@@ -959,6 +989,35 @@ describe('zookeeperManagerMachine', () => {
     beforeEach(() => {
       stubClientErrorFetch()
     })
+
+    it.each([
+      { type: ZookeeperManagerTransitions.Cancel },
+      { type: ZookeeperManagerTransitions.Interrupt },
+      { type: ZookeeperManagerTransitions.NetworkOffline },
+    ] satisfies ZookeeperManagerEvents[])(
+      'ends pending client decisions immediately on $type',
+      async (event) => {
+        vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+        const endTurn = vi.fn()
+        const actor = createZookeeperManagerActor('token', {
+          advertise: vi.fn(),
+          handleRequest: () => false,
+          endTurn,
+        })
+        actor.send({
+          type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+          refParentSend: (event) => actor.send(event),
+        })
+        await completeSetupToReady(
+          actor,
+          ControllableSetupWebSocket.instances[0]
+        )
+        expect(endTurn).not.toHaveBeenCalled()
+        actor.send(event)
+        expect(endTurn).toHaveBeenCalledOnce()
+        stopZookeeperManagerActor(actor)
+      }
+    )
 
     it('advertises reference commands on every connection and routes requests before SDK parsing', async () => {
       vi.stubGlobal('WebSocket', ControllableSetupWebSocket)

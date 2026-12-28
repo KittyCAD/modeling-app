@@ -27,7 +27,6 @@ plateBody = extrude(region001, length = stockThickness)
   |> appearance(color = "#1e62eb")
   |> fillet(
        radius = boltDiameter * 1 / 3,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [

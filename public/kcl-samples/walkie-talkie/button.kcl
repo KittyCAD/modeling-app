@@ -28,7 +28,6 @@ export fn button() {
   result = chamfer(
     buttonBlank,
     length = .050,
-    tangentChain = false,
     edges = [
       {
         sideFaces = [

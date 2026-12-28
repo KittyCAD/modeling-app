@@ -487,7 +487,11 @@ code,
       .menuButton,
       [role="menuitem"],
       [role="option"]
-    )[data-headlessui-state~="active"]:hover {
+    )[data-headlessui-state~="active"]:hover,
+  .studio-menu-neutral
+    :is([role="menuitem"], [role="option"])[data-headlessui-state~="active"],
+  .studio-menu-neutral:not(:has([data-headlessui-state~="active"]))
+    :is([role="menuitem"], [role="option"]):hover {
     @apply bg-3/60 outline-none;
   }
 

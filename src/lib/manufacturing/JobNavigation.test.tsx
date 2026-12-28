@@ -6,27 +6,38 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { TestNavigation } from '@src/test-setup/navigation'
 import { afterEach, expect, it, vi } from 'vitest'
 import { signal } from '@preact/signals-core'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { Layout } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import {
   createJobView,
   factoryService,
 } from '@src/lib/manufacturing/registry/contract'
 import Manufacturing from '@src/lib/manufacturing/ManufacturingJobs'
 import type { RecentJob } from '@src/lib/manufacturing/account'
+
+const openGlobal = vi.fn()
 const tabStore = {
+  openGlobal,
+  activeId: signal('selected'),
   selection: signal<{
-    tabId: string
+    tabId?: string
     workspace: { id: string }
-    projectHref: () => string
+    arrangement?: unknown
   }>(),
-  items: signal<{ id: string; scope: 'global'; href: string }[]>([]),
+  items: signal<
+    {
+      id: string
+      scope: 'global' | 'project'
+      href: string
+      resource?: { kind: string; id: string }
+    }[]
+  >([]),
   requestArea: (href: string, areaId: string) => ({
     href,
     areaId,
@@ -92,8 +103,29 @@ afterEach(() => {
   startRevision.mockReset()
   tabStore.items.value = []
   tabStore.selection.value = undefined
+  factory.peek().account.draft.value = {}
   navigate.mockReset()
+  openGlobal.mockReset()
+  tabStore.selection.value = undefined
 })
+function selectJob(id?: string, arrangement?: unknown) {
+  tabStore.selection.value = { workspace: { id: 'manufacture' }, arrangement }
+  tabStore.items.value = [
+    {
+      id: 'selected',
+      scope: 'global',
+      href: '/home',
+      resource: id ? { kind: 'manufacturing.job', id } : undefined,
+    },
+  ]
+}
+function expectJob(id: string) {
+  expect(openGlobal).toHaveBeenLastCalledWith(
+    { kind: 'destination', workspace: 'manufacture' },
+    'manufacturing',
+    { job: id }
+  )
+}
 it('opens a fresh tab for the explicit Manufacturing Workspace button', () => {
   render(<Manufacturing />)
   const openWorkspace = () => {
@@ -136,19 +168,7 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', async () => 
   })
   fireEvent.click(screen.getByRole('button', { name: /Clamp plate/ }))
   fireEvent.click(screen.getByText('View Job Details'))
-  expect(navigate).toHaveBeenLastCalledWith(
-    '/home?workspace=manufacture&job=' + id,
-    {
-      state: {
-        workspaceTabId: 'home:existing',
-        revealArea: {
-          href: '/home?workspace=manufacture&job=' + id,
-          areaId: 'manufacturing',
-          requestId: 'request',
-        },
-      },
-    }
-  )
+  expectJob(id)
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit a New Job' }))
   })
@@ -166,64 +186,49 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', async () => 
       },
     }
   )
+  const { view, account } = factory.peek()
+  const draft = account.draft.peek()
+  fireEvent.click(screen.getByText('View Job Details'))
+  expectJob(id)
+  expect(view.target.peek()).toBeUndefined()
+  expect(account.draft.peek()).toBe(draft)
 })
 
-it.each([
-  ['', undefined],
-  ['?workspace=manufacture', undefined],
-  ['?workspace=manufacture', 'same'],
-  ['?workspace=manufacture', 'other'],
-] as const)(
-  'views a linked job from %s with draft %s',
-  async (search, draft) => {
+it('keeps a quote in its project pane when job details open in a global tab', () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  tabStore.items.value = [
+    { id: 'project', scope: 'project', href: '/project/plate' },
+  ]
+  jobs.value = [{ id, title: 'Plate', status: 'New' }]
+  const { view } = factory.peek()
+  view.open('project', 'left')
+  const pending = view.beginNavigation()
+  render(<Manufacturing />)
+  fireEvent.click(screen.getByRole('button', { name: 'Plate' }))
+  fireEvent.click(screen.getByText('View Job Details'))
+  expectJob(id)
+  expect(pending()).toBe(false)
+  expect(view.target.peek()).toEqual({ tabId: 'project', placementId: 'left' })
+})
+
+it.each(['', '?workspace=manufacture'])(
+  'opens the job independently of the linked project from %s',
+  (search) => {
     const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
     const projectId = '75869391-7e44-41a5-9064-16cfb0d6147a'
     location.value = { ...location.peek(), search }
-    if (draft) {
-      const activeProject = draft === 'same' ? projectId : 'other'
-      location.value = {
-        ...location.peek(),
-        pathname: '/project/' + activeProject,
-      }
-      factory.peek().view.open('quote', 'form')
-      tabStore.selection.value = {
-        tabId: 'quote',
-        workspace: { id: 'manufacture' },
-        projectHref: () => '/project/' + activeProject + '?scope=project',
-      }
-    }
-    detail.mockResolvedValue({ job: { id, status: 'new' } })
     projects.value = [{ id: projectId, title: 'Assembly' }]
     jobs.value = [
       { id, projectId, title: 'Plate', status: 'New', partCount: 2 },
     ]
     render(
-      <MemoryRouter>
+      <TestNavigation>
         <Manufacturing />
-      </MemoryRouter>
+      </TestNavigation>
     )
     fireEvent.click(screen.getByRole('button', { name: 'Assembly' }))
-    await act(async () => {
-      fireEvent.click(screen.getByText('View Job Details'))
-    })
-    if (draft) {
-      expect(factory.peek().view.target.peek()).toEqual({
-        tabId: 'quote',
-        placementId: 'form',
-      })
-    }
-    if (draft === 'same') {
-      expect(await screen.findByText('Job 26ff3cf1')).toBeVisible()
-      expect(navigate).not.toHaveBeenCalled()
-      return
-    }
-    const href = '/project/' + projectId + '?workspace=manufacture&job=' + id
-    expect(navigate).toHaveBeenCalledExactlyOnceWith(href, {
-      state: {
-        workspaceTabId: expect.stringMatching(/^project-tab:/),
-        revealArea: { href, areaId: 'manufacturing', requestId: 'request' },
-      },
-    })
+    fireEvent.click(screen.getByText('View Job Details'))
+    expectJob(id)
     expect(detail).not.toHaveBeenCalled()
   }
 )
@@ -242,10 +247,7 @@ it('keeps job details available when only unrelated projects are accessible', ()
   render(<Manufacturing />)
   fireEvent.click(screen.getByRole('button', { name: 'Plate' }))
   fireEvent.click(screen.getByText('View Job Details'))
-  expect(navigate).toHaveBeenCalledWith(
-    '/home?workspace=manufacture&job=' + id,
-    expect.anything()
-  )
+  expectJob(id)
 })
 
 it('opens the job in the URL, follows its revision, and links the next job', async () => {
@@ -253,16 +255,10 @@ it('opens the job in the URL, follows its revision, and links the next job', asy
   const other = 'c2965d7f-9f7d-40c3-8f02-d3d6c53a8bad'
   const row = { id, title: 'Plate', status: 'New', jobVersionId: 'one' }
   jobs.value = [row, { ...row, id: other, title: 'Bracket' }]
-  location.value = {
-    ...location.peek(),
-    search: '?workspace=manufacture&job=' + id,
-  }
-  navigate.mockImplementation((href: string) => {
-    location.value = {
-      ...location.peek(),
-      search: new URL(href, 'https://test.invalid').search,
-    }
-  })
+  selectJob(id)
+  openGlobal.mockImplementation((_target, _area, params) =>
+    selectJob(params?.job)
+  )
   detail.mockImplementation(async (jobId: string) => {
     const version = jobs.peek().find((job) => job.id === jobId)?.jobVersionId
     return {
@@ -283,9 +279,9 @@ it('opens the job in the URL, follows its revision, and links the next job', asy
     }
   })
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <Manufacturing />
-    </MemoryRouter>
+    </TestNavigation>
   )
   expect(await screen.findByText('2')).toBeVisible()
   act(() => {
@@ -297,23 +293,27 @@ it('opens the job in the URL, follows its revision, and links the next job', asy
     expect.anything(),
     expect.objectContaining({ jobVersionId: 'two' })
   )
-  expect(location.peek().search).toBe('?workspace=manufacture')
+  expect(openGlobal).toHaveBeenLastCalledWith(
+    expect.anything(),
+    'manufacturing',
+    undefined
+  )
   fireEvent.click(screen.getByText('Bracket'))
   fireEvent.click(screen.getByText('View Job Details'))
-  expect(location.peek().search).toBe('?workspace=manufacture&job=' + other)
+  expectJob(other)
   expect(await screen.findByText('2')).toBeVisible()
   fireEvent.click(screen.getByText('All jobs'))
-  expect(location.peek().search).toBe('?workspace=manufacture')
+  expect(openGlobal).toHaveBeenLastCalledWith(
+    expect.anything(),
+    'manufacturing',
+    undefined
+  )
 })
 
-it('keeps the URL job in the first visible pane and other selections local', async () => {
+it('shows the selected job in the first visible pane and routes other job requests through tabs', async () => {
   const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
   const other = 'c2965d7f-9f7d-40c3-8f02-d3d6c53a8bad'
   jobs.value = [{ id: other, title: 'Bracket', status: 'New' }]
-  location.value = {
-    ...location.peek(),
-    search: '?workspace=manufacture&job=' + id,
-  }
   detail.mockImplementation(async (jobId: string) => ({
     job: { id: jobId, status: 'new' },
   }))
@@ -330,15 +330,16 @@ it('keeps the URL job in the first visible pane and other selections local', asy
       ],
     }),
   }
+  selectJob(id, arrangement)
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <section aria-label="Left">
         <Manufacturing placement={{ id: 'left', arrangement }} />
       </section>
       <section aria-label="Right">
         <Manufacturing placement={{ id: 'right', arrangement }} />
       </section>
-    </MemoryRouter>
+    </TestNavigation>
   )
   const left = within(screen.getByRole('region', { name: 'Left' }))
   const right = within(screen.getByRole('region', { name: 'Right' }))
@@ -346,24 +347,36 @@ it('keeps the URL job in the first visible pane and other selections local', asy
   expect(detail).toHaveBeenCalledOnce()
   fireEvent.click(right.getByText('Bracket'))
   fireEvent.click(right.getByText('View Job Details'))
-  expect(await right.findByText('Job c2965d7f')).toBeVisible()
-  fireEvent.click(right.getByText('All jobs'))
-  expect(right.getByText('Bracket')).toBeVisible()
+  expectJob(other)
   expect(left.getByText('Job 26ff3cf1')).toBeVisible()
-  expect(navigate).not.toHaveBeenCalled()
-  fireEvent.click(left.getByText('All jobs'))
-  expect(navigate).toHaveBeenCalledExactlyOnceWith(
-    '/home?workspace=manufacture',
-    { replace: true, state: null }
+})
+
+it('leaves a submitted job on its project tab without navigating', async () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  const arrangement = { get: () => area('left', 'global', 'manufacturing') }
+  tabStore.selection.value = {
+    tabId: 'tab',
+    workspace: { id: 'manufacture' },
+    arrangement,
+  }
+  const { account, view } = factory.peek()
+  account.draft.value = { receipt: { id, kind: 'submitted', status: 'new' } }
+  view.open('tab', 'left')
+  detail.mockResolvedValue({ job: { id, status: 'new' } })
+  render(
+    <TestNavigation>
+      <Manufacturing placement={{ id: 'left', arrangement }} />
+    </TestNavigation>
   )
+  await screen.findByText('Job 26ff3cf1')
+  fireEvent.click(screen.getByText('All jobs'))
+  expect(view.target.peek()).toBeUndefined()
+  expect(navigate).not.toHaveBeenCalled()
 })
 
 it('shows notes for every submitted part and marks blank notes as None', async () => {
   const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
-  location.value = {
-    ...location.peek(),
-    search: '?workspace=manufacture&job=' + id,
-  }
+  selectJob(id)
   const description = '  Deburr edges.\nLeave faces as machined.  '
   detail.mockResolvedValue({
     job: { id, status: 'new', current_version_id: 'one' },
@@ -381,9 +394,9 @@ it('shows notes for every submitted part and marks blank notes as None', async (
     },
   })
   render(
-    <MemoryRouter>
+    <TestNavigation>
       <Manufacturing />
-    </MemoryRouter>
+    </TestNavigation>
   )
   const labels = await screen.findAllByText('Notes')
   expect(labels.map((label) => label.nextElementSibling?.textContent)).toEqual([

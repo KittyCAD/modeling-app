@@ -63,7 +63,6 @@ plateWithHoles = extrude(plateRegion, length = plateThickness)
 part = fillet(
   plateWithHoles,
   radius = filletRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [

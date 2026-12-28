@@ -19,7 +19,6 @@ removableSticker = extrude(region001, length = .3)
   |> appearance(color = "#021b55")
   |> chamfer(
        length = 3,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [

@@ -76,7 +76,6 @@ valveBodyRegion = region(segments = [valveBodySketch.circle1])
 valveBody = extrude(valveBodyRegion, length = 1.5, tagEnd = $capEnd001)
   |> fillet(
        radius = 0.1,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [

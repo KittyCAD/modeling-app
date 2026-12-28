@@ -10,8 +10,8 @@ import type { WorkspaceTab } from '@src/lib/workspaces/tabs'
 
 function tabIcon(tab: WorkspaceTab, importExtensions: string[]) {
   if (tab.scope === 'global') return 'layout'
-  if (tab.scope === 'project') return 'folder'
-  return projectFileIcon(posix.basename(tab.file ?? ''), importExtensions)
+  if (!tab.file) return 'folder'
+  return projectFileIcon(posix.basename(tab.file), importExtensions)
 }
 
 export function ScopeIcon({

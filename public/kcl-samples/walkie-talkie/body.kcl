@@ -24,7 +24,6 @@ bodyBlank = extrude(bodyRegion, length = thickness)
 body = chamfer(
   bodyBlank,
   length = chamferLength,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [

@@ -1,3 +1,9 @@
+import { toProjectRelativePath } from '@src/lib/paths'
+import type { Text } from '@codemirror/state'
+import type {
+  BinaryProblem,
+  Problem,
+} from '@src/lib/editorProblems/registry/contract'
 import {
   batch,
   signal,
@@ -22,6 +28,29 @@ export interface FirstPrompt {
   projectPath?: string
   text: string
   updatedAt: number
+}
+
+export function binaryProblemPrompt(problem: BinaryProblem, root: string) {
+  const file = toProjectRelativePath(root, problem.path)
+  return [
+    `Please investigate why ${file} could not be decoded and suggest how to recover it. Preserve the original file.`,
+    `- ${problem.severity} - ${problem.message}`,
+  ].join('\n')
+}
+
+export function problemPrompt(
+  file: string,
+  doc: Text,
+  problems: readonly Problem[],
+  root: string
+) {
+  const lines = problems.map(({ from, message, severity, origin }) => {
+    const offset = origin?.from ?? from
+    const line = (origin?.doc ?? doc).lineAt(offset)
+    const path = origin ? toProjectRelativePath(root, origin.path) + ':' : ''
+    return `- ${severity} at ${path}${line.number}:${offset - line.from + 1} - ${message}`
+  })
+  return [`Please fix these problems in ${file}.`, ...lines].join('\n')
 }
 
 export function firstPromptKey(projectPath?: string) {
@@ -129,6 +158,29 @@ function createDraft(store: DraftStore, conversation?: string) {
   let insertion: { prefix: string; suffix: string } | undefined
   let cursor: number | undefined
   let attachments: Attachment[] = []
+  // Only a reminder survives reload. Files stay in memory.
+  let missingPaste = false
+  if (key) {
+    try {
+      missingPaste = sessionStorage.getItem(key) === 'paste'
+    } catch {
+      // Storage can be disabled.
+    }
+  }
+  function syncPasteMarker(dismiss = false) {
+    if (!key || !store.active) return
+    const pasted = attachments.some((item) => item.isPastedText)
+    // Attaching a separate file doesn't replace the lost text.
+    if (missingPaste && !dismiss && !pasted && (text || attachments.length))
+      return
+    missingPaste = false
+    try {
+      if (pasted) sessionStorage.setItem(key, 'paste')
+      else sessionStorage.removeItem(key)
+    } catch {
+      // The live draft is still usable.
+    }
+  }
   const listeners = new Set<() => void>()
   if (first) {
     text =
@@ -194,6 +246,12 @@ function createDraft(store: DraftStore, conversation?: string) {
       this.setText(spoken + right + suffix, spoken.length)
       if (final) this.startSpeech(spoken.length, spoken.length)
     },
+    missingPaste: () => missingPaste,
+    dismissMissingPaste(this: void) {
+      if (!missingPaste) return
+      syncPasteMarker(true)
+      for (const listener of listeners) listener()
+    },
     attachments: () => attachments,
     setText(this: void, next: SetStateAction<string>, position?: number) {
       cursor = position
@@ -202,6 +260,7 @@ function createDraft(store: DraftStore, conversation?: string) {
     },
     setAttachments(this: void, next: SetStateAction<Attachment[]>) {
       attachments = typeof next === 'function' ? next(attachments) : next
+      syncPasteMarker()
       notify()
     },
   }

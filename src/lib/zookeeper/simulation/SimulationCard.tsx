@@ -148,16 +148,6 @@ function download(asset: Asset) {
   })
 }
 
-function resolvedFile(
-  file: MlCopilotFile,
-  fetches: Props['attachmentFetches']
-) {
-  const state =
-    file.attachment_ref &&
-    fetches?.[getZookeeperAttachmentKey(file.attachment_ref)]
-  return state?.status === 'loaded' ? state.file : file
-}
-
 export function SimulationCard(props: Props) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
@@ -259,12 +249,25 @@ function Inspection({
     [saved]
   )
   const entries = new Map(stored)
-  const pending: MlCopilotFile[] = []
+  const pending = new Map<
+    string,
+    {
+      ref?: AttachmentRef
+      status?: 'loading' | 'error'
+    }
+  >()
   for (const file of run.files) {
-    const fetched = resolvedFile(file, attachmentFetches)
+    const ref = file.attachment_ref
+    const fetch = ref && attachmentFetches?.[getZookeeperAttachmentKey(ref)]
+    const fetched = fetch?.status === 'loaded' ? fetch.file : file
     const project = stored.get(file.name)
     if (!fetched.data.length) {
-      if (!project) pending.push(file)
+      if (!project) {
+        const missing =
+          fetch?.status === 'loaded' ||
+          file.metadata?.zoo_replay_error === 'attachment_unavailable'
+        pending.set(file.name, missing ? {} : { ref, status: fetch?.status })
+      }
       continue
     }
     let asset = exports.get(fetched)
@@ -318,45 +321,55 @@ function Inspection({
     names: string[]
   }>()
   const decoded = discovered?.source === volume ? discovered?.names : undefined
+  // Replayed files may have only a reference until the selected preview is visible.
+  const names = new Set([...entries.keys(), ...pending.keys()])
   const available = new Set<string>(
     fieldNames.filter(
       (name) =>
-        entries.has(name + '.obj') ||
-        entries.has(name + '.png') ||
+        names.has(name + '.obj') ||
+        names.has(name + '.png') ||
         (volume &&
           (decoded
             ? decoded.includes(name)
             : summary?.peaks.some((peak) => peak.name === name)))
     )
   )
-  for (const name of entries.keys())
-    if (isPlot(name)) available.add(name.slice(0, -4))
-  const selected = available.has(field) ? field : [...available][0]
+  const plots = new Map<string, string>()
+  for (const name of names) {
+    if (!isPlot(name)) continue
+    const nameWithoutExtension = name.slice(0, -4)
+    plots.set(nameWithoutExtension, name)
+    available.add(nameWithoutExtension)
+  }
+  const selected = available.has(field)
+    ? field
+    : ([...available].find(
+        (name) => names.has(name + '.obj') || decoded?.includes(name)
+      ) ?? [...available][0])
   // A partial save can still contain the volume without either its plots or metrics.
   const discover = !selected && !!volume
-  const plot =
-    entries.get(selected + '.png') ??
-    Array.from(entries.values()).find(
-      (a) => isPlot(a.name) && a.name.slice(0, -4) === selected
-    )
-  const mesh = entries.get(selected + '.obj')
+  const plotName = plots.get(selected)
+  const plot = plotName && entries.get(plotName)
+  const meshName = selected + '.obj'
+  const mesh = entries.get(meshName)
+  const hasVolume = volume && (!decoded || decoded.includes(selected))
   const canInspect =
-    discover ||
-    (isField(selected) &&
-      !!(mesh || (volume && (!decoded || decoded.includes(selected)))))
-  const deferred =
-    !plot &&
-    canInspect &&
-    view !== '3d' &&
-    ((volume ?? mesh)?.size ?? 0) > 2 * 1024 * 1024
+    discover || (isField(selected) && (names.has(meshName) || hasVolume))
+  const transfer = !hasVolume && pending.get(meshName)
+  const failedTransfer =
+    transfer &&
+    (!transfer.ref || !onFetchAttachment || transfer.status === 'error')
   const inspect =
-    canInspect &&
-    (!plot ||
-      view === '3d' ||
-      (!view && volume && volume.size < 2 * 1024 * 1024))
+    canInspect && (!plotName || view === '3d' || (!view && !failedTransfer))
+  const previewName = inspect ? (hasVolume ? undefined : meshName) : plotName
+  const preview = previewName ? pending.get(previewName) : undefined
+  const { ref, status } = preview ?? {}
+  useEffect(() => {
+    if (visible && ref && !status) onFetchAttachment?.(ref)
+  }, [visible, status, onFetchAttachment, ref])
   const label = (name: string) =>
     isField(name) ? fields[name].label : name.replaceAll('_', ' ')
-  const count = entries.size + pending.length
+  const count = names.size
   const filesLabel = count + (count === 1 ? ' file' : ' files')
   const hasPreview = !!selected || discover
   const fileButton = count > 0 && (
@@ -435,7 +448,7 @@ function Inspection({
                 ))}
               </div>
             )}
-            {canInspect && plot && (
+            {canInspect && plotName && (
               <div>
                 <button
                   type="button"
@@ -475,13 +488,21 @@ function Inspection({
               </button>
             )}
           </div>
-          {deferred ? (
+          {visible && preview ? (
             <div className={styles.viewport}>
-              <button type="button" onClick={() => setView('3d')}>
-                Load 3D field
-              </button>
+              {!ref || !onFetchAttachment ? (
+                'Preview unavailable'
+              ) : status === 'error' ? (
+                <button type="button" onClick={() => onFetchAttachment(ref)}>
+                  Retry {previewName}
+                </button>
+              ) : inspect ? (
+                'Loading 3D field…'
+              ) : (
+                'Loading heatmap…'
+              )}
             </div>
-          ) : visible || expanded ? (
+          ) : visible ? (
             inspect ? (
               <Suspense
                 fallback={
@@ -495,6 +516,9 @@ function Inspection({
                   mesh={mesh}
                   field={isField(selected) ? selected : undefined}
                   onFields={setDiscovered}
+                  onUnavailable={
+                    !view && plotName ? () => setView('plot') : undefined
+                  }
                 />
               </Suspense>
             ) : plot ? (
@@ -570,22 +594,16 @@ function Inspection({
               {failed === asset.name ? ' · Download failed' : ''}
             </button>
           ))}
-          {pending.map((file) => {
-            const ref = file.attachment_ref
-            const status =
-              ref && attachmentFetches?.[getZookeeperAttachmentKey(ref)]?.status
-            const missing =
-              !ref ||
-              !onFetchAttachment ||
-              file.metadata?.zoo_replay_error === 'attachment_unavailable'
+          {Array.from(pending, ([name, { ref, status }]) => {
+            const missing = !ref || !onFetchAttachment
             return (
               <button
                 type="button"
                 disabled={missing || status === 'loading'}
-                key={file.name}
+                key={name}
                 onClick={() => ref && onFetchAttachment?.(ref)}
               >
-                {file.name} ·{' '}
+                {name} ·{' '}
                 {missing
                   ? 'Unavailable'
                   : status === 'loading'

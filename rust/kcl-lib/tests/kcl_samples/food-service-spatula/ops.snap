@@ -2805,13 +2805,6 @@ description: Operations executed food-service-spatula.kcl
             }
           },
           "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
-          },
-          "sourceRange": []
         }
       },
       "nodePath": {
@@ -3889,13 +3882,6 @@ description: Operations executed food-service-spatula.kcl
                 "angle": "degrees"
               }
             }
-          },
-          "sourceRange": []
-        },
-        "tangentChain": {
-          "value": {
-            "type": "Bool",
-            "value": false
           },
           "sourceRange": []
         }

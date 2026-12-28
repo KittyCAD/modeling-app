@@ -5247,10 +5247,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5611,
-            "end": 5616,
+            "commentStart": 5563,
+            "end": 5568,
             "moduleId": 0,
-            "start": 5611,
+            "start": 5563,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -5261,10 +5261,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5702,
-            "end": 5706,
+            "commentStart": 5654,
+            "end": 5658,
             "moduleId": 0,
-            "start": 5702,
+            "start": 5654,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -5275,10 +5275,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5829,
-            "end": 5834,
+            "commentStart": 5781,
+            "end": 5786,
             "moduleId": 0,
-            "start": 5829,
+            "start": 5781,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -5289,10 +5289,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5917,
-            "end": 5921,
+            "commentStart": 5869,
+            "end": 5873,
             "moduleId": 0,
-            "start": 5917,
+            "start": 5869,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -5303,10 +5303,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6041,
-            "end": 6046,
+            "commentStart": 5993,
+            "end": 5998,
             "moduleId": 0,
-            "start": 6041,
+            "start": 5993,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -5317,10 +5317,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6130,
-            "end": 6134,
+            "commentStart": 6082,
+            "end": 6086,
             "moduleId": 0,
-            "start": 6130,
+            "start": 6082,
             "type": "TagDeclarator",
             "value": "arc6"
           },
@@ -5331,10 +5331,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6254,
-            "end": 6259,
+            "commentStart": 6206,
+            "end": 6211,
             "moduleId": 0,
-            "start": 6254,
+            "start": 6206,
             "type": "TagDeclarator",
             "value": "line7"
           },
@@ -5345,10 +5345,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6342,
-            "end": 6346,
+            "commentStart": 6294,
+            "end": 6298,
             "moduleId": 0,
-            "start": 6342,
+            "start": 6294,
             "type": "TagDeclarator",
             "value": "arc8"
           },
@@ -5370,10 +5370,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               -10.0
             ],
             "tag": {
-              "commentStart": 5611,
-              "end": 5616,
+              "commentStart": 5563,
+              "end": 5568,
               "moduleId": 0,
-              "start": 5611,
+              "start": 5563,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -5400,10 +5400,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 3.0,
             "tag": {
-              "commentStart": 5702,
-              "end": 5706,
+              "commentStart": 5654,
+              "end": 5658,
               "moduleId": 0,
-              "start": 5702,
+              "start": 5654,
               "type": "TagDeclarator",
               "value": "arc2"
             },
@@ -5424,10 +5424,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               -7.0
             ],
             "tag": {
-              "commentStart": 5829,
-              "end": 5834,
+              "commentStart": 5781,
+              "end": 5786,
               "moduleId": 0,
-              "start": 5829,
+              "start": 5781,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -5454,10 +5454,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 3.0,
             "tag": {
-              "commentStart": 5917,
-              "end": 5921,
+              "commentStart": 5869,
+              "end": 5873,
               "moduleId": 0,
-              "start": 5917,
+              "start": 5869,
               "type": "TagDeclarator",
               "value": "arc4"
             },
@@ -5478,10 +5478,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               10.0
             ],
             "tag": {
-              "commentStart": 6041,
-              "end": 6046,
+              "commentStart": 5993,
+              "end": 5998,
               "moduleId": 0,
-              "start": 6041,
+              "start": 5993,
               "type": "TagDeclarator",
               "value": "line5"
             },
@@ -5508,10 +5508,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 3.0,
             "tag": {
-              "commentStart": 6130,
-              "end": 6134,
+              "commentStart": 6082,
+              "end": 6086,
               "moduleId": 0,
-              "start": 6130,
+              "start": 6082,
               "type": "TagDeclarator",
               "value": "arc6"
             },
@@ -5532,10 +5532,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               7.0
             ],
             "tag": {
-              "commentStart": 6254,
-              "end": 6259,
+              "commentStart": 6206,
+              "end": 6211,
               "moduleId": 0,
-              "start": 6254,
+              "start": 6206,
               "type": "TagDeclarator",
               "value": "line7"
             },
@@ -5562,10 +5562,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 3.0,
             "tag": {
-              "commentStart": 6342,
-              "end": 6346,
+              "commentStart": 6294,
+              "end": 6298,
               "moduleId": 0,
-              "start": 6342,
+              "start": 6294,
               "type": "TagDeclarator",
               "value": "arc8"
             },
@@ -5683,10 +5683,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5611,
-            "end": 5616,
+            "commentStart": 5563,
+            "end": 5568,
             "moduleId": 0,
-            "start": 5611,
+            "start": 5563,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -5697,10 +5697,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5702,
-            "end": 5706,
+            "commentStart": 5654,
+            "end": 5658,
             "moduleId": 0,
-            "start": 5702,
+            "start": 5654,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -5711,10 +5711,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5829,
-            "end": 5834,
+            "commentStart": 5781,
+            "end": 5786,
             "moduleId": 0,
-            "start": 5829,
+            "start": 5781,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -5725,10 +5725,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5917,
-            "end": 5921,
+            "commentStart": 5869,
+            "end": 5873,
             "moduleId": 0,
-            "start": 5917,
+            "start": 5869,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -5739,10 +5739,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6041,
-            "end": 6046,
+            "commentStart": 5993,
+            "end": 5998,
             "moduleId": 0,
-            "start": 6041,
+            "start": 5993,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -5753,10 +5753,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6130,
-            "end": 6134,
+            "commentStart": 6082,
+            "end": 6086,
             "moduleId": 0,
-            "start": 6130,
+            "start": 6082,
             "type": "TagDeclarator",
             "value": "arc6"
           },
@@ -5767,10 +5767,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6254,
-            "end": 6259,
+            "commentStart": 6206,
+            "end": 6211,
             "moduleId": 0,
-            "start": 6254,
+            "start": 6206,
             "type": "TagDeclarator",
             "value": "line7"
           },
@@ -5781,10 +5781,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6342,
-            "end": 6346,
+            "commentStart": 6294,
+            "end": 6298,
             "moduleId": 0,
-            "start": 6342,
+            "start": 6294,
             "type": "TagDeclarator",
             "value": "arc8"
           },
@@ -5806,10 +5806,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               -10.0
             ],
             "tag": {
-              "commentStart": 5611,
-              "end": 5616,
+              "commentStart": 5563,
+              "end": 5568,
               "moduleId": 0,
-              "start": 5611,
+              "start": 5563,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -5836,10 +5836,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 3.0,
             "tag": {
-              "commentStart": 5702,
-              "end": 5706,
+              "commentStart": 5654,
+              "end": 5658,
               "moduleId": 0,
-              "start": 5702,
+              "start": 5654,
               "type": "TagDeclarator",
               "value": "arc2"
             },
@@ -5860,10 +5860,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               -7.0
             ],
             "tag": {
-              "commentStart": 5829,
-              "end": 5834,
+              "commentStart": 5781,
+              "end": 5786,
               "moduleId": 0,
-              "start": 5829,
+              "start": 5781,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -5890,10 +5890,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 3.0,
             "tag": {
-              "commentStart": 5917,
-              "end": 5921,
+              "commentStart": 5869,
+              "end": 5873,
               "moduleId": 0,
-              "start": 5917,
+              "start": 5869,
               "type": "TagDeclarator",
               "value": "arc4"
             },
@@ -5914,10 +5914,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               10.0
             ],
             "tag": {
-              "commentStart": 6041,
-              "end": 6046,
+              "commentStart": 5993,
+              "end": 5998,
               "moduleId": 0,
-              "start": 6041,
+              "start": 5993,
               "type": "TagDeclarator",
               "value": "line5"
             },
@@ -5944,10 +5944,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 3.0,
             "tag": {
-              "commentStart": 6130,
-              "end": 6134,
+              "commentStart": 6082,
+              "end": 6086,
               "moduleId": 0,
-              "start": 6130,
+              "start": 6082,
               "type": "TagDeclarator",
               "value": "arc6"
             },
@@ -5968,10 +5968,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               7.0
             ],
             "tag": {
-              "commentStart": 6254,
-              "end": 6259,
+              "commentStart": 6206,
+              "end": 6211,
               "moduleId": 0,
-              "start": 6254,
+              "start": 6206,
               "type": "TagDeclarator",
               "value": "line7"
             },
@@ -5998,10 +5998,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 3.0,
             "tag": {
-              "commentStart": 6342,
-              "end": 6346,
+              "commentStart": 6294,
+              "end": 6298,
               "moduleId": 0,
-              "start": 6342,
+              "start": 6294,
               "type": "TagDeclarator",
               "value": "arc8"
             },
@@ -6130,10 +6130,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 7098,
-            "end": 7103,
+            "commentStart": 7050,
+            "end": 7055,
             "moduleId": 0,
-            "start": 7098,
+            "start": 7050,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -6144,10 +6144,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 7169,
-            "end": 7173,
+            "commentStart": 7121,
+            "end": 7125,
             "moduleId": 0,
-            "start": 7169,
+            "start": 7121,
             "type": "TagDeclarator",
             "value": "arc2"
           },
@@ -6158,10 +6158,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 7272,
-            "end": 7277,
+            "commentStart": 7224,
+            "end": 7229,
             "moduleId": 0,
-            "start": 7272,
+            "start": 7224,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -6172,10 +6172,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 7345,
-            "end": 7349,
+            "commentStart": 7297,
+            "end": 7301,
             "moduleId": 0,
-            "start": 7345,
+            "start": 7297,
             "type": "TagDeclarator",
             "value": "arc4"
           },
@@ -6197,10 +6197,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               4.0
             ],
             "tag": {
-              "commentStart": 7098,
-              "end": 7103,
+              "commentStart": 7050,
+              "end": 7055,
               "moduleId": 0,
-              "start": 7098,
+              "start": 7050,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -6227,10 +6227,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 4.0,
             "tag": {
-              "commentStart": 7169,
-              "end": 7173,
+              "commentStart": 7121,
+              "end": 7125,
               "moduleId": 0,
-              "start": 7169,
+              "start": 7121,
               "type": "TagDeclarator",
               "value": "arc2"
             },
@@ -6251,10 +6251,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               -4.0
             ],
             "tag": {
-              "commentStart": 7272,
-              "end": 7277,
+              "commentStart": 7224,
+              "end": 7229,
               "moduleId": 0,
-              "start": 7272,
+              "start": 7224,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -6281,10 +6281,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             ],
             "radius": 4.0,
             "tag": {
-              "commentStart": 7345,
-              "end": 7349,
+              "commentStart": 7297,
+              "end": 7301,
               "moduleId": 0,
-              "start": 7345,
+              "start": 7297,
               "type": "TagDeclarator",
               "value": "arc4"
             },
@@ -7136,10 +7136,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     4.0
                   ],
                   "tag": {
-                    "commentStart": 7098,
-                    "end": 7103,
+                    "commentStart": 7050,
+                    "end": 7055,
                     "moduleId": 0,
-                    "start": 7098,
+                    "start": 7050,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -7166,10 +7166,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                   ],
                   "radius": 4.0,
                   "tag": {
-                    "commentStart": 7169,
-                    "end": 7173,
+                    "commentStart": 7121,
+                    "end": 7125,
                     "moduleId": 0,
-                    "start": 7169,
+                    "start": 7121,
                     "type": "TagDeclarator",
                     "value": "arc2"
                   },
@@ -7190,10 +7190,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     -4.0
                   ],
                   "tag": {
-                    "commentStart": 7272,
-                    "end": 7277,
+                    "commentStart": 7224,
+                    "end": 7229,
                     "moduleId": 0,
-                    "start": 7272,
+                    "start": 7224,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -7220,10 +7220,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                   ],
                   "radius": 4.0,
                   "tag": {
-                    "commentStart": 7345,
-                    "end": 7349,
+                    "commentStart": 7297,
+                    "end": 7301,
                     "moduleId": 0,
-                    "start": 7345,
+                    "start": 7297,
                     "type": "TagDeclarator",
                     "value": "arc4"
                   },
@@ -8513,10 +8513,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     -10.0
                   ],
                   "tag": {
-                    "commentStart": 5611,
-                    "end": 5616,
+                    "commentStart": 5563,
+                    "end": 5568,
                     "moduleId": 0,
-                    "start": 5611,
+                    "start": 5563,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -8543,10 +8543,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                   ],
                   "radius": 3.0,
                   "tag": {
-                    "commentStart": 5702,
-                    "end": 5706,
+                    "commentStart": 5654,
+                    "end": 5658,
                     "moduleId": 0,
-                    "start": 5702,
+                    "start": 5654,
                     "type": "TagDeclarator",
                     "value": "arc2"
                   },
@@ -8567,10 +8567,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     -7.0
                   ],
                   "tag": {
-                    "commentStart": 5829,
-                    "end": 5834,
+                    "commentStart": 5781,
+                    "end": 5786,
                     "moduleId": 0,
-                    "start": 5829,
+                    "start": 5781,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -8597,10 +8597,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                   ],
                   "radius": 3.0,
                   "tag": {
-                    "commentStart": 5917,
-                    "end": 5921,
+                    "commentStart": 5869,
+                    "end": 5873,
                     "moduleId": 0,
-                    "start": 5917,
+                    "start": 5869,
                     "type": "TagDeclarator",
                     "value": "arc4"
                   },
@@ -8621,10 +8621,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     10.0
                   ],
                   "tag": {
-                    "commentStart": 6041,
-                    "end": 6046,
+                    "commentStart": 5993,
+                    "end": 5998,
                     "moduleId": 0,
-                    "start": 6041,
+                    "start": 5993,
                     "type": "TagDeclarator",
                     "value": "line5"
                   },
@@ -8651,10 +8651,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                   ],
                   "radius": 3.0,
                   "tag": {
-                    "commentStart": 6130,
-                    "end": 6134,
+                    "commentStart": 6082,
+                    "end": 6086,
                     "moduleId": 0,
-                    "start": 6130,
+                    "start": 6082,
                     "type": "TagDeclarator",
                     "value": "arc6"
                   },
@@ -8675,10 +8675,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     7.0
                   ],
                   "tag": {
-                    "commentStart": 6254,
-                    "end": 6259,
+                    "commentStart": 6206,
+                    "end": 6211,
                     "moduleId": 0,
-                    "start": 6254,
+                    "start": 6206,
                     "type": "TagDeclarator",
                     "value": "line7"
                   },
@@ -8705,10 +8705,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                   ],
                   "radius": 3.0,
                   "tag": {
-                    "commentStart": 6342,
-                    "end": 6346,
+                    "commentStart": 6294,
+                    "end": 6298,
                     "moduleId": 0,
-                    "start": 6342,
+                    "start": 6294,
                     "type": "TagDeclarator",
                     "value": "arc8"
                   },
@@ -8838,10 +8838,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4160,
-            "end": 4165,
+            "commentStart": 4136,
+            "end": 4141,
             "moduleId": 0,
-            "start": 4160,
+            "start": 4136,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -8852,10 +8852,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4247,
-            "end": 4252,
+            "commentStart": 4223,
+            "end": 4228,
             "moduleId": 0,
-            "start": 4247,
+            "start": 4223,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -8866,10 +8866,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4349,
-            "end": 4354,
+            "commentStart": 4325,
+            "end": 4330,
             "moduleId": 0,
-            "start": 4349,
+            "start": 4325,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -8880,10 +8880,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4452,
-            "end": 4457,
+            "commentStart": 4428,
+            "end": 4433,
             "moduleId": 0,
-            "start": 4452,
+            "start": 4428,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -8894,10 +8894,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4553,
-            "end": 4558,
+            "commentStart": 4529,
+            "end": 4534,
             "moduleId": 0,
-            "start": 4553,
+            "start": 4529,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -8908,10 +8908,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4652,
-            "end": 4657,
+            "commentStart": 4628,
+            "end": 4633,
             "moduleId": 0,
-            "start": 4652,
+            "start": 4628,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -8933,10 +8933,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               3.5
             ],
             "tag": {
-              "commentStart": 4160,
-              "end": 4165,
+              "commentStart": 4136,
+              "end": 4141,
               "moduleId": 0,
-              "start": 4160,
+              "start": 4136,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -8957,10 +8957,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               35.319805
             ],
             "tag": {
-              "commentStart": 4247,
-              "end": 4252,
+              "commentStart": 4223,
+              "end": 4228,
               "moduleId": 0,
-              "start": 4247,
+              "start": 4223,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -8981,10 +8981,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               86.622826
             ],
             "tag": {
-              "commentStart": 4349,
-              "end": 4354,
+              "commentStart": 4325,
+              "end": 4330,
               "moduleId": 0,
-              "start": 4349,
+              "start": 4325,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -9005,10 +9005,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               91.321289
             ],
             "tag": {
-              "commentStart": 4452,
-              "end": 4457,
+              "commentStart": 4428,
+              "end": 4433,
               "moduleId": 0,
-              "start": 4452,
+              "start": 4428,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -9029,10 +9029,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               39.639147
             ],
             "tag": {
-              "commentStart": 4553,
-              "end": 4558,
+              "commentStart": 4529,
+              "end": 4534,
               "moduleId": 0,
-              "start": 4553,
+              "start": 4529,
               "type": "TagDeclarator",
               "value": "line5"
             },
@@ -9053,10 +9053,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               3.499999
             ],
             "tag": {
-              "commentStart": 4652,
-              "end": 4657,
+              "commentStart": 4628,
+              "end": 4633,
               "moduleId": 0,
-              "start": 4652,
+              "start": 4628,
               "type": "TagDeclarator",
               "value": "line6"
             },
@@ -9166,10 +9166,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4160,
-            "end": 4165,
+            "commentStart": 4136,
+            "end": 4141,
             "moduleId": 0,
-            "start": 4160,
+            "start": 4136,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -9180,10 +9180,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4247,
-            "end": 4252,
+            "commentStart": 4223,
+            "end": 4228,
             "moduleId": 0,
-            "start": 4247,
+            "start": 4223,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -9194,10 +9194,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4349,
-            "end": 4354,
+            "commentStart": 4325,
+            "end": 4330,
             "moduleId": 0,
-            "start": 4349,
+            "start": 4325,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -9208,10 +9208,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4452,
-            "end": 4457,
+            "commentStart": 4428,
+            "end": 4433,
             "moduleId": 0,
-            "start": 4452,
+            "start": 4428,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -9222,10 +9222,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4553,
-            "end": 4558,
+            "commentStart": 4529,
+            "end": 4534,
             "moduleId": 0,
-            "start": 4553,
+            "start": 4529,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -9236,10 +9236,10 @@ description: Variables in memory after executing food-service-spatula.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4652,
-            "end": 4657,
+            "commentStart": 4628,
+            "end": 4633,
             "moduleId": 0,
-            "start": 4652,
+            "start": 4628,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -9261,10 +9261,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               3.5
             ],
             "tag": {
-              "commentStart": 4160,
-              "end": 4165,
+              "commentStart": 4136,
+              "end": 4141,
               "moduleId": 0,
-              "start": 4160,
+              "start": 4136,
               "type": "TagDeclarator",
               "value": "line1"
             },
@@ -9285,10 +9285,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               35.319805
             ],
             "tag": {
-              "commentStart": 4247,
-              "end": 4252,
+              "commentStart": 4223,
+              "end": 4228,
               "moduleId": 0,
-              "start": 4247,
+              "start": 4223,
               "type": "TagDeclarator",
               "value": "line2"
             },
@@ -9309,10 +9309,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               86.622826
             ],
             "tag": {
-              "commentStart": 4349,
-              "end": 4354,
+              "commentStart": 4325,
+              "end": 4330,
               "moduleId": 0,
-              "start": 4349,
+              "start": 4325,
               "type": "TagDeclarator",
               "value": "line3"
             },
@@ -9333,10 +9333,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               91.321289
             ],
             "tag": {
-              "commentStart": 4452,
-              "end": 4457,
+              "commentStart": 4428,
+              "end": 4433,
               "moduleId": 0,
-              "start": 4452,
+              "start": 4428,
               "type": "TagDeclarator",
               "value": "line4"
             },
@@ -9357,10 +9357,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               39.639147
             ],
             "tag": {
-              "commentStart": 4553,
-              "end": 4558,
+              "commentStart": 4529,
+              "end": 4534,
               "moduleId": 0,
-              "start": 4553,
+              "start": 4529,
               "type": "TagDeclarator",
               "value": "line5"
             },
@@ -9381,10 +9381,10 @@ description: Variables in memory after executing food-service-spatula.kcl
               3.499999
             ],
             "tag": {
-              "commentStart": 4652,
-              "end": 4657,
+              "commentStart": 4628,
+              "end": 4633,
               "moduleId": 0,
-              "start": 4652,
+              "start": 4628,
               "type": "TagDeclarator",
               "value": "line6"
             },
@@ -9654,10 +9654,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             3.5
           ],
           "tag": {
-            "commentStart": 4160,
-            "end": 4165,
+            "commentStart": 4136,
+            "end": 4141,
             "moduleId": 0,
-            "start": 4160,
+            "start": 4136,
             "type": "TagDeclarator",
             "value": "line1"
           },
@@ -9678,10 +9678,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             35.319805
           ],
           "tag": {
-            "commentStart": 4247,
-            "end": 4252,
+            "commentStart": 4223,
+            "end": 4228,
             "moduleId": 0,
-            "start": 4247,
+            "start": 4223,
             "type": "TagDeclarator",
             "value": "line2"
           },
@@ -9702,10 +9702,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             86.622826
           ],
           "tag": {
-            "commentStart": 4349,
-            "end": 4354,
+            "commentStart": 4325,
+            "end": 4330,
             "moduleId": 0,
-            "start": 4349,
+            "start": 4325,
             "type": "TagDeclarator",
             "value": "line3"
           },
@@ -9726,10 +9726,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             91.321289
           ],
           "tag": {
-            "commentStart": 4452,
-            "end": 4457,
+            "commentStart": 4428,
+            "end": 4433,
             "moduleId": 0,
-            "start": 4452,
+            "start": 4428,
             "type": "TagDeclarator",
             "value": "line4"
           },
@@ -9750,10 +9750,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             39.639147
           ],
           "tag": {
-            "commentStart": 4553,
-            "end": 4558,
+            "commentStart": 4529,
+            "end": 4534,
             "moduleId": 0,
-            "start": 4553,
+            "start": 4529,
             "type": "TagDeclarator",
             "value": "line5"
           },
@@ -9774,10 +9774,10 @@ description: Variables in memory after executing food-service-spatula.kcl
             3.499999
           ],
           "tag": {
-            "commentStart": 4652,
-            "end": 4657,
+            "commentStart": 4628,
+            "end": 4633,
             "moduleId": 0,
-            "start": 4652,
+            "start": 4628,
             "type": "TagDeclarator",
             "value": "line6"
           },
@@ -10658,10 +10658,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     3.5
                   ],
                   "tag": {
-                    "commentStart": 4160,
-                    "end": 4165,
+                    "commentStart": 4136,
+                    "end": 4141,
                     "moduleId": 0,
-                    "start": 4160,
+                    "start": 4136,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
@@ -10682,10 +10682,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     35.319805
                   ],
                   "tag": {
-                    "commentStart": 4247,
-                    "end": 4252,
+                    "commentStart": 4223,
+                    "end": 4228,
                     "moduleId": 0,
-                    "start": 4247,
+                    "start": 4223,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
@@ -10706,10 +10706,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     86.622826
                   ],
                   "tag": {
-                    "commentStart": 4349,
-                    "end": 4354,
+                    "commentStart": 4325,
+                    "end": 4330,
                     "moduleId": 0,
-                    "start": 4349,
+                    "start": 4325,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
@@ -10730,10 +10730,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     91.321289
                   ],
                   "tag": {
-                    "commentStart": 4452,
-                    "end": 4457,
+                    "commentStart": 4428,
+                    "end": 4433,
                     "moduleId": 0,
-                    "start": 4452,
+                    "start": 4428,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
@@ -10754,10 +10754,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     39.639147
                   ],
                   "tag": {
-                    "commentStart": 4553,
-                    "end": 4558,
+                    "commentStart": 4529,
+                    "end": 4534,
                     "moduleId": 0,
-                    "start": 4553,
+                    "start": 4529,
                     "type": "TagDeclarator",
                     "value": "line5"
                   },
@@ -10778,10 +10778,10 @@ description: Variables in memory after executing food-service-spatula.kcl
                     3.499999
                   ],
                   "tag": {
-                    "commentStart": 4652,
-                    "end": 4657,
+                    "commentStart": 4628,
+                    "end": 4633,
                     "moduleId": 0,
-                    "start": 4652,
+                    "start": 4628,
                     "type": "TagDeclarator",
                     "value": "line6"
                   },

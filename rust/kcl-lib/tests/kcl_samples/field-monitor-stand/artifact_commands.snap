@@ -848,7 +848,8 @@ description: Artifact commands field-monitor-stand.kcl
           "[uuid]",
           "[uuid]"
         ],
-        "version": "v2"
+        "version": "v2",
+        "tangent_chain": true
       }
     }
   ]

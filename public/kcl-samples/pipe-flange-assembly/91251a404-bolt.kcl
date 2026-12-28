@@ -17,7 +17,6 @@ export fn bolt() {
     tagEnd = $headEnd,
   )
     |> fillet(
-         tangentChain = false,
          edges = [
            {
              sideFaces = [headRegion.tags.headCircle, headStart]

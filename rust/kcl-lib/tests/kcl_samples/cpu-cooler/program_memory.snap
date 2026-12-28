@@ -50436,10 +50436,10 @@ description: Variables in memory after executing cpu-cooler.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 15399,
-                "end": 15406,
+                "commentStart": 15370,
+                "end": 15377,
                 "moduleId": 5,
-                "start": 15399,
+                "start": 15370,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -50467,10 +50467,10 @@ description: Variables in memory after executing cpu-cooler.kcl
                 ],
                 "radius": 1.7000000000000028,
                 "tag": {
-                  "commentStart": 15399,
-                  "end": 15406,
+                  "commentStart": 15370,
+                  "end": 15377,
                   "moduleId": 5,
-                  "start": 15399,
+                  "start": 15370,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
@@ -50557,10 +50557,10 @@ description: Variables in memory after executing cpu-cooler.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 15399,
-                "end": 15406,
+                "commentStart": 15370,
+                "end": 15377,
                 "moduleId": 5,
-                "start": 15399,
+                "start": 15370,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -50588,10 +50588,10 @@ description: Variables in memory after executing cpu-cooler.kcl
                 ],
                 "radius": 1.7000000000000028,
                 "tag": {
-                  "commentStart": 15399,
-                  "end": 15406,
+                  "commentStart": 15370,
+                  "end": 15377,
                   "moduleId": 5,
-                  "start": 15399,
+                  "start": 15370,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },

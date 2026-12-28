@@ -1,4 +1,10 @@
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import fsZds from '@src/lib/fs-zds'
+import {
+  firstPromptKey,
+  problemPrompt,
+  binaryProblemPrompt,
+} from '@src/lib/zookeeper/composerDrafts'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import {
   type ChatSelection,
@@ -28,7 +34,7 @@ import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
   defineEngineSceneViewExtension,
@@ -38,7 +44,7 @@ import {
   layoutAreaLibraryFacet,
   layoutPaneToolbarsFacet,
 } from '@src/registry/contracts/layout'
-import { observations as routerObservations } from '@src/registry/contracts/router'
+import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { createConversationSelection } from '@src/lib/zookeeper/registry/conversationSelection'
 import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
 import {
@@ -1229,14 +1235,14 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         return
       }
       const router = routerInputs.routerService.required()
-      const origin = router.getLocation().key
+      const origin = router.selection.peek().key
       const result = await homeProjectInputs.homeProjectActionsService
         .required()
         .open(project)
       if (
         !result ||
         openingRequest !== token ||
-        router.getLocation().key !== origin
+        router.selection.peek().key !== origin
       )
         return
       await navigateToConversation(
@@ -1261,7 +1267,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         return
       }
       const router = routerInputs.routerService.required()
-      const originKey = router.getLocation().key
+      const originKey = router.selection.peek().key
       const previousNavigationId = drawerNavigationId
       const session = projectSessionInputs.projectSession.required()
       const outgoingProject = session.project.peek()
@@ -1277,7 +1283,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         const result = await actions.open(project)
         if (!result?.defaultFile) return
         if (projectSwitch.peek() !== request) return
-        const location = router.getLocation()
+        const location = router.selection.peek()
         const state: unknown = location.state
         const followedPreviousSwitch =
           previousNavigationId !== undefined &&
@@ -1443,7 +1449,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         id,
         projectPath,
         intent,
-        fromKey: router.getLocation().key,
+        fromKey: router.selection.peek().key,
         account: accountId.peek(),
       }
       // A blocked router can outlive both the account and its files. Only retain
@@ -1476,13 +1482,51 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         },
       }
     })
+    function canAsk(session: OpenProjectSession) {
+      return (
+        session.project.value.metadata.readWriteAccess &&
+        !!accountId.value &&
+        presentation.value?.opening === session &&
+        !!composer.current.value?.projectKey.value &&
+        !!drafts.current.value
+      )
+    }
+    function appendProblemDraft(
+      session: OpenProjectSession,
+      prompt: string,
+      source?: { path: string | undefined }
+    ) {
+      const attached = presentation.peek()
+      const path = session.project.peek().contents.path
+      const key = composer.current.peek()?.projectKey.peek()
+      const store = drafts.current.peek()?.current.peek()
+      if (
+        !canAsk(session) ||
+        session.signal.aborted ||
+        !attached ||
+        opening.peek() !== session ||
+        attached.controller.projectPath !== path ||
+        (source && attached.activePath?.() !== source.path) ||
+        !key ||
+        (key !== firstPromptKey(path) &&
+          key !==
+            conversationKey(
+              path,
+              attached.controller.currentConversationId.peek()
+            )) ||
+        !store
+      )
+        return new Error('Connect Zookeeper to this project, then try again.')
+      store.get(key).setText((text) => (text ? text + '\n\n' + prompt : prompt))
+      return undefined
+    }
     let stopDestination: (() => void) | undefined
     return {
       start: () => {
         stopDestination = effect(() => {
           const request = pendingDestination.value
           const location =
-            routerInputs.routerService.current.value?.location.value
+            routerInputs.routerService.current.value?.selection.value
           if (!request) return
           const { intent } = request
           if (
@@ -1576,6 +1620,41 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         contribute(layoutPaneToolbarsFacet, () => ({
           id: ZOOKEEPER_PROJECT_DRAWER,
           Component: ProjectDrawer,
+        })),
+        contribute(workspaceAreasFacet, () => ({
+          ...zookeeperArea,
+          fixer: {
+            priority: -1000,
+            actionLabel: 'Ask Zookeeper',
+            binary: {
+              available: canAsk,
+              fix(session, problem) {
+                return appendProblemDraft(
+                  session,
+                  binaryProblemPrompt(
+                    problem,
+                    session.project.peek().contents.path
+                  )
+                )
+              },
+            },
+            text: {
+              available: canAsk,
+              fix({ opening: session, group, problems }) {
+                const path = session.project.peek().contents.path
+                const editor = group.editor
+                const src = editor.src.peek()
+                const file = src
+                  ? fsZds.relative(path, src)
+                  : 'the current file'
+                return appendProblemDraft(
+                  session,
+                  problemPrompt(file, editor.state.doc, problems, path),
+                  { path: src }
+                )
+              },
+            },
+          },
         })),
         provide(zookeeperQuickPromptService, {
           forProject(session) {
