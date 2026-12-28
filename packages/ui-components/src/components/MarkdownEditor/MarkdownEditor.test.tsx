@@ -113,9 +113,7 @@ describe('MarkdownEditor', () => {
   it('preserves explicit pasted destinations even when the label is a URL', async () => {
     const onChange = vi.fn()
     render(<MarkdownEditor id="description" value="" onChange={onChange} />)
-    const { editor } = await screen.findByTestId<
-      HTMLElement & { editor: Editor }
-    >('markdown-editor')
+    const { editor } = await findEditor()
     act(() => {
       editor.view.pasteText('[zoo.dev](example.com/docs) and [Zoo](zoo.dev)')
     })
