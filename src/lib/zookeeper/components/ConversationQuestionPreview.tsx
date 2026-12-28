@@ -35,7 +35,8 @@ function questionChoices(question: string) {
   for (const line of question.split('\n')) {
     const match = /^\s*(?:[-*]|\d+[.)])\s+(.+)$/.exec(line)
     if (match) {
-      choices.push(match[1].trim())
+      const choice = match[1].trim()
+      if (choice) choices.push(choice)
     } else {
       prompt.push(line)
     }
