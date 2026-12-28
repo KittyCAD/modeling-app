@@ -17,6 +17,7 @@ export function ModelTreeSurface({
   connection,
   executionError,
   stale,
+  needsRender,
   readOnly,
   save,
   exportGeometry,
@@ -31,6 +32,7 @@ export function ModelTreeSurface({
   connection?: ReactNode
   executionError?: Error
   stale: boolean
+  needsRender?: boolean
   readOnly: boolean
   save: (changes: SourceChange[]) => Error | undefined
   exportGeometry: (items: Item[], signal: AbortSignal) => Promise<Geometry>
@@ -66,12 +68,19 @@ export function ModelTreeSurface({
       items={rows}
       notice={notice}
       busy={stale}
+      needsRender={needsRender}
       readOnly={readOnly}
-      save={(next) => {
+      save={(next, propertyKeys) => {
         if (!program || stale) {
           return new Error('Wait for the current KCL before editing.')
         }
-        const changes = propertyChanges(source, program, rows, next)
+        const changes = propertyChanges(
+          source,
+          program,
+          rows,
+          next,
+          propertyKeys
+        )
         if (changes.length) {
           return save(changes)
         }

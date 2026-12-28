@@ -31,7 +31,7 @@ const fill = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } })
 
 function openTree() {
-  const save = vi.fn<(item: Item) => undefined | Error>(() => undefined)
+  const save = vi.fn(() => undefined)
   const tree = (parts: Item[], busy = false) => (
     <ModelTree
       items={[...structure, ...parts]}
@@ -64,10 +64,13 @@ it('keeps separate drafts across row and group selection until discarded or appl
   expect(screen.getByLabelText('Property value 1')).toHaveValue('316L')
   expect(save).not.toHaveBeenCalled()
   click('Apply to KCL')
-  expect(save).toHaveBeenCalledWith({
-    ...feed,
-    properties: { Material: '316L' },
-  })
+  expect(save).toHaveBeenCalledWith(
+    {
+      ...feed,
+      properties: { Material: '316L' },
+    },
+    new Map([['Material', 'Material']])
+  )
   executing()
   expect(screen.getByLabelText('Property value 1')).toHaveValue('316L')
   expect(button('Apply to KCL')).toBeDisabled()
@@ -84,6 +87,85 @@ it('keeps separate drafts across row and group selection until discarded or appl
   expect(save).toHaveBeenCalledOnce()
 })
 
+it('follows legacy scene picks without editing a previously selected object', () => {
+  const save = vi.fn(() => undefined)
+  const pane = (...ids: string[]) => (
+    <ModelTree
+      items={[...structure, feed, buffer]}
+      scene={{ selectedBodies: new Set(ids), selectBodies: vi.fn() }}
+      busy={false}
+      readOnly={false}
+      save={save}
+      write={vi.fn()}
+    />
+  )
+  const { rerender } = render(pane('solid-a'))
+  click('Expand all')
+  click('Feed A')
+  click('Edit properties')
+  fill('Tag', 'draft')
+  rerender(pane('solid-b'))
+  expect(button('Buffer B')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('Tag')).toHaveValue('B')
+  fill('Tag', 'B2')
+  click('Apply to KCL')
+  expect(save).toHaveBeenCalledWith(
+    { ...buffer, tag: 'B2', properties: {} },
+    new Map()
+  )
+  rerender(pane('solid-a', 'solid-b'))
+  expect(screen.queryByLabelText('Tag')).toBeNull()
+  rerender(pane('solid-a'))
+  expect(screen.getByLabelText('Tag')).toHaveValue('draft')
+  rerender(pane())
+  expect(screen.queryByLabelText('Tag')).toBeNull()
+})
+
+it('keeps same-named storeys separate and selects only visible parts', () => {
+  const selectBodies = vi.fn(() => undefined)
+  const ground: Item = {
+    id: 'g1',
+    parent: 'hall',
+    kind: 'Storey',
+    name: 'Ground',
+    tag: 'G1',
+  }
+  const items: Item[] = [
+    ...structure,
+    ground,
+    { ...structure[1], id: 'annex', name: 'Annex', tag: 'X' },
+    { ...ground, id: 'g2', parent: 'annex', tag: 'G2' },
+    { ...feed, parent: 'g1' },
+    { ...buffer, parent: 'g2' },
+    {
+      ...feed,
+      id: 'c',
+      tag: 'C',
+      name: 'Third',
+      parent: 'g1',
+      body: 'solid-c',
+    },
+  ]
+  render(
+    <ModelTree
+      items={items}
+      scene={{ selectBodies }}
+      busy={false}
+      readOnly={false}
+      save={vi.fn()}
+      write={vi.fn()}
+    />
+  )
+  click('Storeys')
+  click('Ground · Annex (G2) 1')
+  expect(selectBodies).toHaveBeenLastCalledWith(['solid-b'])
+  click('Ground · Hall (G1) 2')
+  expect(selectBodies).toHaveBeenLastCalledWith(['solid-a', 'solid-c'])
+  fill('Search model tree', 'Feed')
+  click('Ground · Hall (G1) 1')
+  expect(selectBodies).toHaveBeenLastCalledWith(['solid-a'])
+})
+
 it('keeps the same input when a property is renamed or a preceding row is removed', () => {
   const { save } = openTree()
   click('Add property')
@@ -95,10 +177,13 @@ it('keeps the same input when a property is renamed or a preceding row is remove
   click('Remove property 1')
   expect(screen.getByLabelText('Property name 1')).toBe(name)
   click('Apply to KCL')
-  expect(save).toHaveBeenCalledWith({
-    ...feed,
-    properties: { Finish: 'Paint' },
-  })
+  expect(save).toHaveBeenCalledWith(
+    {
+      ...feed,
+      properties: { Finish: 'Paint' },
+    },
+    new Map()
+  )
 })
 
 it('trims keys before checking duplicates and reserved names, preserving value whitespace', () => {
@@ -118,10 +203,13 @@ it('trims keys before checking duplicates and reserved names, preserving value w
   expect(save).not.toHaveBeenCalled()
   fill('Property name 2', ' Pressure ')
   click('Apply to KCL')
-  expect(save).toHaveBeenCalledWith({
-    ...feed,
-    properties: { Material: 'Steel', Pressure: ' 10 bar ' },
-  })
+  expect(save).toHaveBeenCalledWith(
+    {
+      ...feed,
+      properties: { Material: 'Steel', Pressure: ' 10 bar ' },
+    },
+    new Map([['Material', 'Material']])
+  )
 })
 
 it('does not overwrite a newer KCL edit or transfer a removed selection to another object', () => {

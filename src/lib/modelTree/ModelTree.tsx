@@ -23,11 +23,15 @@ import './tree.css'
 
 type Props = {
   items: Item[]
-  save: (item: Item) => undefined | Error
+  save: (
+    item: Item,
+    propertyKeys: ReadonlyMap<string, string>
+  ) => undefined | Error
   write: (signal: AbortSignal) => Promise<string>
   notice?: ReactNode
   readOnly: boolean
   busy: boolean
+  needsRender?: boolean
   scene: {
     close?: () => void
     selectedBodies?: Set<string>
@@ -83,7 +87,7 @@ function Properties({
   items: Item[]
   pending?: Draft
   onDraft: (draft?: Draft) => void
-  save: (i: Item) => undefined | Error
+  save: Props['save']
   disabled: boolean
   readOnly: boolean
 }) {
@@ -119,14 +123,23 @@ function Properties({
           return
         }
         try {
-          const error = save({
-            ...item,
-            parent: draft.parent,
-            kind: draft.kind,
-            name: draft.name.trim(),
-            tag: draft.tag.trim(),
-            properties: propertiesFromPairs(props),
+          const propertyKeys = new Map<string, string>()
+          props.forEach(([key], i) => {
+            if (Object.hasOwn(item.properties ?? {}, rowIds[i])) {
+              propertyKeys.set(rowIds[i], key.trim())
+            }
           })
+          const error = save(
+            {
+              ...item,
+              parent: draft.parent,
+              kind: draft.kind,
+              name: draft.name.trim(),
+              tag: draft.tag.trim(),
+              properties: propertiesFromPairs(props),
+            },
+            propertyKeys
+          )
           if (!error) {
             onDraft()
           }
@@ -296,6 +309,7 @@ export function ModelTree({
   notice,
   readOnly,
   busy,
+  needsRender,
   scene,
 }: Props) {
   const [mode, setMode] = useState<Mode>('Types')
@@ -334,7 +348,7 @@ export function ModelTree({
   const [status, setStatus] = useState('')
   const project = items.find((i) => i.kind === 'Project')
   const groupSelection = selection?.group
-  const current = groupSelection
+  const picked = groupSelection
     ? undefined
     : items.find((i) => i.id === selection?.ids[0])
   // Body IDs can change on each execution. The standalone tree owns its
@@ -394,17 +408,18 @@ export function ModelTree({
       parts.every((p) => p.body && selectedBodies.has(p.body))
     )
   }
+  // The scene can change without a tree click. Keep an assembly selected only
+  // while its exact set of descendants is still selected.
+  const current =
+    !scene.selectedBodies ||
+    (picked && matchesSceneSelection([picked])) ||
+    (picked && !selectedBodies.size && !bodyIds([picked], items).length)
+      ? picked
+      : selectedBodies.size === 1
+        ? items.find((item) => item.body && selectedBodies.has(item.body))
+        : undefined
   function activeItem(n: Item) {
-    if (
-      current === n &&
-      (!scene.selectedBodies || (editing && !selectedBodies.size))
-    ) {
-      return true
-    }
-    if (n.body) {
-      return selectedBodies.has(n.body)
-    }
-    return current === n && matchesSceneSelection([n])
+    return current === n || Boolean(n.body && selectedBodies.has(n.body))
   }
   function row(n: Item, depth: number, nested: boolean): React.ReactNode {
     const children = nested
@@ -473,23 +488,39 @@ export function ModelTree({
       </li>
     )
   }
-  const groups = new Map<string, Item[]>()
+  const groups = new Map<string, { label: string; nodes: Item[] }>()
   if (mode !== 'Relations') {
     for (const item of items) {
       if (mode === 'Storeys' && !isPart(item.kind)) {
         continue
       }
-      const key =
-        mode === 'Types'
-          ? ifcClass(item.kind)
-          : (ancestors(item, items).find((a) => a.kind === 'Storey')?.name ??
-            'No storey assigned')
-      groups.set(key, [...(groups.get(key) ?? []), item])
+      let key = ifcClass(item.kind)
+      let label = key
+      if (mode === 'Storeys') {
+        const path = ancestors(item, items)
+        const storey = path.find((a) => a.kind === 'Storey')
+        key = storey ? `storey:${storey.id}` : 'no-storey'
+        label = storey?.name ?? 'No storey assigned'
+        if (
+          storey &&
+          items.some(
+            (n) => n.kind === 'Storey' && n.name === storey.name && n !== storey
+          )
+        ) {
+          const building = path.find((a) => a.kind === 'Building')
+          label = `${label} · ${building?.name} (${storey.tag})`
+        }
+      }
+      const group = groups.get(key) ?? { label, nodes: [] }
+      if (matches(item)) {
+        group.nodes.push(item)
+      }
+      groups.set(key, group)
     }
   }
   const visibleGroups = [...groups]
-    .filter(([, nodes]) => nodes.some(matches))
-    .sort(([a], [b]) => a.localeCompare(b))
+    .filter(([, group]) => group.nodes.length)
+    .sort(([, a], [, b]) => a.label.localeCompare(b.label))
   const matchCount = items.filter(
     (i) => matches(i) && (mode !== 'Storeys' || isPart(i.kind))
   ).length
@@ -610,7 +641,7 @@ export function ModelTree({
             <ul aria-label={`${mode} tree`}>
               {mode === 'Relations'
                 ? visible.has(project.id) && row(project, 0, true)
-                : visibleGroups.map(([key, nodes]) => (
+                : visibleGroups.map(([key, { label, nodes }]) => (
                     <li key={key}>
                       <div
                         className={
@@ -628,7 +659,7 @@ export function ModelTree({
                           aria-label={
                             (collapsed.has(key) && !filter
                               ? 'Expand '
-                              : 'Collapse ') + key
+                              : 'Collapse ') + label
                           }
                           onClick={() => toggle(key)}
                         >
@@ -648,14 +679,14 @@ export function ModelTree({
                               mode === 'Types' ? glyphs[nodes[0].kind] : 'plane'
                             }
                           />
-                          {key}
+                          <span className="it-name" title={label}>
+                            {label}
+                          </span>
                           <small>{nodes.length}</small>
                         </button>
                       </div>
                       {(!collapsed.has(key) || filter) && (
-                        <ul>
-                          {nodes.filter(matches).map((n) => row(n, 1, false))}
-                        </ul>
+                        <ul>{nodes.map((n) => row(n, 1, false))}</ul>
                       )}
                     </li>
                   ))}
@@ -689,8 +720,8 @@ export function ModelTree({
             }}
             disabled={stale || readOnly}
             readOnly={readOnly}
-            save={(next) => {
-              const error = save(next)
+            save={(next, propertyKeys) => {
+              const error = save(next, propertyKeys)
               if (error instanceof Error) {
                 return error
               }
@@ -701,11 +732,15 @@ export function ModelTree({
         )}
       </div>
       <footer>
-        <output>
-          {status ||
-            (selectedBodies.size === 1
-              ? '1 part selected'
-              : `${selectedBodies.size} parts selected`)}
+        <output aria-live="polite">
+          {needsRender
+            ? 'Render code to refresh'
+            : busy
+              ? 'Updating model…'
+              : status ||
+                (selectedBodies.size === 1
+                  ? '1 part selected'
+                  : `${selectedBodies.size} parts selected`)}
         </output>
         {current && (
           <button

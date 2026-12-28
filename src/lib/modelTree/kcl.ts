@@ -82,7 +82,8 @@ export function propertyChanges(
   source: string,
   program: Program,
   items: Item[],
-  next: Item
+  next: Item,
+  propertyKeys?: ReadonlyMap<string, string>
 ) {
   const before = items.find((i) => i.id === next.id)
   requireIfc(before, 'The selected object was removed.')
@@ -138,10 +139,41 @@ export function propertyChanges(
     }
     return { record, ref }
   }
-  const offset = (byte: number) => toUtf16(byte, source)
+  // The runtime's TextDecoder strips an initial BOM before parsing. The editor keeps it.
+  const prefix = source.startsWith('\uFEFF') ? 1 : 0
+  const parsedSource = source.slice(prefix)
+  const offset = (byte: number) => prefix + toUtf16(byte, parsedSource)
   const changes: SourceChange[] = []
   function replace(expr: Expr, insert: string) {
-    changes.push({ from: offset(expr.start), to: offset(expr.end), insert })
+    const from = offset(expr.start)
+    const to = offset(expr.end)
+    if (expr.type === 'Literal') {
+      requireIfc(
+        source.slice(from, to) === expr.raw,
+        'The tree has changed. Run the current KCL.'
+      )
+    }
+    changes.push({ from, to, insert })
+  }
+  function removeElement(
+    array: Extract<Expr, { type: 'ArrayExpression' }>,
+    ref: Expr
+  ) {
+    const index = array.elements.indexOf(ref)
+    const end = offset(ref.end)
+    const limit = offset(array.elements[index + 1]?.start ?? array.end - 1)
+    const between = source.slice(end, limit)
+    const comma = [
+      ...between.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|,/g),
+    ].find((m) => m[0] === ',')
+    replace(ref, '')
+    if (comma) {
+      changes.push({
+        from: end + comma.index,
+        to: end + comma.index + 1,
+        insert: '',
+      })
+    }
   }
   function addField(record: ObjectExpr, text: string) {
     const from = offset(record.start) + 1
@@ -164,26 +196,50 @@ export function propertyChanges(
     JSON.stringify(pairs) !==
     JSON.stringify(Object.entries(before.properties ?? {}))
   ) {
-    const text =
-      '[' +
-      pairs
-        .map(([k, v]) => `{ key = ${literal(k)}, value = ${literal(v)} }`)
-        .join(', ') +
-      ']'
+    const additions = new Map(pairs)
     const expr = field(record, 'properties')
+    let last: Expr | undefined
     if (expr) {
-      requireIfc(
-        expr.type === 'ArrayExpression' &&
-          expr.elements.every(
-            (p) =>
-              p.type === 'ObjectExpression' &&
-              ['key', 'value'].every((k) => field(p, k)?.type === 'Literal')
-          ),
-        'Edit these computed properties in the KCL editor.'
-      )
-      replace(expr, text)
-    } else {
-      addField(record, `properties = ${text}`)
+      const computed = 'Edit these computed properties in the KCL editor.'
+      requireIfc(expr.type === 'ArrayExpression', computed)
+      for (const pair of expr.elements) {
+        requireIfc(pair.type === 'ObjectExpression', computed)
+        const key = field(pair, 'key')
+        const value = field(pair, 'value')
+        requireIfc(
+          key?.type === 'Literal' &&
+            typeof key.value === 'string' &&
+            value?.type === 'Literal' &&
+            typeof value.value === 'string',
+          computed
+        )
+        const name = key.value.trim()
+        const nextKey = propertyKeys ? propertyKeys.get(name) : name
+        const nextValue = nextKey && additions.get(nextKey)
+        if (!nextKey || nextValue === undefined) {
+          removeElement(expr, pair)
+          continue
+        }
+        additions.delete(nextKey)
+        last = pair
+        if (nextKey !== name) {
+          replace(key, literal(nextKey))
+        }
+        if (nextValue !== value.value) {
+          replace(value, literal(nextValue))
+        }
+      }
+    }
+    if (additions.size) {
+      const text = [...additions]
+        .map(([k, v]) => `{ key = ${literal(k)}, value = ${literal(v)} }`)
+        .join(', ')
+      if (expr) {
+        const from = last ? offset(last.end) : offset(expr.start) + 1
+        changes.push({ from, to: from, insert: last ? `, ${text}` : text })
+      } else {
+        addField(record, `properties = [${text}]`)
+      }
     }
   }
   if (before.parent !== next.parent) {
@@ -202,21 +258,7 @@ export function propertyChanges(
       declaration && declaration.end <= dest.start,
       'Move the child declaration above the destination in KCL first.'
     )
-    const index = oldList.elements.indexOf(ref)
-    const end = offset(ref.end)
-    const limit = offset(oldList.elements[index + 1]?.start ?? oldList.end - 1)
-    const between = source.slice(end, limit)
-    const comma = [
-      ...between.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|,/g),
-    ].find((m) => m[0] === ',')
-    replace(ref, '')
-    if (comma) {
-      changes.push({
-        from: end + comma.index,
-        to: end + comma.index + 1,
-        insert: '',
-      })
-    }
+    removeElement(oldList, ref)
     if (newList) {
       const from = offset(newList.start) + 1
       changes.push({
@@ -228,5 +270,5 @@ export function propertyChanges(
       addField(dest, `children = [${ref.name.name}]`)
     }
   }
-  return changes.sort((a, b) => a.from - b.from)
+  return changes.sort((a, b) => a.from - b.from || a.to - b.to)
 }

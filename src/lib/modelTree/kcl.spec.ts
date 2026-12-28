@@ -1,10 +1,15 @@
+import { EditorState } from '@codemirror/state'
 import { parse, resultIsOk } from '@src/lang/wasm'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { evaluateVariables } from '@src/lib/kcl/execution/runtime'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import fixture from '@src/lib/modelTree/fixtures/two-beams.kcl?raw'
-import { propertyChanges, readKclModel } from '@src/lib/modelTree/kcl'
+import {
+  propertyChanges,
+  readKclModel,
+  type SourceChange,
+} from '@src/lib/modelTree/kcl'
 import { ancestors, partsUnder } from '@src/lib/modelTree/model'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -30,6 +35,81 @@ async function run(source: string) {
   }
   return readKclModel(state.variables)
 }
+function applyChanges(source: string, edits: SourceChange[]) {
+  const editor = EditorState.create({ doc: source })
+  const changes = editor.changes(edits)
+  const updated = changes.apply(editor.doc)
+  expect(changes.invert(editor.doc).apply(updated).toString()).toBe(source)
+  return updated.toString()
+}
+
+async function editBeam(source: string) {
+  const items = await run(source)
+  // The KCL runtime parses decoded bytes, while the editor keeps the BOM.
+  const parsed = parse(
+    new TextDecoder().decode(new TextEncoder().encode(source)),
+    wasm
+  )
+  assert(!(parsed instanceof Error) && resultIsOk(parsed))
+  const beam = items.find((i) => i.id === 'left')
+  assert.isDefined(beam)
+  return (fields: Partial<typeof beam>, keys?: Map<string, string>) =>
+    applyChanges(
+      source,
+      propertyChanges(
+        source,
+        parsed.program,
+        items,
+        { ...beam, ...fields },
+        keys
+      )
+    )
+}
+
+it('keeps edits on the right literal after a byte order mark and Unicode text', async () => {
+  const source = `\uFEFF${fixture.replace('Left rail', 'Räl 🛠')}`
+  const edit = await editBeam(source)
+  const updated = edit({ tag: 'B3' })
+  expect(updated).toBe(source.replace('"B1"', '"B3"'))
+  expect((await run(updated)).find((i) => i.id === 'left')?.tag).toBe('B3')
+})
+
+it('preserves extra KCL fields and comments when editing a property', async () => {
+  const linked = fixture.replace(
+    'value = "Round"',
+    'value = "Round", /* linked */ unit = "mm"'
+  )
+  const source = `${linked}\nunit = leftRail.properties[0].unit\n`
+  const edit = await editBeam(source)
+  const updated = edit({ properties: { Section: 'Square' } })
+  expect(updated).toBe(source.replace('"Round"', '"Square"'))
+  expect((await run(updated)).find((i) => i.id === 'left')?.properties).toEqual(
+    { Section: 'Square' }
+  )
+})
+
+it('tracks retained KCL fields through a simultaneous removal, rename and addition', async () => {
+  const source = fixture.replace(
+    'value = "Round" }',
+    'value = "Round", unit = "mm" }, /* , */ {key = "Finish", value = "Raw"}'
+  )
+  const edit = await editBeam(source)
+  const properties = { Profile: 'Square', Colour: 'Red' }
+  const updated = edit({ properties }, new Map([['Section', 'Profile']]))
+  expect(updated).toContain('unit = "mm"')
+  expect(updated).toContain('/* , */')
+  expect((await run(updated)).find((i) => i.id === 'left')?.properties).toEqual(
+    properties
+  )
+  const cases: Record<string, string>[] = [{}, { Length: '8' }]
+  for (const replacements of cases) {
+    const replaced = edit({ properties: replacements }, new Map())
+    expect(
+      (await run(replaced)).find((i) => i.id === 'left')?.properties
+    ).toEqual(replacements)
+  }
+})
+
 it('reads KCL edits and writes tag, property and parent changes back to the source', async () => {
   const source = fixture
     .replaceAll('leftBody', 'renamedBody')
@@ -49,17 +129,19 @@ it('reads KCL edits and writes tag, property and parent changes back to the sour
   if (parsed instanceof Error || !resultIsOk(parsed)) {
     throw new Error('Invalid test KCL')
   }
+  expect(() =>
+    propertyChanges(source.replace('"B1"', '"Z9"'), parsed.program, items, {
+      ...beam,
+      tag: 'X',
+    })
+  ).toThrow('The tree has changed')
   const edits = propertyChanges(source, parsed.program, items, {
     ...beam,
     parent: 'frame',
     tag: 'BM-TEST',
     properties: { Section: 'Test section' },
   })
-  let updated = source
-  for (const change of edits.toReversed()) {
-    updated =
-      updated.slice(0, change.from) + change.insert + updated.slice(change.to)
-  }
+  const updated = applyChanges(source, edits)
   expect(updated.split('leftRail = {')[0]).toBe(source.split('leftRail = {')[0])
   expect(updated).toContain('body = renamedBody')
   expect(updated).toContain('children = [leftRail, members]')
