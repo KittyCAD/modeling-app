@@ -343,6 +343,7 @@ export interface FeatureTreeReader extends ArtifactVisibilityReader {
     definitions: Uint32Array
   ): { start: number; offset: number; count: number; grouped: boolean }[]
   getOperation(nodeId: FeatureTreeNodeId): Operation | null
+  getOperationForSourceRange(range: SourceRange): Operation | null
 }
 
 export interface OperationsByModule {

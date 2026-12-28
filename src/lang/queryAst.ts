@@ -1,4 +1,3 @@
-import { sourceRangeContains } from '@src/lang/sourceRange'
 import {
   getEntityRefId,
   entityReferenceKey,
@@ -1883,38 +1882,6 @@ export function findOperationArtifact(
     return curDist < bestDist ? cur : best
   })
   return nearest.artifact
-}
-
-export function findOperationForArtifact({
-  artifact,
-  operations,
-}: {
-  artifact: Artifact
-  operations: Operation[]
-}): Operation | undefined {
-  const codeRef = getFaceCodeRef(artifact)
-  const artifactRange = codeRef?.range
-  if (!artifactRange) {
-    return undefined
-  }
-
-  return operations.find((operation) => {
-    if (!('sourceRange' in operation)) {
-      return false
-    }
-
-    const stdlibEntrySourceRange =
-      operation.type === 'StdLibCall'
-        ? operation.stdlibEntrySourceRange
-        : undefined
-
-    return (
-      sourceRangeContains(
-        stdlibEntrySourceRange ?? operation.sourceRange,
-        artifactRange
-      ) || sourceRangeContains(operation.sourceRange, artifactRange)
-    )
-  })
 }
 
 export function findOperationPlaneArtifact(
