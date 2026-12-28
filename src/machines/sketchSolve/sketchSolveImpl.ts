@@ -1,5 +1,4 @@
-import { sketchWorkflow } from '@src/lib/kcl/machine/sketchWorkflow'
-import type { SketchCatalog, SketchInput } from '@src/lib/kcl/sketch/workflow'
+import type { SketchCatalog, SketchTool } from '@src/lib/kcl/sketch/workflow'
 import type {
   ApiObject,
   Expr,
@@ -72,18 +71,9 @@ import {
   toastSketchSolveError,
   toastSketchSolveExecOutcomeErrors,
 } from '@src/machines/sketchSolve/sketchSolveErrors'
-import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
-import {
-  fromCallback,
-  type ActionArgs,
-  type ActorRefFrom,
-  type AnyActorRef,
-  type AssignArgs,
-  type ProvidedActor,
-  assertEvent,
-  fromPromise,
-} from 'xstate'
 
+import type { sketchWorkflow } from '@src/lib/kcl/machine/sketchWorkflow'
+import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 export {
   getObjectSelectionIds,
   isObjectSelectionId,
@@ -93,19 +83,7 @@ export {
   type SketchSpecialTarget,
 } from '@src/machines/sketchSolve/sketchSolveSelection'
 
-export type EquipTool = keyof typeof equipTools
-
-// Type for the spawn function used in XState setup actions
-// This provides better type safety by constraining the actor parameter to valid tool names
-// and ensuring the return type matches the specific tool actor
-export type SpawnToolActor = <K extends EquipTool>(
-  src: K,
-  options?: {
-    id?: string
-    input?: ToolInput
-  }
-) => ActorRefFrom<(typeof equipTools)[K]>
-
+export type EquipTool = SketchTool['id']
 export type SketchSourceChangedEvent = {
   type: 'sketch source changed'
   data: { sketchNames: readonly string[] }
@@ -151,6 +129,7 @@ export type SketchSolveMachineEvent =
       }
     }
   | { type: typeof CHILD_TOOL_DONE_EVENT }
+  | { type: 'exit complete' }
   | UpdateSketchOutcomeEvent
   | { type: 'delete selected' }
   | {
@@ -161,7 +140,6 @@ export type SketchSolveMachineEvent =
       }
     }
   | { type: 'clear draft entities' }
-  | { type: 'delete draft entities' }
   | {
       type: 'start editing constraint'
       data: { constraintId: number }
@@ -207,81 +185,10 @@ export type UpdateSketchOutcomeEvent = {
   }
 }
 
-// Temporary XState adapter. The existing machine expects every tool to be
-// a child actor. Once the last tool moves, the controller calls sketchWorkflow
-// directly and takes over selection reads, draft cleanup and event delivery.
-const workflowActor = fromCallback<SketchInput, ToolInput>(
-  ({ input, receive, sendBack }) => {
-    const { parent } = input
-    if (!parent) {
-      toastSketchSolveError(new Error('A sketch workflow needs a parent'))
-      sendBack({ type: CHILD_TOOL_DONE_EVENT })
-      return
-    }
-    const current = () => parent.getSnapshot().context
-    const session = sketchWorkflow(
-      {
-        input,
-        snapping: parent,
-        publish: (event) => sendToActorIfActive(parent, event),
-        read: () => {
-          const context = current()
-          return {
-            selectedIds: context.selectedIds,
-            objects:
-              context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ??
-              [],
-            sketchId: context.sketchId,
-          }
-        },
-        deleteDraft: () => {
-          const context = current()
-          parent.send({ type: 'clear draft entities' })
-          return deleteDraftEntities({ self: parent, context })
-        },
-      },
-      () => sendBack({ type: CHILD_TOOL_DONE_EVENT })
-    )
-    receive((event) => session?.send(event))
-    return () => {
-      void session?.dispose()
-    }
-  }
-)
-
-export const equipTools = Object.freeze({
-  trimTool: workflowActor,
-  // both use the same tool, opened with a different flag
-  angledRectTool: workflowActor,
-  centerRectTool: workflowActor,
-  cornerRectTool: workflowActor,
-  dimensionTool: workflowActor,
-  pointTool: workflowActor,
-  lineTool: workflowActor,
-  splineTool: workflowActor,
-  centerArcTool: workflowActor,
-  // Temporary while the machine dispatches tools. The catalog owns Circle.
-  circleTool: workflowActor,
-  tangentialArcTool: workflowActor,
-  threePointArcTool: workflowActor,
-  coincidentConstraintTool: workflowActor,
-  midpointConstraintTool: workflowActor,
-  tangentConstraintTool: workflowActor,
-  symmetricConstraintTool: workflowActor,
-  parallelConstraintTool: workflowActor,
-  equalLengthConstraintTool: workflowActor,
-  horizontalConstraintTool: workflowActor,
-  verticalConstraintTool: workflowActor,
-  perpendicularConstraintTool: workflowActor,
-  fixedConstraintTool: workflowActor,
-})
-
-type ToolActorRef = ActorRefFrom<(typeof equipTools)[EquipTool]>
-
 export type SketchSolveContext = {
   sketchTools?: SketchCatalog
   sketchSolveToolName: EquipTool | null
-  childTool?: ToolActorRef
+  childTool?: ReturnType<typeof sketchWorkflow>
   pendingToolName?: EquipTool
   pendingToolKeepSelection?: boolean
   keepSelectionAfterToolCompletion: boolean
@@ -309,30 +216,23 @@ export type SketchSolveContext = {
   kclManager: KclManager
 }
 
-export type SolveActionArgs = ActionArgs<
-  SketchSolveContext,
-  SketchSolveMachineEvent,
-  SketchSolveMachineEvent
->
-
-interface EventLike {
-  type: string
-  [key: PropertyKey]: unknown
+export interface SketchDispatch {
+  getSnapshot(): { status: string; context: SketchSolveContext }
+  send(event: SketchSolveMachineEvent): void
 }
+export type SolveActionArgs = {
+  context: SketchSolveContext
+  self: SketchDispatch
+}
+type SketchUpdate<K extends SketchSolveMachineEvent['type']> =
+  SolveActionArgs & { event: Extract<SketchSolveMachineEvent, { type: K }> }
+export const CHILD_TOOL_DONE_EVENT = 'sketch tool finished'
 
-type SolveAssignArgs<TActor extends ProvidedActor = any> = AssignArgs<
-  SketchSolveContext,
-  SketchSolveMachineEvent,
-  SketchSolveMachineEvent,
-  TActor
->
-
-export const CHILD_TOOL_ID = 'child tool'
-export const CHILD_TOOL_DONE_EVENT = `xstate.done.actor.${CHILD_TOOL_ID}`
-
-export function sendToActorIfActive(
-  actor: Pick<AnyActorRef, 'getSnapshot' | 'send'> | undefined,
-  event: EventLike
+export function sendToActorIfActive<E extends { type: string }>(
+  actor:
+    | { getSnapshot(): { status: string }; send(event: E): void }
+    | undefined,
+  event: E
 ): boolean {
   if (!actor || actor.getSnapshot().status !== 'active') {
     return false
@@ -860,9 +760,10 @@ function getSelectionCoordinatesForIds(
   return nextSelectionCoordinates
 }
 
-export function updateSelectedIds({ event, context }: SolveAssignArgs) {
-  assertEvent(event, 'update selected ids')
-
+export function updateSelectedIds({
+  event,
+  context,
+}: SketchUpdate<'update selected ids'>) {
   const updates: Partial<SketchSolveContext> = {}
 
   // Handle duringAreaSelectIds update (for area select during drag)
@@ -913,9 +814,7 @@ export function updateSelectedIds({ event, context }: SolveAssignArgs) {
 export function updateSelectedIdsFromCodeSelection({
   context,
   event,
-}: SolveAssignArgs): Partial<SketchSolveContext> {
-  assertEvent(event, 'update selected ids from code selection')
-
+}: SketchUpdate<'update selected ids from code selection'>): Partial<SketchSolveContext> {
   const objects = context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects
   if (!objects) {
     return {
@@ -1071,8 +970,7 @@ export function refreshSelectionStyling({ context }: SolveActionArgs) {
 export function updateHoveredId({
   context,
   event,
-}: SolveAssignArgs): Partial<SketchSolveContext> {
-  assertEvent(event, 'update hovered id')
+}: SketchUpdate<'update hovered id'>): Partial<SketchSolveContext> {
   const hoveredId = event.data.hoveredId
   let highlightRanges: SourceRange[] = []
 
@@ -1173,7 +1071,7 @@ function dedupeSourceRanges(sourceRanges: SourceRange[]): SourceRange[] {
 
 export function initializeInitialSceneGraph({
   context,
-}: SolveAssignArgs): Partial<SketchSolveContext> {
+}: SolveActionArgs): Partial<SketchSolveContext> {
   if (context?.sketchExecOutcome?.sceneGraphDelta) {
     // Update the scene graph directly without sending an event
     // This is for initial setup, just rendering existing state
@@ -1369,9 +1267,10 @@ function getSketchSolveScaleFactor(context: SketchSolveContext): number {
   )
 }
 
-export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
-  assertEvent(event, 'update sketch outcome')
-
+export function updateSketchOutcome({
+  event,
+  context,
+}: SketchUpdate<'update sketch outcome'>) {
   if (!event.data.sourceDelta) {
     console.error(
       'updateSketchOutcome: ERROR - No sourceDelta provided',
@@ -1493,8 +1392,9 @@ export function updateSketchOutcome({ event, context }: SolveAssignArgs) {
   }
 }
 
-export function setDraftEntities({ event }: SolveAssignArgs) {
-  assertEvent(event, 'set draft entities')
+export function setDraftEntities({
+  event,
+}: SketchUpdate<'set draft entities'>) {
   return {
     draftEntities: {
       segmentIds: event.data.segmentIds,
@@ -1509,84 +1409,33 @@ export function clearDraftEntities(): Partial<SketchSolveContext> {
   }
 }
 
-export async function deleteDraftEntities({
-  context,
-  self,
-}: Pick<SolveActionArgs, 'context' | 'self'>): Promise<void> {
-  if (!context.draftEntities) {
-    // No draft entities to delete, the always guard will handle the transition
-    return
-  }
-
-  const { segmentIds, constraintIds } = context.draftEntities
-
-  try {
-    const result = await context.rustContext.deleteObjects(
-      SKETCH_FILE_VERSION,
-      context.sketchId,
-      constraintIds,
-      segmentIds,
-      jsAppSettings(context.rustContext.settingsActor)
-    )
-
-    if (result) {
-      // Clear draft entities after successful deletion
-      sendToActorIfActive(self, {
-        type: 'update sketch outcome',
-        data: {
-          sourceDelta: result.kclSource,
-          sceneGraphDelta: result.sceneGraphDelta,
-          writeToDisk: false,
-        },
-      })
-    }
-    // Always clear draft entities, even if deletion failed or returned no result
-    // This allows the exit flow to continue
-    sendToActorIfActive(self, { type: 'clear draft entities' })
-  } catch (error) {
-    console.error('Failed to delete draft entities:', error)
-    toastSketchSolveError(error)
-    // Clear draft entities even on error to allow exit to continue
-    sendToActorIfActive(self, { type: 'clear draft entities' })
-  }
+/** Only the live interaction publishes the deletion. Exit consumes the source directly. */
+export async function deleteDraftEntities({ context, self }: SolveActionArgs) {
+  const result = await removeDraft(context)
+  if (result)
+    sendToActorIfActive(self, {
+      type: 'update sketch outcome',
+      data: {
+        sourceDelta: result.kclSource,
+        sceneGraphDelta: result.sceneGraphDelta,
+        writeToDisk: false,
+      },
+    })
 }
 
-/**
- * Promise-based function for deleting draft entities during exit.
- * Returns the result of deletion (if any) so it can be handled in onDone.
- */
-export async function deleteDraftEntitiesPromise({
-  context,
-}: {
-  context: SketchSolveContext
-}): Promise<{
-  kclSource?: SourceDelta
-  sceneGraphDelta?: SceneGraphDelta
-} | null> {
-  //
-  if (!context.draftEntities) {
-    // No draft entities to delete
-    return null
-  }
-
+async function removeDraft(context: SketchSolveContext) {
+  if (!context.draftEntities) return null
   const { segmentIds, constraintIds } = context.draftEntities
-  //
-
   try {
-    const result = await context.rustContext.deleteObjects(
+    return await context.rustContext.deleteObjects(
       SKETCH_FILE_VERSION,
       context.sketchId,
       constraintIds,
       segmentIds,
       jsAppSettings(context.rustContext.settingsActor)
     )
-
-    //
-    return result || null
   } catch (error) {
-    console.error('Failed to delete draft entities:', error)
     toastSketchSolveError(error)
-    // Return null on error - we'll still clear draft entities in onDone
     return null
   }
 }
@@ -1615,76 +1464,14 @@ export function isSketchBlockSelected(
   )
 }
 
-export function spawnTool(
-  { self, event, context }: SolveAssignArgs,
-  spawn: SpawnToolActor
-): Partial<SketchSolveContext> {
-  // Determine which tool to spawn based on event type
-  let nameOfToolToSpawn: EquipTool
-  let keepSelection = false
-
-  if (event.type === 'equip tool') {
-    nameOfToolToSpawn = event.data.tool
-    keepSelection = event.keepSelection ?? false
-  } else if (event.type === CHILD_TOOL_DONE_EVENT && context.pendingToolName) {
-    nameOfToolToSpawn = context.pendingToolName
-    keepSelection = context.pendingToolKeepSelection ?? false
-  } else {
-    console.error('Cannot determine tool to spawn')
-    return {}
-  }
-  // this type-annotation informs spawn tool of the association between the EquipTools type and the machines in equipTools
-  // It's not an type assertion. TS still checks that _spawn is assignable to SpawnToolActor.
-  const childTool = spawn(nameOfToolToSpawn, {
-    id: CHILD_TOOL_ID,
-    input: {
-      parent: self,
-      toolId: nameOfToolToSpawn,
-      sketchTools: context.sketchTools,
-      sceneInfra: context.sceneInfra,
-      rustContext: context.rustContext,
-      kclManager: context.kclManager,
-      sketchId: context.sketchId,
-      initialSelectionIds: context.selectedIds,
-      initialSelectionCoordinates: context.selectionCoordinates,
-      initialObjects:
-        context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || [],
-      toolVariant: toolVariants[nameOfToolToSpawn],
-      keepSelection,
-    },
-  })
-
-  return {
-    sketchSolveToolName: nameOfToolToSpawn,
-    childTool: childTool,
-    pendingToolName: undefined, // Clear the pending tool after spawning
-    pendingToolKeepSelection: undefined,
-    keepSelectionAfterToolCompletion: keepSelection,
-  }
+export async function tearDownSketchSolve(context: SketchSolveContext) {
+  await context.childTool?.dispose()
+  await context.rustContext.exitSketch(SKETCH_FILE_VERSION, context.sketchId)
+  return removeDraft(context)
 }
 
-export const tearDownSketchSolve = fromPromise(
-  async ({ input }: { input: { context: SketchSolveContext } }) => {
-    // Let the rust side know this sketch is being exited
-    await input.context.rustContext.exitSketch(
-      SKETCH_FILE_VERSION,
-      input.context.sketchId
-    )
-
-    // Only delete if draft entities exist
-    const deleteDraftEntities = !input.context.draftEntities
-      ? Promise.resolve(null)
-      : deleteDraftEntitiesPromise(input)
-
-    return await deleteDraftEntities
-  }
-)
-
 export type ToolInput = {
-  // Only the temporary workflowActor needs the parent reference.
-  parent?: SolveActionArgs['self']
-  // The controller keeps the catalog and requires a tool ID once all tools use it.
-  toolId?: EquipTool
+  toolId: EquipTool
   sketchTools?: SketchCatalog
   sceneInfra: SceneInfra
   rustContext: RustContext
@@ -1693,12 +1480,5 @@ export type ToolInput = {
   initialSelectionIds?: SketchSolveSelectionId[]
   initialSelectionCoordinates?: SelectionCoordinates
   initialObjects?: ApiObject[]
-  toolVariant?: string // eg. 'corner' | 'center' | 'angled' for rectTool
   keepSelection?: boolean
-}
-
-const toolVariants: Record<string, string> = {
-  angledRectTool: 'angled',
-  centerRectTool: 'center',
-  cornerRectTool: 'corner',
 }

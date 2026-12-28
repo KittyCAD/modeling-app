@@ -2023,7 +2023,8 @@ export const modelingMachine = setup({
           invoke: {
             id: 'sketchSolveMachine',
             src: 'sketchSolveMachine',
-            input: ({ context }) => ({
+            input: ({ context, self }) => ({
+              notify: (event) => self.send(event),
               sketchTools: context.sketchTools,
               initialSketchSolvePlane: context.sketchSolveInit,
               sketchId: context.sketchSolveId || 0,

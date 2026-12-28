@@ -369,13 +369,14 @@ export async function openMachineModelingOwner(
       subscribeToPointQueries: picking.subscribeToPointQueries,
     })
     rollback.push(() => stopEngine?.())
-    const commonCommands = [
+    const commonCommands = computed(() => [
       ...createToolbarCommands(
         () => model,
-        () => deps.userFeatures
+        () => deps.userFeatures,
+        context.sketchTools?.value
       ),
       ...createAppCommands(() => model),
-    ]
+    ])
     const {
       Export: _export,
       Make: _make,
@@ -458,7 +459,7 @@ export async function openMachineModelingOwner(
       const dialogModel = scene.selection.model.value
       const dialogSource = context.editor.src.value
       const actorCommands = [
-        ...commonCommands,
+        ...commonCommands.value,
         ...Object.values(projectNamedViews),
         createExperimentalFeaturesCommand({
           scopes: [MODE_MODELING_COMMAND_SCOPE],

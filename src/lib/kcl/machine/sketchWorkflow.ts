@@ -17,10 +17,8 @@ interface Binding {
 }
 
 /**
- * Run one tool in the active sketch. Both the temporary XState adapter and
- * the sketch controller use this function to connect the tool to its view.
- *
- * The caller supplies the current selection and receives edits. If the catalog
+ * Connect the tool chosen by the sketch controller to the active view.
+ * The controller supplies the current selection and receives edits. If the catalog
  * drops or replaces the running tool, let it discard its draft before it exits.
  */
 export function sketchWorkflow(

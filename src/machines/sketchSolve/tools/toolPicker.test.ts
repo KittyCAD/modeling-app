@@ -1,3 +1,5 @@
+import * as Effect from 'effect/Effect'
+import type { ConstraintToolName } from '@src/machines/sketchSolve/tools/constraintToolModel'
 import type {
   ApiConstraint,
   ApiObject,
@@ -10,7 +12,6 @@ import {
   createPointApiObject,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 import {
-  type DirectlyPickableTool,
   getToolForApiObject,
   getToolForConstraintType,
   resolveToolPickerSelection,
@@ -35,7 +36,10 @@ const expectedConstraintTools = {
   Symmetric: 'symmetricConstraintTool',
   Tangent: 'tangentConstraintTool',
   Vertical: 'verticalConstraintTool',
-} satisfies Record<ApiConstraint['type'], DirectlyPickableTool | null>
+} satisfies Record<
+  ApiConstraint['type'],
+  ConstraintToolName | 'dimensionTool' | null
+>
 
 function createHorizontalConstraintApiObject(id: number): ApiObject {
   return {
@@ -106,4 +110,22 @@ describe('toolPicker', () => {
     })
     expect(resolveToolPickerSelection([])).toEqual({ type: 'empty' })
   })
+})
+
+it('only picks a constraint when exactly one active contribution claims it', () => {
+  const constraint = createHorizontalConstraintApiObject(11)
+  const custom = {
+    id: 'sketch.custom' as const,
+    command: { id: 'custom', displayName: 'Custom', description: 'Custom' },
+    pickConstraint: () => true,
+    run: Effect.void,
+  }
+  expect(getToolForApiObject(constraint, [])).toBeUndefined()
+  expect(getToolForApiObject(constraint, [custom])).toBe('sketch.custom')
+  expect(
+    getToolForApiObject(constraint, [
+      custom,
+      { ...custom, id: 'sketch.conflict' },
+    ])
+  ).toBeUndefined()
 })
