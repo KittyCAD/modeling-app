@@ -522,6 +522,13 @@ export const defaultKeymap: KeymapDocument = {
       command: TOOLBAR_COMMAND_IDS.sketchSolve.symmetric,
     },
     {
+      id: 'toolbar.sketch.mirror',
+      title: 'Mirror',
+      when: [MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
+      keystrokes: ['shift+m'],
+      command: TOOLBAR_COMMAND_IDS.sketchSolve.mirror,
+    },
+    {
       id: 'toolbar.sketch.vertical',
       title: 'Vertical',
       when: [MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
