@@ -14,10 +14,7 @@ import {
   testNavigation,
 } from '@src/test-setup/navigation'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
-import {
-  homeComposerArea,
-  zookeeperArea,
-} from '@src/lib/zookeeper/registry/area'
+import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { useProjectNativeMenu } from '@src/lib/projectSession/next/useProjectNativeMenu'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -707,7 +704,7 @@ describe('project screen', () => {
       window.electron = original
     }
   })
-  function setupStepConversion() {
+  function setupStepConversion(readWriteAccess = true) {
     signedIn.value = true
     const user = userEvent.setup()
     const menuOn = vi.fn<NonNullable<Window['electron']>['menuOn']>(
@@ -731,11 +728,21 @@ describe('project screen', () => {
     const startConversation =
       vi.fn<ZookeeperSessionController['startConversation']>()
     const shell = inputs()
-    vi.spyOn(shell.areas, 'peek').mockReturnValue([zookeeperArea])
+    const reveal = vi.fn()
+    vi.spyOn(shell.conversation.prompts, 'peek').mockReturnValue({
+      forProject: () => ({ reveal, ask: vi.fn(), visible: false }),
+      openWithPrompt: vi.fn(),
+      openWithDraft: vi.fn(),
+      attach: vi.fn(),
+    })
     vi.spyOn(shell.conversation.connections, 'peek').mockReturnValue({
       forPath: () => ({ startConversation }),
     } as unknown as ReturnType<typeof shell.conversation.connections.peek>)
-    const session = openProject('Bracket')
+    const project = createSession('Bracket').project.value
+    const session = services.required(projectSessionService).openProject({
+      ...project,
+      metadata: { ...project.metadata, readWriteAccess },
+    })
     renderHook(() => useProjectNativeMenu(shell, session, undefined))
     render(<ModalContainer enterTimeout={0} exitTimeout={0} />)
     const convert = async (name = 'enterprise-free') => {
@@ -748,10 +755,26 @@ describe('project screen', () => {
         menuOn.mock.calls[0][0]({ menuLabel: 'File.Convert' })
       )
     }
-    return { user, convert, open, openExternal, readStep, startConversation }
+    return {
+      user,
+      convert,
+      open,
+      openExternal,
+      readStep,
+      startConversation,
+      reveal,
+    }
   }
+  it('stops File > Convert before the picker in a read-only project', async () => {
+    const { convert, open, startConversation } = setupStepConversion(false)
+    const error = vi.spyOn(toast, 'error').mockReturnValue('error')
+    await convert()
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('editable copy'))
+    expect(open).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
+  })
   it('only reads and sends the selected STEP after confirming File > Convert', async () => {
-    const { user, convert, open, readStep, startConversation } =
+    const { user, convert, open, readStep, startConversation, reveal } =
       setupStepConversion()
 
     await convert()
@@ -771,6 +794,7 @@ describe('project screen', () => {
     expect(within(retry).getByRole('checkbox', checkbox)).not.toBeChecked()
     await user.click(within(retry).getByRole('button', { name: 'Continue' }))
     expect(readStep).toHaveBeenCalledExactlyOnceWith('/parts/plate.stp')
+    expect(reveal).toHaveBeenCalledOnce()
     expect(startConversation).toHaveBeenCalledOnce()
     const prompt = startConversation.mock.calls[0][0]
     expect(prompt?.attachments).toHaveLength(1)

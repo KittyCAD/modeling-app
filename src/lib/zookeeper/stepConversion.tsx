@@ -1,3 +1,8 @@
+import { payments } from '@kittycad/lib'
+import { isStepFile } from '@src/lib/fileExtensions'
+import { createKCClient, kcCall } from '@src/lib/kcClient'
+import type { AuthRegistryService } from '@src/lib/auth/registry/contract'
+import { isErr, trap } from '@src/lib/trap'
 import { Dialog } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
 import openWindow from '@src/lib/openWindow'
@@ -88,7 +93,7 @@ const confirm = create<Props, Choice>(function ConfirmStepConversion({
   )
 })
 
-export async function suggestStepUpgrade() {
+async function suggestStepUpgrade() {
   if ((await confirm({})) === 'confirm')
     await openWindow(withSiteBaseURL('/zoo-pricing'))
 }
@@ -96,7 +101,7 @@ export async function suggestStepUpgrade() {
 const preferenceKey = (id: string) =>
   `zds.zookeeper.user.${id}.skipStepConversionWarning`
 
-export async function confirmStepConversion(
+async function confirmStepConversion(
   fileName: string,
   accountId: string
 ): Promise<Choice> {
@@ -109,10 +114,83 @@ export async function confirmStepConversion(
   return confirm({ fileName })
 }
 
-export function rememberStepConversion(accountId: string) {
+function rememberStepConversion(accountId: string) {
   try {
     localStorage.setItem(preferenceKey(accountId), 'true')
   } catch {
     toast.error('Could not save your STEP conversion preference.')
+  }
+}
+
+// Match Zookeeper's execution_plan_enabled, including Enterprise Free.
+const stepPlans = new Set(['pro', 'team', 'enterprise', 'enterprise-free'])
+
+type Conversion = {
+  signal?: AbortSignal
+  isCurrent: () => boolean
+  start: (text: string, file: File) => Promise<boolean>
+}
+
+export function useStepConversion(auth: () => AuthRegistryService | undefined) {
+  const converting = useRef(false)
+  async function convert({ signal, isCurrent, start }: Conversion) {
+    const electron = window.electron
+    if (!electron) return
+    const accountId = auth()?.user.peek()?.id
+    const token = auth()?.token.peek()
+    if (!accountId || !token)
+      return Promise.reject(new Error('Sign in to convert STEP files.'))
+    const isCurrentConversion = () =>
+      isCurrent() &&
+      auth()?.user.peek()?.id === accountId &&
+      auth()?.token.peek() === token
+    const client = createKCClient(token, undefined, {
+      signal,
+      cache: 'no-store',
+    })
+    const subscription = await kcCall(() =>
+      payments.get_user_subscription({ client })
+    )
+    if (!isCurrentConversion()) return
+    const plan = isErr(subscription)
+      ? undefined
+      : subscription?.modeling_app?.name
+    if (plan === 'free') return suggestStepUpgrade()
+    if (!plan || !stepPlans.has(plan))
+      return Promise.reject(
+        new Error('Could not verify your plan. Try File > Convert again.')
+      )
+    const { canceled, filePaths } = await electron.open({
+      properties: ['openFile'],
+      filters: [{ name: 'STEP', extensions: ['step', 'stp'] }],
+    })
+    if (canceled || !filePaths[0] || !isCurrentConversion()) return
+    const path = filePaths[0]
+    const name = electron.path.basename(path)
+    if (!isStepFile(name))
+      return Promise.reject(new Error('Choose a STEP or STP file.'))
+    const choice = await confirmStepConversion(name, accountId)
+    if (
+      !isCurrentConversion() ||
+      (choice !== 'confirm' && choice !== 'remember')
+    )
+      return
+    const bytes = await electron.readFile(path)
+    if (!isCurrentConversion()) return
+    const accepted = await start(
+      'Reconstruct the attached STEP file as editable, parametric KCL. Preserve existing work.',
+      new File([new Uint8Array(bytes)], name, { type: 'model/step' })
+    )
+    if (accepted && choice === 'remember') rememberStepConversion(accountId)
+  }
+
+  return (target: Conversion) => {
+    if (converting.current) return
+    converting.current = true
+    void convert(target)
+      .finally(() => {
+        converting.current = false
+      })
+      .catch(trap)
   }
 }

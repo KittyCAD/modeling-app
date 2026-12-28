@@ -23,10 +23,18 @@ import { useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
+import { posix } from '@chainner/node-path'
+import toast from 'react-hot-toast'
+import { useStepConversion } from '@src/lib/zookeeper/stepConversion'
+import { useNewProjectChat } from '@src/lib/zookeeper/components/useNewProjectChat'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+
 export function GlobalWorkspaceEffects() {
   useSignals()
   const app = useApp()
   const { auth, commands, settings, registry } = app
+  const convertStep = useStepConversion(() => auth)
+  const { start: startProject } = useNewProjectChat({ onError: toast.error })
   const keymap = registry.optional(keymapService)
   const settingsActor = settings.actor
   useEffect(() => {
@@ -107,6 +115,17 @@ export function GlobalWorkspaceEffects() {
       return openSettingsFromMenu(router, section)
     if (data.menuLabel === 'File.Create project') {
       openCreateProjectCommand()
+    } else if (data.menuLabel === 'File.Convert') {
+      const from = router.selection.peek()
+      convertStep({
+        isCurrent: () => router.selection.peek() === from,
+        start(text, file) {
+          const mode =
+            registry.optional(homeComposerPrompts)?.reasoning.peek() ??
+            settings.current.peek().app.zookeeperMode.user
+          return startProject(text, mode, [file], posix.parse(file.name).name)
+        },
+      })
     } else if (data.menuLabel === 'File.Import project') {
       openImportProjectCommand()
     } else if (data.menuLabel === 'File.Open project') {

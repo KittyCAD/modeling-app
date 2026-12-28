@@ -1,4 +1,8 @@
-import { closeWindowItem } from '@src/menu/fileRole'
+import {
+  closeWindowItem,
+  modelingFileRole,
+  projectFileRole,
+} from '@src/menu/fileRole'
 import type { BrowserWindow, MenuItem } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { editorEditRole } from '@src/menu/editRole'
@@ -42,3 +46,23 @@ it('leaves the close shortcut to the tabbed renderer and keeps the window menu a
   expect(close).toHaveBeenCalledOnce()
   expect(closeWindowItem(owner, false).role).toBe('close')
 })
+
+it.each([
+  ['Home', projectFileRole],
+  ['project', modelingFileRole],
+] as const)(
+  'dispatches File > Convert once from the %s menu',
+  (_, fileRole) => {
+    const send = vi.fn()
+    const owner = { webContents: { send } } as unknown as BrowserWindow
+    const menu = fileRole(owner, { openNewWindow: vi.fn() })
+    const items = (menu.submenu as ZooMenuItemConstructorOptions[]).filter(
+      (item) => item.label === 'Convert'
+    )
+    expect(items).toHaveLength(1)
+    items[0].click!({} as MenuItem, owner, {})
+    expect(send).toHaveBeenCalledExactlyOnceWith('menu-action-clicked', {
+      menuLabel: 'File.Convert',
+    })
+  }
+)

@@ -21,6 +21,14 @@ export const newWindowMenuItem = ({
   click: openNewWindow,
 })
 
+const convertMenuItem = (
+  mainWindow: BrowserWindow
+): ZooMenuItemConstructorOptions => ({
+  label: 'Convert',
+  id: 'File.Convert',
+  click: sendMenuAction(mainWindow, 'File.Convert'),
+})
+
 const importProjectMenuItem = (
   mainWindow: BrowserWindow
 ): ZooMenuItemConstructorOptions => ({
@@ -71,6 +79,7 @@ export const projectFileRole = (
         id: 'File.Add file to project',
         click: sendMenuAction(mainWindow, 'File.Add file to project'),
       },
+      convertMenuItem(mainWindow),
       { type: 'separator' },
       {
         label: 'Preferences',
@@ -149,11 +158,7 @@ export const modelingFileRole = (
         id: 'File.Add file to project',
         click: sendMenuAction(mainWindow, 'File.Add file to project'),
       },
-      {
-        label: 'Convert',
-        id: 'File.Convert',
-        click: sendMenuAction(mainWindow, 'File.Convert'),
-      },
+      convertMenuItem(mainWindow),
       {
         label: EXPORT_MODEL_LABEL,
         id: 'File.Export current part',
