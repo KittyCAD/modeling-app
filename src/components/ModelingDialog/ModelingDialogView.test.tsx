@@ -1,8 +1,10 @@
-import { EditorDialogFrame } from '@src/lib/editors/dialogs/EditorDialogFrame'
 import { createRef, type FormEvent } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { ModelingDialogFields } from '@src/components/ModelingDialog/ModelingDialogView'
+import {
+  ModelingDialogFields,
+  ModelingDialogView,
+} from '@src/components/ModelingDialog/ModelingDialogView'
 import type { DialogField } from '@src/components/ModelingDialog/arguments'
 
 const command = {
@@ -19,7 +21,7 @@ it('keeps submission eligibility, validation feedback, and the host footer acces
   const containerRef = createRef<HTMLDivElement>()
   const view = (canSubmit: boolean) => (
     <div ref={containerRef}>
-      <EditorDialogFrame
+      <ModelingDialogView
         containerRef={containerRef}
         command={command}
         canSubmit={canSubmit}
@@ -32,7 +34,7 @@ it('keeps submission eligibility, validation feedback, and the host footer acces
           Profiles
           <input aria-label="Profiles" />
         </label>
-      </EditorDialogFrame>
+      </ModelingDialogView>
     </div>
   )
   const mounted = render(view(false))
@@ -53,7 +55,7 @@ it('lets an input consume Escape before dismissing the dialog', () => {
   const containerRef = createRef<HTMLDivElement>()
   render(
     <div ref={containerRef}>
-      <EditorDialogFrame
+      <ModelingDialogView
         containerRef={containerRef}
         command={command}
         canSubmit
@@ -65,7 +67,7 @@ it('lets an input consume Escape before dismissing the dialog', () => {
           onKeyDown={(e) => e.preventDefault()}
         />
         <input aria-label="Plain input" />
-      </EditorDialogFrame>
+      </ModelingDialogView>
     </div>
   )
   fireEvent.keyDown(

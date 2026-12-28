@@ -1,5 +1,5 @@
 import { Combobox } from '@headlessui/react'
-import { useCommandSnapshot } from '@src/lib/editors/dialogs/useCommandSnapshot'
+import { useCommandSnapshot } from '@src/lib/commands/useCommandSnapshot'
 import Fuse from 'fuse.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 

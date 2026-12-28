@@ -13,7 +13,7 @@ import {
 import { webSafePathSplit } from '@src/lib/pathUtils'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
-import { useCommandSnapshot } from '@src/lib/editors/dialogs/useCommandSnapshot'
+import { useCommandSnapshot } from '@src/lib/commands/useCommandSnapshot'
 
 const browseButtonClasses =
   'whitespace-nowrap border-none hover:bg-3/60 focus-visible:outline focus-visible:outline-primary'
