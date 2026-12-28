@@ -33,6 +33,11 @@ impl FeatureTreeReader {
         }
     }
 
+    /// Count all recorded operations across modules before filtering or grouping.
+    pub fn operation_count(&self) -> usize {
+        self.history.count()
+    }
+
     fn tree(&self) -> &FeatureTree {
         self.tree
             .get_or_init(|| FeatureTree::build(&self.history, ModuleId::default()))
@@ -595,6 +600,18 @@ mod tests {
             assert_eq!(node.id, FeatureTreeNodeId(index));
         }
         tree
+    }
+
+    #[test]
+    fn count_includes_hidden_calls_and_group_boundaries_without_building_indexes() {
+        let reader = FeatureTreeReader::new(history([
+            (0, vec![call("hide")]),
+            (1, vec![function(), Operation::GroupEnd]),
+        ]));
+        assert_eq!(reader.operation_count(), 3);
+        assert!(reader.tree.get().is_none());
+        assert!(reader.hides.get().is_none());
+        assert_eq!(FeatureTreeReader::new(history([])).operation_count(), 0);
     }
 
     #[test]

@@ -41,7 +41,10 @@ vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'linux' }))
 
 import { Toolbar } from '@src/Toolbar'
 import { getCurrentModuleId } from '@src/lang/wasm'
-import { executeBracketProject } from '@src/lib/kcl/featureTree/testFixtures'
+import {
+  countedExecution,
+  executeBracketProject,
+} from '@src/lib/kcl/featureTree/testFixtures'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { FeatureTreePaneContents } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
@@ -262,6 +265,7 @@ it('opens an imported module at the beginning of its own file', async () => {
 it('reveals legacy Feature Tree parse errors in Code and applies the suggested fix', async () => {
   environment = await setup()
   const { kclManager } = environment.input
+  kclManager.lastSuccessfulOperations = countedExecution(1)
   const source = '@settings(kclVersion = 3.0)\n// π\nanswer = true || false'
   await act(async () => {
     kclManager.editorView.dispatch({
@@ -277,6 +281,9 @@ it('reveals legacy Feature Tree parse errors in Code and applies the suggested f
 
   expect(
     screen.getByText('KCL parse errors are blocking the current feature tree.')
+  ).toBeVisible()
+  expect(
+    screen.getByText(/Showing the last successful feature tree/)
   ).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'View error' }))
   expect(environment.app.layout.openPane).toHaveBeenCalledWith(

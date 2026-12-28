@@ -325,6 +325,7 @@ export interface ArtifactVisibilityReader {
 
 /** IDs belong to this reader only. The snapshot owns the shared WASM handle. */
 export interface FeatureTreeReader extends ArtifactVisibilityReader {
+  getOperationCount(): number
   getRoots(): FeatureTreeRow[]
   getChildren(nodeId: FeatureTreeNodeId): FeatureTreeRow[]
   getOperation(nodeId: FeatureTreeNodeId): Operation | null
