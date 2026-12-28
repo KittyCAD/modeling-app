@@ -112,6 +112,8 @@ function ProjectDrawerView({
   }) {
   useSignals()
   const railRef = useRef<HTMLElement>(null)
+  const railHasKeyboardFocus = () =>
+    Boolean(railRef.current?.querySelector(':focus-visible'))
   const [showProjectChats, setShowProjectChats] = useState(() => {
     try {
       return window.localStorage.getItem(projectChatsVisibleKey) !== 'false'
@@ -128,7 +130,7 @@ function ProjectDrawerView({
       source: ConversationPreviewSource
       anchor?: HTMLElement
     }>(() => {
-      if (!railHovered.current) setExpanded(false)
+      if (!railHovered.current && !railHasKeyboardFocus()) setExpanded(false)
     })
   useLayoutEffect(() => {
     if (!expanded || !preview || preview.anchor) return
@@ -207,7 +209,7 @@ function ProjectDrawerView({
   const question = composing || previewed?.question ? previewed : undefined
   const leaveDrawer = () => {
     if (question) close()
-    else setExpanded(false)
+    else if (!railHasKeyboardFocus()) setExpanded(false)
   }
 
   const activate = (item: RailConversation) => {
