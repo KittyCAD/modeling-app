@@ -1,22 +1,25 @@
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { projectRoute } from '@src/lib/navigation/paths'
-import { routerService } from '@src/lib/navigation/registry/contract'
-import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'
 import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
 import { KclManager } from '@src/lang/KclManager'
 import { lspService } from '@src/lang/lsp/registry/contract'
+import {
+  type AuthRegistryService,
+  authService,
+} from '@src/lib/auth/registry/contract'
 import { type BillingRegistryService, billingService } from '@src/lib/billing'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
-import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
 import { isPlaywright } from '@src/lib/isPlaywright'
+import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { setKclRuntimeFlagsOnWasm } from '@src/lib/kclRuntimeFlags'
 import { layoutService } from '@src/lib/layout/registry/contract'
 import type { LayoutService } from '@src/lib/layout/types'
 import type { MachineManager } from '@src/lib/MachineManager'
+import { projectRoute } from '@src/lib/navigation/paths'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
 import type { Project } from '@src/lib/project'
 import { projectLibrariesFromSettings } from '@src/lib/projectLibraries'
 import { projectWithLibraryOwnership } from '@src/lib/projectLibraryOwnership'
@@ -29,6 +32,7 @@ import { takeViewportScreenshot } from '@src/lib/screenshot'
 import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { onActiveWasmInstance } from '@src/lib/wasmLifecycle'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   buildZookeeperHistoryExtension,
   type PreparedZookeeperPatchFileReplay,
@@ -38,10 +42,6 @@ import {
   UserFeaturesTransition,
   userFeaturesContextHas,
 } from '@src/machines/userFeaturesMachine'
-import {
-  type AuthRegistryService,
-  authService,
-} from '@src/lib/auth/registry/contract'
 import {
   type CommandSystemService,
   commandSystemService,
@@ -95,8 +95,8 @@ import {
   coreRegistryItems,
 } from '@src/registry/registry'
 import {
-  factory as defineFactory,
   slot as createSlot,
+  factory as defineFactory,
   type Extension,
   plugins,
   provide,
@@ -246,8 +246,9 @@ export class App implements AppSubsystems {
       if (
         previous.size === featureIds.size &&
         [...featureIds].every((id) => previous.has(id))
-      )
+      ) {
         return
+      }
       previous = featureIds
       // Feature gates may still be removing views owned by a plugin.
       this.queueRegistry(() => waitForProjectShellSettled(this.registry))
@@ -260,8 +261,9 @@ export class App implements AppSubsystems {
     const startupWasmPromise = this.wasmPromise
     void startupWasmPromise
       .then((instance) => {
-        if (this.wasmPromise === startupWasmPromise)
+        if (this.wasmPromise === startupWasmPromise) {
           return this.setActiveWasmInstance(instance)
+        }
       })
       .catch(reportRejection)
     this.syncUserFeaturesFromAuth(this.auth.actor.getSnapshot())
@@ -439,7 +441,9 @@ export class App implements AppSubsystems {
   private disposeProjectHistoryExtensions: (() => void) | undefined = undefined
   private hasStoppedSubsystems = false
   private stopSubsystems() {
-    if (this.hasStoppedSubsystems) return
+    if (this.hasStoppedSubsystems) {
+      return
+    }
     this.hasStoppedSubsystems = true
     this.registry.optional(projectSessionService)?.closeProject()
     this.closeLegacyProject()
@@ -474,7 +478,9 @@ export class App implements AppSubsystems {
     }
   }
   setActiveWasmInstance = async (wasmInstance: ModuleType) => {
-    if (this.hasStoppedSubsystems) return
+    if (this.hasStoppedSubsystems) {
+      return
+    }
     this.activeWasmInstance = wasmInstance
     this.syncKclRuntimeFlags()
     const wasmPromise = Promise.resolve(wasmInstance)
@@ -740,7 +746,9 @@ export class App implements AppSubsystems {
   }
   private queueRegistry(update: () => Promise<void>): void {
     const next = this.registryWork.then(async () => {
-      if (!this.hasStoppedSubsystems) await update()
+      if (!this.hasStoppedSubsystems) {
+        await update()
+      }
     })
     this.registryWork = next.catch(reportRejection)
   }
@@ -748,7 +756,9 @@ export class App implements AppSubsystems {
 
   /** Stop producers, finish queued graph changes, then await owned resource cleanup. */
   dispose(): Promise<void> {
-    if (this.shutdown) return this.shutdown
+    if (this.shutdown) {
+      return this.shutdown
+    }
     this.stopSubsystems()
     this.shutdown = Promise.all([
       this.registryReady,

@@ -1,20 +1,20 @@
 import { computed, signal } from '@preact/signals-core'
 import { emptyExecState } from '@src/lang/wasm'
-import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import {
+  type AuthRegistryService,
+  authService,
+} from '@src/lib/auth/registry/contract'
 import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
-import { Registry, provide, factory } from 'plankton'
-import { it, expect, vi, onTestFinished } from 'vitest'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { settingsService } from '@src/registry/contracts/settings'
-import {
-  authService,
-  type AuthRegistryService,
-} from '@src/lib/auth/registry/contract'
+import { provideWasmPromise } from '@src/registry/contracts/wasm'
+import { factory, provide, Registry } from 'plankton'
+import { expect, it, onTestFinished, vi } from 'vitest'
 
 const { open, execute, dispose } = vi.hoisted(() => ({
   open: vi.fn(),

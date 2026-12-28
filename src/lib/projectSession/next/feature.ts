@@ -3,15 +3,15 @@ import { effect } from '@preact/signals-core'
 import { reportRejection } from '@src/lib/trap'
 import { observations as userFeaturesObservations } from '@src/registry/contracts/userFeatures'
 import {
-  factory as defineFactory,
   contribute,
-  Facet,
+  factory as defineFactory,
   type Extension,
+  Facet,
   type Factory,
-  slot,
   provide,
-  service,
   type Registry,
+  service,
+  slot,
 } from 'plankton'
 
 const projectShellUpdates = service<{ settled: () => Promise<void> }>(
@@ -50,8 +50,12 @@ export async function waitForProjectShellSettled(
 ) {
   signal?.throwIfAborted()
   const updates = registry.optional(projectShellUpdates)
-  if (!updates) return
-  if (!signal) return updates.settled()
+  if (!updates) {
+    return
+  }
+  if (!signal) {
+    return updates.settled()
+  }
   let onAbort = () => {}
   const aborted = new Promise<never>((_resolve, reject) => {
     onAbort = () => reject(signal.reason)
@@ -89,13 +93,17 @@ export function withUserFeature(
           effect(() => {
             // Publication removes this marker before child cleanup runs. Do not
             // queue a revocation for a gate that is itself being unmounted.
-            if (!mounted.value) return
+            if (!mounted.value) {
+              return
+            }
             const enabled =
               userFeaturesInputs.userFeaturesService.current.value?.has(
                 feature,
                 false
               ) ?? false
-            if (active === enabled) return
+            if (active === enabled) {
+              return
+            }
             active = enabled
             void replacements(() =>
               disposed || !mounted.value

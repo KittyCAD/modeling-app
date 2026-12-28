@@ -1,9 +1,9 @@
 import { effect, untracked } from '@preact/signals-core'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
 import type { ExecutorsService } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
+import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
 import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
 import { acquireKclExecutionPolicy } from '@src/lib/kcl/modeling/executionPolicy'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
@@ -44,7 +44,9 @@ export function createReadOnlyGeometry({
     mode: 'read-only' | 'live' = 'read-only'
   ) => {
     const lease = getExecutors().acquireExecutor(editor)
-    if (isErr(lease)) return lease
+    if (isErr(lease)) {
+      return lease
+    }
     onDispose(lease.release)
     const { executor } = lease
     const settings = getSettings()
@@ -62,7 +64,9 @@ export function createReadOnlyGeometry({
             editor.contents.peek(),
           wasm
         )
-        if (signal.aborted) return new Error('The geometry consumer closed')
+        if (signal.aborted) {
+          return new Error('The geometry consumer closed')
+        }
         return openKclGeometryExecution({
           wasm,
           settings,
@@ -104,15 +108,17 @@ export function createReadOnlyGeometry({
       onDispose(
         effect(() => {
           const state = view.state.value
-          if (state.stale || state.running || state.error || !state.result)
+          if (state.stale || state.running || state.error || !state.result) {
             return
+          }
           if (geometry.runtimeFor(state.result)) {
             recovering = false
             return
           }
           const connection = session.state.value.type
-          if (recovering || connection === 'idle' || connection === 'error')
+          if (recovering || connection === 'idle' || connection === 'error') {
             return
+          }
           recovering = true
           untracked(() => view.refresh())
         })
