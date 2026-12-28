@@ -5,11 +5,6 @@ import {
   type Operation,
   type PreparedOperation,
 } from '@src/lib/commands/operation'
-import { createEditorDialogs } from '@src/lib/editors/dialogs/dialogs'
-import type {
-  CollectDialog,
-  EditorDialogView,
-} from '@src/lib/editors/dialogs/registry/contract'
 import { rewriteAction } from '@src/lib/editors/tools/codeAction'
 import type { EditorSelection } from '@codemirror/state'
 import { isolateHistory } from '@codemirror/commands'
@@ -33,11 +28,7 @@ export interface EditorTool {
   area: string
   needsExecution?: boolean
   refactoring: string
-  collect: (
-    snapshot: ToolSnapshot,
-    input: unknown,
-    dialog: CollectDialog
-  ) => unknown
+  collect: (snapshot: ToolSnapshot, input: unknown) => unknown
 }
 
 export interface Refactoring {
@@ -49,7 +40,6 @@ export interface Refactoring {
 }
 
 export interface ToolCatalog {
-  dialogViews?: ReadonlySignal<readonly EditorDialogView[]>
   tools: ReadonlySignal<readonly EditorTool[]>
   refactorings: ReadonlySignal<readonly Refactoring[]>
 }
@@ -87,7 +77,6 @@ export function createAreaTools(
     afterEdit?: () => Promise<void>
   }
 ) {
-  const dialogs = createEditorDialogs(catalog.dialogViews)
   const available = computed(() =>
     catalog.tools.value.filter((tool) => tool.area === area)
   )
@@ -104,7 +93,6 @@ export function createAreaTools(
   })
   function dispose() {
     closed = true
-    dialogs.dispose()
     cancel?.()
     unsubscribe()
     editor.signal.removeEventListener('abort', dispose)
@@ -180,11 +168,7 @@ export function createAreaTools(
       if (!current()) finish()
     })
     async function plan() {
-      const args = await tool.collect(
-        snapshot,
-        input,
-        dialogs.forInvocation(controller.signal)
-      )
+      const args = await tool.collect(snapshot, input)
       if (!current()) return stale
       if (args instanceof Error) return args
       return provider.plan(snapshot, args)
@@ -266,7 +250,6 @@ export function createAreaTools(
   return {
     operation,
     areaId,
-    dialogs,
     available,
     preview,
     dispose,
