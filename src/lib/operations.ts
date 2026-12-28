@@ -57,6 +57,7 @@ import {
   getArtifactOfTypes,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
+import { findKwArg, isTopLevelModule } from '@src/lang/util'
 import {
   type ArtifactGraph,
   type CallExpressionKw,
@@ -2201,83 +2202,70 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
  * to be used in the command bar edit flow.
  */
 const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
+  ast,
   operation,
   rustContext,
   code,
   artifactGraph,
 }) => {
-  const baseCommand = {
-    name: 'Pattern Linear 3D',
-    groupId: 'modeling',
-  }
-  if (operation.type !== 'StdLibCall') {
-    return { reason: 'Wrong operation type' }
-  }
-
-  /** Version of `toUtf16` bound to our code, for mapping source range values. */
-  const boundToUtf16 = (n: number) => toUtf16(n, code)
-
-  const solids = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
-
-  // 2. Convert the instances argument from a string to a KCL expression
-  const instancesArg = operation.labeledArgs?.['instances']
-  if (!instancesArg || !instancesArg.sourceRange) {
-    return { reason: 'Missing or invalid instances argument' }
+  if (
+    !ast ||
+    operation.type !== 'StdLibCall' ||
+    !isTopLevelModule(operation.sourceRange)
+  ) {
+    return { reason: 'Missing linear pattern in the current file' }
   }
 
-  const instances = await stringToKclExpression(
-    code.slice(...instancesArg.sourceRange.map(boundToUtf16)),
-    rustContext
+  // A cached operation can predate formatting. Its path still identifies the
+  // call, but each argument can move independently within it.
+  const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath)
+  const call = getNodeFromPath<CallExpressionKw>(
+    ast,
+    nodeToEdit,
+    await rustContext.wasmInstancePromise
   )
+  if (
+    isErr(call) ||
+    call.node.type !== 'CallExpressionKw' ||
+    call.node.callee.name.name !== operation.name
+  ) {
+    return { reason: 'Could not find the linear pattern to edit' }
+  }
+
+  const argumentText = (label: string) => {
+    const arg = findKwArg(label, call.node)
+    if (!arg) {
+      return undefined
+    }
+    return code.slice(toUtf16(arg.start, code), toUtf16(arg.end, code))
+  }
+  const instancesText = argumentText('instances')
+  const distanceText = argumentText('distance')
+  const axis = argumentText('axis')
+  if (!instancesText || !distanceText || !axis) {
+    return { reason: 'Missing required linear pattern argument' }
+  }
+
+  const instances = await stringToKclExpression(instancesText, rustContext)
   if (err(instances) || 'errors' in instances) {
     return { reason: "Couldn't retrieve instances argument" }
   }
-
-  // 3. Convert the distance argument from a string to a KCL expression
-  const distanceArg = operation.labeledArgs?.['distance']
-  if (!distanceArg || !distanceArg.sourceRange) {
-    return { reason: 'Missing or invalid distance argument' }
-  }
-
-  const distance = await stringToKclExpression(
-    code.slice(...distanceArg.sourceRange.map((r) => toUtf16(r, code))),
-    rustContext
-  )
+  const distance = await stringToKclExpression(distanceText, rustContext)
   if (err(distance) || 'errors' in distance) {
     return { reason: "Couldn't retrieve distance argument" }
   }
 
-  // 4. Convert the axis argument from a string to a string value
-  // Axis is configured as 'options' inputType, so it should be a string, not a KCL expression
-  const axisResult = extractRequiredStringArgument(code, operation, 'axis')
-  if (typeof axisResult !== 'string') {
-    return { reason: axisResult.error }
-  }
-  const axisString = axisResult
-
-  // 5. Convert the useOriginal argument from a string to a boolean
-  const useOriginalArg = operation.labeledArgs?.['useOriginal']
-  let useOriginal: boolean | undefined
-  if (useOriginalArg && useOriginalArg.sourceRange) {
-    const useOriginalString = code.slice(
-      ...useOriginalArg.sourceRange.map(boundToUtf16)
-    )
-    useOriginal = useOriginalString === 'true'
-  }
-
-  // 6. Assemble the default argument values for the command,
-  // with `nodeToEdit` set, which will let the actor know
-  // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Pattern Linear 3D'] = {
-    solids,
+    solids: retrieveUnlabeledSelectionsForEdit(operation, artifactGraph),
     instances,
     distance,
-    axis: axisString,
-    useOriginal,
-    nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
+    axis,
+    useOriginal: extractBooleanArgument(operation, 'useOriginal'),
+    nodeToEdit,
   }
   return {
-    ...baseCommand,
+    name: 'Pattern Linear 3D',
+    groupId: 'modeling',
     argDefaultValues,
   }
 }
@@ -3929,6 +3917,8 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
       return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
     case 'Helix':
     case 'Sketch':
+    case 'Part':
+    case 'PartInstance':
     case 'Solid':
     case 'Face':
     case 'Plane':
@@ -4011,6 +4001,7 @@ export function getHideOperations(ops: Operation[]): Operation[] {
 }
 
 export interface EnterEditFlowProps {
+  ast?: Node<Program>
   operation: Operation
   code: string
   artifactGraph: ArtifactGraph
@@ -4019,6 +4010,7 @@ export interface EnterEditFlowProps {
 }
 
 export async function enterEditFlow({
+  ast,
   operation,
   code,
   artifact,
@@ -4055,6 +4047,7 @@ export async function enterEditFlow({
   if (stdLibInfo && stdLibInfo.prepareToEdit) {
     if (typeof stdLibInfo.prepareToEdit === 'function') {
       const eventPayload = await stdLibInfo.prepareToEdit({
+        ast,
         operation,
         code,
         artifact,
@@ -4496,6 +4489,8 @@ function artifactIdsInOpValue(value: OpKclValue): string[] {
     // the same reason: no hideable value is passed inside an object.
     case 'TagIdentifier':
     case 'TagDeclarator':
+    case 'Part':
+    case 'PartInstance':
     case 'Object':
     case 'Uuid':
     case 'Bool':

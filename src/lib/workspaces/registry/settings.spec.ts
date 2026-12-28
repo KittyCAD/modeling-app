@@ -18,11 +18,18 @@ it('stores personal Workspace definitions alongside existing layout preferences 
     label: 'Reading',
     defaultScope: 'global' as const,
     defaultVersion: 1,
-    layout: area('welcome', 'global'),
+    scopes: ['global', 'project'] as const,
+    layout: area('files', 'project'),
   }
   const text = serializeConfiguration(
     settingsPayloadToConfiguration(
-      { layout: { workspaces: [workspace], paneOpenBehavior: 'single' } },
+      {
+        layout: {
+          workspaces: [workspace],
+          startupWorkspace: workspace.id,
+          paneOpenBehavior: 'single',
+        },
+      },
       workspaceSettings
     ),
     wasm
@@ -33,5 +40,23 @@ it('stores personal Workspace definitions alongside existing layout preferences 
   if (parsed instanceof Error) throw parsed
   expect(
     configurationToSettingsPayload(parsed, workspaceSettings).layout
-  ).toMatchObject({ workspaces: [workspace], paneOpenBehavior: 'single' })
+  ).toMatchObject({
+    startupWorkspace: workspace.id,
+    workspaces: [workspace],
+    paneOpenBehavior: 'single',
+  })
+})
+
+it('omits Automatic from user TOML and preserves unknown workspace IDs', () => {
+  const binding = workspaceSettings.layout.startupWorkspace.userToml
+  expect(binding.fromToml(undefined)).toBeUndefined()
+  expect(binding.fromToml('')).toBeUndefined()
+  expect(binding.fromToml(42)).toBeUndefined()
+  expect(binding.fromToml('plugin.reports')).toBe('plugin.reports')
+  expect(binding.toToml(undefined)).toBeUndefined()
+  const saved = settingsPayloadToConfiguration(
+    { layout: { startupWorkspace: undefined, paneOpenBehavior: 'single' } },
+    workspaceSettings
+  )
+  expect(saved.settings?.layout).not.toHaveProperty('startup_workspace')
 })

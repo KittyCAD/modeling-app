@@ -31,7 +31,6 @@ const mocks = vi.hoisted(() => ({
     app: { zookeeperMode: { project: undefined, user: undefined } },
   },
   settingsSend: vi.fn(),
-  user: { id: 'user-id', image: 'avatar.png' },
 }))
 
 vi.mock('@headlessui/react', () => ({
@@ -104,9 +103,6 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
-    auth: {
-      useUser: () => mocks.user,
-    },
     projectSignal: {
       value: {
         executingEditor: {
@@ -203,7 +199,6 @@ describe('ZookeeperConversationPaneWrapper', () => {
       controller,
       selectionRanges: mocks.contextModeling.selectionRanges,
       zookeeperMode: mocks.settings.app.zookeeperMode,
-      userAvatarSrc: mocks.user.image,
     })
 
     const changeMode = mocks.paneProps?.onMlCopilotModeChange as (

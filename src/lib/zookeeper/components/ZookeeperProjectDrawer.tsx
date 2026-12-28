@@ -38,16 +38,10 @@ const PROJECT_PAGE_SIZE = 20
 const projectChatsVisibleKey = 'zoo.zookeeper.projectChatsVisible'
 
 type DrawerProps = {
-  inWorkspace?: boolean
   paneToggle: ReactNode
   activeId: ReadonlySignal<string | undefined>
   currentProject: ReadonlySignal<Project | undefined>
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
-  history: {
-    hasMore: ReadonlySignal<boolean>
-    loading: ReadonlySignal<boolean>
-    loadMore(): Promise<Error | undefined>
-  }
   home: ZookeeperHomeService
   open: ReadonlySignal<boolean>
   openProject: (
@@ -81,12 +75,10 @@ export function ZookeeperProjectDrawer(props: DrawerProps) {
 }
 
 function ProjectDrawerView({
-  inWorkspace = false,
   paneToggle,
   activeId,
   currentProject,
   projectModificationTimes,
-  history,
   home,
   open,
   openProject,
@@ -103,7 +95,7 @@ function ProjectDrawerView({
     activeId?: string
     home: Pick<
       ZookeeperHomeService,
-      'conversationsFor' | 'cancelConversation' | 'setPaneOpen'
+      'conversationsFor' | 'cancelConversation' | 'setPaneOpen' | 'history'
     >
     projects: readonly HomeProjectEntry[]
     runAction: (
@@ -114,24 +106,30 @@ function ProjectDrawerView({
   }) {
   useSignals()
   const railRef = useRef<HTMLElement>(null)
+  const railHasKeyboardFocus = () =>
+    Boolean(railRef.current?.querySelector(':focus-visible'))
   const [showProjectChats, setShowProjectChats] = useState(() => {
-    if (inWorkspace) return true
     try {
       return window.localStorage.getItem(projectChatsVisibleKey) !== 'false'
     } catch {
       return true
     }
   })
+  const { history } = home
+  useLayoutEffect(() => {
+    if (showProjectChats) return history?.observeProjects()
+  }, [history, showProjectChats])
   const [expanded, setExpanded] = useState(false)
   const [projectCount, setProjectCount] = useState(PROJECT_PAGE_SIZE)
   const railHovered = useRef(false)
-  const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
-    key: string
-    source: ConversationPreviewSource
-    anchor?: HTMLElement
-  }>(() => {
-    if (!railHovered.current) setExpanded(false)
-  })
+  const { preview, setPreview, keep, close, dismiss, replyInput } =
+    useConversationPreview<{
+      key: string
+      source: ConversationPreviewSource
+      anchor?: HTMLElement
+    }>(() => {
+      if (!railHovered.current && !railHasKeyboardFocus()) setExpanded(false)
+    })
   useLayoutEffect(() => {
     if (!expanded || !preview || preview.anchor) return
     const anchor = railRef.current?.querySelector<HTMLElement>(
@@ -195,8 +193,8 @@ function ProjectDrawerView({
     (row, index) => index < projectCount || row.active
   )
   const hasMoreProjects = visibleRows.length < rows.length
-  const hasMoreHistory = showProjectChats && history.hasMore.value
-  const waitingForPage = !hasMoreProjects && history.loading.value
+  const hasMoreHistory = showProjectChats && history?.hasMore.value
+  const waitingForPage = !hasMoreProjects && history?.loading.value
   const conversations = new Map<string, RailConversation>()
   for (const row of visibleRows) {
     for (const item of row.conversations) conversations.set(item.key, item)
@@ -209,7 +207,7 @@ function ProjectDrawerView({
   const question = composing || previewed?.question ? previewed : undefined
   const leaveDrawer = () => {
     if (question) close()
-    else setExpanded(false)
+    else if (!railHasKeyboardFocus()) setExpanded(false)
   }
 
   const activate = (item: RailConversation) => {
@@ -253,20 +251,12 @@ function ProjectDrawerView({
   return (
     <>
       <div
-        className={
-          inWorkspace
-            ? styles.area
-            : `relative shrink-0 ${showProjectChats ? 'w-[5.5rem]' : 'w-10'}`
-        }
+        className={`relative shrink-0 ${showProjectChats ? 'w-[5.5rem]' : 'w-10'}`}
       >
         <aside
           ref={railRef}
           aria-label="Project drawer"
-          className={
-            inWorkspace
-              ? styles.contents
-              : `absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[min(19rem,75vw)]' : 'w-full'}`
-          }
+          className={`absolute inset-y-0 right-0 z-30 border-l b-4 bg-1 ${expanded ? 'w-[min(19rem,75vw)]' : 'w-full'}`}
           onMouseEnter={() => {
             railHovered.current = true
           }}
@@ -280,37 +270,28 @@ function ProjectDrawerView({
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
-            {!inWorkspace && (
-              <>
-                {' '}
-                <div
-                  className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
-                >
-                  {paneToggle}
-                </div>
-                <button
-                  type="button"
-                  aria-label={projectChatsLabel}
-                  aria-expanded={showProjectChats}
-                  className="m-0 flex h-9 w-full shrink-0 items-center justify-center rounded-none border-0 border-b b-4 bg-transparent p-1 text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary aria-expanded:text-default"
-                  onClick={toggleProjectChats}
-                >
-                  <CustomIcon
-                    name="sidebarRight"
-                    aria-hidden
-                    className="size-5"
-                  />
-                  <Tooltip position="left">{projectChatsLabel}</Tooltip>
-                </button>
-              </>
-            )}
+            <div
+              className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
+            >
+              {paneToggle}
+            </div>
+            <button
+              type="button"
+              aria-label={projectChatsLabel}
+              aria-expanded={showProjectChats}
+              className="m-0 flex h-9 w-full shrink-0 items-center justify-center rounded-none border-0 border-b b-4 bg-transparent p-1 text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary aria-expanded:text-default"
+              onClick={toggleProjectChats}
+            >
+              <CustomIcon name="sidebarRight" aria-hidden className="size-5" />
+              <Tooltip position="left">{projectChatsLabel}</Tooltip>
+            </button>
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={fileOperations}
               watchRemoteThumbnail={watchRemoteThumbnail}
               previewKey={question?.key}
               composingKey={composing ? question?.key : undefined}
-              compact={!inWorkspace && !expanded}
+              compact={!expanded}
               paneOpen={open.value}
               onOpenProject={(row) => {
                 if (row.active) {
@@ -345,7 +326,12 @@ function ProjectDrawerView({
                   if (source === 'thumbnail' && preview.source === 'summary')
                     return
                 }
-                if (source !== 'compose' && !question) return
+                if (
+                  source !== 'compose' &&
+                  (!question || replyInput.current === document.activeElement)
+                ) {
+                  return
+                }
                 if (source === 'thumbnail') setExpanded(false)
                 setPreview({ key, anchor, source })
               }}
@@ -359,13 +345,6 @@ function ProjectDrawerView({
               onThumbnailEnter={() => setExpanded(true)}
               onNewConversation={startNew}
             >
-              {inWorkspace && rows.length === 0 && (
-                <p className="p-3 text-sm text-2">
-                  {history.loading.value
-                    ? 'Loading projects…'
-                    : 'No project chats yet'}
-                </p>
-              )}
               {(hasMoreProjects || hasMoreHistory) && (
                 <div className="flex justify-center p-1">
                   <button
@@ -379,7 +358,7 @@ function ProjectDrawerView({
                         setProjectCount((count) => count + PROJECT_PAGE_SIZE)
                         return
                       }
-                      if (history.loading.peek()) return
+                      if (!history || history.loading.peek()) return
                       void history
                         .loadMore()
                         .then((error) =>
@@ -405,6 +384,7 @@ function ProjectDrawerView({
               key={question.key}
               question={composing ? undefined : question.question}
               anchor={preview.anchor}
+              replyInputRef={replyInput}
               onReply={(answer) =>
                 runAction(question.project, question.id, {
                   type: 'prompt',

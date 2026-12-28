@@ -1487,8 +1487,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999959999993,
-              0.7499999963999996
+              -1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 6630,
@@ -1499,8 +1499,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line1"
             },
             "to": [
-              1.8500000006000006,
-              0.7499999948999996
+              1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -1511,8 +1511,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              1.84999999805,
-              0.7499999941499995
+              1.85,
+              0.75
             ],
             "tag": {
               "commentStart": 6695,
@@ -1523,8 +1523,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line2"
             },
             "to": [
-              1.8499999963499998,
-              1.1499999948999995
+              1.85,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -1535,8 +1535,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              1.8499999954999997,
-              1.1499999950499995
+              1.85,
+              1.15
             ],
             "tag": {
               "commentStart": 6760,
@@ -1547,8 +1547,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line3"
             },
             "to": [
-              -1.8499999848999984,
-              1.1499999953499995
+              -1.85,
+              1.15
             ],
             "type": "ToPoint",
             "units": "m"
@@ -1559,8 +1559,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -1.8499999867499985,
-              1.1499999957999996
+              -1.85,
+              1.15
             ],
             "tag": {
               "commentStart": 6825,
@@ -1571,8 +1571,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line4"
             },
             "to": [
-              -1.8499999904499989,
-              0.7499999956499995
+              -1.85,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -1611,12 +1611,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            -1.8499999959999993,
-            0.7499999963999996
+            -1.85,
+            0.75
           ],
           "to": [
-            -1.8499999959999993,
-            0.7499999963999996
+            -1.85,
+            0.75
           ],
           "units": "m",
           "tag": null,
@@ -1702,7 +1702,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.8499999959999993,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1712,7 +1712,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.7499999963999996,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1724,7 +1724,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.8500000006000006,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1734,7 +1734,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.7499999948999996,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1830,7 +1830,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.84999999805,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1840,7 +1840,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.7499999941499995,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1852,7 +1852,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.8499999963499998,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1862,7 +1862,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 1.1499999948999995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1958,7 +1958,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.8499999954999997,
+                        "n": 1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1968,7 +1968,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 1.1499999950499995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1980,7 +1980,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.8499999848999984,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -1990,7 +1990,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 1.1499999953499995,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2086,7 +2086,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.8499999867499985,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2096,7 +2096,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 1.1499999957999996,
+                        "n": 1.15,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2108,7 +2108,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.8499999904499989,
+                        "n": -1.85,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2118,7 +2118,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.7499999956499995,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2217,8 +2217,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.8499999959999993,
-                    0.7499999963999996
+                    -1.85,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 6630,
@@ -2229,8 +2229,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line1"
                   },
                   "to": [
-                    1.8500000006000006,
-                    0.7499999948999996
+                    1.85,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -2241,25 +2241,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.8500000006000006,
-                    0.7499999948999996
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.84999999805,
-                    0.7499999941499995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.84999999805,
-                    0.7499999941499995
+                    1.85,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 6695,
@@ -2270,8 +2253,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line2"
                   },
                   "to": [
-                    1.8499999963499998,
-                    1.1499999948999995
+                    1.85,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -2282,25 +2265,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.8499999963499998,
-                    1.1499999948999995
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.8499999954999997,
-                    1.1499999950499995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.8499999954999997,
-                    1.1499999950499995
+                    1.85,
+                    1.15
                   ],
                   "tag": {
                     "commentStart": 6760,
@@ -2311,8 +2277,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line3"
                   },
                   "to": [
-                    -1.8499999848999984,
-                    1.1499999953499995
+                    -1.85,
+                    1.15
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -2323,25 +2289,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.8499999848999984,
-                    1.1499999953499995
-                  ],
-                  "tag": null,
-                  "to": [
-                    -1.8499999867499985,
-                    1.1499999957999996
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -1.8499999867499985,
-                    1.1499999957999996
+                    -1.85,
+                    1.15
                   ],
                   "tag": {
                     "commentStart": 6825,
@@ -2352,8 +2301,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line4"
                   },
                   "to": [
-                    -1.8499999904499989,
-                    0.7499999956499995
+                    -1.85,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -2392,12 +2341,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               },
               "start": {
                 "from": [
-                  -1.8499999959999993,
-                  0.7499999963999996
+                  -1.85,
+                  0.75
                 ],
                 "to": [
-                  -1.8499999959999993,
-                  0.7499999963999996
+                  -1.85,
+                  0.75
                 ],
                 "units": "m",
                 "tag": null,
@@ -2427,7 +2376,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -2448,8 +2397,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            -1.8499999959999993,
-            0.7499999963999996
+            -1.85,
+            0.75
           ],
           "tag": {
             "commentStart": 6630,
@@ -2460,8 +2409,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line1"
           },
           "to": [
-            1.8500000006000006,
-            0.7499999948999996
+            1.85,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2472,8 +2421,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            1.84999999805,
-            0.7499999941499995
+            1.85,
+            0.75
           ],
           "tag": {
             "commentStart": 6695,
@@ -2484,8 +2433,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line2"
           },
           "to": [
-            1.8499999963499998,
-            1.1499999948999995
+            1.85,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2496,8 +2445,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            1.8499999954999997,
-            1.1499999950499995
+            1.85,
+            1.15
           ],
           "tag": {
             "commentStart": 6760,
@@ -2508,8 +2457,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line3"
           },
           "to": [
-            -1.8499999848999984,
-            1.1499999953499995
+            -1.85,
+            1.15
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2520,8 +2469,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            -1.8499999867499985,
-            1.1499999957999996
+            -1.85,
+            1.15
           ],
           "tag": {
             "commentStart": 6825,
@@ -2532,8 +2481,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line4"
           },
           "to": [
-            -1.8499999904499989,
-            0.7499999956499995
+            -1.85,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2572,12 +2521,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
       },
       "start": {
         "from": [
-          -1.8499999959999993,
-          0.7499999963999996
+          -1.85,
+          0.75
         ],
         "to": [
-          -1.8499999959999993,
-          0.7499999963999996
+          -1.85,
+          0.75
         ],
         "units": "m",
         "tag": null,
@@ -2641,8 +2590,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "tag": {
             "commentStart": 4102,
@@ -2653,8 +2602,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line1"
           },
           "to": [
-            -0.2625000000002049,
-            0.8046633388240976
+            -0.26249999999999996,
+            0.8046633369868301
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2665,8 +2614,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            -0.2625000000002049,
-            0.8046633388240976
+            -0.26249999999999996,
+            0.8046633369868301
           ],
           "tag": {
             "commentStart": 4179,
@@ -2677,8 +2626,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line2"
           },
           "to": [
-            0.2625000000000789,
-            0.8046633388241028
+            0.2624999999999999,
+            0.8046633369868301
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2689,8 +2638,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            0.2625000000000789,
-            0.8046633388241028
+            0.2624999999999999,
+            0.8046633369868301
           ],
           "tag": {
             "commentStart": 4295,
@@ -2701,8 +2650,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line3"
           },
           "to": [
-            0.5250000000001713,
-            0.3500000000000027
+            0.5249999999999999,
+            0.35
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2713,8 +2662,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            0.5250000000001713,
-            0.3500000000000027
+            0.5249999999999999,
+            0.35
           ],
           "tag": {
             "commentStart": 4451,
@@ -2725,8 +2674,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line4"
           },
           "to": [
-            0.26250000000005214,
-            -0.10466333882410354
+            0.26250000000000007,
+            -0.10466333698683025
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2737,8 +2686,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            0.26250000000005214,
-            -0.10466333882410354
+            0.26250000000000007,
+            -0.10466333698683025
           ],
           "tag": {
             "commentStart": 4567,
@@ -2749,8 +2698,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line5"
           },
           "to": [
-            -0.2625000000002379,
-            -0.10466333882409189
+            -0.26249999999999984,
+            -0.10466333698683021
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2761,8 +2710,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            -0.2625000000002379,
-            -0.10466333882409189
+            -0.26249999999999984,
+            -0.10466333698683021
           ],
           "tag": {
             "commentStart": 4685,
@@ -2773,8 +2722,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line6"
           },
           "to": [
-            -0.5250000000003412,
-            0.35000000000000786
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "type": "ToPoint",
           "units": "m"
@@ -2813,12 +2762,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
       },
       "start": {
         "from": [
-          -0.5250000000003396,
-          0.3500000000000106
+          -0.5249999999999999,
+          0.34999999999999987
         ],
         "to": [
-          -0.5250000000003396,
-          0.3500000000000106
+          -0.5249999999999999,
+          0.34999999999999987
         ],
         "units": "m",
         "tag": null,
@@ -2964,8 +2913,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 4102,
@@ -2976,8 +2925,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -2988,8 +2937,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4179,
@@ -3000,8 +2949,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3012,8 +2961,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4295,
@@ -3024,8 +2973,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3036,8 +2985,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4451,
@@ -3048,8 +2997,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3060,8 +3009,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4567,
@@ -3072,8 +3021,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3084,8 +3033,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4685,
@@ -3096,8 +3045,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3136,12 +3085,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -3223,14 +3172,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "ccw": true,
             "center": [
-              -0.00000000015500000415114012,
-              0.34999999987999997
+              -0.00000000000000000024499998899387875,
+              0.35
             ],
             "from": [
-              0.17499999984999998,
-              0.34999999998
+              0.175,
+              0.35
             ],
-            "radius": 0.175000000005,
+            "radius": 0.175,
             "tag": {
               "commentStart": 10347,
               "end": 10354,
@@ -3240,8 +3189,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "circle2"
             },
             "to": [
-              0.17499999984999998,
-              0.34999999998
+              0.175,
+              0.35
             ],
             "type": "Circle",
             "units": "m"
@@ -3280,12 +3229,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "to": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "units": "m",
           "tag": null,
@@ -3328,14 +3277,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
           },
           "ccw": true,
           "center": [
-            -0.00000000015500000415114012,
-            0.34999999987999997
+            -0.00000000000000000024499998899387875,
+            0.35
           ],
           "from": [
-            0.17499999984999998,
-            0.34999999998
+            0.175,
+            0.35
           ],
-          "radius": 0.175000000005,
+          "radius": 0.175,
           "tag": {
             "commentStart": 10347,
             "end": 10354,
@@ -3345,8 +3294,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "circle2"
           },
           "to": [
-            0.17499999984999998,
-            0.34999999998
+            0.175,
+            0.35
           ],
           "type": "Circle",
           "units": "m"
@@ -3385,12 +3334,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
       },
       "start": {
         "from": [
-          0.34999999977499996,
-          0.34999999959999994
+          0.35,
+          0.35
         ],
         "to": [
-          0.34999999977499996,
-          0.34999999959999994
+          0.35,
+          0.35
         ],
         "units": "m",
         "tag": null,
@@ -3492,8 +3441,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -1.9499999959999994,
-              0.3999999993999999
+              -1.9500000000000002,
+              0.4
             ],
             "tag": {
               "commentStart": 2904,
@@ -3504,8 +3453,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line1"
             },
             "to": [
-              1.950000000200001,
-              0.3999999985999999
+              1.9500000000000002,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3516,8 +3465,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              1.9499999973500004,
-              0.3999999981999999
+              1.9500000000000002,
+              0.4
             ],
             "tag": {
               "commentStart": 2969,
@@ -3528,8 +3477,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line2"
             },
             "to": [
-              1.9499999954500002,
-              0.7500000019000002
+              1.9500000000000002,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3540,8 +3489,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              1.9499999945000002,
-              0.7500000016500001
+              1.9500000000000002,
+              0.75
             ],
             "tag": {
               "commentStart": 3034,
@@ -3552,8 +3501,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line3"
             },
             "to": [
-              -1.9499999842999984,
-              0.7500000011500001
+              -1.9500000000000002,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3564,8 +3513,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -1.9499999862499986,
-              0.7500000004
+              -1.9500000000000002,
+              0.75
             ],
             "tag": {
               "commentStart": 3099,
@@ -3576,8 +3525,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line4"
             },
             "to": [
-              -1.949999990149999,
-              0.3999999989999999
+              -1.9500000000000002,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -3616,12 +3565,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            -1.9499999959999994,
-            0.3999999993999999
+            -1.9500000000000002,
+            0.4
           ],
           "to": [
-            -1.9499999959999994,
-            0.3999999993999999
+            -1.9500000000000002,
+            0.4
           ],
           "units": "m",
           "tag": null,
@@ -3707,7 +3656,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.9499999959999994,
+                        "n": -1.9500000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3717,7 +3666,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.3999999993999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3729,7 +3678,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.950000000200001,
+                        "n": 1.9500000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3739,7 +3688,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.3999999985999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3835,7 +3784,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.9499999973500004,
+                        "n": 1.9500000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3845,7 +3794,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.3999999981999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3857,7 +3806,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.9499999954500002,
+                        "n": 1.9500000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3867,7 +3816,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.7500000019000002,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3963,7 +3912,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.9499999945000002,
+                        "n": 1.9500000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3973,7 +3922,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.7500000016500001,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3985,7 +3934,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.9499999842999984,
+                        "n": -1.9500000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3995,7 +3944,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.7500000011500001,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4091,7 +4040,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.9499999862499986,
+                        "n": -1.9500000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4101,7 +4050,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.7500000004,
+                        "n": 0.75,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4113,7 +4062,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.949999990149999,
+                        "n": -1.9500000000000002,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4123,7 +4072,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.3999999989999999,
+                        "n": 0.4,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -4222,8 +4171,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.9499999959999994,
-                    0.3999999993999999
+                    -1.9500000000000002,
+                    0.4
                   ],
                   "tag": {
                     "commentStart": 2904,
@@ -4234,8 +4183,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line1"
                   },
                   "to": [
-                    1.950000000200001,
-                    0.3999999985999999
+                    1.9500000000000002,
+                    0.4
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -4246,25 +4195,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.950000000200001,
-                    0.3999999985999999
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.9499999973500004,
-                    0.3999999981999999
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.9499999973500004,
-                    0.3999999981999999
+                    1.9500000000000002,
+                    0.4
                   ],
                   "tag": {
                     "commentStart": 2969,
@@ -4275,8 +4207,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line2"
                   },
                   "to": [
-                    1.9499999954500002,
-                    0.7500000019000002
+                    1.9500000000000002,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -4287,25 +4219,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.9499999954500002,
-                    0.7500000019000002
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.9499999945000002,
-                    0.7500000016500001
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.9499999945000002,
-                    0.7500000016500001
+                    1.9500000000000002,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 3034,
@@ -4316,8 +4231,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line3"
                   },
                   "to": [
-                    -1.9499999842999984,
-                    0.7500000011500001
+                    -1.9500000000000002,
+                    0.75
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -4328,25 +4243,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.9499999842999984,
-                    0.7500000011500001
-                  ],
-                  "tag": null,
-                  "to": [
-                    -1.9499999862499986,
-                    0.7500000004
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -1.9499999862499986,
-                    0.7500000004
+                    -1.9500000000000002,
+                    0.75
                   ],
                   "tag": {
                     "commentStart": 3099,
@@ -4357,8 +4255,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line4"
                   },
                   "to": [
-                    -1.949999990149999,
-                    0.3999999989999999
+                    -1.9500000000000002,
+                    0.4
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -4397,12 +4295,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               },
               "start": {
                 "from": [
-                  -1.9499999959999994,
-                  0.3999999993999999
+                  -1.9500000000000002,
+                  0.4
                 ],
                 "to": [
-                  -1.9499999959999994,
-                  0.3999999993999999
+                  -1.9500000000000002,
+                  0.4
                 ],
                 "units": "m",
                 "tag": null,
@@ -4432,7 +4330,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -4453,8 +4351,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            -1.9499999959999994,
-            0.3999999993999999
+            -1.9500000000000002,
+            0.4
           ],
           "tag": {
             "commentStart": 2904,
@@ -4465,8 +4363,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line1"
           },
           "to": [
-            1.950000000200001,
-            0.3999999985999999
+            1.9500000000000002,
+            0.4
           ],
           "type": "ToPoint",
           "units": "m"
@@ -4477,8 +4375,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            1.9499999973500004,
-            0.3999999981999999
+            1.9500000000000002,
+            0.4
           ],
           "tag": {
             "commentStart": 2969,
@@ -4489,8 +4387,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line2"
           },
           "to": [
-            1.9499999954500002,
-            0.7500000019000002
+            1.9500000000000002,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -4501,8 +4399,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            1.9499999945000002,
-            0.7500000016500001
+            1.9500000000000002,
+            0.75
           ],
           "tag": {
             "commentStart": 3034,
@@ -4513,8 +4411,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line3"
           },
           "to": [
-            -1.9499999842999984,
-            0.7500000011500001
+            -1.9500000000000002,
+            0.75
           ],
           "type": "ToPoint",
           "units": "m"
@@ -4525,8 +4423,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "sourceRange": []
           },
           "from": [
-            -1.9499999862499986,
-            0.7500000004
+            -1.9500000000000002,
+            0.75
           ],
           "tag": {
             "commentStart": 3099,
@@ -4537,8 +4435,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "line4"
           },
           "to": [
-            -1.949999990149999,
-            0.3999999989999999
+            -1.9500000000000002,
+            0.4
           ],
           "type": "ToPoint",
           "units": "m"
@@ -4577,12 +4475,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
       },
       "start": {
         "from": [
-          -1.9499999959999994,
-          0.3999999993999999
+          -1.9500000000000002,
+          0.4
         ],
         "to": [
-          -1.9499999959999994,
-          0.3999999993999999
+          -1.9500000000000002,
+          0.4
         ],
         "units": "m",
         "tag": null,
@@ -4703,8 +4601,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -1.9499999959999994,
-              0.3999999993999999
+              -1.9500000000000002,
+              0.4
             ],
             "tag": {
               "commentStart": 2904,
@@ -4715,8 +4613,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line1"
             },
             "to": [
-              1.950000000200001,
-              0.3999999985999999
+              1.9500000000000002,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4727,8 +4625,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              1.9499999973500004,
-              0.3999999981999999
+              1.9500000000000002,
+              0.4
             ],
             "tag": {
               "commentStart": 2969,
@@ -4739,8 +4637,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line2"
             },
             "to": [
-              1.9499999954500002,
-              0.7500000019000002
+              1.9500000000000002,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4751,8 +4649,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              1.9499999945000002,
-              0.7500000016500001
+              1.9500000000000002,
+              0.75
             ],
             "tag": {
               "commentStart": 3034,
@@ -4763,8 +4661,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line3"
             },
             "to": [
-              -1.9499999842999984,
-              0.7500000011500001
+              -1.9500000000000002,
+              0.75
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4775,8 +4673,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -1.9499999862499986,
-              0.7500000004
+              -1.9500000000000002,
+              0.75
             ],
             "tag": {
               "commentStart": 3099,
@@ -4787,8 +4685,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line4"
             },
             "to": [
-              -1.949999990149999,
-              0.3999999989999999
+              -1.9500000000000002,
+              0.4
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4827,12 +4725,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            -1.9499999959999994,
-            0.3999999993999999
+            -1.9500000000000002,
+            0.4
           ],
           "to": [
-            -1.9499999959999994,
-            0.3999999993999999
+            -1.9500000000000002,
+            0.4
           ],
           "units": "m",
           "tag": null,
@@ -4975,8 +4873,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 4102,
@@ -4987,8 +4885,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -4999,8 +4897,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4179,
@@ -5011,8 +4909,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5023,8 +4921,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4295,
@@ -5035,8 +4933,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5047,8 +4945,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4451,
@@ -5059,8 +4957,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5071,8 +4969,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4567,
@@ -5083,8 +4981,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5095,8 +4993,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4685,
@@ -5107,8 +5005,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5147,12 +5045,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -5303,8 +5201,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 4102,
@@ -5315,8 +5213,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5327,8 +5225,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4179,
@@ -5339,8 +5237,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5351,8 +5249,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4295,
@@ -5363,8 +5261,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5375,8 +5273,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4451,
@@ -5387,8 +5285,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5399,8 +5297,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4567,
@@ -5411,8 +5309,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5423,8 +5321,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4685,
@@ -5435,8 +5333,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -5475,12 +5373,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -5554,10 +5452,10 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 12492,
-                "end": 12499,
+                "commentStart": 12510,
+                "end": 12517,
                 "moduleId": 0,
-                "start": 12492,
+                "start": 12510,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
@@ -5576,24 +5474,24 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  0.6749999987899999,
+                  0.675,
                   0.95
                 ],
                 "from": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
-                "radius": 0.1599999993650001,
+                "radius": 0.16000000000000003,
                 "tag": {
-                  "commentStart": 12492,
-                  "end": 12499,
+                  "commentStart": 12510,
+                  "end": 12517,
                   "moduleId": 0,
-                  "start": 12492,
+                  "start": 12510,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
                 "to": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
                 "type": "Circle",
@@ -5633,11 +5531,11 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "to": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "units": "m",
@@ -5685,24 +5583,24 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  0.6749999987899999,
+                  0.675,
                   0.95
                 ],
                 "from": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
-                "radius": 0.1599999993650001,
+                "radius": 0.16000000000000003,
                 "tag": {
-                  "commentStart": 12492,
-                  "end": 12499,
+                  "commentStart": 12510,
+                  "end": 12517,
                   "moduleId": 0,
-                  "start": 12492,
+                  "start": 12510,
                   "type": "TagDeclarator",
                   "value": "circle1"
                 },
                 "to": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
                 "type": "Circle",
@@ -5742,11 +5640,11 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "to": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "units": "m",
@@ -5846,24 +5744,24 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               },
               "ccw": true,
               "center": [
-                0.6749999987899999,
+                0.675,
                 0.95
               ],
               "from": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
-              "radius": 0.1599999993650001,
+              "radius": 0.16000000000000003,
               "tag": {
-                "commentStart": 12492,
-                "end": 12499,
+                "commentStart": 12510,
+                "end": 12517,
                 "moduleId": 0,
-                "start": 12492,
+                "start": 12510,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
               "to": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "type": "Circle",
@@ -5903,11 +5801,11 @@ description: Variables in memory after executing stylized-mini-bus.kcl
           },
           "start": {
             "from": [
-              0.834999998155,
+              0.8350000000000001,
               0.95
             ],
             "to": [
-              0.834999998155,
+              0.8350000000000001,
               0.95
             ],
             "units": "m",
@@ -5942,24 +5840,24 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               },
               "ccw": true,
               "center": [
-                0.6749999987899999,
+                0.675,
                 0.95
               ],
               "from": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
-              "radius": 0.1599999993650001,
+              "radius": 0.16000000000000003,
               "tag": {
-                "commentStart": 12492,
-                "end": 12499,
+                "commentStart": 12510,
+                "end": 12517,
                 "moduleId": 0,
-                "start": 12492,
+                "start": 12510,
                 "type": "TagDeclarator",
                 "value": "circle1"
               },
               "to": [
-                0.834999998155,
+                0.8350000000000001,
                 0.95
               ],
               "type": "Circle",
@@ -5999,11 +5897,11 @@ description: Variables in memory after executing stylized-mini-bus.kcl
           },
           "start": {
             "from": [
-              0.834999998155,
+              0.8350000000000001,
               0.95
             ],
             "to": [
-              0.834999998155,
+              0.8350000000000001,
               0.95
             ],
             "units": "m",
@@ -6053,7 +5951,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.834999998155,
+                        "n": 0.8350000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6075,7 +5973,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.6749999987899999,
+                        "n": 0.675,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6185,24 +6083,24 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.6749999987899999,
+                    0.675,
                     0.95
                   ],
                   "from": [
-                    0.834999998155,
+                    0.8350000000000001,
                     0.95
                   ],
-                  "radius": 0.1599999993650001,
+                  "radius": 0.16000000000000003,
                   "tag": {
-                    "commentStart": 12492,
-                    "end": 12499,
+                    "commentStart": 12510,
+                    "end": 12517,
                     "moduleId": 0,
-                    "start": 12492,
+                    "start": 12510,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
                   "to": [
-                    0.834999998155,
+                    0.8350000000000001,
                     0.95
                   ],
                   "type": "Circle",
@@ -6242,11 +6140,11 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               },
               "start": {
                 "from": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
                 "to": [
-                  0.834999998155,
+                  0.8350000000000001,
                   0.95
                 ],
                 "units": "m",
@@ -6425,8 +6323,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 4102,
@@ -6437,8 +6335,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6449,8 +6347,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4179,
@@ -6461,8 +6359,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6473,8 +6371,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4295,
@@ -6485,8 +6383,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6497,8 +6395,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4451,
@@ -6509,8 +6407,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6521,8 +6419,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4567,
@@ -6533,8 +6431,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6545,8 +6443,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4685,
@@ -6557,8 +6455,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6597,12 +6495,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -6764,8 +6662,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.5250000000003396,
-              0.3500000000000106
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "tag": {
               "commentStart": 4102,
@@ -6776,8 +6674,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line1"
             },
             "to": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6788,8 +6686,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002049,
-              0.8046633388240976
+              -0.26249999999999996,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4179,
@@ -6800,8 +6698,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line2"
             },
             "to": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6812,8 +6710,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.2625000000000789,
-              0.8046633388241028
+              0.2624999999999999,
+              0.8046633369868301
             ],
             "tag": {
               "commentStart": 4295,
@@ -6824,8 +6722,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line3"
             },
             "to": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6836,8 +6734,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.5250000000001713,
-              0.3500000000000027
+              0.5249999999999999,
+              0.35
             ],
             "tag": {
               "commentStart": 4451,
@@ -6848,8 +6746,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line4"
             },
             "to": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6860,8 +6758,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              0.26250000000005214,
-              -0.10466333882410354
+              0.26250000000000007,
+              -0.10466333698683025
             ],
             "tag": {
               "commentStart": 4567,
@@ -6872,8 +6770,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line5"
             },
             "to": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6884,8 +6782,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "sourceRange": []
             },
             "from": [
-              -0.2625000000002379,
-              -0.10466333882409189
+              -0.26249999999999984,
+              -0.10466333698683021
             ],
             "tag": {
               "commentStart": 4685,
@@ -6896,8 +6794,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "line6"
             },
             "to": [
-              -0.5250000000003412,
-              0.35000000000000786
+              -0.5249999999999999,
+              0.34999999999999987
             ],
             "type": "ToPoint",
             "units": "m"
@@ -6936,12 +6834,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "to": [
-            -0.5250000000003396,
-            0.3500000000000106
+            -0.5249999999999999,
+            0.34999999999999987
           ],
           "units": "m",
           "tag": null,
@@ -8142,10 +8040,10 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 13366,
-                "end": 13371,
+                "commentStart": 13384,
+                "end": 13389,
                 "moduleId": 0,
-                "start": 13366,
+                "start": 13384,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
@@ -8156,10 +8054,10 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 13431,
-                "end": 13436,
+                "commentStart": 13449,
+                "end": 13454,
                 "moduleId": 0,
-                "start": 13431,
+                "start": 13449,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
@@ -8170,10 +8068,10 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 13496,
-                "end": 13501,
+                "commentStart": 13514,
+                "end": 13519,
                 "moduleId": 0,
-                "start": 13496,
+                "start": 13514,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
@@ -8184,10 +8082,10 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 13561,
-                "end": 13566,
+                "commentStart": 13579,
+                "end": 13584,
                 "moduleId": 0,
-                "start": 13561,
+                "start": 13579,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
@@ -8205,20 +8103,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.8199999908799993,
-                  0.8299999963999997
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "tag": {
-                  "commentStart": 13366,
-                  "end": 13371,
+                  "commentStart": 13384,
+                  "end": 13389,
                   "moduleId": 0,
-                  "start": 13366,
+                  "start": 13384,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
                 "to": [
-                  -0.45999998503999895,
-                  0.8299999947399995
+                  -0.4600000000000001,
+                  0.8300000000000001
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -8229,20 +8127,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.45999998065999814,
-                  0.8299999939099995
+                  -0.4600000000000001,
+                  0.8300000000000001
                 ],
                 "tag": {
-                  "commentStart": 13431,
-                  "end": 13436,
+                  "commentStart": 13449,
+                  "end": 13454,
                   "moduleId": 0,
-                  "start": 13431,
+                  "start": 13449,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
                 "to": [
-                  -0.4599999777399979,
-                  1.0699999956999997
+                  -0.46,
+                  1.07
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -8253,20 +8151,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.4599999762799978,
-                  1.0699999957699997
+                  -0.46,
+                  1.07
                 ],
                 "tag": {
-                  "commentStart": 13496,
-                  "end": 13501,
+                  "commentStart": 13514,
+                  "end": 13519,
                   "moduleId": 0,
-                  "start": 13496,
+                  "start": 13514,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
                 "to": [
-                  -0.8199999859599989,
-                  1.0699999959099997
+                  -0.8200000000000001,
+                  1.07
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -8277,20 +8175,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.819999986779999,
-                  1.0699999961199997
+                  -0.8200000000000001,
+                  1.07
                 ],
                 "tag": {
-                  "commentStart": 13561,
-                  "end": 13566,
+                  "commentStart": 13579,
+                  "end": 13584,
                   "moduleId": 0,
-                  "start": 13561,
+                  "start": 13579,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
                 "to": [
-                  -0.8199999884199991,
-                  0.8299999955699996
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -8329,12 +8227,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "to": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "units": "m",
               "tag": null,
@@ -8392,20 +8290,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.8199999908799993,
-                  0.8299999963999997
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "tag": {
-                  "commentStart": 13366,
-                  "end": 13371,
+                  "commentStart": 13384,
+                  "end": 13389,
                   "moduleId": 0,
-                  "start": 13366,
+                  "start": 13384,
                   "type": "TagDeclarator",
                   "value": "line1"
                 },
                 "to": [
-                  -0.45999998503999895,
-                  0.8299999947399995
+                  -0.4600000000000001,
+                  0.8300000000000001
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -8416,20 +8314,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.45999998065999814,
-                  0.8299999939099995
+                  -0.4600000000000001,
+                  0.8300000000000001
                 ],
                 "tag": {
-                  "commentStart": 13431,
-                  "end": 13436,
+                  "commentStart": 13449,
+                  "end": 13454,
                   "moduleId": 0,
-                  "start": 13431,
+                  "start": 13449,
                   "type": "TagDeclarator",
                   "value": "line2"
                 },
                 "to": [
-                  -0.4599999777399979,
-                  1.0699999956999997
+                  -0.46,
+                  1.07
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -8440,20 +8338,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.4599999762799978,
-                  1.0699999957699997
+                  -0.46,
+                  1.07
                 ],
                 "tag": {
-                  "commentStart": 13496,
-                  "end": 13501,
+                  "commentStart": 13514,
+                  "end": 13519,
                   "moduleId": 0,
-                  "start": 13496,
+                  "start": 13514,
                   "type": "TagDeclarator",
                   "value": "line3"
                 },
                 "to": [
-                  -0.8199999859599989,
-                  1.0699999959099997
+                  -0.8200000000000001,
+                  1.07
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -8464,20 +8362,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.819999986779999,
-                  1.0699999961199997
+                  -0.8200000000000001,
+                  1.07
                 ],
                 "tag": {
-                  "commentStart": 13561,
-                  "end": 13566,
+                  "commentStart": 13579,
+                  "end": 13584,
                   "moduleId": 0,
-                  "start": 13561,
+                  "start": 13579,
                   "type": "TagDeclarator",
                   "value": "line4"
                 },
                 "to": [
-                  -0.8199999884199991,
-                  0.8299999955699996
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "type": "ToPoint",
                 "units": "m"
@@ -8516,12 +8414,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "to": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "units": "m",
               "tag": null,
@@ -8653,20 +8551,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "tag": {
-                "commentStart": 13366,
-                "end": 13371,
+                "commentStart": 13384,
+                "end": 13389,
                 "moduleId": 0,
-                "start": 13366,
+                "start": 13384,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
               "to": [
-                -0.45999998503999895,
-                0.8299999947399995
+                -0.4600000000000001,
+                0.8300000000000001
               ],
               "type": "ToPoint",
               "units": "m"
@@ -8677,20 +8575,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.45999998065999814,
-                0.8299999939099995
+                -0.4600000000000001,
+                0.8300000000000001
               ],
               "tag": {
-                "commentStart": 13431,
-                "end": 13436,
+                "commentStart": 13449,
+                "end": 13454,
                 "moduleId": 0,
-                "start": 13431,
+                "start": 13449,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
               "to": [
-                -0.4599999777399979,
-                1.0699999956999997
+                -0.46,
+                1.07
               ],
               "type": "ToPoint",
               "units": "m"
@@ -8701,20 +8599,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.4599999762799978,
-                1.0699999957699997
+                -0.46,
+                1.07
               ],
               "tag": {
-                "commentStart": 13496,
-                "end": 13501,
+                "commentStart": 13514,
+                "end": 13519,
                 "moduleId": 0,
-                "start": 13496,
+                "start": 13514,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
               "to": [
-                -0.8199999859599989,
-                1.0699999959099997
+                -0.8200000000000001,
+                1.07
               ],
               "type": "ToPoint",
               "units": "m"
@@ -8725,20 +8623,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.819999986779999,
-                1.0699999961199997
+                -0.8200000000000001,
+                1.07
               ],
               "tag": {
-                "commentStart": 13561,
-                "end": 13566,
+                "commentStart": 13579,
+                "end": 13584,
                 "moduleId": 0,
-                "start": 13561,
+                "start": 13579,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
               "to": [
-                -0.8199999884199991,
-                0.8299999955699996
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "type": "ToPoint",
               "units": "m"
@@ -8777,12 +8675,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
           },
           "start": {
             "from": [
-              -0.8199999908799993,
-              0.8299999963999997
+              -0.8200000000000001,
+              0.8300000000000001
             ],
             "to": [
-              -0.8199999908799993,
-              0.8299999963999997
+              -0.8200000000000001,
+              0.8300000000000001
             ],
             "units": "m",
             "tag": null,
@@ -8827,20 +8725,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.8199999908799993,
-                0.8299999963999997
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "tag": {
-                "commentStart": 13366,
-                "end": 13371,
+                "commentStart": 13384,
+                "end": 13389,
                 "moduleId": 0,
-                "start": 13366,
+                "start": 13384,
                 "type": "TagDeclarator",
                 "value": "line1"
               },
               "to": [
-                -0.45999998503999895,
-                0.8299999947399995
+                -0.4600000000000001,
+                0.8300000000000001
               ],
               "type": "ToPoint",
               "units": "m"
@@ -8851,20 +8749,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.45999998065999814,
-                0.8299999939099995
+                -0.4600000000000001,
+                0.8300000000000001
               ],
               "tag": {
-                "commentStart": 13431,
-                "end": 13436,
+                "commentStart": 13449,
+                "end": 13454,
                 "moduleId": 0,
-                "start": 13431,
+                "start": 13449,
                 "type": "TagDeclarator",
                 "value": "line2"
               },
               "to": [
-                -0.4599999777399979,
-                1.0699999956999997
+                -0.46,
+                1.07
               ],
               "type": "ToPoint",
               "units": "m"
@@ -8875,20 +8773,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.4599999762799978,
-                1.0699999957699997
+                -0.46,
+                1.07
               ],
               "tag": {
-                "commentStart": 13496,
-                "end": 13501,
+                "commentStart": 13514,
+                "end": 13519,
                 "moduleId": 0,
-                "start": 13496,
+                "start": 13514,
                 "type": "TagDeclarator",
                 "value": "line3"
               },
               "to": [
-                -0.8199999859599989,
-                1.0699999959099997
+                -0.8200000000000001,
+                1.07
               ],
               "type": "ToPoint",
               "units": "m"
@@ -8899,20 +8797,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 "sourceRange": []
               },
               "from": [
-                -0.819999986779999,
-                1.0699999961199997
+                -0.8200000000000001,
+                1.07
               ],
               "tag": {
-                "commentStart": 13561,
-                "end": 13566,
+                "commentStart": 13579,
+                "end": 13584,
                 "moduleId": 0,
-                "start": 13561,
+                "start": 13579,
                 "type": "TagDeclarator",
                 "value": "line4"
               },
               "to": [
-                -0.8199999884199991,
-                0.8299999955699996
+                -0.8200000000000001,
+                0.8300000000000001
               ],
               "type": "ToPoint",
               "units": "m"
@@ -8951,12 +8849,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
           },
           "start": {
             "from": [
-              -0.8199999908799993,
-              0.8299999963999997
+              -0.8200000000000001,
+              0.8300000000000001
             ],
             "to": [
-              -0.8199999908799993,
-              0.8299999963999997
+              -0.8200000000000001,
+              0.8300000000000001
             ],
             "units": "m",
             "tag": null,
@@ -9017,7 +8915,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.8199999908799993,
+                        "n": -0.8200000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9027,7 +8925,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.8299999963999997,
+                        "n": 0.8300000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9039,7 +8937,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.45999998503999895,
+                        "n": -0.4600000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9049,7 +8947,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.8299999947399995,
+                        "n": 0.8300000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9145,7 +9043,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.45999998065999814,
+                        "n": -0.4600000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9155,7 +9053,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.8299999939099995,
+                        "n": 0.8300000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9167,7 +9065,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.4599999777399979,
+                        "n": -0.46,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9177,7 +9075,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 1.0699999956999997,
+                        "n": 1.07,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9273,7 +9171,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.4599999762799978,
+                        "n": -0.46,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9283,7 +9181,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 1.0699999957699997,
+                        "n": 1.07,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9295,7 +9193,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.8199999859599989,
+                        "n": -0.8200000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9305,7 +9203,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 1.0699999959099997,
+                        "n": 1.07,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9401,7 +9299,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.819999986779999,
+                        "n": -0.8200000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9411,7 +9309,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 1.0699999961199997,
+                        "n": 1.07,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9423,7 +9321,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.8199999884199991,
+                        "n": -0.8200000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9433,7 +9331,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.8299999955699996,
+                        "n": 0.8300000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9532,20 +9430,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.8199999908799993,
-                    0.8299999963999997
+                    -0.8200000000000001,
+                    0.8300000000000001
                   ],
                   "tag": {
-                    "commentStart": 13366,
-                    "end": 13371,
+                    "commentStart": 13384,
+                    "end": 13389,
                     "moduleId": 0,
-                    "start": 13366,
+                    "start": 13384,
                     "type": "TagDeclarator",
                     "value": "line1"
                   },
                   "to": [
-                    -0.45999998503999895,
-                    0.8299999947399995
+                    -0.4600000000000001,
+                    0.8300000000000001
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -9556,37 +9454,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.45999998503999895,
-                    0.8299999947399995
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.45999998065999814,
-                    0.8299999939099995
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.45999998065999814,
-                    0.8299999939099995
+                    -0.4600000000000001,
+                    0.8300000000000001
                   ],
                   "tag": {
-                    "commentStart": 13431,
-                    "end": 13436,
+                    "commentStart": 13449,
+                    "end": 13454,
                     "moduleId": 0,
-                    "start": 13431,
+                    "start": 13449,
                     "type": "TagDeclarator",
                     "value": "line2"
                   },
                   "to": [
-                    -0.4599999777399979,
-                    1.0699999956999997
+                    -0.46,
+                    1.07
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -9597,37 +9478,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.4599999777399979,
-                    1.0699999956999997
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.4599999762799978,
-                    1.0699999957699997
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.4599999762799978,
-                    1.0699999957699997
+                    -0.46,
+                    1.07
                   ],
                   "tag": {
-                    "commentStart": 13496,
-                    "end": 13501,
+                    "commentStart": 13514,
+                    "end": 13519,
                     "moduleId": 0,
-                    "start": 13496,
+                    "start": 13514,
                     "type": "TagDeclarator",
                     "value": "line3"
                   },
                   "to": [
-                    -0.8199999859599989,
-                    1.0699999959099997
+                    -0.8200000000000001,
+                    1.07
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -9638,37 +9502,20 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.8199999859599989,
-                    1.0699999959099997
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.819999986779999,
-                    1.0699999961199997
-                  ],
-                  "type": "ToPoint",
-                  "units": "m"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.819999986779999,
-                    1.0699999961199997
+                    -0.8200000000000001,
+                    1.07
                   ],
                   "tag": {
-                    "commentStart": 13561,
-                    "end": 13566,
+                    "commentStart": 13579,
+                    "end": 13584,
                     "moduleId": 0,
-                    "start": 13561,
+                    "start": 13579,
                     "type": "TagDeclarator",
                     "value": "line4"
                   },
                   "to": [
-                    -0.8199999884199991,
-                    0.8299999955699996
+                    -0.8200000000000001,
+                    0.8300000000000001
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -9707,12 +9554,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               },
               "start": {
                 "from": [
-                  -0.8199999908799993,
-                  0.8299999963999997
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "to": [
-                  -0.8199999908799993,
-                  0.8299999963999997
+                  -0.8200000000000001,
+                  0.8300000000000001
                 ],
                 "units": "m",
                 "tag": null,
@@ -9742,7 +9589,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "artifactId": "[uuid]",
               "originalId": "[uuid]",
               "units": "m",
-              "isClosed": "no"
+              "isClosed": "implicitly"
             }
           }
         },
@@ -9788,7 +9635,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.5250000000002312,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9798,7 +9645,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.3500000000000027,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9810,7 +9657,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.00000000000005663826710823476,
+                        "n": -0.00000000000000000012732886086035049,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9917,7 +9764,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.5250000000003396,
+                        "n": -0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9927,7 +9774,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.3500000000000106,
+                        "n": 0.34999999999999987,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9939,7 +9786,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.2625000000002049,
+                        "n": -0.26249999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -9949,7 +9796,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388240976,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10045,7 +9892,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.26250000000020335,
+                        "n": -0.26249999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10055,7 +9902,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388240921,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10067,7 +9914,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.2625000000000789,
+                        "n": 0.2624999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10077,7 +9924,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388241028,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10173,7 +10020,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.26250000000007256,
+                        "n": 0.2624999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10183,7 +10030,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.8046633388240947,
+                        "n": 0.8046633369868301,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10195,7 +10042,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.5250000000001713,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10205,7 +10052,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.3500000000000027,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10301,7 +10148,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.5250000000001132,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10323,7 +10170,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.26250000000005214,
+                        "n": 0.26250000000000007,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10333,7 +10180,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882410354,
+                        "n": -0.10466333698683025,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10429,7 +10276,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.2625000000000506,
+                        "n": 0.26250000000000007,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10439,7 +10286,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882409809,
+                        "n": -0.10466333698683025,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10451,7 +10298,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.2625000000002379,
+                        "n": -0.26249999999999984,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10461,7 +10308,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882409189,
+                        "n": -0.10466333698683021,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10557,7 +10404,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.26250000000023155,
+                        "n": -0.26249999999999984,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10567,7 +10414,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": -0.10466333882408371,
+                        "n": -0.10466333698683021,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10579,7 +10426,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.5250000000003412,
+                        "n": -0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10589,7 +10436,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.35000000000000786,
+                        "n": 0.34999999999999987,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10685,7 +10532,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.00000000000000000019479435218785224,
+                        "n": -0.000000000000000000000010869530857111035,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10707,7 +10554,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.5250000000000565,
+                        "n": 0.5249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -10817,8 +10664,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.5250000000003396,
-                    0.3500000000000106
+                    -0.5249999999999999,
+                    0.34999999999999987
                   ],
                   "tag": {
                     "commentStart": 4102,
@@ -10829,8 +10676,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line1"
                   },
                   "to": [
-                    -0.2625000000002049,
-                    0.8046633388240976
+                    -0.26249999999999996,
+                    0.8046633369868301
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10841,8 +10688,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.2625000000002049,
-                    0.8046633388240976
+                    -0.26249999999999996,
+                    0.8046633369868301
                   ],
                   "tag": {
                     "commentStart": 4179,
@@ -10853,8 +10700,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line2"
                   },
                   "to": [
-                    0.2625000000000789,
-                    0.8046633388241028
+                    0.2624999999999999,
+                    0.8046633369868301
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10865,8 +10712,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.2625000000000789,
-                    0.8046633388241028
+                    0.2624999999999999,
+                    0.8046633369868301
                   ],
                   "tag": {
                     "commentStart": 4295,
@@ -10877,8 +10724,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line3"
                   },
                   "to": [
-                    0.5250000000001713,
-                    0.3500000000000027
+                    0.5249999999999999,
+                    0.35
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10889,8 +10736,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.5250000000001713,
-                    0.3500000000000027
+                    0.5249999999999999,
+                    0.35
                   ],
                   "tag": {
                     "commentStart": 4451,
@@ -10901,8 +10748,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line4"
                   },
                   "to": [
-                    0.26250000000005214,
-                    -0.10466333882410354
+                    0.26250000000000007,
+                    -0.10466333698683025
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10913,8 +10760,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.26250000000005214,
-                    -0.10466333882410354
+                    0.26250000000000007,
+                    -0.10466333698683025
                   ],
                   "tag": {
                     "commentStart": 4567,
@@ -10925,8 +10772,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line5"
                   },
                   "to": [
-                    -0.2625000000002379,
-                    -0.10466333882409189
+                    -0.26249999999999984,
+                    -0.10466333698683021
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10937,8 +10784,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.2625000000002379,
-                    -0.10466333882409189
+                    -0.26249999999999984,
+                    -0.10466333698683021
                   ],
                   "tag": {
                     "commentStart": 4685,
@@ -10949,8 +10796,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "line6"
                   },
                   "to": [
-                    -0.5250000000003412,
-                    0.35000000000000786
+                    -0.5249999999999999,
+                    0.34999999999999987
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -10989,12 +10836,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               },
               "start": {
                 "from": [
-                  -0.5250000000003396,
-                  0.3500000000000106
+                  -0.5249999999999999,
+                  0.34999999999999987
                 ],
                 "to": [
-                  -0.5250000000003396,
-                  0.3500000000000106
+                  -0.5249999999999999,
+                  0.34999999999999987
                 ],
                 "units": "m",
                 "tag": null,
@@ -11105,14 +10952,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0000000001950000057260315,
-                  0.34999999973999996
+                  -0.00000000000000000028699998119868217,
+                  0.35
                 ],
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
-                "radius": 0.34999999997,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 10262,
                   "end": 10269,
@@ -11122,8 +10969,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11135,14 +10982,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10347,
                   "end": 10354,
@@ -11152,8 +10999,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11192,12 +11039,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -11263,14 +11110,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10347,
                   "end": 10354,
@@ -11280,8 +11127,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11320,12 +11167,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -11410,14 +11257,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0000000001950000057260315,
-                  0.34999999973999996
+                  -0.00000000000000000028699998119868217,
+                  0.35
                 ],
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
-                "radius": 0.34999999997,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 10262,
                   "end": 10269,
@@ -11427,8 +11274,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11440,14 +11287,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10347,
                   "end": 10354,
@@ -11457,8 +11304,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11497,12 +11344,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -11568,14 +11415,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10347,
                   "end": 10354,
@@ -11585,8 +11432,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11625,12 +11472,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -11675,14 +11522,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
           },
           "ccw": true,
           "center": [
-            -0.0000000001950000057260315,
-            0.34999999973999996
+            -0.00000000000000000028699998119868217,
+            0.35
           ],
           "from": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
-          "radius": 0.34999999997,
+          "radius": 0.35,
           "tag": {
             "commentStart": 10262,
             "end": 10269,
@@ -11692,8 +11539,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "circle1"
           },
           "to": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "type": "Circle",
           "units": "m"
@@ -11705,14 +11552,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
           },
           "ccw": true,
           "center": [
-            -0.00000000015500000415114012,
-            0.34999999987999997
+            -0.00000000000000000024499998899387875,
+            0.35
           ],
           "from": [
-            0.17499999984999998,
-            0.34999999998
+            0.175,
+            0.35
           ],
-          "radius": 0.175000000005,
+          "radius": 0.175,
           "tag": {
             "commentStart": 10347,
             "end": 10354,
@@ -11722,8 +11569,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             "value": "circle2"
           },
           "to": [
-            0.17499999984999998,
-            0.34999999998
+            0.175,
+            0.35
           ],
           "type": "Circle",
           "units": "m"
@@ -11762,12 +11609,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
       },
       "start": {
         "from": [
-          0.34999999977499996,
-          0.34999999959999994
+          0.35,
+          0.35
         ],
         "to": [
-          0.34999999977499996,
-          0.34999999959999994
+          0.35,
+          0.35
         ],
         "units": "m",
         "tag": null,
@@ -11845,14 +11692,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0000000001950000057260315,
-                  0.34999999973999996
+                  -0.00000000000000000028699998119868217,
+                  0.35
                 ],
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
-                "radius": 0.34999999997,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 10262,
                   "end": 10269,
@@ -11862,8 +11709,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11875,14 +11722,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10347,
                   "end": 10354,
@@ -11892,8 +11739,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -11932,12 +11779,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -12003,14 +11850,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10347,
                   "end": 10354,
@@ -12020,8 +11867,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12060,12 +11907,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -12150,14 +11997,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.0000000001950000057260315,
-                  0.34999999973999996
+                  -0.00000000000000000028699998119868217,
+                  0.35
                 ],
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
-                "radius": 0.34999999997,
+                "radius": 0.35,
                 "tag": {
                   "commentStart": 10262,
                   "end": 10269,
@@ -12167,8 +12014,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle1"
                 },
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12180,14 +12027,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10347,
                   "end": 10354,
@@ -12197,8 +12044,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12237,12 +12084,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -12308,14 +12155,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.00000000015500000415114012,
-                  0.34999999987999997
+                  -0.00000000000000000024499998899387875,
+                  0.35
                 ],
                 "from": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
-                "radius": 0.175000000005,
+                "radius": 0.175,
                 "tag": {
                   "commentStart": 10347,
                   "end": 10354,
@@ -12325,8 +12172,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "value": "circle2"
                 },
                 "to": [
-                  0.17499999984999998,
-                  0.34999999998
+                  0.175,
+                  0.35
                 ],
                 "type": "Circle",
                 "units": "m"
@@ -12365,12 +12212,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "start": {
               "from": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "to": [
-                0.34999999977499996,
-                0.34999999959999994
+                0.35,
+                0.35
               ],
               "units": "m",
               "tag": null,
@@ -12417,7 +12264,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.34999999977499996,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12427,7 +12274,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.34999999959999994,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12439,7 +12286,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.0000000001950000057260315,
+                        "n": -0.00000000000000000028699998119868217,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12449,7 +12296,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.34999999973999996,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12545,7 +12392,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "circle": {
                     "start": [
                       {
-                        "n": 0.17499999984999998,
+                        "n": 0.175,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12555,7 +12402,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.34999999998,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12567,7 +12414,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.00000000015500000415114012,
+                        "n": -0.00000000000000000024499998899387875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12577,7 +12424,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.34999999987999997,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12673,7 +12520,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.00000000005500000026275623,
+                        "n": -0.00000000000000000008900000686915431,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12683,7 +12530,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": -0.00000000004000000228586468,
+                        "n": -0.00000000000000000009199997123103393,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12695,7 +12542,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.00000000011000000042782343,
+                        "n": -0.00000000000000000017249998644786697,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12705,7 +12552,7 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                         }
                       },
                       {
-                        "n": 0.34999999991999997,
+                        "n": 0.35,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -12806,14 +12653,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.0000000001950000057260315,
-                    0.34999999973999996
+                    -0.00000000000000000028699998119868217,
+                    0.35
                   ],
                   "from": [
-                    0.34999999977499996,
-                    0.34999999959999994
+                    0.35,
+                    0.35
                   ],
-                  "radius": 0.34999999997,
+                  "radius": 0.35,
                   "tag": {
                     "commentStart": 10262,
                     "end": 10269,
@@ -12823,8 +12670,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "circle1"
                   },
                   "to": [
-                    0.34999999977499996,
-                    0.34999999959999994
+                    0.35,
+                    0.35
                   ],
                   "type": "Circle",
                   "units": "m"
@@ -12835,13 +12682,13 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.34999999977499996,
-                    0.34999999959999994
+                    0.35,
+                    0.35
                   ],
                   "tag": null,
                   "to": [
-                    0.17499999984999998,
-                    0.34999999998
+                    0.175,
+                    0.35
                   ],
                   "type": "ToPoint",
                   "units": "m"
@@ -12853,14 +12700,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.00000000015500000415114012,
-                    0.34999999987999997
+                    -0.00000000000000000024499998899387875,
+                    0.35
                   ],
                   "from": [
-                    0.17499999984999998,
-                    0.34999999998
+                    0.175,
+                    0.35
                   ],
-                  "radius": 0.175000000005,
+                  "radius": 0.175,
                   "tag": {
                     "commentStart": 10347,
                     "end": 10354,
@@ -12870,8 +12717,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
                     "value": "circle2"
                   },
                   "to": [
-                    0.17499999984999998,
-                    0.34999999998
+                    0.175,
+                    0.35
                   ],
                   "type": "Circle",
                   "units": "m"
@@ -12910,12 +12757,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               },
               "start": {
                 "from": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "to": [
-                  0.34999999977499996,
-                  0.34999999959999994
+                  0.35,
+                  0.35
                 ],
                 "units": "m",
                 "tag": null,
@@ -12996,14 +12843,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "ccw": true,
             "center": [
-              -0.0000000001950000057260315,
-              0.34999999973999996
+              -0.00000000000000000028699998119868217,
+              0.35
             ],
             "from": [
-              0.34999999977499996,
-              0.34999999959999994
+              0.35,
+              0.35
             ],
-            "radius": 0.34999999997,
+            "radius": 0.35,
             "tag": {
               "commentStart": 10262,
               "end": 10269,
@@ -13013,8 +12860,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "circle1"
             },
             "to": [
-              0.34999999977499996,
-              0.34999999959999994
+              0.35,
+              0.35
             ],
             "type": "Circle",
             "units": "m"
@@ -13026,14 +12873,14 @@ description: Variables in memory after executing stylized-mini-bus.kcl
             },
             "ccw": true,
             "center": [
-              -0.00000000015500000415114012,
-              0.34999999987999997
+              -0.00000000000000000024499998899387875,
+              0.35
             ],
             "from": [
-              0.17499999984999998,
-              0.34999999998
+              0.175,
+              0.35
             ],
-            "radius": 0.175000000005,
+            "radius": 0.175,
             "tag": {
               "commentStart": 10347,
               "end": 10354,
@@ -13043,8 +12890,8 @@ description: Variables in memory after executing stylized-mini-bus.kcl
               "value": "circle2"
             },
             "to": [
-              0.17499999984999998,
-              0.34999999998
+              0.175,
+              0.35
             ],
             "type": "Circle",
             "units": "m"
@@ -13083,12 +12930,12 @@ description: Variables in memory after executing stylized-mini-bus.kcl
         },
         "start": {
           "from": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "to": [
-            0.34999999977499996,
-            0.34999999959999994
+            0.35,
+            0.35
           ],
           "units": "m",
           "tag": null,

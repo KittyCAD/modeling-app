@@ -85,12 +85,44 @@ function createCoreSettings() {
             Object.values(Themes).map((v) => ({
               name: v,
               value: v,
-              isCurrent:
-                v ===
-                settingsContext.app.theme[
-                  cmdContext.argumentsToSubmit.level as SettingsLevel
-                ],
+              isCurrent: settingsContext.app.theme.shouldShowCurrentLabel(
+                cmdContext.argumentsToSubmit.level as SettingsLevel,
+                v
+              ),
             })),
+        },
+      }),
+      shininess: new Setting<'flat' | 'subtle' | 'polished'>({
+        hideOnLevel: 'project',
+        defaultValue: 'subtle',
+        description: 'How shiny the appearance of the app is.',
+        validate: (value) =>
+          value === 'flat' || value === 'subtle' || value === 'polished',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) => context.app.shininess.current,
+          options: [
+            { name: 'Flat', value: 'flat' },
+            { name: 'Subtle', value: 'subtle' },
+            { name: 'Polished', value: 'polished' },
+          ],
+        },
+      }),
+      chatColorScheme: new Setting<'blue' | 'green'>({
+        title: 'Chat color scheme',
+        hideOnLevel: 'project',
+        defaultValue: 'green',
+        description:
+          'Choose the accent color for Zookeeper messages and controls.',
+        validate: (value) => value === 'blue' || value === 'green',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.app.chatColorScheme.current,
+          options: [
+            { name: 'Zoo blue', value: 'blue' },
+            { name: 'Zookeeper Green', value: 'green' },
+          ],
         },
       }),
       reduceMotion: new Setting<boolean>({
@@ -200,12 +232,13 @@ function createCoreSettings() {
      */
     debug: {
       /**
-       * Whether to show the debug panel, which lets you see
-       * various states of the app to aid in development
+       * Whether to show the Variables, Logs, and Debug panes, which let you
+       * inspect app and execution state while developing.
        */
       showPanel: new Setting<boolean>({
         defaultValue: false,
-        description: 'Whether to show the debug panel, a development tool.',
+        description:
+          'Whether to show the Variables, Logs, and Debug pane development tools.',
         validate: (v) => typeof v === 'boolean',
         commandConfig: {
           inputType: 'boolean',
@@ -764,6 +797,7 @@ type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
   layout: CoreSettingsType['layout'] & {
+    startupWorkspace: Setting<string | undefined>
     workspaces: Setting<readonly Workspace[]>
   }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }

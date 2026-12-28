@@ -129,6 +129,22 @@ describe('project sessions', () => {
     service.closeProject()
   })
 
+  it('resumes only a retained opening and never substitutes a later opening at the same path', () => {
+    const { service } = setup()
+    const source = { type: 'local' as const, path: '/part' }
+    const original = service.openProject(project(source.path))
+    const release = service.retain(original)
+    if (release instanceof Error) throw release
+    service.suspend()
+    expect(service.findRetained(source)).toBe(original)
+    expect(service.currentSession.peek()).toBeUndefined()
+    release()
+    expect(service.findRetained(source)).toBeUndefined()
+    const replacement = service.openProject(project(source.path))
+    expect(service.resume(original)).toBe(false)
+    expect(service.currentSession.peek()).toBe(replacement)
+  })
+
   it('finishes a pending write and records file creation in the retained opening after selection changes', async () => {
     const { storage, service } = setup()
     const first = service.openProject(project('/first'))

@@ -10,7 +10,6 @@ import {
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
-const userId = '12902000-0000-4000-8000-000000000001'
 const mockedModelingContexts = new WeakSet<BrowserContext>()
 
 export async function mockProjectEvents(page: Page) {
@@ -43,17 +42,22 @@ export async function mockProjectEvents(page: Page) {
     }
   })
   return (projectId: string) =>
-    page.evaluate((id) => {
-      window.dispatchEvent(
-        new CustomEvent('test-project-change', {
-          detail: {
-            type: 'project_changed',
-            project_id: id,
-            revision: 'an older notification',
-          },
-        })
-      )
-    }, projectId)
+    page.evaluate(
+      ({ projectId, eventId }) => {
+        window.dispatchEvent(
+          new CustomEvent('test-project-change', {
+            detail: {
+              type: 'project_changed',
+              project_id: projectId,
+              id: eventId,
+              created_at: new Date().toISOString(),
+              revision: 'an older notification',
+            },
+          })
+        )
+      },
+      { projectId, eventId: randomUUID() }
+    )
 }
 
 export async function uploadedProject(route: Route) {
@@ -160,19 +164,16 @@ export async function mockCloudStorage(
   await context.route('**/user/events', (route) =>
     route.fulfill({ status: 204 })
   )
-  await context.route('**/user', (route) =>
-    route.fulfill({
-      json: {
-        id: userId,
-        username: 'playwright',
-        name: 'Playwright',
-        email: 'playwright@example.com',
-        image: '',
-        created_at: '2026-09-01T12:00:00Z',
-        updated_at: '2026-09-01T12:00:00Z',
-      },
-    })
-  )
+  const user = {
+    id: '12902000-0000-4000-8000-000000000001',
+    username: 'playwright',
+    name: 'Playwright',
+    email: 'playwright@example.com',
+    image: '',
+    created_at: '2026-09-01T12:00:00Z',
+    updated_at: '2026-09-01T12:00:00Z',
+  }
+  await context.route('**/user', (route) => route.fulfill({ json: user }))
   await context.route('**/user/projects**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -266,7 +267,7 @@ export async function mockCloudStorage(
     return route.fulfill({ json: cloudProjectResponse(requestedProject) })
   })
   return {
-    userId,
+    user,
     reads,
     deletions,
     project,

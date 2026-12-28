@@ -1,3 +1,11 @@
+import { selectionEntry } from '@src/lib/navigation/selection'
+import { inSettings, readSettingsSection } from '@src/lib/settings/navigation'
+import {
+  createProjectResultReceiver,
+  saveResultsCommand,
+} from '@src/lib/zookeeper/projectResults'
+import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
+import { proactiveWorkspaceChanges } from '@src/lib/zookeeper/workspacePreferences'
 import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
@@ -22,7 +30,6 @@ import {
 } from '@src/lib/zookeeper/applicationCommands'
 import {
   getApplicationInstructions,
-  proactiveWorkspaceChanges,
   proposePersonalInstructions,
 } from '@src/lib/zookeeper/applicationInstructions'
 import type {
@@ -30,10 +37,16 @@ import type {
   ActivityTurn,
 } from '@src/lib/zookeeper/applicationActivity'
 
+import {
+  createSimulationConsent,
+  simulationConsentCommand,
+} from '@src/lib/zookeeper/simulationConsent'
+
 type Options = Parameters<ProjectClientCommands['connect']>[0] & {
   accountId: ReadonlySignal<string | undefined>
   inputs: ApplicationInputs
   activity: ReturnType<typeof createApplicationActivity>
+  projects: ProjectSessionService
   files: FileOperationsRegistryService
   conversationId: () => string | undefined
   isResponding: () => boolean
@@ -41,6 +54,7 @@ type Options = Parameters<ProjectClientCommands['connect']>[0] & {
 }
 
 const commands: ClientCommandDefinition[] = [
+  simulationConsentCommand,
   ...applicationCommands,
   {
     id: 'application.area',
@@ -130,16 +144,22 @@ export function connectApplication(
   deps: Options
 ): ClientCommandTransport {
   const { inputs, activity, files } = deps
+  const accountId = deps.accountId.peek()
+  const consent = createSimulationConsent(accountId, deps.getApiToken)
   let origin: string | undefined
   let conversation = ''
   const turn = signal<ActivityTurn>()
   let personal = false
-  const current = () =>
+  const project = deps.opening.project.peek()
+  const local = !project.storage && project.metadata.readWriteAccess
+  let results: ReturnType<typeof createProjectResultReceiver> | undefined
+  const currentConversation = () =>
     !!turn.value &&
+    accountId === deps.accountId.value &&
     deps.isCurrent() &&
     !!conversation &&
-    conversation === deps.conversationId() &&
-    origin === inputs.tabId()
+    conversation === deps.conversationId()
+  const current = () => currentConversation() && origin === inputs.tabId()
   function available() {
     return inputs.areas(deps.opening, deps.activeGroup())
   }
@@ -153,12 +173,14 @@ export function connectApplication(
           .filter((leaf) => !leaf.collapsed)
           .map((leaf) => leaf.areaId)
     )
-    const location = inputs.router()?.location.peek()
+    const selected = inputs.router()?.selection.peek()
+    const location = selected && selectionEntry(selected)
     return {
       interaction: activeInteraction(deps),
-      settingsSection: location?.pathname.endsWith('/settings')
-        ? location.hash
-        : undefined,
+      settingsSection:
+        location && inSettings(location)
+          ? readSettingsSection(location).target
+          : undefined,
       areaContext: available().flatMap(({ id, zookeeper }) => {
         if (!zookeeper) return []
         const state = visible.has(id) ? zookeeper.state?.(group) : undefined
@@ -171,9 +193,15 @@ export function connectApplication(
     }
   }
   const automation: ApplicationAutomation = {
-    commands,
+    get commands() {
+      return [
+        ...commands,
+        ...(local ? [saveResultsCommand] : []),
+        ...inputs.lookups.value.map((item) => item.command),
+      ]
+    },
     conversation: () => conversation,
-    proactive: proactiveWorkspaceChanges,
+    proactive: () => proactiveWorkspaceChanges(accountId),
     acceptTab() {
       origin = inputs.tabId()
     },
@@ -181,9 +209,26 @@ export function connectApplication(
     record(action) {
       turn.peek()?.record(action)
     },
-    async execute(request, next, connected) {
+    async execute(request, next, connected, requestId) {
       const actionTurn = turn.peek()
+      const { command_id: id, arguments: args } = request
+      if (id === saveResultsCommand.id) {
+        // A tab switch within the same project doesn't cancel a save.
+        return results && requestId
+          ? results.accept(
+              requestId,
+              args,
+              () =>
+                currentConversation() &&
+                actionTurn === turn.value &&
+                deps.isResponding() &&
+                connected()
+            )
+          : new ClientCommandError('No active local project for results.')
+      }
+      const lookup = inputs.lookups.value.find((item) => item.command.id === id)
       const isCurrent = () =>
+        (!lookup || inputs.lookups.value.includes(lookup)) &&
         current() &&
         actionTurn === turn.value &&
         deps.isResponding() &&
@@ -192,19 +237,21 @@ export function connectApplication(
         return new ClientCommandError(
           'The originating response or tab is no longer active. Discard this action.'
         )
-      const { command_id: id, arguments: args } = request
+      if (id === simulationConsentCommand.id) {
+        return consent.request(requestId ?? '', args, isCurrent)
+      }
       if (args.intent === 'standing' && !personal)
         return new ClientCommandError(
           'There are no active personal instructions granting permission.'
         )
-      const readOnly =
-        id === 'application.search' || id === 'workspaces.inspect'
+      const canRunDuringInteraction =
+        id === 'application.search' || id === 'workspaces.inspect' || !!lookup
       const sketchRequest =
         id === 'application.area' &&
         args.area_id === 'kcl.modeling' &&
         args.action === 'sketchToolbar' &&
         args.intent === 'explicit'
-      if (!readOnly) {
+      if (!canRunDuringInteraction) {
         const tool = activeInteraction(deps, sketchRequest)
         if (tool || actionTurn.pending.peek()) {
           if (tool && !actionTurn.pending.peek()) {
@@ -249,7 +296,7 @@ export function connectApplication(
         actionTurn.record({ label: 'Updated personal instructions' })
         return { saved: true, effective: 'next message' }
       }
-      if (id === 'application.area') {
+      const runArea = async (args: Record<string, unknown>) => {
         const area = available().find((choice) => choice.id === args.area_id)
         const action = area?.zookeeper?.actions?.find(
           (candidate) => candidate.id === args.action
@@ -262,6 +309,12 @@ export function connectApplication(
         )
           return new ClientCommandError(
             'Choose a compatible Area action and intent.'
+          )
+        const permitted = () =>
+          args.intent === 'explicit' || automation.proactive()
+        if (!permitted())
+          return new ClientCommandError(
+            'Automatic Workspace changes are disabled.'
           )
         const visible = () => {
           const layout = inputs.arrangement()?.get()
@@ -303,6 +356,11 @@ export function connectApplication(
           return new ClientCommandError(
             'The Area is still loading. Inspect it again.'
           )
+        // The user may have disabled proactive changes while the Area loaded.
+        if (!permitted())
+          return new ClientCommandError(
+            'Automatic Workspace changes are disabled.'
+          )
         const result = await action.run(
           group,
           typeof args.value === 'string' ? args.value : '',
@@ -311,6 +369,32 @@ export function connectApplication(
         if (result) return new ClientCommandError(result.message)
         actionTurn.record({ label: action.label })
         return { completed: true }
+      }
+      if (id === 'application.area') return runArea(args)
+      if (lookup) {
+        const response = await lookup.lookup(args)
+        if (response instanceof Error) return response
+        const { result, display } = response
+        if (!isCurrent())
+          return new ClientCommandError(
+            'The originating response or tab is no longer active.'
+          )
+        // A lookup can still answer the question while the user is editing.
+        if (
+          activeInteraction(deps) ||
+          actionTurn.pending.peek() ||
+          !automation.proactive()
+        )
+          return { ...result, displayed: false }
+        const shown = await runArea({
+          ...display,
+          intent: 'proactive',
+        })
+        if (!isCurrent())
+          return new ClientCommandError(
+            'The originating response or tab is no longer active.'
+          )
+        return { ...result, displayed: !(shown instanceof Error) }
       }
       if (id.startsWith('application.')) {
         return executeApplicationCommand(request, {
@@ -338,14 +422,32 @@ export function connectApplication(
   const transport = provider.connect({ ...deps, automation })
   return {
     ...transport,
-    async prepareTurn(requestId, conversationId) {
+    accountId: deps.accountId,
+    endTurn: consent.endTurn,
+    // The transport can replace its socket while this turn is still saving.
+    async prepareTurn(requestId, conversationId, projectId) {
+      results?.discard()
+      results =
+        local && projectId?.startsWith('local:')
+          ? createProjectResultReceiver({
+              projectId,
+              opening: deps.opening,
+              projects: deps.projects,
+              files,
+            })
+          : undefined
       origin = inputs.tabId()
       conversation = conversationId
       turn.value = activity.turn(conversationId, requestId)
+      consent.beginTurn(turn.peek(), projectId)
       transport.beginTurn?.()
       const settings = await getApplicationInstructions(deps.accountId, files)
       personal = !!settings.personalText
-      return settings
+      const guidance = inputs.lookups.value.map((item) => item.instructions)
+      return {
+        ...settings,
+        instructions: [settings.instructions, ...guidance].join('\n\n'),
+      }
     },
   }
 }

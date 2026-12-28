@@ -10,10 +10,14 @@
   @apply m-0 p-0 border-0 rounded-md cursor-pointer bg-transparent text-inherit focus-visible:outline-primary;
 }
 .map button:is(:hover, :focus-visible, [aria-expanded="true"]) {
-  @apply bg-primary/10;
   color: var(--accent);
 }
-.map button[aria-expanded="true"] {
+.map .leaf:is(:hover, :focus-visible, [aria-expanded="true"]),
+.node:is(:hover, :focus-visible, [aria-expanded="true"])::before {
+  @apply bg-primary/10;
+}
+.map .leaf[aria-expanded="true"],
+.node[aria-expanded="true"]::before {
   @apply ring-1 ring-inset ring-primary;
 }
 .hint {
@@ -118,6 +122,8 @@
   color: var(--primary);
 }
 .node {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -126,6 +132,15 @@
   min-height: 74px;
   margin: 0 1%;
 }
+.node::before {
+  content: "";
+  @apply absolute inset-1 -z-10 rounded-lg border b-4 bg-2 pointer-events-none;
+}
+@container apiMap (width > 560px) {
+  .graph .branch:not(.bottom) .node::before {
+    inset-inline: clamp(6px, 1cqw, 12px);
+  }
+}
 .node small {
   display: block;
   margin-top: 5px;
@@ -133,7 +148,7 @@
   font-size: clamp(11px, 1.4cqw, 13px);
   line-height: 1.45;
   letter-spacing: 0.06em;
-  color: var(--accent);
+  color: color-mix(in oklab, var(--primary) 50%, currentColor);
 }
 .name {
   font-weight: 600;
@@ -159,7 +174,7 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-  color: var(--primary);
+  color: color-mix(in oklab, var(--primary) 74%, currentColor);
   z-index: -1;
 }
 
@@ -220,6 +235,9 @@
 @container apiMap (560px < width < 750px) {
   .graph .node {
     padding-inline: 5px;
+  }
+  .graph .bottom .node::before {
+    inset-inline: -3px;
   }
   .graph .branch:nth-of-type(n + 3):not(.bottom) .name {
     max-width: 7.5rem;

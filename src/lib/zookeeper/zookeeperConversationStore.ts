@@ -1,3 +1,4 @@
+import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { PROJECT_SETTINGS_FILE_NAME, REGEXP_UUIDV4 } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
@@ -93,15 +94,24 @@ export async function readProjectConversationIds(
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>,
   projectPath: string,
   environment: string,
-  readProjectSettings?: () => Promise<string>
-): Promise<readonly string[]> {
-  const contents = await (readProjectSettings
-    ? readProjectSettings()
-    : readTextFile(
-        fileOperations,
-        fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
-      ))
-  return (await readConversationData(fileOperations, contents, environment)).ids
+  readProjectSettings?: HomeProjectEntry['readProjectSettings']
+) {
+  const { contents, revision } = readProjectSettings
+    ? await readProjectSettings()
+    : {
+        contents: await readTextFile(
+          fileOperations,
+          fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
+        ),
+        revision: undefined,
+      }
+  const { ids, legacy } = await readConversationData(
+    fileOperations,
+    contents,
+    environment
+  )
+  // Legacy associations live outside the versioned project.
+  return { ids, revision: legacy ? undefined : revision }
 }
 
 let pendingOperation = Promise.resolve<unknown>(undefined)

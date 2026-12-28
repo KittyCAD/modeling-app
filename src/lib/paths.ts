@@ -1,48 +1,8 @@
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
-import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
-import { APP_NAME, ARCHIVE_DIR, IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
+import { APP_NAME, ARCHIVE_DIR } from '@src/lib/constants'
 import { getEXTNoPeriod } from '@src/lib/fileExtensions'
 import fsZds from '@src/lib/fs-zds'
-import { webSafeJoin } from '@src/lib/pathUtils'
-import {
-  getDefaultDirectoryProjectLibraryPath,
-  isProjectLibrarySettings,
-} from '@src/lib/projectLibraries'
-
 import type { FileEntry, Project } from '@src/lib/project'
-import { err } from '@src/lib/trap'
-import type { DeepPartial } from '@src/lib/types'
-import { isArray } from '@src/lib/utils'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-
-export type ProjectRoute = {
-  projectName: string | null
-  projectPath: string
-  currentFileName: string | null
-  currentFilePath: string | null
-}
-
-function getProjectDirectorySetting(
-  configuration: DeepPartial<Configuration>
-): string | undefined {
-  const libraries = configuration.settings?.app?.libraries
-  if (isProjectLibrarySettings(libraries)) {
-    return getDefaultDirectoryProjectLibraryPath(libraries)
-  }
-
-  const projectSettings = configuration.settings?.project
-  if (
-    !projectSettings ||
-    typeof projectSettings !== 'object' ||
-    isArray(projectSettings)
-  ) {
-    return undefined
-  }
-
-  const directory = projectSettings.directory
-  return typeof directory === 'string' ? directory : undefined
-}
-
 export function getRelativePathIfContained(
   parentDirectory: string,
   targetPath: string
@@ -62,148 +22,6 @@ export function normalizeFilesystemPathForComparison(path: string): string {
   return hasWindowsSeparator || hasWindowsDrive
     ? normalizedPath.toLowerCase()
     : normalizedPath
-}
-
-function areFilesystemPathsEqual(left: string, right: string): boolean {
-  return (
-    normalizeFilesystemPathForComparison(left) ===
-    normalizeFilesystemPathForComparison(right)
-  )
-}
-
-export { PATHS } from '@src/lib/routePaths'
-
-export function getRouterSearchFromRequestUrl(
-  requestUrl: string,
-  usesHashRouter: boolean
-): string {
-  const url = new URL(requestUrl)
-  if (!usesHashRouter || !url.hash) {
-    return url.search
-  }
-
-  const hashPath = url.hash.slice(1)
-  const searchIndex = hashPath.indexOf('?')
-  if (searchIndex === -1) {
-    return url.search
-  }
-
-  const hashSearch = hashPath.slice(searchIndex)
-  const nestedHashIndex = hashSearch.indexOf('#')
-  const routerSearch =
-    nestedHashIndex === -1 ? hashSearch : hashSearch.slice(0, nestedHashIndex)
-
-  return routerSearch === '?' ? '' : routerSearch
-}
-
-export async function getProjectMetaByRouteId(
-  readAppSettingsFile: (
-    wasmInstance: ModuleType
-  ) => Promise<DeepPartial<Configuration>>,
-  wasmInstance: ModuleType,
-  id?: string,
-  configuration?: DeepPartial<Configuration> | Error
-): Promise<ProjectRoute | undefined> {
-  if (!id) return undefined
-
-  const isPlaywright = localStorage.getItem(IS_PLAYWRIGHT_KEY) === 'true'
-
-  if (configuration === undefined || isPlaywright) {
-    configuration = await readAppSettingsFile(wasmInstance)
-  }
-
-  if (err(configuration)) return Promise.reject(configuration)
-
-  // Should not be possible but I guess logically it could be
-  if (configuration === undefined) {
-    return Promise.reject(new Error('No configuration found'))
-  }
-
-  const route = parseProjectRoute(configuration, id)
-
-  if (err(route)) return Promise.reject(route)
-
-  return route
-}
-
-export function parseProjectRoute(
-  configuration: DeepPartial<Configuration>,
-  id: string,
-  {
-    activeProjectPath,
-    candidateProjectDirectories = [],
-  }: {
-    activeProjectPath?: string
-    candidateProjectDirectories?: readonly string[]
-  } = {}
-): ProjectRoute {
-  let projectName = null
-  let projectPath = ''
-  let currentFileName = null
-  let currentFilePath = null
-  const relativeToActiveProject = activeProjectPath
-    ? getRelativePathIfContained(activeProjectPath, id)
-    : undefined
-  if (activeProjectPath && relativeToActiveProject !== undefined) {
-    projectName = fsZds.basename(activeProjectPath)
-    projectPath = activeProjectPath
-  } else {
-    const configuredProjectDirectory = getProjectDirectorySetting(configuration)
-    const projectDirectory = [
-      ...candidateProjectDirectories,
-      configuredProjectDirectory,
-    ]
-      .filter((directory): directory is string => Boolean(directory))
-      .filter(
-        (directory) => getRelativePathIfContained(directory, id) !== undefined
-      )
-      .toSorted((left, right) => right.length - left.length)
-      .at(0)
-    const relativeToRoot = projectDirectory
-      ? getRelativePathIfContained(projectDirectory, id)
-      : undefined
-    if (projectDirectory && relativeToRoot !== undefined) {
-      projectName = relativeToRoot.split(fsZds.sep)[0]
-      projectPath = projectName
-        ? fsZds.join(projectDirectory, projectName)
-        : projectDirectory
-      projectName = projectName === '' ? null : projectName
-    } else {
-      projectPath = id
-      if (fsZds.extname(id) === '.kcl') {
-        projectPath = fsZds.dirname(id)
-      }
-      projectName = fsZds.basename(projectPath)
-    }
-  }
-
-  if (!areFilesystemPathsEqual(projectPath, id)) {
-    currentFileName = fsZds.basename(id)
-    currentFilePath = id
-  }
-
-  return {
-    projectName: projectName,
-    projectPath: projectPath,
-    currentFileName: currentFileName,
-    currentFilePath: currentFilePath,
-  }
-}
-
-/**
- * Joins any number of arguments of strings to create a Router level path that is safe
- * A path will be created of the format /value/value1/value2
- * Filters out '/', ''
- * Removes all leading and ending slashes, this allows you to pass '//dog//','//cat//' it will resolve to
- * /dog/cat
- */
-export function joinRouterPaths(...parts: string[]): string {
-  const cleanedUpPath = webSafeJoin(
-    parts
-      .map((part) => part.replace(/^\/+|\/+$/g, '')) // Remove leading/trailing slashes
-      .filter((part) => part.length > 0)
-  ) // Remove empty segments
-  return `/${cleanedUpPath}`
 }
 
 /**
@@ -227,10 +45,6 @@ export function joinOSPaths(...parts: string[]): string {
       .filter((part) => part.length > 0) // Remove empty segments
       .join(sep)
   )
-}
-
-export function safeEncodeForRouterPaths(dynamicValue: string): string {
-  return `${encodeURIComponent(dynamicValue)}`
 }
 
 /**

@@ -633,6 +633,53 @@ result = part(size = 10mm)
     )
   }
 
+  it('reads linear pattern arguments from the current call after an appearance edit', async () => {
+    const world = await buildTheWorldAndNoEngineConnection()
+    const original = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 5mm)
+copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useOriginal = true)`
+    const { operations } = await enginelessExecutor(
+      assertParse(original, world.instance),
+      world.rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'patternLinear3d'
+    )
+    if (!operation) {
+      throw new Error('Missing pattern operation')
+    }
+
+    // Appending Appearance can reuse an operation whose byte offsets predate formatting.
+    const code =
+      original
+        .replace('copies =', '// pièces\ncopies =')
+        .replace('body, instances', 'body,\n  instances')
+        .replace('4, distance', '4,\n  distance') +
+      '\nappearance(copies[1], color = "#00ffff")'
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      ast: assertParse(code, world.instance),
+      artifactGraph: new Map(),
+      rustContext: world.rustContext,
+    })
+    if (isErr(edit)) {
+      throw edit
+    }
+    if (edit.type !== 'Find and select command') {
+      throw new Error('Expected edit command')
+    }
+    expect(edit.data.argDefaultValues).toMatchObject({
+      instances: { valueText: '4' },
+      distance: { valueText: '4cm / 2' },
+      axis: 'Y',
+      useOriginal: true,
+    })
+  })
+
   describe('tagged treatment edit flow', () => {
     it.each(['Fillet', 'Chamfer'] as const)(
       'edits a tagged %s with a downstream annotation',

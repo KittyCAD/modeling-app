@@ -1,3 +1,4 @@
+import { areaLookupsFacet } from '@src/lib/zookeeper/registry/contract'
 import type { Registry } from 'plankton'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import type { Command } from '@src/lib/commandTypes'
@@ -24,7 +25,7 @@ import {
   isCommandSearchable,
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
-import { routerService } from '@src/registry/contracts/router'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 
 export function canRunCommand(command: Command) {
@@ -72,6 +73,7 @@ export function paletteCommands(
 export function applicationInputs(registry: Registry) {
   const tabs = () => registry.optional(workspaceTabsService)
   return {
+    lookups: registry.observe(areaLookupsFacet),
     commandSystem: () => registry.optional(commandSystemService),
     scopes: () =>
       registry.optional(commandScopeService)?.getCurrentScopes() ?? [],

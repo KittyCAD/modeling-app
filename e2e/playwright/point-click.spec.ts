@@ -1,4 +1,4 @@
-import { paneRegion } from '@e2e/playwright/lib/paneSupport'
+import { openPane, paneRegion } from '@e2e/playwright/lib/paneSupport'
 import type { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
@@ -77,7 +77,7 @@ region001 = region(segments = [sketch001.circle1])`
           await expect(modelingDialog.submitButton).toBeEnabled()
         })
         await test.step('Submit and verify', async () => {
-          await modelingDialog.submit()
+          await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
           await editor.expectEditor.toContain(
             `extrude001 = extrude(
   region001,
@@ -269,6 +269,8 @@ openSketch = sketch(on = XY) {
 
     await test.step(`Exit the closed sketch and wait for scene`, async () => {
       await toolbar.exitSketch()
+      // Move off the toolbar before its rich tooltip covers the Code toggle.
+      await scene.streamWrapper.hover()
       await scene.settled()
       await editor.closePane()
     })
@@ -2609,6 +2611,85 @@ solid001 = extrude(region001, length = 5)`
       await scene.settled()
       await editor.expectEditor.not.toContain('patternCircular3d(')
     })
+  })
+
+  test('Edit a linear pattern after applying Appearance to one copy', async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }, testInfo) => {
+    // The blank line after settings disappears when Appearance formats the file.
+    // Existing operation ranges then point one byte past each pattern argument.
+    const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+sketch001 = sketch(on = XY) {
+  circle1 = circle(start = [var 2mm, var 0mm], center = [var 0mm, var 0mm])
+}
+region001 = region(segments = [sketch001.circle1])
+extrude001 = extrude(region001, length = 5mm)
+pattern001 = patternLinear3d(
+  extrude001,
+  instances = 4,
+  distance = 2cm,
+  axis = Y,
+  useOriginal = true,
+)`
+    await page.setBodyDimensions({ width: 1400, height: 900 })
+    await homePage.goToModelingScene()
+    await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+
+    await editor.replaceCode(
+      '',
+      code +
+        '\nfn testPoint(at: Point2d) { return at }\ncheckedPoint = testPoint(at = [0 -5])'
+    )
+    await expect(
+      page.locator('.cm-lint-marker-error, .cm-lint-marker-warning').first()
+    ).toBeVisible()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCodeByTyping('[0 -5]', '[0, -5]')
+    )
+    await scene.makeMouseHelpers(0.94, 0.92, { format: 'ratio' })[0]()
+    await openPane(page, 'bodies')
+    const bodiesPane = paneRegion(page, 'bodies')
+    const bodies = bodiesPane.getByRole('button', { name: /^Body \d+$/ })
+    await expect(bodies).toHaveCount(4)
+    await toolbar.selectTransform('appearance')
+    await modelingDialog.selection('Objects').click()
+    await bodiesPane
+      .getByRole('button', { name: 'Body 2', exact: true })
+      .click()
+    await expect(modelingDialog.selection('Objects')).toContainText('1')
+    await modelingDialog.input('color').fill('#00ffff')
+    await modelingDialog.submit()
+    await scene.settled()
+    const appearance = 'appearance(pattern001[1], color = "#00ffff")'
+    await editor.expectEditor.toContain(appearance)
+
+    const pattern = await toolbar.getFeatureTreeOperation('pattern001', 0)
+    await pattern.dblclick()
+    await expect(modelingDialog.input('instances')).toHaveText('4')
+    await expect(modelingDialog.input('distance')).toHaveText('2cm')
+    await expect(modelingDialog.selectedOption('axis')).toHaveText('Y-axis')
+    await expect(modelingDialog.selectedOption('use original')).toHaveText('On')
+    await testInfo.attach('Pattern after Appearance', {
+      body: await modelingDialog.locator.screenshot(),
+      contentType: 'image/png',
+    })
+    await modelingDialog.fillInput('instances', '3')
+    await modelingDialog.fillInput('distance', '0.05ft')
+    await modelingDialog.options('axis').selectOption({ label: 'Z-axis' })
+    await modelingDialog.submit()
+    await scene.settled()
+    await openPane(page, 'bodies')
+    await expect(bodies).toHaveCount(3)
+    await editor.expectEditor.toContain('instances = 3')
+    await editor.expectEditor.toContain('distance = 0.05ft')
+    await editor.expectEditor.toContain('axis = Z')
+    await editor.expectEditor.toContain(appearance)
   })
 
   test('Pattern Linear 3D point-and-click', async ({
