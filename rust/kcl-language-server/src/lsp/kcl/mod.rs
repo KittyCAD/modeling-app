@@ -2192,7 +2192,7 @@ fn get_arg_maps_from_stdlib_in_context(
 fn position_to_char_index(position: Position, code: &str) -> usize {
     // Get the character position from the start of the file.
     let mut char_position = 0;
-    for (index, line) in code.lines().enumerate() {
+    for (index, line) in code.split('\n').enumerate() {
         if index == position.line as usize {
             char_position += position.character as usize;
             break;
@@ -2489,6 +2489,18 @@ return 42"#;
         let position = Position::new(2, 0);
         let index = position_to_char_index(position, code);
         assert_eq!(index, 12);
+    }
+
+    #[test]
+    fn test_position_to_char_index_with_different_line_endings() {
+        for code in [
+            "a = 1\nb = 2\nc = pow(12, exp = 3)",
+            "a = 1\r\nb = 2\r\nc = pow(12, exp = 3)",
+            "a = 1\r\n\nc = pow(12, exp = 3)",
+        ] {
+            let index = position_to_char_index(Position::new(2, 8), code);
+            assert_eq!(index, code.find("12").unwrap());
+        }
     }
 
     #[test]
