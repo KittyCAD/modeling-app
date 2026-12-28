@@ -32,6 +32,7 @@ import {
   groupOperationTypeStreaks,
   indexHideOperations,
 } from '@src/lib/operations'
+import { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
@@ -238,6 +239,49 @@ function moduleBegin(name: string): Operation {
 }
 
 describe('operations.test.ts', () => {
+  it('shows one top-level definition in source order before repeated calls', async () => {
+    const { instance, rustContext, engineCommandManager } =
+      await buildTheWorldAndNoEngineConnection()
+    onTestFinished(() => {
+      engineCommandManager.tearDown({
+        route: 'user-requested',
+        initiatedBy: 'client',
+      })
+    })
+    const code = `@settings(kclVersion = 3.0)
+height = 2mm
+export fn makePlane(size) {
+  fn inner(value) { return offsetPlane(XY, offset = value) }
+  return inner(value = size)
+}
+first = makePlane(size = height)
+second = makePlane(size = 5mm)
+@(feature_tree = false)
+fn hidden(value) { return value }
+fn unused(value) { return value }
+`
+    const program = assertParse(code, instance)
+    const { operations } = await enginelessExecutor(program, rustContext)
+    const rows = buildOperationTree(operations, 0, program)
+    const call = {
+      type: 'GroupBegin',
+      group: { type: 'FunctionCall', name: 'makePlane' },
+    }
+    expect(rows).toMatchObject([
+      { type: 'VariableDeclaration', name: 'height' },
+      {
+        type: 'FunctionDefinition',
+        name: 'makePlane',
+        sourceRange: [code.indexOf('export fn'), code.indexOf('\nfirst'), 0],
+      },
+      call,
+      call,
+      { type: 'FunctionDefinition', name: 'unused' },
+    ])
+    expect(getOperationIcon(userCall('makePlane'))).toBe('functionCall')
+    expect(getOperationIcon(sketchBlockBegin())).toBe('sketch')
+  })
+
   describe('body visibility operations', () => {
     it('finds a hide operation by direct artifact id', () => {
       const artifact = compositeSolidArtifact('body-artifact', [0, 10, 0])
