@@ -207,7 +207,6 @@ export async function createKclRuntime(
   ) =>
     Effect.gen(function* () {
       machineFailure.value = undefined
-      sources.value = undefined
       const path = fsZds.join(snapshot.src)
       // Sketch exit keeps the existing project, imports and native checkpoints.
       if (!current) {

@@ -134,21 +134,7 @@ export function bindMachinePicking({
     const selection = actor.selection.value
     const filter = model.selectionFilter.value
     void scene.selection.model.value
-    picking.observe(
-      [
-        ...selection.graphSelections.flatMap((item) =>
-          item.entityRef ? [item.entityRef] : []
-        ),
-        ...selection.otherSelections.flatMap<EntityReference>((item) =>
-          isEngineRegionSelection(item)
-            ? [{ type: 'region', region_id: item.id }]
-            : isDefaultPlaneSelection(item)
-              ? [{ type: 'plane', plane_id: item.id }]
-              : []
-        ),
-      ],
-      filter
-    )
+    picking.observe(observedReferences(selection), filter)
   })
   let pointQueryRevision = 0
   let pointQueryCallback:
