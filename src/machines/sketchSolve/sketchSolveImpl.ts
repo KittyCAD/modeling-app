@@ -77,7 +77,6 @@ import { machine as dimensionTool } from '@src/machines/sketchSolve/tools/dimens
 import { machine as pointTool } from '@src/machines/sketchSolve/tools/pointTool'
 import { machine as splineTool } from '@src/machines/sketchSolve/tools/splineTool'
 import { machine as tangentialArcTool } from '@src/machines/sketchSolve/tools/tangentialArcToolDiagram'
-import { machine as threePointArcTool } from '@src/machines/sketchSolve/tools/threePointArcToolDiagram'
 import { machine as trimTool } from '@src/machines/sketchSolve/tools/trimToolDiagram'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 import {
@@ -270,7 +269,7 @@ export const equipTools = Object.freeze({
   // Temporary while the machine dispatches tools. The catalog owns Circle.
   circleTool: workflowActor,
   tangentialArcTool,
-  threePointArcTool,
+  threePointArcTool: workflowActor,
   ...constraintToolMachines,
 })
 

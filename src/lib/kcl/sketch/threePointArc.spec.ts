@@ -1,15 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import type * as WasmUtilities from '@src/lib/wasm_lib_wrapper'
-
-vi.mock('@src/lib/wasm_lib_wrapper', async (importOriginal) => ({
-  ...(await importOriginal<typeof WasmUtilities>()),
-  calculate_circle_from_3_points: () => ({
-    center_x: 1,
-    center_y: 0,
-    radius: 1,
-  }),
-}))
-
 import {
   createArcApiObject,
   createMockKclManager,
@@ -17,13 +6,10 @@ import {
   createPointApiObject,
   createSceneGraphDelta,
 } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
-import {
-  addDraftPointActor,
-  finalizeArcActor,
-} from '@src/machines/sketchSolve/tools/threePointArcToolImpl'
+import { addDraftPoint, finalizeArc } from '@src/lib/kcl/sketch/threePointArc'
 
-describe('threePointArcToolImpl', () => {
-  describe('addDraftPointActor', () => {
+describe('Three-Point Arc', () => {
+  describe('addDraftPoint', () => {
     it('adds a coincident constraint when the draft point is snapped', async () => {
       const rustContext = createMockRustContext()
       const kclManager = createMockKclManager()
@@ -40,14 +26,12 @@ describe('threePointArcToolImpl', () => {
         sceneGraphDelta: createSceneGraphDelta([], [10]),
       })
 
-      const result = await addDraftPointActor({
-        input: {
-          point: [10, 20],
-          snapTarget: { type: 'origin' },
-          rustContext,
-          kclManager,
-          sketchId: 7,
-        },
+      const result = await addDraftPoint({
+        point: [10, 20],
+        snapTarget: { type: 'origin' },
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
       })
 
       expect(addConstraintSpy).toHaveBeenCalledWith(
@@ -72,9 +56,18 @@ describe('threePointArcToolImpl', () => {
     })
   })
 
-  describe('finalizeArcActor', () => {
+  describe('finalizeArc', () => {
     it('adds coincident constraints for snapped arc endpoints before draft point cleanup', async () => {
       const rustContext = createMockRustContext()
+      Object.defineProperty(rustContext, 'wasmInstancePromise', {
+        value: Promise.resolve({
+          calculate_circle_from_3_points: () => ({
+            center_x: 1,
+            center_y: 0,
+            radius: 1,
+          }),
+        }),
+      })
       const kclManager = createMockKclManager()
       const editSegmentsSpy = vi.spyOn(rustContext, 'editSegments')
       const addConstraintSpy = vi.spyOn(rustContext, 'addConstraint')
@@ -104,20 +97,18 @@ describe('threePointArcToolImpl', () => {
         sceneGraphDelta: createSceneGraphDelta([], [12]),
       })
 
-      const result = await finalizeArcActor({
-        input: {
-          arcId: 7,
-          startPoint: [0, 0],
-          startPointId: 1,
-          firstClickSnapTarget: { type: 'point', id: 98 },
-          throughPoint: [1, 1],
-          throughPointId: 2,
-          endPoint: [2, 0],
-          lastClickSnapTarget: { type: 'point', id: 99 },
-          rustContext,
-          kclManager,
-          sketchId: 7,
-        },
+      const result = await finalizeArc({
+        arcId: 7,
+        startPoint: [0, 0],
+        startPointId: 1,
+        firstClickSnapTarget: { type: 'point', id: 98 },
+        throughPoint: [1, 1],
+        throughPointId: 2,
+        endPoint: [2, 0],
+        lastClickSnapTarget: { type: 'point', id: 99 },
+        rustContext,
+        fileSettings: kclManager.fileSettings,
+        sketchId: 7,
       })
 
       expect(addConstraintSpy).toHaveBeenNthCalledWith(
