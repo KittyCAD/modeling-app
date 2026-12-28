@@ -13,7 +13,6 @@ import type { ArtifactGraph } from '@src/lang/wasm'
 import type {
   DirectTagFilletMeta,
   EdgeRefactorMeta,
-  ExecCallbacks,
   ExecState,
   Program,
 } from '@src/lang/wasm'
@@ -37,13 +36,11 @@ export async function executeAst({
   ast,
   rustContext,
   path,
-  callbacks,
   source,
 }: {
   ast: Node<Program>
   rustContext: RustContext
   path?: string
-  callbacks?: ExecCallbacks
   source?: string
 }): Promise<ExecutionResult> {
   try {
@@ -52,7 +49,7 @@ export async function executeAst({
       ast,
       settings,
       path,
-      callbacks,
+      undefined,
       source
     )
     await rustContext.waitForAllEngineModelingCommands()

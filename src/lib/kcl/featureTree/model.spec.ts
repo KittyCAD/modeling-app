@@ -18,13 +18,13 @@ function parameter(name: string): Operation {
   }
 }
 
-it('uses live rows while building, partial rows on an execution failure, and the last successful source on a parse failure', () => {
-  const live = parameter('live')
+it('pairs read-only rows with their successful source and shows partial results after execution', () => {
+  const current = parameter('current')
   const first = parameter('partial')
   const second = parameter('second')
   const completed = parameter('last good')
   const input = {
-    operations: { map: { 0: [live] } },
+    operations: { map: { 0: [current] } },
     failedOperations: [
       { map: { 0: [first, second] } },
       { map: { 0: [first] } },
@@ -37,8 +37,8 @@ it('uses live rows while building, partial rows on an execution failure, and the
     hasUnrenderedChanges: false,
   }
 
-  expect(buildFeatureTreeModel({ ...input, running: true })).toEqual({
-    operations: { map: { 0: [live] } },
+  expect(buildFeatureTreeModel({ ...input, failedOperations: [] })).toEqual({
+    operations: input.operations,
     code: 'current code',
     readOnly: false,
   })
@@ -47,22 +47,16 @@ it('uses live rows while building, partial rows on an execution failure, and the
     code: 'current code',
     readOnly: false,
   })
-  expect(buildFeatureTreeModel({ ...input, hasParseErrors: true })).toEqual({
-    operations: { map: { 0: [completed] } },
-    code: 'executed code',
-    readOnly: true,
-  })
-  expect(
-    buildFeatureTreeModel({
-      ...input,
-      failedOperations: [],
-      hasUnrenderedChanges: true,
-    })
-  ).toEqual({
-    operations: { map: { 0: [live] } },
-    code: 'executed code',
-    readOnly: true,
-  })
+  for (const state of [
+    { running: true },
+    { hasParseErrors: true },
+    { hasUnrenderedChanges: true },
+  ]) {
+    const model = buildFeatureTreeModel({ ...input, ...state })
+    expect(model.operations).toBe(input.lastSuccessfulOperations)
+    expect(model.code).toBe('executed code')
+    expect(model.readOnly).toBe(true)
+  }
 })
 
 it('identifies and hides individual pattern copies without hiding their siblings', () => {

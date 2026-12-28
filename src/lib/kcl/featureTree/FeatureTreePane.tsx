@@ -38,10 +38,7 @@ import {
 import { useApp, useSingletons } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
-import {
-  findSameVisibleStdLibOperationAfterSourceChange,
-  getOperationKey,
-} from '@src/lib/kcl/featureTree/featureTreeOperationTree'
+import { findSameVisibleStdLibOperationAfterSourceChange } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
   type DisplayOperation,
   getOperationCalculatedDisplay,
@@ -344,8 +341,6 @@ export const FeatureTreePaneContents = memo(() => {
         executionService ? () => executionService.executeCode() : undefined
       }
       renderHotkey={unrenderedExecuteHotkeyLabel}
-      liveActiveModuleId={kclManager.liveActiveModuleId}
-      liveLatestOperationKey={kclManager.liveLatestOperationKey}
       rowHost={rowHost}
       systemDeps={systemDeps}
       modelingActor={modelingActor}
@@ -370,8 +365,6 @@ export interface FeatureTreeContentProps {
   quickFix?: { name: string; run: () => void }
   renderModel?: () => Promise<void>
   renderHotkey?: string
-  liveActiveModuleId?: number | null
-  liveLatestOperationKey: string | null
   rowHost: FeatureTreeRowHost
   systemDeps: SystemDeps
   modelingActor: ReturnType<typeof useModelingContext>['actor']
@@ -394,8 +387,6 @@ export function FeatureTreeContents({
   quickFix,
   renderModel,
   renderHotkey,
-  liveActiveModuleId,
-  liveLatestOperationKey,
   rowHost,
   systemDeps,
   modelingActor,
@@ -420,6 +411,7 @@ export function FeatureTreeContents({
     <div className="relative">
       <section
         data-testid="feature-tree-scroller"
+        aria-busy={running}
         className="absolute inset-0 p-1 box-border overflow-auto mr-1"
       >
         <>
@@ -433,7 +425,7 @@ export function FeatureTreeContents({
             state={modelingState}
             send={modelingSend}
             openModeling={rowHost.openModeling}
-            disabled={disablePlanes}
+            disabled={running || disablePlanes}
           />
           {hasUnrenderedChanges && !hasParseErrors && (
             <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border b-4">
@@ -483,7 +475,6 @@ export function FeatureTreeContents({
               />
             )}
             code={model.code}
-            liveActiveModuleId={liveActiveModuleId}
             renderRow={(row) => (
               <OperationItem
                 {...row}
@@ -497,7 +488,6 @@ export function FeatureTreeContents({
                 onSelect={selectOperation}
                 getVisibilityOperations={getVisibilityOperations}
                 editorSelection={editorSelection}
-                liveLatestOperationKey={liveLatestOperationKey}
               />
             )}
           />
@@ -625,7 +615,6 @@ interface OperationProps extends TreeRow {
   getVisibilityOperations: () => Operation[]
   editorSelection: EditorSelection
   /** During live execution, the operation that was most recently added. */
-  liveLatestOperationKey: string | null
 }
 
 export function getFeatureTreeSketchSelectionContext({
@@ -759,7 +748,6 @@ export const OperationItem = ({
   referenceModuleId,
   getVisibilityOperations,
   editorSelection,
-  liveLatestOperationKey,
 }: OperationProps) => {
   useSignals()
   const { kclManager, commandBarActor } = systemDeps
@@ -771,10 +759,10 @@ export const OperationItem = ({
   const name = getOperationLabel(item)
   // Imported rows cannot select text in the active file.
   const sourceRange =
+    !isStaleReference &&
     !isModuleOwned &&
     'sourceRange' in item &&
-    sourceRangeToUtf16(sourceRangeFromRust(item.sourceRange), kclManager.code)
-  const isLiveLatest = liveLatestOperationKey === getOperationKey(item)
+    sourceRangeToUtf16(sourceRangeFromRust(item.sourceRange), code)
   const isEditorSelected = useMemo(() => {
     if (!sourceRange) {
       return false
@@ -785,7 +773,8 @@ export const OperationItem = ({
     })
   }, [editorSelection, sourceRange])
   const isSelected =
-    isLiveLatest || (rowHost.isOperationSelected?.(item) ?? isEditorSelected)
+    !isStaleReference &&
+    (rowHost.isOperationSelected?.(item) ?? isEditorSelected)
   const valueDetail = useMemo(() => {
     return getFeatureTreeValueDetail(item, code)
   }, [item, code])

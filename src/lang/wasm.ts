@@ -137,7 +137,6 @@ export type { Name } from '@rust/kcl-lib/bindings/Name'
 export type { NumericSuffix } from '@rust/kcl-lib/bindings/NumericSuffix'
 export type { ObjectExpression } from '@rust/kcl-lib/bindings/ObjectExpression'
 export type { ObjectProperty } from '@rust/kcl-lib/bindings/ObjectProperty'
-export type { OperationCallbackArgs } from '@rust/kcl-lib/bindings/OperationCallbackArgs'
 export type { Parameter } from '@rust/kcl-lib/bindings/Parameter'
 export type { PipeExpression } from '@rust/kcl-lib/bindings/PipeExpression'
 export type { PipeSubstitution } from '@rust/kcl-lib/bindings/PipeSubstitution'
@@ -326,7 +325,7 @@ export interface FeatureTreeReader {
 
 export interface OperationsByModule {
   map: { [moduleId: number]: Operation[] }
-  /** Absent on live callback accumulators, empty initial state and serialized copies. */
+  /** Absent on empty initial state and serialized copies. */
   readonly featureTree?: FeatureTreeReader
 }
 
@@ -375,27 +374,6 @@ export interface ExecState {
 
 export function emptyOperationsByModule(): OperationsByModule {
   return { map: {} }
-}
-
-export function applyOperationCallbackToOperationsByModule(input: {
-  operationsByModule: OperationsByModule
-  callback: OperationCallbackArgs
-}): OperationsByModule {
-  const {
-    operationsByModule,
-    callback: { moduleId, operation, index },
-  } = input
-  const nextOperations = [
-    ...(operationsByModule.map[moduleId] ?? []),
-  ] as Operation[]
-  nextOperations[index] = operation
-
-  return {
-    map: {
-      ...operationsByModule.map,
-      [moduleId]: nextOperations,
-    },
-  }
 }
 
 /**
