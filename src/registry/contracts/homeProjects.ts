@@ -64,7 +64,9 @@ export interface HomeProjectEntry {
   /** Storage address supplied by the provider, including projects not yet opened. */
   projectPath?: string
   /** Read provider-owned metadata even when project files are not mounted. */
-  readProjectSettings?: () => Promise<string>
+  readProjectSettings?: () => Promise<{ contents: string; revision?: string }>
+  /** Immutable content revision for matching saved settings. Absent for mutable working copies. */
+  projectSettingsRevision?: string
   /** Settings file in the mounted project, when it differs from project.toml. */
   projectSettingsPath?: string
   /** Watch a provider's thumbnail while the card is visible. */
