@@ -331,10 +331,18 @@ export class SelectionHighlightRenderer {
     }
   }
 
+  releaseFrameBuffers() {
+    this.resizeTargets(1, 1)
+  }
+
   private ensureTargetSize() {
     this.renderer.getDrawingBufferSize(this.drawingBufferSize)
     const width = Math.max(1, Math.floor(this.drawingBufferSize.x))
     const height = Math.max(1, Math.floor(this.drawingBufferSize.y))
+    return this.resizeTargets(width, height)
+  }
+
+  private resizeTargets(width: number, height: number) {
     let resized = false
     if (this.maskTarget.width !== width || this.maskTarget.height !== height) {
       this.maskTarget.setSize(width, height)

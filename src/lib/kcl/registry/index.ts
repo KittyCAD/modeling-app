@@ -40,6 +40,7 @@ import {
 } from '@src/lib/projectSession/next/contract'
 import { createBodiesArea } from '@src/lib/kcl/featureTree/bodiesEditorView'
 import { createFeatureTreeArea } from '@src/lib/kcl/featureTree/editorView'
+import { createViewportCache } from '@src/clientSideScene/localRenderer/viewportCache'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { observeService } from '@src/registry/inputs'
@@ -157,6 +158,7 @@ export const kclEditorsExtension = factory({
     modelingInput,
   }) => {
     const handoffs = createSceneHandoffs()
+    const viewports = createViewportCache()
     const thumbnails = new WeakMap<OpenProjectSession, ProjectThumbnailState>()
     const freshness = createStaleModelIndicator(
       (instance) =>
@@ -357,6 +359,7 @@ export const kclEditorsExtension = factory({
             container,
             lifetime && handoffs.forPresentation(lifetime),
             tabLifetime && {
+              viewports,
               lifetime: tabLifetime,
               presentation: scene.presentation,
             }
@@ -547,7 +550,10 @@ export const kclEditorsExtension = factory({
       open: openKclView,
     }
     return {
-      dispose: handoffs.dispose,
+      dispose() {
+        viewports.dispose()
+        handoffs.dispose()
+      },
       items: [
         provide(modelingViewContextsService, contexts),
         contribute(diagnosticSources, () => ({

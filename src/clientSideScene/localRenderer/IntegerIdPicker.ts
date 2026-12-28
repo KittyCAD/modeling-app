@@ -418,6 +418,12 @@ export class IntegerIdPicker {
     this.renderTarget = null
   }
 
+  releaseFrameBuffers() {
+    this.invalidate()
+    this.renderTarget?.setSize(1, 1)
+    this.growthPass?.resize(1, 1)
+  }
+
   private ensureRenderTarget() {
     this.renderer.getDrawingBufferSize(this.drawingBufferSize)
     const width = Math.max(1, Math.floor(this.drawingBufferSize.x))

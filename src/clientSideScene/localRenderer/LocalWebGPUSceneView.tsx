@@ -107,11 +107,22 @@ export const LocalWebGPUSceneView = ({
       return
     }
 
-    const renderer = new LocalRenderer(container, host, {
+    const props = {
       ...latestPropsRef.current,
       onModelLoadSettled: handleModelLoadSettled,
       onRendererFailed: setFailure,
-    })
+    }
+    const viewport = host.viewport
+    let renderer = viewport?.take()
+    if (!renderer?.resume(container, props)) {
+      renderer?.dispose()
+      // Keep React's mount node separate from the movable canvas and overlays.
+      const surface = document.createElement('div')
+      surface.className =
+        'absolute inset-0 transition-opacity duration-200 opacity-0'
+      container.appendChild(surface)
+      renderer = new LocalRenderer(surface, host, props)
+    }
     rendererRef.current = renderer
     host.sceneInfra.localRenderer = renderer
 
@@ -123,7 +134,9 @@ export const LocalWebGPUSceneView = ({
       if (host.sceneInfra.localRenderer === renderer) {
         host.sceneInfra.localRenderer = null
       }
-      renderer.dispose()
+      if (viewport) viewport.release(renderer)
+      else renderer.dispose()
+      container.replaceChildren()
     }
   }, [cancelThumbnail, handleModelLoadSettled, host])
 
@@ -163,7 +176,7 @@ export const LocalWebGPUSceneView = ({
     <>
       <div
         ref={containerRef}
-        className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200 opacity-0"
+        className="pointer-events-none absolute inset-0"
       />
       {isLoadingModel && (
         <output

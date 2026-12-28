@@ -1,3 +1,4 @@
+import type { ViewportCache } from '@src/clientSideScene/localRenderer/viewportCache'
 import type { EntityType } from '@kittycad/lib'
 import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
@@ -8,6 +9,7 @@ import type { SettingsActorType } from '@src/machines/settingsMachine'
 
 /** Execution and interaction inputs consumed by the local presentation, independent of editor ownership. */
 export interface LocalRendererHost {
+  viewport?: ReturnType<ViewportCache['forScene']>
   filePath?: () => string | undefined
   onDiagnosticsChanged?: (listener: () => void) => () => void
   readonly executionEvents: Pick<
