@@ -3,8 +3,22 @@ import { TestNavigation } from '@src/test-setup/navigation'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type * as LocalModelingCommandModule from '@src/lib/localModeling/command'
 
 const conversationRender = vi.hoisted(() => vi.fn())
+const suggestLocalModelingCommand = vi.hoisted(() => vi.fn())
+const applyLocalModelingSuggestion = vi.hoisted(() => vi.fn())
+const toastError = vi.hoisted(() => vi.fn())
+
+vi.mock('react-hot-toast', () => ({ default: { error: toastError } }))
+vi.mock('@src/lib/localModeling/command', async (importOriginal) => ({
+  ...(await importOriginal<typeof LocalModelingCommandModule>()),
+  suggestLocalModelingCommand,
+}))
+vi.mock('@src/lib/localModeling/apply', () => ({
+  applyLocalModelingSuggestion,
+}))
+vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
 
 vi.mock('@src/lib/zookeeper/components/ZookeeperConversation', () => ({
   ZookeeperConversation: (props: ZookeeperConversationProps) => {
@@ -22,6 +36,7 @@ import type {
   ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
 import {
   KCL_MIGRATION_PROMPT,
   recordMigrationRestoreCandidate,
@@ -210,6 +225,8 @@ const createPaneProps = (
     graphSelections: [],
     otherSelections: [],
   },
+  getCurrentCode: () => 'current code',
+  getCurrentFilePath: () => '/project/main.kcl',
   zookeeperMode: {
     project: undefined,
     user: undefined,
@@ -228,9 +245,238 @@ const LocationProbe = () => {
 
 beforeEach(() => {
   conversationRender.mockClear()
+  suggestLocalModelingCommand.mockReset()
+  applyLocalModelingSuggestion.mockReset()
+  toastError.mockReset()
+  localModelingReadinessSignal.value = { status: 'idle' }
 })
 
 describe('ZookeeperConversationPane', () => {
+  test('routes a supported selected command through Mini', async () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    suggestLocalModelingCommand.mockResolvedValue({
+      status: 'suggested',
+      suggestion: {
+        command: 'Fillet',
+        argument: 'radius',
+        expression: '2mm',
+        scope: 'selected',
+      },
+    })
+    applyLocalModelingSuggestion.mockResolvedValue({ status: 'submitted' })
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, {
+            selectionRanges: {
+              graphSelections: [{ engineEntityId: 'edge-1' }],
+              otherSelections: [],
+            },
+          })}
+        />
+      </TestNavigation>
+    )
+
+    const accepted = latestConversationProps().onProcess(
+      'Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    await waitFor(() =>
+      expect(applyLocalModelingSuggestion).toHaveBeenCalledWith(
+        {
+          command: 'Fillet',
+          argument: 'radius',
+          expression: '2mm',
+          scope: 'selected',
+        },
+        expect.objectContaining({ graphSelections: [expect.any(Object)] }),
+        expect.any(AbortSignal),
+        expect.any(Function)
+      )
+    )
+    expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
+      'Round this edge by 2 mm',
+      expect.any(AbortSignal)
+    )
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    expect(toastError).not.toHaveBeenCalled()
+    expect(await accepted).toBe(true)
+  })
+
+  test('routes whole-model color without a selection through Mini', async () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    suggestLocalModelingCommand.mockResolvedValue({
+      status: 'suggested',
+      suggestion: {
+        command: 'Appearance',
+        argument: 'color',
+        expression: '#0000FF',
+        scope: 'model',
+      },
+    })
+    applyLocalModelingSuggestion.mockResolvedValue({ status: 'submitted' })
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    const accepted = latestConversationProps().onProcess(
+      'Change the colour of this model to blue',
+      'auto',
+      []
+    )
+    await waitFor(() =>
+      expect(applyLocalModelingSuggestion).toHaveBeenCalledWith(
+        expect.objectContaining({ command: 'Appearance', scope: 'model' }),
+        { graphSelections: [], otherSelections: [] },
+        expect.any(AbortSignal),
+        expect.any(Function)
+      )
+    )
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    expect(await accepted).toBe(true)
+  })
+
+  test('forwards an unsupported Mini proposal to Zookeeper once', async () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    suggestLocalModelingCommand.mockResolvedValue({
+      status: 'unsupported',
+      reason: 'Unsupported request.',
+    })
+    const fake = createFakeController()
+    fake.sendOrQueue.mockReturnValue(true)
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, {
+            selectionRanges: {
+              graphSelections: [{ engineEntityId: 'edge-1' }],
+              otherSelections: [],
+            },
+          })}
+        />
+      </TestNavigation>
+    )
+
+    const accepted = latestConversationProps().onProcess(
+      'Round this edge by 2 mm',
+      'deep',
+      []
+    )
+    await waitFor(() =>
+      expect(fake.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+        'Round this edge by 2 mm',
+        'deep',
+        []
+      )
+    )
+    expect(applyLocalModelingSuggestion).not.toHaveBeenCalled()
+    expect(toastError).not.toHaveBeenCalled()
+    expect(await accepted).toBe(true)
+  })
+
+  test('does not start a forced Mini request before the model is ready', () => {
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    const accepted = latestConversationProps().onProcess(
+      'mini: Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    expect(accepted).toBe(false)
+    expect(toastError).toHaveBeenCalledWith(
+      'Mini is still preparing. Retry when Mini ready appears.'
+    )
+    expect(suggestLocalModelingCommand).not.toHaveBeenCalled()
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+  })
+
+  test('retains a failed Mini request for the composer to retry', async () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    suggestLocalModelingCommand.mockResolvedValue({
+      status: 'suggested',
+      suggestion: {
+        command: 'Fillet',
+        argument: 'radius',
+        expression: '2mm',
+        scope: 'selected',
+      },
+    })
+    applyLocalModelingSuggestion.mockResolvedValue({
+      status: 'needs-selection',
+      reason: 'Select the edges to use, then retry.',
+    })
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </TestNavigation>
+    )
+
+    const accepted = latestConversationProps().onProcess(
+      'mini: Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    expect(await accepted).toBe(false)
+    expect(toastError).toHaveBeenCalledWith(
+      'Select the edges to use, then retry.'
+    )
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+  })
+
+  test('does not apply a Mini result after the active file changes', async () => {
+    localModelingReadinessSignal.value = { status: 'ready' }
+    let finishSuggestion: (value: unknown) => void = () => {}
+    suggestLocalModelingCommand.mockReturnValue(
+      new Promise((resolve) => {
+        finishSuggestion = resolve
+      })
+    )
+    let activeFile = '/project/main.kcl'
+    const fake = createFakeController()
+    render(
+      <TestNavigation>
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, {
+            getCurrentFilePath: () => activeFile,
+          })}
+        />
+      </TestNavigation>
+    )
+
+    const accepted = latestConversationProps().onProcess(
+      'mini: Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    await waitFor(() => expect(suggestLocalModelingCommand).toHaveBeenCalled())
+    activeFile = '/project/other.kcl'
+    await act(async () => {
+      finishSuggestion({
+        status: 'suggested',
+        suggestion: {
+          command: 'Fillet',
+          argument: 'radius',
+          expression: '2mm',
+          scope: 'selected',
+        },
+      })
+    })
+    expect(applyLocalModelingSuggestion.mock.calls[0][3]()).toBe('file')
+    expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    expect(await accepted).toBe(false)
+  })
+
   test('keeps newly assigned conversation IDs on the shared first draft until sending', () => {
     const fake = createFakeController({
       actorContext: {
@@ -442,7 +688,7 @@ describe('ZookeeperConversationPane', () => {
     ])
   })
 
-  test('delegates conversation actions to the session controller', () => {
+  test('delegates conversation actions to the session controller', async () => {
     const fake = createFakeController({
       actorContext: { conversation: completedConversation },
     })
@@ -467,7 +713,7 @@ describe('ZookeeperConversationPane', () => {
         'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     }
 
-    props.onProcess('make a cylinder', 'edit', [attachment])
+    await props.onProcess('make a cylinder', 'edit', [attachment])
     props.onFetchAttachment?.(attachmentRef)
     props.onReconnect()
     props.onCheckBilling?.()

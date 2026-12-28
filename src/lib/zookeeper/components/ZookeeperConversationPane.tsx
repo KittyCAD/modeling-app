@@ -106,9 +106,11 @@ export const ZookeeperConversationPane = (props: {
     prompt: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[]
-  ): boolean {
+  ): boolean | Promise<boolean> {
     if (localModelingRequest.current) {
-      toast.error('Finish the current mini command before sending another request.')
+      toast.error(
+        'Finish the current mini command before sending another request.'
+      )
       return false
     }
     const route = routeZookeeperPrompt(prompt, localPilotEnabled, {
@@ -148,22 +150,25 @@ export const ZookeeperConversationPane = (props: {
     }
     const request = new AbortController()
     localModelingRequest.current = request
-    void (async () => {
+    return (async () => {
       try {
         const { suggestLocalModelingCommand } = await import(
           '@src/lib/localModeling/command'
         )
-        if (request.signal.aborted) return
+        if (request.signal.aborted) return false
         const result = await suggestLocalModelingCommand(
           route.prompt,
           request.signal
         )
-        if (request.signal.aborted) return
+        if (request.signal.aborted) return false
         if (result.status === 'unsupported' && route.fallbackToZookeeper) {
-          if (getContextChange())
-            toast.error('The model or selection changed. Send the request again.')
-          else sendToZookeeper(prompt, mode, attachments)
-          return
+          if (getContextChange()) {
+            toast.error(
+              'The model or selection changed. Send the request again.'
+            )
+            return false
+          }
+          return sendToZookeeper(prompt, mode, attachments)
         }
         const application =
           result.status === 'suggested'
@@ -180,20 +185,25 @@ export const ZookeeperConversationPane = (props: {
                   )
               )
             : undefined
-        if (!request.signal.aborted) {
-          if (result.status !== 'suggested') toast.error(result.reason)
-          else if (application && application.status !== 'submitted')
-            toast.error(application.reason)
+        if (request.signal.aborted) return false
+        if (result.status !== 'suggested') {
+          toast.error(result.reason)
+          return false
         }
+        if (application?.status === 'submitted') return true
+        if (application) toast.error(application.reason)
+        return false
       } catch {
         if (!request.signal.aborted)
-          toast.error('The local model could not run. Check the connection and retry.')
+          toast.error(
+            'The local model could not run. Check the connection and retry.'
+          )
+        return false
       } finally {
         if (localModelingRequest.current === request)
           localModelingRequest.current = null
       }
     })()
-    return true
   }
 
   let conversation = useSelector(actor, (snapshot) => {

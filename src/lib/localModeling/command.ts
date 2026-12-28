@@ -47,6 +47,10 @@ const colors: Record<string, string> = {
 
 const colorPattern =
   /#[0-9a-f]{6}\b|\b(black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b/gi
+const otherActionPattern =
+  /\b(delete|duplicate|copy|hide|show|rename|save|generate)\b|\band\s+(?:create|remove)\b/i
+const unsafeRequestPattern =
+  /\b(?:do not|don't|dont|not|never|without|except|then|also|plus)\b/i
 
 export function extractExplicitColor(input: string): string | undefined {
   if (!input.trim() || input.length > 160) return undefined
@@ -54,7 +58,8 @@ export function extractExplicitColor(input: string): string | undefined {
     /\?|^\s*(what|how|why|when|where|can|could|should)\b/i.test(input) ||
     /\b(fillet|shell|extrude|hollow|round|bevel|chamfer|drill|hole|move|translate|rotate|scale|offset|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|roughness|metalness|opacity|face|edge|coating|thickness|radius|walls?)\b/i.test(
       input
-    )
+    ) ||
+    otherActionPattern.test(input)
   )
     return undefined
   const matches = [...input.matchAll(colorPattern)]
@@ -100,7 +105,8 @@ export function extractExplicitDimension(input: string): string | undefined {
     /\?|^\s*(what|how|why|when|where|can|could|should)\b/i.test(input) ||
     /\b(more|less|larger|smaller|longer|shorter|thicker|thinner|rounder|taller|again|previous|before|bevel|chamfer|drill|hole|move|translate|rotate|scale|color|colour|paint|offset|plane|loft|revolve|sweep|mirror|pattern|array|union|subtract|boolean|render|export|texture|sphere|slot|bolt|roughness|mesh|red|blue|green|black|white|yellow|cut|circle|groove|dialog|inset|thicken|draw|measure|measured|measurement)\b/i.test(
       input
-    )
+    ) ||
+    otherActionPattern.test(input)
   )
     return undefined
   if (
@@ -150,22 +156,29 @@ function hasCommandEvidence(
   }
 }
 
+function matchingCommands(input: string): LocalModelingCommand[] {
+  if (extractExplicitColor(input))
+    return hasCommandEvidence(input, 'Appearance') ? ['Appearance'] : []
+  if (extractExplicitDimension(input))
+    return (['Fillet', 'Shell', 'Extrude'] as const).filter((command) =>
+      hasCommandEvidence(input, command)
+    )
+  return []
+}
+
 export function isLocalModelingCandidate(
   input: string,
   hasSelection: boolean
 ): boolean {
-  if (/\b(?:do not|don't|dont|not|never|without|except)\b/i.test(input))
-    return false
+  if (unsafeRequestPattern.test(input)) return false
   const dimension = extractExplicitDimension(input)
   const color = extractExplicitColor(input)
+  const matches = matchingCommands(input)
+  if (matches.length !== 1) return false
   return (
-    (hasSelection &&
-      dimension !== undefined &&
-      (['Fillet', 'Shell', 'Extrude'] as const).some((command) =>
-        hasCommandEvidence(input, command)
-      )) ||
+    (hasSelection && dimension !== undefined && matches[0] !== 'Appearance') ||
     (color !== undefined &&
-      hasCommandEvidence(input, 'Appearance') &&
+      matches[0] === 'Appearance' &&
       (hasSelection || /\bmodel\b/i.test(input)))
   )
 }
@@ -176,7 +189,11 @@ export function interpretLocalModelingResponse(
 ): LocalModelingResult {
   const dimension = extractExplicitDimension(input)
   const color = extractExplicitColor(input)
-  if (!dimension && !color)
+  if (
+    (!dimension && !color) ||
+    unsafeRequestPattern.test(input) ||
+    matchingCommands(input).length !== 1
+  )
     return { status: 'unsupported', reason: unsupportedReason }
   let parsed: unknown
   try {
@@ -220,7 +237,7 @@ export function interpretLocalModelingResponse(
     !scopeIsSafe
   )
     return { status: 'unsupported', reason: unsupportedReason }
-  if (!hasCommandEvidence(input, command))
+  if (matchingCommands(input)[0] !== command)
     return { status: 'unsupported', reason: unsupportedReason }
   return {
     status: 'suggested',
@@ -238,7 +255,11 @@ export async function suggestLocalModelingCommand(
   signal?: AbortSignal,
   onProgress?: (percent: number | undefined) => void
 ): Promise<LocalModelingResult> {
-  if (!extractExplicitDimension(input) && !extractExplicitColor(input))
+  if (
+    (!extractExplicitDimension(input) && !extractExplicitColor(input)) ||
+    unsafeRequestPattern.test(input) ||
+    matchingCommands(input).length !== 1
+  )
     return { status: 'unsupported', reason: unsupportedReason }
   try {
     const { prepareLocalModelingIntent } = await import(

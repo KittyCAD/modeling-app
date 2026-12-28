@@ -4,6 +4,7 @@ import {
   extractExplicitColor,
   extractExplicitDimension,
   interpretLocalModelingResponse,
+  isLocalModelingCandidate,
   suggestLocalModelingCommand,
 } from '@src/lib/localModeling/command'
 
@@ -34,6 +35,7 @@ describe('local modeling command guard', () => {
     'Paint this body red with 2mm coating',
     'Make this body green and set roughness to 50',
     'What colour should this model be?',
+    'Make this model green and delete it',
   ])('declines ambiguous or out-of-scope color in %s', (prompt) => {
     expect(extractExplicitColor(prompt)).toBeUndefined()
   })
@@ -56,14 +58,44 @@ describe('local modeling command guard', () => {
     'Draw a 2mm radius arc along this edge',
     'I want the 2mm radius of this edge measured',
     'What is a 2mm fillet?',
+    'Round these edges by 2mm and delete the body',
+    'Round these edges by 2mm and create a cylinder',
   ])('declines an unsafe or incomplete dimension in %s', (prompt) => {
     expect(extractExplicitDimension(prompt)).toBeUndefined()
   })
 
   it.each([
     ['Round these edges by 2mm', 'Fillet', 'radius', '2mm', 'selected'],
+    [
+      'Create a 1.5mm radius on selected edges',
+      'Fillet',
+      'radius',
+      '1.5mm',
+      'selected',
+    ],
     ['Hollow this with 1.5mm walls', 'Shell', 'thickness', '1.5mm', 'selected'],
+    [
+      'Make the selected part hollow with 3mm walls',
+      'Shell',
+      'thickness',
+      '3mm',
+      'selected',
+    ],
+    [
+      'Remove the selected face and leave 3mm walls',
+      'Shell',
+      'thickness',
+      '3mm',
+      'selected',
+    ],
     ['Extrude this sketch 20mm', 'Extrude', 'length', '20mm', 'selected'],
+    [
+      'Make a 3mm solid from this profile',
+      'Extrude',
+      'length',
+      '3mm',
+      'selected',
+    ],
     [
       'Change the colour of this model to green',
       'Appearance',
@@ -99,6 +131,21 @@ describe('local modeling command guard', () => {
   ])('rejects unsupported or malformed model output %s', (output) => {
     expect(
       interpretLocalModelingResponse('Round these edges by 2mm', output).status
+    ).toBe('unsupported')
+  })
+
+  it.each([
+    "Don't round these edges by 2mm",
+    'Round these edges by 2mm and hollow this body',
+    'Round these edges by 2mm, then shell the body',
+    'Round these edges by 2mm and delete the body',
+  ])('keeps multi-step or negated work out of Mini: %s', (prompt) => {
+    expect(isLocalModelingCandidate(prompt, true)).toBe(false)
+    expect(
+      interpretLocalModelingResponse(
+        prompt,
+        response('Fillet', 'radius', '2mm')
+      ).status
     ).toBe('unsupported')
   })
 

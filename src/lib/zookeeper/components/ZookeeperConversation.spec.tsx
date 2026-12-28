@@ -1272,65 +1272,12 @@ describe('ZookeeperConversation', () => {
     ).toHaveClass('text-chalkboard-100', 'dark:text-chalkboard-10')
   })
 
-  test('accepts mini prompts while Zookeeper is unavailable', () => {
-    const onProcess = vi.fn()
-    render(
-      <ZookeeperConversation
-        isLoading={true}
-        onProcess={onProcess}
-        localPilotEnabled={true}
-        localModelingReadiness={{ status: 'ready' }}
-        onReconnect={() => {}}
-        onCancel={() => {}}
-        needsReconnect={true}
-        contexts={[]}
-        disabled={true}
-        hasPromptCompleted={true}
-        isProcessing={false}
-        queue={[]}
-        onRemoveFromQueue={() => {}}
-        onSteer={() => {}}
-      />
-    )
-
-    const input = screen.getByTestId('ml-ephant-conversation-input')
-    const submit = screen.getByTestId('ml-ephant-conversation-input-button')
-    fireEvent.change(input, { target: { value: 'Create a cylinder' } })
-    expect(submit).toBeDisabled()
-
-    fireEvent.change(input, { target: { value: 'Round this edge by 2 mm' } })
-    expect(submit).toBeDisabled()
-
-    fireEvent.change(input, {
-      target: { value: 'Change the colour of this model to blue' },
-    })
-    expect(submit).toBeEnabled()
-    fireEvent.click(submit)
-    expect(onProcess).toHaveBeenCalledWith(
-      'Change the colour of this model to blue',
-      undefined,
-      []
-    )
-
-    fireEvent.change(input, {
-      target: { value: 'mini: Round this edge by 2 mm' },
-    })
-    expect(submit).toBeEnabled()
-    fireEvent.click(submit)
-    expect(onProcess).toHaveBeenCalledWith(
-      'mini: Round this edge by 2 mm',
-      undefined,
-      []
-    )
-  })
-
-  test('waits for the preloaded model before submitting a mini prompt', () => {
-    const onProcess = vi.fn()
+  test('shows Mini ready only after the local model is loaded', () => {
     const props: ZookeeperConversationProps = {
       isLoading: false,
       conversation: { exchanges: [] },
       contexts: [],
-      onProcess,
+      onProcess: vi.fn(),
       onCancel: vi.fn(),
       onReconnect: vi.fn(),
       needsReconnect: false,
@@ -1343,17 +1290,8 @@ describe('ZookeeperConversation', () => {
       localModelingReadiness: { status: 'loading', progress: 15 },
     }
     const { rerender } = render(<ZookeeperConversation {...props} />)
-    const input = screen.getByTestId('ml-ephant-conversation-input')
-    const submit = screen.getByTestId('ml-ephant-conversation-input-button')
-
-    fireEvent.change(input, {
-      target: { value: 'mini: Round this edge by 2 mm' },
-    })
     expect(screen.queryByText(/Preparing mini model/)).not.toBeInTheDocument()
     expect(screen.queryByText('Mini ready')).not.toBeInTheDocument()
-    expect(submit).toBeDisabled()
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(onProcess).not.toHaveBeenCalled()
 
     rerender(
       <ZookeeperConversation
@@ -1362,13 +1300,6 @@ describe('ZookeeperConversation', () => {
       />
     )
     expect(screen.getByRole('status')).toHaveTextContent('Mini ready')
-    expect(submit).toBeEnabled()
-    fireEvent.click(submit)
-    expect(onProcess).toHaveBeenCalledWith(
-      'mini: Round this edge by 2 mm',
-      undefined,
-      []
-    )
   })
 
   function rendersRequestBubbleThenDisplayResponse(

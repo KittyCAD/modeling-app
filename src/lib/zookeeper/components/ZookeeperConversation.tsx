@@ -122,7 +122,7 @@ export interface ZookeeperConversationProps {
     request: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[]
-  ) => boolean
+  ) => boolean | Promise<boolean>
   localPilotEnabled?: boolean
   localModelingReadiness?: LocalModelingReadiness
   onRetryLocalModeling?: () => void
@@ -541,13 +541,7 @@ interface ZookeeperConversationInputProps {
   prompt: ComposerPrompt
   composer?: ZookeeperConversationProps['composer']
   contexts: ZookeeperManagerPromptContext[]
-  onProcess:
-    | ZookeeperConversationProps['onProcess']
-    | ((
-        value: string,
-        mode: MlCopilotModeId | undefined,
-        files: File[]
-      ) => Promise<boolean>)
+  onProcess: ZookeeperConversationProps['onProcess']
   onCancel: ZookeeperConversationProps['onCancel']
   onMigrateKcl?: ZookeeperConversationProps['onMigrateKcl']
   onRestoreMigration?: () => void
@@ -1830,13 +1824,19 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             {props.localPilotEnabled &&
               (props.localModelingReadiness?.status === 'ready' ||
                 props.localModelingReadiness?.status === 'error') && (
-                <div role="status" className="border-t px-4 py-2 text-xs text-3">
+                <div
+                  role="status"
+                  className="border-t px-4 py-2 text-xs text-3"
+                >
                   {props.localModelingReadiness.status === 'ready'
                     ? 'Mini ready'
                     : `Mini unavailable: ${props.localModelingReadiness.reason}`}
                   {props.localModelingReadiness.status === 'error' &&
                     props.onRetryLocalModeling && (
-                      <button type="button" onClick={props.onRetryLocalModeling}>
+                      <button
+                        type="button"
+                        onClick={props.onRetryLocalModeling}
+                      >
                         Retry
                       </button>
                     )}

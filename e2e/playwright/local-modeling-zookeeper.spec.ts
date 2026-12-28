@@ -61,7 +61,6 @@ test.describe(
       const [clickEdge] = await scene.makeSelectionHelpers({
         kind: 'edge',
         index: 4,
-        stream: { x: 600, y: 205, format: 'pixels' },
       })
       await clickEdge()
       await expect(toolbar.selectionStatus).toContainText('1 edge')
@@ -113,7 +112,6 @@ test.describe(
       const [clickFace] = await scene.makeSelectionHelpers({
         kind: 'bodyFace',
         id: capId,
-        stream: { x: 575, y: 200, format: 'pixels' },
       })
       await clickFace()
       await expect(toolbar.selectionStatus).toContainText('1 face')
