@@ -28,6 +28,7 @@ import {
   createZookeeperCorrelation,
   getZookeeperAttachmentKey,
   hasBeenInterruptedOnLast,
+  isLocalTurn,
   type MlCopilotModeOption,
   NUMBER_OF_ZOOKEEPER_SETUP_ATTEMPTS,
   parseMlCopilotModesResult,
@@ -494,6 +495,7 @@ describe('completed live edit retention', () => {
       responses: [],
     })
 
+    expect(isLocalTurn(actor.getSnapshot().context)).toBe(true)
     const nextFinal = answer('Second turn complete')
     receive(nextFinal)
     expect.soft(exchange()?.responses).toEqual([final])
@@ -3338,6 +3340,7 @@ describe('mirrored conversation messages', () => {
     ).toBe(true)
     actor.send({
       type: ZookeeperManagerStates.ContinueCheck,
+      resume: 'manual',
       projectName: 'demo',
       projectFiles: [],
     })
@@ -3346,9 +3349,19 @@ describe('mirrored conversation messages', () => {
       JSON.stringify({ type: 'system', command: 'continue' })
     )
     expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+    const requestId = actor.getSnapshot().context.replayPageRequestId
+    expect(requestId).toBeDefined()
+    receive({
+      replay_page: {
+        conversation_id: 'conversation-id',
+        request_id: requestId,
+        messages: [encodeReplayMessage(user('Resume this', 'original'))],
+      },
+    })
+    expect(isLocalTurn(actor.getSnapshot().context)).toBe(true)
     receive(final)
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
-    expect(actor.getSnapshot().context.replayNextCursor).toBe('older-cursor')
+    expect(actor.getSnapshot().context.replayNextCursor).toBeUndefined()
   })
 
   it('shows the final answer and original files for a resumed KCL migration', async () => {
@@ -3808,6 +3821,7 @@ describe('mirrored conversation messages', () => {
         deltasAggregated: 'Finished.',
       })
       expect(context.awaitingResponse).toBe(false)
+      expect(isLocalTurn(context)).toBe(false)
       expect(socket.sentPayloads).toEqual(sent)
 
       receive(user('Make it brown'))

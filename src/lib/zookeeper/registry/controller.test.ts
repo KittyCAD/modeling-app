@@ -133,7 +133,6 @@ type TestState =
   | 'await'
   | 'ready'
   | 'ready-await'
-  | 'ready-sending'
   | 'wait-for-continue-check'
 
 type ActorSnapshot = ReturnType<ZookeeperManagerActor['getSnapshot']>
@@ -158,19 +157,16 @@ function createSnapshot(
       if (typeof expected === 'object' && expected !== null) {
         const request = (expected as { ready?: { request?: string } }).ready
           ?.request
-        return request === ZookeeperManagerTransitions.MessageSend
-          ? state === 'ready-sending'
-          : state === 'ready-await'
+        return (
+          request !== ZookeeperManagerTransitions.MessageSend &&
+          state === 'ready-await'
+        )
       }
       if (expected === S.Await) {
         return state === 'await'
       }
       if (expected === ZookeeperManagerStates.Ready) {
-        return (
-          state === 'ready' ||
-          state === 'ready-await' ||
-          state === 'ready-sending'
-        )
+        return state === 'ready' || state === 'ready-await'
       }
       if (expected === ZookeeperManagerStates.WaitForContinueCheck) {
         return state === 'wait-for-continue-check'
@@ -216,23 +212,15 @@ class TestActor {
 
 const projectId = '24d8709c-8d07-4855-9357-f20d7d35a499'
 const projectPath = '/projects/bracket'
-
-function turn(id?: string, ...responses: unknown[]): Partial<SnapshotContext> {
-  const request = id && {
-    type: 'user',
-    content: 'finish the bracket',
-    correlation_id: id,
-  }
-  return {
-    conversationId: 'chat',
-    awaitingResponse: !responses.length,
-    conversation: {
-      exchanges: [{ request, responses, deltasAggregated: '' }],
-    } as SnapshotContext['conversation'],
-  }
-}
-
-const interruptedConversation = turn('local').conversation
+const interruptedConversation = {
+  exchanges: [
+    {
+      request: { type: 'user', content: 'finish the bracket' },
+      responses: [],
+      deltasAggregated: '',
+    },
+  ],
+} as SnapshotContext['conversation']
 
 function createHarness({
   actorState = 'other',
@@ -435,85 +423,44 @@ describe('Zookeeper session controller', () => {
     vi.restoreAllMocks()
   })
 
-  const chat = { conversationId: 'chat', conversation: { exchanges: [] } }
   const done = { end_of_stream: { whole_response: 'Done.' } }
   const question = { end_of_stream: { whole_response: 'Which edge?' } }
   const failure = { error: { detail: 'Private error' } }
-
-  async function sendPrompt() {
-    const h = createHarness({ actorState: 'ready-await', actorContext: chat })
-    h.controller.sendOrQueue('Private prompt', undefined, [])
-    const send = ZookeeperManagerTransitions.MessageSend
-    await vi.waitFor(() => expect(sentEvents(h.actor, send)).toHaveLength(1))
-    h.actor.emit('ready-sending', chat)
-    h.actor.emit('ready-sending', turn('older', done))
-    h.actor.emit('ready-await', turn('local'))
-    return h
-  }
 
   it.each([
     [done, 'Your prompt is complete.'],
     [question, 'Zookeeper has a question for you.'],
     [failure, 'Your prompt failed. Open the chat for details.'],
   ] as const)(
-    'notifies once despite loading history during send (%j)',
-    async (response, body) => {
-      const { actor, notifyDesktop } = await sendPrompt()
-      actor.emit('ready-await', turn('local', response))
-      actor.emit('ready-await', turn('local', response))
+    'only notifies once for a local result (%j)',
+    (response, body) => {
+      const { actor, controller, notifyDesktop } = createHarness()
+      const result: Partial<SnapshotContext> = {
+        conversationId: 'chat',
+        localTurn: 'current',
+        conversation: {
+          exchanges: [{ responses: [response], deltasAggregated: '' }],
+        },
+      }
+      actor.emit('ready', { awaitingResponse: true })
+      actor.emit('ready', {
+        ...result,
+        localTurn: { correlationId: 'unverified' },
+      })
+      expect(notifyDesktop).not.toHaveBeenCalled()
+
+      actor.emit('ready', { awaitingResponse: true })
+      actor.emit('ready', result)
+      actor.emit('ready', result)
+      actor.emit('ready', { awaitingResponse: true })
+      controller.cancel()
+      actor.emit('ready', result)
       expect(notifyDesktop).toHaveBeenCalledExactlyOnceWith({
         title: 'Zookeeper',
         body,
       })
     }
   )
-
-  it('ignores a mirrored prompt while a local one is queued', () => {
-    const { actor, controller, notifyDesktop } = createHarness()
-    actor.emit('ready', chat)
-    controller.sendOrQueue('Still queued', undefined, [])
-    actor.emit('ready-await', turn('peer'))
-    actor.emit('ready-await', turn('peer', done))
-    expect(notifyDesktop).not.toHaveBeenCalled()
-  })
-
-  it('ignores a cancelled prompt', async () => {
-    const { actor, controller, notifyDesktop } = await sendPrompt()
-    controller.cancel()
-    actor.emit('ready-await', turn('local', done))
-    expect(notifyDesktop).not.toHaveBeenCalled()
-  })
-
-  const reasoning = { reasoning: { type: 'markdown', content: 'Working' } }
-  const partial = { ...turn(undefined, reasoning), replayNextCursor: 'older' }
-
-  it.each(['local', 'peer', undefined])(
-    'checks ownership on reconnect (request ID %s)',
-    async (id) => {
-      const { actor, notifyDesktop } = await sendPrompt()
-      const replay = id ? turn(id, reasoning) : partial
-      actor.emit('await', { ...turn('local'), abruptlyClosed: true })
-      actor.emit('wait-for-continue-check', replay)
-      await flushPromises()
-      actor.emit('ready-await', { ...replay, awaitingResponse: true })
-      actor.emit('ready-await', turn(id, reasoning, done))
-      expect(notifyDesktop).toHaveBeenCalledTimes(id === 'peer' ? 0 : 1)
-    }
-  )
-
-  it('keeps a manual resume local when history reveals its request', async () => {
-    const { actor, controller, notifyDesktop } = createHarness()
-    actor.emit('wait-for-continue-check', partial)
-    controller.resumeInterruptedTurn()
-    await flushPromises()
-    actor.emit('ready-await', { ...partial, awaitingResponse: true })
-    actor.emit('ready-await', {
-      ...turn('local', reasoning),
-      awaitingResponse: true,
-    })
-    actor.emit('ready-await', turn('local', reasoning, done))
-    expect(notifyDesktop).toHaveBeenCalledOnce()
-  })
 
   it('finishes a detached edit against its own project before binding the reopened editor', async () => {
     const h = createHarness({ scoped: true })
@@ -1771,6 +1718,7 @@ describe('Zookeeper session controller', () => {
 
     expect(sentEvents(actor, ZookeeperManagerStates.ContinueCheck)).toEqual([
       expect.objectContaining({
+        resume: 'manual',
         engineApiCallId: 'engine-call-id',
         projectFiles: [],
         projectName: 'bracket',
@@ -1807,6 +1755,7 @@ describe('Zookeeper session controller', () => {
 
     expect(sentEvents(actor, ZookeeperManagerStates.ContinueCheck)).toEqual([
       expect.objectContaining({
+        resume: 'auto',
         projectName: 'bracket',
         projectFiles: [],
       }),

@@ -345,6 +345,7 @@ export type ZookeeperManagerEvents =
     } & PromptSelection)
   | {
       type: ZookeeperManagerStates.ContinueCheck
+      resume?: 'manual' | 'auto'
       projectId?: string
       projectName: string
       projectFiles: FileMeta[]
@@ -547,6 +548,9 @@ export interface ZookeeperManagerContext {
   fileFocusedOnInEditor?: FileEntry
   projectNameCurrentlyOpened?: string
   awaitingResponse: boolean
+  // A send or manual resume owns this socket's turn. Across sockets, replay
+  // must identify the original user request, which can be on an older page.
+  localTurn?: 'current' | { correlationId: string }
   attachmentsLoadedForCurrentPrompt: boolean
   attachmentFetches: Record<string, ZookeeperAttachmentFetchState>
   replayAttachmentIds: Record<string, string>
@@ -1019,6 +1023,19 @@ function appendReceivedUser(
   ]
 }
 
+function turnId(context: ZookeeperManagerContext) {
+  const request = context.conversation?.exchanges.at(-1)?.request
+  if (isMlCopilotUserRequest(request)) return request.correlation_id
+}
+
+export function isLocalTurn(context: ZookeeperManagerContext) {
+  const { localTurn } = context
+  return (
+    localTurn === 'current' ||
+    (localTurn !== undefined && localTurn.correlationId === turnId(context))
+  )
+}
+
 export const hasBeenInterruptedOnLast = (exchanges: Exchange[]) => {
   const lastExchange = exchanges.at(-1)
   if (lastExchange === undefined) {
@@ -1203,6 +1220,7 @@ export const zookeeperManagerMachine = setup({
         return {
           conversation,
           lastMessageId,
+          localTurn: isLocalTurn(context) ? ('current' as const) : undefined,
           awaitingResponse: false,
           attachmentsLoadedForCurrentPrompt: true,
           pendingBackendShutdown: responseComplete
@@ -1502,8 +1520,16 @@ export const zookeeperManagerMachine = setup({
     prepareSetup: assign(({ context, event }) => {
       assertEvent(event, ZookeeperManagerTransitions.CacheSetupAndConnect)
       closeZookeeperWebSocket(context.ws)
+      const correlationId = turnId(context)
 
       return {
+        localTurn:
+          context.awaitingResponse &&
+          context.conversationId === event.conversationId &&
+          isLocalTurn(context) &&
+          correlationId
+            ? { correlationId }
+            : undefined,
         ws: undefined,
         abruptlyClosed: false,
         setupFailed: false,
@@ -2601,6 +2627,7 @@ export const zookeeperManagerMachine = setup({
         context.clientCommands?.endTurn?.()
         return {
           conversation: { ...context.conversation, exchanges },
+          localTurn: undefined,
           awaitingResponse: true,
           attachmentsLoadedForCurrentPrompt: true,
           lastMessageId: (context.lastMessageId ?? -1) + 1,
@@ -2812,7 +2839,15 @@ export const zookeeperManagerMachine = setup({
     // Must wait because other systems have the data we need for the check.
     [ZookeeperManagerStates.WaitForContinueCheck]: {
       on: {
-        ...transitions([ZookeeperManagerStates.ContinueCheck]),
+        [ZookeeperManagerStates.ContinueCheck]: {
+          target: ZookeeperManagerStates.ContinueCheck,
+          actions: assign({
+            localTurn: ({ context, event }) =>
+              event.resume === 'manual' && !context.awaitingResponse
+                ? 'current'
+                : context.localTurn,
+          }),
+        },
         [ZookeeperManagerTransitions.AttachmentFetch]:
           fetchAttachmentTransition,
       },
@@ -2841,6 +2876,17 @@ export const zookeeperManagerMachine = setup({
                   context.projectNameCurrentlyOpened
                 )
               },
+            }),
+            enqueueActions(({ context, enqueue }) => {
+              // Look one page back for a resumed turn's ID without blocking it.
+              if (
+                context.awaitingResponse &&
+                context.localTurn &&
+                !context.conversation?.exchanges.at(-1)?.request
+              )
+                enqueue.raise({
+                  type: ZookeeperManagerTransitions.ReplayPageFetch,
+                })
             }),
           ],
         },
@@ -2943,6 +2989,7 @@ export const zookeeperManagerMachine = setup({
                       const { exchange, ...updates } = event.output
                       return {
                         ...updates,
+                        localTurn: 'current',
                         // Edit acknowledgements can compact earlier exchanges
                         // while this prompt is being prepared.
                         conversation: {
@@ -3040,6 +3087,7 @@ export const zookeeperManagerMachine = setup({
               cachedSetup: undefined,
               lastMessageId: undefined,
               lastMessageType: undefined,
+              localTurn: undefined,
               awaitingResponse: false,
               attachmentsLoadedForCurrentPrompt: true,
               attachmentFetches: {},
