@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { posix } from 'node:path'
 import type { EnvironmentConfiguration } from '@src/lib/constants'
@@ -423,15 +424,18 @@ describe('desktop utilities', () => {
       const readDirectory = vi.fn(testFileOperations.readDirectory)
       const operations = createProjectOperations({
         operations: { ...testFileOperations, readDirectory },
-        known: {
+        known: signal({
           inDirectory: async () => [
             {
-              address: { type: 'local', path: '/test/projects/valid-project' },
+              address: {
+                type: 'local' as const,
+                path: '/test/projects/valid-project',
+              },
             },
           ],
           remember: vi.fn(),
           forget: vi.fn(),
-        },
+        }),
         wasm: () => Promise.reject(new Error('Browsing must not require WASM')),
       })
       const projects = await operations.listProjects('/test/projects')

@@ -2,7 +2,7 @@ import { mountedCloudPath } from '@src/lib/cloudProjects/runtime/paths'
 import { reportRejection } from '@src/lib/trap'
 import type { KnownProjects } from '@src/lib/knownProjects/knownProjects'
 import type { DirectoryProjectSummary } from '@src/lib/projectLibraries/directoryScanner'
-import { type ReadonlySignal, signal } from '@preact/signals-core'
+import { computed, type ReadonlySignal, signal } from '@preact/signals-core'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import { getRelativePathIfContained } from '@src/lib/paths'
@@ -27,7 +27,7 @@ export interface CreateProjectOptions {
 }
 
 export interface ProjectOperationsDependencies {
-  readonly known?: Pick<KnownProjects, 'inDirectory' | 'remember' | 'forget'>
+  readonly known?: ReadonlySignal<KnownProjects>
   readonly operations: FileOperationsRegistryService
   readonly wasm: () => Promise<ModuleType>
   /** Own a bulk edit's persistence boundary, when supplied by a backend. */
@@ -69,7 +69,13 @@ async function writeProjectFiles(
 
 /** Project operations share one storage boundary and have no navigation effects. */
 export function createProjectOperations(deps: ProjectOperationsDependencies) {
-  const projects = signal<readonly DirectoryProjectSummary[]>([])
+  const listing = signal<{
+    owner?: KnownProjects
+    rows: readonly DirectoryProjectSummary[]
+  }>({ rows: [] })
+  const projects = computed(() =>
+    listing.value.owner === deps.known?.value ? listing.value.rows : []
+  )
   let listGeneration = 0
   const pending = signal(0)
   const run = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -82,24 +88,28 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
   }
   const { operations } = deps
   return {
-    projects: projects as ReadonlySignal<readonly DirectoryProjectSummary[]>,
+    projects,
     pending,
     listProjects: (directory: string) =>
       run(async () => {
+        const known = deps.known?.peek()
+        const generation = ++listGeneration
         const { readKnownProjects } = await import(
           '@src/lib/projectLibraries/directoryScanner'
         )
-        const generation = ++listGeneration
         const result = await readKnownProjects({
-          known: deps.known ?? { inDirectory: async () => [] },
+          known: known ?? { inDirectory: async () => [] },
           fileOperations: operations,
           projectDirectoryPath: directory,
         })
-        if (generation === listGeneration) projects.value = result
+        if (known !== deps.known?.peek()) return []
+        if (generation === listGeneration)
+          listing.value = { owner: known, rows: result }
         return result
       }),
     createProject: (options: CreateProjectOptions) =>
       run(async () => {
+        const known = deps.known?.peek()
         const { createProjectInLocalDirectory } = await import(
           '@src/lib/projectLibraries/operations'
         )
@@ -111,7 +121,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
           wasmInstancePromise: deps.wasm(),
           initialProject: options.initialProject,
         })
-        await deps.known?.remember([project.path]).catch(reportRejection)
+        await known?.remember([project.path]).catch(reportRejection)
         return project
       }),
     renameProject: (path: string, title: string) =>
@@ -128,6 +138,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
       editor?: { path: string; contents: string }
     ) =>
       run(async () => {
+        const known = deps.known?.peek()
         const { duplicateProjectInDirectory } = await import(
           '@src/lib/projectDuplication'
         )
@@ -145,13 +156,14 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
           wasmInstance: await deps.wasm(),
         })
         const path = fsZds.join(fsZds.dirname(project.path), result.name)
-        await deps.known?.remember([path]).catch(reportRejection)
+        await known?.remember([path]).catch(reportRejection)
         return { ...result, path }
       }),
     deleteProject: (path: string) =>
       run(async () => {
+        const known = deps.known?.peek()
         await operations.remove(path)
-        await deps.known?.forget(path).catch(reportRejection)
+        await known?.forget(path).catch(reportRejection)
       }),
     writeFiles: (
       root: string,
@@ -169,6 +181,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
             : new Uint8Array(file.contents),
       }))
       return run(async () => {
+        const known = deps.known?.peek()
         for (const file of owned) {
           if (!getRelativePathIfContained(root, fsZds.resolve(root, file.path)))
             return Promise.reject(
@@ -206,7 +219,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
           ? deps.batch(root, work)
           : work(operations))
         if (paths.length && !mountedCloudPath(root))
-          await deps.known?.remember([root]).catch(reportRejection)
+          await known?.remember([root]).catch(reportRejection)
         return paths
       })
     },

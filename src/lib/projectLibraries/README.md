@@ -29,7 +29,12 @@ index so reconnecting a drive restores its projects.
 readable, non-hidden folders containing `project.toml` or `main.kcl`. On desktop,
 **Open Folder** also works for nested projects and folders without either marker.
 
-The device-local index stores one address per normalized path. Successful creates,
+[Personal storage](../resources/registry/personal.ts) keeps one local index per
+account and environment under `known-projects`. Signed-out sessions use memory
+only. Operations capture their index before awaiting filesystem work, and Home
+discards cached rows on account changes.
+
+The index stores one address per normalized path. Successful creates,
 imports, duplicates and clones add addresses. Deleting a project removes its
 address. Only selecting an opened local workspace records a visit, so a future
 Recent projects view can use the same records independently of library settings.

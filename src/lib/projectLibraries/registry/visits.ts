@@ -29,11 +29,13 @@ export const rememberVisits = factory({
               : undefined
           if (previous === path) return
           previous = path
+          const owner = known.peek()
           if (path)
-            void known
+            void owner
               .remember([path], Date.now())
               .then((added) => {
-                if (added && !disposed) invalidateProjectLibraryRealizations()
+                if (added && !disposed && owner === known.peek())
+                  invalidateProjectLibraryRealizations()
               })
               .catch(reportRejection)
         })

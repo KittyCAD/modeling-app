@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import { posix } from '@chainner/node-path'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
@@ -53,7 +54,7 @@ describe('project file operations on MemoryFS', () => {
       forget: vi.fn(async () => {}),
     }
     const projects = createProjectOperations({
-      known,
+      known: signal(known),
       operations: scheduler.operations,
       wasm: vi.fn(),
     })

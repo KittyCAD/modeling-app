@@ -1,13 +1,17 @@
 import { posix } from '@chainner/node-path'
 import { signal } from '@preact/signals-core'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
 } from '@testing-library/react'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/lib/auth/registry/contract'
 import { provide, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import Projects from '@src/lib/designAreas/Design'
@@ -19,7 +23,11 @@ import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import { homeProjectSettledLibraryIdsFacet } from '@src/registry/contracts/homeProjects'
-import { projectLibraryRealizationsService } from '@src/registry/contracts/projectLibraries'
+import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
+import {
+  projectLibraryTypesFacet,
+  projectLibraryRealizationsService,
+} from '@src/registry/contracts/projectLibraries'
 import {
   settingsService,
   type SettingsRegistryService,
@@ -27,6 +35,14 @@ import {
 import { createFileOperationsExtension } from '@src/registry/extensions/fileOperations'
 import homeProjects from '@src/registry/extensions/homeProjects'
 
+vi.mock('@src/lib/desktop', async (original) => ({
+  ...(await original<object>()),
+  getAppSettingsFilePath: async () => '/user/settings.toml',
+}))
+vi.mock('@src/env', async (original) => ({
+  ...(await original<object>()),
+  getEnvironmentNameFromEnv: () => 'zoo.dev',
+}))
 vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
 let registry: Registry
@@ -38,10 +54,11 @@ vi.mock('@src/lib/boot', () => ({
   }),
 }))
 
-it('browses, searches and refreshes after restart without listing even the library root', async () => {
-  vi.stubGlobal('indexedDB', new IDBFactory())
-  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+async function setup() {
+  const user = signal({ id: 'alex' })
+  const isLoggedIn = signal(true)
   const disk = createMemoryFileSystem({ ...noopfs.impl, ...posix })
+  await disk.mkdir('/user', { recursive: true })
   const readdir = vi.spyOn(disk, 'readdir')
   async function add(name: string) {
     await disk.mkdir('/Parts/' + name + '/deep', { recursive: true })
@@ -52,6 +69,10 @@ it('browses, searches and refreshes after restart without listing even the libra
     const tabs = createWorkspaceTabs()
     const libraries = [{ type: 'directory', title: 'Shop', path: '/Parts' }]
     await registry.configure([
+      provide(authService, {
+        user,
+        isLoggedIn,
+      } as unknown as AuthRegistryService),
       provide(settingsService, {
         current: signal({
           app: {
@@ -80,6 +101,11 @@ it('browses, searches and refreshes after restart without listing even the libra
     )
     return render(<Projects />)
   }
+  return { start, add, user, isLoggedIn, disk, readdir }
+}
+
+it('browses, searches and refreshes after restart without listing even the library root', async () => {
+  const { start, add, disk, readdir } = await setup()
   await add('Bracket')
   await add('Plate')
   try {
@@ -120,6 +146,110 @@ it('browses, searches and refreshes after restart without listing even the libra
   } finally {
     cleanup()
     await registry?.dispose()
-    vi.unstubAllGlobals()
+  }
+})
+
+it('switches Home and command listings with the account and discards signed-out discoveries', async () => {
+  const { start, add, user, isLoggedIn, readdir, disk } = await setup()
+  const settled = () =>
+    waitFor(() =>
+      expect(registry.get(homeProjectSettledLibraryIdsFacet)).toHaveLength(1)
+    )
+  const discover = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Find Projects' }))
+  await add('Bracket')
+  try {
+    await start()
+    discover()
+    await screen.findByRole('button', { name: /Bracket/ })
+    const commands = registry.required(projectOperationsService)
+    expect(await commands.listProjects('/Parts')).toHaveLength(1)
+    expect(
+      disk.peekText(
+        '/user/resources/known-projects/zoo.dev/alex/projects-v1.json'
+      )
+    ).toContain('/Parts/Bracket')
+    readdir.mockClear()
+    act(() => {
+      user.value = { id: 'sam' }
+    })
+    expect(commands.projects.value).toEqual([])
+    await settled()
+    expect(screen.queryByText('Bracket')).toBeNull()
+    expect(await commands.listProjects('/Parts')).toEqual([])
+    expect(readdir).not.toHaveBeenCalled()
+    await add('Plate')
+    discover()
+    await screen.findByRole('button', { name: /Plate/ })
+    act(() => {
+      isLoggedIn.value = false
+    })
+    await settled()
+    expect(screen.queryByText('Plate')).toBeNull()
+    await add('Temporary')
+    discover()
+    await screen.findByRole('button', { name: /Temporary/ })
+    readdir.mockClear()
+    act(() => {
+      user.value = { id: 'alex' }
+      isLoggedIn.value = true
+    })
+    await screen.findByRole('button', { name: /Bracket/ })
+    expect(screen.queryByText('Plate')).toBeNull()
+    expect(screen.queryByText('Temporary')).toBeNull()
+    act(() => {
+      user.value = { id: 'sam' }
+    })
+    await screen.findByRole('button', { name: /Plate/ })
+    expect(screen.queryByText('Temporary')).toBeNull()
+    act(() => {
+      isLoggedIn.value = false
+    })
+    await settled()
+    expect(await commands.listProjects('/Parts')).toEqual([])
+    expect(readdir).not.toHaveBeenCalled()
+  } finally {
+    cleanup()
+    await registry?.dispose()
+  }
+})
+
+it('keeps an in-flight discovery with the account that requested it', async () => {
+  const { start, add, user, readdir } = await setup()
+  await add('Bracket')
+  const pending = Promise.withResolvers<string[]>()
+  try {
+    await start()
+    readdir.mockImplementationOnce(() => pending.promise)
+    // Keep the operation alive independently of the Projects toolbar,
+    // which cancels its pending scan when it unmounts.
+    const { libraries } = visibleHomeLibraries(registry)
+    const types = registry.get(projectLibraryTypesFacet)
+    const library = libraries[0]
+    const discover = types.get(library.type)?.operations?.discover
+    if (!discover) throw new Error('Missing directory discovery')
+    const discovery = discover.run({
+      library,
+      signal: new AbortController().signal,
+    })
+    await waitFor(() => expect(readdir).toHaveBeenCalledTimes(1))
+    act(() => {
+      user.value = { id: 'sam' }
+    })
+    pending.resolve(['Bracket'])
+    await expect(discovery).resolves.toBe(1)
+    expect(
+      await registry.required(projectOperationsService).listProjects('/Parts')
+    ).toEqual([])
+    expect(screen.queryByText('Bracket')).toBeNull()
+    act(() => {
+      user.value = { id: 'alex' }
+    })
+    await screen.findByRole('button', { name: /Bracket/ })
+    expect(readdir).toHaveBeenCalledTimes(1)
+  } finally {
+    pending.resolve([])
+    cleanup()
+    await registry?.dispose()
   }
 })

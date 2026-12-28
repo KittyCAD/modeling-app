@@ -1,10 +1,12 @@
+import { computed } from '@preact/signals-core'
 import { createKnownProjects } from '@src/lib/knownProjects/knownProjects'
+import { personalStorage } from '@src/lib/resources/registry/personal'
 import { factory } from 'plankton'
 
 export const knownProjects = factory({
-  dependencies: {},
-  create() {
-    const projects = createKnownProjects(globalThis.indexedDB)
-    return { exports: projects, dispose: () => projects.dispose() }
+  dependencies: { collection: personalStorage },
+  create({ collection }) {
+    const scope = collection('known-projects')
+    return { exports: computed(() => createKnownProjects(scope.value)) }
   },
 })

@@ -1,7 +1,7 @@
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
-import { provide, Registry } from 'plankton'
+import { knownProjects } from '@src/lib/knownProjects/registry'
+import { factory, provide, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
-import { createKnownProjects } from '@src/lib/knownProjects/knownProjects'
+import type { KnownProjects } from '@src/lib/knownProjects/knownProjects'
 import { rememberVisits } from '@src/lib/projectLibraries/registry/visits'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createArrangement } from '@src/lib/workspaces/layout'
@@ -11,9 +11,7 @@ import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 
 it('records an opened local folder outside any library only after its workspace commits', async () => {
-  vi.stubGlobal('indexedDB', new IDBFactory())
-  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
-  const known = createKnownProjects(indexedDB)
+  let known: KnownProjects
   const registry = new Registry()
   const tabs = createWorkspaceTabs()
   const projects = createProjectSessionService({
@@ -35,6 +33,16 @@ it('records an opened local folder outside any library only after its workspace 
         )
       ),
       rememberVisits,
+      factory({
+        dependencies: { current: knownProjects },
+        create({ current }) {
+          return {
+            start() {
+              known = current.peek()
+            },
+          }
+        },
+      }),
     ])
     const path = '/Other/Part'
     const opening = projects.openProject({
@@ -46,7 +54,7 @@ it('records an opened local folder outside any library only after its workspace 
       opening,
       projects.retain
     )
-    expect(await known.inDirectory('/Other')).toEqual([])
+    expect(await known!.inDirectory('/Other')).toEqual([])
     tabs.connectSelection(() => ({
       entryKey: 'committed',
       tabId: tabs.activeId.value!,
@@ -63,7 +71,5 @@ it('records an opened local folder outside any library only after its workspace 
   } finally {
     await registry.dispose()
     tabs.dispose()
-    await known.dispose()
-    vi.unstubAllGlobals()
   }
 })

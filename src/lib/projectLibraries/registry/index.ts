@@ -323,11 +323,13 @@ function watchConfiguredProjectLibraries({
  */
 const configuredProjectLibraryRealizations: Factory = defineFactory({
   dependencies: {
+    known: knownProjects,
     settings: settingsObservations,
     projectLibraries: projectLibrariesObservations,
   },
   key: 'project-libraries.configured-realizations',
   create: ({
+    known,
     settings: settingsInputs,
     projectLibraries: projectLibrariesInputs,
   }) => {
@@ -341,6 +343,7 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
     const loadingLibraryIds = signal<readonly string[]>([])
     const settledLibraryIds = signal<readonly string[]>([])
     let disposed = false
+    let owner: typeof known.value | undefined
     let currentLibraryIds: readonly string[] = []
     const updateRealizations = () => {
       settledLibraryIds.value = currentLibraryIds.filter((libraryId) => {
@@ -435,6 +438,17 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
     return {
       start: () =>
         effect(() => {
+          // Switching accounts must discard the previous rows even while
+          // the new account's personal directory is still loading.
+          if (owner !== known.value) {
+            owner = known.value
+            for (const [id, state] of scanStates) {
+              if (state.input.library.type !== DIRECTORY_PROJECT_LIBRARY_TYPE)
+                continue
+              state.abortController?.abort()
+              scanStates.delete(id)
+            }
+          }
           const settings = currentSettings.value
           const typeById = libraryTypes.value
           const invalidation = readProjectLibraryRealizationsInvalidation()
@@ -628,7 +642,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
   },
   key: 'project-libraries.directory-library-type',
   create: ({
-    known,
+    known: currentProjects,
     libraries,
     fileOperations: fileOperationsInputs,
     wasm: wasmInputs,
@@ -654,6 +668,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
     const operations: ProjectLibraryTypeOperations = {
       discover: {
         run: async ({ library, signal }) => {
+          const known = currentProjects.peek()
           const found = await readProjectsFromProjectDirectory({
             fileOperations: fileOperations(),
             projectDirectoryPath: library.path,
@@ -662,6 +677,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
           })
           signal.throwIfAborted()
           await known.remember(found.map((project) => project.path))
+          if (currentProjects.peek() !== known) return found.length
           refreshLocalProjectRealizations(library)
           // The command bar still consumes the active directory's listing.
           if (
@@ -689,6 +705,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
           initialKclFile,
           initialProject,
         }) => {
+          const known = currentProjects.peek()
           const wasmInstancePromise = getWasmPromise()
           if (wasmInstancePromise instanceof Error) {
             return Promise.reject(wasmInstancePromise)
@@ -727,6 +744,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
           if (!project.localProjectName || !project.localProjectPath) {
             return undefined
           }
+          const known = currentProjects.peek()
           const wasmInstancePromise = getWasmPromise()
           if (wasmInstancePromise instanceof Error) {
             return Promise.reject(wasmInstancePromise)
@@ -767,6 +785,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
           if (!project.localProjectPath || !project.readWriteAccess) {
             return
           }
+          const known = currentProjects.peek()
           await fileOperations().remove(project.localProjectPath)
           await known.forget(project.localProjectPath).catch(reportRejection)
           refreshLocalProjectRealizations(library)
@@ -782,6 +801,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
       },
       cloneProjectTo: {
         run: async ({ library, source, project, requestedProjectTitle }) => {
+          const known = currentProjects.peek()
           const wasmInstancePromise = getWasmPromise()
           if (wasmInstancePromise instanceof Error)
             return Promise.reject(wasmInstancePromise)
@@ -825,7 +845,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
             const toRealization = (project: DirectoryProjectSummary) =>
               projectLibraryRealizationFromProject(project, library)
             const projects = await readKnownProjects({
-              known,
+              known: currentProjects.peek(),
               fileOperations: fileOperations(),
               projectDirectoryPath: library.path,
               signal,

@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { knownProjects } from '@src/lib/knownProjects/registry'
 import type { KnownProjects } from '@src/lib/knownProjects/knownProjects'
 import {
@@ -23,7 +24,7 @@ export function createFileOperationsServices(
   wasm: () => Promise<ModuleType> = () =>
     Promise.reject(new Error('Missing WASM promise.')),
   mounts: () => readonly FileOperationsMount[] = () => [],
-  known?: KnownProjects
+  known?: ReadonlySignal<KnownProjects>
 ) {
   const scheduler = createFileOperationsScheduler(paths)
   const mounted = createMountedFileOperations(
