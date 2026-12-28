@@ -26,6 +26,9 @@ export type DeviceFlowAuthorization = {
 }
 
 export interface IElectronAPI {
+  notifyZookeeperResult: (
+    result: 'complete' | 'question' | 'error'
+  ) => Promise<void>
   drainElectronLifecycleReports: () => Promise<ElectronLifecycleReport[]>
   onElectronLifecycleReportAvailable: (callback: () => void) => () => void
   resizeWindow: (width: number, height: number) => Promise<void>

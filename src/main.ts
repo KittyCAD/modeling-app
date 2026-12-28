@@ -60,6 +60,7 @@ import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { showZookeeperNotification } from '@src/lib/zookeeper/desktopNotification'
 import { WindowMenuManager, isAppMenuPage } from '@src/menu/windowMenus'
 import {
   type ElectronPluginContext,
@@ -168,14 +169,13 @@ console.log('Parsed CLI args', args)
 
 // Set Electron's profile paths before app.ready. Chromium session/cache state is
 // initialized lazily, so doing this late lets different builds share app storage.
-const appProfilePath = path.join(
-  app.getPath('appData'),
-  getAppFolderNameFromBuild({
-    packageName: packageJSON.name,
-    packageVersion: packageJSON.version,
-    platform: os.platform(),
-  })
-)
+const appFolderName = getAppFolderNameFromBuild({
+  packageName: packageJSON.name,
+  packageVersion: packageJSON.version,
+  platform: os.platform(),
+})
+if (process.platform === 'win32') app.setAppUserModelId(appFolderName)
+const appProfilePath = path.join(app.getPath('appData'), appFolderName)
 fs.mkdirSync(appProfilePath, { recursive: true })
 app.setPath('userData', appProfilePath)
 app.setPath('sessionData', appProfilePath)
@@ -715,6 +715,10 @@ ipcMain.handle('machine-api.get-state', () => {
 ipcMain.handle('machine-api.set-state', (_event, signal: MachineApiSignal) => {
   setMachineApiState(signal)
   return getMachineApiState() === 'on'
+})
+
+ipcMain.handle('zookeeper.promptResult', (event, result: unknown) => {
+  showZookeeperNotification(BrowserWindow.fromWebContents(event.sender), result)
 })
 
 ipcMain.handle('app.resizeWindow', (event, data) => {

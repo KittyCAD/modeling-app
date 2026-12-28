@@ -401,7 +401,68 @@ describe('Zookeeper session controller', () => {
     activeControllers.clear()
     zookeeperPromptRunningSignal.value = false
     vi.useRealTimers()
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it('only reports live results for prompts sent in this window', async () => {
+    const notifyZookeeperResult = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('electron', { notifyZookeeperResult })
+    const { actor, controller, executingEditor, kclManager } = createHarness({
+      scoped: true,
+    })
+    executingEditor.value = kclManager
+    const chat = { conversationId: 'chat', conversation: { exchanges: [] } }
+    const working = {
+      ...chat,
+      conversation: interruptedConversation,
+      awaitingResponse: true,
+    }
+    const result = (response: unknown) => ({
+      ...chat,
+      conversation: {
+        exchanges: [{ responses: [response], deltasAggregated: '' }],
+      } as SnapshotContext['conversation'],
+    })
+    const done = result({ end_of_stream: { whole_response: 'Done.' } })
+    actor.emit('ready-await', done)
+    actor.emit('ready-await', working)
+    actor.emit('ready-await', done)
+    expect(notifyZookeeperResult).not.toHaveBeenCalled()
+
+    const send = async () => {
+      const count = sentEvents(
+        actor,
+        ZookeeperManagerTransitions.MessageSend
+      ).length
+      actor.emit('ready-await', chat)
+      controller.sendOrQueue('Private prompt', undefined, [])
+      await vi.waitFor(() =>
+        expect(
+          sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+        ).toHaveLength(count + 1)
+      )
+      actor.emit('ready-await', working)
+    }
+    await send()
+    controller.cancel()
+    actor.emit('ready-await', done)
+    expect(notifyZookeeperResult).not.toHaveBeenCalled()
+
+    for (const response of [
+      done,
+      result({ error: { detail: 'Private error' } }),
+      result({ end_of_stream: { whole_response: 'Which edge?' } }),
+    ]) {
+      await send()
+      actor.emit('ready-await', response)
+      actor.emit('ready-await', response)
+    }
+    expect(notifyZookeeperResult.mock.calls).toEqual([
+      ['complete'],
+      ['error'],
+      ['question'],
+    ])
   })
 
   it('finishes a detached edit against its own project before binding the reopened editor', async () => {

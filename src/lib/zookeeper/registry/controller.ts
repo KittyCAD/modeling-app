@@ -366,6 +366,7 @@ class SessionController implements ZookeeperSessionController {
   private readonly fileWriteToastId =
     `zookeeper-file-write:${crypto.randomUUID()}`
   private readonly promptRunning = signal(false)
+  private localPromptConversation?: string
   private restoringMigration = false
 
   private thumbnailEditPending = false
@@ -1088,6 +1089,7 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.thumbnailEditPending = false
+    this.localPromptConversation = undefined
     this.isClearingChatSignal.value = true
     this.activeSubmission = undefined
     this.continueCheckGeneration += 1
@@ -1443,6 +1445,7 @@ class SessionController implements ZookeeperSessionController {
     const {
       conversationId: id,
       conversation,
+      awaitingResponse,
       setupFailed,
       abruptlyClosed,
     } = snapshot.context
@@ -1469,6 +1472,9 @@ class SessionController implements ZookeeperSessionController {
         this.pendingTurn.value = { ...pending, sending: true }
       }
     }
+    if (!id || setupFailed || abruptlyClosed) {
+      this.localPromptConversation = undefined
+    }
     if (!id || !conversation) return
 
     const details = this.liveConversationDetails.peek()
@@ -1477,6 +1483,26 @@ class SessionController implements ZookeeperSessionController {
       snapshot,
       conversation
     )
+    // Other clients' prompts also arrive over this socket.
+    if (pending?.conversationId === id && awaitingResponse) {
+      this.localPromptConversation = id
+    }
+    if (
+      this.localPromptConversation === id &&
+      this.promptRunning.peek() &&
+      !awaitingResponse
+    ) {
+      this.localPromptConversation = undefined
+      if (
+        !this.userStoppedTurn &&
+        snapshot.matches(ZookeeperManagerStates.Ready) &&
+        (status === 'complete' || status === 'question' || status === 'error')
+      ) {
+        void globalThis.window?.electron
+          ?.notifyZookeeperResult(status)
+          .catch(reportRejection)
+      }
+    }
     const prompt = getConversationPromptSummary(conversation)
     const summary = prompt ?? previous?.summary
     const exchangeCount = conversation.exchanges.length
@@ -1851,6 +1877,7 @@ class SessionController implements ZookeeperSessionController {
           return
         }
         this.resumeInterruptedTurnPending = false
+        this.localPromptConversation = snapshot.context.conversationId
         this.actor.send({
           type: ZookeeperManagerStates.ContinueCheck,
           projectName: project.name,
