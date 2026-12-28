@@ -19,7 +19,6 @@ import {
 } from '@src/lib/kcl/sketch/dimension'
 import {
   createLineApiObject,
-  createMockKclManager,
   createMockRustContext,
   createMockSceneInfra,
   createPointApiObject,
@@ -96,7 +95,6 @@ function createParentHarness(
   const sceneInfra = createMockSceneInfra()
   sceneInfra.getClientSceneScaleFactor = vi.fn(() => 0.1)
   const rustContext = createMockRustContext()
-  const kclManager = createMockKclManager()
   const events: Array<{ type: string; data?: unknown }> = []
   let nextConstraintId = 30
   let currentObjects = [...objects]
@@ -165,7 +163,7 @@ function createParentHarness(
         toolId: 'dimensionTool',
         sceneInfra,
         rustContext,
-        kclManager,
+        fileSettings: {},
         sketchId: 0,
         initialSelectionIds: options.initialSelectionIds,
         initialSelectionCoordinates: options.initialSelectionCoordinates,

@@ -3,10 +3,12 @@ import { CommandHelp } from '@src/components/ModelingDialog/CommandHelp'
 import { ModelingDialogFields } from '@src/components/ModelingDialog/ModelingDialogView'
 import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { RefObject } from 'react'
+import type { RefObject, ComponentProps } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelectionList'
-import type { KclManager } from '@src/lang/KclManager'
+import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
+import type { SelectionFieldScene } from '@src/hooks/useSelectionLifecycle'
+import type { SelectionReferenceHost } from '@src/hooks/useSelectionReferences'
 import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
 import type { CommandInputValidationState } from '@src/lib/commandTypes'
 import { isErr, trap } from '@src/lib/trap'
@@ -26,7 +28,8 @@ import { useDialogSelection } from '@src/components/ModelingDialog/useDialogSele
 
 export default function ModelingDialog({
   containerRef,
-  kclManager,
+  model,
+  cameraControls,
   commands,
   settings,
   wasmPromise,
@@ -36,7 +39,12 @@ export default function ModelingDialog({
   bindSelectionField,
 }: {
   containerRef: RefObject<HTMLElement | null>
-  kclManager: KclManager
+  model: KclExpressionInputContext &
+    SelectionFieldScene &
+    SelectionReferenceHost
+  cameraControls: ComponentProps<
+    typeof ModelingArgumentFields
+  >['cameraControls']
   commands: AppCommandSystem
   settings: AppSettingsSystem
   wasmPromise: Promise<ModuleType>
@@ -75,8 +83,7 @@ export default function ModelingDialog({
     fields,
     values,
     save,
-    kclManager,
-    wasmPromise,
+    kclManager: model,
     selectionRanges,
     modelingSend,
   })
@@ -167,9 +174,9 @@ export default function ModelingDialog({
       const resolved = await resolveArguments(
         state.context,
         selection.draft,
-        kclManager.rustContext,
-        kclManager.astSignal.value,
-        kclManager.artifactGraph
+        model.rustContext,
+        model.astSignal.value,
+        model.artifactGraph
       )
       if (!isCurrent()) return
       if (isErr(resolved)) {
@@ -192,8 +199,8 @@ export default function ModelingDialog({
       fields={fields}
       context={context}
       submittedValues={state.context.argumentsToSubmit}
-      model={kclManager}
-      artifactGraph={kclManager.artifactGraph}
+      model={model}
+      artifactGraph={model.artifactGraph}
       settings={settings}
       wasmPromise={wasmPromise}
       commandScopes={commandScopes}
@@ -201,10 +208,10 @@ export default function ModelingDialog({
       save={save}
       updateValidation={updateValidation}
       firstFieldName={firstFieldName}
-      cameraControls={kclManager.sceneInfra.camControls}
+      cameraControls={cameraControls}
       renderSelectionList={(value, onChange) => (
         <DialogSelectionList
-          kclManager={kclManager}
+          kclManager={model}
           wasmPromise={wasmPromise}
           selectionRanges={value}
           onChange={onChange}

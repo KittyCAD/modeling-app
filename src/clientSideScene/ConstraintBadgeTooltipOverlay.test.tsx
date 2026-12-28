@@ -1,3 +1,4 @@
+import type { SketchSnapshot } from '@src/lib/kcl/sketch/controller'
 import { ConstraintBadgeTooltipOverlay } from '@src/clientSideScene/ConstraintBadgeTooltipOverlay'
 import * as TooltipModule from '@src/components/Tooltip'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -40,17 +41,6 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('@xstate/react', () => ({
-  useSelector: (_actor: unknown, selector: (snapshot: unknown) => unknown) =>
-    selector(mocks.snapshot),
-}))
-
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({
-    state: { children: { sketchSolveMachine: {} } },
-  }),
-}))
-
 vi.mock('@src/components/Tooltip', async (importOriginal) => {
   const actual = await importOriginal<typeof TooltipModule>()
   const { forwardRef } = await import('react')
@@ -76,7 +66,12 @@ function TestScene() {
   return (
     <>
       <div ref={containerRef} data-testid="scene" />
-      <ConstraintBadgeTooltipOverlay containerRef={containerRef} />
+      <ConstraintBadgeTooltipOverlay
+        snapshot={{
+          value: mocks.snapshot as unknown as SketchSnapshot,
+        }}
+        containerRef={containerRef}
+      />
     </>
   )
 }

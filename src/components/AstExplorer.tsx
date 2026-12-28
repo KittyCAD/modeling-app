@@ -1,7 +1,9 @@
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
 import { use, useEffect, useRef, useState } from 'react'
 
-import type { useModelingContext } from '@src/hooks/useModelingContext'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ModelingSource } from '@src/lib/kcl/modeling/source'
 import type { SourceRange } from '@src/lang/wasm'
 import { artifactToEntityRef, getNodeFromPath } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
@@ -13,7 +15,7 @@ import { trap } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 
 type ExplorerActions = {
-  highlight: KclManager['setHighlightRange']
+  highlight: ModelingSource['setHighlightRange']
   select: (range: SourceRange) => void
 }
 
@@ -23,22 +25,18 @@ export function AstExplorer({
   send,
   allowSceneActions = true,
 }: {
-  model: Pick<
-    KclManager,
-    | 'ast'
-    | 'artifactGraph'
-    | 'artifactIndex'
-    | 'setHighlightRange'
-    | 'wasmInstancePromise'
-  >
+  model: Pick<InteractionInputs, 'wasmInstancePromise'> &
+    Pick<ModelingResults, 'ast' | 'artifactGraph' | 'artifactIndex'> & {
+      source: Pick<ModelingSource, 'setHighlightRange'>
+    }
   range: SourceRange
-  send: ReturnType<typeof useModelingContext>['send']
+  send: (event: ModelingMachineEvent) => void
   allowSceneActions?: boolean
 }) {
   const wasmInstance = use(model.wasmInstancePromise)
   const actions: ExplorerActions = {
     highlight: (ranges) => {
-      if (allowSceneActions) model.setHighlightRange(ranges)
+      if (allowSceneActions) model.source.setHighlightRange(ranges)
     },
     select: (range) => {
       if (!allowSceneActions) return

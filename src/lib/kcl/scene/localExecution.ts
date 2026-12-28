@@ -1,19 +1,19 @@
-import { sameSource } from '@src/lib/kcl/execution/inspectGeometry'
-import { reportRejection } from '@src/lib/trap'
 import { signal as createSignal } from '@preact/signals-core'
+import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { sameSource } from '@src/lib/kcl/execution/inspectGeometry'
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
 import {
-  sourceCapture,
   type KclSourceSnapshot,
+  sourceCapture,
 } from '@src/lib/kcl/execution/sources'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type {
   ConnectionDisposition,
   SceneTransportLease,
 } from '@src/lib/kcl/scene/connectionHandoff'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
+import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 
 type Model = SceneTransportLease & { runtime: KclRuntime }
 type Open = (signal: AbortSignal) => Promise<Model | Error>
@@ -339,6 +339,15 @@ export function localView(
     get sources() {
       return active.value.sources
     },
+    get executedSource() {
+      return active.value.executedSource
+    },
+    get version() {
+      return active.value.version
+    },
+    get parseDiagnostics() {
+      return active.value.parseDiagnostics
+    },
     get fileSettings() {
       return active.value.fileSettings
     },
@@ -386,8 +395,12 @@ export function localView(
         },
         editSketchSource: (text) =>
           owner === invalidate ? lease?.editSketchSource(text) : 'defer',
-        publish: (state) => {
-          if (owner === invalidate) lease?.publish(state)
+        rebuild: (live) =>
+          owner === invalidate && lease
+            ? lease.rebuild(live)
+            : Promise.resolve(undefined),
+        publish: (text, state) => {
+          if (owner === invalidate) lease?.publish(text, state)
         },
         completed: (detail, error) => {
           if (owner === invalidate) lease?.completed(detail, error)

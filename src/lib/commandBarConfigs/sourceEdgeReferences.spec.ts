@@ -21,7 +21,7 @@ import { getSweepFromSuspectedSweepSurface } from '@src/lang/std/artifactGraph'
 import { getCodeRefsFromEntityReference } from '@src/lib/selections'
 import { isArray } from '@src/lib/utils'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
-import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
+import { createTestModelingContext } from '@src/lib/kcl/machine/testContext'
 import { isErr } from '@src/lib/trap'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type { KclCommandValue } from '@src/lib/commandTypes'
@@ -63,7 +63,10 @@ async function validateGdtObjects(objects: Selections) {
   return argument.validation({
     data: { objects },
     context: { argumentsToSubmit: {} } as CommandBarContext,
-    machineContext: { kclManager: world.kclManager } as ModelingMachineContext,
+    machineContext: createTestModelingContext({
+      ...world,
+      wasmInstance: world.instance,
+    }),
   })
 }
 

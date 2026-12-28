@@ -1,26 +1,36 @@
-import { useModelingContext } from '@src/hooks/useModelingContext'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { EngineDebugger } from '@src/lib/debugger'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { useEffect, useRef } from 'react'
 
+import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 export const useOnPageIdle = ({
+  session,
   startCallback,
   idleCallback,
   enabled = true,
 }: {
+  session: {
+    readonly idle: boolean
+    readonly isExecuting: boolean
+    sceneInfra: {
+      camControls: Pick<
+        SceneInfra['camControls'],
+        'saveRemoteCameraState' | 'clearOldCameraState' | 'oldCameraState'
+      >
+    }
+    engineCommandManager: Pick<ConnectionManager, 'tearDown'>
+  }
   startCallback: () => void
   idleCallback: () => void
   enabled?: boolean
 }) => {
   const { settings } = useApp()
-  const { kclManager } = useSingletons()
   const settingsValues = settings.useSettings()
   const streamIdleMode = settingsValues.app.streamIdleMode.current
-  const { state: modelingMachineState } = useModelingContext()
   const startCallbackRef = useRef(startCallback)
   const idleCallbackRef = useRef(idleCallback)
-  const modelingMachineStateRef = useRef(modelingMachineState)
   const idleTimeMsRef = useRef(Number(streamIdleMode))
   const wasBusyRef = useRef(false)
   const timeoutStart = useRef<number | null>(null)
@@ -33,10 +43,6 @@ export const useOnPageIdle = ({
   useEffect(() => {
     idleCallbackRef.current = idleCallback
   }, [idleCallback])
-
-  useEffect(() => {
-    modelingMachineStateRef.current = modelingMachineState
-  }, [modelingMachineState])
 
   useEffect(() => {
     idleCheckVersion.current += 1
@@ -60,8 +66,8 @@ export const useOnPageIdle = ({
         }
 
         const isBusy =
-          kclManager.isExecuting ||
-          !modelingMachineStateRef.current.matches('idle') ||
+          session.isExecuting ||
+          !session.idle ||
           zookeeperPromptRunningSignal.value
 
         // Only start the idle timer once KCL execution and other modeling
@@ -85,29 +91,29 @@ export const useOnPageIdle = ({
             const version = idleCheckVersion.current
             timeoutStart.current = null
             try {
-              await kclManager.sceneInfra.camControls.saveRemoteCameraState()
+              await session.sceneInfra.camControls.saveRemoteCameraState()
             } catch (e) {
               console.warn('unable to save old camera state on idle', e)
-              kclManager.sceneInfra.camControls.clearOldCameraState()
+              session.sceneInfra.camControls.clearOldCameraState()
             }
             // Input, settings changes, or cleanup can invalidate the pending save.
             if (version !== idleCheckVersion.current) return
             if (
-              kclManager.isExecuting ||
-              !modelingMachineStateRef.current.matches('idle') ||
+              session.isExecuting ||
+              !session.idle ||
               zookeeperPromptRunningSignal.value
             ) {
               wasBusyRef.current = true
               return
             }
-            console.log(kclManager.sceneInfra.camControls.oldCameraState)
+            console.log(session.sceneInfra.camControls.oldCameraState)
             console.warn('detected idle, tearing down connection.')
             EngineDebugger.addLog({
               label: 'useOnPageIdle',
               message: 'Calling tearDown()',
             })
             // We do a full tear down at the moment.
-            kclManager.engineCommandManager.tearDown({
+            session.engineCommandManager.tearDown({
               route: 'idle-timeout',
               initiatedBy: 'client',
             })
@@ -120,7 +126,7 @@ export const useOnPageIdle = ({
       idleCheckVersion.current += 1
       clearInterval(interval)
     }
-  }, [enabled, kclManager])
+  }, [enabled, session])
 
   useEffect(() => {
     if (!enabled || !idleTimeMsRef.current) {
@@ -137,8 +143,8 @@ export const useOnPageIdle = ({
       }
       startCallbackRef.current()
       wasBusyRef.current =
-        kclManager.isExecuting ||
-        !modelingMachineStateRef.current.matches('idle') ||
+        session.isExecuting ||
+        !session.idle ||
         zookeeperPromptRunningSignal.value
       timeoutStart.current = wasBusyRef.current ? null : Date.now()
     }
@@ -147,9 +153,7 @@ export const useOnPageIdle = ({
     // all, meaning the timer is not reset to run. We need to set it every
     // time our effect dependencies change then.
     timeoutStart.current =
-      kclManager.isExecuting ||
-      !modelingMachineStateRef.current.matches('idle') ||
-      zookeeperPromptRunningSignal.value
+      session.isExecuting || !session.idle || zookeeperPromptRunningSignal.value
         ? null
         : Date.now()
 
@@ -174,5 +178,5 @@ export const useOnPageIdle = ({
       window.document.removeEventListener('touchend', onAnyInput)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [enabled, kclManager, streamIdleMode])
+  }, [enabled, session, streamIdleMode])
 }

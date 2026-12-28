@@ -39,9 +39,6 @@ vi.mock('@src/clientSideScene/localRenderer/LocalRenderer', () => ({
 vi.mock('@src/lib/boot', () => {
   throw new Error('Renderer presentation imported the legacy app bootstrap')
 })
-vi.mock('@src/hooks/useModelingContext', () => {
-  throw new Error('Renderer presentation imported legacy modeling context')
-})
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()

@@ -1,5 +1,6 @@
 import * as Cause from 'effect/Cause'
 import * as Context from 'effect/Context'
+import * as Struct from 'effect/Struct'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Scheduler from 'effect/Scheduler'
@@ -47,8 +48,31 @@ export interface SketchSession extends Omit<SketchHost, 'deleteDraft'> {
   pick: <S extends PickStage>(stage: S) => Effect.Effect<InputFor<S['kind']>>
 }
 
-export const SketchSession =
-  Context.GenericTag<SketchSession>('kcl/SketchSession')
+const SketchSession = Context.GenericTag<SketchSession>('kcl/SketchSession')
+
+/**
+ * Project the active view's resources when the contribution runs. A tool can
+ * request pointer input without receiving native editing or draft controls.
+ */
+export function sketchCapabilities<K extends keyof SketchSession>(
+  ...keys: K[]
+) {
+  return Effect.map(SketchSession, (session) => Struct.pick(session, ...keys))
+}
+
+/** Resources shared by tools that preview and commit geometry in stages. */
+export const drafting = [
+  'pick',
+  'publish',
+  'report',
+  'rustContext',
+  'sketchId',
+  'fileSettings',
+  'signal',
+  'draft',
+  'clearDraft',
+  'discardDraft',
+] as const
 
 /** The native model must stay alive until an in-flight edit settles. */
 export function nativeEdit<A>(work: () => Promise<A>) {

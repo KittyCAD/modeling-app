@@ -1,3 +1,4 @@
+import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
 import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
 import { createAreaTools } from '@src/lib/editorTools/tools'
 import { fileTools } from '@src/lib/kcl/registry/fileTools'
@@ -39,6 +40,11 @@ export function modelingTestContext(
     src: signal<string | undefined>('/main.kcl'),
     readOnly,
   }
+  sketchHistory.capability.setup({
+    editor,
+    onDispose: (cleanup) =>
+      editor.signal.addEventListener('abort', cleanup, { once: true }),
+  })
   const execution = createExecutor(editor, signal([]), () => {})
   const selection = createSceneSelection(
     {

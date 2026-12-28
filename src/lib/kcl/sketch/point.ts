@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import { sketchCapabilities, nativeEdit } from '@src/lib/kcl/sketch/interaction'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import type { SegmentCtor } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -105,7 +105,15 @@ export const point: SketchTool = {
   },
   pickSegment: 'Point',
   run: Effect.gen(function* () {
-    const session = yield* SketchSession
+    const session = yield* sketchCapabilities(
+      'pick',
+      'publish',
+      'report',
+      'rustContext',
+      'sketchId',
+      'fileSettings',
+      'signal'
+    )
     while (true) {
       const event = yield* session.pick({ kind: 'point' })
       if (event.type === 'escape' || event.type === 'unequip') return

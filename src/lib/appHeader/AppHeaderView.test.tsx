@@ -2,7 +2,6 @@ import { TestNavigation } from '@src/test-setup/navigation'
 import { workspaceHeaderItems } from '@src/lib/appHeader/registry/workspaceHeaderItems'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
-import { lspService, type LspService } from '@src/lang/lsp/registry/contract'
 import { APP_NAME } from '@src/lib/constants'
 import { AppHeaderView } from '@src/lib/appHeader/AppHeaderView'
 import {
@@ -10,13 +9,12 @@ import {
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
-import { Registry, contribute, provide, slot } from 'plankton'
+import { Registry, contribute, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 
 let registry: Registry | undefined
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ registry }),
-  useSingletons: () => ({}),
 }))
 afterEach(async () => {
   cleanup()
@@ -70,10 +68,7 @@ it('keeps the legacy project header colors and control styling', async () => {
 it('updates both header zones when extensions are installed and removed', async () => {
   registry = new Registry()
   const contributions = slot([])
-  await registry.configure([
-    contributions,
-    provide(lspService, {} as LspService),
-  ])
+  await registry.configure([contributions])
   render(
     <TestNavigation>
       <AppHeader items={workspaceHeaderItems(registry)} />

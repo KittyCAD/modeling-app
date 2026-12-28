@@ -1,21 +1,8 @@
-import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
-import { projectRoute } from '@src/lib/navigation/paths'
-import { openNewTab } from '@src/lib/workspaces/tabTransition'
-import {
-  libraryListStyles,
-  listProjectCardClassNames,
-} from '@src/lib/designAreas/libraryListStyles'
-import {
-  editedLabel,
-  projectDetails,
-} from '@src/lib/designAreas/projectDetails'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { useSignals } from '@preact/signals-react/runtime'
-import { workspaceTabHistory } from '@src/lib/workspaces/tabs'
 import {
   type ProjectCardClassNames,
   ProjectCard as UiProjectCard,
 } from '@kittycad/ui-components'
+import { useSignals } from '@preact/signals-react/runtime'
 import { ProjectCardRenameForm } from '@src/components/AppProjectCard/ProjectCardRenameForm'
 import { ProjectCopyDialog } from '@src/components/AppProjectCard/ProjectCopyDialog'
 import {
@@ -25,19 +12,36 @@ import {
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
-import Tooltip from '@src/components/Tooltip'
+import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
 import { Spinner } from '@src/components/Spinner'
+import Tooltip from '@src/components/Tooltip'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
-import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
-import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
-import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useApp } from '@src/lib/boot'
+import {
+  libraryListStyles,
+  listProjectCardClassNames,
+} from '@src/lib/designAreas/libraryListStyles'
+import {
+  editedLabel,
+  projectDetails,
+} from '@src/lib/designAreas/projectDetails'
+import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
+import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
+import { Link, useNavigation } from '@src/lib/navigation/NavigationView'
+import { projectRoute } from '@src/lib/navigation/paths'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import {
+  recentProjectHref,
+  selectedProject,
+  workspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
+import { openNewTab } from '@src/lib/workspaces/tabTransition'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   HomeProjectActionsService,
@@ -46,7 +50,6 @@ import type {
 import type { FormEvent, HTMLAttributes } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { Link, useNavigation } from '@src/lib/navigation/NavigationView'
 
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   list?: boolean

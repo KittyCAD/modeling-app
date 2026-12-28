@@ -1,29 +1,22 @@
-import { invertedEffects } from '@codemirror/commands'
-import {
-  Compartment,
-  type Extension,
-  type StateEffect,
-  Transaction,
-} from '@codemirror/state'
+import { Compartment, type Extension, Transaction } from '@codemirror/state'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
-import { sketchCheckpointHistoryEffect } from '@src/editor/plugins/sketchCheckpoints'
 import { selectionDispatchedBySketchSolveAnnotation } from '@src/editor/plugins/sketchSelection'
 import { topLevelRange } from '@src/lang/util'
 import {
   updateSceneGraphFromDelta,
   updateSketchSceneGraphEffect,
 } from '@src/machines/sketchSolve/sketchSolveImpl'
-import { EditorView } from 'codemirror'
+import {
+  type ModelingTransactions,
+  onModelingUpdate,
+} from '@src/lib/kcl/modeling/transactions'
 
 export const sketchSceneGraphCompartment = new Compartment()
 
-/**
- * Apply this effect while undoing as well.
- */
 function sketchGraphExtension(
   onSelectionChange?: (ranges: SourceRange[]) => void
 ): Extension {
-  const sketchSceneGraphListener = EditorView.updateListener.of((vu) => {
+  const sketchSceneGraphListener = onModelingUpdate((vu) => {
     for (const tr of vu.transactions) {
       const effect = tr.effects.find((e) => e.is(updateSketchSceneGraphEffect))
       if (!effect) {
@@ -32,7 +25,7 @@ function sketchGraphExtension(
       updateSceneGraphFromDelta(effect.value)
     }
   })
-  const sketchSelectionListener = EditorView.updateListener.of((vu) => {
+  const sketchSelectionListener = onModelingUpdate((vu) => {
     if (
       onSelectionChange &&
       vu.selectionSet &&
@@ -48,25 +41,11 @@ function sketchGraphExtension(
       )
     }
   })
-  const undoableExecution = invertedEffects.of((tr) => {
-    if (tr.effects.some((e) => e.is(sketchCheckpointHistoryEffect))) {
-      return []
-    }
-
-    const found: StateEffect<unknown>[] = []
-    for (const e of tr.effects) {
-      if (e.is(updateSketchSceneGraphEffect)) {
-        found.push(updateSketchSceneGraphEffect.of(e.value))
-      }
-    }
-    return found
-  })
-
-  return [sketchSceneGraphListener, sketchSelectionListener, undoableExecution]
+  return [sketchSceneGraphListener, sketchSelectionListener]
 }
 
 export function toggleSketchExtension(
-  ev: EditorView,
+  ev: Pick<ModelingTransactions, 'dispatch'>,
   active: boolean,
   onSelectionChange?: (ranges: SourceRange[]) => void
 ) {

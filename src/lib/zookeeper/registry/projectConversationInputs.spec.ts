@@ -27,9 +27,7 @@ it('lends the conversation a model only while its exact view is active and regis
       document: signal({
         editor,
         signal: owner.signal,
-        selectionRanges: computed(
-          () => owner.modelingSnapshot.value.context.selectionRanges
-        ),
+        selectionRanges: computed(() => owner.actor.selection.value),
       }),
     }
     await registry.configure([

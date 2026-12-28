@@ -1,11 +1,11 @@
-import { TestNavigation } from '@src/test-setup/navigation'
 import { App } from '@src/lib/app'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { SettingsView } from '@src/routes/Settings'
-import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
-import userEvent from '@testing-library/user-event'
-import { act, render, screen } from '@testing-library/react'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { SettingsView } from '@src/routes/Settings'
+import { TestNavigation } from '@src/test-setup/navigation'
+import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { factory, plugins } from 'plankton'
 import { expect, it, vi } from 'vitest'
 
@@ -16,7 +16,6 @@ vi.mock(import('@src/lib/settings/settingsUtils'), async (original) => ({
 let app: App
 vi.mock('@src/lib/boot', () => ({
   useApp: () => app,
-  useSingletons: () => app.singletons,
 }))
 
 it('keeps the saved preference on after a load failure and clears the warning on retry', async () => {

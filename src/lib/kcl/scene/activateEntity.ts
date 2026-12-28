@@ -1,12 +1,14 @@
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
 import type {
   OnClickCallbackArgs,
   SceneInfra,
 } from '@src/clientSideScene/sceneInfra'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
 import { findOperationForArtifact } from '@src/lang/queryAst'
 import {
   getArtifactOfTypes,
@@ -44,10 +46,11 @@ export async function activateSceneEntityAtPoint(
     send,
     acceptsInput,
   }: {
-    kclManager: Pick<
-      KclManager,
-      'artifactGraph' | 'ast' | 'code' | 'operationsByModule' | 'rustContext'
-    >
+    kclManager: Pick<InteractionInputs, 'rustContext'> &
+      Pick<
+        ModelingResults,
+        'artifactGraph' | 'ast' | 'code' | 'operationsByModule'
+      >
     engineCommandManager: ConnectionManager
     commandBarActor: CommandBarActorType
     wasmInstance: ModuleType
@@ -199,24 +202,32 @@ export async function tryEnterSketchOnDoubleClickFromScene(
   elementForRect: { getBoundingClientRect(): DOMRect },
   deps: {
     engineCommandManager: ConnectionManager
-    kclManager: KclManager
+    kclManager: Pick<
+      InteractionInputs,
+      'rustContext' | 'commandBar' | 'wasmInstancePromise'
+    > &
+      ControllerTarget &
+      Pick<
+        ModelingResults,
+        'artifactGraph' | 'ast' | 'code' | 'operationsByModule'
+      >
     sceneInfra: SceneInfra
   }
 ): Promise<void> {
-  if (!deps.kclManager.hasDocumentHost) return
   if (args?.mouseEvent?.detail !== 2 || args.mouseEvent.which !== 1) return
   if (deps.sceneInfra.camControls.wasDragging) return
   const manager = deps.kclManager
-  const send = deps.sceneInfra.modelingSend
+  const controller = manager.controller
+  if (!controller) return
   await activateSceneEntityAtPoint(args.mouseEvent, elementForRect, {
     kclManager: manager,
     engineCommandManager: deps.engineCommandManager,
-    commandBarActor: manager.systemDeps.commandBar,
+    commandBarActor: manager.commandBar,
     wasmInstance: await manager.wasmInstancePromise,
-    send,
+    send: controller.input,
     acceptsInput: () =>
-      deps.sceneInfra.modelingSend === send &&
-      manager.modelingState?.matches('idle') === true &&
-      manager.systemDeps.commandBar.getSnapshot().matches('Closed'),
+      manager.controller === controller &&
+      manager.controller?.idle.value === true &&
+      manager.commandBar.getSnapshot().matches('Closed'),
   })
 }

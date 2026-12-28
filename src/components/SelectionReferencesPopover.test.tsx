@@ -1,3 +1,5 @@
+import type { SelectionReferenceHost } from '@src/hooks/useSelectionReferences'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { Suspense } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -44,19 +46,6 @@ vi.mock('@src/components/Tooltip', () => ({
   default: () => null,
 }))
 
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({
-    context: { selectionRanges: mocks.selectionRanges },
-    send: mocks.send,
-  }),
-}))
-
-vi.mock('@src/lib/boot', () => ({
-  useSingletons: () => ({
-    kclManager: mocks.kclManager,
-  }),
-}))
-
 vi.mock('@src/lib/selections', () => ({
   getSelectionReferences: mocks.getSelectionReferences,
   getUnresolvedEnginePrimitiveSelections: (
@@ -98,7 +87,12 @@ describe('SelectionReferencesPopover', () => {
     await act(async () => {
       render(
         <Suspense fallback={<div>Loading Wasm...</div>}>
-          <SelectionReferencesPopover />
+          <SelectionReferencesPopover
+            lookup={mocks.kclManager as unknown as SelectionReferenceHost}
+            wasmPromise={mocks.wasmInstancePromise as Promise<ModuleType>}
+            selectionRanges={mocks.selectionRanges}
+            replace={mocks.send}
+          />
         </Suspense>
       )
       await mocks.wasmInstancePromise
@@ -111,15 +105,9 @@ describe('SelectionReferencesPopover', () => {
 
     fireEvent.click(removeButton)
 
-    expect(mocks.send).toHaveBeenCalledWith({
-      type: 'Set selection',
-      data: {
-        selectionType: 'completeSelection',
-        selection: {
-          graphSelections: [],
-          otherSelections: [],
-        },
-      },
+    expect(mocks.send).toHaveBeenCalledWith(mocks.selectionRanges, {
+      graphSelections: [],
+      otherSelections: [],
     })
   })
 })

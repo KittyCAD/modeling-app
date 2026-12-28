@@ -46,15 +46,18 @@ it('selects each body by identity when the same source range also describes a pr
   const artifactGraph: ArtifactGraph = new Map(artifacts.map((a) => [a.id, a]))
   const send = vi.fn()
   const host = {
-    send,
+    actions: {
+      select: send,
+      selection: signal({ graphSelections: [], otherSelections: [] }),
+    },
     readOnly: false,
-    context: { selectionRanges: { graphSelections: [], otherSelections: [] } },
+
     kclManager: {
       code: 'part',
       ast: { body: [] },
       artifactGraph,
       execStateSignal: signal({ operations: [], artifactGraph }),
-      editorState: { selection: { main: { from: 0, to: 0 } } },
+      source: { editorState: { selection: { main: { from: 0, to: 0 } } } },
     },
   } as unknown as ComponentProps<typeof BodiesContents>['host']
   render(<BodiesContents host={host} />)
@@ -62,7 +65,7 @@ it('selects each body by identity when the same source range also describes a pr
   fireEvent.click(screen.getByRole('button', { name: 'Body 2' }), {
     shiftKey: true,
   })
-  const picks = send.mock.calls.map(([event]) => event.data.selection)
+  const picks = send.mock.calls.map(([event]) => event.selection)
   expect(picks.map((pick) => pick.entityRef)).toEqual([
     { type: 'solid3d', solid3d_id: 'left' },
     { type: 'solid3d', solid3d_id: 'right' },

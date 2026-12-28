@@ -47,7 +47,7 @@ import {
 import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
-import type { KclManager } from '@src/lang/KclManager'
+
 import { filterArtifacts } from '@src/lang/std/artifactGraph'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
 import type { Artifact, ExecState, KclNamedViewArtifact } from '@src/lang/wasm'
@@ -56,7 +56,6 @@ import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import {
   activateNamedView,
   activeViewSignal,
-  isSketchSessionOpen,
   reapplyActiveViewAfterReconnect,
   resetNamedViewSession,
   startTrackingActiveViewCamera,
@@ -189,14 +188,6 @@ function resolvedFront(objectId: string): ResolvedViewBatch {
   }
 }
 
-type ModelingStateFake = Parameters<typeof isSketchSessionOpen>[0]
-
-function modelingStateIn(stateValue: string): ModelingStateFake {
-  return {
-    matches: (value: string) => value === stateValue,
-  } as unknown as ModelingStateFake
-}
-
 function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
@@ -209,13 +200,13 @@ function fakes({ isReady = true }: { isReady?: boolean } = {}) {
   const setCameraProjection = vi.fn().mockResolvedValue(undefined)
   const engineSceneGenerationSignal = signal(0)
   const execStateSignal = signal(execStateWith())
-  const modelingStateSignal = signal<ModelingStateFake>(null)
+  const sketching = signal(false)
   const camera = new PerspectiveCamera()
   camera.position.z = 1
 
   const raw = {
-    systemDeps: {
-      settings: {
+    rustContext: {
+      settingsActor: {
         getSnapshot: () => ({
           context: {
             modeling: { cameraProjection: { current: 'orthographic' } },
@@ -231,13 +222,7 @@ function fakes({ isReady = true }: { isReady?: boolean } = {}) {
     },
     execStateSignal,
     errors: [] as unknown[],
-    get modelingState() {
-      return modelingStateSignal.value
-    },
-    set modelingState(state: ModelingStateFake) {
-      modelingStateSignal.value = state
-    },
-    modelingStateSignal,
+    controller: { sketching },
     engineSceneGenerationSignal,
     engineCommandManager: { setObjectsHidden, isReady },
     sceneInfra: {
@@ -255,10 +240,13 @@ function fakes({ isReady = true }: { isReady?: boolean } = {}) {
 
   return {
     raw,
-    kclManager: raw as unknown as KclManager,
+    kclManager: raw as unknown as Parameters<
+      typeof activateNamedView
+    >[0]['kclManager'],
     setObjectsHidden,
     setCameraToAxis,
     zoomToFit,
+    controller: { sketching },
     engineSceneGenerationSignal,
   }
 }
@@ -301,8 +289,8 @@ function modelingTab(result: ExecState) {
     resource,
     execution: signal({ running: false, stale: false }),
     sketchOpen: () => false,
-    settingsActor: controls.raw.systemDeps
-      .settings as unknown as SettingsActorType,
+    settingsActor: controls.raw.rustContext
+      .settingsActor as unknown as SettingsActorType,
   })
   return { controls, runtime, views, framingCamera }
 }
@@ -749,18 +737,6 @@ describe('isSameView', () => {
         { name: 'Back', moduleKey: 'Main' }
       )
     ).toBe(false)
-  })
-})
-
-describe('isSketchSessionOpen', () => {
-  it('reports a sketch session and nothing else', () => {
-    expect(isSketchSessionOpen(modelingStateIn('sketchSolveMode'))).toBe(true)
-    expect(isSketchSessionOpen(modelingStateIn('idle'))).toBe(false)
-  })
-
-  it('reports no session before a modeling state exists', () => {
-    expect(isSketchSessionOpen(null)).toBe(false)
-    expect(isSketchSessionOpen(undefined)).toBe(false)
   })
 })
 
@@ -1241,7 +1217,7 @@ describe('reapplying the active view after an execution', () => {
     const f = fakes()
     await activateFront(f)
 
-    f.raw.modelingState = modelingStateIn('sketchSolveMode')
+    f.raw.controller.sketching.value = true
     f.engineSceneGenerationSignal.value += 1
     await flush()
 
@@ -1249,7 +1225,7 @@ describe('reapplying the active view after an execution', () => {
 
     // Exiting sketch mode rebuilds the scene before the session closes, and the
     // executions after it are cache hits that leave the generation alone.
-    f.raw.modelingState = null
+    f.raw.controller.sketching.value = false
     await flush()
 
     expect(f.setObjectsHidden).toHaveBeenCalledOnce()
@@ -1264,7 +1240,7 @@ describe('reapplying the active view after an execution', () => {
     const f = fakes()
     await activateFront(f)
 
-    f.raw.modelingState = modelingStateIn('sketchSolveMode')
+    f.raw.controller.sketching.value = true
     f.raw.execState = execStateWith({ views: [] })
     f.engineSceneGenerationSignal.value += 1
     await flush()
@@ -1476,7 +1452,7 @@ describe('reapplying the active view after a reconnection', () => {
   it('leaves the camera to the caller while a sketch session is open', async () => {
     const f = fakes()
     await activateFront(f)
-    f.raw.modelingState = modelingStateIn('sketchSolveMode')
+    f.raw.controller.sketching.value = true
 
     const movedTheCamera = await reapplyActiveViewAfterReconnect(f.kclManager)
 

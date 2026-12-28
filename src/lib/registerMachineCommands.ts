@@ -1,25 +1,33 @@
-import type { Actor, AnyStateMachine, EventFrom, StateFrom } from 'xstate'
 import type {
   Command,
+  CommandSource,
+  CommandEvent,
+  CommandTarget,
   StateMachineCommandSetConfig,
   StateMachineCommandSetSchema,
 } from '@src/lib/commandTypes'
 import { createMachineCommand } from '@src/lib/createMachineCommand'
-import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 
 /** Register the existing machine command definitions against a supplied command actor, with readiness supplied by its owner. */
 export function registerMachineCommands<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 >(
-  commands: Pick<CommandBarActorType, 'send'>,
+  commands: {
+    send(event: {
+      type: 'Add commands' | 'Remove commands'
+      data: { commands: Command[] }
+    }): void
+  },
   input: {
     machineId: T['id']
-    state: StateFrom<T>
-    send: (event: EventFrom<T>) => void
-    actor: Actor<T>
+    state: ReturnType<T['transition']>
+    send: (event: CommandEvent<T>) => void
+    actor: CommandTarget<T>
     commandBarConfig?: StateMachineCommandSetConfig<T, S>
-    getDefaultDescription?: (type: EventFrom<T>['type']) => string | undefined
+    getDefaultDescription?: (
+      type: CommandEvent<T>['type']
+    ) => string | undefined
     scopes: Command['scopes']
     onCancel?: () => void
     forceDisable: boolean
@@ -33,15 +41,15 @@ export function registerMachineCommands<
 }
 
 export function createMachineCommands<
-  T extends AnyStateMachine,
+  T extends CommandSource,
   S extends StateMachineCommandSetSchema<T>,
 >(input: {
   machineId: T['id']
-  state: StateFrom<T>
-  send: (event: EventFrom<T>) => unknown
-  actor: Actor<T>
+  state: ReturnType<T['transition']>
+  send: (event: CommandEvent<T>) => unknown
+  actor: CommandTarget<T>
   commandBarConfig?: StateMachineCommandSetConfig<T, S>
-  getDefaultDescription?: (type: EventFrom<T>['type']) => string | undefined
+  getDefaultDescription?: (type: CommandEvent<T>['type']) => string | undefined
   scopes: Command['scopes']
   onCancel?: () => void
   forceDisable: boolean
@@ -51,7 +59,7 @@ export function createMachineCommands<
     .flatMap((type) =>
       createMachineCommand<T, S>({
         groupId: input.machineId,
-        type: type as EventFrom<T>['type'],
+        type,
         state: input.state,
         send: input.send,
         actor: input.actor,

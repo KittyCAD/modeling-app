@@ -1,19 +1,19 @@
-import type { KclManager } from '@src/lang/KclManager'
-import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
-import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { posix } from 'node:path'
+import { type Signal, signal } from '@preact/signals-core'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
-import { posix } from 'node:path'
-import { waitFor } from '@testing-library/react'
-import { signal, type Signal } from '@preact/signals-core'
+import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
+import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
+import { createProjectForTest } from '@src/lib/projectTestUtils'
+import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
+import { encodeLegacyProjectFiles } from '@src/lib/zookeeper/registry/legacy/currentFiles'
+import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import type * as ZookeeperManagerMachineModule from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
-import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
-import { encodeLegacyProjectFiles } from '@src/lib/zookeeper/registry/legacy/currentFiles'
 import { S } from '@src/machines/utils'
+import { waitFor } from '@testing-library/react'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 import {
@@ -113,14 +113,14 @@ vi.mock(
   })
 )
 
-import type { ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { Project } from '@src/lib/project'
+import type { ZDSProject } from '@src/lib/projectSession'
 import {
   createZookeeperSessionController,
   hasStartedConversation,
-  type ZookeeperSessionController,
   type LegacyZookeeperSessionControllerDependencies,
+  type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
 import {
   ZookeeperManagerStates,
@@ -281,6 +281,11 @@ function createHarness({
     prepareSelectionReferences: async () => async () => [],
     clearModelSelection: vi.fn(),
     refreshAfterEdit: vi.fn(),
+    applyProjectCode: vi.fn(),
+    captureEditorHistoryState: vi.fn(),
+    restoreEditorHistoryState: vi.fn(),
+    addGlobalHistoryEvent: vi.fn(),
+    addGlobalHistoryEventWithCodeChange: vi.fn(),
     deferFileReload: () => () => {},
     path: loaderFile.path,
     wasmInstancePromise: Promise.resolve({}),
@@ -355,7 +360,7 @@ function createHarness({
             project: () => projectSignal.value?.projectIORefSignal.value,
             activeSource: () => source,
             activeEditor: () =>
-              executingEditor.value as unknown as KclManager | undefined,
+              executingEditor.value as unknown as ModelingEditor | undefined,
             activeFile: () =>
               executingEditor.value && {
                 ...loaderFile,

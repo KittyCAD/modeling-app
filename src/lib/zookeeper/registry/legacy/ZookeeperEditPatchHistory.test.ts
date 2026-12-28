@@ -1,4 +1,4 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperHistoryEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import type {
   ZookeeperEditPatch,
@@ -28,7 +28,7 @@ vi.mock('@src/lib/zookeeper/editorPlugin', () => ({
 }))
 
 const fileOperations = { readFile: mocks.readFile }
-const createHistory = (manager: KclManager) =>
+const createHistory = (manager: ZookeeperHistoryEditor) =>
   new ZookeeperEditPatchHistory(manager, fileOperations)
 
 const projectPath = '/workspace/demo'
@@ -79,7 +79,7 @@ function createKclManager() {
   }
 
   return {
-    manager: state as unknown as KclManager,
+    manager: state as unknown as ZookeeperHistoryEditor,
     state,
   }
 }

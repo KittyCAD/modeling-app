@@ -1,5 +1,6 @@
+import { runTestAst } from '@src/lib/testHelpers'
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
-import type { KclManager } from '@src/lang/KclManager'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { createLocalName, createVariableDeclaration } from '@src/lang/create'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import {
@@ -49,7 +50,7 @@ import type {
 import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let kclManagerInThisFile: KclManager = null!
+let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 let rustContextInThisFile: RustContext = null!
 
 setupEngineTestWorld(
@@ -388,7 +389,7 @@ hide([boxProfile, bottomProfile, lowerWallProfile, upperWallProfile, topProfile]
       )
       expect(newCode).toContain('boxRegion.tags.topEdge')
       expect(newCode).toContain('radius = 1')
-      await kclManagerInThisFile.executeAst({ ast: result.modifiedAst })
+      await runTestAst(kclManagerInThisFile, result.modifiedAst)
       expect(kclManagerInThisFile.errors).toEqual([])
     })
 
@@ -667,7 +668,7 @@ hide(sketch001)`
         expect(newCode).toContain(`${bodyName}.faces.endCap`)
         expect(newCode).toContain('radius = 1')
         await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
-        await kclManagerInThisFile.executeAst({ ast: result.modifiedAst })
+        await runTestAst(kclManagerInThisFile, result.modifiedAst)
         expect(kclManagerInThisFile.errors).toEqual([])
       }
     )
@@ -2164,7 +2165,7 @@ ${command}001 = ${command}(extrude001, tags = [getOppositeEdge(seg01)], ${parame
         )
         if (err(expectedCode)) throw expectedCode
         expect(newCode).toBe(expectedCode)
-        await kclManagerInThisFile.executeAst({ ast: result.modifiedAst })
+        await runTestAst(kclManagerInThisFile, result.modifiedAst)
         expect(kclManagerInThisFile.errors).toEqual([])
       }
     )
@@ -2287,13 +2288,13 @@ chamfer001 = chamfer(
     edgeTreatmentSnippet: string,
     expectedCode: string,
     instance: ModuleType,
-    kclManager: KclManager
+    kclManager: EngineTestWorld['kclManager']
   ) => {
     // parse ast
     const ast = assertParse(code, instance)
 
     // update artifact graph
-    await kclManager.executeAst({ ast })
+    await runTestAst(kclManager, ast)
     const artifactGraph = kclManager.artifactGraph
 
     expect(kclManager.errors).toEqual([])

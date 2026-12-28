@@ -1,3 +1,4 @@
+import { liveFields } from '@src/lib/kcl/modeling/inputs'
 import { computed } from '@preact/signals-core'
 import {
   filterDialogSelection,
@@ -33,9 +34,8 @@ export function machineDialogPicking(
     value: computed(() => {
       const model = owner.scene.selection.model.value
       return model
-        ? owner.modelingSnapshot.value.context.selectionRanges.graphSelections.flatMap(
-            (item) =>
-              item.entityRef ? [{ reference: item.entityRef, model }] : []
+        ? owner.actor.selection.value.graphSelections.flatMap((item) =>
+            item.entityRef ? [{ reference: item.entityRef, model }] : []
           )
         : []
     }),
@@ -68,3 +68,22 @@ export function machineDialogPicking(
     },
   }
 }
+
+export const dialogInputs = liveFields(
+  'ast',
+  'astSignal',
+  'code',
+  'codeSignal',
+  'artifactGraph',
+  'variablesSignal',
+  'operationsByModule',
+  'rustContext',
+  'wasmInstancePromise',
+  'commandBar',
+  'engineCommandManager',
+  'controller',
+  'sceneInfra',
+  'selectionFilter',
+  'showPlanes',
+  'hidePlanes'
+)

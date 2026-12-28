@@ -1,5 +1,9 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import {
+  sketchCapabilities,
+  nativeEdit,
+  type SketchSession,
+} from '@src/lib/kcl/sketch/interaction'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import type { SketchTool, SketchEdit } from '@src/lib/kcl/sketch/workflow'
@@ -250,7 +254,7 @@ function readSpline(
 
 /** A control can be constrained independently. The curve has no solver constraint of its own. */
 async function constrain(
-  session: SketchSession,
+  session: Pick<SketchSession, 'rustContext' | 'sketchId'>,
   edit: SketchEdit,
   point: number,
   target?: SnapTarget,
@@ -288,7 +292,18 @@ export const spline: SketchTool = {
     experimental: true,
   },
   run: Effect.gen(function* () {
-    const session = yield* SketchSession
+    const session = yield* sketchCapabilities(
+      'pick',
+      'publish',
+      'report',
+      'rustContext',
+      'sketchId',
+      'fileSettings',
+      'signal',
+      'draft',
+      'clearDraft',
+      'sceneInfra'
+    )
     const { rustContext, sketchId, sceneInfra, fileSettings, signal } = session
     const units = baseUnitToNumericSuffix(fileSettings.defaultLengthUnit)
     const settings = jsAppSettings(rustContext.settingsActor)

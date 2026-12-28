@@ -1,9 +1,9 @@
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { tryConnecting, useTryConnect } from '@src/hooks/network/useTryConnect'
-import { useSingletons } from '@src/lib/boot'
 import { renderHook } from '@testing-library/react'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ExecuteCode } from '@src/lib/kcl/execution/results'
+type ReconnectTarget = Parameters<typeof tryConnecting>[0]['kclManager']
 import { getKclLanguageVersion } from '@src/lang/kclLanguageVersion'
 import {
   reapplyActiveViewAfterReconnect,
@@ -21,7 +21,6 @@ import type RustContext from '@src/lib/rustContext'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@src/lib/boot', () => ({ useSingletons: vi.fn() }))
 vi.mock('@src/lib/engineConnection/videoCodecSupport', () => ({
   preflightEngineVideoCodecSupport: vi.fn(),
 }))
@@ -70,15 +69,16 @@ describe('tryConnecting', () => {
       engineCommandManager: manager,
       rustContext,
       code: 'kclVersion 2.0',
-      executeCode: vi.fn<KclManager['executeCode']>(async (_code, options) => {
+      executeCode: vi.fn<ExecuteCode>(async (_code, options) => {
         await options?.frameScene?.()
       }),
     }
-    vi.mocked(useSingletons).mockReturnValue({
-      kclManager,
-    } as unknown as ReturnType<typeof useSingletons>)
     const { result, rerender, unmount } = renderHook(
-      ({ geometryOnly }) => useTryConnect({ geometryOnly }),
+      ({ geometryOnly }) =>
+        useTryConnect({
+          geometryOnly,
+          kclManager: kclManager as unknown as ReconnectTarget,
+        }),
       { initialProps: { geometryOnly: true } }
     )
     // Simulate a callback retained by an event listener across mode changes.
@@ -169,7 +169,7 @@ describe('tryConnecting', () => {
         setShowManualConnect,
         sceneInfra: {} as SceneInfra,
         engineCommandManager: manager as unknown as ConnectionManager,
-        kclManager: { code: 'test source' } as KclManager,
+        kclManager: { code: 'test source' } as ReconnectTarget,
         rustContext: {
           wasmInstancePromise: Promise.resolve({}),
         } as RustContext,
@@ -227,7 +227,7 @@ describe('tryConnecting', () => {
           setShowManualConnect,
           sceneInfra: {} as SceneInfra,
           engineCommandManager: manager as unknown as ConnectionManager,
-          kclManager: { code: 'kclVersion 2.0' } as KclManager,
+          kclManager: { code: 'kclVersion 2.0' } as ReconnectTarget,
           rustContext: {
             wasmInstancePromise: Promise.resolve({}),
           } as RustContext,
@@ -288,13 +288,11 @@ describe('reconnect camera restoration', () => {
         }),
         clearOldCameraState: vi.fn(),
       }
-      const executeCode = vi.fn<KclManager['executeCode']>(
-        async (_code, options) => {
-          events.push('execute')
-          if (retired === 'execute') manager.connection = { mediaStream: {} }
-          await options?.frameScene?.()
-        }
-      )
+      const executeCode = vi.fn<ExecuteCode>(async (_code, options) => {
+        events.push('execute')
+        if (retired === 'execute') manager.connection = { mediaStream: {} }
+        await options?.frameScene?.()
+      })
       vi.mocked(reapplyActiveViewAfterReconnect).mockReset()
       vi.mocked(reapplyActiveViewAfterReconnect).mockImplementationOnce(
         async () => {
@@ -322,7 +320,7 @@ describe('reconnect camera restoration', () => {
         setShowManualConnect: vi.fn(),
         sceneInfra: { camControls } as unknown as SceneInfra,
         engineCommandManager: manager as unknown as ConnectionManager,
-        kclManager: { executeCode } as unknown as KclManager,
+        kclManager: { executeCode } as unknown as ReconnectTarget,
         rustContext: {} as RustContext,
         geometryOnly,
       })

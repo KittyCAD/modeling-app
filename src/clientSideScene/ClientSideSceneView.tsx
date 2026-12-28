@@ -1,50 +1,45 @@
-import { observeResize } from '@src/lib/observeResize'
-import { createContext, useContext } from 'react'
-import type { KclManager } from '@src/lang/KclManager'
-import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
-import type { ToolbarConfig } from '@src/lib/toolbar'
-import { selectCommand } from '@src/lib/commandUtils'
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
-
 import type { ReactCameraProperties } from '@src/clientSideScene/CameraControls'
 import { ConstraintBadgeTooltipOverlay } from '@src/clientSideScene/ConstraintBadgeTooltipOverlay'
 import { EditingConstraintInputView } from '@src/clientSideScene/EditingConstraintInputView'
 import { DEBUG_SHOW_BOTH_SCENES } from '@src/clientSideScene/sceneUtils'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { useModelingContext } from '@src/hooks/useModelingContext'
+import type { AppCommandSystem, AppSettingsSystem } from '@src/lib/app'
+import type { CameraSystem } from '@src/lib/cameraControls'
+import { selectCommand } from '@src/lib/commandUtils'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import { createCameraInputApplier } from '@src/lib/kcl/scene/applyPreferences'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
 import {
   observeViewportDensity,
   resizeSceneCanvas,
 } from '@src/lib/kcl/scene/viewport'
-import type { CameraSystem } from '@src/lib/cameraControls'
+import type { SketchHandle } from '@src/lib/kcl/sketch/session'
+import { observeResize } from '@src/lib/observeResize'
+import type { ToolbarConfig } from '@src/lib/toolbar'
 import { getSketchSolveToolIconMap } from '@src/lib/toolbar'
 import { reportRejection } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
+import type { Selections } from '@src/machines/modelingSharedTypes'
+import type { EquipTool } from '@src/machines/sketchSolve/sketchSolveImpl'
 import { cleanupSketchSolveGroup } from '@src/machines/sketchSolve/sketchSolveImpl'
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 
-interface ClientSceneHost {
-  kclManager: KclManager
-  commands: AppCommandSystem
-  settings: AppSettingsSystem
-  toolbarConfig: ToolbarConfig
-}
-const ClientSceneContext = createContext<ClientSceneHost | null>(null)
-function useSceneHost() {
-  const host = useContext(ClientSceneContext)
-  // This hook is only called by descendants of ClientSideSceneView's provider.
-  // eslint-disable-next-line suggest-no-throw/suggest-no-throw
-  if (!host) throw new Error('Client scene requires its owning modeling host')
-  return host
-}
-
-function useShouldHideScene(): { hideClient: boolean; hideServer: boolean } {
+type ClientSceneHost = Pick<InteractionInputs, 'rustContext'> &
+  Pick<SceneInput, 'sceneInfra' | 'sceneEntitiesManager'> &
+  Pick<ModelingResults, 'variablesSignal'> & {
+    settings: AppSettingsSystem
+    sketch?: SketchHandle
+    inSketchSolveMode: boolean
+    tool: EquipTool | null
+    otherSelections: Selections['otherSelections']
+    toolbarConfig: ToolbarConfig
+  }
+function useShouldHideScene(
+  sceneInfra: SceneInput['sceneInfra'],
+  inSketchSolveMode: boolean
+): { hideClient: boolean; hideServer: boolean } {
   const [isCamMoving, setIsCamMoving] = useState(false)
-
-  const { state } = useModelingContext()
-  const {
-    kclManager: { sceneInfra },
-  } = useSceneHost()
 
   useEffect(() => {
     sceneInfra.camControls.setIsCamMovingCallback((isMoving: boolean) => {
@@ -58,26 +53,31 @@ function useShouldHideScene(): { hideClient: boolean; hideServer: boolean } {
     !isCamMoving
   )
     return { hideClient: false, hideServer: false }
-  const hideServer = state.matches('sketchSolveMode')
+  const hideServer = inSketchSolveMode
 
   return { hideClient: !hideServer, hideServer }
 }
 
-const ClientSideSceneContent = ({
+export const ClientSideSceneView = ({
+  host,
   cameraControls,
   enableTouchControls,
   sketchSolveDimming,
   container,
 }: {
+  host: ClientSceneHost
   cameraControls: CameraSystem
   enableTouchControls: boolean
   sketchSolveDimming?: number
   container?: HTMLElement
 }) => {
-  const { kclManager, settings } = useSceneHost()
-  const { sceneEntitiesManager, sceneInfra, engineCommandManager } = kclManager
-  const { state, send, context } = useModelingContext()
-  const { hideClient, hideServer } = useShouldHideScene()
+  const { sketch, inSketchSolveMode, tool, otherSelections } = host
+  const { sceneEntitiesManager, sceneInfra, settings } = host
+  const cursor = inSketchSolveMode && tool !== null ? 'crosshair' : 'default'
+  const { hideClient, hideServer } = useShouldHideScene(
+    sceneInfra,
+    inSketchSolveMode
+  )
 
   const applyCameraInput = useMemo(
     () => createCameraInputApplier(sceneInfra.camControls),
@@ -87,10 +87,8 @@ const ClientSideSceneContent = ({
     applyCameraInput({ mouseControls: cameraControls, enableTouchControls })
   }, [applyCameraInput, cameraControls, enableTouchControls])
   useEffect(() => {
-    sceneInfra.updateOtherSelectionColors(
-      state?.context?.selectionRanges?.otherSelections || []
-    )
-  }, [state?.context?.selectionRanges?.otherSelections, sceneInfra])
+    sceneInfra.updateOtherSelectionColors(otherSelections)
+  }, [otherSelections, sceneInfra])
 
   const containerRef = useRef<HTMLDivElement | null>(
     (container as HTMLDivElement | undefined) ?? null
@@ -115,12 +113,6 @@ const ClientSideSceneContent = ({
     const stopSize = observeResize([element], resizeCanvas)
     const stopDensity = observeViewportDensity(resizeCanvas)
 
-    // An editor-owned scene already has a guarded input owner; the legacy route supplies its own sender here.
-    if (!container) {
-      sceneInfra.setSend(send)
-      engineCommandManager.modelingSend = send
-    }
-
     return () => {
       element.removeEventListener('mousemove', onMouseMove)
       element.removeEventListener('mousedown', sceneInfra.onMouseDown)
@@ -136,14 +128,6 @@ const ClientSideSceneContent = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [])
 
-  let cursor = 'default'
-  if (
-    state.matches('sketchSolveMode') &&
-    context.sketchSolveToolName !== null
-  ) {
-    cursor = 'crosshair'
-  }
-
   useEffect(() => {
     if (!container) return
     const previous = container.style.cursor
@@ -153,7 +137,6 @@ const ClientSideSceneContent = ({
     }
   }, [container, cursor])
 
-  const inSketchSolveMode = state.matches('sketchSolveMode')
   const shouldApplyStreamDimming =
     !hideClient && !hideServer && inSketchSolveMode
   const streamDimmingOpacity = hideServer
@@ -183,16 +166,29 @@ const ClientSideSceneContent = ({
           }`}
         ></div>
       )}
-      <ConstraintBadgeTooltipOverlay containerRef={containerRef} />
-      <SketchSolveToolIconOverlay />
-      <EditingConstraintInputView kclManager={kclManager} settings={settings} />
+      <ConstraintBadgeTooltipOverlay
+        snapshot={sketch?.snapshot}
+        containerRef={containerRef}
+      />
+      <SketchSolveToolIconOverlay
+        toolbarConfig={host.toolbarConfig}
+        tool={inSketchSolveMode ? tool : null}
+      />
+      <EditingConstraintInputView
+        sketch={sketch}
+        sceneInfra={sceneInfra}
+        rustContext={host.rustContext}
+        variablesSignal={host.variablesSignal}
+        settings={settings}
+      />
     </>
   )
 }
 
-const SketchSolveToolIconOverlay = () => {
-  const { state, context } = useModelingContext()
-  const { toolbarConfig } = useSceneHost()
+const SketchSolveToolIconOverlay = ({
+  tool,
+  toolbarConfig,
+}: Pick<ClientSceneHost, 'tool' | 'toolbarConfig'>) => {
   const toolIconMap = useMemo(
     () => getSketchSolveToolIconMap(toolbarConfig),
     [toolbarConfig]
@@ -203,11 +199,8 @@ const SketchSolveToolIconOverlay = () => {
   } | null>(null)
 
   // Only show overlay when in sketchSolveMode with a tool equipped
-  const isToolEquipped =
-    state.matches('sketchSolveMode') && context.sketchSolveToolName !== null
-  const iconName = isToolEquipped
-    ? (toolIconMap[context.sketchSolveToolName ?? ''] ?? null)
-    : null
+  const isToolEquipped = tool !== null
+  const iconName = isToolEquipped ? (toolIconMap[tool] ?? null) : null
 
   useEffect(() => {
     if (!isToolEquipped) {
@@ -252,7 +245,7 @@ export const CamDebugSettingsView = ({
   sceneInfra,
 }: {
   commands: AppCommandSystem
-  sceneInfra: KclManager['sceneInfra']
+  sceneInfra: SceneInput['sceneInfra']
 }) => {
   const [camSettings, setCamSettings] = useState<ReactCameraProperties>(
     sceneInfra.camControls.reactCameraProperties
@@ -477,16 +470,5 @@ export const CamDebugSettingsView = ({
         </ul>
       </div>
     </div>
-  )
-}
-
-export function ClientSideSceneView({
-  host,
-  ...props
-}: Parameters<typeof ClientSideSceneContent>[0] & { host: ClientSceneHost }) {
-  return (
-    <ClientSceneContext.Provider value={host}>
-      <ClientSideSceneContent {...props} />
-    </ClientSceneContext.Provider>
   )
 }

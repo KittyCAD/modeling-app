@@ -1,3 +1,4 @@
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
 import { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 export { sendQueryEntityTypeWithPointFromSceneClick } from '@src/lib/kcl/scene/picking'
 import type { SelectionRange } from '@codemirror/state'
@@ -9,22 +10,15 @@ import type {
   WebSocketRequest,
 } from '@kittycad/lib'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
-import type { Object3D } from 'three'
-import { Mesh } from 'three'
 
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { PlaneName } from '@rust/kcl-lib/bindings/PlaneName'
 
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
-import {
-  EXTRA_SEGMENT_HANDLE,
-  SEGMENT_BLUE,
-  SEGMENT_BODIES_PLUS_PROFILE_START,
-} from '@src/clientSideScene/sceneConstants'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { showSketchOnImportToast } from '@src/components/SketchOnImportToast'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import {
   createCallExpressionStdLibKw,
   createExpressionStatement,
@@ -119,7 +113,6 @@ import {
   uuidv4,
 } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
 import type {
   DefaultPlane,
   DefaultPlaneSelection,
@@ -138,7 +131,6 @@ import type {
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { getParentEntityIdForEntity } from '@src/lib/engineConnection/utils'
 import toast from 'react-hot-toast'
-import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 export const X_AXIS_UUID = 'ad792545-7fd3-482a-a602-a93924e3055b'
 export const Y_AXIS_UUID = '680fd157-266f-4b8a-984f-cdf46b8bdf01'
 
@@ -501,7 +493,7 @@ function recastExpr(expr: Expr, wasmInstance: ModuleType) {
 type SelectionExpressionBuilderContext = {
   primitiveSelection: ReferenceablePrimitiveSelection
   artifactGraph: ArtifactGraph
-  kclManager: Pick<KclManager, 'ast'>
+  kclManager: Pick<ModelingResults, 'ast'>
   wasmInstance: ModuleType
   engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 }
@@ -1036,7 +1028,7 @@ function createExpressionReferences({
   label: string
   selection: Selection
   artifactGraph: ArtifactGraph
-  kclManager: Pick<KclManager, 'ast'>
+  kclManager: Pick<ModelingResults, 'ast'>
   wasmInstance: ModuleType
   options?: Parameters<typeof getVariableExprsFromSelection>[5]
 }): SelectionReference[] {
@@ -1128,7 +1120,7 @@ export async function getSelectionReferences({
   enginePrimitives: EnginePrimitiveSelection[]
   artifactGraph: ArtifactGraph
   engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
-  kclManager: Pick<KclManager, 'ast'>
+  kclManager: Pick<ModelingResults, 'ast'>
   wasmInstance: ModuleType
 }): Promise<SelectionReference[]> {
   const references: SelectionReference[] = defaultPlaneSelections.map(
@@ -1734,7 +1726,7 @@ export async function getEventForQueryEntityTypeWithPoint(
     wasmInstance,
   }: {
     engineCommandManager: ConnectionManager
-    kclManager: KclManager
+    kclManager: Pick<ModelingResults, 'artifactGraph' | 'ast'>
     rustContext: RustContext
     wasmInstance: ModuleType
   }
@@ -2050,22 +2042,17 @@ export function handleSelectionBatch({
   selections,
   artifactGraph,
   code,
-  ast,
   systemDeps,
 }: {
   selections: Selections
   artifactGraph: ArtifactGraph
   code: string
-  ast: Node<Program>
   systemDeps: {
-    sceneEntitiesManager: SceneEntities
     engineCommandManager: ConnectionManager
-    wasmInstance: ModuleType
   }
 }): {
   engineEvents: WebSocketRequest[]
   codeMirrorSelection: EditorSelection
-  updateSceneObjectColors: () => void
 } {
   const ranges: ReturnType<typeof EditorSelection.cursor>[] = []
   const selectionToEngine: SelectionToEngine[] = []
@@ -2179,8 +2166,6 @@ export function handleSelectionBatch({
     return {
       engineEvents,
       codeMirrorSelection: EditorSelection.create(ranges, ranges.length - 1),
-      updateSceneObjectColors: () =>
-        updateSceneObjectColors(selections.graphSelections, ast, systemDeps),
     }
 
   return {
@@ -2189,8 +2174,6 @@ export function handleSelectionBatch({
       0
     ),
     engineEvents,
-    updateSceneObjectColors: () =>
-      updateSceneObjectColors(selections.graphSelections, ast, systemDeps),
   }
 }
 
@@ -2301,10 +2284,13 @@ export function processCodeMirrorRanges({
     })
 
   if (!isChange) return null
-  const { codeBasedSelections, idBasedSelections, graphSelections } =
-    selectionFromCodeRanges(codeMirrorRanges, ast, artifactGraph, artifactIndex)
+  const { idBasedSelections, graphSelections } = selectionFromCodeRanges(
+    codeMirrorRanges,
+    ast,
+    artifactGraph,
+    artifactIndex
+  )
   if (!selectionRanges) return null
-  updateSceneObjectColors(codeBasedSelections, ast, systemDeps)
   return {
     modelingEvent: {
       type: 'Set selection',
@@ -2320,69 +2306,6 @@ export function processCodeMirrorRanges({
       idBasedSelections.filter(({ id }) => !!id),
       systemDeps
     ),
-  }
-}
-
-function updateSceneObjectColors(
-  codeBasedSelections: Array<{ codeRef?: { range?: SourceRange } }>,
-  ast: Node<Program>,
-  {
-    sceneEntitiesManager,
-    wasmInstance,
-  }: {
-    sceneEntitiesManager: SceneEntities
-    wasmInstance: ModuleType
-  }
-) {
-  const updated = ast
-
-  Object.values(sceneEntitiesManager.activeSegments).forEach((segmentGroup) => {
-    if (!SEGMENT_BODIES_PLUS_PROFILE_START.includes(segmentGroup?.name)) return
-    const nodeMeta = getNodeFromPath<Node<CallExpressionKw>>(
-      updated,
-      segmentGroup.userData.pathToNode,
-      wasmInstance,
-      ['CallExpressionKw']
-    )
-    if (err(nodeMeta)) return
-    const node = nodeMeta.node
-    const groupHasCursor = codeBasedSelections.some((selection) => {
-      const range = selection?.codeRef?.range
-      return (
-        range != null && isOverlap(range, topLevelRange(node.start, node.end))
-      )
-    })
-
-    const color = groupHasCursor
-      ? SEGMENT_BLUE
-      : segmentGroup?.userData?.baseColor || 0xffffff
-    segmentGroup.traverse((child) => {
-      if (child instanceof Mesh) child.material.color.set(color)
-    })
-    // This is only needed if we want the extra segment to be blue when selected, even if it's still hovered
-    updateExtraSegments(segmentGroup, 'selected', groupHasCursor)
-    updateExtraSegments(segmentGroup, 'hoveringLine', false)
-
-    // TODO if we had access to the xstate context and therefore selections
-    // we wouldn't need to set this here,
-    // it would be better to treat xstate context as the source of truth instead of having
-    // extra redundant state floating around
-    segmentGroup.userData.isSelected = groupHasCursor
-  })
-}
-
-export function updateExtraSegments(
-  parent: Object3D | null,
-  className: string,
-  value: boolean
-) {
-  const extraSegmentGroup = parent?.getObjectByName(EXTRA_SEGMENT_HANDLE)
-  if (extraSegmentGroup) {
-    extraSegmentGroup.traverse((child) => {
-      if (child instanceof CSS2DObject) {
-        child.element.classList.toggle(className, value)
-      }
-    })
   }
 }
 
@@ -3482,38 +3405,6 @@ export async function selectionBodyFace(
     extrudePathToNode,
     faceInfo: _faceInfo,
     faceId: faceId,
-  }
-}
-
-export function selectAllInCurrentSketch(
-  artifactGraph: ArtifactGraph,
-  sceneEntitiesManager: SceneEntities
-): Selections {
-  const graphSelections: Selection[] = []
-
-  Object.keys(sceneEntitiesManager.activeSegments).forEach((pathToNodeStr) => {
-    for (const [artifactId, artifact] of artifactGraph) {
-      if (!['path', 'segment'].includes(artifact.type)) continue
-      const codeRefs = getCodeRefsByArtifactId(artifactId, artifactGraph)
-      if (!codeRefs?.length) continue
-      if (JSON.stringify(codeRefs[0].pathToNode) !== pathToNodeStr) continue
-      graphSelections.push({
-        entityRef: artifactToEntityRef(
-          artifact.type,
-          artifactId,
-          artifact.type === 'segment'
-            ? (artifact as { pathId: string }).pathId
-            : undefined
-        ),
-        codeRef: codeRefs[0],
-      })
-      break
-    }
-  })
-
-  return {
-    graphSelections,
-    otherSelections: [],
   }
 }
 

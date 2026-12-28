@@ -194,13 +194,6 @@ export const defaultKeymap: KeymapDocument = {
       keystrokes: ['alt+shift+f'],
       command: APP_COMMAND_IDS.editor.format,
     },
-    {
-      id: 'editor.convert-to-variable',
-      title: 'Convert to variable',
-      when: FILE_KEYMAP_SCOPES,
-      keystrokes: ['ctrl+shift+c'],
-      command: APP_COMMAND_IDS.editor.convertToVariable,
-    },
     ...getDeleteKeys().map((deleteKey) => ({
       id: `modeling.delete-selection.${deleteKey}`,
       title: 'Delete selection',

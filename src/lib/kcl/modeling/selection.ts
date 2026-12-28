@@ -22,6 +22,7 @@ export type ActiveSelectionItem =
 export interface SelectionSource {
   readonly items: ReadonlySignal<readonly ActiveSelectionItem[]>
   readonly canClear: ReadonlySignal<boolean>
+  selectAll?: () => void
   clear: () => void
 }
 
@@ -35,6 +36,7 @@ export function createActiveSelection(
   return {
     items: computed(() => source.value?.items.value ?? []),
     canClear: computed(() => source.value?.canClear.value ?? false),
+    selectAll: () => source.peek()?.selectAll?.(),
     clear: () => {
       const current = source.peek()
       if (current?.canClear.peek()) current.clear()

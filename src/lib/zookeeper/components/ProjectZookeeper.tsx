@@ -1,41 +1,41 @@
-import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
-import { createHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
-import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
-import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
-import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
-import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
-import { NIL as uuidNIL } from 'uuid'
 import { computed, effect, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { useApp } from '@src/lib/boot'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
-import { reportRejection, isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
+import { AreaCaptureContext } from '@src/lib/workspaces/AreaCaptureContext'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
+import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
+import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import {
-  ZookeeperSelectionModel,
   type ZoodleViewport,
+  ZookeeperSelectionModel,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
-import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { openingEdits } from '@src/lib/zookeeper/openingEdits'
+import { applicationInputs } from '@src/lib/zookeeper/registry/applicationInputs'
+import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import {
   createZookeeperSessionController,
   hasStartedConversation,
   type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
+import { createHomeModelReveal } from '@src/lib/zookeeper/registry/homeModelReveal'
+import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useLayoutEffect, useState } from 'react'
-import { AreaCaptureContext } from '@src/lib/workspaces/AreaCaptureContext'
-import { conversationKey } from '@src/lib/zookeeper/registry/contract'
-import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
-import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
-import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
+import { NIL as uuidNIL } from 'uuid'
 
 const emptySelection = { graphSelections: [], otherSelections: [] }
 
@@ -426,6 +426,7 @@ export function ProjectZookeeperPane({
             })
           }}
           selectionRanges={selections}
+          canMigrateKcl={document?.editor.kclVersion === '2.0'}
         />
       </div>
     </ZookeeperSelectionModel.Provider>

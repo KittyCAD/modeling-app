@@ -1,4 +1,4 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingViewRuntime } from '@src/lib/kcl/registry/contract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
@@ -8,7 +8,8 @@ import type { EngineCommand } from '@src/lang/std/artifactGraph'
 
 declare module '@src/lib/kcl/modeling/behavior' {
   interface ModelingBehaviorPresentation {
-    readonly playwrightModel?: KclManager
+    readonly playwrightRefreshSource?: () => Promise<void>
+    readonly playwrightModel?: MachineModelingOwner['model']
   }
 }
 

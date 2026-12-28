@@ -1,7 +1,9 @@
 import type { SketchCatalog } from '@src/lib/kcl/sketch/workflow'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import { toggleSketchExtension } from '@src/editor/plugins/sketch'
-import type { KclManager } from '@src/lang/KclManager'
+import type { SketchDocument } from '@src/lib/kcl/sketch/document'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
 import type {
   DefaultPlane,
   ExtrudeFacePlane,
@@ -53,21 +55,21 @@ import {
 
 const constraintToolNameSet = new Set<string>(constraintToolNames)
 
-export type SketchSolveInput = {
-  notify?: (
-    event:
-      | { type: 'sketch solve tool changed'; data: { tool: EquipTool | null } }
-      | {
-          type: 'show non-visual constraints changed'
-          data: { value: boolean }
-        }
-  ) => void
-  sketchTools?: SketchCatalog
-  kclManager: KclManager
-  initialSketchSolvePlane?: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null
-  sketchId: number
-  initialSceneGraphDelta: SceneGraphDelta
-}
+export type SketchSolveInput = Pick<
+  SceneInput,
+  'sceneInfra' | 'sceneEntitiesManager'
+> &
+  Pick<InteractionInputs, 'rustContext'> & {
+    sketchTools?: SketchCatalog
+    document: SketchDocument
+    initialSketchSolvePlane?:
+      | DefaultPlane
+      | OffsetPlane
+      | ExtrudeFacePlane
+      | null
+    sketchId: number
+    initialSceneGraphDelta: SceneGraphDelta
+  }
 
 function getPreparedApplyForConstraintTool(
   context: SketchSolveContext,
@@ -125,15 +127,15 @@ function initialContext(input: SketchSolveInput): SketchSolveContext {
     initialPlane: input?.initialSketchSolvePlane ?? undefined,
     sketchExecOutcome: {
       sourceDelta: {
-        text: input.kclManager.code,
+        text: input.document.code,
       },
       sceneGraphDelta: input.initialSceneGraphDelta,
     },
     sketchId: input?.sketchId || 0,
-    sceneInfra: input.kclManager.sceneInfra,
-    sceneEntitiesManager: input.kclManager.sceneEntitiesManager,
-    rustContext: input.kclManager.rustContext,
-    kclManager: input.kclManager,
+    sceneInfra: input.sceneInfra,
+    sceneEntitiesManager: input.sceneEntitiesManager,
+    rustContext: input.rustContext,
+    document: input.document,
     showNonVisualConstraints: false,
   }
 }
@@ -148,7 +150,6 @@ type Phase =
   | 'exiting'
 export interface SketchSnapshot {
   context: SketchSolveContext
-  notify: SketchSolveInput['notify']
   status: 'active' | 'done' | 'stopped'
   output: undefined
   error: undefined
@@ -158,7 +159,6 @@ export interface SketchSnapshot {
 export function initialSketch(input: SketchSolveInput): SketchSnapshot {
   return {
     context: initialContext(input),
-    notify: input.notify,
     status: 'active',
     value: 'move and select',
     output: undefined,
@@ -176,7 +176,7 @@ export function openSketch({ context }: SketchSnapshot, self: SketchDispatch) {
   initializeIntersectionPlane({ context, self })
   Object.assign(context, initializeInitialSceneGraph({ context, self }))
   setUpOnDragAndSelectionClickCallbacks({ context, self })
-  toggleSketchExtension(context.kclManager.editorView, true, (ranges) => {
+  toggleSketchExtension(context.document.source, true, (ranges) => {
     sendToActorIfActive(self, {
       type: 'update selected ids from code selection',
       data: { ranges },
@@ -195,7 +195,7 @@ function finishSketch(
   clearHoveredCodeHighlight({ context, self })
   context.sceneEntitiesManager.removeSketchGrid()
   cleanupSketchSolveGroup(context.sceneInfra)
-  toggleSketchExtension(context.kclManager.editorView, false)
+  toggleSketchExtension(context.document.source, false)
   return {
     ...state,
     status,
@@ -224,7 +224,7 @@ function equip(
         sketchTools: context.sketchTools,
         sceneInfra: context.sceneInfra,
         rustContext: context.rustContext,
-        kclManager: context.kclManager,
+        fileSettings: context.document.fileSettings,
         sketchId: context.sketchId,
         initialSelectionIds: context.selectedIds,
         initialSelectionCoordinates: context.selectionCoordinates,
@@ -255,7 +255,6 @@ function equip(
     },
     () => sendToActorIfActive(self, { type: CHILD_TOOL_DONE_EVENT })
   )
-  state.notify?.({ type: 'sketch solve tool changed', data: { tool } })
   return {
     ...state,
     value: 'using tool',
@@ -291,16 +290,13 @@ export function handleSketchEvent(
   const { childTool, sketchId } = context
   const sketch =
     context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects[sketchId]
-  const unequipped = () =>
-    state.notify?.({ type: 'sketch solve tool changed', data: { tool: null } })
   switch (event.type) {
     case 'exit':
       context.sceneInfra.setOnBeforeRender(null)
-      unequipped()
       void tearDownSketchSolve(context)
         .then((result) => {
           if (result?.kclSource && self.getSnapshot().status === 'active')
-            context.kclManager.updateCodeEditor(result.kclSource.text)
+            context.document.source.updateCodeEditor(result.kclSource.text)
         })
         .catch((error) =>
           toastSketchSolveError(error, 'Failed to exit sketch cleanly')
@@ -313,7 +309,6 @@ export function handleSketchEvent(
         sketch.label &&
         !event.data.sketchNames.includes(sketch.label)
       ) {
-        unequipped()
         return finishSketch(state, self, 'done')
       }
       return current
@@ -324,11 +319,10 @@ export function handleSketchEvent(
         sketch?.kind.type === 'Sketch' &&
         (next?.kind.type !== 'Sketch' || next.label !== sketch.label)
       ) {
-        context.kclManager.syncSketchSolveOutcome(
+        context.document.syncSketchSolveOutcome(
           event.data.sourceDelta.text,
           event.data.sceneGraphDelta
         )
-        unequipped()
         return finishSketch(state, self, 'done')
       }
       Object.assign(context, updateSketchOutcome({ ...args, event }))
@@ -405,7 +399,6 @@ export function handleSketchEvent(
       context.childTool = undefined
       context.sketchSolveToolName = null
       context.keepSelectionAfterToolCompletion = false
-      unequipped()
       setUpOnDragAndSelectionClickCallbacks(args)
       return { ...state, value: 'move and select' }
     case 'pick hovered tool': {
@@ -437,10 +430,6 @@ export function handleSketchEvent(
       break
     case 'toggle non-visual constraints':
       context.showNonVisualConstraints = !context.showNonVisualConstraints
-      state.notify?.({
-        type: 'show non-visual constraints changed',
-        data: { value: context.showNonVisualConstraints },
-      })
       refreshSelectionStyling(args)
       break
     case 'Dimension':

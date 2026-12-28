@@ -1,40 +1,18 @@
-import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { EditorState } from '@codemirror/state'
-import { selectionEntry } from '@src/lib/navigation/selection'
-import {
-  recentChatsArea,
-  recentChatsService,
-} from '@src/lib/zookeeper/registry/recentChats'
-import {
-  homeComposerHandoff,
-  homeComposerPrompts,
-} from '@src/lib/zookeeper/registry/composer'
-import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
-import {
-  composerDrafts,
-  composerDraftService,
-} from '@src/lib/zookeeper/registry/drafts'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
-import {
-  workspaceVisibility,
-  workspaceVisibilityService,
-} from '@src/lib/workspaces/registry/visibility'
-import { createArrangement } from '@src/lib/workspaces/layout'
-import { area } from '@src/lib/workspaces/presets'
-import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
-import { newProjectDestination } from '@src/lib/zookeeper/registry/chatNavigation'
-import {
-  projectSessionService as shellSession,
-  type ProjectSessionService as ShellSession,
-} from '@src/lib/projectSession/next/contract'
-
 import { signal } from '@preact/signals-core'
-import type { KclManager } from '@src/lang/KclManager'
+import {
+  type AuthRegistryService,
+  authService,
+} from '@src/lib/auth/registry/contract'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import type { Destination, NavigationOptions } from '@src/lib/navigation/entry'
+import { routerService } from '@src/lib/navigation/registry/contract'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { selectionEntry } from '@src/lib/navigation/selection'
 import type { FileEntry, Project } from '@src/lib/project'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -44,40 +22,68 @@ import {
   type ProjectLibrarySetting,
 } from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
-import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
-import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
 import {
+  type ProjectSessionService as ShellSession,
+  projectSessionService as shellSession,
+} from '@src/lib/projectSession/next/contract'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
+import { createArrangement } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  workspaceVisibility,
+  workspaceVisibilityService,
+} from '@src/lib/workspaces/registry/visibility'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
+import { firstPromptKey } from '@src/lib/zookeeper/composerDrafts'
+import { newProjectDestination } from '@src/lib/zookeeper/registry/chatNavigation'
+import {
+  homeComposerHandoff,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
+import {
+  projectConnectionsService,
   ZOOKEEPER_PROJECT_DRAWER,
   zookeeperHomeService,
   zookeeperQuickPromptService,
-  projectConnectionsService,
 } from '@src/lib/zookeeper/registry/contract'
-import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
 import type {
+  LegacyZookeeperSessionControllerDependencies,
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
-  LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
+import {
+  composerDraftService,
+  composerDrafts,
+} from '@src/lib/zookeeper/registry/drafts'
+import {
+  recentChatsArea,
+  recentChatsService,
+} from '@src/lib/zookeeper/registry/recentChats'
 import {
   createZookeeperRuntime,
   zookeeperRuntimeRegistryItem,
 } from '@src/lib/zookeeper/registry/runtime'
+import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
 import {
-  type AuthRegistryService,
-  authService,
-} from '@src/lib/auth/registry/contract'
+  type EngineSceneViewExtensionProps,
+  engineSceneViewExtensionsFacet,
+} from '@src/registry/contracts/engineScene'
 import {
   fileOperationsService,
   projectOperationsService,
 } from '@src/registry/contracts/fileOperations'
 import {
+  type HomeProjectActionsService,
   type HomeProjectEntry,
   type HomeProjectEntryContribution,
   type HomeProjectOpenResult,
-  type HomeProjectActionsService,
   homeProjectActionsService,
   homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
+import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
 import {
   type ProjectSessionService,
   projectSession,
@@ -87,13 +93,6 @@ import {
   settingsService,
 } from '@src/registry/contracts/settings'
 import {
-  type EngineSceneViewExtensionProps,
-  engineSceneViewExtensionsFacet,
-} from '@src/registry/contracts/engineScene'
-import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
-import { routerService } from '@src/lib/navigation/registry/contract'
-import { createNavigationService } from '@src/lib/navigation/registry/service'
-import {
   act,
   fireEvent,
   render,
@@ -101,9 +100,8 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { createElement, type ComponentProps } from 'react'
-import type { NavigationOptions, Destination } from '@src/lib/navigation/entry'
 import { contribute, provide, Registry } from 'plankton'
+import { type ComponentProps, createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 const projectId = '24d8709c-8d07-4855-9357-f20d7d35a499'
@@ -112,22 +110,20 @@ const otherProjectId = 'cba9f0c5-5552-4b50-af44-0fa6fb548a3b'
 function createProject(
   path: string,
   ready = true,
-  providedKclManager?: KclManager,
+  providedKclManager?: { path: string },
   id = projectId
 ) {
   const filePath = `${path}/main.kcl`
   const editorPath = signal(filePath)
-  const kclManager =
-    providedKclManager ??
-    ({
-      get path() {
-        return editorPath.value
-      },
-      set path(nextPath: string) {
-        editorPath.value = nextPath
-      },
-    } as KclManager)
-  const executingEditor = signal<KclManager | undefined>(
+  const kclManager = providedKclManager ?? {
+    get path() {
+      return editorPath.value
+    },
+    set path(nextPath: string) {
+      editorPath.value = nextPath
+    },
+  }
+  const executingEditor = signal<{ path: string } | undefined>(
     ready ? kclManager : undefined
   )
   const executingFileEntry = signal<FileEntry | undefined>(
@@ -1216,7 +1212,9 @@ it('switches projects from the sidebar and reveals a missing chat Area once', as
 it('keeps the latest drawer preview until that project is rendered', async () => {
   const { services, currentProject, projectFixture } = createServices()
   const stopExecution = vi.fn(async () => {})
-  projectFixture.kclManager.stopExecutionForProjectSwitch = stopExecution
+  Object.assign(projectFixture.kclManager, {
+    stopExecutionForProjectSwitch: stopExecution,
+  })
   const bracket = {
     address: { type: 'local' as const, path: '/bracket' },
     localProjectPath: '/bracket',
@@ -1245,11 +1243,7 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
       const opened = createProject(path)
       Object.assign(opened.project, { path })
       Object.assign(opened.kclManager, {
-        sceneInfra: {
-          localRenderer: isBracket
-            ? null
-            : { modelLoadSettled: loadHousingModel.promise },
-        },
+        modelLoadSettled: isBracket ? undefined : loadHousingModel.promise,
       })
       currentProject.value = opened.project
       router.commit({
@@ -1284,7 +1278,11 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
       createElement(Drawer, { key: 'drawer' }),
       createElement(Overlay, {
         key: 'overlay',
-        modelingState: {} as EngineSceneViewExtensionProps['modelingState'],
+        sketching: false,
+        fields: {} as EngineSceneViewExtensionProps['fields'],
+        toolbar: {} as EngineSceneViewExtensionProps['toolbar'],
+        selectionRanges: { graphSelections: [], otherSelections: [] },
+        showNonVisualConstraints: false,
         modelingSend: vi.fn(),
         sketchSolveDimming: 0,
         setSketchSolveDimming: vi.fn(),
@@ -1550,7 +1548,7 @@ describe('Zookeeper runtime', () => {
 
     const replacement = {
       path: projectFixture.kclManager.path,
-    } as KclManager
+    }
     projectFixture.executingEditor.value = replacement
 
     await vi.waitFor(() => {

@@ -1,4 +1,4 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { restartWasmModule } from '@src/lib/wasmRuntime'
 import { recoverRustContext } from '@src/lib/rustContext'
 import { reportRejection } from '@src/lib/trap'
@@ -7,12 +7,8 @@ import toast from 'react-hot-toast'
 let initialized = false
 
 interface WasmCrashRecoveryTarget {
-  engineCommandManager: Pick<
-    KclManager['engineCommandManager'],
-    'captureFailedExecutionCleanup'
-  >
-  executeAstCleanUp: KclManager['executeAstCleanUp']
-  wasmInstancePromise: KclManager['wasmInstancePromise']
+  engineCommandManager: { captureFailedExecutionCleanup(): () => void }
+  replaceCrashedWasm(module: Promise<ModuleType>): void
   rustContext: object
 }
 
@@ -23,7 +19,7 @@ interface WasmCrashRecoveryTarget {
  * within the error branch in the typescript to cover the application state.
  */
 export const initializeWindowExceptionHandler = (
-  kclManager: WasmCrashRecoveryTarget
+  runtime: WasmCrashRecoveryTarget
 ) => {
   if (window && !initialized) {
     window.addEventListener('error', (event) => {
@@ -36,19 +32,17 @@ export const initializeWindowExceptionHandler = (
           matchGenericWasmRuntimeHeuristicErrorCrash(event)
         ) {
           const finishFailedExecutions =
-            kclManager.engineCommandManager.captureFailedExecutionCleanup()
+            runtime.engineCommandManager.captureFailedExecutionCleanup()
 
           try {
-            kclManager.executeAstCleanUp()
             toast.error(
               'You have hit a KCL execution bug! Put your KCL code in a github issue to help us resolve this bug.'
             )
             const newModulePromise = restartWasmModule()
-            // Refresh kclManager singleton's reference to the current WASM module.
-            kclManager.wasmInstancePromise = newModulePromise
+            runtime.replaceCrashedWasm(newModulePromise)
             // A live context cannot survive a crashed module. Construct a new
             // one and replay its current project, including unsaved edits.
-            await recoverRustContext(kclManager.rustContext, newModulePromise)
+            await recoverRustContext(runtime.rustContext, newModulePromise)
           } catch (e) {
             console.error('Failed to initialize wasm_lib')
             console.error(e)

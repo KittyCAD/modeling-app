@@ -1,25 +1,21 @@
 import { use, useEffect, useMemo, useState } from 'react'
-import { useSelector } from '@xstate/react'
-import type { AnyStateMachine, SnapshotFrom } from 'xstate'
+import { useCommandSnapshot } from '@src/lib/editorDialogs/useCommandSnapshot'
 import {
   CommandKclInput,
   getKclInputValue,
   type CommandKclArgument,
 } from '@src/components/CommandBar/CommandKclInput'
 import { MarkdownText } from '@src/components/MarkdownText'
-import { useModelingContext } from '@src/hooks/useModelingContext'
-import type { KclManager } from '@src/lang/KclManager'
+import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import { noAutofillFormProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { isKclCommandValue } from '@src/lib/commandUtils'
-import useHotkeyWrapper from '@src/lib/hotkeyWrapper'
+import { useHotkeys } from 'react-hotkeys-hook'
 import { commandScopeService } from '@src/registry/contracts/commands'
 import toast from 'react-hot-toast'
 
-const machineContextSelector = (snapshot?: SnapshotFrom<AnyStateMachine>) =>
-  snapshot?.context
-
+const emptySelection = { graphSelections: [], otherSelections: [] }
 function CommandBarKclInput({
   arg,
   stepBack,
@@ -29,17 +25,16 @@ function CommandBarKclInput({
   arg: CommandKclArgument & { name: string }
   stepBack: () => void
   onSubmit: (value: unknown) => void
-  executingEditor?: KclManager | null
+  executingEditor?: KclExpressionInputContext | null
 }) {
   const { commands, settings, wasmPromise, registry } = useApp()
   const wasmInstance = use(wasmPromise)
   const { context } = commands.useState()
-  const legacy = useModelingContext()
+
   const scene = arg.expressionContext?.()
   const model = scene?.model ?? executingEditor
-  const selectionRanges =
-    scene?.selectionRanges ?? legacy.context?.selectionRanges
-  const machineContext = useSelector(arg.machineActor, machineContextSelector)
+  const selectionRanges = scene?.selectionRanges ?? emptySelection
+  const machineContext = useCommandSnapshot(arg.machineActor)?.context
   const submittedValue = context.argumentsToSubmit[arg.name]
   const defaultValue = useMemo(
     () =>
@@ -55,17 +50,13 @@ function CommandBarKclInput({
   useEffect(() => {
     setValue(initialValue)
   }, [arg.name, initialValue])
-  useHotkeyWrapper(
-    ['esc'],
-    () => commands.send({ type: 'Close' }),
-    executingEditor ?? undefined,
-    {
-      enableOnFormTags: true,
-      enableOnContentEditable: true,
-    }
-  )
+  useHotkeys(['esc'], () => commands.send({ type: 'Close' }), {
+    preventDefault: true,
+    enableOnFormTags: true,
+    enableOnContentEditable: true,
+  })
 
-  if (!model || !selectionRanges) return null
+  if (!model) return null
 
   function submit() {
     if (!canSubmit || !resolvedValue) {

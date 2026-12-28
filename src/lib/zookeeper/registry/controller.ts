@@ -1,7 +1,5 @@
-import type { ZookeeperNewFileRequest } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
-import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
-import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
-import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { isolateHistory } from '@codemirror/commands'
+import { Transaction } from '@codemirror/state'
 import type { KclMigrationRequest } from '@kittycad/lib'
 import {
   batch,
@@ -11,28 +9,59 @@ import {
   signal,
   untracked,
 } from '@preact/signals-core'
+import {
+  activeTextFileSignal,
+  flushActiveTextFileWrite,
+  hasPendingActiveTextFileWrite,
+  openActiveTextFile,
+} from '@src/lib/activeTextFile'
+import { BillingTransition } from '@src/lib/billing'
+import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
+import fsZds from '@src/lib/fs-zds'
 import type {
   ModelingEditor,
   ResolveSelectionReferences,
 } from '@src/lib/kcl/modeling/document'
-import { type ZDSProject } from '@src/lib/projectSession'
-import { BillingTransition } from '@src/lib/billing'
-import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
-import { readTextFile } from '@src/lib/fileSystem/readTextFile'
-import fsZds from '@src/lib/fs-zds'
+import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
 import { getParentAbsolutePath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
+import { type ZDSProject } from '@src/lib/projectSession'
+import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
+import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
+import type {
+  ProjectFileEdit,
+  ProjectOperationsService,
+} from '@src/lib/projectSession/projectOperations'
 import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
+import type { EditorSave } from '@src/lib/save/registry/contract'
 import { reportRejection, trap } from '@src/lib/trap'
-import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
-import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
+import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import {
-  getConversationState,
-  getConversationPromptSummary,
-  summarizePrompt,
   type ConversationStatus,
+  getConversationPromptSummary,
+  getConversationState,
+  summarizePrompt,
 } from '@src/lib/zookeeper/conversationStatus'
+import type {
+  ZookeeperFileEditEditor,
+  ZookeeperHistoryEditor,
+} from '@src/lib/zookeeper/editorCapabilities'
+import {
+  fetchMigrationOriginal,
+  getRestorableMigrationOriginal,
+  KCL_MIGRATION_PROMPT,
+} from '@src/lib/zookeeper/kclMigrationRestore'
+import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
+import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
+import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
+import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
+import type { ZookeeperNewFileRequest } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
 import { ZookeeperFileRequestProcessor } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
+import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
   createZookeeperManagerActor,
@@ -45,37 +74,13 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
-import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
-import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
-import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
-import {
-  fetchMigrationOriginal,
-  getRestorableMigrationOriginal,
-  KCL_MIGRATION_PROMPT,
-} from '@src/lib/zookeeper/kclMigrationRestore'
-import {
-  activeTextFileSignal,
-  flushActiveTextFileWrite,
-  hasPendingActiveTextFileWrite,
-  openActiveTextFile,
-} from '@src/lib/activeTextFile'
 import { S } from '@src/machines/utils'
-import { Transaction } from '@codemirror/state'
-import type { Editor } from '@src/lib/editors/registry/contract'
-import type { EditorSave } from '@src/lib/save/registry/contract'
-import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
-import type {
-  ProjectFileEdit,
-  ProjectOperationsService,
-} from '@src/lib/projectSession/projectOperations'
-import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
-import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
-import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
-import { waitFor, type SnapshotFrom, type Subscription } from 'xstate'
+import { type SnapshotFrom, type Subscription, waitFor } from 'xstate'
 
 interface ConversationDetails {
   status?: ConversationStatus
@@ -108,7 +113,7 @@ export interface LegacyZookeeperSessionControllerDependencies {
   conversationStore: ZookeeperConversationStore
   fileOperations: FileOperationsRegistryService
   libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
-  kclManager: ModelingEditor
+  kclManager?: ModelingEditor
   project: ReadonlySignal<ZDSProject | undefined>
   projectId: string | undefined
   projectReference: Project
@@ -495,7 +500,7 @@ class SessionController implements ZookeeperSessionController {
 
   private createEditHistory() {
     const editor = this.editor
-    if (!editor) {
+    if (!editor || !isHistoryEditor(editor)) {
       if (!('projectHost' in this.deps)) return
       const host = this.deps.projectHost
       return new ZookeeperEditPatchHistory(
@@ -536,6 +541,9 @@ class SessionController implements ZookeeperSessionController {
 
   private createFileRequestProcessor(initialLastMessageId?: number) {
     const deps = this.deps
+    // Document-backed edits belong to the opening even when its Modeling view closes.
+    const fileEditor =
+      this.editor && isFileEditEditor(this.editor) ? this.editor : undefined
     return new ZookeeperFileRequestProcessor({
       initialLastMessageId,
       getProject: () => this.getProject(),
@@ -543,7 +551,7 @@ class SessionController implements ZookeeperSessionController {
       isEditorCurrent: () => {
         if ('projectHost' in deps)
           return (
-            (!this.editor || deps.projectHost.activeEditor() === this.editor) &&
+            (!fileEditor || deps.projectHost.activeEditor() === fileEditor) &&
             !!deps.projectHost.identity()
           )
         const project = this.getZdsProject()
@@ -559,7 +567,7 @@ class SessionController implements ZookeeperSessionController {
           ? !!deps.projectHost.isDetached?.()
           : this.getReadyZdsProject() === undefined,
       isSessionCurrent: () => this.active,
-      kclManager: this.editor,
+      kclManager: fileEditor,
       session: 'projectHost' in deps ? undefined : deps.session,
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
@@ -613,7 +621,11 @@ class SessionController implements ZookeeperSessionController {
         // Apply through Modeling first so its runtime sees the text before
         // the shared document publishes it. The processor schedules execution
         // for the bound model when this batch is complete.
-        if (model?.path === path && model.code !== contents) {
+        if (
+          model?.path === path &&
+          isFileEditEditor(model) &&
+          model.code !== contents
+        ) {
           model.applyProjectCode(contents, 'grouped')
           if (model !== this.editor) model.refreshAfterEdit()
         }
@@ -625,7 +637,9 @@ class SessionController implements ZookeeperSessionController {
           if (changes)
             editor.dispatch({
               changes,
-              annotations: Transaction.addToHistory.of(false),
+              annotations: this.legacyHistory
+                ? Transaction.addToHistory.of(false)
+                : isolateHistory.of('full'),
             })
           documents.saving.adopt(editor, contents)
         }
@@ -2095,4 +2109,15 @@ export function createZookeeperSessionController(
   dependencies: ZookeeperSessionControllerDependencies
 ): ZookeeperSessionController {
   return new SessionController(dependencies)
+}
+
+function isHistoryEditor(
+  editor: ModelingEditor
+): editor is ModelingEditor & ZookeeperHistoryEditor {
+  return 'captureEditorHistoryState' in editor
+}
+function isFileEditEditor(
+  editor: ModelingEditor
+): editor is ModelingEditor & ZookeeperFileEditEditor {
+  return 'applyProjectCode' in editor
 }

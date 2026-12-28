@@ -6,7 +6,7 @@ import { createProjectHistory } from '@src/lib/projectSession/next/history'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { posix } from '@chainner/node-path'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperFileEditEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { Project } from '@src/lib/project'
 import {
   ZookeeperFileRequestProcessor,
@@ -93,7 +93,9 @@ function setupProcessor(
     isEditorCurrent: () => state.editorCurrent,
     isBackground: () => state.background,
     isSessionCurrent: () => state.sessionCurrent,
-    kclManager: withModel ? (editor as unknown as KclManager) : undefined,
+    kclManager: withModel
+      ? (editor as unknown as ZookeeperFileEditEditor)
+      : undefined,
     history: withModel
       ? (history as unknown as ZookeeperEditPatchHistory)
       : documentHistory,

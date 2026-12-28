@@ -1,116 +1,118 @@
-import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'
-import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
-import { createAreaTools } from '@src/lib/editorTools/tools'
-import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
+import type { ReadonlySignal } from '@preact/signals-core'
+import { selectCommand } from '@src/lib/commandUtils'
+import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
 import {
-  editorTools,
   editorRefactorings,
+  editorTools,
   toolInputs,
 } from '@src/lib/editorTools/registry/contract'
-import { fileToolContributions } from '@src/lib/kcl/registry/fileTools'
-import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
-import type { ReadonlySignal } from '@preact/signals-core'
-import { sceneFactory } from '@src/lib/kcl/registry/scene'
-import { observe } from '@src/registry/inputs'
-import { withScenePreview } from '@src/lib/viewer/registry/inspection'
-import {
-  sceneSourcesFacet,
-  type SceneSource,
-} from '@src/lib/viewer/registry/contract'
+import { createAreaTools } from '@src/lib/editorTools/tools'
 import { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
+import { sketchHistory } from '@src/lib/kcl/registry/checkpoints'
+import { sketchToolsFacet } from '@src/lib/kcl/registry/contract'
+import { fileToolContributions } from '@src/lib/kcl/registry/fileTools'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
+import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
+import { sceneFactory } from '@src/lib/kcl/registry/scene'
+import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
+import {
+  type SceneSource,
+  sceneSourcesFacet,
+} from '@src/lib/viewer/registry/contract'
+import { withScenePreview } from '@src/lib/viewer/registry/inspection'
+import { observations as commandsInput } from '@src/registry/contracts/commands'
+import { observe } from '@src/registry/inputs'
 import { lazy } from 'react'
+
 const EmptyViewer = lazy(async () => ({
   default: (await import('@src/lib/kcl/EmptyViewer')).EmptyViewer,
 }))
-import {
-  trackProjectThumbnail,
-  type ProjectThumbnailState,
-} from '@src/lib/kcl/scene/projectThumbnail'
-import { observations as storageInput } from '@src/lib/projectSession/storage'
-import { isAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
-import { kclLanguageServer } from '@src/lib/kcl/registry/languageServer'
-import correspondenceExtension from '@src/lib/kcl/correspondence/registry'
-import { modelingCorrespondenceEndpoint } from '@src/lib/kcl/correspondence/modelEndpoint'
-import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
-import { namedViewsArea } from '@src/lib/kcl/namedViews/registry'
-import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
-import { createDebugArea } from '@src/lib/kcl/debug/editorView'
-import {
-  modelingViewContextsService,
-  type ModelingViewContext,
-} from '@src/lib/kcl/registry/contract'
-import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
-import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
-import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
-import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
-import {
-  observations as projectsInput,
-  type OpenProjectSession,
-} from '@src/lib/projectSession/next/contract'
-import { createBodiesArea } from '@src/lib/kcl/featureTree/bodiesEditorView'
-import { createFeatureTreeArea } from '@src/lib/kcl/featureTree/editorView'
-import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
-import { observeService } from '@src/registry/inputs'
-import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
-import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
-import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
-import { modelingViewActions } from '@src/lib/kcl/registry/projectMenu'
-import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
-import {
-  modelingInteractionViewsFacet,
-  type ModelingViewRuntime,
-} from '@src/lib/kcl/registry/contract'
-import {
-  observations as modelingInput,
-  modelingStatusItemsFacet,
-} from '@src/lib/kcl/registry/contract'
-import { observations as filesInput } from '@src/registry/contracts/fileOperations'
-import { defaultModelingStatusItems } from '@src/lib/kcl/modeling/statusItems'
-import { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
-import { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
-import { cameraCommands } from '@src/lib/kcl/registry/cameraCommands'
-import { renderCommands } from '@src/lib/kcl/registry/renderCommands'
-import {
-  kclExecutionSettingsExtension,
-  kclExecutionSettingsFactory,
-} from '@src/lib/kcl/scene/executionSettingsRegistry'
+
 import { kcl } from '@kittycad/codemirror-lang-kcl'
-import { factory, contribute, provide } from 'plankton'
-import { signal, effect, computed } from '@preact/signals-core'
-import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
-import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
-import { markdownMessageElement } from '@src/lib/markdown'
+import { computed, effect, signal } from '@preact/signals-core'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
+import { observations as authInputs } from '@src/lib/auth/registry/contract'
+import { isAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import {
+  codeEditorsExtensionFacet,
   type EditorAreaGroup,
   type EditorAreaHost,
-  codeEditorsExtensionFacet,
-  editorLanguagesFacet,
-  workspaceAreasFacet,
-  editorTabIndicatorsFacet,
+  editorCapabilityFacet,
   observations as editorInputs,
+  editorLanguagesFacet,
+  editorTabIndicatorsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
-import { defineEditorArea } from '@src/lib/editors/areas'
 import {
   executorCapabilityFacet,
   observations as executorInputs,
 } from '@src/lib/executors/registry/contract'
-import { createKclExecution } from '@src/lib/kcl/execution/executor'
-import { createLogsView } from '@src/lib/kcl/registry/logs'
+import { modelingCorrespondenceEndpoint } from '@src/lib/kcl/correspondence/modelEndpoint'
+import correspondenceExtension from '@src/lib/kcl/correspondence/registry'
+import { createDebugArea } from '@src/lib/kcl/debug/editorView'
 import { defineDrawingsArea } from '@src/lib/kcl/drawings/registry'
-import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
-import { modelingPreview, hasPreviewTools } from '@src/lib/kcl/modeling/preview'
+import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
+import { createKclExecution } from '@src/lib/kcl/execution/executor'
+import { readKclFileExtensions } from '@src/lib/kcl/execution/nativeInputs'
+import { createBodiesArea } from '@src/lib/kcl/featureTree/bodiesEditorView'
+import { createFeatureTreeArea } from '@src/lib/kcl/featureTree/editorView'
+import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
+import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
+import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
+import { hasPreviewTools, modelingPreview } from '@src/lib/kcl/modeling/preview'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
+import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
+import { defaultModelingStatusItems } from '@src/lib/kcl/modeling/statusItems'
+import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
+import { namedViewsArea } from '@src/lib/kcl/namedViews/registry'
+import { cameraCommands } from '@src/lib/kcl/registry/cameraCommands'
+import {
+  type ModelingViewContext,
+  type ModelingViewRuntime,
+  observations as modelingInput,
+  modelingInteractionViewsFacet,
+  modelingStatusItemsFacet,
+  modelingViewContextsService,
+} from '@src/lib/kcl/registry/contract'
+import { kclLanguageServer } from '@src/lib/kcl/registry/languageServer'
+import { createLogsView } from '@src/lib/kcl/registry/logs'
+import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
+import { modelingViewActions } from '@src/lib/kcl/registry/projectMenu'
+import { renderCommands } from '@src/lib/kcl/registry/renderCommands'
+import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
 import { createSceneHandoffs } from '@src/lib/kcl/scene/connectionHandoff'
-import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
+import {
+  kclExecutionSettingsExtension,
+  kclExecutionSettingsFactory,
+} from '@src/lib/kcl/scene/executionSettingsRegistry'
+import {
+  type ProjectThumbnailState,
+  trackProjectThumbnail,
+} from '@src/lib/kcl/scene/projectThumbnail'
+import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
+import { markdownMessageElement } from '@src/lib/markdown'
+import {
+  type OpenProjectSession,
+  observations as projectsInput,
+} from '@src/lib/projectSession/next/contract'
 import { withUserFeature } from '@src/lib/projectSession/next/feature'
+import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
+import { observations as storageInput } from '@src/lib/projectSession/storage'
+import { getResolvedTheme, Themes } from '@src/lib/theme'
 import { isErr, reportRejection } from '@src/lib/trap'
-import { observations as authInputs } from '@src/lib/auth/registry/contract'
+import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
+import { observations as filesInput } from '@src/registry/contracts/fileOperations'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
-import { readKclFileExtensions } from '@src/lib/kcl/execution/nativeInputs'
-import { getResolvedTheme, Themes } from '@src/lib/theme'
+import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
+import { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
+import { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
+import { observeService } from '@src/registry/inputs'
+import { contribute, factory, provide } from 'plankton'
 
 /**
  * Contributes KCL Code syntax, execution, and a Modeling mode for KCL documents.
@@ -141,6 +143,7 @@ export const kclEditorsExtension = factory({
     visibility: observeService(workspaceVisibilityService),
     filesInput,
     modelingInput,
+    commandsInput,
   },
   create: ({
     toolInputs,
@@ -164,6 +167,7 @@ export const kclEditorsExtension = factory({
     visibility,
     filesInput,
     modelingInput,
+    commandsInput,
   }) => {
     const handoffs = createSceneHandoffs()
     const thumbnails = new WeakMap<OpenProjectSession, ProjectThumbnailState>()
@@ -231,7 +235,13 @@ export const kclEditorsExtension = factory({
         editorsInput.editorsService.current.value?.areaTarget(
           instance.id,
           'kcl.modeling'
-        ) ?? instance
+        ) ?? instance,
+      (name) => {
+        // Opening the palette makes the visible Modeling scene's commands available.
+        const commands = commandsInput.commandSystemService.required()
+        commands.send({ type: 'Open' })
+        selectCommand(commands, { groupId: 'code', name })
+      }
     )
     const debug = createDebugArea(showDebugPanel, openModeling)
     const contexts = signal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>(
@@ -624,6 +634,7 @@ export const kclEditorsExtension = factory({
           matches: '.kcl' as const,
         })),
 
+        contribute(editorCapabilityFacet, () => sketchHistory.capability),
         contribute(codeEditorsExtensionFacet, () => ({
           id: 'editors.kcl',
           matches: ({ languageId }) => languageId === 'kcl',

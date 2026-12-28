@@ -1,30 +1,28 @@
 import { deferOperation } from '@src/lib/commands/operation'
-import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
-import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { commandBarMachine } from '@src/machines/commandBarMachine'
-import {
-  GLOBAL_COMMAND_SCOPES,
-  type CommandSystemService,
-} from '@src/registry/contracts/commands'
-import { S } from '@src/machines/utils'
-import { useSelector } from '@xstate/react'
-import { createActor, waitFor as waitForActor } from 'xstate'
+import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
+import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
+import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
 import {
   ControllableSetupWebSocket,
   encodeReplayMessage,
   mockMicrophone,
 } from '@src/lib/zookeeper/testUtils'
-import { composerDrafts } from '@src/lib/zookeeper/registry/drafts'
-import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import {
-  zookeeperManagerMachine,
   hasBeenInterruptedOnLast,
-  ZookeeperManagerTransitions,
   ZookeeperManagerStates,
+  ZookeeperManagerTransitions,
+  zookeeperManagerMachine,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { S } from '@src/machines/utils'
+import {
+  type CommandSystemService,
+  GLOBAL_COMMAND_SCOPES,
+} from '@src/registry/contracts/commands'
 import {
   act,
   fireEvent,
@@ -33,7 +31,9 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import { useSelector } from '@xstate/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { createActor, waitFor as waitForActor } from 'xstate'
 
 const bootMockState = vi.hoisted<{
   registry: Registry | undefined
@@ -69,24 +69,20 @@ vi.mock('@src/lib/boot', () => ({
       commands: bootMockState.commands,
     }
   },
-  useSingletons: () => ({
-    kclManager: {
-      astSignal: { value: null },
-    },
-  }),
 }))
 
-import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ExchangeCard } from '@src/components/ExchangeCard'
 import { MAKEATHON_ANNOUNCEMENT_DISMISSED_STORAGE_KEY } from '@src/components/MakeathonAnnouncement'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import {
   ZookeeperConversation,
   type ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import type {
   Conversation,
   MlCopilotModeId,
@@ -105,7 +101,6 @@ import {
   provide,
   Registry,
 } from 'plankton'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 
 const captureViewportScreenshot = vi.fn<() => string>()
 const openGlobal = vi.fn(async () => {})

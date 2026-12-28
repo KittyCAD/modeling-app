@@ -1,5 +1,10 @@
 import * as Effect from 'effect/Effect'
-import { SketchSession, nativeEdit } from '@src/lib/kcl/sketch/interaction'
+import {
+  sketchCapabilities,
+  nativeEdit,
+  drafting,
+  type SketchSession,
+} from '@src/lib/kcl/sketch/interaction'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import {
   isPointSegment,
@@ -19,7 +24,10 @@ type Draft = SketchEdit & {
   newlyAddedEntities?: DraftEntities
 }
 
-function showDraft(session: SketchSession, edit: Draft) {
+function showDraft(
+  session: Pick<SketchSession, 'draft' | 'publish'>,
+  edit: Draft
+) {
   const {
     new_objects: ids,
     new_graph: { objects },
@@ -50,7 +58,7 @@ export const line: SketchTool = {
   },
   pickSegment: 'Line',
   run: Effect.gen(function* () {
-    const session = yield* SketchSession
+    const session = yield* sketchCapabilities(...drafting)
     const { rustContext, sketchId, fileSettings } = session
     const shared = {
       rustContext,

@@ -19,7 +19,7 @@ describe('useOnWebsocketClose', () => {
           abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
-          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
+          hasPendingEditorExecution: kclManager.isExecutingSignal,
           engineCommandManager,
         })
       )
@@ -39,7 +39,7 @@ describe('useOnWebsocketClose', () => {
           abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
-          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
+          hasPendingEditorExecution: kclManager.isExecutingSignal,
           engineCommandManager,
         })
       )
@@ -57,7 +57,7 @@ describe('useOnWebsocketClose', () => {
           abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
-          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
+          hasPendingEditorExecution: kclManager.isExecutingSignal,
           engineCommandManager,
         })
       )
@@ -80,7 +80,7 @@ describe('useOnWebsocketClose', () => {
             abnormalCloseRetries: { current: 0 },
             callback,
             infiniteDetectionLoopCallback: infiniteLoopCallback,
-            hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
+            hasPendingEditorExecution: kclManager.isExecutingSignal,
             engineCommandManager,
           })
         )
@@ -106,7 +106,7 @@ describe('useOnWebsocketClose', () => {
           abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
-          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
+          hasPendingEditorExecution: kclManager.isExecutingSignal,
           engineCommandManager,
         })
       )
@@ -131,7 +131,7 @@ describe('useOnWebsocketClose', () => {
           abnormalCloseRetries,
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
-          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
+          hasPendingEditorExecution: kclManager.isExecutingSignal,
           engineCommandManager,
         })
       )
@@ -173,7 +173,7 @@ describe('useOnWebsocketClose', () => {
             callback,
             infiniteDetectionLoopCallback: infiniteLoopCallback,
             terminalErrorCallback,
-            hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
+            hasPendingEditorExecution: kclManager.isExecutingSignal,
             engineCommandManager,
           })
         )

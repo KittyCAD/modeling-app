@@ -2,8 +2,11 @@ import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { useAppState } from '@src/AppState'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { getKclLanguageVersion } from '@src/lang/kclLanguageVersion'
-import type { KclManager } from '@src/lang/KclManager'
-import { useSingletons } from '@src/lib/boot'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { SceneInput } from '@src/lib/kcl/scene/controls'
+import type { ControllerTarget } from '@src/lib/kcl/modeling/interaction'
+import type { ExecuteCode } from '@src/lib/kcl/execution/results'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { NUMBER_OF_ENGINE_RETRIES } from '@src/lib/constants'
 import { EngineDebugger } from '@src/lib/debugger'
@@ -102,7 +105,7 @@ const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
   sceneInfra: SceneInfra
   settingsActor: SettingsActorType
   engineCommandManager: ConnectionManager
-  kclManager: KclManager
+  kclManager: ReconnectModel
 }) => {
   const connection = engineCommandManager.connection
   stopTrackingActiveViewCamera()
@@ -132,7 +135,6 @@ const setupSceneAndExecuteCodeAfterOpenedEngineConnection = async ({
     message: 'kclManager.executeCode()',
   })
   // Rebuild from current source instead of replaying a queued execution from previous connection.
-  kclManager.executeIsStale = null
   await kclManager.executeCode(undefined, {
     frameScene: async () => {
       if (engineCommandManager.connection !== connection) return
@@ -203,7 +205,7 @@ export async function tryConnecting({
   setShowManualConnect: React.Dispatch<React.SetStateAction<boolean>>
   sceneInfra: SceneInfra
   engineCommandManager: ConnectionManager
-  kclManager: KclManager
+  kclManager: ReconnectModel
   rustContext: RustContext
   geometryOnly?: boolean
 }) {
@@ -308,11 +310,12 @@ export async function tryConnecting({
   return connection
 }
 export const useTryConnect = ({
+  kclManager,
   geometryOnly = false,
 }: {
   geometryOnly?: boolean
-} = {}) => {
-  const { kclManager } = useSingletons()
+  kclManager: ReconnectModel
+}) => {
   const isConnecting = useRef(false)
   const numberOfConnectionAttempts = useRef(0)
   const abnormalCloseRetries = useRef(0)
@@ -349,3 +352,14 @@ export const useTryConnect = ({
     abnormalCloseRetries,
   }
 }
+
+type ReconnectModel = Pick<
+  InteractionInputs,
+  'engineCommandManager' | 'rustContext'
+> &
+  Pick<SceneInput, 'sceneInfra'> &
+  ControllerTarget &
+  Pick<
+    ModelingResults,
+    'code' | 'engineSceneGenerationSignal' | 'errors' | 'execState'
+  > & { executeCode: ExecuteCode }

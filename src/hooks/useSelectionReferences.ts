@@ -1,7 +1,8 @@
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { use, useEffect, useState } from 'react'
-import type { KclManager } from '@src/lang/KclManager'
+import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type { Program } from '@src/lang/wasm'
 import {
   type SelectionReference,
   getSelectionReferences,
@@ -17,7 +18,8 @@ export type SelectionReferenceState =
   | { status: 'error'; references: SelectionReference[]; message: string }
 
 /** Reference lookup borrows the AST, artifacts, and commands from the owning execution. */
-export interface SelectionReferenceHost extends Pick<KclManager, 'ast'> {
+export interface SelectionReferenceHost {
+  readonly ast: Node<Program>
   artifactGraph: ArtifactGraph
   engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 }

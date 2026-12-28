@@ -3,7 +3,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useAppState } from '@src/AppState'
 import { useNetworkContext } from '@src/hooks/useNetworkContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
-import type { KclManager } from '@src/lang/KclManager'
 import type { Command } from '@src/lib/commandTypes'
 import { selectCommand } from '@src/lib/commandUtils'
 import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
@@ -22,7 +21,9 @@ import {
   observations as fileOperationsObservations,
   type FileOperationsRegistryService,
 } from '@src/registry/contracts/fileOperations'
-import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
+import { observeService } from '@src/registry/inputs'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import {
   EXPORT_TO_SLICER_ACTION_TYPE,
@@ -47,20 +48,20 @@ type ExportToSlicerCommandArgs = {
   slicer: SlicerId
 }
 function createUseExportToSlicerDisabled({
-  getKclManager,
+  getOutput,
 }: {
-  getKclManager: () => KclManager | undefined
+  getOutput: () => ModelingDocument['output']
 }) {
   return function useExportToSlicerDisabled() {
     useSignals()
     const { overallState, immediateState } = useNetworkContext()
     const { isStreamReady } = useAppState()
-    const kclManager = getKclManager()
+    const output = getOutput()
     const engineIsBusyOrUnavailable =
-      !kclManager ||
+      !output ||
       (overallState !== NetworkHealthState.Ok &&
         overallState !== NetworkHealthState.Weak) ||
-      kclManager.isExecutingSignal.value ||
+      output.isExecutingSignal.value ||
       immediateState.type !== EngineConnectionStateType.ConnectionEstablished ||
       !isStreamReady
     return engineIsBusyOrUnavailable
@@ -76,10 +77,10 @@ function getSubmittedSlicerId(data: unknown): SlicerId | undefined {
   return getSlicerExportDefinition(slicer) ? slicer : undefined
 }
 function createExportToSlicerCommand({
-  getKclManager,
+  getOutput,
   getFileOperations,
 }: {
-  getKclManager: () => KclManager | undefined
+  getOutput: () => ModelingDocument['output']
   getFileOperations: () => FileOperationsRegistryService
 }): Command {
   return {
@@ -107,12 +108,12 @@ function createExportToSlicerCommand({
       if (!definition) {
         return new Error('Select a slicer to export to.')
       }
-      const kclManager = getKclManager()
-      if (!kclManager) {
+      const output = getOutput()
+      if (!output) {
         return new Error('No active modeling context')
       }
       return exportCurrentPartToSlicer(definition, {
-        kclManager,
+        output,
         fileOperations: getFileOperations(),
       })
     }),
@@ -121,27 +122,41 @@ function createExportToSlicerCommand({
 const exportToSlicerSidebarItem: Factory = defineFactory({
   dependencies: {
     commands: commandsObservations,
-    projectSession: projectSessionObservations,
+    views: observeService(modelingViewContextsService),
     fileOperations: fileOperationsObservations,
   },
   key: 'slicer.left-toolbar.item',
   create: ({
     commands: commandsInputs,
-    projectSession: projectSessionInputs,
+    views,
     fileOperations: fileOperationsInputs,
   }) => {
     const getCommandSystem = () =>
       commandsInputs.commandSystemService.required()
-    const getKclManager = () =>
-      projectSessionInputs.projectSession.current.value?.project.value
-        ?.executingEditor.value ?? undefined
+    const getDocument = () => {
+      const view =
+        commandsInputs.contextualCommandsService.current.value?.commandSource
+          .value?.view
+      const doc = view && views.current.value?.value.get(view)?.document?.value
+      return doc && !doc.signal.aborted ? doc : undefined
+    }
+    const getOutput = () => getDocument()?.output
     const exportToSlicerCommand = createExportToSlicerCommand({
-      getKclManager,
+      getOutput,
       getFileOperations: () =>
         fileOperationsInputs.fileOperationsService.required(),
     })
+    exportToSlicerCommand.prepare = () => {
+      const doc = getDocument()
+      if (!doc?.output) return
+      return createExportToSlicerCommand({
+        getOutput: () => (doc.signal.aborted ? undefined : doc.output),
+        getFileOperations: () =>
+          fileOperationsInputs.fileOperationsService.required(),
+      })
+    }
     const useExportToSlicerDisabled = createUseExportToSlicerDisabled({
-      getKclManager,
+      getOutput,
     })
     const _layoutActionLibraryContribution: InputOf<
       typeof layoutActionLibraryFacet

@@ -3,7 +3,6 @@ import { onTestFinished } from 'vitest'
 
 import { sketchWorkflow } from '@src/lib/kcl/machine/sketchWorkflow'
 import {
-  createMockKclManager,
   createMockRustContext,
   createMockSceneInfra,
   createPointApiObject,
@@ -28,7 +27,6 @@ function createTestActor() {
   const setCallbacksMock = vi.fn()
   sceneInfra.setCallbacks = setCallbacksMock
   const rustContext = createMockRustContext()
-  const kclManager = createMockKclManager()
 
   const snapping = {}
   const session = sketchWorkflow(
@@ -37,7 +35,7 @@ function createTestActor() {
         toolId: 'pointTool',
         sceneInfra,
         rustContext,
-        kclManager,
+        fileSettings: {},
         sketchId: 7,
       },
       snapping,

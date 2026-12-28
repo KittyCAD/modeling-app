@@ -24,5 +24,5 @@ export function createMachineProjectMetadata(
       ),
     }
   })
-  return { project, projectPath: computed(() => project.value?.path ?? '') }
+  return { project }
 }

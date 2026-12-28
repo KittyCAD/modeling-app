@@ -1,34 +1,36 @@
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { Menu } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import type { LayoutPanelProps } from '@src/components/layout/Panel'
+import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
+import { useApp } from '@src/lib/boot'
+import { browserSaveFile } from '@src/lib/browserSaveFile'
 import {
   EditableCopyButton,
   getEditableCopyAction,
 } from '@src/lib/cloudProjects/EditableCopyButton'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import { ZookeeperNotice } from '@src/lib/zookeeper/components/ZookeeperNotice'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import {
+  type MlCopilotModeId,
+  ZookeeperConversationToMarkdown,
+  type ZookeeperManagerActor,
+} from '@src/lib/zookeeper/zookeeperManagerMachine'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import { commandSystemService } from '@src/registry/contracts/commands'
 import {
   homeProjectActionsService,
   homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
-import { getActionButtonClasses } from '@src/components/actionButtonStyles'
-import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
-import { useModelingContext } from '@src/hooks/useModelingContext'
-import { useApp } from '@src/lib/boot'
-import { browserSaveFile } from '@src/lib/browserSaveFile'
-import type { LayoutPanelProps } from '@src/components/layout/Panel'
-import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
-import { ZookeeperNotice } from '@src/lib/zookeeper/components/ZookeeperNotice'
-import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import {
-  ZookeeperConversationToMarkdown,
-  type MlCopilotModeId,
-  type ZookeeperManagerActor,
-} from '@src/lib/zookeeper/zookeeperManagerMachine'
 
 export function ZookeeperConversationPaneWrapper(
   props: {
+    selectionRanges?: Selections | null
+    canMigrateKcl?: boolean
     layout: { id: string; label: string }
     onClose?: LayoutPanelProps['onClose']
   } & (
@@ -37,11 +39,7 @@ export function ZookeeperConversationPaneWrapper(
   )
 ) {
   useSignals()
-  const { settings, registry, projectSignal } = useApp()
-  const canMigrateKcl =
-    projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
-      .value === '2.0'
-  const { context: contextModeling } = useModelingContext()
+  const { settings, registry } = useApp()
   const settingsValues = settings.useSettings()
   const renderFrame = (menu: React.ReactNode, content: React.ReactNode) => (
     <LayoutPanel
@@ -75,8 +73,8 @@ export function ZookeeperConversationPaneWrapper(
     <ZookeeperPane
       renderFrame={renderFrame}
       controller={props.controller}
-      canMigrateKcl={canMigrateKcl}
-      selectionRanges={contextModeling.selectionRanges}
+      canMigrateKcl={props.canMigrateKcl}
+      selectionRanges={props.selectionRanges ?? null}
       zookeeperMode={settingsValues.app.zookeeperMode}
       onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>
         settings.actor.send({
