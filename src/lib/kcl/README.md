@@ -310,32 +310,3 @@ A remote planner would need the synchronized workspace URI and version,
 plus a pick resolved to a source location and execution identity. An engine
 entity ID alone cannot identify a call site. A shared Rust planner could
 consume the same resolved facts in Wasm and on the server.
-
-### Dialogs in other editor views
-
-Mount [EditorDialogsHost](../editors/dialogs/EditorDialogsHost.tsx) with the
-Area's `tools.dialogs` and use [toolInputs](../editors/tools/registry/contract.ts)
-when creating the Area's tools. A tool can collect typed arguments before
-its refactoring plans the change.
-
-```ts
-collect: (snapshot, input, dialog) =>
-  dialog({
-    title: 'Rename',
-    documentType: 'example.title',
-    contents: '',
-    parse: (text) => text.trim() || new Error('Enter a title.'),
-  })
-```
-
-Contribute an [editorDialogViewsFacet](../editors/dialogs/registry/contract.ts)
-entry with a matching document type, a unique view ID, a title and a React
-component receiving the temporary Editor as `draft`. The first matching view
-opens by default. Code and form views share the draft. The draft is never
-registered for project saving or execution. Editing it cancels pending parsing.
-Cancelling the invocation or changing the target disposes it. See the
-[working example](../editors/dialogs/dialogs.test.tsx).
-
-Modeling commands that acquire scene selections still use ModelingDialog.
-They share the frame and keep their own selection lifecycle because picking
-geometry changes the selection during argument collection.
