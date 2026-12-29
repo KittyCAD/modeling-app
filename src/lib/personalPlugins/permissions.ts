@@ -1,6 +1,11 @@
 import type { PluginSource } from '@src/lib/personalPlugins/source'
 
-export const supported = ['ui.notify'] as const
+export const supported = [
+  'ui.notify',
+  'document.read',
+  'document.runAutomatically',
+  'document.write',
+] as const
 
 export type PluginPermission = (typeof supported)[number]
 

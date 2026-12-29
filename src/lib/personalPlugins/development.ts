@@ -66,7 +66,6 @@ export function reviewBuild(
       issue: installations.error.value,
       conflict,
       missing,
-
       async preview() {
         if (source && canPreview && current()) {
           const review = reviewPlugin(source, new Set(permissions))

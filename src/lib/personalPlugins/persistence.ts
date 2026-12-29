@@ -26,6 +26,29 @@ import {
   type PluginPermission,
 } from '@src/lib/personalPlugins/permissions'
 export { supportedPluginPermissions, isPluginPermission, type PluginPermission }
+export const pluginPermissionLabels: Record<
+  PluginPermission,
+  { title: string; description: string }
+> = {
+  'ui.notify': {
+    title: 'Show notifications',
+    description: 'Display a message in ZDS when a user runs a plugin command.',
+  },
+  'document.read': {
+    title: 'Read the document you run the plugin on',
+    description:
+      'Read a snapshot of that open document, including unsaved text.',
+  },
+  'document.runAutomatically': {
+    title: 'Run automatically in the plugin view',
+    description:
+      'Read and process matching documents whenever the plugin view is active, including as you edit.',
+  },
+  'document.write': {
+    title: 'Edit the document you run the plugin on',
+    description: 'Apply a proposed text edit when you choose an edit action.',
+  },
+}
 
 declare const installationId: unique symbol
 export type InstallationId = string & { readonly [installationId]: true }

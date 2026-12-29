@@ -1,11 +1,3 @@
-import type { Contributions, ContributionVersions } from '@zoo/zds-plugin'
-
-/** Adding a contribution to the SDK requires choosing its major here and in the SDK. */
-const v1Contracts = {
-  command: 'command@1',
-  settings: 'settings@1',
-} satisfies { [K in keyof Contributions]: `${K}@${ContributionVersions[K]}` }
-
 import type {
   PluginRuntime,
   GuestContribution,
@@ -13,6 +5,16 @@ import type {
 import type { PluginManifest } from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
 import { type Extension } from 'plankton'
+
+import type { Contributions, ContributionVersions } from '@zoo/zds-plugin'
+
+/** Adding a contribution to the SDK requires choosing its major here and in the SDK. */
+const v1Contracts = {
+  command: 'command@1',
+  settings: 'settings@1',
+  executor: 'executor@1',
+  editorView: 'editorView@1',
+} satisfies { [K in keyof Contributions]: `${K}@${ContributionVersions[K]}` }
 
 export type PersonalContributionOwner =
   | { kind: 'preview' }
@@ -27,6 +29,7 @@ export interface PersonalContributionAdapter {
     context: {
       namespace: string
       manifest: PluginManifest
+      granted: (permission: string) => boolean
       owner: PersonalContributionOwner
       contributions: readonly GuestContribution[]
     }
@@ -59,6 +62,7 @@ export function prepareContributions(
     const item = adapter.prepare(contribution.definition, {
       namespace,
       manifest: runtime.source.manifest,
+      granted: (permission) => runtime.allows(permission),
       owner,
       contributions: runtime.contributions,
     })

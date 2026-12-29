@@ -8,13 +8,18 @@ export class PluginCallback {
     readonly invoke: () => Error | undefined,
     readonly observedPermissions: ReadonlySignal<
       readonly PluginPermission[] | undefined
-    >
+    >,
+    readonly request: (
+      input: Record<string, unknown>
+    ) => { value: unknown } | Error
   ) {}
 }
 
 const v1Contracts = {
   command: 'command@1',
   settings: 'settings@1',
+  executor: 'executor@1',
+  editorView: 'editorView@1',
 } as const
 function isContributionKind(value: string): value is keyof typeof v1Contracts {
   return Object.hasOwn(v1Contracts, value)
@@ -109,9 +114,15 @@ const bootstrap = `
       activating = false;
       if (result && typeof result.then === 'function') throw new Error('Async activation is not supported yet');
     },
-    invoke(index) {
-      const result = apply(callbacks[index], undefined, []);
+    invoke(index, argument) {
+      const result = argument === undefined
+        ? apply(callbacks[index], undefined, [])
+        : apply(callbacks[index], undefined, [JSON.parse(argument)]);
       if (result && typeof result.then === 'function') throw new Error('Async commands are not supported yet');
+      if (argument === undefined) return;
+      const reply = JSON.stringify(result);
+      if (typeof reply !== 'string' || reply.length > 262144) throw new Error('Invalid or oversized plugin reply');
+      return reply;
     }
   };
 })
@@ -292,6 +303,19 @@ export async function createPluginRuntime(
         undefined
       )
       const run = () => {
+        const result = call()
+        return isErr(result) ? result : undefined
+      }
+      const request = (input: Record<string, unknown>) => {
+        const argument = JSON.stringify(input)
+        if (argument.length > 262144)
+          return new Error('Plugin input is too large')
+        const result = call(argument)
+        return result ?? new Error('Expected a plugin reply')
+      }
+      return new PluginCallback(run, observed, request)
+
+      function call(input?: string): { value: unknown } | Error | undefined {
         if (disposed) return new Error('Plugin instance has stopped')
         notifications = 0
         deadline = Date.now() + 100
@@ -302,11 +326,27 @@ export async function createPluginRuntime(
         const previous = callbackPermissions
         const requested = new Set<PluginPermission>()
         callbackPermissions = requested
+        const inputHandle =
+          input === undefined ? undefined : context.newString(input)
         try {
-          return readResult(context.callFunction(fn, bridge!, argument))
+          const result = context.callFunction(
+            fn,
+            bridge!,
+            argument,
+            ...(inputHandle ? [inputHandle] : [])
+          )
+          if (!inputHandle || result.error) return readResult(result)
+          try {
+            return { value: JSON.parse(context.getString(result.value)) }
+          } catch {
+            return new Error('Invalid plugin reply')
+          } finally {
+            result.value.dispose()
+          }
         } finally {
           callbackPermissions = previous
           argument.dispose()
+          inputHandle?.dispose()
           fn.dispose()
           const prior = observed.peek()
           if (
@@ -317,7 +357,6 @@ export async function createPluginRuntime(
           }
         }
       }
-      return new PluginCallback(run, observed)
     }
   } catch (cause) {
     dispose()

@@ -1,3 +1,4 @@
+import lineCount from '@src/lib/personalPlugins/examples/line-count.zds.ts?raw'
 import { contribute, factory } from 'plankton'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
 import {
@@ -167,6 +168,11 @@ export const pluginWorkspaceExtension = factory({
             settings.current.value?.current.value.pluginAuthoring
               ?.openPluginWorkspace?.currentSignal.value !== false
           )
+        ),
+        newPlugin(
+          'personalPlugins.lineCount',
+          'New personal plugin from Line count example',
+          lineCount
         ),
         newPlugin('personalPlugins.new', 'New personal plugin'),
         newPlugin(
