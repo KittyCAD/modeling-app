@@ -1,0 +1,88 @@
+.root {
+  container-type: inline-size;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.body {
+  padding: 12px 16px;
+  margin-inline: auto;
+  max-width: 60rem;
+}
+.body header {
+  display: contents;
+}
+.identity {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 16px;
+  align-items: start;
+}
+.identity :is(header > div, section, p[role="alert"], details[open]) {
+  grid-column: 1 / -1;
+}
+.body details {
+  margin-top: 0;
+}
+.body summary {
+  min-height: 28px;
+}
+.workflow {
+  @apply border-t b-4;
+  padding-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 6px;
+}
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.install {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  @apply border-t b-4;
+  padding-top: 12px;
+}
+.option {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+}
+.option > span {
+  @apply text-2;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.root button {
+  white-space: normal;
+  height: auto;
+  min-height: 28px;
+}
+@container (min-width: 640px) {
+  .workflow {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 32px;
+  }
+  .install {
+    @apply border-l b-4;
+    border-top: 0;
+    padding-top: 0;
+    padding-left: 24px;
+  }
+}
+@container (max-width: 320px) {
+  .body {
+    padding: 10px;
+  }
+  .identity {
+    column-gap: 8px;
+  }
+}

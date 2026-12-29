@@ -1,15 +1,19 @@
 import type { PluginSource } from '@src/lib/personalPlugins/source'
 
-const supported = ['ui.notify'] as const
-export type PluginPermission = (typeof supported)[number]
+export const supportedPluginPermissions = ['ui.notify'] as const
+export type PluginPermission = (typeof supportedPluginPermissions)[number]
 
 export function isPluginPermission(value: unknown): value is PluginPermission {
-  return supported.some((permission) => permission === value)
+  return supportedPluginPermissions.some((permission) => permission === value)
 }
 
 export type RequestedPermissions =
   | { kind: 'supported'; permissions: readonly PluginPermission[] }
-  | { kind: 'unsupported'; unsupported: readonly string[] }
+  | {
+      kind: 'unsupported'
+      unsupported: readonly string[]
+      permissions: readonly string[]
+    }
 
 // Keep unfamiliar names for the user. A partial list of recognized requests
 // would make an unsupported build look safe to approve.
@@ -18,12 +22,13 @@ export function parsePermissions(
 ): RequestedPermissions {
   const permissions: PluginPermission[] = []
   const unsupported: string[] = []
-  for (const name of new Set(names)) {
+  const requested = [...new Set(names)]
+  for (const name of requested) {
     if (isPluginPermission(name)) permissions.push(name)
     else unsupported.push(name)
   }
   return unsupported.length
-    ? { kind: 'unsupported', unsupported }
+    ? { kind: 'unsupported', unsupported, permissions: requested }
     : { kind: 'supported', permissions }
 }
 

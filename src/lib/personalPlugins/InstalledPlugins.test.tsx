@@ -73,7 +73,9 @@ it('shows an approved snapshot in Settings and restores its command and grants a
   const reviewed = requireSuccess(await compiledHello('Reviewed contents'))
   requireSuccess(await installSnapshot(fixture.storage, reviewed))
   const host = await startHost(fixture)
-  expect(host.get(workspaceAreasFacet)).toEqual([])
+  expect(host.get(workspaceAreasFacet)).toMatchObject([
+    { id: 'personalPlugins.builder' },
+  ])
   render(<InstalledPluginsSection registry={host} />)
   expect(screen.getByRole('article', { name: 'Hello' })).toBeVisible()
   expect(host.get(commandsFacet).map(({ displayName }) => displayName)).toEqual(
@@ -86,6 +88,7 @@ it('shows an approved snapshot in Settings and restores its command and grants a
   const [entry] = restarted.required(personalPluginsService).entries.value
   const snapshot = requireSuccess(await fixture.storage.load()).preferences
     .installations[0].source
+  if (snapshot.kind !== 'snapshot') throw new Error('Expected a snapshot')
   expect(await fixture.storage.readSnapshot(snapshot.reference)).toBe(
     reviewed.source
   )

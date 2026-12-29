@@ -64,6 +64,7 @@ it('saves the first installation and later changes when the personal directory d
     'hello',
   ])
   const source = installed.installations[0].source
+  if (source.kind !== 'snapshot') throw new Error('Expected a snapshot')
   const managedPath = join(
     directory,
     'resources',

@@ -106,6 +106,8 @@ export function workspaceChoices(
       !!context.tab.file &&
       supportsScope(candidate.workspace, 'project')
     if (!locked && !matchesWorkspace(candidate, context)) continue
+    // A lock bypasses mutually exclusive matchers for the same layout.
+    if (locked && options.includes(candidate.workspace)) continue
     options.push(candidate.workspace)
     if (candidate.workspace.id === preferredId)
       preferred ??= candidate.workspace
