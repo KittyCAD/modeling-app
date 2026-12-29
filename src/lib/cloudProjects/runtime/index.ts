@@ -56,7 +56,7 @@ interface OpenCloudProject {
   acknowledgedPaths: Set<string>
   queue: Promise<unknown>
   generation: number
-  needsReconciliation: boolean
+  needsReconciliation: false | 'write' | 'drop'
   observedRevision: RemoteProject['revision']
 }
 
@@ -315,7 +315,7 @@ export function createCloudProjectRuntime(
     // A rejected retry can be an acknowledgement of our own earlier upload.
     // Keep its waiting edits valid unless the downloaded contents actually differ.
     if (!submitted && !alreadyInvalidated) project.generation += 1
-    project.needsReconciliation = true
+    project.needsReconciliation ||= 'write'
     clearThumbnail(id)
     let remote: RemoteProject
     let archive: ProjectArchiveFile[]
@@ -360,7 +360,8 @@ export function createCloudProjectRuntime(
     if (submitted && !alreadyInvalidated) project.generation += 1
     await hydrate(id, archive)
     acknowledge(id, remote, archive)
-    adopted(id, archive, true)
+    // A failed drop never submitted the editor's newer text. Honor its dirty flag.
+    adopted(id, archive, alreadyInvalidated !== 'drop')
     for (const listener of reconciliationListeners)
       listener(pathFor(id), archive)
     notify([{ path: pathFor(id), eventType: 'change' }])
@@ -385,6 +386,8 @@ export function createCloudProjectRuntime(
     const project = opened.get(id)
     if (!project) return Promise.reject(new Error('Cloud project is not open.'))
     if (project.needsReconciliation) return reconcile(id, requestConfig)
+    if (project.remote.access?.can_edit === false)
+      return Promise.reject(new Error('This project is read-only.'))
     const revision = project.remote.revision
     if (
       revision === undefined ||
@@ -417,7 +420,7 @@ export function createCloudProjectRuntime(
         if (mode === 'stage') {
           // Invalidate queued writes without replacing the editor beneath the user.
           project.generation++
-          project.needsReconciliation = true
+          project.needsReconciliation = 'drop'
           return Promise.reject(
             new Error(
               'The cloud project changed. Retry to reload it, then drop the files again.'

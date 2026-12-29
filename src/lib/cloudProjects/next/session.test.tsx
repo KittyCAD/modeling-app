@@ -1,3 +1,4 @@
+import { importDroppedFiles } from '@src/lib/projectExplorer/importDroppedFiles'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
@@ -533,6 +534,40 @@ it('does not dispatch a document change for an unchanged remote snapshot', async
     unsubscribe()
   }
 })
+it('preserves edits made after a conflicting drop through retry', async () => {
+  const { cloud, editor, saving, session } = await setup()
+  const root = session.project.peek().contents.path
+  const update = vi.mocked(api.updateRemoteProject)
+  update.mockRejectedValueOnce(new api.CloudApiError(409, 'Conflict'))
+  const file = new File(['part'], 'part.kcl')
+  await expect(
+    importDroppedFiles({
+      root,
+      target: root,
+      storage: cloud,
+      fileOperations: fileServices.operations,
+      canWrite: () => true,
+      onProgress: vi.fn(),
+      items: [
+        { kind: 'file', webkitGetAsEntry: () => null, getAsFile: () => file },
+      ],
+    })
+  ).rejects.toThrow('Retry to reload')
+  expect(cloud.saves.peek().get('one')?.state).toBe('failed')
+  editor.dispatch({ changes: { from: 0, insert: 'new ' } })
+  expect(await saving.save(editor)).toBeInstanceOf(Error)
+  vi.mocked(api.getRemoteProject).mockResolvedValueOnce(remoteSnapshot('3'))
+  await cloud.retry('one')
+  expect(update).toHaveBeenCalledOnce()
+  expect(editor.contents.peek()).toBe('new original')
+  expect(saving.state(editor).peek().dirty).toBe(true)
+  expect(await saving.save(editor)).toBeUndefined()
+  expect(update.mock.lastCall?.[0].expectedRevision).toBe('3')
+  expect(
+    await fileServices.operations.exists(posix.join(root, file.name))
+  ).toBe(false)
+})
+
 it('protects unsaved edits from polling but adopts remote contents after a conflicting write', async () => {
   const { cloud, editor, saving, projects } = await setup()
   editor.dispatch({

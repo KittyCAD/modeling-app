@@ -40,6 +40,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   getRemoteProjectVersion: vi.fn(),
   downloadRemoteProjectArchive: vi.fn(),
   updateRemoteProject: vi.fn(),
+  updateRemoteProjectLibrary: vi.fn(),
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
   listRemoteProjects: vi.fn(),
@@ -1103,26 +1104,6 @@ describe('Project Files drops', () => {
     expect(update).toHaveBeenCalledTimes(2)
   })
 
-  it('requires recovery after a conflicting drop before saving another edit', async () => {
-    const { storage, main, run, read, exists } = await setupDrop()
-    update.mockRejectedValueOnce(new api.CloudApiError(409, 'Conflict'))
-    await expect(run(part())).rejects.toThrow('Retry to reload')
-    expect(storage.saves.peek().get('one')?.state).toBe('failed')
-    await expect(
-      storage.operations.writeFile(main, 'stale edit')
-    ).rejects.toBeDefined()
-    vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
-      ...remote,
-      revision: '3',
-    })
-    await storage.retry('one')
-    expect(update).toHaveBeenCalledOnce()
-    await storage.operations.writeFile(main, 'fresh edit')
-    expect(update.mock.lastCall?.[0].expectedRevision).toBe('3')
-    expect(await read('main.kcl')).toBe('fresh edit')
-    expect(await exists('new.kcl')).toBe(false)
-  })
-
   it('preserves a failed edit through unreadable and rejected drops', async () => {
     const { storage, main, run, read } = await setupDrop()
     update
@@ -1150,19 +1131,34 @@ describe('Project Files drops', () => {
     ).not.toContain('new.kcl')
   })
 
-  it('stops when the project becomes read-only during a file read', async () => {
-    const { drop, run, exists } = await setupDrop()
-    const entry = part()
-    const file = new File(['new'], entry.name)
-    let writable = true
-    drop.canWrite = () => writable
-    vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
-      writable = false
-      return new ArrayBuffer(0)
-    })
-    entry.file = (resolve) => resolve(file)
-    await expect(run(entry)).rejects.toThrow('canceled')
-    expect(update).not.toHaveBeenCalled()
-    expect(await exists(entry.name)).toBe(false)
-  })
+  it.for(['session', 'library'])(
+    'stops if the %s becomes read-only during a read',
+    async (source) => {
+      const { storage, drop, run, exists } = await setupDrop()
+      const entry = part()
+      const file = new File(['new'], entry.name)
+      let writable = true
+      drop.canWrite = () => writable
+      vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
+        if (source === 'session') writable = false
+        else {
+          vi.mocked(api.updateRemoteProjectLibrary).mockResolvedValueOnce({
+            ...remote,
+            access: {
+              can_edit: false,
+              can_delete: false,
+              can_manage_organization: false,
+              scope: 'organization',
+            },
+          })
+          await storage.changeProjectLibrary('one', 'shared', '1')
+        }
+        return new ArrayBuffer(0)
+      })
+      entry.file = (resolve) => resolve(file)
+      await expect(run(entry)).rejects.toThrow(/canceled|read-only/)
+      expect(update).not.toHaveBeenCalled()
+      expect(await exists(entry.name)).toBe(false)
+    }
+  )
 })
