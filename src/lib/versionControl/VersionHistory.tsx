@@ -68,14 +68,14 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
     const controller = new AbortController()
     const { cursor } = request
     void source.list(cursor, controller.signal).then(
-      ({ items, nextCursor, emptyMessage }) => {
+      (page) => {
         if (controller.signal.aborted) return
         setHistory((previous) => {
           const merged = new Map(
             (cursor ? previous.items : []).map((v) => [v.id, v])
           )
-          for (const version of items) merged.set(version.id, version)
-          return { items: [...merged.values()], nextCursor, emptyMessage }
+          for (const version of page.items) merged.set(version.id, version)
+          return { ...page, items: [...merged.values()] }
         })
         setStatus('ready')
       },
@@ -163,7 +163,21 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
           </div>
         )}
         {status === 'ready' && !history.items.length && (
-          <p className="p-2">{history.emptyMessage ?? 'No saved versions.'}</p>
+          <div className="flex flex-col items-start gap-2 p-2">
+            <p>{history.emptyMessage ?? 'No saved versions.'}</p>
+            {history.emptyLink && (
+              <ActionButton
+                Element="externalLink"
+                to={history.emptyLink.href}
+                aria-label={history.emptyLink.label}
+                rel="noreferrer"
+                size="sm"
+                iconEnd={{ icon: 'link' }}
+              >
+                {history.emptyLink.label}
+              </ActionButton>
+            )}
+          </div>
         )}
         {status === 'ready' && history.nextCursor && (
           <ActionButton

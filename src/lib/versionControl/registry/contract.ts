@@ -12,6 +12,7 @@ export interface RevisionPage {
   }[]
   nextCursor?: string
   emptyMessage?: string
+  emptyLink?: { label: string; href: string }
 }
 
 export interface ProjectSnapshot {

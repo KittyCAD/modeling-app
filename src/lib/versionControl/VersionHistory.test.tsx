@@ -60,7 +60,11 @@ it('keeps the first page on failure and retries the same cursor without duplicat
 it('keeps cursors and pending results separate when switching history sources', async () => {
   const first = vi
     .fn()
-    .mockResolvedValueOnce({ items: [], nextCursor: 'cloud-page' })
+    .mockResolvedValueOnce({
+      items: [],
+      nextCursor: 'cloud-page',
+      emptyLink: { label: 'Setup guide', href: 'https://example.com/setup' },
+    })
     .mockImplementationOnce(() => new Promise(() => {}))
   const second = vi.fn().mockResolvedValue({ items: [] })
   const destination = (id: string) => ({
@@ -84,9 +88,13 @@ it('keeps cursors and pending results separate when switching history sources', 
     </TestNavigation>
   )
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Load more' }))
+  expect(
+    await screen.findByRole('link', { name: 'Setup guide' })
+  ).toHaveAttribute('href', 'https://example.com/setup')
+  await user.click(screen.getByRole('button', { name: 'Load more' }))
   await user.selectOptions(screen.getByRole('combobox'), 'other')
   expect(first.mock.calls[1][1].aborted).toBe(true)
   expect(second).toHaveBeenCalledWith(undefined, expect.any(AbortSignal))
   expect(await screen.findByText('No saved versions.')).toBeVisible()
+  expect(screen.queryByRole('link')).toBeNull()
 })

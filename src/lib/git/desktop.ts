@@ -10,6 +10,12 @@ const pageSize = 30
 const maxFiles = 10_000
 const maxBytes = 128 * 1024 * 1024
 
+const installPages: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: 'mac',
+  win32: 'windows',
+  linux: 'linux',
+}
+
 /** Only the two read operations below cross the preload bridge. Never run a
  * shell, check out files, or fetch missing objects from a partial clone. */
 async function git(path: string, args: string[], input?: string) {
@@ -71,10 +77,24 @@ async function list(path: string, cursor?: string): Promise<RevisionPage> {
         .trim()
     } catch (error) {
       const code = error instanceof Error && 'code' in error && error.code
-      if (code === 'ENOENT')
+      // macOS can have a Git launcher even when the command line tools are missing.
+      const missingTools =
+        process.platform === 'darwin' &&
+        error instanceof Error &&
+        'stderr' in error &&
+        /^(xcode-select:|xcrun: error: invalid active developer path)/m.test(
+          String(error.stderr)
+        )
+      if (code === 'ENOENT' || missingTools)
         return {
           items: [],
-          emptyMessage: 'Install Git to browse local version history.',
+          emptyMessage: 'Git is required for local version history.',
+          emptyLink: {
+            label: 'How to install Git',
+            href:
+              'https://git-scm.com/install/' +
+              (installPages[process.platform] ?? ''),
+          },
         }
       if (code === 128)
         return {

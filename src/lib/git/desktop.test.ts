@@ -3,7 +3,18 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitVersions } from '@src/lib/git/desktop'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+
+it('offers installation instructions when Git is missing from PATH', async () => {
+  vi.stubEnv('PATH', '')
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const page = await gitVersions.list(tmpdir())
+  expect(page.emptyLink?.href).toMatch(
+    /^https:\/\/git-scm\.com\/install\/(mac|windows|linux)$/
+  )
+})
 
 it('reads only committed regular files under the project, including binary blobs', async () => {
   const repo = await mkdtemp(join(tmpdir(), 'zoo-git-'))
@@ -16,7 +27,9 @@ it('reads only committed regular files under the project, including binary blobs
       ['-c', 'user.name=Zoo', '-c', 'user.email=test@example.com', ...args],
       { cwd: repo, encoding: 'utf8' }
     ).trim()
-  expect((await gitVersions.list(project)).items).toEqual([])
+  const outside = await gitVersions.list(project)
+  expect(outside.items).toEqual([])
+  expect(outside.emptyLink).toBeUndefined()
   git('init', '--quiet')
   expect((await gitVersions.list(project)).items).toEqual([])
 
