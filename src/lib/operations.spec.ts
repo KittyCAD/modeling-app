@@ -1727,6 +1727,55 @@ ${operationName}(${targetLabel} = ${targetExpression}, tolerance = 0.1mm, datums
       expect(argDefaultValues.note).toBe('Note on XY')
       expect(argDefaultValues.framePlane).toBe('XZ')
     })
+
+    async function editGdtText(
+      name: string,
+      arg: string,
+      source: string,
+      value: string
+    ) {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code = `${name}(${arg} = ${source}, fontSize = 2mm)`
+      const operation = stdlib(name)
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.labeledArgs[arg] = {
+        value: { type: 'String', value },
+        sourceRange: rangeOfText(code, source),
+      }
+      return enterEditFlow({
+        operation,
+        code,
+        artifactGraph: new Map(),
+        rustContext,
+      })
+    }
+
+    it.each([
+      ['gdt::note', 'note', 'labelText', 'Label'],
+      ['gdt::note', 'note', '"X" + "Y"', 'XY'],
+      ['gdt::annotation', 'annotation', "'X' + 'Y'", 'XY'],
+      ['gdt::datum', 'name', 'D', 'Z'],
+    ])(
+      'directs %s edits with %s = %s to the code editor',
+      async (name, arg, source, value) => {
+        const result = await editGdtText(name, arg, source, value)
+        expect(result).toBeInstanceOf(Error)
+        expect(result).toMatchObject({
+          message: expect.stringContaining('code editor'),
+        })
+      }
+    )
+
+    it.each([`"part's size"`, `'3" datum'`, String.raw`'part\'s size'`])(
+      'opens a note with the literal %s',
+      async (source) => {
+        const note = source.slice(1, -1)
+        const result = await editGdtText('gdt::note', 'note', source, note)
+        expect(result).toMatchObject({ data: { argDefaultValues: { note } } })
+      }
+    )
   })
 
   describe('Clone edit flow', () => {
