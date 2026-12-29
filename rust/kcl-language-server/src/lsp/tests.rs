@@ -1365,7 +1365,11 @@ fn either(p: number | string) {}
 fn item(p: { size: number, nested: { shape: Solid } }) {}
 fn result(): Plane | bool {}
 fn records(): [{ values: [number], label: string }] {}
-fn unrecognized(p: { value: UnknownType | fillet }) {}"#;
+fn unrecognized(p: { value: UnknownType | fillet }) {}
+fn apply(cb: fn(x: number)) {}
+fn transform(): fn([string], label: bool): Solid {}
+fn nested(cb: fn(next: string | fn(v: Plane))) {}
+fn unresolved(cb: fn(key: UnknownType): fillet) {}"#;
     let open = did_open_params(code);
     let uri = open.text_document.uri.clone();
     server.did_open(open).await;
@@ -1402,6 +1406,14 @@ fn unrecognized(p: { value: UnknownType | fillet }) {}"#;
         (18, "string", Some("A sequence of characters")),
         (19, "UnknownType", None),
         (19, "fillet", None),
+        (20, "number", Some("A number.")),
+        (21, "string", Some("A sequence of characters")),
+        (21, "label", None),
+        (21, "bool", Some("A boolean value.")),
+        (21, "Solid", Some("A solid is a collection of extruded surfaces.")),
+        (22, "Plane", Some("An abstract plane.")),
+        (23, "UnknownType", None),
+        (23, "fillet", None),
     ] {
         let start = code.lines().nth(line as usize).unwrap().find(name).unwrap() as u32;
         let end = start + name.len() as u32;

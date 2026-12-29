@@ -320,9 +320,21 @@ impl HoverProvider for Node<Type> {
             start += 1;
         }
         let hover = |child: &Node<Type>| child.get_hover_value_for_position(pos, code, _opts);
+        // A callback's range ends at fn, as does a union ending in that callback.
+        if let Type::Primitive(PrimitiveType::Function(f)) = ty
+            && let Some(h) = f
+                .unnamed_arg
+                .as_deref()
+                .into_iter()
+                .chain(f.named_args.iter().map(|(_, ty)| ty))
+                .chain(f.return_type.as_deref())
+                .find_map(hover)
+        {
+            return Some(h);
+        }
         match ty {
-            _ if !self.contains(pos) => return None,
             Type::Union { tys } => return tys.iter().find_map(hover),
+            _ if !self.contains(pos) => return None,
             Type::Object { properties } => return properties.iter().find_map(|(_, field)| hover(field)),
             _ => {}
         }
