@@ -72,6 +72,7 @@ import type {
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
+  KCL_DEFAULT_ORIGIN,
   KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
   KCL_PRELUDE_EXTRUDE_METHOD_NEW,
   type KclPreludeBodyType,
@@ -79,6 +80,7 @@ import {
   LEGACY_SKETCH_MODE_REMOVED_MESSAGE,
 } from '@src/lib/constants'
 import { isKclCommandValue } from '@src/lib/commandUtils'
+import { deferOperation } from '@src/lib/commands/operation'
 import { FILE_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
 import { isDefaultPlaneStr } from '@src/lib/planes'
@@ -281,7 +283,7 @@ export async function prepareToEditFunctionCall({
       if (error) return error
       validatedCode = draft
     },
-    onSubmit: () => {
+    operation: deferOperation(() => {
       if (!isCurrent()) return staleError()
       if (validatedCode === undefined) return
       kclManager.updateCodeEditor(
@@ -295,7 +297,7 @@ export async function prepareToEditFunctionCall({
       )
       if (kclManager.code !== validatedCode) return staleError()
       return kclManager.executeCode(validatedCode)
-    },
+    }),
   }
   return { command, argDefaultValues }
 }
@@ -2123,12 +2125,14 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
 
   // 4. Convert the center argument from a string to a KCL expression
   const centerArg = operation.labeledArgs?.['center']
-  if (!centerArg || !centerArg.sourceRange) {
+  if (centerArg && !centerArg.sourceRange) {
     return { reason: 'Missing or invalid center argument' }
   }
 
   const center = await stringToKclExpression(
-    code.slice(...centerArg.sourceRange.map(boundToUtf16)),
+    centerArg
+      ? code.slice(...centerArg.sourceRange.map(boundToUtf16))
+      : KCL_DEFAULT_ORIGIN,
     rustContext,
     { allowArrays: true }
   )

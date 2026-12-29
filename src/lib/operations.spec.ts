@@ -19,6 +19,7 @@ import {
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
 import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
+import { runCommand } from '@src/lib/commands/operation'
 import {
   enterEditFlow,
   filterOperations,
@@ -290,7 +291,7 @@ levels = [0..<floorCount((8 + 2) / 2)]
       wait.mockRejectedValueOnce(new Error('Engine disconnected'))
       expect(await review()).toBeInstanceOf(Error)
       wait.mockRestore()
-      command.onSubmit(values)
+      await runCommand(command, values)
       expect(update).not.toHaveBeenCalled()
       const pending = Promise.withResolvers<undefined>()
       const validate = vi
@@ -304,10 +305,10 @@ levels = [0..<floorCount((8 + 2) / 2)]
         'The code changed. Close this dialog and reopen the function to edit it.'
       )
       expect(await validation).toEqual(stale)
-      expect(command.onSubmit(values)).toEqual(stale)
+      expect(await runCommand(command, values)).toEqual(stale)
       kclManager.path = path
       source.mockReturnValue(`${code}\nnewValue = 1`)
-      expect(command.onSubmit(values)).toEqual(stale)
+      expect(await runCommand(command, values)).toEqual(stale)
       expect(update).not.toHaveBeenCalled()
     } finally {
       kclManager.path = path
@@ -1274,6 +1275,50 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
       expect(argDefaultValues.yaw?.valueText).toBe('30deg')
     })
   })
+
+  it.each([
+    ['[0, 0, 0]', ''],
+    ['[3mm, 4mm, 0mm]', ', center = [3mm, 4mm, 0mm]'],
+    ['pivot', ', center = pivot'],
+  ])(
+    'opens the circular pattern editor with center %s',
+    async (expected, center) => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+pivot = [2mm, 3mm, 0mm]
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+copies = patternCircular3d(body, axis = Z, instances = 3${center})`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'patternCircular3d'
+      )
+      if (!operation) throw new Error('Missing circular pattern operation')
+
+      const edit = await enterEditFlow({
+        ast,
+        operation,
+        code,
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      expect(edit).toMatchObject({
+        type: 'Find and select command',
+        data: {
+          name: 'Pattern Circular 3D',
+          argDefaultValues: { center: { valueText: expected } },
+        },
+      })
+    }
+  )
 
   describe('GDT edit flow', () => {
     it.each([undefined, '0mm', '0.1mm'])(
