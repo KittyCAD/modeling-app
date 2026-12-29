@@ -21,6 +21,7 @@ import type {
 } from 'vscode-languageserver-protocol'
 import { colorPicker } from '@src/lang/lsp/kcl/colors'
 import { reportRejection } from '@src/lib/trap'
+import { foldingRangesChanged } from '@src/lib/editors/folding'
 
 const tokenTags: Record<string, Tag> = {
   keyword: tags.keyword,
@@ -131,6 +132,7 @@ export function kclExtensions(): LSPClientExtension[] {
     const { folds, tokens } = request.result
     const provider = client.serverCapabilities?.semanticTokensProvider
     view.dispatch({
+      annotations: foldingRangesChanged.of(true),
       effects: publish.of({
         folds,
         decorations:

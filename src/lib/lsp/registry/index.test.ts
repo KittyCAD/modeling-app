@@ -264,10 +264,14 @@ it('shares analysis across Code surfaces and refreshes only the reported version
       return foldable(view.state, row.from, row.to)
     }
     await vi.waitFor(() => expect(folded(first)).not.toBeNull())
+    const foldButton = (view: typeof first) =>
+      view.dom.querySelector('.cm-foldGutter [title="Fold line"]')
+    expect(foldButton(first)).not.toBeNull()
     const second = requireSuccess(
       editors.createAreaGroup(editor)
     ).codeView.peek()!
     await vi.waitFor(() => expect(folded(second)).toEqual(folded(first)))
+    expect(foldButton(second)).not.toBeNull()
     expect(client.messages('foldingRange')).toHaveLength(1)
 
     first.dispatch({

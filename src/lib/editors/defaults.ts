@@ -16,6 +16,7 @@ import {
 import { lintGutter, lintKeymap } from '@codemirror/lint'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { EditorState } from '@codemirror/state'
+import { foldingRangesChanged } from '@src/lib/editors/folding'
 import type { CodeEditorHost } from '@src/lib/editors/registry/contract'
 import {
   EditorView,
@@ -70,7 +71,10 @@ export function defaultEditorExtensions(
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
-    foldGutter(),
+    foldGutter({
+      foldingChanged: ({ transactions }) =>
+        transactions.some((tr) => tr.annotation(foldingRangesChanged)),
+    }),
     EditorState.allowMultipleSelections.of(true),
     indentOnInput(),
     bracketMatching(),
