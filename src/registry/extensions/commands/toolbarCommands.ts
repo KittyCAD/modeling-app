@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { KclManager } from '@src/lang/KclManager'
 import {
   getCursorSketchPathId,
@@ -37,7 +38,7 @@ type ToolbarCommandConfig = {
   description: string
   icon?: Command['icon']
   scopes: Command['scopes']
-  onSubmit: Command['onSubmit']
+  operation: Command['operation']
 }
 
 type SketchSolveToolCommand = {
@@ -75,7 +76,7 @@ const createToolbarCommand = ({
   description,
   icon,
   scopes,
-  onSubmit,
+  operation,
 }: ToolbarCommandConfig): Command => ({
   id,
   name: id,
@@ -86,7 +87,7 @@ const createToolbarCommand = ({
   scopes,
   hideFromSearch: true,
   needsReview: false,
-  onSubmit,
+  operation,
 })
 
 /** Shared command definitions use the current project editor at submission time. */
@@ -129,13 +130,13 @@ export function createToolbarCommands(
       description,
       icon,
       scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
-      onSubmit: () => {
+      operation: deferOperation(() => {
         if (experimental && !hasSketchExperimentalFeatures()) {
           return
         }
 
         return toggleSketchSolveTool(tool)
-      },
+      }),
     })
   }
 
@@ -181,7 +182,7 @@ export function createToolbarCommands(
       description,
       icon,
       scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
-      onSubmit: () => sendModelingEvent({ type: event }),
+      operation: deferOperation(() => sendModelingEvent({ type: event })),
     })
   }
 
@@ -254,7 +255,7 @@ export function createToolbarCommands(
       description: 'Start drawing a 2D sketch.',
       icon: 'sketch',
       scopes: [MODE_MODELING_COMMAND_SCOPE],
-      onSubmit: enterSketch,
+      operation: deferOperation(enterSketch),
     }),
     createToolbarCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.exit,
@@ -262,14 +263,16 @@ export function createToolbarCommands(
       description: 'Exit the current sketch.',
       icon: 'arrowShortLeft',
       scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
-      onSubmit: () => sendModelingEvent({ type: 'Exit sketch' }),
+      operation: deferOperation(() =>
+        sendModelingEvent({ type: 'Exit sketch' })
+      ),
     }),
     createToolbarCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.cancel,
       displayName: 'Cancel sketch solve action',
       description: 'Cancel the active sketch solve action.',
       scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
-      onSubmit: () => sendModelingEvent({ type: 'Cancel' }),
+      operation: deferOperation(() => sendModelingEvent({ type: 'Cancel' })),
     }),
     createToolbarCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.toolPicker,
@@ -277,7 +280,9 @@ export function createToolbarCommands(
       description:
         'Equip the sketch tool matching the object under the cursor.',
       scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
-      onSubmit: () => sendModelingEvent({ type: 'pick hovered tool' }),
+      operation: deferOperation(() =>
+        sendModelingEvent({ type: 'pick hovered tool' })
+      ),
     }),
     createSketchSolveToolCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.line,
