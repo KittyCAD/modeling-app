@@ -7,6 +7,7 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { area } from '@src/lib/workspaces/presets'
 import { ApiReference } from '@src/lib/apiAccount/ApiReference'
 import {
   apiWorkflows,
@@ -92,6 +93,37 @@ it('links every task to its published endpoint and keeps the five topics distinc
     bundledEndpoints.find((item) => item.call === 'POST /file/conversion')
       ?.topic
   ).toBe('CAD File Conversion')
+})
+
+it('restores endpoint filters only in the same tab and API reference pane', () => {
+  vi.stubGlobal('fetch', () => new Promise(() => {}))
+  const tab = () => ({ get: () => area('api.playground', 'global') })
+  const first = { id: 'reference', arrangement: tab() }
+  const search = () =>
+    screen.getByRole('searchbox', { name: 'Search endpoints' })
+  const topic = () => screen.getByRole('button', { name: 'Geometry Analysis' })
+
+  const view = render(<ApiReference placement={first} />)
+  fireEvent.change(search(), { target: { value: 'volume' } })
+  fireEvent.click(topic())
+  expect(topic()).toHaveAttribute('aria-pressed', 'true')
+  view.unmount()
+
+  const next = render(
+    <ApiReference placement={{ id: first.id, arrangement: tab() }} />
+  )
+  expect(search()).toHaveValue('')
+  next.rerender(<ApiReference placement={{ ...first, id: 'second' }} />)
+  expect(topic()).toHaveAttribute('aria-pressed', 'false')
+  next.rerender(<ApiReference placement={first} />)
+  expect(search()).toHaveValue('volume')
+  expect(topic()).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  next.unmount()
+
+  render(<ApiReference placement={first} />)
+  expect(search()).toHaveValue('')
+  expect(topic()).toHaveAttribute('aria-pressed', 'false')
 })
 
 it('combines text and topic filters, opens the correct reference and clears empty results', () => {
