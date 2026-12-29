@@ -1180,6 +1180,68 @@ body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 25mm, symm
     })
   })
 
+  it.each([
+    {
+      command: 'Translate',
+      call: 'translate(body, x = 25mm, y = 15mm, z = 10mm)',
+      expected: {
+        x: { valueText: '25mm' },
+        y: { valueText: '15mm' },
+        z: { valueText: '10mm' },
+      },
+    },
+    {
+      command: 'Translate',
+      call: 'translate(body, x, y = 15mm)',
+      expected: { x: { valueText: 'x' }, y: { valueText: '15mm' } },
+    },
+    {
+      command: 'Rotate',
+      call: 'clone(body) |> rotate(axis = X, angle = 45deg)',
+      expected: { axis: 'X', angle: { valueText: '45deg' } },
+    },
+    {
+      command: 'Scale',
+      call: 'scale(body, factor = 2.5)',
+      expected: { factor: { valueText: '2.5' } },
+    },
+  ])(
+    'keeps cached arguments for $call after a blank line is added',
+    async ({ command, call, expected }) => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const original = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 5mm)
+x = 25mm
+result = ${call}`
+      const { operations, artifactGraph } = await enginelessExecutor(
+        assertParse(original, instance),
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === command.toLowerCase()
+      )
+      if (!operation) throw new Error(`Missing ${command} operation`)
+
+      const code = original.replace('result =', '\nresult =')
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        ast: assertParse(code, instance),
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) throw edit
+      expect(edit).toMatchObject({
+        type: 'Find and select command',
+        data: { name: command, argDefaultValues: expected },
+      })
+    }
+  )
+
   describe('Rotate edit flow', () => {
     it('enters edit flow for roll/pitch/yaw rotate without an axis', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
