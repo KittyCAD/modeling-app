@@ -22,10 +22,10 @@ KCL and provides undo. The mini model does not write KCL or choose geometry IDs.
 | `Move this body 5 mm along X` | Selected compatible solid | Translate, `x = 5mm` | Moves the solid along X |
 | `Rotate this body 30 degrees around Z` | Selected compatible solid | Rotate, `axis = Z`, `angle = 30deg` | Rotates the solid around Z |
 | `Scale this body by 1.2` | Selected compatible solid | Scale, `factor = 1.2` | Uniformly scales the solid |
-| `Set opacity of this body to 40%` | Selected solid with an editable Appearance feature | Appearance, `opacity = 40` | Edits that feature while preserving its color |
-| `Set roughness of this body to 60%` | Selected solid with an editable Appearance feature | Appearance, `roughness = 60` | Edits that feature while preserving its other properties |
-| `Set metalness of this body to 75%` | Selected solid with an editable Appearance feature | Appearance, `metalness = 75` | Edits that feature while preserving its other properties |
-| `Set backface color of this body to blue` | Selected solid with an editable Appearance feature | Appearance, `backfaceColor = #0000FF` | Edits that feature while preserving its other properties |
+| `Set opacity of this body to 40%` | Selected solid, or the only visible body | Appearance, `opacity = 40` | Edits an existing feature or creates one for a plain solid |
+| `Set roughness of this body to 60%` | Selected solid, or the only visible body | Appearance, `roughness = 60` | Edits an existing feature or creates one for a plain solid |
+| `Set metalness of this body to 75%` | Selected solid, or the only visible body | Appearance, `metalness = 75` | Edits an existing feature or creates one for a plain solid |
+| `Set backface color of this body to blue` | Selected solid, or the only visible body | Appearance, `backfaceColor = #0000FF` | Edits an existing feature or creates one for a plain solid |
 | `Change blockHeight to 25 mm` | One executed numeric parameter with that exact name in the active file | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
 
 A selected face can identify its owning solid for Appearance. Face-only color
@@ -38,9 +38,10 @@ An unprefixed request enters Mini only when all of these criteria hold:
 - The request is text only, at most 160 characters, and describes exactly one
   supported action with an explicit value. Transforms require a stated axis or
   scale factor. Named parameter edits require an exact existing identifier.
-- All geometry commands have a current compatible selection. Whole-model color
-  is the one selection-free geometry edit. A named parameter edit does not need
-  a geometry selection.
+- Geometry commands need a current compatible selection. Appearance can infer
+  the target when exactly one visible body exists, and whole-model color can
+  target all visible bodies. A named parameter edit does not need a geometry
+  selection.
 - The request is an instruction, not a question, negation, relative change, or
   sequence of actions. The pilot rejects other modeling operations even when
   they appear beside a supported one.
@@ -55,18 +56,22 @@ Requests outside this contract go to Zookeeper. If the model returns
 `unsupported`, an unprefixed request falls back to Zookeeper without applying
 anything. `mini:` is an isolated test route with no fallback; it also waits for
 `Mini ready` before accepting a request. A selection is still needed for
-selected commands. Whole-model color skips hidden bodies, requires a visible
-body, and declines models containing a visible pattern body. A request that says
+selected commands other than Appearance on a single visible body. Whole-model
+color skips hidden bodies, requires a visible body, and declines models
+containing a visible pattern body. A request that says
 only `this` stays on the current selection even if the model proposes whole-model
 scope. Repeated color and material changes edit the latest compatible
 Appearance feature for the same selected solid, preserving its other material
-properties.
+properties. When the body has no Appearance feature, the first material edit
+creates one with the engine's plain-solid color and finish values (`#E6E6E6`,
+60% metalness, 40% roughness) as its base. Mini declines the edit if it cannot
+safely match an existing Appearance feature to the target.
 
 This draft does not create a new sketch or model, identify an unselected
 "outer edge," color only one face, perform multiple actions, or handle holes,
 mirrors, patterns, revolve, sweep, or loft. Those requests continue through
-Zookeeper. Material edits require an existing editable Appearance feature on
-exactly the selected solid; the pilot asks for a color first if there is none.
+Zookeeper. Material edits preserve other properties of a matching Appearance
+feature or create a new feature on a plain solid.
 Named parameter edits cover one executed numeric variable in the active file,
 with an explicit nonzero length or positive unitless value up to 100; they do
 not cover a vague feature such as "this extrusion" or a sketch constraint. Translate
