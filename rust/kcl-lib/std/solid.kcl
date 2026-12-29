@@ -763,6 +763,10 @@ export fn chamfer(
 /// provided thickness remains, taking volume starting at the provided
 /// face, leaving it open in that direction.
 ///
+/// To open a named extrusion cap, declare `tagEnd = $lid` on the extrusion
+/// and pass `faces = [lid]` to `shell`. To keep all faces closed, use
+/// [hollow](/docs/kcl-std/functions/std-solid-hollow).
+///
 /// ```kcl,legacySketch
 /// // Remove the end face for the extrusion.
 /// firstSketch = startSketchOn(XY)
@@ -924,6 +928,22 @@ export fn chamfer(
 ///
 /// box = extrude(region(segments = [boxProfile.edge1, boxProfile.edge2]), length = 4mm)
 /// openBox = shell(box, faces = [END], thickness = 0.5mm)
+/// ```
+///
+/// ```kcl,sketchSolve
+/// @settings(kclVersion = 3.0)
+///
+/// boxProfile = sketch(on = XY) {
+///   edge1 = line(start = [0mm, 0mm], end = [6mm, 0mm])
+///   edge2 = line(start = [6mm, 0mm], end = [6mm, 4mm])
+///   edge3 = line(start = [6mm, 4mm], end = [0mm, 4mm])
+///   edge4 = line(start = [0mm, 4mm], end = [0mm, 0mm])
+/// }
+///
+/// base = region(segments = [boxProfile.edge1, boxProfile.edge2])
+/// // Declare the cap tag with $ and refer to it by name in shell.
+/// box = extrude(base, length = 4mm, tagEnd = $lid)
+/// openBox = shell(box, faces = [lid], thickness = 0.5mm)
 /// ```
 @(impl = std_rust, feature_tree = true)
 export fn shell(

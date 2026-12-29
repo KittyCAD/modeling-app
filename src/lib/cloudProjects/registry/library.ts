@@ -1,5 +1,8 @@
 import { requestedLibrary } from '@src/lib/projectLibraries/navigation'
-import { importedProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
+import {
+  importedProjectArchive,
+  withoutProjectArtifacts,
+} from '@src/lib/cloudProjects/runtime/archive'
 import type {
   ProjectLibraryResponse,
   RenameProjectLibraryRequest,
@@ -55,7 +58,6 @@ import {
 } from '@src/lib/cloudProjects/runtime/api'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
-  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
@@ -473,10 +475,7 @@ export default defineFactory({
               }))
             const created = await cloud().createProject(
               requestedProjectTitle ?? getHomeProjectDisplayName(project),
-              archive.filter(
-                ({ relativePath }) =>
-                  !relativePath.startsWith(`${PROJECT_ARTIFACTS_DIRECTORY}/`)
-              ),
+              withoutProjectArtifacts(archive),
               { libraryId: getApiProjectLibraryId(library) }
             )
             const info = await projectInfo(created.id)

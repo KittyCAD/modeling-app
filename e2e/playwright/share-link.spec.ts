@@ -1,85 +1,38 @@
-import {
-  waitForAppLoad,
-  waitForWebKitBillingToSettle,
-} from '@e2e/playwright/lib/appSetup'
-import { expect, test } from '@e2e/playwright/zoo-test'
-import type { Page } from '@playwright/test'
+import { expect, test } from '@e2e/playwright/base-test'
+import { mockClientErrorReports, setup } from '@e2e/playwright/lib/appSetup'
+import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
+import { readEditorCode } from '@e2e/playwright/lib/editorTestUtils'
+import { openPane } from '@e2e/playwright/lib/paneSupport'
 
-async function navigateAndClickOpenInDesktopApp(
-  page: Page,
-  codeLength: number
-) {
-  await waitForWebKitBillingToSettle(page)
-  const code = Array(codeLength).fill('0').join('')
-  const targetURL = `?create-file=true&browser=test&code=${code}&ask-open-desktop=true`
-  expect(targetURL.length).toEqual(codeLength + 58)
-  await page.goto(page.url() + targetURL)
-  expect(page.url()).toContain(targetURL)
-  const button = page.getByRole('button', { name: 'Open in desktop app' })
-  await button.click()
-}
+test(
+  'legacy file links open the web import review directly',
+  { tag: ['@web', '@browsers'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    await mockCloudStorage(context, { startEmpty: true })
+    await setup(context, page, testInfo, [], { reload: false })
 
-function getToastError(page: Page) {
-  return page.getByText('The URL is too long to open in the desktop app')
-}
+    const code = '@settings(kclVersion = 3.0)\nwidth = 42'
+    const query = new URLSearchParams({
+      'create-file': 'true',
+      'ask-open-desktop': 'true',
+      name: 'test',
+      code: btoa(code),
+      retained: 'a&b=c',
+    })
+    await page.goto(`/?${query}#details`)
+    const submit = page.getByTestId('command-bar-submit')
+    await expect(submit).toBeVisible({ timeout: 20_000 })
+    await expect(page).toHaveURL('/?retained=a%26b%3Dc#details')
+    const projectTab = page
+      .getByTestId('cmd-bar-input-tab')
+      .filter({ has: page.getByTestId('arg-name-projectname') })
+    await expect(projectTab.getByTestId('header-arg-value')).toHaveText(
+      'demo-project'
+    )
 
-test.describe('Share link tests', () => {
-  test(
-    `Open in desktop app with 2000-long code works non-Windows`,
-    { tag: ['@web', '@browsers', '@macos', '@linux'] },
-    async ({ page }) => {
-      test.skip(process.platform === 'win32')
-
-      const codeLength = 2000
-      await navigateAndClickOpenInDesktopApp(page, codeLength)
-      await expect(getToastError(page)).not.toBeVisible()
-    }
-  )
-
-  test(
-    `Open in desktop app with 1000-long code works on Windows`,
-    { tag: ['@web', '@windows'] },
-    async ({ page }) => {
-      test.skip(process.platform !== 'win32')
-
-      const codeLength = 1000
-      await navigateAndClickOpenInDesktopApp(page, codeLength)
-      await expect(getToastError(page)).not.toBeVisible()
-    }
-  )
-
-  test(
-    `Open in desktop app with 2000-long code doesn't work on Windows`,
-    { tag: ['@web', '@windows'] },
-    async ({ page }) => {
-      test.skip(process.platform !== 'win32')
-
-      const codeLength = 2000
-      await navigateAndClickOpenInDesktopApp(page, codeLength)
-      await expect(getToastError(page)).toBeVisible()
-    }
-  )
-
-  test(
-    'should prefill demo project name on web',
-    { tag: ['@web', '@browsers'] },
-    async ({ page }) => {
-      await waitForWebKitBillingToSettle(page)
-
-      const code = 'Zm9vYmFyID0gMQ==' // KCL: foobar = 1
-      const next = new URL(page.url())
-      next.searchParams.set('create-file', 'true')
-      next.searchParams.set('name', 'test')
-      next.searchParams.set('code', code)
-      await page.goto(next.toString())
-      await waitForAppLoad(page)
-
-      const projectTab = page
-        .getByTestId('cmd-bar-input-tab')
-        .filter({ has: page.getByTestId('arg-name-projectname') })
-      await expect(projectTab.getByTestId('header-arg-value')).toHaveText(
-        'demo-project'
-      )
-    }
-  )
-})
+    await submit.click()
+    await openPane(page, 'code')
+    await expect.poll(() => readEditorCode(page)).toContain(code)
+  }
+)

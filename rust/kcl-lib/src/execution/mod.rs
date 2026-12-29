@@ -6905,6 +6905,36 @@ sketch(on = XY) {
             .unwrap();
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mock_lazy_import_preserves_annotation_error_in_sketch_and_function() {
+        let annotation = "@settings(defaultAngleUnit = deg)";
+        let part = format!("{annotation}\nexport x = 1\n");
+        let config = MockConfig {
+            use_prev_memory: false,
+            ..Default::default()
+        };
+        for body in [
+            "sketch(on = XY) {\n  value = part::x\n}",
+            "fn usePart() {\n  return part::x\n}\nvalue = usePart()",
+        ] {
+            let main = format!("@settings(kclVersion = 3.0)\nimport \"part.kcl\" as part\n{body}\n");
+            let ctx = versioned_modules_context(&[("part.kcl", &part)]);
+            let program = crate::Program::parse_no_errs(&main).unwrap();
+            let err = ctx.run_mock(&program, &config).await.unwrap_err();
+            ctx.close().await;
+
+            assert_eq!(
+                err.error.message(),
+                "The `defaultAngleUnit` setting was removed in KCL 3.0; use explicit units for angles",
+                "{body}"
+            );
+            let range = err.error.source_ranges()[0];
+            let file = &err.source_files[&range.module_id()];
+            assert_eq!(file.path.import_name(), "part.kcl");
+            assert_eq!(&file.source[range.start()..range.end()], annotation);
+        }
+    }
+
     const V3_MAIN_IMPORTING_DEP: &str =
         "@settings(kclVersion = \"3.0-preview\")\nimport width from \"dep.kcl\"\nx = width\n";
     const V3_STABLE_MAIN_IMPORTING_DEP: &str =
