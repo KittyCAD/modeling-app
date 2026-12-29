@@ -3594,7 +3594,7 @@ impl FrontendState {
                     let controls_expr = create_member_expression(owner_expr, CONTROL_POINT_SPLINE_PROPERTY_CONTROLS);
                     Ok(create_index_expression(controls_expr, index))
                 }
-                _ => Err(KclError::refactor(format!(
+                Segment::Point(_) => Err(KclError::refactor(format!(
                     "Internal: Owner of point is not a supported segment type for constraints: {owner_segment:?}"
                 ))),
             }

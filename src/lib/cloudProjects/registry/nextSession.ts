@@ -1,3 +1,4 @@
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import {
   EditableCopyButton,
   getEditableCopyAction,
@@ -88,11 +89,9 @@ const extension = factory({
         return opening.project.value.storage?.type === 'cloud'
       return cloudProject.value
     }
-    function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
-      useSignals()
-      const session =
-        useContext(ProjectHeaderSessionContext)?.session ??
-        observed.projects.current.value?.currentSession.value
+    const className = getActionButtonClasses({ variant: 'accent', size: 'sm' })
+    const readOnlyAction = computed(() => {
+      const session = observed.projects.current.value?.currentSession.value
       const project = session?.project.value
       const cloud = observed.cloud.current.value
       if (!project || !cloud) return null
@@ -124,9 +123,7 @@ const extension = factory({
           },
         })
       }
-      const id = project.storage?.projectId
-      if (!id) return null
-      if (!project.metadata.readWriteAccess) {
+      if (project.storage && !project.metadata.readWriteAccess) {
         const onClick = getEditableCopyAction(
           findHomeProjectByPath(observed.entries.value, project.contents.path),
           observed.commands.current.value,
@@ -135,13 +132,28 @@ const extension = factory({
         if (onClick)
           return createElement(EditableCopyButton, { onClick, className })
       }
+      return null
+    })
+    const placement = computed<'start' | 'end'>(() =>
+      readOnlyAction.value ? 'end' : 'start'
+    )
+    function CloudStatusHeaderItem(props: AppHeaderItemProps) {
+      useSignals()
+      const header = useContext(ProjectHeaderSessionContext)
+      const session = observed.projects.current.value?.currentSession.value
+      if (header && header.session !== session) return null
+      const action = readOnlyAction.value
+      if (action) return action
+      const id = session?.project.value.storage?.projectId
+      const cloud = observed.cloud.current.value
+      if (!id || !cloud) return null
       return createElement(CloudProjectStatus, {
         status: cloud.saves.value.get(id)?.state,
         onRetry: () => {
           void cloud.retry(id).catch(reportRejection)
         },
         offline: offline.value,
-        className,
+        className: props.className,
       })
     }
     return {
@@ -185,7 +197,7 @@ const extension = factory({
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
           requires: projectHeaderControls,
-          workspacePlacement: 'start' as const,
+          workspacePlacement: placement.value,
           order: 20,
           Component: CloudStatusHeaderItem,
         })),
