@@ -1,5 +1,5 @@
+import type * as ThreeDconnexion from '@3dconnexion/3dconnexionjs/build/3dconnexion.module.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { runInNewContext } from 'node:vm'
 import { isDesktop } from '@src/lib/isDesktop'
 import { Signal } from '@src/lib/signal'
 import {
@@ -13,10 +13,9 @@ import {
 } from 'three'
 import { DriverSpaceMouseController } from '@src/lib/spacemouse/driverSpaceMouse'
 import { SpaceMouseController } from '@src/lib/spacemouse/spaceMouseController'
-import vendorSource from '@public/vendor/3dconnexion.min.js?raw'
 
-vi.mock('/vendor/3dconnexion.min.js?url', () => ({
-  default: '/vendor/3dconnexion.min.js',
+vi.mock('@3dconnexion/3dconnexionjs/build/3dconnexion.module.js', () => ({
+  default: FakeDriver,
 }))
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: vi.fn(() => false) }))
 
@@ -31,6 +30,23 @@ class FakeDriver {
   constructor(readonly client: DriverSpaceMouseController) {
     FakeDriver.instances.push(this)
   }
+}
+
+function waitForFakeDriver() {
+  return vi.waitFor(() => {
+    const sdk = FakeDriver.instances[0]
+    if (!sdk) throw new Error('The SpaceMouse SDK did not initialize.')
+    return sdk
+  })
+}
+
+async function connectFakeDriver(driver: DriverSpaceMouseController) {
+  const connection = driver.connect()
+  const sdk = await waitForFakeDriver()
+  sdk.client.onConnect()
+  sdk.client.on3dmouseCreated()
+  await expect(connection).resolves.toBeUndefined()
+  return sdk
 }
 
 function setup(
@@ -72,7 +88,6 @@ function setup(
 
 beforeEach(() => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
-  vi.stubGlobal('_3Dconnexion', FakeDriver)
   FakeDriver.instances = []
   vi.mocked(isDesktop).mockReturnValue(false)
 })
@@ -100,8 +115,7 @@ describe('SpaceMouse connection', () => {
     editor.focus()
 
     const connection = controller.autoConnect()
-    await vi.waitFor(() => expect(FakeDriver.instances).toHaveLength(1))
-    const sdk = FakeDriver.instances[0]
+    const sdk = await waitForFakeDriver()
     sdk.client.onConnect()
     sdk.client.on3dmouseCreated()
     await connection
@@ -160,8 +174,9 @@ describe('SpaceMouse connection', () => {
     })
     const { controller } = setupController()
     const connection = controller.autoConnect()
-    await vi.waitFor(() => expect(FakeDriver.instances).toHaveLength(1))
-    FakeDriver.instances[0].client.on3dmouseCreated()
+    const sdk = await waitForFakeDriver()
+    sdk.client.onConnect()
+    sdk.client.on3dmouseCreated()
     await connection
     expect(query).toHaveBeenCalledWith({
       name: 'loopback-network',
@@ -294,20 +309,14 @@ describe('SpaceMouse local camera', () => {
     driver.dispose()
   })
 
-  it('leaves the SDK construction-plane reader unsupported in free 3D views', () => {
+  it('leaves the SDK construction-plane reader unsupported in free 3D views', async () => {
     const { driver } = setup(
       new OrthographicCamera(-50, 50, 50, -50, -1000, 1000)
     )
-    const sdk: unknown = runInNewContext(
-      `${vendorSource}\nnew _3Dconnexion(client)`,
-      {
-        client: driver,
-        window: {},
-        setTimeout,
-        clearTimeout,
-      }
+    const { default: Sdk } = await vi.importActual<typeof ThreeDconnexion>(
+      '@3dconnexion/3dconnexionjs/build/3dconnexion.module.js'
     )
-    expect(sdk).toHaveProperty(
+    expect(new Sdk(driver)).toHaveProperty(
       ['clientFnRead', 'view.constructionPlane'],
       undefined
     )
@@ -345,12 +354,7 @@ describe('SpaceMouse connection lifecycle', () => {
   it('navigates from the fresh camera pose after a view reset', async () => {
     vi.useFakeTimers()
     const { driver, controls, camera } = setup()
-    const connection = driver.connect()
-    await Promise.resolve()
-    const sdk = FakeDriver.instances[0]
-    sdk.client.onConnect()
-    sdk.client.on3dmouseCreated()
-    await connection
+    const sdk = await connectFakeDriver(driver)
 
     camera.position.x = 50
     controls.onCameraChange()
@@ -368,12 +372,7 @@ describe('SpaceMouse connection lifecycle', () => {
   it('resumes a held puck when focus returns from the view menu', async () => {
     vi.useFakeTimers()
     const { driver, canvas } = setup()
-    const connection = driver.connect()
-    await Promise.resolve()
-    const sdk = FakeDriver.instances[0]
-    sdk.client.onConnect()
-    sdk.client.on3dmouseCreated()
-    await connection
+    const sdk = await connectFakeDriver(driver)
 
     sdk.client.onStartMotion()
     vi.advanceTimersToNextFrame()
@@ -421,12 +420,7 @@ describe('SpaceMouse connection lifecycle', () => {
         callback(time)
       }
       const { driver, controls, camera } = setup()
-      const connection = driver.connect()
-      await Promise.resolve()
-      const sdk = FakeDriver.instances[0]
-      sdk.client.onConnect()
-      sdk.client.on3dmouseCreated()
-      await connection
+      const sdk = await connectFakeDriver(driver)
       sdk.update3dcontroller.mockClear()
 
       sdk.client.onStartMotion()
@@ -461,12 +455,7 @@ describe('SpaceMouse connection lifecycle', () => {
   it('refreshes a held gesture after mouse navigation before accepting more input', async () => {
     vi.useFakeTimers()
     const { driver, controls, camera } = setup()
-    const connection = driver.connect()
-    await Promise.resolve()
-    const sdk = FakeDriver.instances[0]
-    sdk.client.onConnect()
-    sdk.client.on3dmouseCreated()
-    await connection
+    const sdk = await connectFakeDriver(driver)
     // Navlib reads the camera at motion start, then keeps its own cached pose.
     const cached = new Matrix4().fromArray(driver.getViewMatrix())
     sdk.update3dcontroller.mockImplementation(
@@ -516,12 +505,7 @@ describe('SpaceMouse connection lifecycle', () => {
     async (recovery) => {
       vi.useFakeTimers()
       const { driver, controls, camera, disconnected } = setup()
-      const connection = driver.connect()
-      await Promise.resolve()
-      const sdk = FakeDriver.instances[0]
-      sdk.client.onConnect()
-      sdk.client.on3dmouseCreated()
-      await connection
+      const sdk = await connectFakeDriver(driver)
 
       sdk.client.onStartMotion()
       camera.position.x = 10
@@ -558,8 +542,7 @@ describe('SpaceMouse connection lifecycle', () => {
     const { driver, canvas } = setup()
     const connected = vi.fn()
     const connection = driver.connect().then(connected)
-    await Promise.resolve()
-    const sdk = FakeDriver.instances[0]
+    const sdk = await waitForFakeDriver()
     sdk.client.onConnect()
     expect(sdk.create3dmouse).toHaveBeenCalledWith(canvas, 'Zoo Design Studio')
     expect(connected).not.toHaveBeenCalled()
@@ -573,6 +556,7 @@ describe('SpaceMouse connection lifecycle', () => {
     vi.useFakeTimers()
     const { driver } = setup()
     const connection = driver.connect(100)
+    await waitForFakeDriver()
     await vi.advanceTimersByTimeAsync(100)
     expect(await connection).toBeInstanceOf(Error)
     driver.dispose()
@@ -581,8 +565,7 @@ describe('SpaceMouse connection lifecycle', () => {
   it('cancels pending work and closes sessions that arrive after disposal', async () => {
     const { driver } = setup()
     const connection = driver.connect()
-    await Promise.resolve()
-    const sdk = FakeDriver.instances[0]
+    const sdk = await waitForFakeDriver()
     driver.dispose()
     expect(await connection).toBeInstanceOf(Error)
     sdk.client.onConnect()

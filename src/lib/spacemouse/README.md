@@ -22,9 +22,10 @@ also accept the exact, unexpired certificate installed by 3DxNLServer at
 
 ## Driver SDK
 
-The vendored [3DconnexionJS 0.8.0 bridge](../../../public/vendor/3dconnexion.min.js)
-comes from the 3Dconnexion Software Development Kit. Its license notice is in
-the file header. It discovers the 3DxNLServer WebSocket at `127.51.68.120:8181`.
+The plugin loads the official
+[3DconnexionJS 0.8.0 SDK](https://www.npmjs.com/package/@3dconnexion/3dconnexionjs/v/0.8.0)
+when it connects. It uses HTTPS on `127.51.68.120:8181` to discover the
+3DxNLServer WebSocket port. The SDK package includes its license terms.
 
 ## Validation
 

@@ -93,6 +93,16 @@ test('opens App and shows only the selected settings category', () => {
   expect(screen.getByTestId('defaultUnit')).toBeVisible()
 })
 
+test('credits the 3Dconnexion SDK in About Design Studio', () => {
+  openSettings('#settings-about')
+  expect(
+    screen.getByRole('heading', { name: 'About Design Studio' })
+  ).toBeVisible()
+  expect(
+    screen.getByText(/provided under license from 3Dconnexion/)
+  ).toBeVisible()
+})
+
 test('a setting link opens its category instead of App', () => {
   openSettings('#defaultUnit')
   expect(screen.getByTestId('defaultUnit')).toBeVisible()

@@ -300,6 +300,11 @@ export const AllSettingsFields = forwardRef(
                         or reach out. Your feedback will help us prioritize what
                         to build next.
                       </p>
+                      <p className="max-w-2xl mt-6">
+                        3D input device development tools and related technology
+                        are provided under license from 3Dconnexion. ©
+                        3Dconnexion 1992 - 2025. All rights reserved.
+                      </p>
                     </div>
                   )}
                 </div>

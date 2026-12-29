@@ -1,5 +1,5 @@
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
-import { isErr } from '@src/lib/trap'
+import type ThreeDconnexion from '@3dconnexion/3dconnexionjs/build/3dconnexion.module.js'
 import {
   type Box3,
   Matrix4,
@@ -8,10 +8,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three'
-// Serve the classic SDK untouched; Vite's JS transforms can inject module imports.
-import driverScriptUrl from '/vendor/3dconnexion.min.js?url'
 
-const DRIVER_SCRIPT_ID = 'spacemouse-3dconnexion-driver-script'
 const CONNECT_ERROR =
   'Cannot connect to the local 3Dconnexion service. Install or restart 3DxWare, allow local network access, and check that its local certificate is trusted.'
 
@@ -38,66 +35,8 @@ export type SpaceMouseScene = {
   getSelectionBounds: () => Box3 | undefined
 }
 
-type ThreeDconnexionInstance = {
-  connect: () => number
-  create3dmouse: (canvas: HTMLElement, name: string) => void
-  update3dcontroller: (options: unknown) => void
-  delete3dmouse: () => void
-  close: () => void
-}
-
-type ThreeDconnexionConstructor = new (
-  client: DriverSpaceMouseController
-) => ThreeDconnexionInstance
-
-declare const _3Dconnexion: ThreeDconnexionConstructor | undefined
-
-let driverScriptLoadPromise: Promise<
-  ThreeDconnexionConstructor | Error
-> | null = null
-
-function loadDriverScript(): Promise<ThreeDconnexionConstructor | Error> {
-  if (typeof _3Dconnexion !== 'undefined') return Promise.resolve(_3Dconnexion)
-  if (driverScriptLoadPromise) return driverScriptLoadPromise
-
-  driverScriptLoadPromise = new Promise<ThreeDconnexionConstructor | Error>(
-    (resolve) => {
-      const script = document.createElement('script')
-      script.id = DRIVER_SCRIPT_ID
-      script.src = driverScriptUrl
-      const timeout = setTimeout(
-        () =>
-          finish(new Error('Loading the 3Dconnexion driver script timed out.')),
-        5000
-      )
-      const finish = (result: ThreeDconnexionConstructor | Error) => {
-        clearTimeout(timeout)
-        script.onload = null
-        script.onerror = null
-        if (isErr(result)) {
-          script.remove()
-          driverScriptLoadPromise = null
-        }
-        resolve(result)
-      }
-      script.onload = () =>
-        finish(
-          typeof _3Dconnexion === 'undefined'
-            ? new Error(
-                'The 3Dconnexion driver script could not be initialized.'
-              )
-            : _3Dconnexion
-        )
-      script.onerror = () =>
-        finish(new Error('Unable to load the 3Dconnexion driver script.'))
-      document.head.appendChild(script)
-    }
-  )
-  return driverScriptLoadPromise
-}
-
 export class DriverSpaceMouseController {
-  private spaceMouse: ThreeDconnexionInstance | null = null
+  private spaceMouse: ThreeDconnexion | null = null
   private disposed = false
   private driverReady = false
   private moving = false
@@ -122,31 +61,34 @@ export class DriverSpaceMouseController {
     document.addEventListener('visibilitychange', this.onVisibilityChange)
   }
 
-  async connect(timeoutMs = 5000): Promise<undefined | Error> {
-    const DriverConstructor = await loadDriverScript()
-    if (this.disposed) return new Error('SpaceMouse connection cancelled.')
-    if (isErr(DriverConstructor)) return DriverConstructor
+  connect(timeoutMs = 5000): Promise<undefined | Error> {
+    if (this.disposed) {
+      return Promise.resolve(new Error('SpaceMouse connection cancelled.'))
+    }
 
     // A live websocket is insufficient: wait for the navigation controller.
     return new Promise<undefined | Error>((resolve) => {
       const timeout = setTimeout(
-        () => this.finishConnecting?.(new Error(CONNECT_ERROR)),
+        () => finish(new Error(CONNECT_ERROR)),
         timeoutMs
       )
-      this.finishConnecting = (error) => {
+      const finish = (error?: Error) => {
         clearTimeout(timeout)
-        this.finishConnecting = undefined
+        if (this.finishConnecting === finish) this.finishConnecting = undefined
         resolve(error)
       }
-      try {
-        this.spaceMouse = new DriverConstructor(this)
-        if (!this.spaceMouse.connect())
-          this.finishConnecting?.(new Error(CONNECT_ERROR))
-      } catch (error) {
-        this.finishConnecting?.(
-          error instanceof Error ? error : new Error(String(error))
-        )
-      }
+      this.finishConnecting = finish
+
+      import('@3dconnexion/3dconnexionjs/build/3dconnexion.module.js')
+        .then(({ default: Driver }) => {
+          if (this.finishConnecting !== finish) return
+          this.spaceMouse = new Driver(this)
+          if (!this.spaceMouse.connect()) finish(new Error(CONNECT_ERROR))
+        })
+        .catch((error: unknown) => {
+          if (this.finishConnecting !== finish) return
+          finish(error instanceof Error ? error : new Error(String(error)))
+        })
     })
   }
 
