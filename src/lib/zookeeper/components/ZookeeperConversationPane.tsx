@@ -5,6 +5,7 @@ import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { isDesktop } from '@src/lib/isDesktop'
 import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
 import { routeZookeeperPrompt } from '@src/lib/localModeling/route'
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { useLaunchRequest } from '@src/lib/navigation/routeInputs'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
@@ -57,6 +58,7 @@ export const ZookeeperConversationPane = (props: {
   selectionRanges: ModelingMachineContext['selectionRanges'] | null
   getCurrentCode?: () => string
   getCurrentFilePath?: () => string
+  getCurrentModelingDocument?: () => ModelingDocument | undefined
   activateCurrentModelingCommands?: () => void
   zookeeperMode: SettingsType['app']['zookeeperMode']
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
@@ -184,7 +186,8 @@ export const ZookeeperConversationPane = (props: {
                       otherSelections: [],
                     },
                     request.signal,
-                    getContextChange
+                    getContextChange,
+                    props.getCurrentModelingDocument
                   )
               )
             : undefined

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { deferOperation } from '@src/lib/commands/operation'
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 const commandSnapshot = vi.hoisted(() => vi.fn())
@@ -369,6 +370,34 @@ describe('local modeling application', () => {
     })
   })
 
+  test('uses the active Design Workspace document to edit a named parameter', async () => {
+    const editNumericParameter = vi.fn().mockResolvedValue(undefined)
+    const currentDocument = () =>
+      ({ editNumericParameter }) as unknown as ModelingDocument
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'parameter.edit',
+        argument: 'value',
+        expression: '20mm',
+        scope: 'named',
+        targetName: 'blockHeight',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined,
+      currentDocument
+    )
+    expect(result).toEqual({ status: 'submitted' })
+    expect(editNumericParameter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'blockHeight',
+        expression: '20mm',
+        beforeApply: expect.any(Function),
+      })
+    )
+    expect(commandSnapshot).not.toHaveBeenCalled()
+  })
+
   test('recolors the same solid by editing its latest color feature', async () => {
     const { emitCommand, emitModel } = prepareAppearance()
     const selection = selectedBody('body-1')
@@ -520,6 +549,99 @@ describe('local modeling application', () => {
     kclManager.lastSuccessfulCode = kclManager.code
     emitModel('idle')
     expect(await application).toEqual({ status: 'submitted' })
+  })
+
+  test('edits opacity on the only visible body without a selection', async () => {
+    const { emitCommand, emitModel } = prepareAppearance()
+    const body = {
+      type: 'sweep',
+      id: 'body-1',
+      codeRef: { range: [0, 10, 0], pathToNode: [] },
+    }
+    getBodiesFromArtifactGraph.mockReturnValue(new Map([['body-1', body]]))
+    getCodeRefsByArtifactId.mockReturnValue([
+      { range: [0, 10, 0], pathToNode: [] },
+    ])
+    filterDialogSelection.mockImplementation((value) => value)
+    kclManager.operations = [appearanceOperation(['body-1'])]
+    enterEditFlow.mockResolvedValue({
+      type: 'Find and select command',
+      data: {
+        name: 'Appearance',
+        groupId: 'modeling',
+        argDefaultValues: {
+          color: '#00FF00',
+          nodeToEdit: [['body', '']],
+        },
+      },
+    })
+    const application = applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'opacity',
+        expression: '40',
+        scope: 'selected',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined
+    )
+    await vi.waitFor(() =>
+      expect(sendCommand).toHaveBeenCalledWith({
+        type: 'Submit command programmatically',
+        data: {
+          argumentsToSubmit: {
+            objects: expect.objectContaining({
+              graphSelections: [
+                expect.objectContaining({
+                  artifact: expect.objectContaining({ id: 'body-1' }),
+                }),
+              ],
+            }),
+            color: '#00FF00',
+            opacity: '40',
+            nodeToEdit: [['body', '']],
+          },
+        },
+      })
+    )
+    emitModel('Applying appearance')
+    emitCommand('Closed', {
+      selectedCommand: undefined,
+      programmaticSubmission: false,
+    })
+    kclManager.code = 'appearance opacity 40'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toEqual({ status: 'submitted' })
+  })
+
+  test('requires a selection for a body-specific edit when multiple bodies are visible', async () => {
+    prepareAppearance()
+    const body = (id: string) => ({
+      type: 'sweep',
+      id,
+      codeRef: { range: [0, 10, 0], pathToNode: [] },
+    })
+    getBodiesFromArtifactGraph.mockReturnValue(
+      new Map([
+        ['body-1', body('body-1')],
+        ['body-2', body('body-2')],
+      ])
+    )
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'opacity',
+        expression: '40',
+        scope: 'selected',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined
+    )
+    expect(result.status).toBe('needs-selection')
+    expect(sendCommand).not.toHaveBeenCalled()
   })
 
   test('asks for selection when no visible model body can be resolved', async () => {

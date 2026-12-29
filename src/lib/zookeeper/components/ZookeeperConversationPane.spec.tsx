@@ -293,7 +293,8 @@ describe('ZookeeperConversationPane', () => {
         },
         expect.objectContaining({ graphSelections: [expect.any(Object)] }),
         expect.any(AbortSignal),
-        expect.any(Function)
+        expect.any(Function),
+        undefined
       )
     )
     expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
@@ -319,11 +320,13 @@ describe('ZookeeperConversationPane', () => {
     applyLocalModelingSuggestion.mockResolvedValue({ status: 'submitted' })
     const fake = createFakeController()
     const activateCurrentModelingCommands = vi.fn()
+    const getCurrentModelingDocument = vi.fn(() => undefined)
     render(
       <TestNavigation>
         <ZookeeperConversationPane
           {...createPaneProps(fake.controller, {
             activateCurrentModelingCommands,
+            getCurrentModelingDocument,
           })}
         />
       </TestNavigation>
@@ -339,7 +342,8 @@ describe('ZookeeperConversationPane', () => {
         expect.objectContaining({ command: 'Appearance', scope: 'model' }),
         { graphSelections: [], otherSelections: [] },
         expect.any(AbortSignal),
-        expect.any(Function)
+        expect.any(Function),
+        getCurrentModelingDocument
       )
     )
     expect(activateCurrentModelingCommands).toHaveBeenCalledOnce()

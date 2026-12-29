@@ -2341,6 +2341,34 @@ it('highlights scene hover ranges in the mounted Code editor without moving its 
   }
 })
 
+it('resolves named parameter edits against the active Design Workspace document', async () => {
+  const opened = await openMachineTestView(
+    'local',
+    '@settings(kclVersion = 3.0)\nblockHeight = 12mm'
+  )
+  try {
+    const document = machineBehavior(
+      {
+        owner: signal(opened.owner),
+        error: signal(undefined),
+        closeDialog: () => {},
+        dispose: async () => {},
+      },
+      opened.behavior
+    ).document?.value
+    assert(document?.editNumericParameter)
+    const result = await document.editNumericParameter({
+      name: 'missingHeight',
+      expression: '20mm',
+    })
+    expect(result?.message).toBe(
+      'Find one executed numeric parameter named missingHeight, then retry.'
+    )
+  } finally {
+    await opened.dispose()
+  }
+})
+
 it('opens an edit in the originating Modeling view when the row loses focus during preparation', async () => {
   const opened = await openMachineTestView(
     'streamed',

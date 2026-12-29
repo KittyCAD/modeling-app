@@ -172,7 +172,12 @@ export function isLocalModelingCandidate(
   hasSelection: boolean
 ): boolean {
   const simple = parseSimpleEditCandidate(input)
-  if (simple) return !simple.requiresSelection || hasSelection
+  if (simple)
+    return (
+      !simple.requiresSelection ||
+      hasSelection ||
+      simple.suggestion.command === 'Appearance'
+    )
   if (unsafeRequestPattern.test(input)) return false
   const dimension = extractExplicitDimension(input)
   const color = extractExplicitColor(input)

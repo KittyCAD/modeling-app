@@ -16,8 +16,8 @@ import { app } from '@src/lib/boot'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { Command } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
-import { runCommand } from '@src/lib/commands/operation'
-import { stringToKclExpression } from '@src/lib/kclHelpers'
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
+import { editNumericParameter } from '@src/lib/kcl/modeling/editNumericParameter'
 import type { LocalModelingSuggestion } from '@src/lib/localModeling/command'
 import { enterEditFlow, indexHideOperations } from '@src/lib/operations'
 import { isErr } from '@src/lib/trap'
@@ -50,7 +50,7 @@ export type LocalModelingContextChange =
 
 function contextChanged(
   getContextChange: () => LocalModelingContextChange
-): LocalModelingApplication | undefined {
+): Extract<LocalModelingApplication, { status: 'unavailable' }> | undefined {
   const change = getContextChange()
   if (!change) return undefined
   return {
@@ -162,9 +162,34 @@ const applyingStates = {
 async function applyNamedParameterEdit(
   suggestion: LocalModelingSuggestion,
   signal: AbortSignal | undefined,
-  getContextChange: () => LocalModelingContextChange
+  getContextChange: () => LocalModelingContextChange,
+  getCurrentModelingDocument?: () => ModelingDocument | undefined
 ): Promise<LocalModelingApplication> {
   const targetName = suggestion.targetName
+  if (!targetName) {
+    return {
+      status: 'unavailable',
+      reason: 'Choose a named parameter to edit.',
+    }
+  }
+  const beforeApply = () => {
+    const change = contextChanged(getContextChange)
+    return change ? new Error(change.reason) : undefined
+  }
+  const request = {
+    name: targetName,
+    expression: suggestion.expression,
+    signal,
+    beforeApply,
+  }
+  const documentEdit = getCurrentModelingDocument?.()?.editNumericParameter
+  if (documentEdit) {
+    const error = await documentEdit(request)
+    return error
+      ? { status: 'unavailable', reason: error.message }
+      : { status: 'submitted' }
+  }
+
   const kclManager = app.project?.executingEditor.peek()
   const commandSnapshot = app.commands.actor.getSnapshot()
   const command = commandSnapshot.context.commands.find(
@@ -173,107 +198,35 @@ async function applyNamedParameterEdit(
       candidate.name === 'parameter.edit' &&
       !candidate.disabled
   )
-  if (
-    !targetName ||
-    !kclManager ||
-    !command ||
-    !commandSnapshot.matches('Closed')
-  ) {
+  if (!kclManager || !command || !commandSnapshot.matches('Closed'))
     return {
       status: 'unavailable',
       reason: 'Open an editable model and finish the current command first.',
     }
-  }
-  if (!isCodeTheSame(kclManager.code, kclManager.lastSuccessfulCode)) {
-    return {
-      status: 'unavailable',
-      reason:
-        'Wait for the model to finish executing before editing a parameter.',
-    }
-  }
-  const matches = kclManager.operations.filter(
-    (
-      operation
-    ): operation is Extract<Operation, { type: 'VariableDeclaration' }> =>
-      operation.type === 'VariableDeclaration' &&
-      operation.name === targetName &&
-      operation.value.type === 'Number'
-  )
-  if (matches.length !== 1) {
-    return {
-      status: 'unavailable',
-      reason: `Find one executed numeric parameter named ${targetName}, then retry.`,
-    }
-  }
-  const value = await stringToKclExpression(
-    suggestion.expression,
-    kclManager.rustContext
-  )
-  if (isErr(value) || 'errors' in value) {
-    return {
-      status: 'unavailable',
-      reason: 'That value is not a valid KCL parameter expression.',
-    }
-  }
-  signal?.throwIfAborted()
-  const finalChange = contextChanged(getContextChange)
-  if (finalChange) return finalChange
-  const nodeToEdit = pathToNodeFromRustNodePath(matches[0].nodePath).slice(
-    0,
-    -1
-  )
-  const codeBefore = kclManager.code
-  const completionController = new AbortController()
-  const onAbort = () => completionController.abort(signal?.reason)
-  signal?.addEventListener('abort', onAbort, { once: true })
-  const completion = kclManager.waitForNextExecution(
-    completionController.signal
-  )
-  void completion.catch(() => undefined)
-  try {
-    const result = await runCommand(command, { nodeToEdit, value })
-    if (result instanceof Error) {
-      return { status: 'unavailable', reason: result.message }
-    }
-    const status = await completion
-    if (
-      status !== 'completed' ||
-      isCodeTheSame(kclManager.code, codeBefore) ||
-      !isCodeTheSame(kclManager.code, kclManager.lastSuccessfulCode)
-    ) {
-      return {
-        status: 'unavailable',
-        reason:
-          'The parameter edit did not finish. Review the model before retrying.',
-      }
-    }
-    return { status: 'submitted' }
-  } catch (error) {
-    signal?.throwIfAborted()
-    return {
-      status: 'unavailable',
-      reason:
-        error instanceof Error
-          ? error.message
-          : 'The parameter edit did not finish.',
-    }
-  } finally {
-    completionController.abort()
-    signal?.removeEventListener('abort', onAbort)
-  }
+
+  const error = await editNumericParameter(kclManager, command, request)
+  return error
+    ? { status: 'unavailable', reason: error.message }
+    : { status: 'submitted' }
 }
 
 export async function applyLocalModelingSuggestion(
   suggestion: LocalModelingSuggestion,
   selectionRanges: Selections,
   signal: AbortSignal | undefined,
-  getContextChange: () => LocalModelingContextChange
+  getContextChange: () => LocalModelingContextChange,
+  getCurrentModelingDocument?: () => ModelingDocument | undefined
 ): Promise<LocalModelingApplication> {
   signal?.throwIfAborted()
   const initialChange = contextChanged(getContextChange)
   if (initialChange) return initialChange
   if (suggestion.command === 'parameter.edit') {
-    return applyNamedParameterEdit(suggestion, signal, getContextChange)
+    return applyNamedParameterEdit(
+      suggestion,
+      signal,
+      getContextChange,
+      getCurrentModelingDocument
+    )
   }
   const snapshot = app.commands.actor.getSnapshot()
   if (!snapshot.matches('Closed')) {
@@ -310,10 +263,18 @@ export async function applyLocalModelingSuggestion(
     }
   }
   const kclManager = command.machineActor.getSnapshot().context.kclManager
-  const targetSelection =
-    suggestion.scope === 'model' && suggestion.command === 'Appearance'
-      ? getWholeModelSelection(kclManager)
-      : selectionRanges
+  let targetSelection: Selections | undefined = selectionRanges
+  if (suggestion.command === 'Appearance') {
+    if (suggestion.scope === 'model') {
+      targetSelection = getWholeModelSelection(kclManager)
+    } else if (count(selectionRanges) === 0) {
+      const modelSelection = getWholeModelSelection(kclManager)
+      targetSelection =
+        modelSelection?.graphSelections.length === 1
+          ? modelSelection
+          : undefined
+    }
+  }
   if (!targetSelection || count(targetSelection) === 0) {
     return {
       status: 'needs-selection',

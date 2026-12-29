@@ -65,6 +65,11 @@ describe('Zookeeper panel research router', () => {
         modelReady: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+    expect(
+      routeZookeeperPrompt('Set opacity of this body to 40%', true, {
+        modelReady: true,
+      })
+    ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
   })
 
   it('leaves ordinary, attached, and not-yet-ready prompts on Zookeeper', () => {
