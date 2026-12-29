@@ -14,6 +14,9 @@ region001 = region(segments = [profile.circle1])`
 
 it.each([
   'apply',
+  'editable Home preview',
+  'read-only Home preview',
+  'passive preview',
   'clear selection',
   'replace before submission',
   'replace model',
@@ -23,6 +26,13 @@ it.each([
   async (change) => {
     const view = await openMachineTestView('streamed', source)
     try {
+      if (
+        change === 'editable Home preview' ||
+        change === 'read-only Home preview'
+      ) {
+        view.view.config.value = { preview: true, toolbar: 'collapsible' }
+        view.view.preview.value = true
+      }
       const command = view.owner.commandDefinitions
         .peek()
         .find((item) => item.name === 'Extrude')
@@ -64,10 +74,19 @@ it.each([
       if (change === 'replace model while restoring highlights') {
         restore.mockReturnValueOnce(highlights.promise)
       }
+      if (change === 'passive preview') view.view.preview.value = true
+      if (change === 'read-only Home preview')
+        view.view.editor.readOnly.value = true
       const result = runCommand(command, {
         sketches: createSelectionFromArtifacts([region], graph),
         length,
       })
+      if (change === 'passive preview' || change === 'read-only Home preview') {
+        expect(await result).toBeInstanceOf(Error)
+        expect(view.view.editor.contents.peek()).toBe(source)
+        expect(view.view.context.render).not.toHaveBeenCalled()
+        return
+      }
       if (change === 'replace before submission') {
         expect(await result).toBeInstanceOf(Error)
         expect(run).not.toHaveBeenCalled()

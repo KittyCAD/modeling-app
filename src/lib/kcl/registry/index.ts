@@ -59,7 +59,10 @@ import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingEx
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
-import { hasPreviewTools, modelingPreview } from '@src/lib/kcl/modeling/preview'
+import {
+  modelingPreview,
+  modelingToolAccess,
+} from '@src/lib/kcl/modeling/preview'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
@@ -359,8 +362,12 @@ export const kclEditorsExtension = factory({
         () => context.interactions.active.value?.selection
       )
       const preview = modelingPreview(host, () => selection.clear())
+      const { previewTools, previewOnly } = modelingToolAccess(
+        preview,
+        host.config
+      )
       const tools = createAreaTools(toolInputs, {
-        previewOnly: preview,
+        previewOnly,
         area: 'kcl.modeling',
         areaId: instance.id,
         editor,
@@ -448,7 +455,7 @@ export const kclEditorsExtension = factory({
           view: instance,
           preview: context.preview,
           tools,
-          previewTools: computed(() => hasPreviewTools(host.config?.value)),
+          previewTools,
           scene: session.resource,
           isSceneParked: session.isParked,
           sourceRunning: computed(() => executor.output.value.running),

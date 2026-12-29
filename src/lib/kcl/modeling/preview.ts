@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema'
-import { computed, effect } from '@preact/signals-core'
+import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
 import type { EditorAreaHost } from '@src/lib/editors/registry/contract'
 
 // Workspace persists placement settings. Modeling owns their meaning and
@@ -14,6 +14,17 @@ export const hasPreviewTools = Schema.is(
     toolbar: Schema.Literal('collapsible'),
   })
 )
+
+export function modelingToolAccess(
+  preview: ReadonlySignal<boolean>,
+  config?: ReadonlySignal<unknown>
+) {
+  const previewTools = computed(() => hasPreviewTools(config?.value))
+  // Home keeps the preview layout while its collapsible toolbar edits the project.
+  // The editor still decides whether the underlying file is writable.
+  const previewOnly = computed(() => preview.value && !previewTools.value)
+  return { previewTools, previewOnly }
+}
 
 /** Preview belongs to this placement. A retained scene must lose its picks when editing resumes. */
 export function modelingPreview(

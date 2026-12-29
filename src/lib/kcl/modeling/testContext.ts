@@ -1,3 +1,4 @@
+import { modelingToolAccess } from '@src/lib/kcl/modeling/preview'
 import { geometryTools } from '@src/lib/kcl/registry/geometryTools'
 import { createAreaTools } from '@src/lib/editors/tools/tools'
 import { fileTools } from '@src/lib/kcl/registry/fileTools'
@@ -92,6 +93,8 @@ export function modelingTestContext(
     result: resource.runtime.state.peek(),
   })
   const preview = signal(false)
+  const config = signal<unknown>(undefined)
+  const { previewTools, previewOnly } = modelingToolAccess(preview, config)
   const areaId = Symbol('modeling')
   const catalog = fileTools(() => context.wasm)
   const context: ModelingViewContext = {
@@ -110,7 +113,7 @@ export function modelingTestContext(
       {
         area: 'kcl.modeling',
         areaId,
-        previewOnly: preview,
+        previewOnly,
         editor,
         selection: computed(() => context.selection.items.value),
         execution: computed(
@@ -171,6 +174,8 @@ export function modelingTestContext(
   })
   return {
     context,
+    config,
+    previewTools,
     preview,
     resource,
     editor,
