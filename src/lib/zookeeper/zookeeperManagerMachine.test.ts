@@ -2456,6 +2456,35 @@ describe('zookeeperManagerMachine', () => {
       actor.stop()
     })
 
+    it.each([
+      ZookeeperManagerStates.WaitForContinueCheck,
+      ZookeeperManagerStates.ContinueCheck,
+    ])('closes the saved chat while in %s', async (from) => {
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const actor = createActor(zookeeperManagerMachine, {
+        input: { apiToken: 'token' },
+      }).start()
+      actor.send({
+        type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+        refParentSend: vi.fn(),
+      })
+      const socket = ControllableSetupWebSocket.instances[0]
+      await completeSetupToContinueCheck(actor, socket)
+      if (from === ZookeeperManagerStates.ContinueCheck) {
+        actor.send({
+          type: ZookeeperManagerStates.ContinueCheck,
+          projectName: 'zoo-project',
+          projectFiles: [],
+        })
+      }
+      expect(actor.getSnapshot().value).toBe(from)
+      actor.send({ type: ZookeeperManagerTransitions.ConversationClose })
+      expect(actor.getSnapshot().matches(S.Await)).toBe(true)
+      expect(socket.close).toHaveBeenCalledOnce()
+      expect(actor.getSnapshot().context.conversationId).toBeUndefined()
+      actor.stop()
+    })
+
     it('clears conversation state on an intentional close', async () => {
       const ws: TestWebSocket = new TestSocket() as TestWebSocket
       ws.readyState = WebSocket.OPEN

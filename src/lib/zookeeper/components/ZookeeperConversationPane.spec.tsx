@@ -22,6 +22,7 @@ import type {
   ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import { createComposerDrafts } from '@src/lib/zookeeper/composerDrafts'
 import {
   KCL_MIGRATION_PROMPT,
   recordMigrationRestoreCandidate,
@@ -159,6 +160,7 @@ const createFakeController = ({
   showManualConnect?: boolean
 } = {}) => {
   const actor = createFakeActor(actorContext, actorValue)
+  const currentConversationId = signal<string | undefined>()
   const queueSignal = signal<QueuedMessage[]>(queue)
   const clearingSignal = signal(isClearingChat)
   const resumingSignal = signal(isResumingInterruptedTurn)
@@ -180,6 +182,7 @@ const createFakeController = ({
   }
   const controller = {
     actor: actor.actor,
+    currentConversationId,
     isClearingChat: clearingSignal,
     isResumingInterruptedTurn: resumingSignal,
     projectPath: '/projects/cube',
@@ -191,6 +194,7 @@ const createFakeController = ({
   return {
     ...actor,
     ...methods,
+    currentConversationId,
     clearingSignal,
     controller,
     manualConnectSignal,
@@ -231,6 +235,36 @@ beforeEach(() => {
 })
 
 describe('ZookeeperConversationPane', () => {
+  test.each([true, false])(
+    'keeps text typed before a saved chat finishes loading (Home: %s)',
+    (home) => {
+      const fake = createFakeController()
+      fake.currentConversationId.value = 'older'
+      const drafts = createComposerDrafts().drafts
+      render(
+        <TestNavigation>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              composer: home ? { autoFocus: false } : undefined,
+            })}
+          />
+        </TestNavigation>
+      )
+      const key = latestConversationProps().draftKey
+      expect(key).toBe(JSON.stringify(['/projects/cube', 'older']))
+      drafts.get(key!).setText('Keep the bracket')
+      act(() =>
+        fake.setSnapshot({
+          conversationId: 'older',
+          conversation: completedConversation,
+        })
+      )
+      expect(drafts.get(latestConversationProps().draftKey!).text()).toBe(
+        'Keep the bracket'
+      )
+    }
+  )
+
   test('keeps newly assigned conversation IDs on the shared first draft until sending', () => {
     const fake = createFakeController({
       actorContext: {

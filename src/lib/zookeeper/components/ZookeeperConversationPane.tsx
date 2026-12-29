@@ -63,6 +63,9 @@ export const ZookeeperConversationPane = (props: {
   const conversationId = useSelector(actor, (snapshot) => {
     return snapshot.context.conversationId
   })
+  // The selected chat owns typed text even before its socket finishes setup.
+  const draftConversationId =
+    controller.currentConversationId.value ?? conversationId
   useEffect(() => {
     setRestoreRequestId(undefined)
   }, [controller, conversationId])
@@ -218,8 +221,8 @@ export const ZookeeperConversationPane = (props: {
         draftKey={
           props.composer && !hasStartedConversation(controller)
             ? firstPromptKey(controller.projectPath)
-            : conversationId
-              ? conversationKey(controller.projectPath, conversationId)
+            : draftConversationId
+              ? conversationKey(controller.projectPath, draftConversationId)
               : undefined
         }
         isLoading={conversation === undefined}

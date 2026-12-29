@@ -756,6 +756,42 @@ it.each([
   }
 )
 
+it('keeps an unassigned Home draft selected while a saved chat is loading', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const visit = testNavigation(
+    [{ path: '/local/*', loader: () => pending.promise }],
+    { initialEntries: ['/home'] }
+  )
+  const disconnect = router.connect(
+    visit.navigate,
+    visit.navigation.cancelPending
+  )
+  try {
+    const { result } = renderHook(useRecentChatNavigation)
+    const opening = result.current.openChat(
+      {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      },
+      'holes'
+    )
+    expect(await result.current.openChat()).toBe(true)
+    pending.resolve(undefined)
+    expect(await opening).toBe(false)
+    expect(visit.entry.pathname).toBe('/home')
+    expect(sessions.selection.peek()).toBeUndefined()
+    expect(sessions.homeChat.peek().focus).toBe(true)
+  } finally {
+    disconnect()
+    visit.dispose()
+    router.connect(navigate)
+  }
+})
+
 it('leaves no conversation request for a later tab visit after reselecting the original tab', async () => {
   const { queue } = gearChat()
   queue.value = []

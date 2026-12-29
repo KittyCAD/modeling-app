@@ -136,10 +136,13 @@ export function useRecentChatNavigation() {
     // The outgoing composer stays interactive while the project loads. A
     // later New Chat or queued follow-up takes precedence over this visit.
     const existingDraft = sessions.draftRequest.peek()
+    const homeRevision = sessions.homeChat.peek().revision
     const stop = effect(() => {
       const draft = sessions.draftRequest.value
+      const selectedHome = sessions.homeChat.value.revision !== homeRevision
       const queued = source?.queue.value.length
-      if (!queued && (!draft || draft === existingDraft)) return
+      if (!queued && !selectedHome && (!draft || draft === existingDraft))
+        return
       router.cancelPending((entry) => {
         if (entry.state !== state) return false
         const reason = queued && chatBlocker(source)

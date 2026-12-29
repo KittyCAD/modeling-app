@@ -2825,12 +2825,16 @@ export const zookeeperManagerMachine = setup({
     // Must wait because other systems have the data we need for the check.
     [ZookeeperManagerStates.WaitForContinueCheck]: {
       on: {
-        ...transitions([ZookeeperManagerStates.ContinueCheck]),
+        ...transitions([
+          ZookeeperManagerStates.ContinueCheck,
+          ZookeeperManagerTransitions.ConversationClose,
+        ]),
         [ZookeeperManagerTransitions.AttachmentFetch]:
           fetchAttachmentTransition,
       },
     },
     [ZookeeperManagerStates.ContinueCheck]: {
+      on: transitions([ZookeeperManagerTransitions.ConversationClose]),
       invoke: {
         input: (args) => {
           assertEvent(args.event, [ZookeeperManagerStates.ContinueCheck])
