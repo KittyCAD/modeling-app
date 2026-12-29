@@ -1372,7 +1372,9 @@ const prepareToEditOffsetPlane: PrepareToEditCallback = async ({
   ) {
     return { reason: 'Could not find the offset plane to edit' }
   }
-  const planeArg = call?.node.unlabeled
+  const planeArg =
+    call?.node.unlabeled ??
+    call?.node.arguments.find((arg) => arg.label === null)?.arg
   const offsetArg = call && findKwArg('offset', call.node)
 
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
