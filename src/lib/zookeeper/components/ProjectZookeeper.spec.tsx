@@ -31,6 +31,7 @@ vi.mock(
 describe('ProjectZookeeperPane', () => {
   test('binds Mini to the active Design Workspace model as files change', () => {
     const first = {
+      activateCommands: vi.fn(),
       editor: {
         path: '/project/main.kcl',
         codeSignal: signal('first = 1mm'),
@@ -38,6 +39,7 @@ describe('ProjectZookeeperPane', () => {
       selectionRanges: signal({ graphSelections: [], otherSelections: [] }),
     }
     const second = {
+      activateCommands: vi.fn(),
       editor: {
         path: '/project/other.kcl',
         codeSignal: signal('second = 2mm'),
@@ -74,10 +76,16 @@ describe('ProjectZookeeperPane', () => {
 
     const currentCode = pane.props?.getCurrentCode as () => string
     const currentFile = pane.props?.getCurrentFilePath as () => string
+    const activateCommands = pane.props
+      ?.activateCurrentModelingCommands as () => void
     expect(currentCode()).toBe('first = 1mm')
     expect(currentFile()).toBe('/project/main.kcl')
+    activateCommands()
+    expect(first.activateCommands).toHaveBeenCalledOnce()
     document.value = second
     expect(currentCode()).toBe('second = 2mm')
     expect(currentFile()).toBe('/project/other.kcl')
+    activateCommands()
+    expect(second.activateCommands).toHaveBeenCalledOnce()
   })
 })

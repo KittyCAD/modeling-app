@@ -57,6 +57,7 @@ export const ZookeeperConversationPane = (props: {
   selectionRanges: ModelingMachineContext['selectionRanges'] | null
   getCurrentCode?: () => string
   getCurrentFilePath?: () => string
+  activateCurrentModelingCommands?: () => void
   zookeeperMode: SettingsType['app']['zookeeperMode']
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
 }) => {
@@ -170,6 +171,8 @@ export const ZookeeperConversationPane = (props: {
           }
           return sendToZookeeper(prompt, mode, attachments)
         }
+        if (result.status === 'suggested' && !getContextChange())
+          props.activateCurrentModelingCommands?.()
         const application =
           result.status === 'suggested'
             ? await import('@src/lib/localModeling/apply').then(

@@ -109,6 +109,7 @@ export function ZookeeperPane(
         | 'selectionRanges'
         | 'getCurrentCode'
         | 'getCurrentFilePath'
+        | 'activateCurrentModelingCommands'
         | 'zookeeperMode'
         | 'onMlCopilotModeChange'
       >)
@@ -127,6 +128,7 @@ export function ZookeeperPane(
       selectionRanges={props.selectionRanges}
       getCurrentCode={props.getCurrentCode}
       getCurrentFilePath={props.getCurrentFilePath}
+      activateCurrentModelingCommands={props.activateCurrentModelingCommands}
       zookeeperMode={props.zookeeperMode}
       onMlCopilotModeChange={props.onMlCopilotModeChange}
     />

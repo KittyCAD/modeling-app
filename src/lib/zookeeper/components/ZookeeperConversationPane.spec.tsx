@@ -318,9 +318,14 @@ describe('ZookeeperConversationPane', () => {
     })
     applyLocalModelingSuggestion.mockResolvedValue({ status: 'submitted' })
     const fake = createFakeController()
+    const activateCurrentModelingCommands = vi.fn()
     render(
       <TestNavigation>
-        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+        <ZookeeperConversationPane
+          {...createPaneProps(fake.controller, {
+            activateCurrentModelingCommands,
+          })}
+        />
       </TestNavigation>
     )
 
@@ -337,6 +342,10 @@ describe('ZookeeperConversationPane', () => {
         expect.any(Function)
       )
     )
+    expect(activateCurrentModelingCommands).toHaveBeenCalledOnce()
+    expect(
+      activateCurrentModelingCommands.mock.invocationCallOrder[0]
+    ).toBeLessThan(applyLocalModelingSuggestion.mock.invocationCallOrder[0])
     expect(fake.sendOrQueue).not.toHaveBeenCalled()
     expect(await accepted).toBe(true)
   })
