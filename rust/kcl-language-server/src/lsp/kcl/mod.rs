@@ -1092,8 +1092,15 @@ impl Backend {
             return Ok(None);
         };
 
-        // Let's convert the position to a character index.
-        let pos = position_to_char_index(params.position, current_code);
+        // The AST uses byte offsets, but the editor sends UTF-16 columns.
+        let Position { line, character } = params.position;
+        let pos = if let Some(text) = current_code.lines().nth(line as usize).map(RopeSlice::from)
+            && let Ok(column) = text.try_utf16_cu_to_char(character as usize)
+        {
+            position_to_char_index(Position::new(line, 0), current_code) + text.char_to_byte(column)
+        } else {
+            position_to_char_index(params.position, current_code)
+        };
         // Now let's perform the rename on the ast.
         if !program.ast.rename_symbol(new_name, pos) {
             // Nothing was renamed, e.g. the position is on a symbol we can't

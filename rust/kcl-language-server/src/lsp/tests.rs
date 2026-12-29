@@ -2486,6 +2486,42 @@ async fn test_kcl_lsp_rename() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_kcl_lsp_rename_uses_utf16_columns() {
+    use tower_lsp::lsp_types as lsp;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    for (version, label) in [(1, "a"), (2, "猫"), (3, "🚆")] {
+        let prefix = format!(
+            r#"fn item(label?: string = "{}", depth?: number = 1, "#,
+            label.repeat(10)
+        );
+        let start = prefix.encode_utf16().count() as u32;
+        let code = format!("{prefix}piece?: number = 2) {{ return depth + piece }}");
+        let change = did_change_params(&code, version);
+        let uri = change.text_document.uri.clone();
+        server.did_change(change).await;
+
+        let expected = format!("{prefix}height?: number = 2) {{\n  return depth + height\n}}\n");
+        for column in start - 1..=start + 6 {
+            let edit = server
+                .rename(lsp::RenameParams {
+                    text_document_position: lsp::TextDocumentPositionParams {
+                        text_document: lsp::TextDocumentIdentifier { uri: uri.clone() },
+                        position: lsp::Position::new(0, column),
+                    },
+                    new_name: "height".to_string(),
+                    work_done_progress_params: Default::default(),
+                })
+                .await
+                .unwrap();
+            let actual = edit.map(|edit| edit.changes.unwrap()[&uri][0].new_text.clone());
+            let target = (start..=start + 5).contains(&column).then_some(&expected);
+            assert_eq!(actual.as_ref(), target, "{label} at column {column}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_rename_no_hanging_parens() {
     let server = kcl_lsp_server(false).await.unwrap();
 
