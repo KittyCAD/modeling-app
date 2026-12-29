@@ -2,7 +2,7 @@ import { readCommandContribution } from '@src/lib/personalPlugins/commandContrib
 import { slot } from 'plankton'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { personalStorage } from '@src/lib/resources/registry/personal'
-import { replacements } from '@src/lib/projectSession/next/feature'
+import { registryReplacements } from '@src/lib/registryReplacements/registry/coordination'
 import { resourcePluginStorage } from '@src/lib/personalPlugins/registry/storage'
 import { deferOperation } from '@src/lib/commands/operation'
 import toast from 'react-hot-toast'
@@ -47,39 +47,37 @@ const commandAdapter: PersonalContributionAdapter = {
 
 export const createPersonalPluginsExtension = (storage: PluginStorage) =>
   factory({
-    dependencies: {},
-    create: (_, scope) => {
+    dependencies: { enqueue: registryReplacements },
+    create: ({ enqueue }, scope) => {
       const { content, replace } = createPluginPublication(scope)
       const adapters = scope.observe(personalContributionAdaptersFacet)
-      let pending = Promise.resolve()
-      let disposed = false
+      const lifetime = new AbortController()
       const publish = (
         namespace: string,
         runtime: PluginRuntime | undefined,
         source?: PluginSource,
         grants?: ReadonlySet<string>
       ) => {
-        const update = pending.then(async () => {
-          if (disposed)
-            return runtime ? new Error('Plugin host is closed') : undefined
-          const items =
-            runtime && source && grants
-              ? prepareContributions(
-                  runtime,
-                  source.manifest,
-                  namespace,
-                  grants,
-                  adapters.value
-                )
-              : []
-          if (isErr(items)) return items
-          return replace(namespace, runtime ? items : undefined)
-        })
-        pending = update.then(
-          () => {},
-          () => {}
+        return enqueue(
+          async () => {
+            const items =
+              runtime && source && grants
+                ? prepareContributions(
+                    runtime,
+                    source.manifest,
+                    namespace,
+                    grants,
+                    adapters.value
+                  )
+                : []
+            if (isErr(items)) return items
+            return replace(namespace, runtime ? items : undefined)
+          },
+          {
+            signal: lifetime.signal,
+            cancelled: runtime ? new Error('Plugin host is closed') : undefined,
+          }
         )
-        return update
       }
       const installations = createPluginInstallations({
         storage: async () => storage,
@@ -100,23 +98,14 @@ export const createPersonalPluginsExtension = (storage: PluginStorage) =>
         },
         items: [
           content,
-          provide(personalPluginsService, {
-            ...installations,
-            settled: async () => {
-              let previous: Promise<void>
-              do {
-                previous = pending
-                await installations.settled()
-                await pending
-              } while (previous !== pending)
-            },
-          }),
+          provide(personalPluginsService, installations),
           contribute(personalContributionAdaptersFacet, () => commandAdapter),
         ],
         dispose: async () => {
-          disposed = true
+          // Account removal is itself a replacement. Release queued publications
+          // before waiting for the sessions that submitted them.
+          lifetime.abort()
           await installations.dispose()
-          await pending
         },
       }
     },
@@ -125,7 +114,7 @@ export const createPersonalPluginsExtension = (storage: PluginStorage) =>
 // A fresh host owns each account's grants, callbacks and development sessions.
 // Removing its slot withdraws the entire publication before another owner starts.
 export const accountPlugins = factory({
-  dependencies: { collection: personalStorage, enqueue: replacements },
+  dependencies: { collection: personalStorage, enqueue: registryReplacements },
   create({ collection, enqueue }, scope) {
     const current = collection('personal-plugins')
     const active = slot([])

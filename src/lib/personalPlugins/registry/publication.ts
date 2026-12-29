@@ -14,7 +14,7 @@ export function createPluginPublication(
   )
   const published = scope.observe(index)
 
-  // The host serializes replacements across all plugin sessions.
+  // The registry queue covers this read as well as the replacement below.
   async function replace(
     namespace: string,
     items: readonly Extension[] | undefined
