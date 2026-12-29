@@ -316,10 +316,19 @@ export function ModelTree({
   const [query, search] = useState('')
   const firstPart =
     items.find((n) => n.kind === 'Pump') ?? items.find((n) => n.body)
-  const [folded, collapse] = useState<Set<string>>()
+  const [folds, setFolds] = useState<Partial<Record<Mode, Set<string>>>>({})
+  const folded = folds[mode]
+  const collapse = (next: Set<string>) =>
+    setFolds((old) => ({ ...old, [mode]: next }))
   const collapsed = useMemo(() => {
     if (folded) {
       return folded
+    }
+    if (mode === 'Types') {
+      return new Set(items.map((item) => ifcClass(item.kind)))
+    }
+    if (mode === 'Storeys') {
+      return new Set<string>()
     }
     const openPath = new Set(
       firstPart && ancestors(firstPart, items).map((n) => n.id)
@@ -333,11 +342,8 @@ export function ModelTree({
         )
         .map((n) => n.id)
     )
-    for (const item of items) {
-      initial.add(ifcClass(item.kind))
-    }
     return initial
-  }, [items, firstPart, folded])
+  }, [items, firstPart, folded, mode])
   const draftHint = useId()
   const [drafts, setDrafts] = useState(() => new Map<string, Draft>())
   const [submitted, setSubmitted] = useState<{ before: Item; after: Item }>()
@@ -377,16 +383,13 @@ export function ModelTree({
   const visible = new Set(
     items.filter(matches).flatMap((n) => ancestors(n, items).map((a) => a.id))
   )
-  const toggle = (id: string) =>
-    collapse((old) => {
-      const next = new Set(old ?? collapsed)
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
-      return next
-    })
+  const toggle = (id: string) => {
+    const next = new Set(collapsed)
+    if (!next.delete(id)) {
+      next.add(id)
+    }
+    collapse(next)
+  }
   function selectRows(nodes: Item[], group?: string) {
     const err = scene.selectBodies?.(bodyIds(nodes, items))
     if (err) {
@@ -631,7 +634,13 @@ export function ModelTree({
             <button
               type="button"
               onClick={() =>
-                collapse(new Set([...items.map((i) => i.id), ...groups.keys()]))
+                collapse(
+                  new Set(
+                    mode === 'Relations'
+                      ? items.map((i) => i.id)
+                      : groups.keys()
+                  )
+                )
               }
             >
               Collapse all

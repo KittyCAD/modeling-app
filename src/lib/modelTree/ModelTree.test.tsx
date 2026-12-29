@@ -318,3 +318,34 @@ it('cancels a late IFC download when its own copy closes, leaving its sibling op
     download.mockRestore()
   }
 })
+
+it('keeps expansion separate when an assembly ID matches a type group', () => {
+  const rack: Item = {
+    id: 'IfcBeam',
+    parent: 'hall',
+    kind: 'Assembly',
+    name: 'Rack',
+    tag: 'R',
+  }
+  render(
+    <ModelTree
+      items={[...structure, rack, { ...feed, kind: 'Beam', parent: rack.id }]}
+      scene={{}}
+      busy={false}
+      readOnly={false}
+      save={vi.fn()}
+      write={vi.fn()}
+    />
+  )
+  click('Expand IfcBeam')
+  click('Relations')
+  click('Collapse Rack')
+  click('Collapse all')
+  click('Types')
+  expect(button('Collapse IfcBeam')).toHaveAttribute('aria-expanded', 'true')
+  click('Storeys')
+  expect(button('Collapse No storey assigned')).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  )
+})
