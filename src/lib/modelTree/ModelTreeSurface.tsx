@@ -1,3 +1,4 @@
+import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Program, VariableMap } from '@src/lang/wasm'
 import {
@@ -56,6 +57,8 @@ function ModelTreeIntro() {
 
 export function ModelTreeSurface({
   source,
+  sources,
+  current,
   program,
   variables,
   items,
@@ -72,6 +75,8 @@ export function ModelTreeSurface({
 }: {
   program?: Program
   source: string
+  sources?: KclSourceSnapshot
+  current?: () => boolean
   variables?: VariableMap
   items?: Item[]
   connection?: ReactNode
@@ -113,6 +118,7 @@ export function ModelTreeSurface({
   return (
     <ModelTree
       items={rows}
+      sources={sources}
       notice={notice}
       busy={stale}
       needsRender={needsRender}
@@ -132,7 +138,7 @@ export function ModelTreeSurface({
           return save(changes)
         }
       }}
-      write={(signal) => downloadIfc(rows, exportGeometry, signal)}
+      write={(signal) => downloadIfc(rows, exportGeometry, signal, current)}
       scene={{
         close,
         selectedBodies,

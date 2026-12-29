@@ -1,3 +1,7 @@
+import {
+  sameSource,
+  type KclSourceSnapshot,
+} from '@src/lib/kcl/execution/sources'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import {
   canParent,
@@ -24,6 +28,7 @@ import isEqual from 'react-fast-compare'
 import './tree.css'
 
 type Props = {
+  sources?: KclSourceSnapshot
   items: Item[]
   save: (
     item: Item,
@@ -74,12 +79,18 @@ function editableFields({ name, tag, parent, kind, properties }: Item) {
   return { name, tag, parent, kind, props: Object.entries(properties ?? {}) }
 }
 type Fields = ReturnType<typeof editableFields>
-type Draft = { base: Fields; fields: Fields; rowIds: string[] }
+type Draft = {
+  sources?: KclSourceSnapshot
+  base: Fields
+  fields: Fields
+  rowIds: string[]
+}
 
 function Properties({
   item,
   index,
   pending,
+  sources,
   onDraft,
   save,
   disabled,
@@ -87,6 +98,7 @@ function Properties({
 }: {
   item: Item
   index: ReturnType<typeof indexModel>
+  sources?: KclSourceSnapshot
   pending?: Draft
   onDraft: (draft?: Draft) => void
   save: Props['save']
@@ -97,14 +109,27 @@ function Properties({
   const draft = pending?.fields ?? base
   const { props } = draft
   const rowIds = pending?.rowIds ?? props.map(([name]) => name)
-  const conflict = pending && !isEqual(pending.base, base)
+  const sourcesChanged = useMemo(() => {
+    const original = pending?.sources
+    return (
+      !!original &&
+      original !== sources &&
+      (!sources || !sameSource(original, sources))
+    )
+  }, [pending?.sources, sources])
+  const conflict = sourcesChanged || (pending && !isEqual(pending.base, base))
   const [error, setError] = useState('')
   function set(fields: Fields, ids = rowIds) {
     setError('')
     onDraft(
       isEqual(fields, base)
         ? undefined
-        : { base: pending?.base ?? base, fields, rowIds: ids }
+        : {
+            sources: pending?.sources ?? sources,
+            base: pending?.base ?? base,
+            fields,
+            rowIds: ids,
+          }
     )
   }
   const setProps = (props: Fields['props'], ids = rowIds) =>
@@ -184,8 +209,10 @@ function Properties({
       </ol>
       {conflict && (
         <p role="alert">
-          This object changed in KCL. Discard the draft to load the latest
-          values.
+          {sourcesChanged
+            ? 'The KCL source or imports changed.'
+            : 'This object changed in KCL.'}{' '}
+          Discard the draft to load the latest values.
         </p>
       )}
       <fieldset disabled={disabled || conflict}>
@@ -314,6 +341,7 @@ function bodyIds(nodes: Item[], index: ReturnType<typeof indexModel>) {
 }
 
 export function ModelTree({
+  sources,
   items,
   save,
   write,
@@ -727,6 +755,7 @@ export function ModelTree({
               busy && submitted?.before === current ? submitted.after : current
             }
             index={index}
+            sources={sources}
             pending={drafts.get(current.id)}
             onDraft={(draft) => {
               setDrafts((old) => {

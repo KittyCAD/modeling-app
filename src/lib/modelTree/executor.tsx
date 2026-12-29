@@ -87,6 +87,8 @@ export function createIfcExecutor(
       return (
         <ModelTreeSurface
           source={result.contents}
+          sources={data?.sources}
+          current={current}
           program={liveModel?.program}
           items={data?.items}
           executionError={error}

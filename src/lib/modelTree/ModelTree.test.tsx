@@ -416,3 +416,77 @@ it('preserves the original value types across label and value edits', () => {
     Offset: 0,
   })
 })
+
+it.each(['main.kcl', 'helper.kcl'])(
+  'preserves a draft but blocks Apply after %s changes',
+  (path) => {
+    const save = vi.fn()
+    const tree = (changed: string) => (
+      <ModelTree
+        items={[...structure, feed]}
+        sources={{
+          src: 'main.kcl',
+          files: new Map(
+            ['main.kcl', 'helper.kcl'].map((file) => [
+              file,
+              new Uint8Array([file === changed ? 2 : 1]),
+            ])
+          ),
+        }}
+        busy={false}
+        readOnly={false}
+        scene={{}}
+        save={save}
+        write={vi.fn()}
+      />
+    )
+    const { rerender } = render(tree(''))
+    click('Expand all')
+    click('Feed A')
+    click('Edit properties')
+    fill('Tag', 'A2')
+    rerender(tree(''))
+    expect(button('Apply to KCL')).toBeEnabled()
+    rerender(tree(path))
+    expect(screen.getByLabelText('Tag')).toHaveValue('A2')
+    expect(button('Apply to KCL')).toBeDisabled()
+    click('Apply to KCL')
+    expect(save).not.toHaveBeenCalled()
+    click('Discard changes')
+    expect(screen.getByLabelText('Tag')).toHaveValue('A')
+  }
+)
+
+it('keeps selection and property edits local to each tree', () => {
+  const pane = (name: string) => (
+    <div data-testid={name}>
+      <ModelTree
+        items={[...structure, feed, buffer]}
+        scene={{}}
+        busy={false}
+        readOnly={false}
+        save={vi.fn()}
+        write={vi.fn()}
+      />
+    </div>
+  )
+  render(
+    <>
+      {pane('left')}
+      {pane('right')}
+    </>
+  )
+  const edit = (name: string, part: string, value: string) => {
+    const tree = within(screen.getByTestId(name))
+    for (const label of ['Expand all', part, 'Edit properties'])
+      fireEvent.click(tree.getByRole('button', { name: label }))
+    fireEvent.change(tree.getByLabelText('Tag'), { target: { value } })
+    return tree
+  }
+  const left = edit('left', 'Feed A', 'left draft')
+  const right = edit('right', 'Buffer B', 'right draft')
+  expect(left.getByLabelText('Tag')).toHaveValue('left draft')
+  expect(right.getByLabelText('Tag')).toHaveValue('right draft')
+  fireEvent.click(left.getByRole('button', { name: 'Discard changes' }))
+  expect(right.getByLabelText('Tag')).toHaveValue('right draft')
+})

@@ -1,3 +1,4 @@
+import { createEditorDocument } from '@src/lib/editors/document'
 import { EditorState } from '@codemirror/state'
 import { parse, resultIsOk } from '@src/lang/wasm'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -144,6 +145,15 @@ it('reads KCL edits and writes tag, property and parent changes back to the sour
   })
   const updated = applyChanges(source, edits)
   expect(updated.split('leftRail = {')[0]).toBe(source.split('leftRail = {')[0])
+  const editor = createEditorDocument(source)
+  try {
+    editor.document.dispatch({ changes: edits })
+    expect(editor.document.contents.peek()).toBe(updated)
+    expect(editor.document.undo()).toBe(true)
+    expect(editor.document.contents.peek()).toBe(source)
+  } finally {
+    editor.dispose()
+  }
   expect(updated).toContain('body = renamedBody')
   expect(updated).toContain('children = [leftRail, members]')
 

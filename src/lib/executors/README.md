@@ -116,6 +116,36 @@ The final release closes it even if the editor stays open. Withdrawal cancels
 borrowers and closes the resource, as does executor shutdown. A release from
 an older lifetime cannot close a replacement.
 
+### Worked example — Model Tree
+
+[Model Tree](../modelTree/executor.tsx) derives the hierarchy from evaluated
+variables. Its Plankton factory observes the KCL service so a replacement
+provider installs a new dependency object. The computation shares the
+evaluation's revision and has no download side effects.
+
+```ts
+const tree = defineExecutorCapability({
+  id: 'kcl.model-tree',
+  matches: geometry.evaluation.matches,
+  revision: geometry.evaluation.revision,
+  async execute(_contents, { requireResult }) {
+    const result = await requireResult(geometry.evaluation)
+    if (result instanceof Error) return result
+    return { ...result, items: readKclModel(result.model.variables) }
+  },
+})
+```
+
+An explicit request can run without a pane. [KCL](../kcl/README.md#reading-evaluations-and-using-live-geometry)
+can reuse captured data or borrow a temporary connection. A mounted Area
+retains live evaluation access and schedules the tree only when KCL reports
+a current model. Two Areas share that evaluation and the tree computation.
+Each owns its selection, drafts and download cancellation.
+
+Apply checks the draft's source files and writes through the originating
+Editor so undo belongs to that document. Write IFC checks the displayed
+result and its live model before exporting and again before download.
+
 ### Variables and source capture
 
 [Variables](../kcl/registry/variables.ts) requests `kcl.execution` with
