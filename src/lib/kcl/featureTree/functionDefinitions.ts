@@ -42,6 +42,10 @@ export function withFunctionDefinitions(
 ) {
   const definitions = functionDefinitions(program)
   if (!definitions.length) return roots
+  const starts = Uint32Array.from(
+    definitions,
+    (definition) => definition.sourceRange[0]
+  )
   const result: RowNode[] = []
   let next = 0
   function insertBefore(start: number) {
@@ -58,40 +62,17 @@ export function withFunctionDefinitions(
     }
   }
   for (const root of roots) {
-    if (root.row || !root.getChildren || next === definitions.length) {
+    if (!root.parameterRuns || next === definitions.length) {
       const item = root.row?.item
       if (item && 'sourceRange' in item) insertBefore(item.sourceRange[0])
       result.push(root)
       continue
     }
 
-    // Only parameter groups can span a definition. Keep other branches lazy.
-    const parameters = root.getChildren()
-    let from = 0
-    function flush(end: number) {
-      if (end === from) return
-      const children = parameters.slice(from, end)
-      // Match MIN_VARIABLE_GROUP in feature_tree.rs.
-      if (children.length < 5) result.push(...children)
-      else
-        result.push({
-          key: `${root.key}-${from}`,
-          childCount: children.length,
-          getChildren: () => children,
-        })
-      from = end
+    for (const run of root.parameterRuns(starts.subarray(next))) {
+      insertBefore(run.start)
+      result.push(...run.rows)
     }
-    parameters.forEach((parameter, index) => {
-      const item = parameter.row?.item
-      if (
-        item?.type === 'VariableDeclaration' &&
-        definitions[next]?.sourceRange[0] < item.sourceRange[0]
-      ) {
-        flush(index)
-        insertBefore(item.sourceRange[0])
-      }
-    })
-    flush(parameters.length)
   }
   insertBefore(Infinity)
   return result

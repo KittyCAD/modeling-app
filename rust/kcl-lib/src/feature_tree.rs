@@ -17,6 +17,17 @@ use crate::ModuleId;
 use crate::SourceRange;
 pub use crate::execution::OperationsByModule;
 
+const MIN_VARIABLE_GROUP: usize = 5;
+
+/// A slice of a parameter group between visible function definitions.
+#[derive(Serialize)]
+pub struct ParameterRun {
+    start: usize,
+    offset: usize,
+    count: usize,
+    grouped: bool,
+}
+
 /// Own one execution's history. Only build the index if a consumer queries it.
 pub struct FeatureTreeReader {
     history: OperationsByModule,
@@ -53,14 +64,53 @@ impl FeatureTreeReader {
     }
 
     pub fn children(&self, id: FeatureTreeNodeId) -> Vec<FeatureTreeRow<'_>> {
+        self.child_rows(id, 0, None)
+    }
+
+    pub fn child_rows(&self, id: FeatureTreeNodeId, offset: usize, count: Option<usize>) -> Vec<FeatureTreeRow<'_>> {
         match self.tree().nodes.get(id.0).map(|node| &node.kind) {
             Some(
                 FeatureTreeNodeType::VariableGroup { children }
                 | FeatureTreeNodeType::ModuleInstance { children, .. }
                 | FeatureTreeNodeType::SketchBlock { children, .. },
-            ) => self.rows(children),
+            ) => {
+                let children = children.get(offset..).unwrap_or_default();
+                self.rows(&children[..count.unwrap_or(children.len()).min(children.len())])
+            }
             _ => Vec::new(),
         }
+    }
+
+    /// Only return boundaries. The caller fetches values for expanded runs or standalone rows.
+    pub fn parameter_runs(&self, id: FeatureTreeNodeId, definitions: &[u32]) -> Vec<ParameterRun> {
+        let Some(FeatureTreeNodeType::VariableGroup { children }) = self.tree().nodes.get(id.0).map(|node| &node.kind)
+        else {
+            return Vec::new();
+        };
+        let mut runs: Vec<ParameterRun> = Vec::new();
+        let mut definitions = definitions.iter().peekable();
+        for (offset, &child) in children.iter().enumerate() {
+            let Some(Operation::VariableDeclaration { source_range, .. }) = self.operation(child) else {
+                continue;
+            };
+            let start = source_range.start();
+            let mut split = false;
+            while definitions.next_if(|&&position| (position as usize) < start).is_some() {
+                split = true;
+            }
+            if !split && let Some(run) = runs.last_mut() {
+                run.count += 1;
+                run.grouped = run.count >= MIN_VARIABLE_GROUP;
+            } else {
+                runs.push(ParameterRun {
+                    start,
+                    offset,
+                    count: 1,
+                    grouped: false,
+                });
+            }
+        }
+        runs
     }
 
     pub fn operation(&self, id: FeatureTreeNodeId) -> Option<&Operation> {
@@ -265,7 +315,6 @@ impl Builder {
     }
 
     fn append_module(&mut self, module_id: ModuleId, operations: &[Operation]) -> Vec<FeatureTreeNodeId> {
-        const MIN_VARIABLE_GROUP: usize = 5;
         let tree = &mut self.tree;
         let mut roots = Vec::new();
         let pending_start = self.pending.len();

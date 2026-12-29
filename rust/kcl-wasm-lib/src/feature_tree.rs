@@ -32,8 +32,21 @@ impl WasmFeatureTreeReader {
     }
 
     #[wasm_bindgen(js_name = getChildren)]
-    pub fn get_children(&self, id: JsValue) -> Result<JsValue, JsValue> {
-        serialize(&node_id(id).map(|id| self.0.children(id)).unwrap_or_default())
+    pub fn get_children(&self, id: JsValue, offset: Option<usize>, count: Option<usize>) -> Result<JsValue, JsValue> {
+        serialize(
+            &node_id(id)
+                .map(|id| self.0.child_rows(id, offset.unwrap_or_default(), count))
+                .unwrap_or_default(),
+        )
+    }
+
+    #[wasm_bindgen(js_name = getParameterRuns)]
+    pub fn get_parameter_runs(&self, id: JsValue, definitions: &[u32]) -> Result<JsValue, JsValue> {
+        serialize(
+            &node_id(id)
+                .map(|id| self.0.parameter_runs(id, definitions))
+                .unwrap_or_default(),
+        )
     }
 
     #[wasm_bindgen(js_name = getOperation)]

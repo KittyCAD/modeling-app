@@ -28,6 +28,9 @@ export interface RowNode {
   moduleId?: number
   childCount: number
   getChildren?: () => RowNode[]
+  parameterRuns?: (
+    definitions: Uint32Array
+  ) => { start: number; rows: RowNode[] }[]
 }
 
 export function featureTreeRoots(
@@ -54,7 +57,32 @@ function queryRows(
         ? () => queryRows(reader, reader.getChildren(node.id))
         : undefined,
     }
-    if (!metadata) return { key: `parameters-${index}`, ...branch }
+    if (!metadata) {
+      const key = `parameters-${index}`
+      return {
+        key,
+        ...branch,
+        parameterRuns: (definitions: Uint32Array) =>
+          reader
+            .getParameterRuns(node.id, definitions)
+            .map(({ start, offset, count, grouped }) => {
+              const getChildren = () =>
+                queryRows(reader, reader.getChildren(node.id, offset, count))
+              return {
+                start,
+                rows: grouped
+                  ? [
+                      {
+                        key: `${key}-${offset}`,
+                        childCount: count,
+                        getChildren,
+                      },
+                    ]
+                  : getChildren(),
+              }
+            }),
+      }
+    }
 
     const item: DisplayOperation =
       metadata.type === 'FunctionCall' || metadata.type === 'SketchBlock'
