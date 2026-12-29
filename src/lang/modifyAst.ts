@@ -613,15 +613,18 @@ export function replaceCallInPlace(
 ) {
   // Until selection edits can roll back, reconstructed selections are
   // display-only. Drop them, then restore the originals at their old positions.
-  const isLabeledSelectionArgument = (argument: LabeledArg) =>
-    argument.label !== null &&
-    labeledSelectionArgNames.includes(argument.label.name)
+  const preserveFirst =
+    preserveUnlabeledArgument && existingCall.arguments[0]?.label === null
+  const shouldPreserveArgument = (argument: LabeledArg) =>
+    argument.label === null
+      ? preserveFirst
+      : labeledSelectionArgNames.includes(argument.label.name)
   const mergedArguments = replacementCall.arguments.filter(
-    (argument) => !isLabeledSelectionArgument(argument)
+    (argument) => !shouldPreserveArgument(argument)
   )
 
   for (const [index, argument] of existingCall.arguments.entries()) {
-    if (isLabeledSelectionArgument(argument)) {
+    if (shouldPreserveArgument(argument)) {
       mergedArguments.splice(index, 0, structuredClone(argument))
     }
   }
@@ -633,6 +636,7 @@ export function replaceCallInPlace(
         : replacementCall.unlabeled
     ),
     arguments: mergedArguments,
+    ...(preserveFirst && { nonCodeMeta: existingCall.nonCodeMeta }),
   })
 }
 
