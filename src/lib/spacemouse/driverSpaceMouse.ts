@@ -1,5 +1,5 @@
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
-import { isErr, reportRejection } from '@src/lib/trap'
+import { isErr } from '@src/lib/trap'
 import {
   type Box3,
   Matrix4,
@@ -39,14 +39,6 @@ export type SpaceMouseScene = {
 }
 
 type ThreeDconnexionInstance = {
-  session: {
-    call: (
-      procedure: string,
-      instance: string,
-      properties: unknown
-    ) => Promise<unknown>
-  } | null
-  _3dcontroller: number | string | null
   connect: () => number
   create3dmouse: (canvas: HTMLElement, name: string) => void
   update3dcontroller: (options: unknown) => void
@@ -107,18 +99,12 @@ function loadDriverScript(): Promise<ThreeDconnexionConstructor | Error> {
 export class DriverSpaceMouseController {
   private spaceMouse: ThreeDconnexionInstance | null = null
   private disposed = false
+  private driverReady = false
+  private moving = false
   private frame: number | undefined
   private finishConnecting: ((result?: Error) => void) | undefined
-  private cameraRevision = 0
-  private syncedCameraRevision = 0
+  private cameraSync: 'current' | 'changed' | 'refresh-requested' = 'current'
   private applyingDriverUpdate = false
-  private cameraSync:
-    | {
-        session: NonNullable<ThreeDconnexionInstance['session']>
-        controller: NonNullable<ThreeDconnexionInstance['_3dcontroller']>
-        pending: boolean
-      }
-    | undefined
   private readonly removeCameraChangeListener: () => void
 
   constructor(
@@ -127,10 +113,12 @@ export class DriverSpaceMouseController {
     private readonly onDisconnected: (reason: string) => void
   ) {
     this.removeCameraChangeListener = controls.cameraChange.add(() => {
-      if (!this.applyingDriverUpdate) this.cameraRevision += 1
+      if (!this.applyingDriverUpdate) this.cameraSync = 'changed'
     })
-    controls.domElement.addEventListener('blur', this.onStopMotion)
-    window.addEventListener('blur', this.onStopMotion)
+    controls.domElement.addEventListener('blur', this.pauseFrames)
+    controls.domElement.addEventListener('focus', this.resumeFrames)
+    window.addEventListener('blur', this.pauseFrames)
+    window.addEventListener('focus', this.resumeFrames)
     document.addEventListener('visibilitychange', this.onVisibilityChange)
   }
 
@@ -165,13 +153,14 @@ export class DriverSpaceMouseController {
   dispose() {
     if (this.disposed) return
     this.disposed = true
-    this.cameraSync = undefined
     this.removeCameraChangeListener()
     this.onStopMotion()
     this.finishConnecting?.(new Error('SpaceMouse connection cancelled.'))
     this.closeDriver()
-    this.controls.domElement.removeEventListener('blur', this.onStopMotion)
-    window.removeEventListener('blur', this.onStopMotion)
+    this.controls.domElement.removeEventListener('blur', this.pauseFrames)
+    this.controls.domElement.removeEventListener('focus', this.resumeFrames)
+    window.removeEventListener('blur', this.pauseFrames)
+    window.removeEventListener('focus', this.resumeFrames)
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
   }
 
@@ -197,83 +186,54 @@ export class DriverSpaceMouseController {
   private canNavigate() {
     return (
       this.isViewportActive() &&
-      this.cameraRevision === this.syncedCameraRevision &&
-      !this.controls.isDragging &&
-      !this.controls.isFovAnimationInProgress
+      this.cameraSync === 'current' &&
+      !this.isCameraBusy()
     )
   }
 
+  private isCameraBusy() {
+    return this.controls.isDragging || this.controls.isFovAnimationInProgress
+  }
+
   private onVisibilityChange = () => {
-    if (document.hidden) this.onStopMotion()
+    if (document.hidden) this.pauseFrames()
+    else this.resumeFrames()
   }
 
   private render = (time: number) => {
     this.frame = undefined
-    if (!this.isViewportActive()) return
-    if (
-      this.cameraSync &&
-      !this.controls.isDragging &&
-      !this.controls.isFovAnimationInProgress
-    ) {
-      if (this.cameraRevision !== this.syncedCameraRevision) {
-        this.syncCameraToDriver().catch(reportRejection)
+    if (!this.moving || !this.isViewportActive()) return
+    if (this.driverReady && !this.isCameraBusy()) {
+      if (this.cameraSync === 'changed') {
+        this.cameraSync = 'refresh-requested'
+        // Interrupt a held gesture so Navlib re-reads the camera before moving it.
+        this.spaceMouse?.update3dcontroller({ motion: false })
       } else {
         this.spaceMouse?.update3dcontroller({ frame: { time } })
       }
     }
-    // Keep the clock running during mouse interaction so a held puck resumes.
-    this.frame = window.requestAnimationFrame(this.render)
+    this.resumeFrames()
   }
 
-  private async syncCameraToDriver() {
-    const sync = this.cameraSync
-    if (!sync || sync.pending) return
-    const isCurrent = () =>
-      this.cameraSync === sync &&
-      this.spaceMouse?.session === sync.session &&
-      this.spaceMouse._3dcontroller === sync.controller
-    const revision = this.cameraRevision
-    sync.pending = true
-    try {
-      // The SDK's update helper hides the RPC promise. Wait for the cache update
-      // before accepting any more camera writes from the navigation library.
-      await sync.session.call(
-        '3dx_rpc:update',
-        `3dconnexion:3dcontroller/${sync.controller}`,
-        {
-          view: {
-            affine: this.getViewMatrix(),
-            target: this.getViewTarget(),
-            perspective: this.getPerspective(),
-            rotatable: this.getViewRotatable(),
-            ...(this.getPerspective()
-              ? { fov: this.getFov(), frustum: this.getViewFrustum() }
-              : { extents: this.getViewExtents() }),
-          },
-        }
-      )
-      if (isCurrent()) this.syncedCameraRevision = revision
-    } catch (error) {
-      if (isCurrent())
-        this.onDisconnect(
-          error instanceof Error
-            ? error.message
-            : 'Unable to synchronize the SpaceMouse camera.'
-        )
-    } finally {
-      sync.pending = false
-    }
-  }
-
-  onStartMotion() {
-    if (this.frame === undefined && this.isViewportActive()) {
+  private resumeFrames = () => {
+    if (this.moving && this.frame === undefined && this.isViewportActive()) {
       this.frame = window.requestAnimationFrame(this.render)
     }
   }
 
-  onStopMotion = () => {
+  private pauseFrames = () => {
     if (this.frame !== undefined) window.cancelAnimationFrame(this.frame)
     this.frame = undefined
+  }
+
+  onStartMotion() {
+    this.moving = true
+    this.resumeFrames()
+  }
+
+  onStopMotion() {
+    this.moving = false
+    this.pauseFrames()
   }
 
   onConnect() {
@@ -282,9 +242,9 @@ export class DriverSpaceMouseController {
       this.closeDriver()
       return
     }
-    if (this.cameraSync) {
-      this.cameraSync = undefined
-      this.cameraRevision += 1
+    if (this.driverReady) {
+      this.driverReady = false
+      this.cameraSync = 'changed'
     }
     this.spaceMouse?.create3dmouse(
       this.controls.domElement,
@@ -293,7 +253,7 @@ export class DriverSpaceMouseController {
   }
 
   onDisconnect(reason: string) {
-    this.cameraSync = undefined
+    this.driverReady = false
     this.onStopMotion()
     const connecting = this.finishConnecting !== undefined
     this.finishConnecting?.(new Error(reason || CONNECT_ERROR))
@@ -306,14 +266,8 @@ export class DriverSpaceMouseController {
       this.closeDriver()
       return
     }
-    const driver = this.spaceMouse
-    if (!driver?.session || driver._3dcontroller === null) return
-    this.cameraSync = {
-      session: driver.session,
-      controller: driver._3dcontroller,
-      pending: false,
-    }
-    driver.update3dcontroller({ frame: { timingSource: 1 } })
+    this.driverReady = true
+    this.spaceMouse?.update3dcontroller({ frame: { timingSource: 1 } })
     this.finishConnecting?.()
   }
 
@@ -352,6 +306,9 @@ export class DriverSpaceMouseController {
   getViewMatrix() {
     const camera = this.controls.camera
     camera.updateMatrixWorld(true)
+    if (this.isViewportActive() && !this.isCameraBusy()) {
+      this.cameraSync = 'current'
+    }
     return camera.matrixWorld.toArray()
   }
 

@@ -27,16 +27,6 @@ class FakeDriver {
   update3dcontroller = vi.fn()
   delete3dmouse = vi.fn()
   close = vi.fn()
-  _3dcontroller = 1
-  session = {
-    call: vi.fn(
-      (
-        _procedure: string,
-        _instance: string,
-        _properties: unknown
-      ): Promise<unknown> => Promise.resolve()
-    ),
-  }
 
   constructor(readonly client: DriverSpaceMouseController) {
     FakeDriver.instances.push(this)
@@ -352,6 +342,57 @@ describe('SpaceMouse local camera', () => {
 })
 
 describe('SpaceMouse connection lifecycle', () => {
+  it('navigates from the fresh camera pose after a view reset', async () => {
+    vi.useFakeTimers()
+    const { driver, controls, camera } = setup()
+    const connection = driver.connect()
+    await Promise.resolve()
+    const sdk = FakeDriver.instances[0]
+    sdk.client.onConnect()
+    sdk.client.on3dmouseCreated()
+    await connection
+
+    camera.position.x = 50
+    controls.onCameraChange()
+    const resetView = new Matrix4().fromArray(sdk.client.getViewMatrix())
+    sdk.client.onStartMotion()
+    vi.advanceTimersToNextFrame()
+    expect(sdk.update3dcontroller).toHaveBeenLastCalledWith({
+      frame: { time: expect.any(Number) },
+    })
+    sdk.client.setViewMatrix(resetView.setPosition(51, 0, 100).toArray())
+    expect(camera.position.x).toBe(51)
+    driver.dispose()
+  })
+
+  it('resumes a held puck when focus returns from the view menu', async () => {
+    vi.useFakeTimers()
+    const { driver, canvas } = setup()
+    const connection = driver.connect()
+    await Promise.resolve()
+    const sdk = FakeDriver.instances[0]
+    sdk.client.onConnect()
+    sdk.client.on3dmouseCreated()
+    await connection
+
+    sdk.client.onStartMotion()
+    vi.advanceTimersToNextFrame()
+    sdk.update3dcontroller.mockClear()
+
+    const menu = document.createElement('button')
+    document.body.appendChild(menu)
+    menu.focus()
+    vi.advanceTimersToNextFrame()
+    expect(sdk.update3dcontroller).not.toHaveBeenCalled()
+
+    canvas.focus()
+    vi.advanceTimersToNextFrame()
+    expect(sdk.update3dcontroller).toHaveBeenCalledExactlyOnceWith({
+      frame: { time: expect.any(Number) },
+    })
+    driver.dispose()
+  })
+
   const busyFlags: Array<'isDragging' | 'isFovAnimationInProgress'> = [
     'isDragging',
     'isFovAnimationInProgress',
@@ -417,12 +458,8 @@ describe('SpaceMouse connection lifecycle', () => {
     }
   )
 
-  it('rebases cached Navlib motion after mouse navigation and ignores old replies', async () => {
-    const frames: FrameRequestCallback[] = []
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-      frames.push(callback)
-      return frames.length
-    })
+  it('refreshes a held gesture after mouse navigation before accepting more input', async () => {
+    vi.useFakeTimers()
     const { driver, controls, camera } = setup()
     const connection = driver.connect()
     await Promise.resolve()
@@ -440,93 +477,43 @@ describe('SpaceMouse connection lifecycle', () => {
         sdk.client.setViewMatrix(cached.toArray())
       }
     )
-    const acknowledgement = Promise.withResolvers<unknown>()
-    sdk.session.call.mockReturnValue(acknowledgement.promise)
     sdk.client.onStartMotion()
-    frames.shift()?.(16)
+    vi.advanceTimersToNextFrame()
     expect(camera.position.x).toBe(1)
 
     controls.isDragging = true
     camera.position.x += 50
     controls.target.x += 50
     controls.onCameraChange()
-    const newView = driver.getViewMatrix()
     sdk.client.setViewMatrix(cached.toArray())
     expect(camera.position.x).toBe(51)
-    frames.shift()?.(32)
+    vi.advanceTimersToNextFrame()
+    expect(sdk.update3dcontroller).not.toHaveBeenCalledWith({ motion: false })
+
     controls.isDragging = false
-    frames.shift()?.(48)
-    expect(sdk.session.call).toHaveBeenCalledWith(
-      '3dx_rpc:update',
-      '3dconnexion:3dcontroller/1',
-      {
-        view: {
-          affine: newView,
-          target: [51, 0, 0],
-          perspective: true,
-          rotatable: true,
-          fov: Math.PI / 4,
-          frustum: driver.getViewFrustum(),
-        },
-      }
-    )
+    sdk.update3dcontroller.mockClear()
+    vi.advanceTimersToNextFrame()
     sdk.client.setViewMatrix(cached.toArray())
-    frames.shift()?.(64)
+    vi.advanceTimersToNextFrame()
     expect(camera.position.x).toBe(51)
-    expect(sdk.session.call).toHaveBeenCalledOnce()
+    expect(sdk.update3dcontroller).toHaveBeenNthCalledWith(1, {
+      motion: false,
+    })
+    expect(sdk.update3dcontroller).toHaveBeenNthCalledWith(2, {
+      frame: { time: expect.any(Number) },
+    })
 
-    cached.fromArray(newView)
-    acknowledgement.resolve(undefined)
-    await Promise.resolve()
-    frames.shift()?.(80)
+    cached.fromArray(sdk.client.getViewMatrix())
+    vi.advanceTimersToNextFrame()
     expect(camera.position.x).toBe(52)
-    frames.shift()?.(96)
+    vi.advanceTimersToNextFrame()
     expect(camera.position.x).toBe(53)
-    expect(sdk.session.call).toHaveBeenCalledOnce()
     driver.dispose()
   })
 
-  it('keeps newer camera changes pending when an older cache update completes', async () => {
-    const frames: FrameRequestCallback[] = []
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-      frames.push(callback)
-      return frames.length
-    })
-    const { driver, controls, camera } = setup()
-    const connection = driver.connect()
-    await Promise.resolve()
-    const sdk = FakeDriver.instances[0]
-    sdk.client.on3dmouseCreated()
-    await connection
-    const first = Promise.withResolvers<unknown>()
-    const second = Promise.withResolvers<unknown>()
-    sdk.session.call
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise)
-    driver.onStartMotion()
-    camera.position.x = 10
-    controls.onCameraChange()
-    frames.shift()?.(16)
-    camera.position.x = 20
-    controls.onCameraChange()
-    first.resolve(undefined)
-    await Promise.resolve()
-    driver.setViewMatrix(new Matrix4().makeTranslation(10, 0, 100).toArray())
-    expect(camera.position.x).toBe(20)
-    frames.shift()?.(32)
-    expect(sdk.session.call).toHaveBeenCalledTimes(2)
-    second.resolve(undefined)
-    await Promise.resolve()
-    frames.shift()?.(48)
-    expect(sdk.update3dcontroller).toHaveBeenLastCalledWith({
-      frame: { time: 48 },
-    })
-    driver.dispose()
-  })
-
-  it.each(['resolve', 'reject'] as const)(
-    'resynchronizes after reconnect and ignores old RPCs that %s later',
-    async (settle) => {
+  it.each(['the next gesture', 'a replacement controller'] as const)(
+    'recovers with %s when the driver never responds to the refresh',
+    async (recovery) => {
       vi.useFakeTimers()
       const { driver, controls, camera, disconnected } = setup()
       const connection = driver.connect()
@@ -536,37 +523,33 @@ describe('SpaceMouse connection lifecycle', () => {
       sdk.client.on3dmouseCreated()
       await connection
 
-      const oldUpdate = Promise.withResolvers<unknown>()
-      sdk.session.call.mockReturnValue(oldUpdate.promise)
-      driver.onStartMotion()
+      sdk.client.onStartMotion()
       camera.position.x = 10
       controls.onCameraChange()
       vi.advanceTimersToNextFrame()
-      expect(sdk.session.call).toHaveBeenCalledOnce()
+      expect(sdk.update3dcontroller).toHaveBeenLastCalledWith({ motion: false })
 
-      const newUpdate = Promise.withResolvers<unknown>()
-      sdk.session = { call: vi.fn().mockReturnValue(newUpdate.promise) }
-      sdk.client.onConnect()
-      sdk._3dcontroller = 2
-      sdk.client.on3dmouseCreated()
+      if (recovery === 'a replacement controller') {
+        sdk.client.onConnect()
+        sdk.client.on3dmouseCreated()
+      } else {
+        sdk.client.onStopMotion()
+      }
+      camera.position.x = 20
+      controls.onCameraChange()
+      const move = new Matrix4().makeTranslation(21, 0, 100).toArray()
+      sdk.client.setViewMatrix(move)
+      expect(camera.position.x).toBe(20)
+
+      sdk.client.getViewMatrix()
+      sdk.client.onStartMotion()
       vi.advanceTimersToNextFrame()
-      expect(sdk.session.call).toHaveBeenCalledExactlyOnceWith(
-        '3dx_rpc:update',
-        '3dconnexion:3dcontroller/2',
-        expect.objectContaining({ view: expect.any(Object) })
-      )
-
-      const move = new Matrix4().makeTranslation(11, 0, 100).toArray()
-      driver.setViewMatrix(move)
-      expect(camera.position.x).toBe(10)
-
-      newUpdate.resolve(undefined)
-      await Promise.resolve()
-      oldUpdate[settle](new Error('Previous session closed'))
-      await Promise.resolve()
+      expect(sdk.update3dcontroller).toHaveBeenLastCalledWith({
+        frame: { time: expect.any(Number) },
+      })
+      sdk.client.setViewMatrix(move)
+      expect(camera.position.x).toBe(21)
       expect(disconnected).not.toHaveBeenCalled()
-      driver.setViewMatrix(move)
-      expect(camera.position.x).toBe(11)
       driver.dispose()
     }
   )
