@@ -1,6 +1,7 @@
 import type { ImportPath } from '@rust/kcl-lib/bindings/ImportPath'
 import type { KclProject } from '@rust/kcl-lib/bindings/ModelingCmd'
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import { traverse } from '@src/lang/queryAst'
 import { parse, resultIsOk } from '@src/lang/wasm'
 import { FILE_EXT, PROJECT_ENTRYPOINT } from '@src/lib/constants'
@@ -9,9 +10,10 @@ import { getRelativePathIfContained, toWebSafePath } from '@src/lib/paths'
 import { isErr } from '@src/lib/trap'
 
 export async function gatherKclProjectSource(
-  kclManager: KclManager
+  kclManager: Pick<InteractionInputs, 'rustContext' | 'project'> &
+    Pick<ModelingResults, 'code' | 'path'>
 ): Promise<KclProject> {
-  const projectPath = kclManager.systemDeps.project.peek()?.path
+  const projectPath = kclManager.project.peek()?.path
   const relativePath = (path: string) => {
     const relative =
       projectPath && getRelativePathIfContained(projectPath, path)
