@@ -44,6 +44,11 @@ function handleExecuteError(e: unknown): ExecutionResultMock {
   }
 }
 
+export type MockExecution = Pick<
+  RustContext,
+  'settingsActor' | 'executeMock' | 'waitForAllEngineModelingCommands'
+>
+
 export async function executeAstMock({
   ast,
   rustContext,
@@ -52,7 +57,7 @@ export async function executeAstMock({
   callbacks,
 }: {
   ast: Node<Program>
-  rustContext: RustContext
+  rustContext: MockExecution
   path?: string
   usePrevMemory?: boolean
   callbacks?: ExecCallbacks

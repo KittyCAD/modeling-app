@@ -416,11 +416,16 @@ export async function openMachineModelingOwner(
         defaultUnit: context.settings.current.peek().modeling.defaultUnit,
       },
     }
-    const reviewInputs = {
-      geometry,
+    const reviewInputs: ModelingCommands['review'] = () => ({
+      connected: manager.connection?.connected ?? false,
+      ast: results.ast,
+      code: results.code,
+      artifactGraph: results.artifactGraph,
+      variables: results.variables,
+      fileSettings: results.fileSettings,
       engineCommandManager: manager,
       rustContext: rust,
-    }
+    })
     // Every output path belongs to this view, even while a file picker is open.
     function captureOutput() {
       const sources = scene.runtime.sources.peek()
@@ -475,7 +480,9 @@ export async function openMachineModelingOwner(
         sketchTools: context.sketchTools,
         isSceneCurrent: () => context.scene.peek() === scene,
         rebuildAfterSketch: rebuild,
-        ...reviewInputs,
+        geometry,
+        engineCommandManager: manager,
+        rustContext: rust,
         sketchModel: {
           ...edit,
           get code() {

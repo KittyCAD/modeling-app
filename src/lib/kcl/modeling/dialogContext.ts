@@ -1,3 +1,4 @@
+import type { CodemodPreview } from '@src/lang/modifyAst/modelingCodemod'
 import type {
   ModelingMachineInput,
   Store,
@@ -43,9 +44,6 @@ export function modelingContext(value: unknown) {
 export type ModelingCommands = {
   id: string
   event: ModelingCommand
-  review: Pick<
-    ModelingMachineInput,
-    'geometry' | 'rustContext' | 'engineCommandManager'
-  >
+  review: () => CodemodPreview
   context: ModelingDialogContext
 }

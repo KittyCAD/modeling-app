@@ -31,7 +31,7 @@ import { baseUnitToNumericSuffix } from '@src/lang/wasm'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { getCalculatedKclExpressionValue } from '@src/lib/kclHelpers'
-import type RustContext from '@src/lib/rustContext'
+import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
 import { normalizeEntityReference } from '@src/lib/selections'
 import { isErr } from '@src/lib/trap'
 import {
@@ -49,6 +49,8 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+
+type GeometryQueries = Pick<ConnectionManager, 'sendSceneCommand'>
 
 type Axis = 'x' | 'y' | 'z'
 type GdtFramePlane =
@@ -492,7 +494,7 @@ function getNormalFromPlanarFace(face: FaceIsPlanar): Point3d | undefined {
 }
 
 async function getGeometryData<T extends ModelingCmd['type']>(
-  engine: ConnectionManager,
+  engine: GeometryQueries,
   cmd: ModelingCmd & { type: T }
 ) {
   try {
@@ -514,7 +516,7 @@ async function getGeometryData<T extends ModelingCmd['type']>(
 
 export async function queryDistanceEdgeReferences(
   selections: Selections | undefined,
-  engine: ConnectionManager
+  engine: GeometryQueries
 ) {
   const references = new Map<
     ArtifactId,
@@ -541,7 +543,7 @@ export async function queryDistanceEdgeReferences(
 }
 
 async function getPlanarFaceNormal(
-  engine: ConnectionManager,
+  engine: GeometryQueries,
   entityId: ArtifactId
 ): Promise<Point3d | undefined> {
   const face = await getGeometryData(engine, {
@@ -555,7 +557,7 @@ async function getDefaultGdtFrameDefaultsFromSelectionNormals({
   engineCommandManager,
   selections,
 }: {
-  engineCommandManager: ConnectionManager
+  engineCommandManager: GeometryQueries
   selections: Selections | undefined
 }): Promise<GdtFrameDefaultsFromNormal | undefined> {
   const faceEntityIds = getPlanarFaceEntityIdsForGdtSelections(selections)
@@ -581,7 +583,7 @@ async function getBoundingBoxForGdtEntities({
   outputUnit,
   includeEntireScene = false,
 }: {
-  engineCommandManager: ConnectionManager
+  engineCommandManager: GeometryQueries
   entityIds: ArtifactId[]
   outputUnit: UnitLength
   includeEntireScene?: boolean
@@ -606,7 +608,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   wasmInstance,
 }: {
   data: T
-  engineCommandManager: ConnectionManager
+  engineCommandManager: GeometryQueries
   ast?: Node<Program>
   sourceCode?: string
   outputUnit?: UnitLength
@@ -847,7 +849,7 @@ export function getOutsideDistanceSetback(
 async function getGdtFontHeight(
   fontSize: KclCommandValue | undefined,
   outputUnit: UnitLength,
-  rustContext: RustContext
+  rustContext: KclExpressionRuntime
 ): Promise<number | undefined> {
   if (!fontSize) return undefined
   const calculated = await getCalculatedKclExpressionValue(
@@ -976,7 +978,7 @@ function distanceSourcePlane(
 
 /** A closed circle's bounds may contain only its seam vertex. */
 async function distanceCircleCenter(
-  engine: ConnectionManager,
+  engine: GeometryQueries,
   id: string,
   scale: number
 ): Promise<Point3d | undefined> {
@@ -1064,7 +1066,7 @@ function getDistanceEntityId(
 
 async function getDistanceEdge(
   selection: DistanceSelectionTarget['selection'],
-  engine: ConnectionManager,
+  engine: GeometryQueries,
   locateAdjacentFaces: boolean
 ): Promise<DistanceEdge> {
   const primitive = isEnginePrimitiveSelection(selection)
@@ -1113,7 +1115,7 @@ async function getDistanceEdge(
 
 async function getDistanceEdgeGeometry(
   edge: DistanceEdge,
-  engine: ConnectionManager,
+  engine: GeometryQueries,
   outputUnit: UnitLength,
   boundingBox: DistanceBoundsQuery | undefined,
   between: boolean
@@ -1189,7 +1191,7 @@ async function getDistanceEdgeGeometry(
 
 async function getSharedDistancePlane(
   [first, second]: DistanceEdge[],
-  engine: ConnectionManager
+  engine: GeometryQueries
 ): Promise<GdtFramePlane | undefined> {
   if (!second) return undefined
   for (const id of first.sides) {
@@ -1203,7 +1205,7 @@ async function getSharedDistancePlane(
 
 async function getDistanceTargetCenter(
   { selection, isEdge }: DistanceSelectionTarget,
-  engine: ConnectionManager,
+  engine: GeometryQueries,
   outputUnit: UnitLength,
   boundingBox: DistanceBoundsQuery
 ): Promise<Point3d | undefined> {
@@ -1250,7 +1252,7 @@ async function getDistanceSetback({
   modelBounds?: BoundingBox
   plane: string
   fontHeight?: number
-  engine: ConnectionManager
+  engine: GeometryQueries
   boundingBox: DistanceBoundsQuery
 }): Promise<number | undefined> {
   const [a, b] = targets
@@ -1314,13 +1316,13 @@ export async function getDistanceFrameDefaults({
     'framePlane' | 'framePosition' | 'fontSize'
   >
   measurements: DistanceMeasurement[]
-  engineCommandManager: ConnectionManager
+  engineCommandManager: GeometryQueries
   artifactGraph?: ArtifactGraph
   ast?: Node<Program>
   sourceCode?: string
   outputUnit?: UnitLength
   wasmInstance: ModuleType
-  rustContext: RustContext
+  rustContext: KclExpressionRuntime
 }): Promise<
   | Error
   | {

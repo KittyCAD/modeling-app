@@ -2,6 +2,7 @@ import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import {
   prepareModelingCodemodAst,
   type ModelingCodemod,
+  type CodemodModel,
   normalizeFocusPath,
 } from '@src/lang/modifyAst/modelingCodemodDefinition'
 export {
@@ -28,16 +29,7 @@ import {
 import type RustContext from '@src/lib/rustContext'
 import { err, isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-
-const hasEngineConnection = (
-  engineCommandManager: ConnectionManager
-): true | Error => {
-  return (
-    engineCommandManager.connection?.connected ||
-    new Error('No engine connection to send command')
-  )
-}
+import type { MockExecution } from '@src/lang/executeAstMock'
 
 export async function runModelingCodemod<CommandArgs>({
   codemod,
@@ -48,22 +40,20 @@ export async function runModelingCodemod<CommandArgs>({
 }: {
   codemod: ModelingCodemod<CommandArgs>
   commandArgs: CommandArgs
-  kclManager: CodemodInteraction
-  wasmInstance?: ModuleType
+  kclManager: CodemodModel & { readonly ast: Node<Program> }
+  wasmInstance: ModuleType
   sourceSnapshot?: {
     ast: Node<Program>
     code: string
   }
 }) {
-  const resolvedWasmInstance =
-    wasmInstance ?? (await kclManager.wasmInstancePromise)
   const ast = prepareModelingCodemodAst({
     codemod,
     commandArgs,
     source: sourceSnapshot ?? { ast: kclManager.ast, code: kclManager.code },
     experimentalFeaturesAllowed:
       kclManager.fileSettings.experimentalFeatures?.type === 'Allow',
-    wasmInstance: resolvedWasmInstance,
+    wasmInstance,
   })
   if (err(ast)) return ast
 
@@ -71,8 +61,16 @@ export async function runModelingCodemod<CommandArgs>({
     args: commandArgs,
     ast,
     model: kclManager,
-    wasmInstance: resolvedWasmInstance,
+    wasmInstance,
   })
+}
+
+// Review can inspect the program and query geometry. Only submission needs
+// the editor, selection controller and execution callbacks.
+export interface CodemodPreview extends CodemodModel {
+  readonly ast: Node<Program>
+  readonly connected: boolean
+  readonly rustContext: CodemodModel['rustContext'] & MockExecution
 }
 
 export function createModelingCodemodReviewValidation<CommandArgs>(
@@ -83,33 +81,22 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
       argumentsToSubmit: Record<string, unknown>
       wasmInstancePromise: Promise<ModuleType>
     },
-    inputs?: {
-      engineCommandManager: ConnectionManager
-      geometry: CodemodInteraction
-      rustContext: RustContext
-    }
+    readModel?: () => CodemodPreview
   ): Promise<undefined | CommandReviewValidationError> => {
-    if (!inputs) {
+    if (!readModel) {
       return new Error('Missing modeling inputs')
     }
 
-    const { engineCommandManager, geometry: kclManager, rustContext } = inputs
-    const hasConnectionRes = hasEngineConnection(engineCommandManager)
-    if (err(hasConnectionRes)) {
-      return hasConnectionRes
-    }
-
     const wasmInstance = await context.wasmInstancePromise
-    const sourceSnapshot = {
-      ast: kclManager.ast,
-      code: kclManager.code,
-    }
+    const model = readModel()
+    if (!model.connected)
+      return new Error('No engine connection to send command')
+
     const codemodResult = await runModelingCodemod({
       codemod,
       commandArgs: context.argumentsToSubmit as CommandArgs,
-      kclManager,
+      kclManager: model,
       wasmInstance,
-      sourceSnapshot,
     })
     if (err(codemodResult)) {
       return codemodResult
@@ -117,7 +104,7 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
 
     const execRes = await mockExecAstAndReportErrors(
       codemodResult.modifiedAst,
-      rustContext
+      model.rustContext
     )
     if (isErr(execRes)) {
       const proposedCode = recast(codemodResult.modifiedAst, wasmInstance)
@@ -128,7 +115,7 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
       return Object.assign(new Error(execRes.message, { cause: execRes }), {
         reviewDetails: {
           type: 'codemod' as const,
-          currentCode: sourceSnapshot.code,
+          currentCode: model.code,
           proposedCode,
         },
       })
@@ -159,7 +146,8 @@ export function createModelingCodemodActor<CommandArgs>(
       codemod,
       commandArgs: input.data,
       kclManager: input.kclManager,
-      wasmInstance: input.wasmInstance,
+      wasmInstance:
+        input.wasmInstance ?? (await input.kclManager.wasmInstancePromise),
     })
     if (err(codemodResult)) {
       return Promise.reject(codemodResult)

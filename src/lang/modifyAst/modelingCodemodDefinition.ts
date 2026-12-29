@@ -1,6 +1,6 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import type RustContext from '@src/lib/rustContext'
+import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { isArray } from '@src/lib/utils'
 import { setExperimentalFeatures } from '@src/lang/modifyAst/settings'
@@ -17,8 +17,8 @@ export interface CodemodModel {
   readonly artifactGraph: ArtifactGraph
   readonly variables: VariableMap
   readonly fileSettings: KclSettingsAnnotation
-  readonly engineCommandManager: ConnectionManager
-  readonly rustContext: RustContext
+  readonly engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
+  readonly rustContext: KclExpressionRuntime
 }
 
 type ModelingCodemodRunContext<CommandArgs> = {

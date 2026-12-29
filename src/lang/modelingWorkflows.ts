@@ -10,12 +10,12 @@ import { executeAstMock } from '@src/lang/executeAstMock'
 import type { PathToNode, Program } from '@src/lang/wasm'
 import type { ExecutionType } from '@src/lib/constants'
 import { EXECUTION_TYPE_MOCK, EXECUTION_TYPE_REAL } from '@src/lib/constants'
-import type RustContext from '@src/lib/rustContext'
+import type { MockExecution } from '@src/lang/executeAstMock'
 import { err } from '@src/lib/trap'
 
 export async function mockExecAstAndReportErrors(
   ast: Node<Program>,
-  rustContext: RustContext
+  rustContext: MockExecution
 ): Promise<undefined | Error> {
   const { errors } = await executeAstMock({ ast, rustContext })
   if (errors.length > 0) {
