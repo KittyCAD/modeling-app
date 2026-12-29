@@ -45,7 +45,7 @@ export class CloudApiError extends CloudStorageError {
   }
 }
 
-async function cloudCall<T>(
+export async function cloudCall<T>(
   config: CloudApiConfig,
   call: (client: Client) => Promise<T>,
   requestOptions?: Parameters<typeof createKCClient>[2]

@@ -1,3 +1,4 @@
+import { createProjectArtifacts } from '@src/lib/cloudProjects/runtime/artifacts'
 import { CLOUD_MOUNT_ROOT } from '@src/lib/cloudProjects/runtime/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import {
@@ -51,6 +52,7 @@ export interface CloudSaveState {
   readonly error?: unknown
 }
 interface OpenCloudProject {
+  artifactsFor?: ReturnType<typeof createProjectArtifacts>
   remote: RemoteProject
   owner: string | undefined
   acknowledgedPaths: Set<string>
@@ -908,6 +910,7 @@ export function createCloudProjectRuntime(
       currentConfig.accountId === requestConfig.accountId &&
       currentConfig.baseUrl === requestConfig.baseUrl
     ) {
+      project.artifactsFor = undefined
       project.remote = {
         ...project.remote,
         library_id: remote.library_id,
@@ -1014,6 +1017,21 @@ export function createCloudProjectRuntime(
     await hydrate(remote.id, filesWithTitle)
     acknowledge(remote.id, remote, filesWithTitle)
     return { id: remote.id, path: pathFor(remote.id) }
+  }
+  const savedRevision = (id: string) => {
+    const project = opened.get(id)
+    if (
+      !project ||
+      project.owner !== config().accountId ||
+      isOffline() ||
+      pendingRequests ||
+      project.needsReconciliation ||
+      !canAdopt(id) ||
+      saves.peek().get(id)?.state !== 'saved' ||
+      !project.remote.revision
+    )
+      return
+    return String(project.remote.revision)
   }
   return {
     ...fs,
@@ -1172,20 +1190,23 @@ export function createCloudProjectRuntime(
           )
         )
     ),
-    savedRevision: (id: string) => {
+    savedRevision,
+    artifactsFor: (src: string, hashes: ReadonlyMap<string, string>) => {
+      if (!getContainedRelativePath(paths, root, src)) return
+      const id = idFor(src)
       const project = opened.get(id)
-      if (
-        !project ||
-        project.owner !== config().accountId ||
-        isOffline() ||
-        pendingRequests ||
-        project.needsReconciliation ||
-        !canAdopt(id) ||
-        saves.peek().get(id)?.state !== 'saved' ||
-        !project.remote.revision
+      const revision = savedRevision(id)
+      if (!project || !revision || !project.remote.files) return
+      const { remote } = project
+      project.artifactsFor ??= createProjectArtifacts(
+        paths,
+        pathFor(id),
+        remote,
+        config,
+        () =>
+          opened.get(id)?.remote === remote && savedRevision(id) === revision
       )
-        return
-      return String(project.remote.revision)
+      return project.artifactsFor(src, hashes)
     },
     isReadOnlyProject: (id: string) =>
       opened.get(id)?.remote.access?.can_edit === false,
