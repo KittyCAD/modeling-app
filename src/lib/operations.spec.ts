@@ -1875,6 +1875,52 @@ clone001 = clone(extrude001)`
     })
   })
 
+  describe('cap tag edit flow', () => {
+    async function editExtrude(tags: string) {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+// Pièce
+cap = $tip
+a = $base
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+section = region(point = [0mm, 0mm], sketch = profile)
+body = extrude(section, length = 4mm, ${tags})`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'extrude'
+      )
+      if (!operation) {
+        throw new Error('Missing extrude operation')
+      }
+      return enterEditFlow({ ast, operation, code, artifactGraph, rustContext })
+    }
+
+    it.each([
+      'tagStart = cap, tagEnd = $other',
+      'tagStart = $other, tagEnd = a',
+    ])('directs edits with %s to the code editor', async (tags) => {
+      const result = await editExtrude(tags)
+      expect(result).toBeInstanceOf(Error)
+      expect(result).toMatchObject({
+        message: expect.stringContaining('code editor'),
+      })
+    })
+
+    it('keeps literal cap tags editable after multibyte text', async () => {
+      const result = await editExtrude('tagStart = $first, tagEnd = $last')
+      expect(result).toMatchObject({
+        data: { argDefaultValues: { tagStart: 'first', tagEnd: 'last' } },
+      })
+    })
+  })
+
   describe('getOperationCalculatedDisplay', () => {
     const red: OpKclValue = { type: 'Enum', enum_name: 'Color', variant: 'Red' }
     const green: OpKclValue = {

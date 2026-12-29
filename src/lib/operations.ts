@@ -3855,6 +3855,14 @@ export async function enterEditFlow({
       'Feature tree editing not yet supported for user-defined functions or modules. Please edit in the code editor.'
     )
   }
+  if (['extrude', 'loft', 'sweep', 'revolve'].includes(operation.name)) {
+    for (const key of ['tagStart', 'tagEnd']) {
+      const arg = operation.labeledArgs[key]
+      if (arg && code[toUtf16(arg.sourceRange[0], code)] !== '$') {
+        return new Error('Use the code editor to preserve this tag expression.')
+      }
+    }
+  }
   const stdLibInfo = stdLibMap[operation.name]
 
   if (stdLibInfo && stdLibInfo.prepareToEdit) {
