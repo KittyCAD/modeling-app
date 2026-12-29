@@ -5,10 +5,13 @@ import {
 import { signal } from '@preact/signals-core'
 import { Registry, provide, slot } from 'plankton'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { it, expect } from 'vitest'
+import { it, expect, vi } from 'vitest'
 import toast from 'react-hot-toast'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { activityItems } from '@src/lib/activity/registry'
+import { Activity } from '@src/lib/activity/Activity'
+import { createHistory } from '@src/lib/notifications/history'
+import { notificationPresenter } from '@src/lib/notifications/notificationPresenter'
 import {
   notificationHistory,
   notificationPublisher,
@@ -57,6 +60,49 @@ it('records completed notifications while the Activity Area is absent and shares
   expect(companion.present().badge).toBe(0)
   expect(button).toHaveAccessibleName('Activity')
   expect(history.entries.value).toHaveLength(1)
+})
+
+it('enables browser alerts from Activity and only shows them in the background', async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+  const browserAlerts = Object.assign(vi.fn(), {
+    permission: 'default',
+    requestPermission: vi.fn(),
+  })
+  browserAlerts.requestPermission.mockImplementation(async () => {
+    browserAlerts.permission = 'granted'
+  })
+  vi.stubGlobal('Notification', browserAlerts)
+  vi.stubGlobal('isSecureContext', true)
+  using focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  const history = createHistory()
+  render(<Activity history={history} />)
+  render(<Activity history={history} />)
+  const browser = { title: 'Zookeeper', body: 'Which edge?' }
+  const notify = () =>
+    notificationPresenter.show('id', 'info', 'Question', {
+      toast: false,
+      push: { browser },
+    })
+  notify()
+  expect(browserAlerts.requestPermission).not.toHaveBeenCalled()
+  expect(browserAlerts).not.toHaveBeenCalled()
+  await act(async () => screen.getAllByText('Enable browser alerts')[0].click())
+  expect(browserAlerts.requestPermission).toHaveBeenCalledOnce()
+  expect(screen.queryByText('Enable browser alerts')).toBeNull()
+  focused.mockReturnValueOnce(true)
+  notify()
+  expect(browserAlerts).not.toHaveBeenCalled()
+  notify()
+  browserAlerts.permission = 'denied'
+  notify()
+  expect(browserAlerts).toHaveBeenCalledExactlyOnceWith('Zookeeper', {
+    body: 'Which edge?',
+  })
 })
 
 it('keeps the current feed on runtime refresh and switches feeds when the app environment changes', async ({

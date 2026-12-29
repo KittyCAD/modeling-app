@@ -45,21 +45,25 @@ uses just `loading`.
 
 ## Notify a user working in another window
 
-Set `push.desktop` to `true` to request a system notification in the desktop app.
-The web app ignores this option.
+Opt in separately with `push.desktop` for Electron and `push.browser` for
+desktop browsers. The presenter uses only the current platform's option.
 If the result is already visible in the app, add `toast: false` to `info`,
 `success`, or `error` to skip the toast and keep the Activity entry.
 
 ```ts
-notifications.required().success('bracket.step is ready.', {
-  push: { desktop: true },
+notifications.required().success('Project imported.', {
+  push: { desktop: true, browser: true },
 })
 ```
 
-The desktop app only shows the system notification when the originating
-window is in the background. Clicking it returns to that window. For a
-different system preview, set `push.desktop` to `{ title, body }`. Only the
+System notifications appear when the originating window or tab is in the
+background. Clicking one returns to that window or tab. For a different
+preview, pass `{ title, body }` instead of `true` for either platform. Only the
 original message enters Activity. The preview may appear on the lock screen.
+
+On the web, open Activity and click **Enable browser alerts** to grant
+permission. Change it later in the browser's site settings. Keep the tab
+open to receive alerts. Publishing a result never prompts for permission.
 
 ## Report progress
 
@@ -88,7 +92,7 @@ including when the user switches accounts or environments.
 
 The [publisher](notifications.ts) records outcomes in history. The
 [presenter](notificationPresenter.ts) handles [toasts](toastPresenter.ts)
-and desktop notifications. Existing callers that still use the toast library
+and system notifications. Existing callers that still use the toast library
 reach history through [a separate observer](LegacyToastCapture.tsx).
 Use one publishing path per operation.
 

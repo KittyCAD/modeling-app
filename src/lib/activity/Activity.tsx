@@ -1,4 +1,9 @@
 import { useSignals } from '@preact/signals-react/runtime'
+import { ActionButton } from '@src/components/ActionButton'
+import {
+  canRequestBrowserAlerts,
+  requestBrowserAlerts,
+} from '@src/lib/notifications/browserNotification'
 import type { NotificationFeed } from '@src/lib/notifications/registry/contract'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { areaNotice } from '@src/lib/workspaces/areaNotice'
@@ -76,6 +81,19 @@ export function Activity({ history }: { history: NotificationFeed }) {
           </button>
         ))}
       </div>
+      {canRequestBrowserAlerts() && (
+        <ActionButton
+          Element="button"
+          variant="ghost"
+          size="sm"
+          type="button"
+          className="m-1 shrink-0 self-center"
+          title="Show notification previews when this tab is in the background"
+          onClick={() => void requestBrowserAlerts()}
+        >
+          Enable browser alerts
+        </ActionButton>
+      )}
     </>
   )
 }
