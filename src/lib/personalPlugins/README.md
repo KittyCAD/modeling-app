@@ -2,14 +2,7 @@
 
 Sign in and enable **Personal Plugins** under **Settings > Plugins**. Installations, grants and plugin preferences belong to that account and environment. Turning the feature off stops running code and preserves the approved snapshots. Opening a project never grants permission to run its code.
 
-In **Settings > Plugins**, choose **Install from file…** and select a
-`.zds.ts` or `.zds.js` file. Review its name and requested permissions,
-then confirm the snapshot installation. In project Settings, you
-can also select a saved file under **Plugin files in this project**, including
-files in an open cloud project. ZDS saves and enables the reviewed
-contents. Later edits to the file take effect when you install a new snapshot.
-
-Run **Hello plugin: Say hello** from the command palette. Settings lets you disable a plugin, revoke its grants, or uninstall it.
+A snapshot saves the exact source approved at installation. Editing the original file leaves the installed plugin unchanged. In **Settings > Plugins**, you can disable an installed plugin, revoke its grants, or uninstall it.
 
 ## Source and SDK
 
@@ -164,6 +157,5 @@ operate on exact artifacts rather than following a mutable project revision.
 `npm run test:unit -- src/lib/personalPlugins` exercises the real QuickJS runtime,
 permission denial, absent host globals, CPU/heap limits, reload failure, persisted
 snapshot/development lifetimes, grant revocation, missing sources, stale writes,
-and the Settings install/command flow across simulated app restarts. No KCL Wasm
-build is required by these tests. Smoke testing the steps above still matters
-for actual project-file opening and the packaged desktop application.
+and command restoration after a simulated app restart. No KCL Wasm build
+is required by these tests.

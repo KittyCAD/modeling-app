@@ -1,6 +1,3 @@
-import type { ReadonlySignal } from '@preact/signals-core'
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { pluginProjectFiles } from '@src/lib/personalPlugins/projectFiles'
 import { SettingsHeader } from '@src/lib/settings/components/SettingsHeader'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -37,14 +34,12 @@ export const SettingsView = (props: SettingsViewProps) => (
 
 type SettingsViewProps = {
   projectPath: string | undefined
-  currentSession?: ReadonlySignal<OpenProjectSession | undefined>
   projectReadOnly?: boolean
   RestartButton?: ComponentType<{ setting: Setting<unknown> }>
 }
 
 const SettingsDialog = ({
   projectPath,
-  currentSession,
   projectReadOnly = false,
   RestartButton,
 }: SettingsViewProps) => {
@@ -137,10 +132,7 @@ const SettingsDialog = ({
           {tab === 'keybindings' ? (
             <AllKeybindingsFields ref={setScrollContainer} />
           ) : tab === 'plugins' ? (
-            <PluginsList
-              ref={setScrollContainer}
-              project={pluginProjectFiles(projectPath, currentSession)}
-            />
+            <PluginsList ref={setScrollContainer} />
           ) : null}
         </div>
       </Dialog.Panel>

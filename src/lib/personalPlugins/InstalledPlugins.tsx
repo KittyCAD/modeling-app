@@ -8,34 +8,22 @@ import {
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
 import { isPluginPermission } from '@src/lib/personalPlugins/persistence'
-import {
-  InstallPluginFromFile,
-  type PluginProjectFiles,
-} from '@src/lib/personalPlugins/InstallPluginFromFile'
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
-export function InstalledPluginsSection({
-  registry,
-  project,
-}: {
-  registry: Registry
-  project?: PluginProjectFiles
-}) {
+export function InstalledPluginsSection({ registry }: { registry: Registry }) {
   useSignals()
   const resolution = registry.observe(personalPluginsService).value
   return resolution.kind === 'ready' ? (
-    <InstalledPlugins manager={resolution.value} project={project} />
+    <InstalledPlugins manager={resolution.value} />
   ) : null
 }
 
 /** Settings remain available when an installed source is closed, missing, or invalid. */
 export function InstalledPlugins({
   manager,
-  project,
 }: {
   manager: PluginInstallations
-  project?: PluginProjectFiles
 }) {
   useSignals()
   const busy = manager.busy.value
@@ -70,7 +58,6 @@ export function InstalledPlugins({
           Reload installed plugins
         </button>
       </div>
-      <InstallPluginFromFile manager={manager} project={project} />
       {busy && (
         <p role="status" className="text-xs text-2">
           Updating installed plugins...
@@ -96,12 +83,7 @@ export function InstalledPlugins({
             aria-hidden="true"
             className="mt-0.5 h-5 w-5 shrink-0 text-2"
           />
-          <div>
-            <p className="text-sm font-medium">No plugins installed yet</p>
-            <p className="mt-1 text-xs leading-5 text-2">
-              Choose Install from file to add a .zds.ts or .zds.js snapshot.
-            </p>
-          </div>
+          <p className="text-sm font-medium">No plugins installed yet</p>
         </div>
       )}
       {manager.entries.value.map((entry) => {
