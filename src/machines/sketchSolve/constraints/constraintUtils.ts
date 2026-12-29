@@ -8,6 +8,7 @@ import type {
 import { DISTANCE_CONSTRAINT_LABEL } from '@src/clientSideScene/sceneConstants'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { Coords2d } from '@src/lang/util'
+import { hasNumericValue } from '@src/lib/kclHelpers'
 import { isArray, roundOff } from '@src/lib/utils'
 import { getSignedAngleBetweenVec, length2d, subVec } from '@src/lib/utils2d'
 import type { modelingMachine } from '@src/machines/modelingMachine'
@@ -954,7 +955,7 @@ export function pointToCoords2d(point: PointSegment): Coords2d {
 }
 
 export function exprToNumber(expr: Expr): number | null {
-  return expr.type === 'Number' || expr.type === 'Var' ? expr.value : null
+  return hasNumericValue(expr) ? expr.value : null
 }
 
 /**

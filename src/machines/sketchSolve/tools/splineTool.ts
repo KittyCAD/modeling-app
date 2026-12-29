@@ -2,6 +2,7 @@ import { assertEvent, assign, fromPromise, setup } from 'xstate'
 
 import type {
   ApiObject,
+  ControlPointSplineCtor,
   SceneGraphDelta,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
@@ -45,6 +46,7 @@ import { Group } from 'three'
 import { Line2 } from 'three/examples/jsm/lines/Line2.js'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 const TOOL_ID = 'Spline tool'
 const MIN_CONTROL_POINTS = 3
@@ -73,8 +75,8 @@ type ToolEvents =
       clickNumber: 1 | 2 | 3
       snapTarget?: SnapTarget
     }
-  | { type: 'start initial spline'; data: Coords2d }
-  | { type: 'start next draft point'; data: Coords2d }
+  | { type: 'start initial spline'; data: Coords2d; snapTarget?: SnapTarget }
+  | { type: 'start next draft point'; data: Coords2d; snapTarget?: SnapTarget }
   | {
       type:
         | `xstate.done.actor.0.${typeof TOOL_ID}.Creating initial spline`
@@ -166,21 +168,6 @@ function upsertPreviewLine({
   }
 
   return line
-}
-
-function toPointExpr(point: Coords2d, units: string) {
-  return {
-    x: {
-      type: 'Var' as const,
-      value: point[0],
-      units,
-    },
-    y: {
-      type: 'Var' as const,
-      value: point[1],
-      units,
-    },
-  }
 }
 
 function filterSegmentIds(sceneGraphDelta: SceneGraphDelta): number[] {
@@ -275,12 +262,14 @@ function getCurrentSplineState({
     return null
   }
   const points = getControlPointSplinePoints(splineObj, objects)
-  if (!points) {
+  const ctor = splineObj.kind.segment.ctor
+  if (!points || ctor.type !== 'ControlPointSpline') {
     return null
   }
   return {
     objects,
     splineObj,
+    controls: ctor.points,
     points,
   }
 }
@@ -719,6 +708,7 @@ function addInitialSplineMoveListener({
       })
       self.send({
         type: 'start initial spline',
+        snapTarget: snappingCandidate?.target,
         data: snappingCandidate?.position ?? mousePosition,
       })
     },
@@ -754,6 +744,7 @@ function addAppendMoveListener({
       })
       self.send({
         type: 'start next draft point',
+        snapTarget: snappingCandidate?.target,
         data: snappingCandidate?.position ?? mousePosition,
       })
     },
@@ -817,10 +808,7 @@ function animateDraftPointListener({
               id: context.draftPointId,
               ctor: {
                 type: 'Point',
-                position: {
-                  x: { type: 'Var', value: x, units },
-                  y: { type: 'Var', value: y, units },
-                },
+                position: placedPoint([x, y], units, snappingCandidate?.target),
               },
             },
           ],
@@ -1032,6 +1020,7 @@ export const machine = setup({
       }: {
         input: {
           points: [Coords2d, Coords2d, Coords2d]
+          draftSnapTarget?: SnapTarget
           snapTargets: [SnapTarget | undefined, SnapTarget | undefined]
           rustContext: RustContext
           kclManager: KclManager
@@ -1051,7 +1040,13 @@ export const machine = setup({
             sketchId,
             {
               type: 'ControlPointSpline',
-              points: points.map((point) => toPointExpr(point, units)) as any,
+              points: points.map((point, i) =>
+                placedPoint(
+                  point,
+                  units,
+                  i === 2 ? input.draftSnapTarget : snapTargets[i]
+                )
+              ),
               construction: false,
             },
             'control-point-spline',
@@ -1158,7 +1153,7 @@ export const machine = setup({
                 id: draftPointId,
                 ctor: {
                   type: 'Point',
-                  position: toPointExpr(pointData, units) as any,
+                  position: placedPoint(pointData, units, snapTarget),
                 },
               },
             ],
@@ -1202,6 +1197,8 @@ export const machine = setup({
           splineId: number
           points: Coords2d[]
           construction: boolean
+          controls: ControlPointSplineCtor['points']
+          snapTarget?: SnapTarget
           draftPoint: Coords2d
           rustContext: RustContext
           kclManager: KclManager
@@ -1230,9 +1227,10 @@ export const machine = setup({
                 id: splineId,
                 ctor: {
                   type: 'ControlPointSpline',
-                  points: [...points, draftPoint].map((point) =>
-                    toPointExpr(point, units)
-                  ) as any,
+                  points: [
+                    ...input.controls,
+                    placedPoint(draftPoint, units, input.snapTarget),
+                  ],
                   construction,
                 },
               },
@@ -1289,21 +1287,13 @@ export const machine = setup({
       }: {
         input: {
           splineId: number
-          points: Coords2d[]
+          points: ControlPointSplineCtor['points']
           construction: boolean
           rustContext: RustContext
-          kclManager: KclManager
           sketchId: number
         }
       }): Promise<ToolDoneOutput | ErrorOutput> => {
-        const {
-          splineId,
-          points,
-          construction,
-          rustContext,
-          kclManager,
-          sketchId,
-        } = input
+        const { splineId, points, construction, rustContext, sketchId } = input
         const settings = jsAppSettings(rustContext.settingsActor)
         const remainingPoints = points.slice(0, -1)
         try {
@@ -1322,9 +1312,6 @@ export const machine = setup({
             }
           }
 
-          const units = baseUnitToNumericSuffix(
-            kclManager.fileSettings.defaultLengthUnit
-          )
           const result = await rustContext.editSegments(
             0,
             sketchId,
@@ -1333,9 +1320,7 @@ export const machine = setup({
                 id: splineId,
                 ctor: {
                   type: 'ControlPointSpline',
-                  points: remainingPoints.map((point) =>
-                    toPointExpr(point, units)
-                  ) as any,
+                  points: remainingPoints,
                   construction,
                 },
               },
@@ -1438,6 +1423,7 @@ export const machine = setup({
               Coords2d,
               Coords2d,
             ],
+            draftSnapTarget: event.snapTarget,
             snapTargets: [
               context.firstSnapTarget,
               context.secondSnapTarget,
@@ -1576,6 +1562,8 @@ export const machine = setup({
             points: state?.points ?? [],
             construction: state?.splineObj.kind.segment.construction ?? false,
             draftPoint: event.data,
+            controls: state?.controls ?? [],
+            snapTarget: event.snapTarget,
             rustContext: context.rustContext,
             kclManager: context.kclManager,
             sketchId: context.sketchId,
@@ -1628,10 +1616,9 @@ export const machine = setup({
           }
           return {
             splineId: context.splineId!,
-            points: state?.points ?? [],
+            points: state?.controls ?? [],
             construction: state?.splineObj.kind.segment.construction ?? false,
             rustContext: context.rustContext,
-            kclManager: context.kclManager,
             sketchId: context.sketchId,
           }
         },

@@ -1057,7 +1057,7 @@ describe('createOnDragCallback', () => {
             },
           },
         ],
-        {},
+        { configuration: {}, operation: 'drag' },
         [],
         lineBodyDragAnchors
       )

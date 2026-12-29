@@ -1,11 +1,29 @@
 import type { ParseResult, SourceRange } from '@src/lang/wasm'
 import {
+  applyVectorToPoint2D,
+  getNumericValue,
+  hasNumericValue,
   getCalculatedKclExpressionValue,
   getStringValue,
   stringToKclExpression,
 } from '@src/lib/kclHelpers'
+import { exprToNumber } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it } from 'vitest'
+import { Vector2 } from 'three'
+import type { Expr } from '@rust/kcl-lib/bindings/FrontendApi'
+
+it('reads and moves placed coordinates just like other numeric inputs', () => {
+  const x: Expr = { type: 'PlacedVar', value: 1.125, units: 'Mm', decimals: 3 }
+  const y: Expr = { type: 'Var', value: 2, units: 'Mm' }
+  expect(hasNumericValue(x)).toBe(true)
+  expect(getNumericValue(x)).toBe(1.125)
+  expect(exprToNumber(x)).toBe(1.125)
+  expect(applyVectorToPoint2D({ x, y }, new Vector2(1, -1))).toEqual({
+    x: { type: 'Var', value: 2.125, units: 'Mm' },
+    y: { type: 'Var', value: 1, units: 'Mm' },
+  })
+})
 
 describe('KCL expression calculations', () => {
   it('calculates a simple expression without units', async () => {

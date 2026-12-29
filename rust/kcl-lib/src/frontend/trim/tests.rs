@@ -5,6 +5,16 @@ use crate::front::DistanceExt;
 use crate::frontend::trim::Coords2d;
 use crate::frontend::trim::execute_trim_flow;
 
+#[test]
+fn placed_coordinates_keep_their_units_for_trim() {
+    let coordinate = kcl_api::Expr::PlacedVar {
+        value: 1.125,
+        units: kcl_api::NumericSuffix::Inch,
+        decimals: 3,
+    };
+    assert_eq!(super::coordinate_units(&coordinate), kcl_api::NumericSuffix::Inch);
+}
+
 /// Helper function to run a trim test with the common pattern:
 /// - Execute trim flow with base code and trim points
 /// - Snapshot the result after normalizing leading and trailing whitespace

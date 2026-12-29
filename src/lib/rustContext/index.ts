@@ -14,6 +14,7 @@ import type {
   ApiVersion,
   ConstraintLabelPositionEdit,
   ExistingSegmentCtor,
+  Expr,
   Number,
   SetProgramOutcome as RustSetProgramOutcome,
   SceneGraphDelta,
@@ -52,6 +53,10 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createNativeContext } from '@src/lib/wasmRuntime'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import toast from 'react-hot-toast'
+import {
+  resolveSketchWriteSettings,
+  type SketchWriteSettings,
+} from '@src/lib/rustContext/sketchWriteSettings'
 
 interface ProjectSnapshot {
   currentFilePath: string | null
@@ -913,13 +918,14 @@ class RustContext {
     version: ApiVersion,
     sketch: ApiObjectId,
     segments: ExistingSegmentCtor[],
-    settings: DeepPartial<Configuration>,
+    settings: SketchWriteSettings,
     createCheckpoint = false,
     anchorSegmentIds?: ApiObjectId[],
     commitSolverResults = true,
     dragAnchors: SegmentDragAnchor[] = [],
     constraintLabelEdits: ConstraintLabelPositionEdit[] = []
   ): Promise<SketchMutationResult> {
+    const { configuration, operation } = resolveSketchWriteSettings(settings)
     return await this.withContext(async (instance) => {
       try {
         if (!commitSolverResults && createCheckpoint) {
@@ -936,12 +942,13 @@ class RustContext {
           JSON.stringify(version),
           JSON.stringify(sketch),
           JSON.stringify(segments),
-          JSON.stringify(settings),
+          JSON.stringify(configuration),
           createCheckpoint,
           JSON.stringify(anchorSegmentIds ?? null),
           JSON.stringify(dragAnchors),
           commitSolverResults,
-          JSON.stringify(constraintLabelEdits)
+          JSON.stringify(constraintLabelEdits),
+          operation
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {
@@ -1213,12 +1220,12 @@ class RustContext {
     })
   }
 
-  /** Chain a segment to a previous segment by adding it and creating a coincident constraint. */
+  /** Start the next line at the previous endpoint and constrain the two points together. */
   async chainSegment(
     version: ApiVersion,
     sketch: ApiObjectId,
     previousSegmentEndPointId: ApiObjectId,
-    segment: SegmentCtor,
+    end: ApiPoint2d<Expr>,
     label: string | undefined,
     settings: DeepPartial<Configuration>,
     createCheckpoint = false
@@ -1233,7 +1240,7 @@ class RustContext {
           JSON.stringify(version),
           JSON.stringify(sketch),
           JSON.stringify(previousSegmentEndPointId),
-          JSON.stringify(segment),
+          JSON.stringify(end),
           label,
           JSON.stringify(settings),
           createCheckpoint

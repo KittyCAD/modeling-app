@@ -14,7 +14,6 @@ import {
   isConstraint,
   isLineSegment,
   isPointSegment,
-  pointToCoords2d,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import {
   isSketchSolveErrorOutput,
@@ -48,6 +47,7 @@ import {
   sendStoredResultToParent,
   storePendingSketchOutcome,
 } from '@src/machines/sketchSolve/tools/lineToolImpl'
+import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 
 // This might seem a bit redundant, but this xstate visualizer stops working
 // when TOOL_ID and constants are imported directly
@@ -121,14 +121,8 @@ export const machine = setup({
           // that's because we'll then 'animate' the line by moving the endpoint with the user's mouse
           const segmentCtor: SegmentCtor = {
             type: 'Line',
-            start: {
-              x: { type: 'Var', value: x, units },
-              y: { type: 'Var', value: y, units },
-            },
-            end: {
-              x: { type: 'Var', value: x, units },
-              y: { type: 'Var', value: y, units },
-            },
+            start: placedPoint([x, y], units, snapTarget),
+            end: placedPoint([x, y], units, snapTarget),
           }
 
           const settings = jsAppSettings(rustContext.settingsActor)
@@ -244,10 +238,7 @@ export const machine = setup({
           // Note: x and y come from intersectionPoint.unscaledTwoD which is in world coordinates, and always mm
           const segmentCtor: SegmentCtor = {
             type: 'Point',
-            position: {
-              x: { type: 'Var', value: x, units },
-              y: { type: 'Var', value: y, units },
-            },
+            position: placedPoint([x, y], units, snapTarget),
           }
           const coincidentSegments = getCoincidentSegmentsForSnapTarget(
             id,
@@ -432,7 +423,6 @@ export const machine = setup({
       }: {
         input: {
           lastPointId?: number
-          sceneGraphDelta?: SceneGraphDelta
           draftPointData: [number, number]
           rustContext: RustContext
           kclManager: KclManager
@@ -454,7 +444,6 @@ export const machine = setup({
       > => {
         const {
           lastPointId,
-          sceneGraphDelta,
           draftPointData,
           rustContext,
           kclManager,
@@ -468,40 +457,18 @@ export const machine = setup({
           }
         }
 
-        const graphPoint = sceneGraphDelta?.new_graph.objects[lastPointId]
-        if (!isPointSegment(graphPoint)) {
-          return {
-            error:
-              'lastPointId should resolve to a point segment when starting the next draft line.',
-          }
-        }
-
-        const [startX, startY] = pointToCoords2d(graphPoint)
-        const [endX, endY] = draftPointData
         const units = baseUnitToNumericSuffix(
           kclManager.fileSettings.defaultLengthUnit
         )
         const settings = jsAppSettings(rustContext.settingsActor)
 
         try {
-          const newLineCtor: SegmentCtor = {
-            type: 'Line',
-            start: {
-              x: { type: 'Var', value: startX, units },
-              y: { type: 'Var', value: startY, units },
-            },
-            end: {
-              x: { type: 'Var', value: endX, units },
-              y: { type: 'Var', value: endY, units },
-            },
-          }
-
           await rustContext.prepareForSketchInsertion()
           const chainResult = await rustContext.chainSegment(
             0,
             sketchId,
             lastPointId,
-            newLineCtor,
+            placedPoint(draftPointData, units, undefined),
             'line-segment',
             settings
           )
@@ -682,7 +649,6 @@ export const machine = setup({
           assertEvent(event, 'start next draft line')
           return {
             lastPointId: context.pendingSketchOutcome?.lastPointId,
-            sceneGraphDelta: context.pendingSketchOutcome?.sceneGraphDelta,
             draftPointData: event.data,
             rustContext: context.rustContext,
             kclManager: context.kclManager,

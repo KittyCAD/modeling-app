@@ -96,6 +96,10 @@ import {
 import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
 import { Group, type Object3D, Vector2, Vector3 } from 'three'
 import type { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
+import {
+  dragSettings,
+  type SketchWriteSettings,
+} from '@src/lib/rustContext/sketchWriteSettings'
 
 type DragSketchOutcome = {
   kclSource: SourceDelta
@@ -103,6 +107,7 @@ type DragSketchOutcome = {
 }
 
 type DragCommitCandidate = DragSketchOutcome & {
+  gridSnap?: boolean
   segmentsToEdit: ExistingSegmentCtor[]
   constraintLabelEdits: ConstraintLabelPositionEdit[]
   dragAnchorSegmentIds: number[]
@@ -1478,8 +1483,8 @@ export function createOnDragCallback({
   editSegments: (
     version: number,
     sketchId: number,
-    segments: Array<ExistingSegmentCtor>,
-    settings: DeepPartial<Configuration>,
+    segments: ExistingSegmentCtor[],
+    settings: SketchWriteSettings,
     dragAnchorSegmentIds?: number[],
     dragAnchors?: SegmentDragAnchor[]
   ) => Promise<{
@@ -1720,7 +1725,7 @@ export function createOnDragCallback({
         0,
         sketchId,
         segmentsToEdit,
-        settings,
+        dragSettings(settings, isGridSnap),
         dragAnchorSegmentIds,
         dragAnchors
       ).catch((err) => {
@@ -1758,6 +1763,7 @@ export function createOnDragCallback({
           }
 
           setLastGoodPreview({
+            ...(isGridSnap && { gridSnap: true }),
             ...result,
             segmentsToEdit,
             constraintLabelEdits,
@@ -2151,13 +2157,14 @@ export function setUpOnDragAndSelectionClickCallbacks({
             segmentsToEdit: ExistingSegmentCtor[],
             constraintLabelEdits: ConstraintLabelPositionEdit[] = [],
             dragAnchorSegmentIds = segmentsToEdit.map(({ id }) => id),
-            dragAnchors: SegmentDragAnchor[] = []
+            dragAnchors: SegmentDragAnchor[] = [],
+            fromGrid = false
           ) =>
             context.rustContext.editSegments(
               0,
               context.sketchId,
               segmentsToEdit,
-              settings,
+              dragSettings(settings, fromGrid),
               true,
               dragAnchorSegmentIds,
               true,
@@ -2188,7 +2195,8 @@ export function setUpOnDragAndSelectionClickCallbacks({
                 lastGoodPreview.segmentsToEdit,
                 lastGoodPreview.constraintLabelEdits,
                 lastGoodPreview.dragAnchorSegmentIds,
-                lastGoodPreview.dragAnchors
+                lastGoodPreview.dragAnchors,
+                lastGoodPreview.gridSnap
               )
 
               if (
@@ -2260,7 +2268,10 @@ export function setUpOnDragAndSelectionClickCallbacks({
                   },
                 },
               ],
-              settings,
+              dragSettings(
+                settings,
+                snappingCandidate.target.type === GRID_TARGET
+              ),
               !shouldFinalizeConstraintLabels,
               [draggedEntityId],
               true,
@@ -2400,7 +2411,10 @@ export function setUpOnDragAndSelectionClickCallbacks({
                 0,
                 context.sketchId,
                 [],
-                settings,
+                dragSettings(
+                  settings,
+                  snappingCandidate.target.type === GRID_TARGET
+                ),
                 true,
                 [draggedEntityId],
                 true,
@@ -2415,7 +2429,8 @@ export function setUpOnDragAndSelectionClickCallbacks({
                 lastGoodPreview.segmentsToEdit,
                 lastGoodPreview.constraintLabelEdits,
                 lastGoodPreview.dragAnchorSegmentIds,
-                lastGoodPreview.dragAnchors
+                lastGoodPreview.dragAnchors,
+                lastGoodPreview.gridSnap
               )
             } else if (!currentSceneGraphDelta) {
               result = await context.rustContext.sketchExecuteMock(
@@ -2464,7 +2479,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
                   0,
                   context.sketchId,
                   segmentsToEdit,
-                  settings,
+                  dragSettings(settings, false),
                   true,
                   dragAnchorSegmentIds
                 )
@@ -2524,8 +2539,8 @@ export function setUpOnDragAndSelectionClickCallbacks({
       editSegments: async (
         version: number,
         sketchId: number,
-        segments: Array<ExistingSegmentCtor>,
-        settings: DeepPartial<Configuration>,
+        segments: ExistingSegmentCtor[],
+        settings: SketchWriteSettings,
         dragAnchorSegmentIds?: number[],
         dragAnchors?: SegmentDragAnchor[]
       ) => {

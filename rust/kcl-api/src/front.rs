@@ -188,6 +188,12 @@ pub struct Number {
 pub enum Expr {
     Number(Number),
     Var(Number),
+    /// A sketch input with its own placement precision. Consumed when writing the initial guess.
+    PlacedVar {
+        value: f64,
+        units: NumericSuffix,
+        decimals: u8,
+    },
     Variable(String),
 }
 
