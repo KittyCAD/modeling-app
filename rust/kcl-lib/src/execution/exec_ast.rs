@@ -63,6 +63,7 @@ use crate::execution::UnsolvedSegment;
 use crate::execution::UnsolvedSegmentKind;
 use crate::execution::annotations;
 use crate::execution::annotations::FnAttrs;
+use crate::execution::block::BlockLanguage;
 use crate::execution::cad_op::op_from_kcl_value;
 use crate::execution::fn_call::Args;
 use crate::execution::fn_call::unexpected_kw_arg_message;
@@ -1078,6 +1079,11 @@ impl ExecutorContext {
             exec_state.mod_local.sketch_mode,
             exec_state.mod_local.freedom_analysis,
         );
+        // Lazy module initialization runs on a new machine root. It must not
+        // start another assembly or communicate with the engine on the caller's behalf.
+        if exec_state.in_assembly() {
+            local_state.active_blocks.push(BlockLanguage::Assembly);
+        }
         match preserve_mem {
             PreserveMem::Always => {
                 exec_state
@@ -1179,7 +1185,8 @@ impl ExecutorContext {
         let std_module_minimum = match &module_path {
             ModulePath::Std { value } if value == "view" => Some((value, KclVersion::V3Preview, 3)),
             ModulePath::Std { value }
-                if matches!(value.as_str(), "drawing" | "assembly" | "assembly::lang" | "anchors") =>
+                if matches!(value.as_str(), "drawing" | "assembly" | "anchors")
+                    || BlockLanguage::for_module(&module_path) == Some(BlockLanguage::Assembly) =>
             {
                 Some((value, KclVersion::V4Preview, 4))
             }
@@ -1745,61 +1752,58 @@ impl ExecutorContext {
                 Ok(id)
             }
             ImportPath::Std { .. } => {
-                let required_block = match resolved_path {
-                    ModulePath::Std { value } if value == "solver" && exec_state.mod_local.sketch_block.is_none() => {
-                        Some("sketch")
-                    }
-                    // Assembly blocks are not implemented yet.
-                    ModulePath::Std { value } if value == "assembly::lang" => Some("assembly"),
-                    _ => None,
-                };
-                if let Some(block) = required_block {
-                    return Err(KclError::new_semantic(KclErrorDetails::new(
-                        format!("The `{resolved_path}` module is only available inside {block} blocks."),
-                        vec![source_range],
-                    )));
+                // A block may already have cached its language module.
+                if let Some(language) = BlockLanguage::for_module(resolved_path) {
+                    language.validate_explicit_import(exec_state, source_range)?;
                 }
-
-                if let Some(id) = exec_state.id_for_module(resolved_path) {
-                    return Ok(id);
-                }
-
-                let id = exec_state.next_module_id();
-                // Add file path string to global state even if it fails to import
-                exec_state.add_path_to_source_id(resolved_path.clone(), id);
-                let source = resolved_path.source(&self.fs, source_range).await?;
-                exec_state.add_id_to_source(id, source.clone());
-                let (_, parsed, never_type_ranges) = match crate::parsing::parse_module_syntax(
-                    &source.source,
-                    id,
-                    self.node_path_format,
-                    crate::parsing::VersionedSyntaxPolicy::BundledStdlib(exec_state.entry_point_kcl_version()),
-                ) {
-                    Ok(v) => v,
-                    Err(err) => {
-                        let message = format!("Failed to parse source for {resolved_path}; {err})");
-                        debug_assert!(false, "{message}");
-                        return Err(KclError::new_internal(KclErrorDetails::new(
-                            message,
-                            vec![source_range],
-                        )));
-                    }
-                };
-                if let Err(err) = crate::parsing::validate_never_type_ranges(
-                    &never_type_ranges,
-                    crate::parsing::SyntaxSource::BundledStdlib,
-                ) {
-                    let message = format!("Failed to validate never type ranges for {resolved_path}; {err})");
-                    debug_assert!(false, "{message}");
-                    return Err(KclError::new_internal(KclErrorDetails::new(
-                        message,
-                        vec![source_range],
-                    )));
-                }
-                exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
-                Ok(id)
+                self.open_std_module(resolved_path, exec_state, source_range).await
             }
         }
+    }
+
+    pub(super) async fn open_std_module(
+        &self,
+        resolved_path: &ModulePath,
+        exec_state: &mut ExecState,
+        source_range: SourceRange,
+    ) -> Result<ModuleId, KclError> {
+        if let Some(id) = exec_state.id_for_module(resolved_path) {
+            return Ok(id);
+        }
+
+        let id = exec_state.next_module_id();
+        // Add file path string to global state even if it fails to import
+        exec_state.add_path_to_source_id(resolved_path.clone(), id);
+        let source = resolved_path.source(&self.fs, source_range).await?;
+        exec_state.add_id_to_source(id, source.clone());
+        let (_, parsed, never_type_ranges) = match crate::parsing::parse_module_syntax(
+            &source.source,
+            id,
+            self.node_path_format,
+            crate::parsing::VersionedSyntaxPolicy::BundledStdlib(exec_state.entry_point_kcl_version()),
+        ) {
+            Ok(v) => v,
+            Err(err) => {
+                let message = format!("Failed to parse source for {resolved_path}; {err})");
+                debug_assert!(false, "{message}");
+                return Err(KclError::new_internal(KclErrorDetails::new(
+                    message,
+                    vec![source_range],
+                )));
+            }
+        };
+        if let Err(err) =
+            crate::parsing::validate_never_type_ranges(&never_type_ranges, crate::parsing::SyntaxSource::BundledStdlib)
+        {
+            let message = format!("Failed to validate never type ranges for {resolved_path}; {err})");
+            debug_assert!(false, "{message}");
+            return Err(KclError::new_internal(KclErrorDetails::new(
+                message,
+                vec![source_range],
+            )));
+        }
+        exec_state.add_module(id, resolved_path.clone(), ModuleRepr::Kcl(Arc::new(parsed), None));
+        Ok(id)
     }
 
     pub(super) async fn exec_module_for_items(

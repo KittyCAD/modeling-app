@@ -1,9 +1,9 @@
 # Send a notification from an extension or plugin
 
 Use [`notificationsService`](registry/contract.ts) when a user needs to know
-the outcome of an operation. The service displays a toast and records the
-result when history is available. Activity can be closed when the operation
-finishes.
+the outcome of an operation. By default, the service displays a toast and
+records the result when history is available. Activity can be closed when
+the operation finishes.
 
 ## Write for someone reading later
 
@@ -43,6 +43,24 @@ task, and `error` for a failure. If the caller already has a Registry, use
 into its implementation. The [project import command](../homeProjects/importProjectCommand.ts)
 uses just `loading`.
 
+## Notify a user working in another window
+
+Set `push.desktop` to `true` to request a system notification in the desktop app.
+The web app ignores this option.
+If the result is already visible in the app, add `toast: false` to `info`,
+`success`, or `error` to skip the toast and keep the Activity entry.
+
+```ts
+notifications.required().success('bracket.step is ready.', {
+  push: { desktop: true },
+})
+```
+
+The desktop app only shows the system notification when the originating
+window is in the background. Clicking it returns to that window. For a
+different system preview, set `push.desktop` to `{ title, body }`. Only the
+original message enters Activity. The preview may appear on the lock screen.
+
 ## Report progress
 
 Keep the handle returned by `loading` for the lifetime of one operation.
@@ -68,9 +86,10 @@ including when the user switches accounts or environments.
 
 ## Where messages go
 
-The [publisher](notifications.ts) sends outcomes to history directly. The
-[toast adapter](toastPresenter.ts) displays them. Existing callers that still
-use the toast library reach history through [a separate observer](LegacyToastCapture.tsx).
+The [publisher](notifications.ts) records outcomes in history. The
+[presenter](notificationPresenter.ts) handles [toasts](toastPresenter.ts)
+and desktop notifications. Existing callers that still use the toast library
+reach history through [a separate observer](LegacyToastCapture.tsx).
 Use one publishing path per operation.
 
 [Activity](../activity/registry/index.ts) displays the same history in an Area

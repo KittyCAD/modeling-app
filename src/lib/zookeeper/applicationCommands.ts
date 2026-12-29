@@ -131,7 +131,8 @@ function options(
 }
 
 function describe(command: Command, context: CommandBarContext) {
-  const args = Object.entries(command.args ?? {}).flatMap(([name, arg]) => {
+  const inputs = command.args ?? command.prepare?.()?.args
+  const args = Object.entries(inputs ?? {}).flatMap(([name, arg]) => {
     if (arg.hidden === true) return []
     let choices: string[] | undefined
     // Dynamic options can depend on previous answers. Never return internal
