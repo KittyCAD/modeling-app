@@ -3784,6 +3784,7 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
             parentEntityId: 'surface-sweep',
             primitiveIndex: 1,
             primitiveType: 'edge',
+            edgeReference: { type: 'edge', side_faces: sideFaces },
           },
         },
       })
