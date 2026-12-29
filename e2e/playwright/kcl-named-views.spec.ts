@@ -1,7 +1,10 @@
+import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { paneRegion, paneButton } from '@e2e/playwright/lib/paneSupport'
+import type { Page } from '@playwright/test'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
+import { PNG } from 'pngjs'
 
 /** Declared apart from `MAIN_KCL` so a test can remove exactly this view. */
 const TOP_VIEW_KCL = `topDown = view::named(
@@ -143,14 +146,136 @@ async function writeProject(dir: string, fs: PromisifiedZooDesignStudioFS) {
   )
 }
 
+// Both named views use the same camera so a camera change cannot hide a solid.
+const VISIBILITY_KCL = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+plateSketch = sketch(on = XY) {
+  rim = circle(start = [-8mm, 0mm], center = [-18mm, 0mm])
+}
+plate = extrude(region(point = [-18mm, 0mm], sketch = plateSketch), length = 5mm)
+  |> appearance(color = "#ff0000")
+bossSketch = sketch(on = XY) {
+  rim = circle(start = [26mm, 0mm], center = [18mm, 0mm])
+}
+boss = extrude(region(point = [18mm, 0mm], sketch = bossSketch), length = 8mm)
+  |> appearance(color = "#0000ff")
+hide(plateSketch)
+hide(bossSketch)
+hide(boss)
+
+topCamera = view::oriented(view::Orientation::Top, target = [0mm, 0mm, 0mm], distance = 120mm)
+bossOnly = view::named("Boss only", camera = topCamera, baseline = view::Visibility::Hide, except = [boss])
+both = view::named("Both", camera = topCamera, baseline = view::Visibility::Hide, except = [plate, boss])
+`
+
+async function applyView(page: Page, name: string) {
+  await paneRegion(page, 'named-views')
+    .getByRole('button', { name: `Apply ${name}`, exact: true })
+    .click()
+}
+
+async function drawnSolids(scene: SceneFixture) {
+  const { width, height, data } = PNG.sync.read(
+    await scene.streamWrapper.screenshot({ scale: 'css' })
+  )
+  // Exclude the corner controls. Channel differences tolerate changes in lighting.
+  let red = 0
+  let blue = 0
+  for (let y = Math.floor(height * 0.2); y < height * 0.8; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      const r = data[i]
+      const g = data[i + 1]
+      const b = data[i + 2]
+      if (r > Math.max(g, b) + 50) red++
+      if (b > Math.max(r, g) + 50) blue++
+    }
+  }
+  // A solid covers substantially more pixels than an axis line.
+  const minimum = width * height * 0.003
+  return { plate: red > minimum, boss: blue > minimum }
+}
+
+async function expectSolidVisibility(
+  scene: SceneFixture,
+  expected: { plate: boolean; boss: boolean }
+) {
+  const caps = await scene.streamWrapper.evaluate((element) => {
+    const { plate, boss } =
+      element.playwrightScene!.runtime.state.value.variables
+    if (
+      plate?.type !== 'Solid' ||
+      !plate.value.endCapId ||
+      boss?.type !== 'Solid' ||
+      !boss.value.endCapId
+    ) {
+      throw new Error('Expected both extrusions to have a top face')
+    }
+    return { plate: plate.value.endCapId, boss: boss.value.endCapId }
+  })
+  const canPick = async (id: string) =>
+    (await scene.getProjectedEntities({ kind: 'bodyFace', id, visible: true }))
+      .length > 0
+  await expect
+    .poll(async () => ({
+      drawn: await drawnSolids(scene),
+      pickable: {
+        plate: await canPick(caps.plate),
+        boss: await canPick(caps.boss),
+      },
+    }))
+    .toEqual({ drawn: expected, pickable: expected })
+}
+
 test.use({ useTestSettings: true })
 
 test.describe('KCL named views', { tag: '@web' }, () => {
-  /**
-   * Guards the active-view pointer against an execution, not the reapply. The
-   * scene the reapply sends is covered by the unit tests, which can read the
-   * batch; nothing in the DOM reports engine visibility.
-   */
+  test.describe('local renderer visibility', () => {
+    test.beforeEach(async ({ page, homePage, scene, editor, toolbar }) => {
+      await page.setBodyDimensions({ width: 1200, height: 800 })
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', VISIBILITY_KCL)
+      )
+      await scene.waitForModelReady()
+      await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
+    })
+
+    test('reveals a hidden solid and restores the default visibility', async ({
+      page,
+      scene,
+    }) => {
+      await expectSolidVisibility(scene, { plate: true, boss: false })
+
+      await applyView(page, 'Boss only')
+      await expectSolidVisibility(scene, { plate: false, boss: true })
+
+      await applyView(page, 'Both')
+      await expectSolidVisibility(scene, { plate: true, boss: true })
+
+      await applyView(page, 'Default View')
+      await expectSolidVisibility(scene, { plate: true, boss: false })
+    })
+
+    test('reapplies the active view when a KCL edit changes default visibility', async ({
+      page,
+      scene,
+      editor,
+    }) => {
+      await applyView(page, 'Boss only')
+      await expectSolidVisibility(scene, { plate: false, boss: true })
+
+      await editor.openPane()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', VISIBILITY_KCL.replace('hide(boss)', ''))
+      )
+      await scene.waitForModelReady()
+      await expectSolidVisibility(scene, { plate: false, boss: true })
+
+      await applyView(page, 'Default View')
+      await expectSolidVisibility(scene, { plate: true, boss: true })
+    })
+  })
+
   test('an edit leaves the active view marked', async ({
     fs,
     homePage,

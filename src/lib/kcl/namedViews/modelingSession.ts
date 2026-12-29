@@ -35,7 +35,6 @@ export function createModelingNamedViews({
   settingsActor: SettingsActorType
 }) {
   const active = signal<ActiveView | null>('kclDefault')
-  const pending = signal(false)
   const last = signal<ReturnType<typeof readTarget>>(undefined)
   let version = 0
   let stopped = false
@@ -64,6 +63,39 @@ export function createModelingNamedViews({
   }
   const target = computed(readTarget)
   type Target = NonNullable<ReturnType<typeof readTarget>>
+  type Options = { camera: boolean; select: boolean; missing?: string }
+  type Request = { current: Target; view: ActivationTarget; options: Options }
+  const pending = signal<Request>()
+  let waiting: Request | undefined
+
+  // A Modeling tab keeps its selection across renderer remounts. An execution
+  // can replace every object ID, so resolve the identity against the new batch.
+  const stopVisibility = effect(() => {
+    const scene = resource.value
+    const host = scene?.localHost
+    if (!scene || !host) return
+    const visibility = () => {
+      // The renderer draws the new geometry before annotation layout finishes.
+      // An export during that interval must use the requested view.
+      const requested = waiting ?? pending.peek()
+      if (requested && requested.current === target.peek()) {
+        return requested.view.kind === 'declared'
+          ? requested.view.view.visibility
+          : undefined
+      }
+      const selected = active.peek()
+      if (!selected || selected === 'kclDefault') return
+      return resolveActiveNamedView(
+        selected,
+        scene.runtime.state.peek().namedViews
+      )?.view?.visibility
+    }
+    host.activeViewVisibility = visibility
+    return () => {
+      if (host.activeViewVisibility === visibility)
+        host.activeViewVisibility = undefined
+    }
+  })
 
   function stopTracking() {
     stopCamera?.()
@@ -71,7 +103,8 @@ export function createModelingNamedViews({
   }
   function clear() {
     version++
-    pending.value = false
+    waiting = undefined
+    pending.value = undefined
     active.value = null
     stopTracking()
   }
@@ -86,15 +119,24 @@ export function createModelingNamedViews({
       }
     })
   }
-  function run(
-    current: Target,
-    view: ActivationTarget,
-    options: { camera: boolean; select: boolean; missing?: string }
-  ) {
+  function run(current: Target, view: ActivationTarget, options: Options) {
     const request = ++version
+    const host = current.scene.localHost
+    const renderer = host?.viewRenderer?.peek()
+    if (host && !renderer) {
+      // A click can mount the viewport. Fit the camera after its first draw.
+      if (options.camera) stopTracking()
+      waiting = { current, view, options }
+      pending.value = undefined
+      return
+    }
+    waiting = undefined
     const stillCurrent = () =>
-      !stopped && request === version && target.peek() === current
-    pending.value = true
+      !stopped &&
+      request === version &&
+      target.peek() === current &&
+      host?.viewRenderer?.peek() === renderer
+    pending.value = { current, view, options }
     queue = queue
       .then(async () => {
         if (!stillCurrent()) return
@@ -103,9 +145,13 @@ export function createModelingNamedViews({
           view.kind === 'declared'
             ? view.view.visibility
             : current.result.namedViews?.batch.defaultView
-        await applyNamedViewVisibility(visibility, (hidden) =>
-          current.engine.setObjectsHidden(hidden)
-        )
+        if (renderer) {
+          if (visibility) await renderer.setViewVisibility(visibility)
+        } else {
+          await applyNamedViewVisibility(visibility, (hidden) =>
+            current.engine.setObjectsHidden(hidden)
+          )
+        }
         if (!stillCurrent()) return
         if (options.camera) {
           if (view.kind === 'declared') {
@@ -137,7 +183,7 @@ export function createModelingNamedViews({
       })
       .catch(reportRejection)
       .finally(() => {
-        if (request === version) pending.value = false
+        if (request === version) pending.value = undefined
         if (stillCurrent()) track(current)
       })
   }
@@ -145,8 +191,9 @@ export function createModelingNamedViews({
   const stop = effect(() => {
     const scene = resource.value
     const current = target.value
-    // The first local model can arrive after execution. Start tracking
-    // manual camera moves from the fitted pose, not the empty scene.
+    const renderer = scene?.localHost?.viewRenderer?.value
+    if (waiting && waiting.current !== current) waiting = undefined
+    // Track manual camera movement only after the initial fit completes.
     if (scene?.localHost?.framingCamera?.value) {
       stopTracking()
       return
@@ -158,6 +205,13 @@ export function createModelingNamedViews({
     }
     // An edit publishes its mock graph and resolved cameras separately for the same source.
     last.value = current
+    if (waiting) {
+      if (renderer) {
+        const { view, options } = waiting
+        run(current, view, options)
+      }
+      return
+    }
     if (
       previous?.scene === current.scene &&
       previous.sources === current.sources &&
@@ -202,6 +256,7 @@ export function createModelingNamedViews({
     dispose: () => {
       stopped = true
       stop()
+      stopVisibility()
       clear()
     },
   }

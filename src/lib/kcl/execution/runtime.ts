@@ -48,6 +48,8 @@ type NativeEngine = Pick<
   ConnectionManager,
   | 'engineSessionId'
   | 'geometryOnly'
+  | 'setObjectsHidden'
+  | 'tearDown'
   | 'sendModelingCommandFromWasm'
   | 'fireModelingCommandFromWasm'
   | 'startNewSession'
@@ -164,8 +166,8 @@ export async function createKclRuntime(
     fileSystem
   )
   const settings = () => JSON.stringify(getSettings())
-  // A rejected operation must not poison later runs. Only the caller receives
-  // its rejection; `queue` settles so disposal and subsequent operations can proceed.
+  // The caller receives the rejection. The queue settles so disposal and
+  // subsequent operations can proceed while the runtime remains usable.
   const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
     const result = queue.then(() =>
       disposed ? Promise.reject<T>(new Error('The KCL scene closed')) : work()
@@ -173,6 +175,93 @@ export async function createKclRuntime(
     queue = result.catch(() => undefined)
     return result
   }
+
+  const session = engine.engineSessionId
+  // A failed visibility batch may have applied some commands. Restore every
+  // affected object before another execution can reuse cached hide calls.
+  async function restoreVisibility(defaults: ReadonlyMap<string, boolean>) {
+    if (engine.engineSessionId !== session) return
+    try {
+      await engine.setObjectsHidden(defaults)
+    } catch (cause) {
+      const reason = 'Failed to restore object visibility after export'
+      if (engine.engineSessionId === session) {
+        // Reject queued work and let scene recovery replace this connection.
+        disposed = true
+        engine.tearDown({
+          route: 'websocket-closed',
+          initiatedBy: 'client',
+          reason,
+        })
+      }
+      return Promise.reject(new Error(reason, { cause }))
+    }
+  }
+
+  // A local viewport can share the engine with other tabs. Keep visibility
+  // changes and the native export in one operation on the execution queue.
+  function runExport<T>(
+    visibility: Record<string, boolean> | 'all' | undefined,
+    exportScene: () => Promise<T>
+  ): Promise<T> {
+    if (!visibility || !engine.geometryOnly) return enqueue(exportScene)
+    return enqueue(async () => {
+      const connectionChanged = () =>
+        new Error('The engine connection changed during export')
+      if (engine.engineSessionId !== session)
+        return Promise.reject(connectionChanged())
+      const views = state.peek().namedViews?.batch
+      if (visibility !== 'all') {
+        // An edit can replace the IDs while the user's export waits in the queue.
+        if (
+          failed.peek() ||
+          !views?.namedViews.some((view) => view.visibility === visibility)
+        )
+          return Promise.reject(
+            new Error('The model changed before export. Please retry.')
+          )
+      }
+      if (failed.peek() || !views?.namedViews.length) return exportScene()
+
+      const changes = new Map<string, boolean>()
+      const defaults = new Map<string, boolean>()
+      for (const [id, isHidden] of Object.entries(views.defaultView)) {
+        const requested = visibility === 'all' ? false : visibility[id]
+        if (requested === isHidden) continue
+        changes.set(id, requested)
+        defaults.set(id, isHidden)
+      }
+      if (!changes.size) return exportScene()
+
+      let result: T
+      try {
+        await engine.setObjectsHidden(changes)
+        if (engine.engineSessionId !== session)
+          return Promise.reject(connectionChanged())
+        result = await exportScene()
+      } finally {
+        await restoreVisibility(defaults)
+      }
+      if (engine.engineSessionId !== session)
+        return Promise.reject(connectionChanged())
+      return result
+    })
+  }
+
+  // Only a renderer that applies visibility locally can use the complete GLB.
+  const exportModel = (
+    format: Parameters<LocalRendererHost['exportModel']>[0],
+    options?: { includeNamedViewGeometry: boolean }
+  ): ReturnType<LocalRendererHost['exportModel']> => {
+    const complete =
+      options?.includeNamedViewGeometry &&
+      format.type === 'gltf' &&
+      format.storage === 'binary'
+    return runExport(complete ? 'all' : undefined, () =>
+      native.export(JSON.stringify(format), settings())
+    )
+  }
+
   interface ModelOwner {
     configuration: string
     invalidate: () => Promise<void>
@@ -518,10 +607,8 @@ export async function createKclRuntime(
       }
       return execute(snapshot, configuration)
     },
-    exportModel: (
-      format: Parameters<LocalRendererHost['exportModel']>[0]
-    ): ReturnType<LocalRendererHost['exportModel']> =>
-      enqueue(async () => native.export(JSON.stringify(format), settings())),
+    exportModel,
+    runExport,
     dispose() {
       if (disposing) return disposing
       disposing = (async () => {
