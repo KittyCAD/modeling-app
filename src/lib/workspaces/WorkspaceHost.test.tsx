@@ -153,6 +153,23 @@ function Example({
   )
 }
 
+it.each(['horizontal', 'vertical'] as const)(
+  'keeps keyboard focus on the same Area toggle in a %s split',
+  async (direction) => {
+    const user = userEvent.setup()
+    render(<Example direction={direction} />)
+    const toggle = (name: string) => screen.getByRole('button', { name })
+    toggle('Collapse Usage').focus()
+    await user.keyboard(' ')
+    expect(toggle('Expand Usage')).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(toggle('Collapse Usage')).toHaveFocus()
+
+    await user.click(toggle('Collapse Usage'))
+    expect(toggle('Expand Usage')).not.toHaveFocus()
+  }
+)
+
 it('animates only the Area that opens, keeping the initial layout still', async () => {
   const user = userEvent.setup()
   const animate = vi.spyOn(HTMLElement.prototype, 'animate')
