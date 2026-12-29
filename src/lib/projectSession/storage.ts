@@ -45,9 +45,7 @@ export interface ProjectStorage {
     onEvent: Parameters<TextFileIO['watch']>[2]
   ) => () => void
   /** Check for reserved paths before reading the dropped files. */
-  validateImport?: (
-    files: readonly { relativePath: string }[]
-  ) => Error | undefined
+  validateImport?: (paths: readonly string[]) => Error | undefined
   batch: <T>(
     path: string,
     run: (operations: FileOperationsRegistryService) => Promise<T>,

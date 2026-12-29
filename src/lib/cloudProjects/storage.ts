@@ -59,12 +59,12 @@ export function createCloudProjectStorageProvider(
             )
               onEvent(change.eventType, change.path)
         }),
-      validateImport: (files) => {
+      validateImport: (paths) => {
         if (
-          files.some(
-            ({ relativePath }) =>
-              relativePath === CLOUD_DIRECTORIES_FILE ||
-              relativePath.startsWith(CLOUD_DIRECTORIES_FILE + '/')
+          paths.some(
+            (path) =>
+              path === CLOUD_DIRECTORIES_FILE ||
+              path.startsWith(CLOUD_DIRECTORIES_FILE + '/')
           )
         )
           return new Error(

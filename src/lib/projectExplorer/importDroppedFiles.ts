@@ -16,15 +16,11 @@ type DroppedFile = {
   read: () => Promise<File>
 }
 
-function isDirectory(
+const isDirectory = (
   entry: FileSystemEntry
-): entry is FileSystemDirectoryEntry {
-  return entry.isDirectory
-}
-
-function isFile(entry: FileSystemEntry): entry is FileSystemFileEntry {
-  return entry.isFile
-}
+): entry is FileSystemDirectoryEntry => entry.isDirectory
+const isFile = (entry: FileSystemEntry): entry is FileSystemFileEntry =>
+  entry.isFile
 
 const readConcurrency = 16
 const readAheadBytes = 16 * 1024 * 1024
@@ -93,14 +89,12 @@ export async function importDroppedFiles({
     entry: FileSystemEntry | File,
     directory: string
   ): Promise<void> {
-    if (!validName(entry.name)) {
-      failed.push(entry.name)
-      return
-    }
-    if (entry instanceof File) {
-      files.push({ directory, name: entry.name, read: async () => entry })
+    const { name } = entry
+    if (!validName(name)) failed.push(name)
+    else if (entry instanceof File) {
+      files.push({ directory, name, read: async () => entry })
     } else if (isDirectory(entry)) {
-      const childDir = fsZds.join(directory, entry.name)
+      const childDir = fsZds.join(directory, name)
       for await (const child of readDroppedDirectoryEntries(entry)) {
         if (!canWrite()) return
         await collect(child, childDir)
@@ -108,7 +102,7 @@ export async function importDroppedFiles({
     } else if (isFile(entry)) {
       files.push({
         directory,
-        name: entry.name,
+        name,
         read: () =>
           new Promise<File>((resolve, reject) => entry.file(resolve, reject)),
       })
@@ -117,15 +111,8 @@ export async function importDroppedFiles({
 
   for (const entry of entries) {
     if (!canWrite()) return Promise.reject(canceled)
-    if (!entry) {
-      failed.push('dropped item')
-      continue
-    }
-    try {
-      await collect(entry, target)
-    } catch {
-      failed.push(entry.name)
-    }
+    if (!entry) failed.push('dropped item')
+    else await collect(entry, target).catch(() => failed.push(entry.name))
   }
 
   let imported = 0
@@ -150,9 +137,7 @@ export async function importDroppedFiles({
   if (!canWrite()) return Promise.reject(canceled)
   const relativePath = ({ directory, name }: DroppedFile) =>
     fsZds.relative(root, fsZds.join(directory, name)).replaceAll('\\', '/')
-  const error = storage?.validateImport?.(
-    files.map((file) => ({ relativePath: relativePath(file) }))
-  )
+  const error = storage?.validateImport?.(files.map(relativePath))
   if (error) return Promise.reject(error)
   const write = async (operations: FileOperationsRegistryService) => {
     const directories = new Set<string>()

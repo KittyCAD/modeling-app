@@ -469,19 +469,21 @@ export function createCloudProjectRuntime(
       return Promise.reject(
         new Error('Reload to open cloud projects after changing accounts.')
       )
-    if (project.needsReconciliation && !allowReconciliation)
-      return Promise.reject(
-        new Error('Cloud snapshot needs reconciliation. Retry before editing.')
+    const writeError = (current: OpenCloudProject) => {
+      if (current.needsReconciliation && !allowReconciliation)
+        return new Error(
+          'Cloud snapshot needs reconciliation. Retry before editing.'
+        )
+      if (
+        current.remote.access?.can_edit === false &&
+        (persist || reportSaveFailure)
       )
-    if (
-      project.remote.access?.can_edit === false &&
-      (persist || reportSaveFailure)
-    ) {
-      const error = new Error(
-        'This project is read-only. Create an editable copy in another library.'
-      )
-      return Promise.reject(error)
+        return new Error(
+          'This project is read-only. Create an editable copy in another library.'
+        )
     }
+    const error = writeError(project)
+    if (error) return Promise.reject(error)
     const generation = project.generation
     pendingRequests += 1
     const result = project.queue
@@ -494,17 +496,8 @@ export function createCloudProjectRuntime(
           return Promise.reject(
             new Error('Cloud snapshot changed; queued operation canceled.')
           )
-        if (current.needsReconciliation && !allowReconciliation)
-          return Promise.reject(
-            new Error(
-              'Cloud snapshot needs reconciliation. Retry before editing.'
-            )
-          )
-        if (
-          current.remote.access?.can_edit === false &&
-          (persist || reportSaveFailure)
-        )
-          return Promise.reject(new Error('This project is read-only.'))
+        const queuedError = writeError(current)
+        if (queuedError) return Promise.reject(queuedError)
         const previousState = saves.peek().get(id)
         if (reportSaveFailure) state(id, { state: 'saving' })
         let rollback: ProjectArchiveFile[] | undefined
