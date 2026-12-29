@@ -119,7 +119,6 @@ beforeEach(async () => {
       operations: { refresh: { run: refreshCloud } },
     })),
     provide(projectLibraryRealizationsService, {
-      watchConfiguredLibraries: vi.fn(() => () => {}),
       invalidate,
     }),
     provide(

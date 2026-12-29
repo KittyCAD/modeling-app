@@ -30,7 +30,6 @@ export type CreateFileSchemaMethodOptional = Omit<
 const DEFAULT_WEB_PROJECT_NAME = 'demo-project'
 
 async function createFreshWebLayoutProject(app: App) {
-  await app.projectLibraries.refreshProjects()
   await waitFor(app.settings.actor, (state) => state.matches('idle'))
 
   const targets = app.getCreateProjectLibraryTargets()
@@ -79,7 +78,7 @@ export function useLaunchEffects() {
       if (isDesktop()) {
         await waitFor(app.settings.actor, (state) => state.matches('idle'))
         if (cancelled) return
-        await app.projectLibraries.refreshProjects()
+        await app.projectLibraries.whenLocalProjectsReady()
       }
       if (cancelled || !file?.consume()) return
       const argDefaultValues: CreateFileSchemaMethodOptional = {
@@ -160,11 +159,6 @@ export function useLaunchEffects() {
       let cancelled = false
 
       void (async () => {
-        await app.projectLibraries.refreshProjects()
-        if (cancelled) {
-          return
-        }
-
         await waitFor(app.settings.actor, (state) => state.matches('idle'))
         if (cancelled) {
           return
@@ -246,7 +240,7 @@ export function useLaunchEffects() {
 
       let cancelled = false
       void (async () => {
-        await app.projectLibraries.refreshProjects()
+        await app.projectLibraries.whenLocalProjectsReady()
         if (cancelled) return
         if (
           shouldCreateDefaultWebProject &&

@@ -85,11 +85,7 @@ export function createProjectCommands({
 }: {
   projectOperations: Pick<
     ProjectOperationsService,
-    | 'projects'
-    | 'createProject'
-    | 'renameProject'
-    | 'deleteProject'
-    | 'writeFiles'
+    'createProject' | 'renameProject' | 'deleteProject' | 'writeFiles'
   >
   projectSession: Pick<ProjectSessionService, 'openFile'>
   projectLibraries: ProjectLibrariesService
@@ -106,7 +102,6 @@ export function createProjectCommands({
   getHomeProjectActions?: () => HomeProjectActionsService | undefined
   getHomeProjectEntries?: () => readonly HomeProjectEntry[] | undefined
 }) {
-  const folderSnapshot = () => projectOperations.projects.value
   const defaultProjectFolderNameSnapshot = () =>
     projectLibraries.defaultProjectName
 
@@ -200,7 +195,7 @@ export function createProjectCommands({
 
     return (
       homeProjectOptions(action) ??
-      getProjectDirectoryOptions(folderSnapshot(), {
+      getProjectDirectoryOptions(projectLibraries.localProjects, {
         defaultValue: currentProjectDirectoryNameSnapshot(),
       })
     )
@@ -216,7 +211,7 @@ export function createProjectCommands({
     }
 
     return getProjectOptionNameFromDirectoryName({
-      projects: folderSnapshot(),
+      projects: projectLibraries.localProjects,
       directoryName: String(value ?? ''),
     })
   }
@@ -580,7 +575,7 @@ export function createProjectCommands({
                 requestedName,
                 projectId: target.project.id,
               })
-            : folderSnapshot()?.some(
+            : projectLibraries.localProjects.some(
                 (project) =>
                   project.name !== projectName &&
                   getProjectDisplayName(project) === requestedName
@@ -602,7 +597,7 @@ export function createProjectCommands({
             return getHomeProjectDisplayName(target.project)
           }
 
-          const folder = folderSnapshot()?.find(
+          const folder = projectLibraries.localProjects.find(
             (item) => item.name === projectDirectoryName
           )
           return folder
@@ -666,7 +661,7 @@ export function createProjectCommands({
           commandsContext.argumentsToSubmit.method === 'existingProject',
         skip: true,
         options: (_, _context) => {
-          return getProjectDirectoryOptions(folderSnapshot(), {
+          return getProjectDirectoryOptions(projectLibraries.localProjects, {
             defaultValue: currentProjectDirectoryNameSnapshot(),
           })
         },

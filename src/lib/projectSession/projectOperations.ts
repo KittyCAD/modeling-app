@@ -1,8 +1,7 @@
 import { mountedCloudPath } from '@src/lib/cloudProjects/runtime/paths'
 import { reportRejection } from '@src/lib/trap'
 import type { KnownProjects } from '@src/lib/knownProjects/knownProjects'
-import type { DirectoryProjectSummary } from '@src/lib/projectLibraries/directoryScanner'
-import { computed, type ReadonlySignal, signal } from '@preact/signals-core'
+import { type ReadonlySignal, signal } from '@preact/signals-core'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import { getRelativePathIfContained } from '@src/lib/paths'
@@ -69,14 +68,6 @@ async function writeProjectFiles(
 
 /** Project operations share one storage boundary and have no navigation effects. */
 export function createProjectOperations(deps: ProjectOperationsDependencies) {
-  const listing = signal<{
-    owner?: KnownProjects
-    rows: readonly DirectoryProjectSummary[]
-  }>({ rows: [] })
-  const projects = computed(() =>
-    listing.value.owner === deps.known?.value ? listing.value.rows : []
-  )
-  let listGeneration = 0
   const pending = signal(0)
   const run = async <T>(work: () => Promise<T>): Promise<T> => {
     pending.value += 1
@@ -88,25 +79,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
   }
   const { operations } = deps
   return {
-    projects,
     pending,
-    listProjects: (directory: string) =>
-      run(async () => {
-        const known = deps.known?.peek()
-        const generation = ++listGeneration
-        const { readKnownProjects } = await import(
-          '@src/lib/projectLibraries/directoryScanner'
-        )
-        const result = await readKnownProjects({
-          known: known ?? { inDirectory: async () => [] },
-          fileOperations: operations,
-          projectDirectoryPath: directory,
-        })
-        if (known !== deps.known?.peek()) return []
-        if (generation === listGeneration)
-          listing.value = { owner: known, rows: result }
-        return result
-      }),
     createProject: (options: CreateProjectOptions) =>
       run(async () => {
         const known = deps.known?.peek()

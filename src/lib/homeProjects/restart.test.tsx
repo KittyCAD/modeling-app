@@ -32,10 +32,12 @@ import projectLibraries from '@src/lib/projectLibraries/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
+import { createProjectCommands } from '@src/lib/homeProjects/commands'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import { homeProjectSettledLibraryIdsFacet } from '@src/registry/contracts/homeProjects'
 import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
 import {
+  projectLibrariesService,
   projectLibraryTypesFacet,
   projectLibraryRealizationsService,
 } from '@src/lib/projectLibraries/registry/contract'
@@ -172,15 +174,66 @@ it('browses, searches and refreshes after restart without listing even the libra
     )
     expect(screen.getByRole('button', { name: /Bracket/ })).toBeVisible()
     expect(screen.queryByText('Plate')).toBeNull()
-    const commands = await registry
-      .required(projectOperationsService)
-      .listProjects('/Parts')
-    expect(commands.map((p) => p.name).sort()).toEqual(['Bracket', 'Plate'])
+    const readFile = disk.readFile.bind(disk)
+    const read = vi.spyOn(disk, 'readFile')
+    const stat = vi.spyOn(disk, 'stat')
+    const command = createProjectCommands({
+      projectOperations: registry.required(projectOperationsService),
+      projectLibraries: registry.required(projectLibrariesService),
+      projectSession: { openFile: vi.fn() },
+      navigateToProject: vi.fn(),
+      getDefaultProjectUnits: () => 'mm',
+    }).find((command) => command.name === 'Import file from URL')
+    const picker = command?.args?.projectName
+    if (picker?.inputType !== 'options' || typeof picker.options !== 'function')
+      throw new Error('Missing dynamic project picker')
+    const options = picker.options
+    const choices = () => options({ argumentsToSubmit: {} })
+    expect(
+      choices()
+        .map((p) => p.name)
+        .sort()
+    ).toEqual(['Bracket', 'Plate'])
+    expect(read).not.toHaveBeenCalled()
+    expect(stat).not.toHaveBeenCalled()
     await disk.writeFile(
       '/Parts/Bracket/project.toml',
       new TextEncoder().encode('title = "Bracket revision"')
     )
+    const gate = Promise.withResolvers<undefined>()
+    // Delay the personal index read so a launch arrives mid-refresh.
+    read.mockImplementationOnce(async (path: string) => {
+      await gate.promise
+      return readFile(path)
+    })
     registry.required(projectLibraryRealizationsService).invalidate()
+    const ready = registry
+      .required(projectLibrariesService)
+      .whenLocalProjectsReady()
+    const replacement = Promise.withResolvers<undefined>()
+    const started = Promise.withResolvers<undefined>()
+    read.mockImplementationOnce(async (path) => {
+      started.resolve(undefined)
+      await replacement.promise
+      return readFile(path)
+    })
+    let finished = false
+    void ready.then(() => {
+      finished = true
+    })
+    registry.required(projectLibraryRealizationsService).invalidate()
+    gate.resolve(undefined)
+    await started.promise
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(finished).toBe(false)
+    replacement.resolve(undefined)
+    await ready
+    expect(
+      read.mock.calls.filter(([path]) => path.endsWith('projects-v1.json'))
+    ).toHaveLength(2)
+    expect(choices()).toContainEqual(
+      expect.objectContaining({ value: 'Bracket', name: 'Bracket revision' })
+    )
     await screen.findByText('Bracket revision')
     expect(readdir).not.toHaveBeenCalled()
     second.unmount()
@@ -203,8 +256,8 @@ it('switches Home and command listings with the account and discards signed-out 
     await start()
     discover()
     await screen.findByRole('button', { name: /Bracket/ })
-    const commands = registry.required(projectOperationsService)
-    expect(await commands.listProjects('/Parts')).toHaveLength(1)
+    const commands = registry.required(projectLibrariesService)
+    expect(commands.localProjects).toHaveLength(1)
     expect(
       disk.peekText(
         '/user/resources/known-projects/zoo.dev/alex/projects-v1.json'
@@ -214,10 +267,10 @@ it('switches Home and command listings with the account and discards signed-out 
     act(() => {
       user.value = { ...user.value, id: 'sam' }
     })
-    expect(commands.projects.value).toEqual([])
+    expect(commands.localProjects).toEqual([])
     await settled()
     expect(screen.queryByText('Bracket')).toBeNull()
-    expect(await commands.listProjects('/Parts')).toEqual([])
+    expect(commands.localProjects).toEqual([])
     expect(readdir).not.toHaveBeenCalled()
     await add('Plate')
     discover()
@@ -247,7 +300,7 @@ it('switches Home and command listings with the account and discards signed-out 
       isLoggedIn.value = false
     })
     await settled()
-    expect(await commands.listProjects('/Parts')).toEqual([])
+    expect(commands.localProjects).toEqual([])
     expect(readdir).not.toHaveBeenCalled()
   } finally {
     cleanup()
@@ -279,9 +332,7 @@ it('keeps an in-flight discovery with the account that requested it', async () =
     })
     pending.resolve(['Bracket'])
     await expect(discovery).resolves.toBe(1)
-    expect(
-      await registry.required(projectOperationsService).listProjects('/Parts')
-    ).toEqual([])
+    expect(registry.required(projectLibrariesService).localProjects).toEqual([])
     expect(screen.queryByText('Bracket')).toBeNull()
     act(() => {
       user.value = { ...user.value, id: 'alex' }
