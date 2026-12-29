@@ -315,7 +315,7 @@ async fn inner_pattern_transform_2d(
 }
 
 pub(crate) async fn execute_pattern_transform<T: GeometryTrait>(
-    transforms: Vec<Vec<Transform>>,
+    mut transforms: Vec<Vec<Transform>>,
     geo_set: T::Set,
     use_original: bool,
     exec_state: &mut ExecState,
@@ -326,6 +326,9 @@ pub(crate) async fn execute_pattern_transform<T: GeometryTrait>(
     // Flush just the fillets/chamfers that apply to these solids.
     T::flush_batch(args, exec_state, &geo_set).await?;
     let starting: Vec<T> = geo_set.into();
+
+    // Each group creates a copy. Keep empty groups and skip only those with every step disabled.
+    transforms.retain(|steps| steps.is_empty() || steps.iter().any(|step| step.replicate));
 
     let mut output = Vec::new();
     for mut geo in starting {
@@ -1402,6 +1405,29 @@ patterned = patternLinear2d({input}, instances = 2, distance = 20mm, axis = X)
         let result = ctx.run_mock(&program, &crate::execution::MockConfig::default()).await;
         ctx.close().await;
         result
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pattern_transform_skips_disabled_copies() {
+        let code = r#"@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+fn shift(@i) {
+  return { translate = [4mm * i, 0mm, 0mm] }
+}
+fn skipFirst(@i) {
+  return { translate = [4mm * i, 0mm, 0mm], replicate = i != 1 }
+}
+
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+pin = extrude(region(point = [0mm, 0mm], sketch = profile), length = 2mm)
+allPins = patternTransform(pin, instances = 3, transform = shift)
+assert(count(allPins), isEqualTo = 3)
+pins = patternTransform(pin, instances = 3, transform = skipFirst)
+assert(count(pins), isEqualTo = 2)
+"#;
+        run_mock(code).await.unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread")]
