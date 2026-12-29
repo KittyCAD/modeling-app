@@ -1,3 +1,4 @@
+import isEqual from 'react-fast-compare'
 import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
 import type { CameraViewState } from '@kittycad/lib'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
@@ -40,6 +41,7 @@ function opening<Resource>() {
     // Set after `execute` calls `frameModel` for the first successful streamed
     // model. Later edits/reattachments and recovered connections retain the user's camera.
     framed: false,
+    initialCamera: undefined as CameraViewState | undefined,
     // `beginOpeningAttempt` installs the startup deadline; each `execute` has
     // its own run timer.
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -105,8 +107,19 @@ export function createKclSession<
       active &&
       active.presentation !== 'geometry-only' &&
       (attempt.framed || (active.presentation === 'local' && !savedCamera))
-    )
-      savedCamera = { view: active.snapshotCamera(), projection }
+    ) {
+      const view = active.snapshotCamera()
+      // This scene is retiring. Restoring its untouched default camera would
+      // consume the next scene's first fit before the repaired model loads.
+      if (
+        active.presentation === 'local' &&
+        active.localHost?.hasErrors() &&
+        isEqual(view, attempt.initialCamera) &&
+        active.localHost.claimInitialCameraFrame?.()
+      )
+        return
+      savedCamera = { view, projection }
+    }
   }
   const retry = (consumeBudget = true) => {
     cancelRetry()
@@ -210,6 +223,8 @@ export function createKclSession<
         return
       }
       clearTimeout(owner.timer)
+      if (opened.presentation === 'local')
+        owner.initialCamera = opened.snapshotCamera()
       if (opened.presentation !== 'geometry-only')
         element.appendChild(opened.element)
       resource.value = opened
