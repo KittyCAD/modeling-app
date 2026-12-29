@@ -1,4 +1,5 @@
-import { effect } from '@preact/signals-core'
+import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import { effect, signal } from '@preact/signals-core'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import { factory, provide } from 'plankton'
 import { observations as auth } from '@src/lib/auth/registry/contract'
@@ -17,6 +18,8 @@ export const kclGeometryExtension = factory({
   dependencies: { auth, settings, wasm, execution },
   create: ({ auth, settings, wasm, execution }) => {
     let current: ReturnType<typeof createGeometryExecution> | undefined
+    // The snapshot key must not retain a connection, credential or prior provider.
+    const revision = signal(Symbol())
     const geometry: KclGeometryService = {
       async inspect(snapshot, signal) {
         if (!current) return 'unknown'
@@ -24,7 +27,11 @@ export const kclGeometryExtension = factory({
       },
     }
     return {
-      exports: geometrySession.bind(null, () => current),
+      exports: {
+        bind: geometrySession.bind(null, () => current),
+        detached: (sources: KclSourceSnapshot) => current?.detached(sources),
+        revision,
+      },
       items: [provide(kclGeometryService, geometry)],
       start: () =>
         effect(() => {
@@ -42,6 +49,7 @@ export const kclGeometryExtension = factory({
           )
           return () => {
             current = undefined
+            revision.value = Symbol()
             lifetime.abort()
           }
         }),

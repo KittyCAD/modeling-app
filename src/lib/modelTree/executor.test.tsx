@@ -1,5 +1,7 @@
 import { signal } from '@preact/signals-core'
 import { authService } from '@src/lib/auth/registry/contract'
+import { provideKclExecutionInput } from '@src/lib/kcl/scene/executionSettingsContract'
+import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
 import { runCommand } from '@src/lib/commands/operation'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import editorsExtension from '@src/lib/editors/registry'
@@ -82,6 +84,18 @@ async function setup() {
   })
   const registry = new Registry()
   onTestFinished(() => registry.dispose())
+  const settings = createTestSettings()
+  const automatic = defineBooleanExtensionSetting({
+    defaultValue: true,
+    description: 'Automatically render changes',
+  }).createSetting()
+  const initial = settings.current.peek()
+  const withAutomatic = {
+    ...initial,
+    textEditor: { ...initial.textEditor, automaticallyRender: automatic },
+  }
+  settings.current.value = withAutomatic
+  const units = signal('mm')
   const token = signal('first')
   const wasm = signal(new Promise<ModuleType>(() => {}))
   const kcl = slot(kclExtension)
@@ -92,7 +106,12 @@ async function setup() {
     modelTreePlugin,
     userFeaturesExtension,
     provide(fileOperationsService, testFileOperations),
-    provide(settingsService, createTestSettings()),
+    provide(settingsService, settings),
+    provideKclExecutionInput({
+      id: 'test.units',
+      refresh: 'execute',
+      read: () => units.value,
+    }),
     provide(authService, createTestAuth(token)),
     contribute(wasmPromiseFacet, () => wasm.value),
   ])
@@ -102,7 +121,17 @@ async function setup() {
   await waitForProjectShellSettled(registry)
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.createEditor('answer = 42'))
-  return { resource, registry, editors, editor, kcl, wasm, token }
+  return {
+    resource,
+    registry,
+    editors,
+    editor,
+    kcl,
+    wasm,
+    token,
+    units,
+    automatic,
+  }
 }
 
 it('shares live geometry across consumers until the final lease is released', async () => {
@@ -112,14 +141,15 @@ it('shares live geometry across consumers until the final lease is released', as
   const cleanup = createEditorCleanup()
   const geometry = registry.required(editorGeometryService)
   const other = geometry.acquire(editor, cleanup.onDispose)
-  expect(other).toBe(geometry.current(editor)?.view)
+  const executor = registry.required(executorsService).executors.peek()[0]
+  expect(other).toBe(executor.currentResource(geometry.evaluation))
   await vi.waitFor(() =>
     expect(resource.runtime.execute).toHaveBeenCalledOnce()
   )
   editors.closeAreaGroup(tree.id)
   expect(resource.dispose).not.toHaveBeenCalled()
   cleanup.dispose()
-  expect(geometry.current(editor)).toBeUndefined()
+  expect(executor.currentResource(geometry.evaluation)).toBeUndefined()
   expect(resource.dispose).toHaveBeenCalledOnce()
 })
 
@@ -156,6 +186,7 @@ it('invalidates the shared tree when a runtime refresh fails with unchanged KCL'
 it('stops live geometry before registry teardown removes its inputs', async () => {
   const { registry, editors, editor, resource } = await setup()
   requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
   await vi.waitFor(() =>
     expect(resource.runtime.execute).toHaveBeenCalledOnce()
   )
@@ -164,7 +195,7 @@ it('stops live geometry before registry teardown removes its inputs', async () =
   expect(resource.dispose).toHaveBeenCalledOnce()
 })
 
-it('settles an explicit request when the last tree closes but its executor survives', async () => {
+it('keeps an explicit evaluation alive when the last tree closes', async () => {
   const { resource, registry, editors, editor } = await setup()
   requireSuccess(editors.setLanguage(editor.id, 'kcl'))
   const lease = requireSuccess(
@@ -187,12 +218,14 @@ it('settles an explicit request when the last tree closes but its executor survi
   expect(lease.executor.result(capability).peek().running).toBe(true)
   editors.closeAreaGroup(tree.id)
   expect(editor.signal.aborted).toBe(false)
-  await vi.waitFor(() =>
-    expect(lease.executor.result(capability).peek().running).toBe(false)
-  )
-  await request
-  expect(lease.executor.result(capability).peek().data).toBeUndefined()
+  expect(resource.dispose).not.toHaveBeenCalled()
   pending.resolve(resource.runtime.state.peek())
+  await request
+  const result = lease.executor.result(capability).peek()
+  expect(result.running).toBe(false)
+  expect(result.error).toBeUndefined()
+  expect(result.data?.model).toBe(resource.runtime.state.peek())
+  expect(resource.dispose).toHaveBeenCalledOnce()
 })
 
 it('offers Model Tree for KCL and untitled files and shares one session across Areas', async () => {
@@ -360,4 +393,115 @@ it('offers Model Tree for KCL and untitled files and shares one session across A
   } finally {
     mounted?.unmount()
   }
+})
+
+it('keeps a stale model until manual render with a second reader and retries failures', async () => {
+  const { editor, editors, registry, resource, automatic } = await setup()
+  automatic.user = false
+  requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  const executor = registry.required(executorsService).executors.peek()[0]
+  const { evaluation } = registry.required(editorGeometryService)
+  await vi.waitFor(() =>
+    expect(executor.result(evaluation).peek().data).toBeDefined()
+  )
+  editor.dispatch({ changes: { from: 0, insert: '// edit\n' } })
+  requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  await Promise.resolve()
+  expect(executor.result(evaluation).peek().stale).toBe(true)
+  expect(resource.runtime.execute).toHaveBeenCalledOnce()
+  vi.mocked(resource.runtime.execute).mockRejectedValueOnce(
+    new Error('execution failed')
+  )
+  const view = executor.currentResource(evaluation)
+  assert.isDefined(view)
+  await view.render()
+  await vi.waitFor(() => expect(view.execution.peek().error).toBeDefined())
+  await view.render()
+  await vi.waitFor(() => expect(view.currentResult.peek()).toBeDefined())
+  expect(resource.runtime.execute).toHaveBeenCalledTimes(3)
+})
+
+it('invalidates detached data when execution settings or the account changes', async () => {
+  const { editor, editors, registry, resource, units, token } = await setup()
+  requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+  const service = registry.required(executorsService)
+  const executor = requireSuccess(service.createExecutor(editor))
+  onTestFinished(() => service.closeExecutor(executor.id))
+  const { evaluation } = registry.required(editorGeometryService)
+  for (const change of [
+    () => {
+      units.value = 'in'
+    },
+    () => {
+      token.value = 'other'
+    },
+  ]) {
+    await executor.run(evaluation)
+    expect(executor.result(evaluation).peek().data?.model).toBe(
+      resource.runtime.state.peek()
+    )
+    expect(executor.result(evaluation).peek().stale).toBe(false)
+    change()
+    expect(executor.result(evaluation).peek().stale).toBe(true)
+  }
+  expect(resource.dispose).toHaveBeenCalledTimes(2)
+})
+
+it('reads the KCL evaluation without mounting a tree and releases temporary geometry', async () => {
+  const { resource, registry, editors, editor } = await setup()
+  requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+  requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
+  const service = registry.required(executorsService)
+  const executor = requireSuccess(service.createExecutor(editor))
+  onTestFinished(() => service.closeExecutor(executor.id))
+  const tree = registry
+    .get(executorCapabilityFacet)
+    .find((c) => c.id === 'kcl.model-tree')
+  assert.isDefined(tree)
+  const geometry = registry.required(editorGeometryService)
+  await executor.run(tree)
+  const evaluation = executor.result(geometry.evaluation).peek()
+  expect(evaluation.error).toBeUndefined()
+  expect(evaluation.data?.model).toBe(resource.runtime.state.peek())
+  const result = executor.result(tree).peek()
+  expect(result.error).toBeUndefined()
+  expect(result.data?.model).toBe(evaluation.data?.model)
+  expect(result.stale).toBe(false)
+  expect(executor.currentResource(geometry.evaluation)).toBeUndefined()
+  await executor.run(tree)
+  expect(resource.runtime.exportModel).not.toHaveBeenCalled()
+  expect(resource.runtime.execute).toHaveBeenCalledOnce()
+  expect(resource.dispose).toHaveBeenCalledOnce()
+})
+
+it('retires both readers’ old access when settings change or KCL is withdrawn', async () => {
+  const { registry, editor, editors, units, kcl } = await setup()
+  requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
+  requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  const { evaluation } = registry.required(editorGeometryService)
+  const executor = registry.required(executorsService).executors.peek()[0]
+  const view = executor.currentResource(evaluation)
+  assert.isDefined(view)
+  const first = await vi.waitFor(() => {
+    const result = view.currentResult.peek()
+    assert.isDefined(result)
+    return result
+  })
+  const access = view.access(first)
+  assert.isDefined(access)
+  units.value = 'in'
+  expect(access.current()).toBe(false)
+  await vi.waitFor(() => {
+    expect(view.currentResult.peek()).toBeDefined()
+    expect(view.currentResult.peek()).not.toBe(first)
+  })
+  await registry.replace(kcl, [])
+  expect(executor.currentResource(evaluation)).toBeUndefined()
+  expect(editor.signal.aborted).toBe(false)
+  await registry.replace(kcl, kclExtension)
+  expect(registry.required(editorGeometryService).evaluation).not.toBe(
+    evaluation
+  )
+  expect(editor.contents.peek()).toBe('answer = 42')
 })

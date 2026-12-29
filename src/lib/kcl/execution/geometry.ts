@@ -5,9 +5,11 @@ import {
   inspectBody,
   inspectScene,
   type KclGeometryService,
-  sameSource,
 } from '@src/lib/kcl/execution/inspectGeometry'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import {
+  sameSource,
+  type KclSourceSnapshot,
+} from '@src/lib/kcl/execution/sources'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
 import type {
   KclGeometryResource,
@@ -111,6 +113,11 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
   }
   return {
     inspect,
+    detached(sources: KclSourceSnapshot) {
+      if (!lifetime.aborted && saved && sameSource(saved.sources, sources)) {
+        return saved.result
+      }
+    },
     // A cached result alone cannot export solids. Only the runtime that
     // produced these entity IDs can supply the corresponding mesh and AST.
     runtimeFor(result: ExecState): GeometryAccess | undefined {

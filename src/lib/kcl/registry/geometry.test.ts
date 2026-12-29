@@ -1,3 +1,4 @@
+import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { computed, signal } from '@preact/signals-core'
 import { emptyExecState } from '@src/lang/wasm'
 import { authService } from '@src/lib/auth/registry/contract'
@@ -52,12 +53,16 @@ async function setup() {
     runtime: { execute: execute.mockReset() },
   })
   let bind!: BindGeometry
+  let detached!: (
+    sources: KclSourceSnapshot
+  ) => ReturnType<typeof emptyExecState> | undefined
   await registry.configure([
     factory({
       key: 'geometry-test-consumer',
       dependencies: { geometry: kclGeometryExtension },
       create: ({ geometry }) => {
-        bind = geometry
+        bind = geometry.bind
+        detached = geometry.detached
         return { items: [] }
       },
     }),
@@ -80,6 +85,7 @@ async function setup() {
     executeRevision,
     files,
     bind,
+    detached,
     send,
     lifetime,
     inspect: (src = 'main.kcl') =>
@@ -128,12 +134,14 @@ it('honors cancellation even when an identical result is available', async () =>
 
 function view(
   { files, bind, send, lifetime }: Awaited<ReturnType<typeof setup>>,
-  mode: 'interactive' | 'read-only' | 'live'
+  mode: 'interactive' | 'read-only' | 'live',
+  isDraft = () => false
 ) {
   const result = emptyExecState()
   const state = signal(result)
   const scene = signal<KclSceneResource | undefined>({
     presentation: 'local',
+    machineInput: { isDraft },
     isConnected: () => true,
     commands: { sendSceneCommand: send },
     runtime: {
@@ -210,10 +218,14 @@ it('serves Drawings from a matching detached evaluation with no viewport', async
   const result = emptyExecState()
   execute.mockResolvedValueOnce(result)
   await context.inspect()
+  const sources = { src: 'main.kcl', files: context.files }
+  expect(context.detached(sources)).toBe(result)
   const drawing = view(context, 'read-only')
+  expect(drawing.runtimeFor(result)).toBeUndefined()
   expect(await drawing.run()).toEqual({ result })
   expect(drawing.execute).not.toHaveBeenCalled()
   context.files.get('helper.kcl')?.fill(7)
+  expect(context.detached(sources)).toBeUndefined()
   await drawing.run()
   expect(drawing.execute).toHaveBeenCalledOnce()
 })
@@ -256,4 +268,20 @@ it('only exports from the live owner of the requested solid IDs', async () => {
   )
   consumer.state.value = emptyExecState()
   expect(consumer.runtimeFor(consumer.result)).toBeUndefined()
+})
+
+it('excludes editable sketches from live and data readers', async () => {
+  const context = await setup()
+  const draft = signal(false)
+  const model = view(context, 'interactive', () => draft.value)
+  await model.run()
+  const reader = view(context, 'live')
+  expect(reader.runtimeFor(model.result)).toBeDefined()
+  draft.value = true
+  expect(reader.runtimeFor(model.result)).toBeUndefined()
+  expect(await reader.run()).toEqual({ result: reader.result })
+  expect(reader.execute).toHaveBeenCalledOnce()
+  expect(await view(context, 'read-only').run()).toEqual({
+    result: reader.result,
+  })
 })

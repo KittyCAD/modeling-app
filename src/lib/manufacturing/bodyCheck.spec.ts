@@ -82,7 +82,7 @@ async function setup() {
       key: 'viewer-test',
       dependencies: { geometry: kclGeometryExtension },
       create: ({ geometry }) => {
-        bind = geometry
+        bind = geometry.bind
         return { items: [] }
       },
     }),

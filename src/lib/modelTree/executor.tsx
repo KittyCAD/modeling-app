@@ -1,7 +1,5 @@
-import { effect } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { defineEditorArea } from '@src/lib/editors/areas'
-import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import { acquireAutomaticExecution } from '@src/lib/executors/automatic'
 import { executionContext } from '@src/lib/executors/context'
 import {
@@ -10,34 +8,11 @@ import {
   type ExecutorsService,
 } from '@src/lib/executors/registry/contract'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
 import type { LiveEditorGeometry } from '@src/lib/kcl/registry/contract'
 import { readKclModel } from '@src/lib/modelTree/kcl'
 import { ModelTreeSurface } from '@src/lib/modelTree/ModelTreeSurface'
 import { exportSolidGeometry } from '@src/lib/modelTree/solidGeometry'
 import { isErr } from '@src/lib/trap'
-
-type View = Exclude<ReturnType<LiveEditorGeometry['acquire']>, Error>
-
-// An explicit executor request can also come from outside a mounted Area.
-async function evaluation(view: View, signal: AbortSignal) {
-  const ready = Promise.withResolvers<KclViewExecutionState>()
-  const cancel = () => ready.reject(signal.reason)
-  signal.throwIfAborted()
-  signal.addEventListener('abort', cancel, { once: true })
-  const stop = effect(() => {
-    const state = view.execution.value
-    if (!state.running && (state.error || state.result)) {
-      ready.resolve(state)
-    }
-  })
-  try {
-    return await ready.promise
-  } finally {
-    signal.removeEventListener('abort', cancel)
-    stop()
-  }
-}
 
 export function createIfcExecutor(
   geometry: LiveEditorGeometry | undefined,
@@ -47,49 +22,12 @@ export function createIfcExecutor(
   const capability = defineExecutorCapability({
     id: 'kcl.model-tree',
     matches: ({ languageId }) => languageId === 'kcl',
-    revision: geometry?.revision,
-    async execute(
-      contents: string,
-      { editor, signal, src }: ExecutorRunContext
-    ) {
-      if (!geometry) {
-        return unavailable()
-      }
-      const temporary = createEditorCleanup()
-      try {
-        const doc = geometry.current(editor)
-        const lifetime = doc ? AbortSignal.any([signal, doc.signal]) : signal
-        const view = doc?.view ?? geometry.acquire(editor, temporary.onDispose)
-        if (isErr(view)) {
-          return view
-        }
-        const previous = view.execution.peek()
-        if (previous.stale && !previous.running) {
-          void view.render()
-        }
-        const state = await evaluation(view, lifetime)
-        lifetime.throwIfAborted()
-        if (state.error) {
-          return state.error
-        }
-        const model = state.result
-        if (
-          !model ||
-          state.stale ||
-          view.currentResult.peek() !== model ||
-          editor.contents.peek() !== contents ||
-          (editor.src.peek() ?? '') !== src
-        ) {
-          return new Error('KCL changed while reading the model tree.')
-        }
-        return {
-          model,
-          sources: state.successfulSources,
-          items: readKclModel(model.variables),
-        }
-      } finally {
-        temporary.dispose()
-      }
+    revision: geometry?.evaluation.revision,
+    async execute(_contents: string, { requireResult }: ExecutorRunContext) {
+      if (!geometry) return unavailable()
+      const result = await requireResult(geometry.evaluation)
+      if (isErr(result)) return result
+      return { ...result, items: readKclModel(result.model.variables) }
     },
   })
   const bindExecution = executionContext(capability, getExecutors)
@@ -123,26 +61,21 @@ export function createIfcExecutor(
     matches: capability.matches,
     Component: function TreeWorkspace({ context, editor }) {
       useSignals()
-      const { executor, session, execution, runtimeFor } = context
+      const { executor, session, execution } = context
       const result = context.result.value
       const state = execution.value
       const data = result.data
-      const runtime = data && runtimeFor(data.model)
+      const liveModel = data && context.access(data.model)
       const current = () => {
         const live = executor.result(capability).value
-        const view = execution.value
         return (
           !!data &&
           live.data === data &&
           !live.running &&
           !live.stale &&
           !live.error &&
-          !view.running &&
-          !view.stale &&
-          !view.error &&
-          view.result === data.model &&
-          !!runtime &&
-          runtimeFor(data.model) === runtime
+          !!liveModel &&
+          liveModel.current()
         )
       }
       const error = state.error ?? result.error
@@ -154,7 +87,7 @@ export function createIfcExecutor(
       return (
         <ModelTreeSurface
           source={result.contents}
-          program={runtime?.ast.peek() ?? undefined}
+          program={liveModel?.program}
           items={data?.items}
           executionError={error}
           connection={
@@ -170,13 +103,13 @@ export function createIfcExecutor(
             editor.dispatch({ changes })
           }}
           exportGeometry={(items, signal) => {
-            if (!runtime || !current()) {
+            if (!liveModel || !current()) {
               return Promise.reject(
                 new Error('Wait for the current model before exporting.')
               )
             }
             return exportSolidGeometry(
-              runtime.exportModel,
+              liveModel.exportModel,
               items.flatMap((item) => (item.body ? [item.body] : [])),
               () => !signal.aborted && current()
             )

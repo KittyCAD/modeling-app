@@ -1,8 +1,8 @@
-import { sameSource } from '@src/lib/kcl/execution/inspectGeometry'
 import { reportRejection } from '@src/lib/trap'
 import { signal as createSignal } from '@preact/signals-core'
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
 import {
+  sameSource,
   sourceCapture,
   type KclSourceSnapshot,
 } from '@src/lib/kcl/execution/sources'
