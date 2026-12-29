@@ -71,7 +71,7 @@ function CommandBarTextareaInput({
           ref={inputRef}
           required={!arg.allowEmpty}
           aria-describedby={arg.description ? descriptionId : undefined}
-          className="flex-grow mx-2 my-1 bg-transparent placeholder:text-2 focus:outline-none min-h-12"
+          className="flex-grow mx-2 my-1 bg-transparent placeholder:text-2 focus:outline-none min-h-12 max-h-[50vh]"
           placeholder="Enter a value"
           defaultValue={
             typeof defaultValue === 'string' ? defaultValue : undefined
@@ -126,6 +126,7 @@ const useTextareaAutoGrow = (ref: RefObject<HTMLTextAreaElement | null>) => {
     const listener = () => {
       if (ref.current === null) return
       ref.current.style.padding = '0px'
+      ref.current.style.height = 'auto'
       ref.current.style.height = ref.current.scrollHeight + 'px'
       ref.current.style.removeProperty('padding')
     }
@@ -134,8 +135,10 @@ const useTextareaAutoGrow = (ref: RefObject<HTMLTextAreaElement | null>) => {
     // Run initially to set all this stuff at the start
     listener()
     ref.current.addEventListener('input', listener)
+    window.addEventListener('resize', listener)
 
     return () => {
+      window.removeEventListener('resize', listener)
       if (ref.current === null) return
       // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
       ref.current.removeEventListener('input', listener)
