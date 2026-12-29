@@ -415,14 +415,18 @@ export default class GizmoRenderer {
     }
   }
 
-  private onMouseUp = (_e: MouseEvent) => {
+  private onMouseUp = () => {
     this.isDragging = false
     this.dragLast = null
-    this.sceneInfra.camControls.hoverPickingDisabled = false
-    this.sceneInfra.camControls.wasDragging = false
+    const camera = this.sceneInfra.camControls
+    camera.hoverPickingDisabled = false
+    camera.wasDragging = false
 
     window.removeEventListener('mousemove', this.onWindowMouseMove)
     window.removeEventListener('mouseup', this.onMouseUp)
+    if (this.didDrag && camera.localCameraMode) {
+      camera.domElement.focus({ preventScroll: true })
+    }
   }
 
   private onContextMenu = (event: MouseEvent) => {
@@ -453,11 +457,15 @@ export default class GizmoRenderer {
     const pickedName = obj?.name || this.hoveringMesh.name
     const targetQuat = orientationQuaternionForName(pickedName)
     if (targetQuat) {
-      this.sceneInfra.camControls.hoverPickingDisabled = true
+      const camera = this.sceneInfra.camControls
+      if (camera.localCameraMode) {
+        camera.domElement.focus({ preventScroll: true })
+      }
+      camera.hoverPickingDisabled = true
       setCameraToQuaternion(targetQuat, this.sceneInfra)
         .catch(reportRejection)
         .finally(() => {
-          this.sceneInfra.camControls.hoverPickingDisabled = false
+          camera.hoverPickingDisabled = false
         })
     }
   }

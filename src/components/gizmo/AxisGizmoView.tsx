@@ -127,6 +127,9 @@ export function AxisGizmoView({
     }
     const onAxisClick = (axisName: AxisNames) => {
       const cameraControls = sceneInfra.camControls
+      if (cameraControls.localCameraMode) {
+        cameraControls.domElement.focus({ preventScroll: true })
+      }
       isHoverRefreshPausedRef.current = true
       resetRayCast()
       cameraControls.hoverPickingDisabled = true
@@ -183,7 +186,16 @@ export function AxisGizmoView({
       className="relative grid place-content-center rounded-full overflow-hidden border border-solid border-primary/50 pointer-events-auto bg-chalkboard-10/70 dark:bg-chalkboard-100/80 backdrop-blur-sm"
     >
       <canvas ref={canvasRef} />
-      <ContextMenu menuTargetElement={wrapperRef} items={menuItems} />
+      <ContextMenu
+        menuTargetElement={wrapperRef}
+        items={menuItems}
+        callback={(event) => {
+          const cameraControls = sceneInfra.camControls
+          if (event.button === 2 && cameraControls.localCameraMode) {
+            cameraControls.domElement.focus({ preventScroll: true })
+          }
+        }}
+      />
     </div>
   )
 }

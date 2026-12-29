@@ -138,6 +138,9 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
       }).toPass({ timeout: 5_000 })
       await clickTarget.hover({ position: clickPosition })
       await clickTarget.click({ position: clickPosition })
+      await expect(
+        page.getByTestId('stream').locator('canvas[tabindex="0"]')
+      ).toBeFocused()
       await page.mouse.move(0, 0)
 
       await expect
@@ -183,6 +186,9 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
     })
     await expect(buttonToTest).toBeVisible()
     await buttonToTest.click()
+    await expect(
+      page.getByTestId('stream').locator('canvas[tabindex="0"]')
+    ).toBeFocused()
 
     await expect
       .poll(() => scene.getCameraInfo())
