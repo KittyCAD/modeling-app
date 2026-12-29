@@ -190,14 +190,6 @@ export function kclExtensions(): LSPClientExtension[] {
         analysis,
         // The KCL server supports signature help but advertises no trigger characters.
         EditorView.updateListener.of(({ view, state, transactions }) => {
-          const plugin = LSPPlugin.get(view)
-          if (
-            !plugin ||
-            plugin.client.serverCapabilities?.signatureHelpProvider?.triggerCharacters?.includes(
-              ','
-            )
-          )
-            return
           if (
             !transactions.some(
               (tr) => tr.docChanged && tr.isUserEvent('input.type')
@@ -205,7 +197,20 @@ export function kclExtensions(): LSPClientExtension[] {
           )
             return
           const pos = state.selection.main.head
-          if (pos && state.sliceDoc(pos - 1, pos) === ',')
+          if (!pos) return
+          const trigger = state.sliceDoc(pos - 1, pos)
+          const plugin = LSPPlugin.get(view)
+          if (
+            !plugin ||
+            plugin.client.serverCapabilities?.signatureHelpProvider?.triggerCharacters?.includes(
+              trigger
+            )
+          )
+            return
+          if (
+            trigger === ',' ||
+            (trigger === '(' && state.sliceDoc(pos, pos + 1) === ')')
+          )
             showSignatureHelp(view)
         }),
         ViewPlugin.define((view) => {
