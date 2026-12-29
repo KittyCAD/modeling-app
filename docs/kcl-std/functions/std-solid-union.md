@@ -153,8 +153,8 @@ unionedPart = part001 | part002
 ```kcl
 @settings(kclVersion = 3.0)
 
-// Combine two overlapping blocks.
-fn block(low, high, base) {
+// Combine two overlapping boxes.
+fn box(low, high, base) {
   outline = sketch(on = offsetPlane(XY, offset = base)) {
     bottom = line(start = low, end = [high[0], low[1]])
     right = line(start = [high[0], low[1]], end = high)
@@ -164,8 +164,8 @@ fn block(low, high, base) {
   return extrude(region(segments = [outline.bottom, outline.right]), length = 10mm)
 }
 
-a = block(low = [-10mm, -10mm], high = [10mm, 10mm], base = 0mm)
-b = block(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
+a = box(low = [-10mm, -10mm], high = [10mm, 10mm], base = 0mm)
+b = box(low = [2mm, -2mm], high = [12mm, 8mm], base = 1mm)
 combined = union([a, b])
 
 ```
