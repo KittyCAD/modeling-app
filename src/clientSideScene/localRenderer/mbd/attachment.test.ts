@@ -1,5 +1,6 @@
 import type { KITTYCAD_GLTF_BREP } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import { BrepAttachmentResolver } from '@src/clientSideScene/localRenderer/mbd/attachment'
+import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
 import { expect, it } from 'vitest'
 
 const uuid = (value: string) => ({ extras: { KITTYCAD: { uuid: value } } })
@@ -120,6 +121,28 @@ function halfCylinder(): KITTYCAD_GLTF_BREP {
 
 const wall = { type: 'entity', id: 'wall' } as const
 const middle = { type: 'normalizedPos', x: 0.5, y: 0.5 } as const
+
+it.each([1, -1])(
+  'matches the sampled arc when its circle frame is omitted (direction %i)',
+  (direction) => {
+    const brep = halfCylinder()
+    const edge = brep.edges[0]
+    edge.curve[1] = direction
+    brep.curves3D[0] = { type: 'circle', circle: { radius: 0.006 } }
+    const points = sampleEdge(edge, brep.curves3D[0], brep.vertices)
+    if (points instanceof Error) throw points
+
+    const resolver = new BrepAttachmentResolver(brep)
+    const arc = { type: 'entity', id: 'bottom' } as const
+    const at = (x: number) =>
+      resolver.resolve(arc, { type: 'normalizedPos', x, y: 0 })
+    expect(at(0)).toEqual(points[0])
+    expect(at(1)).toEqual(points.at(-1))
+    expect(resolver.resolve(arc, { type: 'centroid' })?.toArray()).toEqual([
+      0, 0, 0,
+    ])
+  }
+)
 
 it.each([1, -1])(
   'places a control frame on the visible half of an extruded arc (side %i)',
