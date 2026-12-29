@@ -36,6 +36,8 @@ import type {
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
+import { validateProjectSize } from '@src/lib/cloudProjects/runtime/archiveContents'
+import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { isOffline } from '@src/lib/networkStatus'
 
 const offlineError = () =>
@@ -54,6 +56,7 @@ interface OpenCloudProject {
   remote: RemoteProject
   owner: string | undefined
   acknowledgedPaths: Set<string>
+  acknowledgedBytes: number
   queue: Promise<unknown>
   generation: number
   needsReconciliation: boolean
@@ -290,6 +293,10 @@ export function createCloudProjectRuntime(
       remote,
       owner,
       acknowledgedPaths: new Set(archive.map((f) => f.relativePath)),
+      acknowledgedBytes: archive.reduce(
+        (sum, file) => sum + file.data.byteLength,
+        0
+      ),
       queue: project?.queue ?? Promise.resolve(),
       generation: project?.generation ?? 0,
       needsReconciliation: false,
@@ -1242,6 +1249,29 @@ export function createCloudProjectRuntime(
       )
         return
       return String(project.remote.revision)
+    },
+    validateImportSize: (id: string, files: readonly { size: number }[]) => {
+      const current = opened.get(id)
+      if (!current) return new Error('Cloud project is not open.')
+      const bytes = files.reduce(
+        (total, file) => total + file.size,
+        current.acknowledgedBytes
+      )
+      const error = validateProjectSize(
+        current.acknowledgedPaths.size + files.length,
+        bytes
+      )
+      if (error) return error
+      const base = (config().baseUrl || withAPIBaseURL('')).replace(/\/+$/, '')
+      // The hosted gateway limits the whole request, including multipart headers.
+      if (
+        (base === 'https://api.dev.zoo.dev' ||
+          base === 'https://api.zoo.dev') &&
+        bytes >= 100 * 1024 * 1024
+      )
+        return new Error(
+          'This upload would exceed the 100 MiB cloud limit for the whole project. Import fewer files or use a directory library on desktop.'
+        )
     },
     isReadOnlyProject: (id: string) =>
       opened.get(id)?.remote.access?.can_edit === false,

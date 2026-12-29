@@ -58,5 +58,11 @@ All project files count, including project.toml, previews, and empty files. Uplo
 send raw files, so there is no compressed ZIP size to check on that path; multipart
 metadata is not included in the project-content budget.
 
+The hosted Zoo gateway also limits each multipart request to 100 MiB. A drop into
+an open hosted project checks the incoming file sizes plus the existing saved files
+before reading contents. The check is a lower bound because the request also
+includes multipart headers and metadata. Splitting a drop across saves does not
+reduce the final snapshot size. Custom deployments can have different gateways.
+
 Boundary tests use small configurable ZIP byte budgets, shared upload buffers,
 and empty files for the entry limit, so they do not need gigabyte-sized fixtures.
