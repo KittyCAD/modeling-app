@@ -1356,6 +1356,38 @@ startSketchOn()"#
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_kcl_lsp_signature_help_after_unicode_on_same_line() {
+    use tower_lsp::lsp_types as lsp;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    for (version, label, column) in [
+        (1, "a", 41),
+        (2, "é", 41),
+        (3, "猫", 41),
+        (4, "🦊", 42),
+        (5, "🐾猫", 43),
+    ] {
+        let code = format!(r#"x = {{ label = "{label}", value = pow(12, exp = 3) }}"#);
+        let change = did_change_params(&code, version);
+        let uri = change.text_document.uri.clone();
+        server.did_change(change).await;
+
+        let help = server
+            .signature_help(lsp::SignatureHelpParams {
+                text_document_position_params: lsp::TextDocumentPositionParams {
+                    text_document: lsp::TextDocumentIdentifier { uri },
+                    position: lsp::Position::new(0, column),
+                },
+                context: None,
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(help.and_then(|h| h.active_parameter), Some(1), "{label} at {column}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_signature_help() {
     let server = kcl_lsp_server(false).await.unwrap();
 
