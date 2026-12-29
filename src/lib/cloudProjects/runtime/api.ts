@@ -1,23 +1,22 @@
-import { validateProjectUpload } from '@src/lib/cloudProjects/runtime/archiveContents'
-import { collectApiPages } from '@src/lib/apiPagination'
 import {
   ApiError,
   type Client,
-  projects,
   type ProjectLibraryResponse,
   type ProjectLibraryScope,
+  projects,
   type RenameProjectLibraryRequest,
 } from '@kittycad/lib'
-import { createKCClient } from '@src/lib/kcClient'
+import { collectApiPages } from '@src/lib/apiPagination'
+import {
+  prepareProjectFilesForCloudUpload,
+  toArrayBuffer,
+} from '@src/lib/cloudProjects/runtime/archive'
+import { validateProjectUpload } from '@src/lib/cloudProjects/runtime/archiveContents'
 import {
   CloudStorageError,
   withCloudFailureContext,
   withCloudFailureContextSync,
 } from '@src/lib/cloudProjects/runtime/failureContext'
-import {
-  prepareProjectFilesForCloudUpload,
-  toArrayBuffer,
-} from '@src/lib/cloudProjects/runtime/archive'
 import type {
   CloudApiConfig,
   ProjectArchiveFile,
@@ -26,6 +25,7 @@ import type {
   RemoteProjectSummary,
   Revision,
 } from '@src/lib/cloudProjects/runtime/types'
+import { createKCClient } from '@src/lib/kcClient'
 import { isArray } from '@src/lib/utils'
 
 /** HTTP failure returned by the cloud API request boundary. */
@@ -176,8 +176,9 @@ export async function listRemoteProjectLibraries(
         typeof library.name === 'string' &&
         (library.source === undefined || typeof library.source === 'string')
     )
-  )
+  ) {
     return Promise.reject(new Error('Invalid remote project library list.'))
+  }
   return [
     ...new Map(libraries.map((library) => [library.id, library])).values(),
   ]
@@ -254,7 +255,9 @@ export async function getRemoteProjectThumbnailUrl(
       { cache: 'reload' }
     )
     const bytes = new Uint8Array(await response.arrayBuffer())
-    if (!bytes.length) return undefined
+    if (!bytes.length) {
+      return undefined
+    }
     const mimeType = response.headers.get('content-type')?.split(';')[0]?.trim()
     if (!mimeType?.startsWith('image/')) {
       return Promise.reject(
@@ -270,7 +273,9 @@ export async function getRemoteProjectThumbnailUrl(
     }
     return `data:${mimeType};base64,${btoa(binary)}`
   } catch (error) {
-    if (error instanceof CloudApiError && error.status === 404) return undefined
+    if (error instanceof CloudApiError && error.status === 404) {
+      return undefined
+    }
     return Promise.reject(error)
   }
 }
@@ -324,14 +329,16 @@ export async function downloadRemoteProjectArchive(
   fileIds?: readonly string[],
   signal?: AbortSignal
 ) {
-  if (!revision)
+  if (!revision) {
     return Promise.reject(
       new Error('Cloud project is missing its revision; download canceled.')
     )
-  if (fileIds?.length === 0)
+  }
+  if (fileIds?.length === 0) {
     return Promise.reject(
       new Error('A file download requires at least one file ID.')
     )
+  }
   const response = await cloudCall(
     config,
     (client) =>
@@ -474,4 +481,86 @@ function getProjectUploadPublicationMetadata(
     description: project.description,
     category_ids: categoryIds,
   }
+}
+
+export async function versionPreview(
+  config: CloudApiConfig,
+  id: string,
+  revision: string,
+  signal: AbortSignal
+) {
+  try {
+    const response = await cloudCall(
+      config,
+      (client) =>
+        projects.get_project_version_thumbnail({
+          client,
+          id,
+          version_id: revision,
+        }),
+      { signal, cache: 'no-store' }
+    )
+    const image = await response.blob()
+    return image.size > 0 &&
+      image.size <= 8_000_000 &&
+      /^image\/(?:png|jpeg|webp|avif)$/i.test(image.type)
+      ? image
+      : undefined
+  } catch (e) {
+    if (e instanceof CloudApiError && e.status === 404) {
+      return
+    }
+    return Promise.reject(e)
+  }
+}
+
+/** This endpoint creates a child of the requested version. It never advances
+ * the current project and takes the complete, unchanged parent file set. */
+export function saveAlternateVersion(
+  config: CloudApiConfig,
+  id: string,
+  files: ProjectArchiveFile[],
+  meta: {
+    parent_version_id: string
+    title: string
+    description: string
+    entrypoint_path: string
+  },
+  requestId: string,
+  signal: AbortSignal
+) {
+  const error = validateProjectUpload(files)
+  if (error) {
+    return Promise.reject(error)
+  }
+  if (files.some((f) => f.relativePath === 'body')) {
+    return Promise.reject(
+      new Error('A project file conflicts with the metadata field.')
+    )
+  }
+  const body = { ...meta, deleted_paths: [] }
+  return cloudCall(
+    config,
+    (client) =>
+      projects.create_project_version({
+        client,
+        id,
+        idempotency_key: requestId,
+        files: [
+          {
+            name: 'body',
+            data: new Blob([JSON.stringify(body)], {
+              type: 'application/json',
+            }),
+          },
+          ...files.map((f) => ({
+            name: f.relativePath,
+            data: new File([toArrayBuffer(f.data)], f.relativePath, {
+              type: 'application/octet-stream',
+            }),
+          })),
+        ],
+      }),
+    { signal }
+  )
 }
