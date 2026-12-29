@@ -1,4 +1,3 @@
-import { HomeAnnouncements } from '@src/lib/home/HomeAnnouncements'
 import type { WorkspaceController } from '@src/lib/workspaces/registry/tabScopes'
 import { ArrangeBarProvider } from '@src/lib/workspaces/ArrangeBarTarget'
 import { useLayoutEffect, type ReactNode } from 'react'
@@ -24,9 +23,7 @@ export function WorkspaceShell({
       <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-default text-default">
         <WorkspaceHeader inputs={inputs} state={header} />
         {children}
-        <HomeAnnouncements workspaceId={header.selection?.workspace?.id}>
-          {content}
-        </HomeAnnouncements>
+        {content}
       </div>
     </ArrangeBarProvider>
   )

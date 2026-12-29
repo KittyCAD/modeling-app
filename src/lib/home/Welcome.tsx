@@ -1,6 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
-import { AnnouncementBanners } from '@src/components/Announcements'
+import { Announcements } from '@src/components/Announcements'
 import { reportRejection } from '@src/lib/trap'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -12,7 +12,7 @@ import HomeInvitation from '@src/lib/home/HomeInvitation'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 export default function Welcome() {
   useSignals()
-  const { auth, commands, registry } = useApp()
+  const { commands, registry } = useApp()
   const {
     selectedProjectLibrary,
     projectLibraries,
@@ -20,7 +20,6 @@ export default function Welcome() {
     openCreateProjectCommand,
     openImportProjectCommand,
   } = useHomeLibraries()
-  const apiToken = auth.useToken()
   const homeSidebarItems = registry.observe(homeSidebarItemsFacet).value
   const sidebarButtonClasses = '!justify-start text-left'
   return (
@@ -90,7 +89,7 @@ export default function Welcome() {
         </ul>
         <ul className="flex flex-col gap-1">
           <li className="contents">
-            <AnnouncementBanners token={apiToken} />
+            <Announcements />
           </li>
           {homeSidebarItems
             .filter((item) => item.isVisible?.() ?? true)

@@ -16,9 +16,7 @@ import { contribute } from 'plankton'
 import { Suspense } from 'react'
 import { expect, it, vi } from 'vitest'
 
-vi.mock('@src/components/Announcements', () => ({
-  AnnouncementBanners: () => null,
-}))
+vi.mock('@src/components/Announcements', () => ({ Announcements: () => null }))
 
 it('opens in tile view and keeps the same cards and search when switching views', async () => {
   const library = { id: 'shop', type: 'shop', path: '/shop', title: 'Shop' }
