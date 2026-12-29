@@ -40,7 +40,7 @@ export function ModelingFeatureTree({
     MachineModelingOwner,
     | 'tree'
     | 'signal'
-    | 'scene'
+    | 'sceneCurrent'
     | 'attachCommandFocus'
     | 'keymapTree'
     | 'keymapScopes'
@@ -54,7 +54,7 @@ export function ModelingFeatureTree({
     commandSource: Pick<MachineModelingOwner['commandSource'], 'activate'>
   }
   revealSource: NonNullable<ModelingBehaviorContext['revealSource']>
-  context: Pick<ModelingBehaviorContext, 'scene' | 'render'> & {
+  context: Pick<ModelingBehaviorContext, 'render'> & {
     editor: Pick<ModelingBehaviorContext['editor'], 'signal'>
     view: Pick<ModelingBehaviorContext['view'], 'codeView'>
   }
@@ -70,8 +70,7 @@ export function ModelingFeatureTree({
   const parse = featureTreeParseNotice(execution, navigate)
   const selectOperation = useCallback(
     (sourceRange: SourceRange) => {
-      if (execution.peek().readOnly || context.scene.peek() !== owner.scene)
-        return
+      if (execution.peek().readOnly || !owner.sceneCurrent.peek()) return
       sendSelectionEvent({
         sourceRange,
         kclManager: model,
@@ -95,7 +94,7 @@ export function ModelingFeatureTree({
         scrollIntoView: true,
       })
     },
-    [context.scene, context.view, execution, model, tree, owner.scene]
+    [context.view, execution, model, tree, owner.sceneCurrent]
   )
 
   const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
@@ -117,11 +116,11 @@ export function ModelingFeatureTree({
         source: new TextDecoder().decode(source),
         isCurrent: () =>
           !context.editor.signal.aborted &&
-          context.scene.value === owner.scene &&
+          owner.sceneCurrent.value &&
           execution.value.displayed === displayed,
       })
     },
-    [navigate, context, execution, owner.scene, snapshot]
+    [navigate, context, execution, owner.sceneCurrent, snapshot]
   )
   const rowHost: FeatureTreeRowHost = {
     fileOperations,
@@ -152,13 +151,12 @@ export function ModelingFeatureTree({
 
       commandBarActor: owner.commands.actor,
       activateEditSource: () => {
-        if (context.scene.peek() !== owner.scene || owner.signal.aborted)
-          return false
+        if (!owner.sceneCurrent.peek() || owner.signal.aborted) return false
         owner.commandSource.activate()
         return true
       },
     }),
-    [context.scene, model, owner]
+    [model, owner]
   )
 
   const element = useRef<HTMLDivElement>(null)

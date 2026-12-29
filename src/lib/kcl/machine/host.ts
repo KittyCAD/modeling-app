@@ -1024,6 +1024,7 @@ export async function openMachineModelingOwner(
       preview,
       sketchDisabledReason,
       activateSketchTool,
+      sceneCurrent: computed(() => context.scene.value === scene),
       tree,
       toolbar,
       scene,

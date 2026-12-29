@@ -58,7 +58,6 @@ function TestFeatureTree() {
   const { actor, input, app, execute, keymapTree, scopes, revealSource } =
     environment
   const model = input.kclManager
-  const scene = {}
   const src = app.project.executingPath
   const files = new Map(
     [src, '/project/bracket.kcl'].map((path) => [
@@ -73,9 +72,10 @@ function TestFeatureTree() {
   const props = {
     owner: {
       featureTree: model,
-      scene,
+      sceneCurrent: signal(true),
 
       commands: app.commands,
+      commandSource: { activate: vi.fn() },
 
       keymapTree,
       keymapScopes: scopes,
@@ -86,12 +86,13 @@ function TestFeatureTree() {
     context: {
       render: execute,
       editor: { signal: new AbortController().signal },
-      scene: signal(scene),
       view: { codeView: signal(undefined) },
     },
     execution: signal({
       displayed: { result: model.execState, sources },
       parseFailure,
+      error: parseFailure?.error,
+      documentReadOnly: false,
       operations: model.operationsByModule,
       code: model.code,
       running: false,
@@ -101,7 +102,7 @@ function TestFeatureTree() {
     revealSource,
     openModeling: vi.fn(),
     fileOperations: model.fileOperations,
-  } as unknown as ComponentProps<typeof ModelingFeatureTree>
+  } satisfies ComponentProps<typeof ModelingFeatureTree>
   return <ModelingFeatureTree {...props} />
 }
 beforeEach(() => {
