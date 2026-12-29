@@ -1237,13 +1237,17 @@ export function retrieveTagDeclaratorFromOpArg(
   )
 }
 
+export function readSweepOption(arg: OpArg, code: string) {
+  const source = code.slice(...arg.sourceRange.map((r) => toUtf16(r, code)))
+  const literal = source.match(/^(['"])([a-z]+|[A-Z]+)\1$/)
+  return literal ? literal[2].toUpperCase() : source
+}
+
 export function retrieveBodyTypeFromOpArg(
   opArg: OpArg,
   code: string
 ): KclPreludeBodyType | Error {
-  /** Version of `toUtf16` bound to our code, for mapping source range values. */
-  const boundToUtf16 = (n: number) => toUtf16(n, code)
-  const result = code.slice(...opArg.sourceRange.map(boundToUtf16))
+  const result = readSweepOption(opArg, code)
   if (result === KCL_PRELUDE_BODY_TYPE_SOLID) {
     return KCL_PRELUDE_BODY_TYPE_SOLID
   }
