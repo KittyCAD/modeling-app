@@ -30,6 +30,13 @@ const EPSILON_PARALLEL: f64 = 1e-10;
 const EPSILON_POINT_ON_SEGMENT: f64 = 1e-6;
 const EPSILON_COINCIDENT_TERMINATION_SNAP: f64 = 5e-2;
 
+fn expr_units(expr: &kcl_api::Expr) -> NumericSuffix {
+    match expr {
+        kcl_api::Expr::Var(n) | kcl_api::Expr::Number(n) => n.units,
+        kcl_api::Expr::Variable(_) => NumericSuffix::Mm,
+    }
+}
+
 /// Length unit for a numeric suffix (length variants only). Non-length suffixes default to millimeters.
 fn suffix_to_unit(suffix: NumericSuffix) -> UnitLength {
     match suffix {
@@ -2651,7 +2658,7 @@ fn find_termination_in_direction(
                 point_id: spline.controls.last().copied(),
             });
         }
-        _ => {}
+        Segment::Point(_) => {}
     }
 
     // Get trim spawn segment ID for comparison
@@ -3613,30 +3620,13 @@ pub async fn execute_trim_loop_with_context(
 /// - If the segment getting split is an arc, and there's a constraints applied to an arc's center, this should be applied to both arcs after they are split.
 fn segment_ctor_units(ctor: &SegmentCtor) -> NumericSuffix {
     match ctor {
-        SegmentCtor::Line(line_ctor) => match &line_ctor.start.x {
-            kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-            _ => NumericSuffix::Mm,
-        },
-        SegmentCtor::Arc(arc_ctor) => match &arc_ctor.start.x {
-            kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-            _ => NumericSuffix::Mm,
-        },
-        SegmentCtor::Circle(circle_ctor) => match &circle_ctor.start.x {
-            kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-            _ => NumericSuffix::Mm,
-        },
-        SegmentCtor::ControlPointSpline(spline_ctor) => spline_ctor
-            .points
-            .first()
-            .and_then(|point| match &point.x {
-                kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => Some(v.units),
-                _ => None,
-            })
-            .unwrap_or(NumericSuffix::Mm),
-        SegmentCtor::Point(point_ctor) => match &point_ctor.position.x {
-            kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-            _ => NumericSuffix::Mm,
-        },
+        SegmentCtor::Line(line) => expr_units(&line.start.x),
+        SegmentCtor::Arc(arc) => expr_units(&arc.start.x),
+        SegmentCtor::Circle(circle) => expr_units(&circle.start.x),
+        SegmentCtor::ControlPointSpline(spline) => {
+            spline.points.first().map_or(NumericSuffix::Mm, |p| expr_units(&p.x))
+        }
+        SegmentCtor::Point(point) => expr_units(&point.position.x),
     }
 }
 
@@ -3807,7 +3797,7 @@ fn build_trim_plan(
         Segment::Arc(arc) => ("Arc", &arc.ctor),
         Segment::Circle(circle) => ("Circle", &circle.ctor),
         Segment::ControlPointSpline(spline) => ("ControlPointSpline", &spline.ctor),
-        _ => {
+        Segment::Point(_) => {
             return Err("Trim spawn segment is not a Line, Arc, Circle, or Control Point Spline".to_string());
         }
     };
@@ -5695,10 +5685,7 @@ pub(crate) async fn execute_trim_operations_simple(
                     _ => return Err("Original object is not a segment".to_string()),
                 };
 
-                let units = match &circle_ctor.start.x {
-                    kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-                    _ => kcl_api::NumericSuffix::Mm,
-                };
+                let units = expr_units(&circle_ctor.start.x);
 
                 let coords_to_point_expr = |coords: Coords2d| kcl_api::Point2d {
                     x: kcl_api::Expr::Var(unit_to_number(coords.x, default_unit, units)),
@@ -6011,14 +5998,8 @@ pub(crate) async fn execute_trim_operations_simple(
 
                 // Extract units from the existing ctor
                 let units = match &original_ctor {
-                    SegmentCtor::Line(line_ctor) => match &line_ctor.start.x {
-                        kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-                        _ => kcl_api::NumericSuffix::Mm,
-                    },
-                    SegmentCtor::Arc(arc_ctor) => match &arc_ctor.start.x {
-                        kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-                        _ => kcl_api::NumericSuffix::Mm,
-                    },
+                    SegmentCtor::Line(line) => expr_units(&line.start.x),
+                    SegmentCtor::Arc(arc) => expr_units(&arc.start.x),
                     _ => kcl_api::NumericSuffix::Mm,
                 };
 
@@ -6142,7 +6123,7 @@ pub(crate) async fn execute_trim_operations_simple(
                     | TrimTermination::TrimSpawnSegmentCoincidentWithAnotherSegmentPoint {
                         intersecting_seg_id, ..
                     } => *intersecting_seg_id,
-                    _ => {
+                    TrimTermination::SegEndPoint { .. } => {
                         return Err("Left side is not an intersection or coincident".to_string());
                     }
                 };
@@ -6169,7 +6150,7 @@ pub(crate) async fn execute_trim_operations_simple(
                     | TrimTermination::TrimSpawnSegmentCoincidentWithAnotherSegmentPoint {
                         intersecting_seg_id, ..
                     } => *intersecting_seg_id,
-                    _ => {
+                    TrimTermination::SegEndPoint { .. } => {
                         return Err("Right side is not an intersection or coincident".to_string());
                     }
                 };
