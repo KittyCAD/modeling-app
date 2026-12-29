@@ -54,7 +54,7 @@ export function readBookmark<T extends { pathname: string; search: string }>(
   const hadDesktopPrompt = params.has('ask-open-desktop')
   params.delete('ask-open-desktop')
   const projectId = params.get(PROJECT_ID_QUERY_PARAM)
-  if (projectId && (pathname === '/' || pathname === HOME)) {
+  if (projectId && [PATHS.INDEX, HOME, `${HOME}/`].includes(pathname)) {
     params.delete(PROJECT_ID_QUERY_PARAM)
     params.set('version', AQUARIUM_VERSION)
     return {

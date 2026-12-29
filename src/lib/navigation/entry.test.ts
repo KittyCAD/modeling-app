@@ -70,7 +70,7 @@ it.each([
   })
 })
 
-it.each(['/', '/home'])('opens a legacy Aquarium link from %s', (pathname) => {
+it.each(['/', '/home', '/home/'])('legacy Aquarium link at %s', (pathname) => {
   const search = '?project-id=123&ask-open-desktop=true&file=plate.kcl'
   expect(readBookmark({ pathname, search })).toEqual({
     pathname: '/project/123',

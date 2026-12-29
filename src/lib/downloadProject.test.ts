@@ -55,6 +55,12 @@ describe('downloadProject helpers', () => {
       cloud: 'a.kcl',
     },
     {
+      paths: ['main.kcl', 'parts/plate.kcl'],
+      configured: './parts/plate.kcl',
+      imported: 'parts/plate.kcl',
+      cloud: 'parts/plate.kcl',
+    },
+    {
       paths: ['z.kcl', 'main.kcl'],
       configured: 'missing.kcl',
       imported: 'main.kcl',

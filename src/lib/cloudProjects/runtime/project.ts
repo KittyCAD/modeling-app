@@ -11,6 +11,7 @@ import {
 } from '@src/lib/constants'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
 import { sanitizeProjectName } from '@src/lib/projectName'
+import { getProjectDefaultFileFromProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { err, isErr } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 type RequestedProjectFile = {
@@ -228,7 +229,9 @@ function getRequiredProjectEntrypoint(files: RequestedProjectFile[]) {
   })
 
   const configuredEntrypoint = projectSettingsFile
-    ? getProjectTomlDefaultFile(projectSettingsFile.requestedData)
+    ? getProjectDefaultFileFromProjectTomlContents(
+        new TextDecoder().decode(projectSettingsFile.requestedData)
+      )
     : undefined
 
   return (
@@ -241,19 +244,6 @@ function getRequiredProjectEntrypoint(files: RequestedProjectFile[]) {
       ?.requestedFileName ??
     new Error('The shared project did not include an openable KCL entry file.')
   )
-}
-
-function getProjectTomlDefaultFile(fileData: Uint8Array<ArrayBuffer>) {
-  const toml = new TextDecoder().decode(fileData)
-  const matchedDefaultFile = toml.match(
-    /^\s*default_file\s*=\s*["']([^"']+)["']/m
-  )?.[1]
-
-  if (!matchedDefaultFile) {
-    return undefined
-  }
-
-  return normalizeArchivePath(matchedDefaultFile)
 }
 
 function coerceJsonFiles(
