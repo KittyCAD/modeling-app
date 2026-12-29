@@ -1265,7 +1265,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         },
         axis: {
           inputType: 'options',
-          options: [
+          options: (context) => [
+            ...(isEditingNode(context)
+              ? [{ name: 'Keep current axis', value: 'Existing' }]
+              : []),
             { name: 'X Axis', value: 'X' },
             { name: 'Y Axis', value: 'Y' },
             { name: 'Z Axis', value: 'Z' },
