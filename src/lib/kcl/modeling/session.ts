@@ -110,12 +110,11 @@ export function createKclSession<
     ) {
       const view = active.snapshotCamera()
       // This scene is retiring. Restoring its untouched default camera would
-      // consume the next scene's first fit before the repaired model loads.
+      // consume the next scene's first fit before a model loads.
       if (
         active.presentation === 'local' &&
-        active.localHost?.hasErrors() &&
         isEqual(view, attempt.initialCamera) &&
-        active.localHost.claimInitialCameraFrame?.()
+        active.localHost?.claimInitialCameraFrame?.()
       )
         return
       savedCamera = { view, projection }

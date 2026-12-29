@@ -125,14 +125,22 @@ it('rebuilds a detached view with its own camera when the layout shares the tran
   }
 })
 
-it.each(['untouched', 'zoomed', 'rotated', 'already framed', 'healthy'])(
-  'only skips restoring an untouched, unframed local view after an error (%s)',
+it.each([
+  'error',
+  'empty file',
+  'zoomed',
+  'rotated',
+  'already framed',
+  'healthy model',
+])(
+  'keeps the first local fit available only for untouched, unframed views (%s)',
   async (view) => {
     const policy: SceneConnectionPolicy = { acquire: vi.fn() }
     const original = scene('local', {
       localHost: {
-        hasErrors: () => view !== 'healthy',
-        claimInitialCameraFrame: () => view !== 'already framed',
+        hasErrors: () => view !== 'empty file' && view !== 'healthy model',
+        claimInitialCameraFrame: () =>
+          view !== 'already framed' && view !== 'healthy model',
       } as NonNullable<KclSceneResource['localHost']>,
     })
     const reopened = scene('local')
@@ -152,7 +160,7 @@ it.each(['untouched', 'zoomed', 'rotated', 'already framed', 'healthy'])(
       await Promise.resolve()
       session.attach(container(), policy)
       await session.execute(snapshot, runSignal())
-      if (view === 'untouched')
+      if (view === 'error' || view === 'empty file')
         expect(reopened.restoreCamera).not.toHaveBeenCalled()
       else expect(reopened.restoreCamera).toHaveBeenCalledWith(camera)
     } finally {
