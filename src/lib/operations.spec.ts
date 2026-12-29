@@ -611,49 +611,6 @@ fn unused(value) { return value }
     )
   }
 
-  it('reads the current plane and offset when formatting moves cached arguments independently', async () => {
-    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
-    const original = `@settings(kclVersion = 3.0)
-plane001 = offsetPlane(XY, offset = 25mm)`
-    const { operations, artifactGraph } = await enginelessExecutor(
-      assertParse(original, instance),
-      rustContext
-    )
-    const operation = getAllOperations(operations).find(
-      (op) => op.type === 'StdLibCall' && op.name === 'offsetPlane'
-    )
-    if (!operation) throw new Error('Missing offset plane operation')
-
-    const planeId = vi
-      .spyOn(rustContext, 'getDefaultPlaneId')
-      .mockReturnValue('xy-plane')
-    onTestFinished(() => {
-      planeId.mockRestore()
-    })
-    const code = `@settings(kclVersion = 3.0)
-plane001 = offsetPlane(
-  XY,
-  offset = 25mm
-)
-outer = fn() { return fn() { return 7 } }`
-    const edit = await enterEditFlow({
-      operation,
-      code,
-      ast: assertParse(code, instance),
-      artifactGraph,
-      rustContext,
-    })
-    expect(edit).toMatchObject({
-      type: 'Find and select command',
-      data: {
-        argDefaultValues: {
-          plane: { otherSelections: [{ id: 'xy-plane', name: 'XY' }] },
-          offset: { valueText: '25mm' },
-        },
-      },
-    })
-  })
-
   it('reads linear pattern arguments from the current call after an appearance edit', async () => {
     const world = await buildTheWorldAndNoEngineConnection()
     const original = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
@@ -1863,6 +1820,49 @@ ${operationName}(${targetLabel} = ${targetExpression}, tolerance = 0.1mm, datums
         expect(result).toMatchObject({ data: { argDefaultValues: { note } } })
       }
     )
+  })
+
+  it('reads the current plane and offset when formatting moves cached arguments independently', async () => {
+    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
+    const original = `@settings(kclVersion = 3.0)
+plane001 = offsetPlane(XY, offset = 25mm)`
+    const { operations, artifactGraph } = await enginelessExecutor(
+      assertParse(original, instance),
+      rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'offsetPlane'
+    )
+    if (!operation) throw new Error('Missing offset plane operation')
+
+    const planeId = vi
+      .spyOn(rustContext, 'getDefaultPlaneId')
+      .mockReturnValue('xy-plane')
+    onTestFinished(() => {
+      planeId.mockRestore()
+    })
+    const code = `@settings(kclVersion = 3.0)
+plane001 = offsetPlane(
+  XY,
+  offset = 25mm
+)
+outer = fn() { return fn() { return 7 } }`
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      ast: assertParse(code, instance),
+      artifactGraph,
+      rustContext,
+    })
+    expect(edit).toMatchObject({
+      type: 'Find and select command',
+      data: {
+        argDefaultValues: {
+          plane: { otherSelections: [{ id: 'xy-plane', name: 'XY' }] },
+          offset: { valueText: '25mm' },
+        },
+      },
+    })
   })
 
   describe('Clone edit flow', () => {
