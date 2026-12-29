@@ -222,7 +222,7 @@ const extension: Factory = defineFactory({
           closeEditor(record.instance.editor.id)
       },
       createEditor: (contents = '') => service.openEditor(undefined, contents),
-      openEditor: (src, input, owner) => {
+      openEditor: (src, input, owner, restoredHistory) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         if (disposed) return new Error('The editors service is closed')
@@ -262,15 +262,17 @@ const extension: Factory = defineFactory({
             contents,
             () => !readOnly.peek(),
             projectHistory && {
-              isolate: () => projectHistory.shouldIsolate(backing.document),
-              record: (discarded) =>
-                projectHistory.record(backing.document, discarded),
+              canReplay: (direction) =>
+                projectHistory.canReplay(direction, editor),
+              isolate: () => projectHistory.shouldIsolate(editor),
+              record: (discarded) => projectHistory.record(editor, discarded),
               replayed: (direction) =>
-                projectHistory.replayed(direction, backing.document),
-            }
+                projectHistory.replayed(direction, editor),
+            },
+            restoredHistory
           )
         if (projectHistory)
-          resources.onDispose(() => projectHistory.forget(backing.document))
+          resources.onDispose(() => projectHistory.forget(editor))
         resources.onDispose(backing.dispose)
         const text = backing.document.contents
         const language = createEditorClassification(
@@ -316,7 +318,7 @@ const extension: Factory = defineFactory({
               ? (direction, documentOnly) =>
                   projectHistory.run(
                     direction,
-                    documentOnly ? backing.document : undefined
+                    documentOnly ? editor : undefined
                   )
               : undefined,
             opening,
