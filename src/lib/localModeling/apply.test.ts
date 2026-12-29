@@ -16,10 +16,12 @@ const indexHideOperations = vi.hoisted(() => vi.fn())
 const enterEditFlow = vi.hoisted(() => vi.fn())
 const stringToKclExpression = vi.hoisted(() => vi.fn())
 const waitForNextExecution = vi.hoisted(() => vi.fn())
+const executeMock = vi.hoisted(() => vi.fn())
+const jsAppSettings = vi.hoisted(() => vi.fn(() => ({})))
 const kclManager = vi.hoisted(() => ({
   ast: {},
   artifactGraph: {},
-  rustContext: {},
+  rustContext: { executeMock, settingsActor: {} },
   code: 'original KCL',
   lastSuccessfulCode: 'original KCL',
   path: 'main.kcl',
@@ -44,6 +46,7 @@ vi.mock('@src/lang/std/artifactGraph', () => ({
 
 vi.mock('@src/lib/operations', () => ({ indexHideOperations, enterEditFlow }))
 vi.mock('@src/lib/kclHelpers', () => ({ stringToKclExpression }))
+vi.mock('@src/lib/settings/settingsUtils', () => ({ jsAppSettings }))
 
 vi.mock('@src/lib/boot', () => ({
   app: {
@@ -79,6 +82,7 @@ beforeEach(() => {
   enterEditFlow.mockReset()
   stringToKclExpression.mockReset()
   waitForNextExecution.mockReset()
+  executeMock.mockReset()
   kclManager.code = 'original KCL'
   kclManager.lastSuccessfulCode = 'original KCL'
   kclManager.operations = []
@@ -449,6 +453,62 @@ describe('local modeling application', () => {
     expect(await application).toEqual({ status: 'submitted' })
   })
 
+  test('recovers the latest color feature instead of adding another call', async () => {
+    const { emitCommand, emitModel } = prepareAppearance()
+    const selection = selectedBody('body-1')
+    filterDialogSelection.mockReturnValue(selection)
+    kclManager.code =
+      'appearance(block, color = "#00FF00")\nappearance(block, color = "#FFFFFF")'
+    kclManager.lastSuccessfulCode = kclManager.code
+    executeMock.mockResolvedValue({
+      operations: {
+        map: {
+          0: [
+            appearanceOperation(['body-1'], [], 6),
+            appearanceOperation(['body-1'], [], 7),
+          ],
+        },
+      },
+      filenames: {},
+    })
+    const application = applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'color',
+        expression: '#0000FF',
+        scope: 'selected',
+      },
+      selection,
+      undefined,
+      () => undefined
+    )
+    await vi.waitFor(() =>
+      expect(sendCommand).toHaveBeenCalledWith({
+        type: 'Submit command programmatically',
+        data: {
+          argumentsToSubmit: {
+            objects: selection,
+            color: '#0000FF',
+            nodeToEdit: [
+              ['body', ''],
+              [7, 'index'],
+              ['expression', 'ExpressionStatement'],
+            ],
+          },
+        },
+      })
+    )
+    emitModel('Applying appearance')
+    emitCommand('Closed', {
+      selectedCommand: undefined,
+      programmaticSubmission: false,
+    })
+    kclManager.code += '\n// applied'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toEqual({ status: 'submitted' })
+  })
+
   test.each([
     ['a different solid', [appearanceOperation(['body-2'])]],
     ['a shared color feature', [appearanceOperation(['body-1', 'body-2'])]],
@@ -619,6 +679,98 @@ describe('local modeling application', () => {
       programmaticSubmission: false,
     })
     kclManager.code = 'appearance opacity 40'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toEqual({ status: 'submitted' })
+  })
+
+  test('recovers the latest Appearance operation when execution metadata is missing', async () => {
+    const { emitCommand, emitModel } = prepareAppearance()
+    const body = {
+      type: 'sweep',
+      id: 'body-1',
+      codeRef: { range: [0, 10, 0], pathToNode: [] },
+    }
+    getBodiesFromArtifactGraph.mockReturnValue(new Map([['body-1', body]]))
+    getCodeRefsByArtifactId.mockReturnValue([
+      { range: [0, 10, 0], pathToNode: [] },
+    ])
+    filterDialogSelection.mockImplementation((value) => value)
+    kclManager.code =
+      'block = extrude(profile, length = 12mm) |> appearance(color = "#bfbfbf", opacity = 40)\nappearance(block, color = "#00FF00")\nappearance(block, color = "#FFFFFF")'
+    kclManager.lastSuccessfulCode = kclManager.code
+    const latest = appearanceOperation(['body-1'], [], 7)
+    executeMock.mockResolvedValue({
+      operations: {
+        map: {
+          0: [
+            appearanceOperation(['body-1'], ['opacity'], 4),
+            appearanceOperation(['body-1'], [], 6),
+            latest,
+          ],
+        },
+      },
+      filenames: {},
+    })
+    enterEditFlow.mockResolvedValue({
+      type: 'Find and select command',
+      data: {
+        name: 'Appearance',
+        groupId: 'modeling',
+        argDefaultValues: {
+          color: '#FFFFFF',
+          nodeToEdit: [
+            ['body', ''],
+            [7, 'index'],
+          ],
+        },
+      },
+    })
+
+    const application = applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'opacity',
+        expression: '40',
+        scope: 'model',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined
+    )
+    await vi.waitFor(() =>
+      expect(sendCommand).toHaveBeenCalledWith({
+        type: 'Submit command programmatically',
+        data: {
+          argumentsToSubmit: {
+            objects: expect.objectContaining({
+              graphSelections: [expect.objectContaining({ artifact: body })],
+            }),
+            color: '#FFFFFF',
+            opacity: '40',
+            nodeToEdit: [
+              ['body', ''],
+              [7, 'index'],
+            ],
+          },
+        },
+      })
+    )
+    expect(enterEditFlow).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: latest })
+    )
+    expect(executeMock).toHaveBeenCalledWith(
+      kclManager.ast,
+      {},
+      'main.kcl',
+      false
+    )
+    emitModel('Applying appearance')
+    emitCommand('Closed', {
+      selectedCommand: undefined,
+      programmaticSubmission: false,
+    })
+    kclManager.code += '\n// applied'
     kclManager.lastSuccessfulCode = kclManager.code
     emitModel('idle')
     expect(await application).toEqual({ status: 'submitted' })

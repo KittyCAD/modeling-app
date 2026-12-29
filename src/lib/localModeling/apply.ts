@@ -15,6 +15,7 @@ import {
 import { pathToNodeFromRustNodePath } from '@src/lang/wasm'
 import { app } from '@src/lib/boot'
 import { isCodeTheSame } from '@src/lib/codeEditor'
+import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import type { Command } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
@@ -114,6 +115,30 @@ function appearanceToEdit(operations: Operation[], selection: Selections) {
     return operation
   }
   return undefined
+}
+
+async function recoverAppearanceToEdit(
+  kclManager: KclManager,
+  selection: Selections
+) {
+  try {
+    const state = await kclManager.rustContext.executeMock(
+      kclManager.ast,
+      jsAppSettings(kclManager.rustContext.settingsActor),
+      kclManager.path,
+      false
+    )
+    return appearanceToEdit(
+      getOperationsForCurrentFile({
+        operationsByModule: state.operations,
+        filenames: state.filenames,
+        currentPath: kclManager.path,
+      }),
+      selection
+    )
+  } catch {
+    return null
+  }
 }
 
 function getWholeModelSelection(
@@ -303,6 +328,16 @@ export async function applyLocalModelingSuggestion(
       }),
       selection
     )
+  }
+  if (
+    appearanceMatch === undefined &&
+    suggestion.command === 'Appearance' &&
+    /\bappearance\s*\(/.test(kclManager.code)
+  ) {
+    appearanceMatch = await recoverAppearanceToEdit(kclManager, selection)
+    signal?.throwIfAborted()
+    const change = contextChanged(getContextChange)
+    if (change) return change
   }
   const appearanceOperation = appearanceMatch || undefined
   if (

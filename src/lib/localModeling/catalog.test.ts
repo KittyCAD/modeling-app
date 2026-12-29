@@ -19,6 +19,7 @@ const supported = [
   ['Rotate this body 30 degrees around Z', 'Rotate', 'angle', '30deg'],
   ['Scale this body by 1.2', 'Scale', 'factor', '1.2'],
   ['Set opacity of this body to 40%', 'Appearance', 'opacity', '40'],
+  ['change the opasity of this model to 40%', 'Appearance', 'opacity', '40'],
   ['Set roughness of this body to 60%', 'Appearance', 'roughness', '60'],
   ['Set metalness of this body to 75%', 'Appearance', 'metalness', '75'],
   [
@@ -63,7 +64,12 @@ describe('catalog proposal validation', () => {
           ...(command === 'Rotate' ? { axis: 'Z' } : {}),
         },
         target: {
-          scope: command === 'parameter.edit' ? 'named' : 'selected',
+          scope:
+            command === 'parameter.edit'
+              ? 'named'
+              : prompt.includes('this model')
+                ? 'model'
+                : 'selected',
           ...(command === 'parameter.edit' ? { name: 'blockHeight' } : {}),
         },
       }

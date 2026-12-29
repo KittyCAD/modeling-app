@@ -88,16 +88,16 @@ export const localCommandCatalog = {
     example:
       'Change the colour of this model to green -> Appearance, color, green',
     parameterGuidance:
-      'Choose argument color, backfaceColor, metalness, roughness, or opacity, matching the property named in the request. Use color for a plain color request; backfaceColor only when backface appears. Copy the explicit color or percentage to value, including the % sign. Scope is "model" only for a whole model color request that says model; otherwise "selected". Examples: Change the colour of this model to green -> {"argument":"color","value":"green","scope":"model"}; Set opacity of this body to 40% -> {"argument":"opacity","value":"40%","scope":"selected"}; Set backface color of this body to blue -> {"argument":"backfaceColor","value":"blue","scope":"selected"}.',
+      'Choose argument color, backfaceColor, metalness, roughness, or opacity, matching the property named in the request. Use color for a plain color request; backfaceColor only when backface appears. Copy the explicit color or percentage to value, including the % sign. Scope is "model" for an explicit whole-model request; otherwise "selected". Examples: Change the colour of this model to green -> {"argument":"color","value":"green","scope":"model"}; Set opacity of this body to 40% -> {"argument":"opacity","value":"40%","scope":"selected"}; Change the opasity of this model to 40% -> {"argument":"opacity","value":"40%","scope":"model"}; Set backface color of this body to blue -> {"argument":"backfaceColor","value":"blue","scope":"selected"}.',
     evidence:
-      /\b(colou?r|paint|make|set|change|turn|backface|metalness|roughness|opacity)\b/i,
+      /\b(colou?r|paint|make|set|change|turn|backface|metalness|roughness|opacity|opasity)\b/i,
     target: /\b(this|selected|model|body|part|solid|object|shape|it)\b/i,
     arguments: [
       {
         name: 'color',
         value: 'color',
         evidence: /\b(colou?r|paint|make|turn|set|change)\b/i,
-        rejectEvidence: /\b(backface|metalness|roughness|opacity)\b/i,
+        rejectEvidence: /\b(backface|metalness|roughness|opacity|opasity)\b/i,
       },
       {
         name: 'backfaceColor',
@@ -106,11 +106,16 @@ export const localCommandCatalog = {
       },
       { name: 'metalness', value: 'percent', evidence: /\bmetalness\b/i },
       { name: 'roughness', value: 'percent', evidence: /\broughness\b/i },
-      { name: 'opacity', value: 'percent', evidence: /\bopacity\b/i },
+      {
+        name: 'opacity',
+        value: 'percent',
+        evidence: /\b(?:opacity|opasity)\b/i,
+      },
     ],
     selection: { name: 'objects', label: 'solids' },
     applyingState: 'Applying appearance',
-    unselectedEvidence: /\b(model|opacity|roughness|metalness|backface)\b/i,
+    unselectedEvidence:
+      /\b(model|opacity|opasity|roughness|metalness|backface)\b/i,
   },
   Chamfer: {
     description: 'Bevel selected edges by a symmetric length.',
