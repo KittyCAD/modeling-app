@@ -10,6 +10,7 @@ import {
   type WorkspaceFile,
 } from '@codemirror/lsp-client'
 import { acceptCompletion } from '@codemirror/autocomplete'
+import fsZds from '@src/lib/fs-zds'
 import { formatterFor } from '@src/lib/editors/format'
 import { ChangeSet, Prec, type Extension, type Text } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
@@ -92,7 +93,7 @@ class EditorWorkspace extends Workspace {
   }
 
   syncFiles() {
-    return this.files.flatMap((file) => {
+    const updates = this.files.flatMap((file) => {
       if (file.changes.empty) return []
       const update = { file, prevDoc: file.doc, changes: file.changes }
       file.doc = file.editor.state.doc
@@ -101,6 +102,37 @@ class EditorWorkspace extends Workspace {
       for (const view of file.views) LSPPlugin.get(view)?.clear()
       return [update]
     })
+
+    // KCL uses full document sync. Recheck failed importers after sending the
+    // edited modules, without clearing any errors until the server replies.
+    const modules = new Set(
+      updates.flatMap(({ file }) => {
+        const path = file.editor.src.peek()
+        return file.languageId === 'kcl' && path ? [path] : []
+      })
+    )
+    if (!modules.size) return updates
+    for (const file of this.files) {
+      if (
+        file.languageId !== 'kcl' ||
+        !file.diagnostics.peek().some((item) => item.severity === 'error')
+      )
+        continue
+      const path = file.editor.src.peek()
+      if (!path) continue
+      const imports = file.doc
+        .toString()
+        .matchAll(/\b(?:import|from)\s+["']([^"'\r\n]+)["']/g)
+      if (
+        !Array.from(imports).some(([, target]) =>
+          modules.has(fsZds.resolve(fsZds.dirname(path), target))
+        )
+      )
+        continue
+      file.version = this.nextVersion(file.uri)
+      updates.push({ file, prevDoc: file.doc, changes: file.changes })
+    }
+    return updates
   }
 
   openFile(uri: string, _languageId: string, view: EditorView) {
