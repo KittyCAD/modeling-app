@@ -251,7 +251,23 @@ async function enterSketchSolveFromSketchBlockArtifact({
 }
 
 export const exitSketch = async (args: {
-  input: { context: ModelingMachineContext }
+  input: {
+    context: Pick<
+      ModelingMachineContext,
+      'store' | 'isSceneCurrent' | 'newSketchSource'
+    > & {
+      engineCommandManager: Pick<ConnectionManager, 'started' | 'connection'>
+      kclManager: Pick<
+        KclManager,
+        | 'sceneInfra'
+        | 'sceneEntitiesManager'
+        | 'path'
+        | 'code'
+        | 'updateCodeEditor'
+        | 'executeCode'
+      >
+    }
+  }
 }) => {
   const context = args.input.context
   const { store, engineCommandManager, kclManager, newSketchSource } = context
