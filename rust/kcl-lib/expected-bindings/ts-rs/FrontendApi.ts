@@ -26,7 +26,7 @@ export type ApiCapSource = { solid: ApiSourceRefRange, sweep: ApiSourceRefRange,
 
 export type ApiCircle = { start: ApiObjectId, center: ApiObjectId, ctor: SegmentCtor, ctor_applicable: boolean, construction: boolean, };
 
-export type ApiConstraint = { "type": "Coincident" } & Coincident | { "type": "Distance" } & Distance | { "type": "Angle" } & Angle | { "type": "Diameter" } & Diameter | { "type": "EqualRadius" } & EqualRadius | { "type": "Fixed" } & Fixed | { "type": "HorizontalDistance" } & Distance | { "type": "VerticalDistance" } & Distance | { "type": "Horizontal" } & Horizontal | { "type": "LinesEqualLength" } & LinesEqualLength | { "type": "Midpoint" } & Midpoint | { "type": "Mirror" } & Mirror | { "type": "Parallel" } & Parallel | { "type": "Perpendicular" } & Perpendicular | { "type": "Radius" } & Radius | { "type": "Symmetric" } & Symmetric | { "type": "Tangent" } & Tangent | { "type": "Vertical" } & Vertical;
+export type ApiConstraint = { "type": "Coincident" } & Coincident | { "type": "Distance" } & Distance | { "type": "Angle" } & Angle | { "type": "Diameter" } & Diameter | { "type": "EqualRadius" } & EqualRadius | { "type": "Fixed" } & Fixed | { "type": "HorizontalDistance" } & Distance | { "type": "VerticalDistance" } & Distance | { "type": "Horizontal" } & Horizontal | { "type": "LinesEqualLength" } & LinesEqualLength | { "type": "Midpoint" } & Midpoint | { "type": "Mirror" } & Mirror | { "type": "Pattern" } & Pattern | { "type": "PatternMate" } & PatternMate | { "type": "Parallel" } & Parallel | { "type": "Perpendicular" } & Perpendicular | { "type": "Radius" } & Radius | { "type": "Symmetric" } & Symmetric | { "type": "Tangent" } & Tangent | { "type": "Vertical" } & Vertical;
 
 export type ApiControlPointSpline = { controls: Array<ApiObjectId>, degree: number, ctor: SegmentCtor, ctor_applicable: boolean, construction: boolean, };
 
@@ -138,6 +138,10 @@ export type Number = { value: number, units: NumericSuffix, };
 export type OriginLiteral = "ORIGIN";
 
 export type Parallel = { lines: Array<ApiObjectId>, };
+
+export type Pattern = { input: Array<Array<ApiObjectId>>, guide: ApiObjectId, };
+
+export type PatternMate = { input: [ApiObjectId, ApiObjectId], guide: ApiObjectId, fraction: [number, number], };
 
 export type Perpendicular = { lines: Array<ApiObjectId>, };
 

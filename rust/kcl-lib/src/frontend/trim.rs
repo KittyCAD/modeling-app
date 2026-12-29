@@ -390,7 +390,7 @@ fn constraint_segments_reference_any(
     })
 }
 
-fn rewrite_constraint_with_map(
+pub(in crate::frontend) fn rewrite_constraint_with_map(
     constraint: &Constraint,
     rewrite_map: &std::collections::HashMap<ObjectId, ObjectId>,
 ) -> Option<Constraint> {
@@ -503,7 +503,12 @@ fn rewrite_constraint_with_map(
                     .collect(),
             })),
         },
-        Constraint::Angle(_) | Constraint::Fixed(_) | Constraint::LinesEqualLength(_) | Constraint::Mirror(_) => None,
+        Constraint::Angle(_)
+        | Constraint::Fixed(_)
+        | Constraint::LinesEqualLength(_)
+        | Constraint::Mirror(_)
+        | Constraint::Pattern(_)
+        | Constraint::PatternMate(_) => None,
     }
 }
 
@@ -528,6 +533,8 @@ fn point_axis_constraint_references_point(constraint: &Constraint, point_id: Obj
         | Constraint::Radius(_)
         | Constraint::Symmetric(_)
         | Constraint::Mirror(_)
+        | Constraint::Pattern(_)
+        | Constraint::PatternMate(_)
         | Constraint::Tangent(_)
         | Constraint::Vertical(Vertical::Line { .. })
         | Constraint::VerticalDistance(_) => false,
@@ -2927,33 +2934,43 @@ fn find_termination_in_direction(
     }
 }
 
-fn ensure_mirror_trim_allowed(
+fn ensure_transform_trim_allowed(
     objects: &[Object],
     intersection_counts: &IndexMap<ArtifactId, usize>,
 ) -> Result<(), String> {
     for object in objects {
-        let ObjectKind::Constraint {
-            constraint: Constraint::Mirror(mirror),
-        } = &object.kind
-        else {
+        let ObjectKind::Constraint { constraint } = &object.kind else {
             continue;
         };
-        let touches_group = mirror
-            .input
-            .iter()
-            .flatten()
-            .chain(std::iter::once(&mirror.axis))
-            .any(|id| {
-                objects.iter().find(|object| object.id == *id).is_some_and(|object| {
-                    intersection_counts
-                        .get(&object.artifact_id)
-                        .copied()
-                        .unwrap_or_default()
-                        > 0
-                })
-            });
+        let (members, guide, message) = match constraint {
+            Constraint::Mirror(mirror) => (
+                mirror.input.iter().flatten().copied().collect::<Vec<_>>(),
+                mirror.axis,
+                "Break the mirror constraint before trimming its elements or axis",
+            ),
+            Constraint::Pattern(pattern) => (
+                pattern.input.iter().flatten().copied().collect(),
+                pattern.guide,
+                "Break the pattern constraint before trimming its elements or guide",
+            ),
+            Constraint::PatternMate(mate) => (
+                mate.input.to_vec(),
+                mate.guide,
+                "Delete the pattern mate before trimming its elements or guide",
+            ),
+            _ => continue,
+        };
+        let touches_group = members.iter().chain(std::iter::once(&guide)).any(|id| {
+            objects.iter().find(|object| object.id == *id).is_some_and(|object| {
+                intersection_counts
+                    .get(&object.artifact_id)
+                    .copied()
+                    .unwrap_or_default()
+                    > 0
+            })
+        });
         if touches_group {
-            return Err("Break the mirror constraint before trimming its elements or axis".to_owned());
+            return Err(message.to_owned());
         }
     }
     Ok(())
@@ -3011,7 +3028,7 @@ where
         default_unit,
         &initial_segment_ids,
     );
-    ensure_mirror_trim_allowed(
+    ensure_transform_trim_allowed(
         &current_scene_graph_delta.new_graph.objects,
         &selected_intersection_counts,
     )?;
@@ -3393,7 +3410,7 @@ pub async fn execute_trim_loop_with_context(
         default_unit,
         &active_sketch_segment_ids,
     );
-    ensure_mirror_trim_allowed(
+    ensure_transform_trim_allowed(
         &current_scene_graph_delta.new_graph.objects,
         &selected_intersection_counts,
     )?;
@@ -5963,6 +5980,8 @@ pub(crate) async fn execute_trim_operations_simple(
                         | Constraint::Perpendicular(_)
                         | Constraint::Symmetric(_)
                         | Constraint::Mirror(_)
+                        | Constraint::Pattern(_)
+                        | Constraint::PatternMate(_)
                         | Constraint::Vertical(_) => {}
                     }
                 }
@@ -6460,6 +6479,8 @@ pub(crate) async fn execute_trim_operations_simple(
                         | Constraint::Radius(_)
                         | Constraint::Symmetric(_)
                         | Constraint::Mirror(_)
+                        | Constraint::Pattern(_)
+                        | Constraint::PatternMate(_)
                         | Constraint::Tangent(_)
                         | Constraint::VerticalDistance(_) => false,
                     };

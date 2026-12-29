@@ -263,6 +263,8 @@ pub enum Constraint {
     LinesEqualLength(LinesEqualLength),
     Midpoint(Midpoint),
     Mirror(Mirror),
+    Pattern(SketchPattern),
+    PatternMate(PatternMate),
     Parallel(Parallel),
     Perpendicular(Perpendicular),
     Radius(Radius),
@@ -361,6 +363,21 @@ pub struct Symmetric {
 pub struct Mirror {
     pub input: Vec<[ObjectId; 2]>,
     pub axis: ObjectId,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS, JsonSchema)]
+#[ts(export, export_to = "FrontendApi.ts", rename = "Pattern")]
+pub struct SketchPattern {
+    pub input: Vec<Vec<ObjectId>>,
+    pub guide: ObjectId,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS, JsonSchema)]
+#[ts(export, export_to = "FrontendApi.ts")]
+pub struct PatternMate {
+    pub input: [ObjectId; 2],
+    pub guide: ObjectId,
+    pub fraction: [u32; 2],
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize, ts_rs::TS, JsonSchema)]
