@@ -1,4 +1,5 @@
 import type { IElectronAPI } from '@root/interface'
+import { gitBranches } from '@src/lib/git/registry/branches'
 import {
   type VersionHistoryContribution,
   VersionUnavailableError,
@@ -10,7 +11,10 @@ import { factory } from 'plankton'
 function gitHistory(
   git: IElectronAPI['gitVersions'],
   snapshots: ReturnType<typeof createVersionMount>,
-  lifetime: AbortSignal
+  lifetime: AbortSignal,
+  branches: (
+    path: string
+  ) => { owner: string; switchBranch: () => void } | undefined
 ): VersionHistoryContribution {
   return {
     id: 'git',
@@ -20,6 +24,7 @@ function gitHistory(
       const { path } = project
       return {
         history: {
+          ...(!project.versionId && branches(path)),
           viewing: project.versionId,
           async list(cursor, signal) {
             const request = AbortSignal.any([signal, lifetime])
@@ -63,15 +68,17 @@ function gitHistory(
 
 export default factory({
   key: 'git',
-  create() {
+  dependencies: { branches: gitBranches },
+  create({ branches }) {
     const electron = globalThis.window?.electron
-    if (!electron?.gitVersions) return {}
+    if (!electron?.gitVersions || !branches) return {}
     const lifetime = new AbortController()
     const snapshots = createVersionMount(electron.path, '/__zoo_git_versions__')
     const provider = gitHistory(
       electron.gitVersions,
       snapshots,
-      lifetime.signal
+      lifetime.signal,
+      branches
     )
     return {
       items: versionHistoryProvider(provider, snapshots.mount),

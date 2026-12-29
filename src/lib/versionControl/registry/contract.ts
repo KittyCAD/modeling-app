@@ -33,6 +33,7 @@ export interface ProjectSnapshot {
 /** Each provider owns its cursors and decides how to address a saved revision. */
 export interface VersionHistorySource {
   readonly owner?: string
+  switchBranch?: () => void
   list(cursor: string | undefined, signal: AbortSignal): Promise<RevisionPage>
   destination(id: string): ProjectBinding
   viewing?: string

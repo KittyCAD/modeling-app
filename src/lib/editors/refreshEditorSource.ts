@@ -36,16 +36,27 @@ export async function refreshEditorSource(
   const previous = editor.binary?.peek()
   const source = await read(src)
   if (!current() || before !== editor.state.doc) return
+  if (editor.binary?.peek() !== previous) return
+  const error = applyEditorSource(editor, saving, source)
+  if (error) return Promise.reject(error)
+}
+
+export function applyEditorSource(
+  editor: Editor,
+  saving: Pick<EditorSave, 'adopt'>,
+  source: string | Uint8Array
+) {
   if (editor.binary) {
-    if (typeof source !== 'string' && editor.binary.peek() === previous)
-      editor.binary.value = source
+    if (typeof source !== 'string') editor.binary.value = source
     return
   }
+  // A locked document rejects edits. Never mark the rejected text as saved.
+  if (editor.readOnly.peek()) return
   const stored = typeof source === 'string' ? source : readEditorText(source)
-  if (stored instanceof Error) return Promise.reject(stored)
+  if (stored instanceof Error) return stored
   rememberLineEndings(editor, stored)
   const text = stored.replace(/\r\n?/g, '\n')
-  const changes = buildMinimalDocumentChange(before.toString(), text)
+  const changes = buildMinimalDocumentChange(editor.state.doc.toString(), text)
   if (changes) {
     editor.dispatch({
       changes,
