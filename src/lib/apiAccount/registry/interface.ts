@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { computed } from '@preact/signals-core'
 import { contribute, factory } from 'plankton'
 import { createElement, lazy } from 'react'
@@ -63,7 +64,7 @@ export const interfaceArea = factory({
             icon,
             scopes: GLOBAL_COMMAND_SCOPES,
             needsReview: false,
-            onSubmit: tool.open,
+            operation: deferOperation(() => tool.open()),
           }
         })
         return { target, tool, destination, binding }
