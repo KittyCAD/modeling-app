@@ -52,6 +52,7 @@ import {
   type CallExpressionKw,
   type OperationsByModule,
   type Program,
+  type VariableDeclarator,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
 import type {
@@ -412,6 +413,7 @@ async function extractOptionalKclArrayArgument(
  * to be used in the command bar edit flow.
  */
 const prepareToEditParameter: PrepareToEditCallback = async ({
+  ast,
   operation,
   rustContext,
   code,
@@ -425,22 +427,35 @@ const prepareToEditParameter: PrepareToEditCallback = async ({
     groupId: 'code',
   }
 
-  // 1. Convert from the parameter's Operation to a KCL-type arg value
+  // Formatting can move the initializer without invalidating the cached operation.
+  const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath).slice(0, -1)
+  const current =
+    ast && isTopLevelModule(operation.sourceRange)
+      ? getNodeFromPath<VariableDeclarator>(
+          ast,
+          nodeToEdit,
+          await rustContext.wasmInstancePromise
+        )
+      : undefined
+  if (
+    current &&
+    (isErr(current) ||
+      current.node.type !== 'VariableDeclarator' ||
+      current.node.id.name !== operation.name)
+  ) {
+    return { reason: 'Could not find the parameter to edit' }
+  }
+  const [start, end] = current
+    ? [current.node.init.start, current.node.init.end]
+    : operation.sourceRange
   const value = await stringToKclExpression(
-    code.slice(...operation.sourceRange.map((r) => toUtf16(r, code))),
+    code.slice(toUtf16(start, code), toUtf16(end, code)),
     rustContext
   )
   if (err(value) || 'errors' in value) {
     return { reason: "Couldn't retrieve length argument" }
   }
 
-  // 2. The nodeToEdit is much simpler to transform.
-  // We need the VariableDeclarator PathToNode though, so we slice it
-  const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath).slice(0, -1)
-
-  // 3. Assemble the default argument values for the command,
-  // with `nodeToEdit` set, which will let the actor know
-  // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues = {
     value,
     nodeToEdit,
@@ -3841,6 +3856,7 @@ export async function enterEditFlow({
   // Operate on VariableDeclarations differently from StdLibCall's
   if (operation.type === 'VariableDeclaration') {
     const eventPayload = await prepareToEditParameter({
+      ast,
       operation,
       rustContext,
       code,

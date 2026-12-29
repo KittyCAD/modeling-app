@@ -611,6 +611,42 @@ fn unused(value) { return value }
     )
   }
 
+  it('keeps the parameter value when lines move before its declaration', async () => {
+    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
+    const settings = '@settings(kclVersion = 3.0)\n'
+    const original = settings + '\nwidth = 25mm\n'
+    const { operations, artifactGraph } = await enginelessExecutor(
+      assertParse(original, instance),
+      rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'VariableDeclaration' && op.name === 'width'
+    )
+    if (!operation) {
+      throw new Error('Missing width parameter')
+    }
+    const cached = structuredClone(operation)
+    const edit = (code: string) =>
+      enterEditFlow({
+        operation,
+        code,
+        ast: assertParse(code, instance),
+        artifactGraph,
+        rustContext,
+      })
+
+    for (const gap of ['', '\n\n', '// pièces\n']) {
+      expect(await edit(settings + gap + 'width = 25mm\n')).toMatchObject({
+        data: {
+          name: 'parameter.edit',
+          argDefaultValues: { value: { valueText: '25mm' } },
+        },
+      })
+      expect(operation).toEqual(cached)
+    }
+    expect(await edit(original.replace('width', 'other'))).toBeInstanceOf(Error)
+  })
+
   it('reads linear pattern arguments from the current call after an appearance edit', async () => {
     const world = await buildTheWorldAndNoEngineConnection()
     const original = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
