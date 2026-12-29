@@ -2440,6 +2440,12 @@ conversation_ids = ["${id}"]
     },
     { resume: 'offline cancel', dirty: false, saving: false, expected: '' },
     {
+      resume: 'text replacement',
+      dirty: true,
+      saving: false,
+      expected: 'width = 6',
+    },
+    {
       resume: 'edit on return',
       dirty: false,
       saving: false,
@@ -2475,7 +2481,9 @@ conversation_ids = ["${id}"]
       const base = createHarness({ savedHistory: ['bracket'] })
       await base.controller.dispose()
       await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
-      const name = resume === 'replacement' ? 'part.kcl' : 'main.kcl'
+      const replacement = resume.endsWith('replacement')
+      const nextFile = resume === 'text replacement' ? 'notes.md' : 'main.kcl'
+      const name = replacement ? 'part.kcl' : 'main.kcl'
       let file = {
         name,
         path: projectPath + '/' + name,
@@ -2489,7 +2497,7 @@ conversation_ids = ["${id}"]
         metadata: {
           title: 'bracket',
           readWriteAccess: true,
-          defaultFile: name,
+          defaultFile: nextFile,
         },
       })
       onTestFinished(() => projects.closeProject())
@@ -2522,6 +2530,11 @@ conversation_ids = ["${id}"]
             ...base.dependencies,
             background: undefined,
             initialConversationId: 'bracket',
+            connectCommands: () => ({
+              originTabId: () => 'independent-tab:part',
+              advertise: vi.fn(),
+              handleRequest: vi.fn(),
+            }),
             opening,
             refreshOpening: async () => {},
             savedRevision: () => undefined,
@@ -2588,13 +2601,14 @@ conversation_ids = ["${id}"]
       }
       lifetime.abort()
       projects.suspend()
-      const main = projectPath + '/main.kcl'
-      if (resume === 'replacement') {
+      const main = projectPath + '/' + nextFile
+      if (replacement) {
         projects.applyFileMutation(opening, {
           type: 'deleted',
           path: file.path,
         })
         projects.applyFileMutation(opening, { type: 'created', path: main })
+        if (resume === 'text replacement') editor.src.value = main
         base.readFile.mockImplementation(async (path) => {
           if (path !== main)
             throw Object.assign(new Error('Missing file'), { code: 'ENOENT' })
@@ -2722,7 +2736,7 @@ conversation_ids = ["${id}"]
       expect(send).toHaveBeenCalledWith(
         expect.objectContaining({
           type: ZookeeperManagerStates.ContinueCheck,
-          activeFile: changeFile ? 'mount.kcl' : 'main.kcl',
+          activeFile: changeFile ? 'mount.kcl' : nextFile,
         })
       )
       expect(socket.sentPayloads).toContain(
@@ -2731,6 +2745,12 @@ conversation_ids = ["${id}"]
       expect(controller.hasPendingWork.peek()).toBe(true)
       socket.receive({ end_of_stream: { whole_response: 'Finished.' } })
       await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+      expect(connections.forPath(projectPath)).toBeUndefined()
+      expect(connections.originTabId(opening, 'bracket')).toBe(
+        'independent-tab:part'
+      )
+      expect(connections.originTabId(opening, 'other')).toBeUndefined()
+      expect(connections.originTabId({}, 'bracket')).toBeUndefined()
     }
   )
 

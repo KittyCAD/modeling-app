@@ -86,6 +86,7 @@ const selection = computed(() => ({
 }))
 const navigate = vi.fn<Navigate>()
 const forPath = vi.fn<(path: string) => ChatActivity | undefined>()
+const originTabId = vi.fn<() => string | undefined>()
 const router = createNavigationService()
 router.connect(navigate)
 const actions = createTabActions(
@@ -113,7 +114,8 @@ vi.mock('@src/lib/boot', () => ({
             activeId: store.activeId,
             requestArea: vi.fn(),
           }
-        if (service === projectConnectionsService) return { forPath }
+        if (service === projectConnectionsService)
+          return { forPath, originTabId }
         if (service === homeComposerPrompts) return sessions
         if (service === composerDraftService) return { current: drafts }
         if (service === routerService) return router
@@ -135,6 +137,7 @@ beforeEach(() => {
   history.discovering.value = false
   sessions.reset()
   forPath.mockReset()
+  originTabId.mockReset()
   navigate.mockReset().mockImplementation((_, options) => options?.onCommit?.())
   active.value = arrangement(home)
   tabs.value = []
@@ -1155,66 +1158,72 @@ it.each(['queued', 'running', 'busy destination'])(
   }
 )
 
-it('returns from Home to the Code tab that started the running chat', async () => {
-  const project = { localProjectPath: '/Plate' }
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
-  const opening = projects.openProject({
-    contents: { path: '/Plate', name: 'Plate', children: [] },
-    metadata: { title: 'Plate', readWriteAccess: true },
-  })
-  try {
-    tabs.value = [
-      {
-        scope: 'project',
-        id: 'tab:model',
-        href: '/local/%2FPlate?file=main.kcl&workspace=modeling',
-        opening,
-        file: 'main.kcl',
-      },
-      {
-        scope: 'project',
-        id: 'independent-tab:part',
-        href: '/local/%2FPlate?file=part.kcl&workspace=code',
-        opening,
-        file: 'part.kcl',
-      },
-    ]
-    forPath.mockReturnValue({
-      projectPath: project.localProjectPath,
-      originTabId: 'independent-tab:part',
-      awaitingHistorySelection: false,
-      isClearingChat: signal(false),
-      currentConversationId: signal('holes'),
-      hasPendingWork: signal(true),
-      queue: signal([]),
+it.each(['running', 'completed'])(
+  'returns from Home to the Code tab that started the %s chat',
+  async (status) => {
+    const project = { localProjectPath: '/Plate' }
+    const projects = createProjectSessionService({
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
     })
-    const row = {
-      key: 'holes',
-      projectName: 'Plate',
-      label: 'holes',
-      id: 'holes',
-      project,
-    }
-    rows.value = [row]
-    render(<RecentChats />)
-    fireEvent.click(screen.getByText('holes'))
-    await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith(
-        '/local/%2FPlate?file=part.kcl&workspace=code',
-        expect.objectContaining({
-          state: expect.objectContaining({
-            workspaceTabId: 'independent-tab:part',
-          }),
+    const opening = projects.openProject({
+      contents: { path: '/Plate', name: 'Plate', children: [] },
+      metadata: { title: 'Plate', readWriteAccess: true },
+    })
+    try {
+      tabs.value = [
+        {
+          scope: 'project',
+          id: 'tab:model',
+          href: '/local/%2FPlate?file=main.kcl&workspace=modeling',
+          opening,
+          file: 'main.kcl',
+        },
+        {
+          scope: 'project',
+          id: 'independent-tab:part',
+          href: '/local/%2FPlate?file=part.kcl&workspace=code',
+          opening,
+          file: 'part.kcl',
+        },
+      ]
+      if (status === 'completed')
+        originTabId.mockReturnValue('independent-tab:part')
+      else
+        forPath.mockReturnValue({
+          projectPath: project.localProjectPath,
+          originTabId: 'independent-tab:part',
+          awaitingHistorySelection: false,
+          isClearingChat: signal(false),
+          currentConversationId: signal('holes'),
+          hasPendingWork: signal(true),
+          queue: signal([]),
         })
+      const row = {
+        key: 'holes',
+        projectName: 'Plate',
+        label: 'holes',
+        id: 'holes',
+        project,
+      }
+      rows.value = [row]
+      render(<RecentChats />)
+      fireEvent.click(screen.getByText('holes'))
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith(
+          '/local/%2FPlate?file=part.kcl&workspace=code',
+          expect.objectContaining({
+            state: expect.objectContaining({
+              workspaceTabId: 'independent-tab:part',
+            }),
+          })
+        )
       )
-    )
-  } finally {
-    projects.closeProject()
+    } finally {
+      projects.closeProject()
+    }
   }
-})
+)
 
 it('only opens the running chat when the destination project is busy', () => {
   const project = { localProjectPath: '/Plate' }

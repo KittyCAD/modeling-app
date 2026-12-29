@@ -72,6 +72,7 @@ export function createProjectConnections(
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
   let selections = new WeakMap<object, string | null>()
+  let origins = new WeakMap<object, Map<string, string>>()
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -85,6 +86,7 @@ export function createProjectConnections(
   function clear() {
     generation++
     selections = new WeakMap()
+    origins = new WeakMap()
     for (const path of entries.peek().keys()) close(path)
   }
   function start(
@@ -149,8 +151,17 @@ export function createProjectConnections(
           const pending = controller.unsavedSelection
           // A fresh socket has an ID before its first prompt. Only a saved
           // conversation can replace the explicit draft on return.
-          if (id && history.includes(id)) selections.set(opening, id)
-          else if (pending !== undefined) selections.set(opening, pending)
+          if (id && history.includes(id)) {
+            selections.set(opening, id)
+            // The tab outlives a background connection and still owns the
+            // file that the next follow-up should use.
+            const tab = controller.originTabId
+            if (tab) {
+              const chats = origins.get(opening) ?? new Map<string, string>()
+              chats.set(id, tab)
+              origins.set(opening, chats)
+            }
+          } else if (pending !== undefined) selections.set(opening, pending)
           // An ID shown while returning is provisional until history loads.
           else if (
             !controller.awaitingHistorySelection &&
@@ -190,6 +201,8 @@ export function createProjectConnections(
     projects: () =>
       Array.from(entries.value.values(), ({ project }) => project),
     forPath: (path: string) => entries.value.get(path)?.controller,
+    originTabId: (opening: object, conversation: string) =>
+      origins.get(opening)?.get(conversation),
     updateToken(token: string) {
       for (const entry of entries.peek().values())
         entry.controller.updateAuthToken(token)

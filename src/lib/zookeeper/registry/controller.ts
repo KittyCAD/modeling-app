@@ -1427,30 +1427,36 @@ class SessionController implements ZookeeperSessionController {
     // background. Only a resume may follow the opening's new entrypoint.
     const project = this.deps.opening?.project.peek()
     if (!project || hasFile(project, context.path))
-      return { ...context, code: this.detachedDraft(context.path) }
+      return { ...context, code: this.detachedFile(context.path)?.draft }
     const file = resolveProjectEntrypoint(project)
     if (!file) return
+    const retained = this.detachedFile(file.path)
     return {
       ...context,
       file,
       path: file.path,
       editor: undefined,
-      code: this.detachedDraft(file.path),
+      code: retained?.draft,
       fileNames: {},
-      isBinary: !file.path.toLowerCase().endsWith(FILE_EXT),
+      isBinary: retained?.binary ?? !file.path.toLowerCase().endsWith(FILE_EXT),
     }
   }
 
-  private detachedDraft(path: string) {
+  private detachedFile(path: string) {
     if ('projectHost' in this.deps) {
       const documents = this.deps.projectHost.documents?.()
       const editor = documents?.editors.find(
-        (item) =>
-          item.src.peek() === path && !item.binary && !item.signal.aborted
+        (item) => item.src.peek() === path && !item.signal.aborted
       )
       if (editor && documents) {
         const state = documents.saving.state(editor).peek()
-        if (state.dirty || state.saving) return editor.contents.peek()
+        return {
+          binary: !!editor.binary,
+          draft:
+            !editor.binary && (state.dirty || state.saving)
+              ? editor.contents.peek()
+              : undefined,
+        }
       }
     }
   }
@@ -1458,7 +1464,8 @@ class SessionController implements ZookeeperSessionController {
   private async detachedContents(path: string) {
     // A previous response may have changed a clean file in the background.
     return (
-      this.detachedDraft(path) ?? readTextFile(this.deps.fileOperations, path)
+      this.detachedFile(path)?.draft ??
+      readTextFile(this.deps.fileOperations, path)
     )
   }
 

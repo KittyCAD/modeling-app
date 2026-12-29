@@ -438,7 +438,10 @@ export function connectApplication(
   return {
     ...transport,
     accountId: deps.accountId,
-    originTabId: () => origin,
+    originTabId: () =>
+      conversation && conversation === deps.conversationId()
+        ? origin
+        : undefined,
     savingResults: computed(() => results.value?.saving.value ?? false),
     detach: () => consent.detach(),
     endTurn() {

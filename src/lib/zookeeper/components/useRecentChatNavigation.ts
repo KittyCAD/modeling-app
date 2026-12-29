@@ -96,23 +96,26 @@ export function useRecentChatNavigation() {
       action.kind === 'conversation' ? action.conversationId : undefined
     const prompt = action.kind === 'send' ? action.prompt : undefined
     const outgoing = guards?.outgoing
+    const connections = registry.optional(projectConnectionsService)
     const origin =
-      guards?.originTabId &&
+      conversationId &&
       tabs.items
         .peek()
         .find(
           (tab) =>
-            tab.id === guards.originTabId &&
             tab.scope !== 'global' &&
             !tab.opening.project.peek().version &&
-            matchesChatProject(tab.opening.project.peek(), project)
+            matchesChatProject(tab.opening.project.peek(), project) &&
+            tab.id ===
+              (guards?.originTabId ??
+                connections?.originTabId(tab.opening, conversationId))
         )
     const inHome = origin ? isHomePreview(origin) : home
     const destination = prompt
       ? newProjectDestination(tabs, project)
       : chatDestination(tabs, project, inHome, {
           preservePreview: !!outgoing?.peek()?.hasPendingWork.peek(),
-          originTabId: guards?.originTabId,
+          originTabId: origin ? origin.id : undefined,
         })
     if (inHome)
       prepareHomeChatTransition(
