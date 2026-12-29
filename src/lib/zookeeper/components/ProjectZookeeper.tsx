@@ -155,6 +155,7 @@ export function ProjectZookeeperConnection({
       const controller = await connections.connect(
         {
           initialConversationId: homePrompts?.takeSelection(selection),
+          opening,
           activity,
           apiToken: auth.token.peek() ?? '',
           billing,

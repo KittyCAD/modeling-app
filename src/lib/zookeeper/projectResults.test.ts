@@ -563,6 +563,7 @@ it.for([
     if (when === 'canceled offline') {
       actor.send({ type: ZookeeperManagerTransitions.Cancel })
       expect(transport.savingResults?.peek()).toBe(false)
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
       return
     }
     socket = await resume(when)

@@ -16,6 +16,12 @@ import type {
   ResolveSelectionReferences,
 } from '@src/lib/kcl/modeling/document'
 import { type ZDSProject } from '@src/lib/projectSession'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import {
+  hasFile,
+  resolveProjectEntrypoint,
+} from '@src/lib/projectSession/next/fileTree'
+import { FILE_EXT } from '@src/lib/constants'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
 import type { Notifications } from '@src/lib/notifications/registry/contract'
@@ -154,6 +160,7 @@ export type ZookeeperSessionControllerDependencies =
       activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
+      opening?: OpenProjectSession
       refreshOpening: () => Promise<void>
       prepareModelReveal?: (
         requestId: string,
@@ -1405,6 +1412,27 @@ class SessionController implements ZookeeperSessionController {
       return { ...fallback, live: undefined, shell: false }
   }
 
+  private resumeInputs() {
+    const context = this.projectInputs(this.lastReadyProjectContext)
+    if (!context || context.shell || !('projectHost' in this.deps))
+      return context
+    // A reply can replace the selected file while its project is in the
+    // background. Only a resume may follow the opening's new entrypoint.
+    const project = this.deps.opening?.project.peek()
+    if (!project || hasFile(project, context.path)) return context
+    const file = resolveProjectEntrypoint(project)
+    if (!file) return
+    return {
+      ...context,
+      file,
+      path: file.path,
+      editor: undefined,
+      code: undefined,
+      fileNames: {},
+      isBinary: !file.path.toLowerCase().endsWith(FILE_EXT),
+    }
+  }
+
   private async detachedContents(path: string) {
     if ('projectHost' in this.deps) {
       const documents = this.deps.projectHost.documents?.()
@@ -2069,7 +2097,7 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    const context = this.projectInputs(this.lastReadyProjectContext)
+    const context = this.resumeInputs()
     if (!context) {
       // An interrupted turn may have lost its file while disconnected.
       // Selecting a different file must not start a pending resume.

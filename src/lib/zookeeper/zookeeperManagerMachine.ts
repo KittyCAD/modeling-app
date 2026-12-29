@@ -2666,7 +2666,14 @@ export const zookeeperManagerMachine = setup({
       actions: ['endClientTurn', 'assignApiToken'],
     },
     // Cancel can arrive while a disconnected turn is waiting to resume.
-    [ZookeeperManagerTransitions.Cancel]: { actions: 'endClientTurn' },
+    [ZookeeperManagerTransitions.Cancel]: {
+      actions: [
+        'endClientTurn',
+        assign(({ context }) =>
+          context.abruptlyClosed ? { awaitingResponse: false } : {}
+        ),
+      ],
+    },
     [ZookeeperManagerTransitions.ModesReceive]: {
       actions: ['assignModeOptions'],
     },

@@ -106,6 +106,7 @@ export function useRecentChatNavigation() {
         conversationId || prompt ? 'chat' : 'welcome'
       )
     if (prompt) {
+      sessions.beginVisit()
       sessions.select(project)
       const request = sessions.selection.peek()
       const source = tabs.selection.peek()?.arrangement.get()
@@ -163,6 +164,7 @@ export function useRecentChatNavigation() {
     run: (navigate: Navigate) => void | Promise<void>
   ) {
     if (!router || !sessions) return
+    const isLatest = sessions.beginVisit()
     const existingDraft = sessions.draftRequest.peek()
     const homeRevision = sessions.homeChat.peek().revision
     let superseded = false
@@ -175,7 +177,12 @@ export function useRecentChatNavigation() {
         source?.queue.value.length ||
         source?.savingResults?.value ||
         (destination !== 'saved' && source?.hasPendingWork.value)
-      if (!blocked && !selectedHome && (!draft || draft === existingDraft))
+      if (
+        isLatest() &&
+        !blocked &&
+        !selectedHome &&
+        (!draft || draft === existingDraft)
+      )
         return
       superseded = true
       if (!state) return

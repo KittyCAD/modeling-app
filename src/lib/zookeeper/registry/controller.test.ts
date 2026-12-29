@@ -327,7 +327,7 @@ function createHarness({
     },
   }
   const dirty = vi.fn(() => false)
-  const readFile = vi.fn(async () =>
+  const readFile = vi.fn(async (_path: string) =>
     new TextEncoder().encode(source?.code ?? kclManager.code)
   )
   const savedRevision = vi.fn<() => string | undefined>(() => undefined)
@@ -2390,16 +2390,37 @@ conversation_ids = ["${id}"]
     { resume: 'automatic', dirty: true, saving: false, expected: 'width = 6' },
     { resume: 'automatic', dirty: false, saving: true, expected: '' },
     { resume: 'automatic', dirty: false, saving: false, expected: 'width = 2' },
+    {
+      resume: 'replacement',
+      dirty: false,
+      saving: false,
+      expected: 'width = 7',
+    },
+    { resume: 'offline cancel', dirty: false, saving: false, expected: '' },
   ])(
     'retains a detached chat and resumes with the latest file ($resume, dirty $dirty, saving $saving)',
     async ({ resume, dirty, saving, expected }) => {
       const base = createHarness()
       await base.controller.dispose()
+      await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+      const name = resume === 'replacement' ? 'part.kcl' : 'main.kcl'
       const file = {
-        name: 'main.kcl',
-        path: projectPath + '/main.kcl',
+        name,
+        path: projectPath + '/' + name,
         children: null,
       }
+      const projects = createProjectSessionService(
+        base.dependencies.fileOperations
+      )
+      const opening = projects.openProject({
+        contents: { path: projectPath, name: 'bracket', children: [file] },
+        metadata: {
+          title: 'bracket',
+          readWriteAccess: true,
+          defaultFile: name,
+        },
+      })
+      onTestFinished(() => projects.closeProject())
       const backing = createEditorDocument(saving ? '' : 'width = 6')
       onTestFinished(() => backing.dispose())
       const editor = {
@@ -2428,10 +2449,11 @@ conversation_ids = ["${id}"]
           ...base.dependencies,
           background: undefined,
           initialConversationId: 'bracket',
+          opening,
           refreshOpening: async () => {},
           savedRevision: () => undefined,
           projectHost: {
-            identity: () => base.project,
+            identity: () => opening,
             project: () => base.project,
             activeEditor: () => undefined,
             activeFile: () => file,
@@ -2450,10 +2472,11 @@ conversation_ids = ["${id}"]
         },
         createZookeeperSessionController,
         lifetime.signal,
-        () => () => {}
+        () => projects.retain(opening)
       )
       assert.isDefined(controller)
       const dispose = vi.spyOn(controller, 'dispose')
+      const send = vi.spyOn(actor, 'send')
       const user = { type: 'user', content: 'finish the bracket' }
       const connect = async (replay: boolean) => {
         const socket = await vi.waitUntil(() =>
@@ -2487,8 +2510,28 @@ conversation_ids = ["${id}"]
         await vi.waitUntil(() => controller.hasPendingWork.peek())
       }
       lifetime.abort()
-      if (resume === 'automatic') {
+      projects.suspend()
+      const main = projectPath + '/main.kcl'
+      if (resume === 'replacement') {
+        projects.applyFileMutation(opening, {
+          type: 'deleted',
+          path: file.path,
+        })
+        projects.applyFileMutation(opening, { type: 'created', path: main })
+        base.readFile.mockImplementation(async (path) => {
+          if (path !== main)
+            throw Object.assign(new Error('Missing file'), { code: 'ENOENT' })
+          return new TextEncoder().encode('width = 7')
+        })
+      }
+      if (resume !== 'manual') {
         socket.closeWithCode(1006)
+        if (resume === 'offline cancel') {
+          controller.cancel()
+          expect(controller.hasPendingWork.peek()).toBe(false)
+          await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+          return
+        }
         controller.reconnect()
         await flushPromises()
         expect(actor.getSnapshot().matches(ZookeeperManagerStates.Setup)).toBe(
@@ -2503,7 +2546,7 @@ conversation_ids = ["${id}"]
       )
       expect(projectFilesMocks.collect).toHaveBeenCalledWith(
         expect.objectContaining({
-          selectedFilePath: file.path,
+          selectedFilePath: main,
           selectedFileContents: expected,
         })
       )
@@ -2514,6 +2557,12 @@ conversation_ids = ["${id}"]
           actor.getSnapshot().context.awaitingResponse
       )
       expect(dispose).not.toHaveBeenCalled()
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: ZookeeperManagerStates.ContinueCheck,
+          activeFile: 'main.kcl',
+        })
+      )
       expect(socket.sentPayloads).toContain(
         JSON.stringify({ type: 'system', command: 'continue' })
       )

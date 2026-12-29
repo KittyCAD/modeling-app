@@ -19,6 +19,7 @@ import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperCo
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import * as homeTransition from '@src/lib/zookeeper/components/useHomeChatTransition'
 import {
   createComposerDrafts,
   firstPromptKey,
@@ -859,6 +860,63 @@ it('opens the newer saved chat when a pending unassigned Home draft is supersede
     disconnect()
     visit.dispose()
     router.connect(navigate)
+  }
+})
+
+it('ignores a delayed Home transition after a newer saved chat starts opening', async () => {
+  const { queue } = gearChat()
+  queue.value = []
+  const delay = Promise.withResolvers<undefined>()
+  const transition = vi
+    .spyOn(homeTransition, 'returnToHomeChat')
+    .mockImplementationOnce(async (_, open) => {
+      await delay.promise
+      await open()
+    })
+  const load = Promise.withResolvers<undefined>()
+  navigate.mockImplementationOnce(async (_, options) => {
+    await load.promise
+    options?.onCommit?.()
+  })
+  try {
+    const { result } = renderHook(
+      () => ({
+        header: useRecentChatNavigation(),
+        list: useRecentChatNavigation(),
+      }),
+      {
+        wrapper: ({ children }) => (
+          <AreaPresentationContext.Provider
+            value={{ config: { conversation: 'home' } }}
+          >
+            {children}
+          </AreaPresentationContext.Provider>
+        ),
+      }
+    )
+    const draft = result.current.header.openChat()
+    expect(transition).toHaveBeenCalledOnce()
+    const saved = result.current.list.openChat(
+      {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      },
+      'holes'
+    )
+    delay.resolve(undefined)
+    expect(await draft).toBe(false)
+    expect(navigate).toHaveBeenCalledOnce()
+    load.resolve(undefined)
+    expect(await saved).toBe(true)
+    expect(sessions.homeChat.peek().focus).toBe(false)
+    expect(sessions.selection.peek()?.conversationId).toBe('holes')
+  } finally {
+    load.resolve(undefined)
+    transition.mockRestore()
   }
 })
 

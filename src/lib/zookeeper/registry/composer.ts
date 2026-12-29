@@ -121,6 +121,7 @@ export function createComposerSessions(isPaneOpen = () => true) {
   const homeKey = signal<string>()
   const dialogOpen = signal(false)
   const homeChat = signal({ revision: 0, focus: false })
+  const visit = signal<symbol>()
   // A deliberate New chat has a destination even before there is a draft to save.
   const draftRequest = signal<DraftRequest>()
   const selection = signal<ChatSelection>()
@@ -157,6 +158,12 @@ export function createComposerSessions(isPaneOpen = () => true) {
       }
     },
     homeChat,
+    // The header and the chat list can start overlapping view transitions.
+    beginVisit() {
+      const id = Symbol()
+      visit.value = id
+      return () => visit.value === id
+    },
     draftRequest,
     startDraft(projectPath?: string) {
       draftRequest.value = { key: firstPromptKey(projectPath), projectPath }
