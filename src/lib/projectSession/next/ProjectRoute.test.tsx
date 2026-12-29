@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { diagnosticCount } from '@codemirror/lint'
 import { useMemo } from 'react'
 import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
@@ -3854,9 +3855,9 @@ describe('project screen', () => {
       const command = services
         .get(commandsFacet)
         .find((item) => item.id === match.item.command)
-      if (!command?.onSubmit) throw new Error('Missing command for ' + chord)
+      if (!command) throw new Error('Missing command for ' + chord)
       await act(async () => {
-        await command.onSubmit?.({})
+        await runCommand(command, {})
       })
     }
     const home = librarySearch(services)

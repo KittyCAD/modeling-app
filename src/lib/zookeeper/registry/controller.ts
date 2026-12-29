@@ -18,6 +18,8 @@ import type {
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import type { Notifications } from '@src/lib/notifications/registry/contract'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds from '@src/lib/fs-zds'
 import { getParentAbsolutePath } from '@src/lib/paths'
@@ -94,6 +96,7 @@ interface PendingTurn extends QuickPromptPreview {
 export interface LegacyZookeeperSessionControllerDependencies {
   accountId?: ReadonlySignal<string | undefined>
   reasoningModes?: ReasoningModes
+  notifications?: ReadonlySignal<Notifications | undefined>
   apiToken: string
   renderBackgroundThumbnail?: (
     projectPath: string,
@@ -258,6 +261,22 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
 const runningByBilling = new Map<BillingRegistryService, number>()
+
+function promptResultPreview(reply = '') {
+  const text = reply.trim().replace(/\s+/g, ' ')
+  if (!text) return 'Your prompt is complete.'
+  const limit = 200
+  if (text.length <= limit) return text
+
+  const characters: string[] = []
+  for (const { segment } of new Intl.Segmenter().segment(text)) {
+    if (characters.length === limit) {
+      return characters.slice(0, limit - 3).join('') + '...'
+    }
+    characters.push(segment)
+  }
+  return text
+}
 
 class SessionController implements ZookeeperSessionController {
   readonly actor: ZookeeperManagerActor
@@ -1164,6 +1183,14 @@ class SessionController implements ZookeeperSessionController {
     this.lastSavedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
 
+    const projectId = this.projectId
+    const clearSelection =
+      conversationId === undefined && projectId && projectId !== uuidNIL
+        ? this.trackPersistence(
+            this.deps.conversationStore.clearActiveConversation(projectId)
+          ).catch(reportRejection)
+        : undefined
+
     let startingFreshConversation = false
     const startFreshConversation = () => {
       if (startingFreshConversation) {
@@ -1176,7 +1203,10 @@ class SessionController implements ZookeeperSessionController {
       }
       startingFreshConversation = true
       this.legacyHistory?.finishPending()
-      void this.legacyFileRequestProcessor.reset().then(() => {
+      void Promise.all([
+        this.legacyFileRequestProcessor.reset(),
+        clearSelection,
+      ]).then(() => {
         if (!isCurrentOperation()) {
           return
         }
@@ -1528,6 +1558,38 @@ class SessionController implements ZookeeperSessionController {
       snapshot,
       conversation
     )
+    const notifications = this.deps.notifications?.peek()
+    if (
+      notifications &&
+      this.promptRunning.peek() &&
+      !snapshot.context.awaitingResponse &&
+      !this.userStoppedTurn &&
+      snapshot.matches(ZookeeperManagerStates.Ready) &&
+      (status === 'complete' || status === 'question' || status === 'error')
+    ) {
+      const project = getProjectDisplayName(this.getProject())
+      const body =
+        status === 'error'
+          ? 'Your prompt failed. Open the chat for details.'
+          : promptResultPreview(conversation.exchanges.at(-1)?.deltasAggregated)
+      const options = {
+        toast: false,
+        push: { desktop: { title: 'Zookeeper', body } },
+      }
+      if (status === 'question') {
+        notifications.info(`Zookeeper requested input in ${project}.`, options)
+      } else if (status === 'error') {
+        notifications.error(
+          `Zookeeper prompt failed in ${project}. Open the chat for details.`,
+          options
+        )
+      } else {
+        notifications.success(
+          `Zookeeper finished a prompt in ${project}.`,
+          options
+        )
+      }
+    }
     const prompt = getConversationPromptSummary(conversation)
     const summary = prompt ?? previous?.summary
     const exchangeCount = conversation.exchanges.length
@@ -1760,28 +1822,32 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    const applyHistory = (ids: readonly string[]) => {
+    const applyHistory = (
+      ids: readonly string[],
+      resumeId: string | undefined
+    ) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
       const resume =
         'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
-      finish(
-        this.deps.background?.conversationId ??
-          (resume && ids.includes(resume) ? resume : ids.at(-1))
-      )
+      finish(resumeId && resume && ids.includes(resume) ? resume : resumeId)
     }
     if (this.deps.background) {
-      applyHistory(this.deps.background.history)
+      applyHistory(
+        this.deps.background.history,
+        this.deps.background.conversationId
+      )
       return
     }
     void this.trackPersistence(
-      this.deps.conversationStore
-        .readHistory(projectId)
-        .then(applyHistory, (error: unknown) => {
+      this.deps.conversationStore.readHistory(projectId).then(
+        ({ ids, resumeId }) => applyHistory(ids, resumeId),
+        (error: unknown) => {
           if (!this.active || this.lookupLoaded) return
           reportRejection(error)
           finish(undefined)
-        })
+        }
+      )
     )
   }
 
