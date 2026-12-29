@@ -414,6 +414,7 @@ impl From<KclValue> for KclValueView {
                 value: json_view(&value),
             },
             KclValue::Block { .. } => Self::Block {},
+            KclValue::AssemblyDefinition { .. } => Self::AssemblyDefinition {},
             KclValue::Sheet { value } => Self::Sheet {
                 value: Box::new(sheet_view(&value)),
             },

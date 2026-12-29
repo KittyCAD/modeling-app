@@ -31,6 +31,7 @@ import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { SignInPageFixture } from '@e2e/playwright/fixtures/signInPageFixture'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 
+import { configureBillingFixture } from '@e2e/playwright/lib/billingFixture'
 import { installEngineCassette } from '@e2e/playwright/lib/engine-cassette'
 import { matchNativeWebSocketCloseBehavior } from '@e2e/playwright/lib/webSocketClose'
 import {
@@ -134,6 +135,7 @@ export class AuthenticatedApp {
     userFeatures: readonly Feature[] = [],
     mockApiRoutes = true
   ) {
+    await configureBillingFixture(this.context, mockApiRoutes)
     await setup(this.context, this.page, this.testInfo, userFeatures, {
       mockApiRoutes,
     })
@@ -434,6 +436,7 @@ export class ElectronZoo {
       }
     }
 
+    await configureBillingFixture(this.context, mockApiRoutes)
     // Electron reuses its context; prior tests may have mocked the engine socket.
     await this.context.routeWebSocket('**/ws/modeling/commands**', (socket) => {
       socket.connectToServer()

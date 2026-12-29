@@ -6,6 +6,7 @@ import type fs from 'node:fs/promises'
 import type path from 'path'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
 import type { ElectronLifecycleReport } from '@src/lib/electronLifecycle'
+import type { DesktopNotification } from '@src/lib/notifications/registry/contract'
 import type { PluginIpcChannel } from '@src/registry/pluginIpc'
 import type { dialog, shell } from 'electron'
 import type { WebContentSendPayload } from 'menu/channels'
@@ -26,6 +27,7 @@ export type DeviceFlowAuthorization = {
 }
 
 export interface IElectronAPI {
+  showDesktopNotification: (notification: DesktopNotification) => Promise<void>
   drainElectronLifecycleReports: () => Promise<ElectronLifecycleReport[]>
   onElectronLifecycleReportAvailable: (callback: () => void) => () => void
   resizeWindow: (width: number, height: number) => Promise<void>

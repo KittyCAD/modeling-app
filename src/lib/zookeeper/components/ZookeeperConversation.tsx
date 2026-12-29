@@ -699,7 +699,8 @@ export const ZookeeperConversationInput = (
       void final
         .then((success) => {
           sending.current = false
-          if (success) submit(draft.text())
+          if (success && draft.attachments() === attachments)
+            submit(draft.text())
         })
         .catch(reportRejection)
       return
@@ -757,7 +758,7 @@ export const ZookeeperConversationInput = (
     existingNames: string[]
   ): string => {
     if (!existingNames.includes(name)) return name
-    const dotIndex = name.lastIndexOf('.')
+    const dotIndex = fileNameHasExtension(name) ? name.lastIndexOf('.') : -1
     const base = dotIndex !== -1 ? name.slice(0, dotIndex) : name
     const ext = dotIndex !== -1 ? name.slice(dotIndex) : ''
     let i = 1
@@ -1115,7 +1116,11 @@ export const ZookeeperConversationInput = (
                   </ZookeeperAttachment>
                   <button
                     type="button"
-                    onClick={() => onRemoveAttachment(index)}
+                    onClick={(event) => {
+                      onRemoveAttachment(index)
+                      // Keep keyboard users in the draft without opening a touch keyboard.
+                      if (event.detail === 0) refDiv.current?.focus()
+                    }}
                     className="group absolute right-0 top-0 m-0 flex h-6 w-6 items-center justify-center rounded-sm border-none bg-transparent p-0 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground"
                     aria-label={
                       isImageMimetype(file.type)
