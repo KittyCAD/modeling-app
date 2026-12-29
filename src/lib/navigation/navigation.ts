@@ -98,7 +98,7 @@ export function createNavigation(
     entry: Entry,
     change: Change,
     redirects = 0,
-    { onCommit, refreshIf }: NavigationOptions = {}
+    { onCommit, onCancel, refreshIf }: NavigationOptions = {}
   ) {
     if (disposed) return
     entry = readBookmark(entry)
@@ -116,6 +116,7 @@ export function createNavigation(
     pending?.abort()
     const controller = new AbortController()
     const { signal } = controller
+    if (onCancel) signal.addEventListener('abort', onCancel, { once: true })
     pending = controller
     const previous = presentation.peek()
     const request = { entry, change, refreshIf }

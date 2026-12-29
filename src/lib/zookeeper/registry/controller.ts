@@ -393,7 +393,7 @@ class SessionController implements ZookeeperSessionController {
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
-  private autoResumeAfterDisconnect = false
+  private readonly autoResumeAfterDisconnect = signal(false)
   private autoResumeAttemptsForTurn = 0
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
@@ -416,6 +416,7 @@ class SessionController implements ZookeeperSessionController {
   readonly hasPendingWork = computed(
     () =>
       this.promptRunning.value ||
+      this.autoResumeAfterDisconnect.value ||
       this.pendingTurn.value !== undefined ||
       this.queueSignal.value.some(
         ({ preparationFailed }) => !preparationFailed
@@ -1061,7 +1062,7 @@ class SessionController implements ZookeeperSessionController {
   private stopPendingResume() {
     this.requestedResumeId = undefined
     this.userStoppedTurn = true
-    this.autoResumeAfterDisconnect = false
+    this.autoResumeAfterDisconnect.value = false
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     this.continueCheckGeneration += 1
@@ -1187,7 +1188,7 @@ class SessionController implements ZookeeperSessionController {
     this.activeSubmission = undefined
     this.continueCheckGeneration += 1
     this.continueCheckInFlight = false
-    this.autoResumeAfterDisconnect = false
+    this.autoResumeAfterDisconnect.value = false
     this.autoResumeAttemptsForTurn = 0
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
@@ -1659,7 +1660,7 @@ class SessionController implements ZookeeperSessionController {
       for (const message of this.queueSignal.peek()) {
         if (message.quickConversationId) this.removeQueued(message.id)
       }
-      this.autoResumeAfterDisconnect = false
+      this.autoResumeAfterDisconnect.value = false
     } else if (
       snapshot.context.abruptlyClosed &&
       this.promptRunning.peek() &&
@@ -1669,7 +1670,7 @@ class SessionController implements ZookeeperSessionController {
           snapshot.context.canRetryResume)) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
-      this.autoResumeAfterDisconnect = true
+      this.autoResumeAfterDisconnect.value = true
     }
 
     this.handleLegacyContentUpdates(snapshot)
@@ -1928,7 +1929,10 @@ class SessionController implements ZookeeperSessionController {
       }
       this.continueCheckInFlight = false
       this.resumeInterruptedTurnPending = false
-      this.isResumingInterruptedTurnSignal.value = false
+      // ContinueCheck still has to encode the files and send the resume.
+      // A detached project must keep its connection until that work settles.
+      if (!snapshot.matches(ZookeeperManagerStates.ContinueCheck))
+        this.isResumingInterruptedTurnSignal.value = false
       return
     }
     const interrupted = hasBeenInterruptedOnLast(
@@ -1936,13 +1940,13 @@ class SessionController implements ZookeeperSessionController {
     )
     if (
       interrupted &&
-      this.autoResumeAfterDisconnect &&
+      this.autoResumeAfterDisconnect.peek() &&
       !this.userStoppedTurn
     ) {
-      this.autoResumeAfterDisconnect = false
       this.autoResumeAttemptsForTurn += 1
       this.resumeInterruptedTurnPending = true
       this.isResumingInterruptedTurnSignal.value = true
+      this.autoResumeAfterDisconnect.value = false
     }
     if (
       this.continueCheckInFlight ||
@@ -1952,7 +1956,7 @@ class SessionController implements ZookeeperSessionController {
     }
 
     if (!interrupted) {
-      this.autoResumeAfterDisconnect = false
+      this.autoResumeAfterDisconnect.value = false
       const project = this.getProject()
       this.actor.send({
         type: ZookeeperManagerStates.ContinueCheck,
@@ -1965,6 +1969,7 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     if (!resumeInterruptedTurn && !this.resumeInterruptedTurnPending) {
+      this.isResumingInterruptedTurnSignal.value = false
       return
     }
 

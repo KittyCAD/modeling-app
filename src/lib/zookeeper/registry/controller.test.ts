@@ -618,6 +618,40 @@ describe('Zookeeper session controller', () => {
     return attach
   }
 
+  it('keeps the selected chat when the tab detaches while waiting for the previous connection', async () => {
+    const { controller, dependencies } = createHarness({
+      scoped: true,
+      actorState: 'await',
+      storeGet: Promise.resolve('latest'),
+      savedHistory: ['chosen', 'latest'],
+    })
+    const draining = Promise.withResolvers<void>()
+    const dispose = controller.dispose.bind(controller)
+    vi.spyOn(controller, 'dispose').mockImplementationOnce(async () => {
+      await draining.promise
+      await dispose()
+    })
+    const attach = connectChat(controller, dependencies)
+    const first = new AbortController()
+    await attach(undefined, first)
+    await vi.waitFor(() =>
+      expect(controller.currentConversationId.peek()).toBe('latest')
+    )
+    first.abort()
+    await flushPromises()
+    expect(controller.dispose).toHaveBeenCalledOnce()
+    const second = new AbortController()
+    const connecting = attach('chosen', second)
+    second.abort()
+    draining.resolve()
+    expect(await connecting).toBeUndefined()
+    const returned = await attach()
+    await vi.waitFor(() =>
+      expect(returned?.conversationIds.peek()).toContain('chosen')
+    )
+    expect(returned?.currentConversationId.peek()).toBe('chosen')
+  })
+
   it('can open a saved chat after selecting a draft during a slow history read', async () => {
     const history = Promise.withResolvers<string>()
     const { controller, dependencies, actor } = createHarness({
@@ -2063,6 +2097,94 @@ describe('Zookeeper session controller', () => {
     ])
     expect(controller.isResumingInterruptedTurn.value).toBe(false)
   })
+
+  it.each(['manual', 'automatic'])(
+    'retains a detached chat through resume until its answer finishes (%s)',
+    async (resume) => {
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const actor = createActor(zookeeperManagerMachine, {
+        input: { apiToken: 'test' },
+      }).start()
+      onTestFinished(() => {
+        actor.stop()
+        vi.unstubAllGlobals()
+        ControllableSetupWebSocket.instances.length = 0
+      })
+      managerMocks.create.mockReturnValueOnce(actor)
+      const { controller, dependencies, projectSignal } = createHarness({
+        scoped: true,
+        initialConversationId: 'bracket',
+        source: {
+          file: {
+            name: 'main.kcl',
+            path: projectPath + '/main.kcl',
+            children: null,
+          },
+          code: 'width = 6',
+        },
+      })
+      const lifetime = new AbortController()
+      await connectChat(controller, dependencies)(undefined, lifetime)
+      const dispose = vi.spyOn(controller, 'dispose')
+      const user = { type: 'user', content: 'finish the bracket' }
+      const connect = async (replay: boolean) => {
+        const socket = await vi.waitUntil(() =>
+          ControllableSetupWebSocket.instances.shift()
+        )
+        socket.open()
+        await vi.waitUntil(() =>
+          socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        if (replay)
+          socket.receive({ replay: { messages: [encodeReplayMessage(user)] } })
+        socket.receive({ conversation_id: { conversation_id: 'bracket' } })
+        return socket
+      }
+      const files = Promise.withResolvers<[]>()
+      projectFilesMocks.collect.mockReturnValue(files.promise)
+      let socket = await connect(resume === 'manual')
+      if (resume === 'manual') {
+        await vi.waitUntil(() =>
+          actor
+            .getSnapshot()
+            .matches(ZookeeperManagerStates.WaitForContinueCheck)
+        )
+        controller.resumeInterruptedTurn()
+        expect(controller.hasPendingWork.peek()).toBe(true)
+      } else {
+        await vi.waitUntil(() =>
+          actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+        )
+        socket.receive(user)
+        await vi.waitUntil(() => controller.hasPendingWork.peek())
+      }
+      lifetime.abort()
+      projectSignal.value = undefined
+      if (resume === 'automatic') {
+        socket.closeWithCode(1006)
+        controller.reconnect()
+        await flushPromises()
+        expect(dispose).not.toHaveBeenCalled()
+        socket = await connect(true)
+      }
+      await vi.waitFor(() =>
+        expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+      )
+      files.resolve([])
+      await vi.waitUntil(
+        () =>
+          dispose.mock.calls.length ||
+          actor.getSnapshot().context.awaitingResponse
+      )
+      expect(dispose).not.toHaveBeenCalled()
+      expect(socket.sentPayloads).toContain(
+        JSON.stringify({ type: 'system', command: 'continue' })
+      )
+      expect(controller.hasPendingWork.peek()).toBe(true)
+      socket.receive({ end_of_stream: { whole_response: 'Finished.' } })
+      await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+    }
+  )
 
   it('automatically resumes an active turn after an unexpected disconnect', async () => {
     const collectedFiles = Promise.withResolvers<[]>()

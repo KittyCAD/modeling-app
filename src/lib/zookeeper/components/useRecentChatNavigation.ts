@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { effect } from '@preact/signals-core'
+import { effect, type ReadonlySignal } from '@preact/signals-core'
 import { useContext, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import {
@@ -85,7 +85,7 @@ export function useRecentChatNavigation() {
     project: ChatProject,
     action: ChatRequest | { kind: 'send'; prompt: HomePrompt },
     guards?: {
-      outgoing?: ChatActivity
+      outgoing?: ReadonlySignal<ChatActivity | undefined>
       destinationBlocker: () => string | undefined
     }
   ) {
@@ -93,11 +93,11 @@ export function useRecentChatNavigation() {
     const conversationId =
       action.kind === 'conversation' ? action.conversationId : undefined
     const prompt = action.kind === 'send' ? action.prompt : undefined
-    const source = guards?.outgoing
+    const outgoing = guards?.outgoing
     const destination = prompt
       ? newProjectDestination(tabs, project)
       : chatDestination(tabs, project, home, {
-          preservePreview: !!source?.hasPendingWork.peek(),
+          preservePreview: !!outgoing?.peek()?.hasPendingWork.peek(),
         })
     if (home)
       prepareHomeChatTransition(
@@ -140,6 +140,7 @@ export function useRecentChatNavigation() {
     const stop = effect(() => {
       const draft = sessions.draftRequest.value
       const selectedHome = sessions.homeChat.value.revision !== homeRevision
+      const source = outgoing?.value
       const queued = source?.queue.value.length
       if (!queued && !selectedHome && (!draft || draft === existingDraft))
         return
@@ -246,7 +247,10 @@ export function useRecentChatNavigation() {
     if (blocked) return explain(blocked)
     return openProject(ref, action, {
       destinationBlocker,
-      outgoing: source?.projectPath !== path ? source : undefined,
+      outgoing:
+        chat?.project.peek().contents.path !== path
+          ? chat?.controller
+          : undefined,
     })
   }
   function open(

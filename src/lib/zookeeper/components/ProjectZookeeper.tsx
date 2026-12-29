@@ -105,7 +105,6 @@ export function ProjectZookeeperConnection({
       return
     }
     if (opening.signal.aborted) return
-    const initial = homePrompts?.takeSelection(selection)
     const activity = homePrompts?.activity ?? createApplicationActivity()
     const currentAccount = computed(() => {
       const session = inputs.auth.value
@@ -155,7 +154,7 @@ export function ProjectZookeeperConnection({
       const preview = createHomeModelReveal(registry, opening, lifetime.signal)
       const controller = await connections.connect(
         {
-          initialConversationId: initial,
+          initialConversationId: homePrompts?.takeSelection(selection),
           activity,
           apiToken: auth.token.peek() ?? '',
           billing,

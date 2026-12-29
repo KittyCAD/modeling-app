@@ -196,18 +196,23 @@ export function createProjectConnections(
       retain: () => (() => void) | Error
     ) {
       const current = generation
-      if (disposed || lifetime.aborted || !deps.projectHost.identity()) return
+      const opening = deps.projectHost.identity()
+      if (disposed || lifetime.aborted || !opening) return
       const { path, cloudProjectId } = deps.projectReference
       const existing = entries.peek().get(path)
       if (
         existing &&
-        (existing.opening !== deps.projectHost.identity() ||
+        (existing.opening !== opening ||
           existing.cloudProjectId !== cloudProjectId ||
           (existing.projectId &&
             deps.projectId &&
             existing.projectId !== deps.projectId))
       )
         close(path)
+      // The view can detach while the previous connection or write lease
+      // drains. Keep its explicit choice with this opening across that gap.
+      if (!entries.peek().has(path) && deps.initialConversationId !== undefined)
+        selections.set(opening, deps.initialConversationId)
       const pending = draining.get(path)
       if (pending) await pending.catch(reportRejection)
       // A Home-card prompt owns the write lease until its last turn drains.
@@ -215,7 +220,7 @@ export function createProjectConnections(
       if (
         current !== generation ||
         lifetime.aborted ||
-        !deps.projectHost.identity()
+        deps.projectHost.identity() !== opening
       )
         return
       const retained = entries.peek().get(path)

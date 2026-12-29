@@ -18,6 +18,8 @@ export type NavigationOptions = {
   state?: Entry['state']
   /** Run only after this destination commits, never on failure, cancellation or redirect. */
   onCommit?: () => void
+  /** Release work owned by this visit as soon as it is abandoned. */
+  onCancel?: () => void
 }
 export type Navigate = (
   to: Destination | number,

@@ -457,7 +457,7 @@ function gearChat(
     ),
   }
   vi.mocked(useChatProject).mockReturnValue(chat)
-  return { path, queue, hasPendingWork }
+  return { path, queue, hasPendingWork, controller: chat.controller }
 }
 
 it.each([true, false])(
@@ -841,10 +841,14 @@ it.each([
   { workspace: 'Design', action: 'new draft', destination: 'saved' },
   { workspace: 'Home', action: 'queued follow-up', destination: 'draft' },
   { workspace: 'Design', action: 'queued follow-up', destination: 'picker' },
+  { workspace: 'Home', action: 'late connection', destination: 'saved' },
+  { workspace: 'Design', action: 'replaced connection', destination: 'saved' },
 ])(
   'stays in $workspace after a $action while another project loads ($destination)',
   async ({ workspace, action, destination }) => {
-    const { path, queue, hasPendingWork } = gearChat()
+    const { path, queue, hasPendingWork, controller } = gearChat()
+    const initial = controller.peek()
+    if (action === 'late connection') controller.value = undefined
     queue.value = []
     hasPendingWork.value = destination === 'saved'
     const pending = Promise.withResolvers<undefined>()
@@ -888,6 +892,10 @@ it.each([
       if (action === 'new draft') {
         hasPendingWork.value = false
         act(() => result.current.newChat())
+      } else if (initial && action.endsWith('connection')) {
+        const nextQueue = signal<typeof queue.value>([])
+        controller.value = { ...initial, queue: nextQueue }
+        nextQueue.value = [{ preparationFailed: false }]
       } else queue.value = [{ preparationFailed: false }]
       pending.resolve(undefined)
       expect(await opening).toBe(false)
