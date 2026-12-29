@@ -2417,9 +2417,9 @@ describe('createOnDragCallback', () => {
 
       async function releaseDuringPreview(event: ReturnType<typeof pointer>) {
         const pending = createDeferred<typeof visible>()
-        const started = createDeferred<void>()
+        const started = createDeferred<undefined>()
         rustContext.previewSketchDrag.mockImplementationOnce(() => {
-          started.resolve()
+          started.resolve(undefined)
           return pending.promise
         })
         const drag = onDrag(event)
