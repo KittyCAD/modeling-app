@@ -802,6 +802,7 @@ export type SettingsType = CoreSettingsType & {
   }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }
   app: CoreSettingsType['app'] & {
+    colorPalette: Setting<string>
     libraries: Setting<ProjectLibrarySetting[]>
   }
   plugins: Record<string, Setting<boolean>>

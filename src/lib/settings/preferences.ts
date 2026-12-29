@@ -20,6 +20,14 @@ export function availableCategories(
     const fields = Object.entries(settings).filter(([, setting]) =>
       shouldShowSettingInput(setting, level, context, hasFeature)
     )
+    if (name === 'app') {
+      const theme = fields.findIndex(([key]) => key === 'theme')
+      const palette = fields.findIndex(([key]) => key === 'colorPalette')
+      if (theme !== -1 && palette > theme + 1) {
+        const [choice] = fields.splice(palette, 1)
+        fields.splice(theme + 1, 0, choice)
+      }
+    }
     return fields.length ? [{ name, fields }] : []
   })
 }

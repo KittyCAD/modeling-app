@@ -4,6 +4,27 @@ Components choose a visual role. `src/semanticColors.css` maps that role to the
 light/dark palette, and `tailwind.config.js` exposes opacity-capable utilities.
 A theme change updates CSS variables without changing component class lists.
 
+## Interface palettes
+
+In **Settings → User → App**, **Theme** controls Light, Dark, or System.
+**Color palette** changes the interface surfaces, text, and borders in both
+modes. Default uses the original neutral colors. Blueprint, Sandstone, and
+Evergreen each supply a different set of shades. The palette leaves the 3D
+background, model materials, and status colors alone.
+
+To supply a palette from a bundled Plankton extension, contribute a
+`ColorPalette` to [`colorPalettesFacet`](../../src/lib/themes/registry/contract.ts).
+Use a stable ID, a display label, and OKLCH channels ordered from light to
+dark as in the [built-in palettes](../../src/lib/themes/registry/palettes.ts).
+Check both modes. The same shade can serve as a background in one mode
+and text in the other.
+
+The first contribution in Plankton precedence order wins a duplicate ID.
+`default` is reserved. If a saved palette is unavailable, the interface uses
+Default and retains the saved ID so the palette can return automatically.
+
+## Semantic roles
+
 Use surface utilities such as `bg-default` and `bg-2`, foreground utilities such
 as `text-default` and `text-2`, and border colors such as `b-4`.
 
