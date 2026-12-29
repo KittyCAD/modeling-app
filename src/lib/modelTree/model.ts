@@ -1,4 +1,4 @@
-import { requireIfc } from '@src/lib/modelTree/validation'
+import { type PropertyValue, requireIfc } from '@src/lib/modelTree/validation'
 import { isRecord } from '@src/lib/utils'
 export const kinds = [
   'Project',
@@ -20,7 +20,7 @@ export interface Item {
   name: string
   tag: string
   body?: string
-  properties?: Record<string, string>
+  properties?: Record<string, PropertyValue>
 }
 export function isKind(value: unknown): value is Kind {
   return kinds.some((kind) => kind === value)
@@ -38,7 +38,12 @@ function isItem(n: unknown): n is Item {
     (n.parent === undefined || typeof n.parent === 'string') &&
     (n.properties === undefined ||
       (isRecord(n.properties) &&
-        Object.values(n.properties).every((v) => typeof v === 'string')))
+        Object.values(n.properties).every(
+          (v) =>
+            typeof v === 'string' ||
+            typeof v === 'boolean' ||
+            Number.isFinite(v)
+        )))
   )
 }
 export type MeshData = { points: number[][]; triangles: number[][] }

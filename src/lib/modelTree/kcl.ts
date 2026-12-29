@@ -7,7 +7,11 @@ import {
   isKind,
   validateItems,
 } from '@src/lib/modelTree/model'
-import { propertiesFromPairs, requireIfc } from '@src/lib/modelTree/validation'
+import {
+  type PropertyValue,
+  propertiesFromPairs,
+  requireIfc,
+} from '@src/lib/modelTree/validation'
 
 export type SourceChange = { from: number; to: number; insert: string }
 
@@ -40,7 +44,17 @@ export function readKclModel(variables: VariableMap): Item[] {
     const properties = propertiesFromPairs(
       pairs.map((pair) => {
         const property = fields(pair)
-        return [string(property.key), string(property.value)]
+        const { value } = property
+        requireIfc(
+          value?.type === 'String' ||
+            value?.type === 'Bool' ||
+            (value?.type === 'Number' &&
+              (value.ty.type === 'Default' ||
+                (value.ty.type === 'Known' &&
+                  value.ty.value.type === 'Count'))),
+          'Use text, a boolean or a unitless number for an IFC property.'
+        )
+        return [string(property.key), value.value]
       })
     )
     requireIfc(
@@ -64,7 +78,10 @@ export function readKclModel(variables: VariableMap): Item[] {
   return validateItems(items)
 }
 
-function literal(value: string) {
+function literal(value: PropertyValue) {
+  if (typeof value !== 'string') {
+    return String(value)
+  }
   const quote = value.includes('"') ? "'" : '"'
   requireIfc(
     !value.includes(quote) && !value.endsWith('\\') && !/[\r\n]/.test(value),
@@ -211,8 +228,11 @@ export function propertyChanges(
         requireIfc(
           key?.type === 'Literal' &&
             typeof key.value === 'string' &&
-            value?.type === 'Literal' &&
-            typeof value.value === 'string',
+            (value?.type === 'Literal' ||
+              (value?.type === 'UnaryExpression' &&
+                value.operator === '-' &&
+                value.argument.type === 'Literal' &&
+                typeof value.argument.value === 'object')),
           computed
         )
         const name = key.value.trim()
@@ -227,7 +247,7 @@ export function propertyChanges(
         if (nextKey !== name) {
           replace(key, literal(nextKey))
         }
-        if (nextValue !== value.value) {
+        if (nextValue !== before.properties?.[name]) {
           replace(value, literal(nextValue))
         }
       }

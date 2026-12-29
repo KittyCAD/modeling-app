@@ -5,7 +5,7 @@ import {
   indexModel,
   projectOf,
 } from '@src/lib/modelTree/model'
-import { requireIfc } from '@src/lib/modelTree/validation'
+import { type PropertyValue, requireIfc } from '@src/lib/modelTree/validation'
 import { v5 as uuid } from 'uuid'
 
 const alphabet =
@@ -32,16 +32,25 @@ function quote(value: string) {
   })
   return `'${encoded}'`
 }
-function real(value: number) {
-  requireIfc(Number.isFinite(value), 'Non-finite mesh coordinate')
-  const decimal = Number(value.toFixed(9)).toString().toUpperCase()
-  if (
-    decimal.includes('.') ||
-    (!decimal.includes('E') && !Number.isInteger(Number(decimal)))
-  ) {
+function real(value: number, precision?: number) {
+  requireIfc(Number.isFinite(value), 'Non-finite IFC number')
+  const decimal = (precision ? Number(value.toFixed(precision)) : value)
+    .toString()
+    .toUpperCase()
+  if (decimal.includes('.')) {
     return decimal
   }
   return decimal.includes('E') ? decimal.replace('E', '.E') : `${decimal}.`
+}
+
+function nominal(value: PropertyValue) {
+  if (typeof value === 'boolean') {
+    return value ? 'IFCBOOLEAN(.T.)' : 'IFCBOOLEAN(.F.)'
+  }
+  if (typeof value === 'number') {
+    return `IFCREAL(${real(value)})`
+  }
+  return `IFCTEXT(${quote(value)})`
 }
 
 export function writeIfc(items: Item[], geometry: Geometry) {
@@ -99,7 +108,10 @@ export function writeIfc(items: Item[], geometry: Geometry) {
       const points = add(
         'IFCCARTESIANPOINTLIST3D((' +
           mesh.points
-            .map(([x, y, z]) => `(${[x, -z, y].map(real).join(',')})`)
+            .map(
+              ([x, y, z]) =>
+                `(${[x, -z, y].map((coord) => real(coord, 9)).join(',')})`
+            )
             .join(',') +
           '))'
       )
@@ -161,6 +173,7 @@ export function writeIfc(items: Item[], geometry: Geometry) {
     }
     const props = {
       ...n.properties,
+      KclSourceId: n.id,
       EquipmentTag: n.tag,
       AssemblyPath: index
         .ancestors(n)
@@ -168,13 +181,7 @@ export function writeIfc(items: Item[], geometry: Geometry) {
         .join(' / '),
     }
     const properties = Object.entries(props).map(([key, value]) =>
-      add(
-        'IFCPROPERTYSINGLEVALUE(' +
-          quote(key) +
-          ',$,IFCTEXT(' +
-          quote(value) +
-          '),$)'
-      )
+      add(`IFCPROPERTYSINGLEVALUE(${quote(key)},$,${nominal(value)},$)`)
     )
     const pset = add(
       'IFCPROPERTYSET(' +

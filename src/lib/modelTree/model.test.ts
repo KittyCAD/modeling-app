@@ -61,3 +61,38 @@ describe('model hierarchy', () => {
     )
   })
 })
+
+it('exports pump and valve identity and typed property values without guessing from text', () => {
+  const mesh = {
+    points: [
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 1, 0],
+    ],
+    triangles: [[0, 1, 2]],
+  }
+  const valve: Item = {
+    id: 'isolation',
+    kind: 'Valve',
+    parent: 'd',
+    tag: 'V1',
+    name: 'Isolation',
+    body: 'valve-id',
+    properties: { Open: false, Ratio: 0.25, Code: '007' },
+  }
+  const output = writeIfc(
+    [...items, valve],
+    new Map([
+      ['solid-id', mesh],
+      ['valve-id', mesh],
+    ])
+  )
+  expect(output).toMatch(/=IFCPUMP\('[^']{22}',\$,'Duty pump',.*'M1',/)
+  expect(output).toMatch(/=IFCVALVE\('[^']{22}',\$,'Isolation',.*'V1',/)
+  for (const id of ['m', 'isolation']) {
+    expect(output).toContain(`'KclSourceId',$,IFCTEXT('${id}')`)
+  }
+  expect(output).toContain("'Open',$,IFCBOOLEAN(.F.)")
+  expect(output).toContain("'Ratio',$,IFCREAL(0.25)")
+  expect(output).toContain("'Code',$,IFCTEXT('007')")
+})

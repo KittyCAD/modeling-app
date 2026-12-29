@@ -8,7 +8,10 @@ import {
   type Kind,
   kinds,
 } from '@src/lib/modelTree/model'
-import { propertiesFromPairs } from '@src/lib/modelTree/validation'
+import {
+  editProperty,
+  propertiesFromPairs,
+} from '@src/lib/modelTree/validation'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import {
   type ReactNode,
@@ -135,7 +138,12 @@ function Properties({
               kind: draft.kind,
               name: draft.name.trim(),
               tag: draft.tag.trim(),
-              properties: propertiesFromPairs(props),
+              properties: propertiesFromPairs(
+                props.map(([key, value], i) => [
+                  key,
+                  editProperty(String(value), item.properties?.[rowIds[i]]),
+                ])
+              ),
             },
             propertyKeys
           )
@@ -248,10 +256,14 @@ function Properties({
               />
             </label>
             <label>
-              Value
+              {typeof item.properties?.[rowIds[i]] === 'number'
+                ? 'Number'
+                : typeof item.properties?.[rowIds[i]] === 'boolean'
+                  ? 'True / false'
+                  : 'Value'}
               <input
                 aria-label={`Property value ${i + 1}`}
-                value={v}
+                value={String(v)}
                 onChange={(e) =>
                   setProps(
                     props.map((p, j) => (j === i ? [k, e.target.value] : p))

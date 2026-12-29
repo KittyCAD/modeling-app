@@ -368,3 +368,36 @@ it('keeps ancestors of matches visible and drops unrelated siblings in Relations
   expect(button('Feed A')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Buffer B' })).toBeNull()
 })
+
+it('preserves the original value types across label and value edits', () => {
+  const save = vi.fn()
+  const item = {
+    ...feed,
+    properties: { Capacity: 1.25, Active: true, Code: '007' },
+  }
+  render(
+    <ModelTree
+      items={[...structure, item]}
+      scene={{}}
+      busy={false}
+      readOnly={false}
+      save={save}
+      write={vi.fn()}
+    />
+  )
+  click('Expand all')
+  click('Feed A')
+  click('Edit properties')
+  fill('Property name 1', 'Ratio')
+  fill('Property value 1', 'new')
+  click('Apply to KCL')
+  expect(screen.getByRole('alert')).toHaveTextContent('number')
+  fill('Property value 1', '0')
+  fill('Property value 2', 'false')
+  click('Apply to KCL')
+  expect(save.mock.calls[0][0].properties).toEqual({
+    Ratio: 0,
+    Active: false,
+    Code: '007',
+  })
+})

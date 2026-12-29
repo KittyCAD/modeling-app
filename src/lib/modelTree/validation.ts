@@ -9,13 +9,35 @@ export function requireIfc(
   }
 }
 
-export function propertiesFromPairs(pairs: [string, string][]) {
-  const properties: Record<string, string> = Object.create(null)
+export type PropertyValue = string | number | boolean
+
+export function editProperty(
+  value: string,
+  previous?: PropertyValue
+): PropertyValue {
+  const input = value.trim()
+  if (typeof previous === 'number') {
+    requireIfc(
+      /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(input) &&
+        Number.isFinite(Number(input)),
+      'Enter a finite number.'
+    )
+    return Number(input)
+  }
+  if (typeof previous === 'boolean') {
+    requireIfc(input === 'true' || input === 'false', 'Enter true or false.')
+    return input === 'true'
+  }
+  return value
+}
+
+export function propertiesFromPairs(pairs: [string, PropertyValue][]) {
+  const properties: Record<string, PropertyValue> = Object.create(null)
   for (const [name, value] of pairs) {
     const key = name.trim()
     requireIfc(key, 'Give each property a name.')
     requireIfc(
-      key !== 'EquipmentTag' && key !== 'AssemblyPath',
+      key !== 'EquipmentTag' && key !== 'AssemblyPath' && key !== 'KclSourceId',
       `Reserved IFC property ${key}`
     )
     requireIfc(!Object.hasOwn(properties, key), `Duplicate property ${key}`)

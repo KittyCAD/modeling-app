@@ -207,3 +207,19 @@ it('reads computed KCL values and leaves their expressions under KCL editor cont
     run('// @ifc {}\nunused = { name = "Example" }')
   ).rejects.toThrow(/Define an ifcModel object/)
 })
+
+it('keeps number and boolean properties typed when editing KCL', async () => {
+  const source = fixture.replace(
+    'value = "Round" }',
+    'value = 1.25 }, { key = "Standby", value = true }'
+  )
+  const edit = await editBeam(source)
+  const updated = edit({ properties: { Section: -2.5, Standby: false } })
+  const beam = (await run(updated)).find((i) => i.id === 'left')
+  expect(beam?.properties).toEqual({ Section: -2.5, Standby: false })
+  const changed = await editBeam(updated)
+  expect(changed({ properties: { Section: 1.25, Standby: true } })).toBe(source)
+  await expect(run(source.replace('1.25', '1.25mm'))).rejects.toThrow(
+    'unitless'
+  )
+})
