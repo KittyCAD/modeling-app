@@ -44,7 +44,7 @@ async function fixture() {
       buffers: new Set(),
     },
     index: new Map([['params.kcl', { sourceOnly: true }]]),
-    load: vi.fn(),
+    load: vi.fn().mockResolvedValue(new Blob(['snapshot'])),
     loadModel: vi.fn(),
     getSettings: createTestSettings,
     openPart,
@@ -109,13 +109,22 @@ it('keeps expansion separate from 3D inspection on shared project cards', async 
   expect(button('params')).toHaveTextContent('Source only')
   expect(openPart).not.toHaveBeenCalled()
 
-  fireEvent.click(button('pin'))
+  fireEvent.click(button('Zoom in'))
+  const pin = button('pin')
+  pin.focus()
+  fireEvent.click(pin)
   expect(openPart.mock.calls[0][0]).toBe('pin.kcl')
-  const dialog = within(screen.getByRole('dialog', { name: 'pin' }))
-  expect(dialog.getByTestId('assembly-preview-header')).toHaveTextContent('pin')
-  const closePreview = dialog.getByRole('button', { name: 'Close preview' })
-  expect(closePreview).toHaveAttribute('tabindex', '0')
-  const progress = dialog.getByRole('status')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Tree' })).toBeNull()
+  const region = screen.getByRole('region', { name: 'Preview pin' })
+  const preview = within(region)
+  expect(region).toHaveFocus()
+  expect(preview.getByText('pin')).toHaveAttribute('aria-current', 'location')
+  const back = preview.getByRole('button', { name: 'Back to tree' })
+  const progress = preview.getByRole('status')
+  await vi.waitFor(() =>
+    expect(region.querySelector('img')).toBeInTheDocument()
+  )
   expect(progress).toHaveTextContent('Connecting…')
   const executing = signal(true)
   const commands = { pendingCommands: { first: {} } as Record<string, unknown> }
@@ -123,16 +132,19 @@ it('keeps expansion separate from 3D inspection on shared project cards', async 
   act(() => update({ executing, commands }))
   expect(progress).toHaveTextContent('Executing (1)')
   commands.pendingCommands.second = {}
-  await dialog.findByText('Executing (2)')
+  await preview.findByText('Executing (2)')
   act(() => {
     executing.value = false
   })
   expect(progress).toHaveTextContent('Updating model…')
   act(() => update('ready'))
   expect(progress).not.toBeInTheDocument()
-  expect(dialog.queryByRole('button', { name: 'Preview options' })).toBeNull()
+  expect(region.querySelector('img')).toBeNull()
   expect(close).not.toHaveBeenCalled()
-  fireEvent.click(closePreview)
+  fireEvent.click(back)
+  expect(pin).toHaveFocus()
+  expect(button('Reset zoom')).toHaveTextContent('120%')
+  expect(button('params')).toHaveTextContent('Source only')
   expect(close).toHaveBeenCalledOnce()
 
   fireEvent.click(button('Preview main'))
@@ -143,9 +155,10 @@ it('keeps expansion separate from 3D inspection on shared project cards', async 
   fireEvent.click(button('Retry'))
   expect(openPart).toHaveBeenCalledTimes(3)
   expect(screen.getByText('Connecting…')).toBeInTheDocument()
-  fireEvent.click(button('Close preview'))
+  fireEvent.keyDown(button('Back to tree'), { key: 'Escape' })
   expect(close).toHaveBeenCalledTimes(3)
-  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Preview main' })).toBeNull()
+  expect(button('pin')).toBe(pin)
 })
 
 it('pauses and resumes the same exploded scene and preserves the tree branch and zoom', async () => {

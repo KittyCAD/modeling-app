@@ -14,9 +14,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { AssemblyPath } from '@src/lib/kcl/assemblyMap/AssemblyPath'
 import { AssemblyError } from '@src/lib/kcl/assemblyMap/AssemblyError'
 import Loading from '@src/components/Loading'
-import { LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
-import { StatusBarFrame } from '@src/lib/statusBar/StatusBar'
 import { ThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
 import { AreaMenu, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
 import { Toggle } from '@src/components/Toggle/Toggle'
@@ -134,27 +132,11 @@ const cardClasses: ProjectCardClassNames = {
   title: `${listProjectCardClassNames.title} truncate`,
 }
 
-function PartCard({
-  viewport,
-  card,
-  data,
-  expanded,
-  choose,
-  inspect,
-  show,
-  close,
-}: {
-  viewport: RefObject<HTMLDivElement | null>
-  card: Card
-  data: VerticalResult
-  expanded: boolean
-  choose: () => void
-  inspect: boolean
-  show: () => void
-  close: () => void
-}) {
-  const { load } = data
-  const count = card.imports.length
+function usePartImage(
+  card: Card,
+  { load }: VerticalResult,
+  viewport?: RefObject<HTMLDivElement | null>
+) {
   const ref = useRef<HTMLLIElement>(null)
   const [url, setUrl] = useState<string>()
   const [failed, setFailed] = useState(false)
@@ -163,42 +145,67 @@ function PartCard({
     const node = ref.current
     setUrl(undefined)
     setFailed(false)
-    if (!node || message) return
+    if (message) return
     let url: string | undefined
     let request: AbortController | undefined
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.at(-1)?.isIntersecting) {
+    let observer: IntersectionObserver | undefined
+    function loadImage() {
+      if (request) return
+      request = new AbortController()
+      const { signal } = request
+      load(card.path, signal, card.annotations)
+        .then((image) => {
+          if (signal.aborted) return
+          observer?.disconnect()
+          if (!image) return setFailed(true)
+          url = URL.createObjectURL(image)
+          setUrl(url)
+        })
+        .catch(() => {
+          if (!signal.aborted) setFailed(true)
+        })
+    }
+    if (node && viewport) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.at(-1)?.isIntersecting) return loadImage()
           request?.abort()
           request = undefined
-          return
-        }
-        if (request) return
-        request = new AbortController()
-        const { signal } = request
-        load(card.path, signal, card.annotations)
-          .then((image) => {
-            if (signal.aborted) return
-            observer.disconnect()
-            if (!image) return setFailed(true)
-            url = URL.createObjectURL(image)
-            setUrl(url)
-          })
-          .catch(() => {
-            if (!signal.aborted) setFailed(true)
-          })
-      },
-      { root: viewport.current, rootMargin: '100px' }
-    )
-    observer.observe(node)
+        },
+        { root: viewport.current, rootMargin: '100px' }
+      )
+      observer.observe(node)
+    } else {
+      loadImage()
+    }
     return () => {
-      observer.disconnect()
+      observer?.disconnect()
       request?.abort()
       if (url) URL.revokeObjectURL(url)
     }
   }, [load, card.path, card.annotations, message, viewport])
   const image = !failed && !message ? url : undefined
   const fallback = message ?? (failed ? 'No preview' : undefined)
+  return { ref, image, fallback, setFailed }
+}
+
+function PartCard({
+  viewport,
+  card,
+  data,
+  expanded,
+  choose,
+  show,
+}: {
+  viewport: RefObject<HTMLDivElement | null>
+  card: Card
+  data: VerticalResult
+  expanded: boolean
+  choose: () => void
+  show: () => void
+}) {
+  const count = card.imports.length
+  const { ref, image, fallback, setFailed } = usePartImage(card, data, viewport)
   return (
     <ProjectCard
       rootRef={ref}
@@ -257,40 +264,29 @@ function PartCard({
           </ActionButton>
         )
       }
-      dialogs={
-        inspect && (
-          <Inspect
-            card={card}
-            data={data}
-            picture={
-              image ? <img draggable={false} src={image} alt="" /> : fallback
-            }
-            close={close}
-          />
-        )
-      }
     />
   )
 }
 
 function Inspect({
-  picture,
   card,
   data,
+  ancestors,
   close,
 }: {
-  picture: ReactNode
   card: Card
   data: VerticalResult
+  ancestors: Card[]
   close: () => void
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
+  const ref = useRef<HTMLElement>(null)
+  const { image, fallback, setFailed } = usePartImage(card, data)
   const viewport = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<PartPreviewStatus>('connecting')
   const [attempt, retry] = useState(0)
   const canRender = !card.error && !card.sourceOnly
   useLayoutEffect(() => {
-    ref.current?.showModal()
+    ref.current?.focus({ preventScroll: true })
   }, [])
   useLayoutEffect(() => {
     const container = viewport.current
@@ -306,31 +302,60 @@ function Inspect({
   }, [data, card.path, card.annotations, canRender, attempt])
   const ready = status === 'ready'
   return (
-    <dialog
+    <section
       className={styles.inspect}
       ref={ref}
-      onClose={close}
+      tabIndex={-1}
+      aria-label={`Preview ${card.title}`}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented) {
           event.preventDefault()
-          event.currentTarget.close()
+          event.stopPropagation()
+          close()
         }
       }}
-      aria-label={card.title}
     >
-      <LayoutPanelHeader
-        id="assembly-preview"
-        icon="model"
-        title={
-          <span className="block truncate" title={card.title}>
-            {card.title}
-          </span>
-        }
-        onClose={() => ref.current?.close()}
-        closeButtonProps={{ 'aria-label': 'Close preview', tabIndex: 0 }}
-      />
-      <div className={styles.preview}>
-        {!ready && <div className={styles.snapshot}>{picture}</div>}
+      <div className={styles.previewBar}>
+        <ActionButton
+          Element="button"
+          type="button"
+          size="sm"
+          variant="ghost"
+          tabIndex={0}
+          className="shrink-0"
+          title="Back to tree (Esc)"
+          aria-label="Back to tree"
+          onClick={close}
+        >
+          <CustomIcon name="arrowLeft" className="h-4 w-4" aria-hidden />
+          <span>Back</span>
+        </ActionButton>
+        <AssemblyPath
+          data={data}
+          items={[
+            ...ancestors.map(({ path }) => ({ path, onClick: close })),
+            { path: card.path },
+          ]}
+        />
+      </div>
+      <div
+        className={styles.preview}
+        aria-busy={canRender && !ready && !(status instanceof Error)}
+      >
+        {!ready && (
+          <div className={styles.snapshot}>
+            {image ? (
+              <img
+                draggable={false}
+                src={image}
+                alt=""
+                onError={() => setFailed(true)}
+              />
+            ) : (
+              fallback
+            )}
+          </div>
+        )}
         <div
           ref={viewport}
           className={styles.model}
@@ -352,20 +377,7 @@ function Inspect({
           </div>
         )}
       </div>
-      <StatusBarFrame
-        label="Preview status"
-        className="items-center gap-3 px-2 text-xs b-4 bg-2 text-2"
-      >
-        <span className="truncate" title={card.name}>
-          {card.name}
-        </span>
-        {ready && (
-          <span className="hidden shrink-0 sm:inline">
-            Drag to rotate · Scroll to zoom
-          </span>
-        )}
-      </StatusBarFrame>
-    </dialog>
+    </section>
   )
 }
 
@@ -384,32 +396,39 @@ function Explorer({
   if (!unchanged) setScene(data)
   const session = useMemo(() => createAssemblySession(scene), [scene])
   useLayoutEffect(() => () => session.dispose(), [session])
+  const switcher = (
+    <div className={styles.switcher}>
+      <div className={styles.view} role="group" aria-label="Assembly view">
+        {(['tree', 'exploded'] as const).map((id) => (
+          <ActionButton
+            key={id}
+            Element="button"
+            type="button"
+            variant="ghost"
+            size="sm"
+            tabIndex={0}
+            aria-pressed={mode === id}
+            onClick={() => {
+              state.value = { ...state.peek(), mode: id }
+            }}
+          >
+            {id === 'tree' ? 'Tree' : 'Exploded'}
+          </ActionButton>
+        ))}
+      </div>
+    </div>
+  )
   return (
     <section className={styles.explorer} aria-label="Assembly Explorer">
-      <div className={styles.switcher}>
-        <div className={styles.view} role="group" aria-label="Assembly view">
-          {(['tree', 'exploded'] as const).map((id) => (
-            <ActionButton
-              key={id}
-              Element="button"
-              type="button"
-              variant="ghost"
-              size="sm"
-              tabIndex={0}
-              aria-pressed={mode === id}
-              onClick={() => {
-                state.value = { ...state.peek(), mode: id }
-              }}
-            >
-              {id === 'tree' ? 'Tree' : 'Exploded'}
-            </ActionButton>
-          ))}
-        </div>
-      </div>
       {mode === 'tree' ? (
-        <TreeView data={data} state={state} scroll={scroll} />
+        <TreeView data={data} state={state} scroll={scroll}>
+          {switcher}
+        </TreeView>
       ) : (
-        <ExplodedView data={data} session={session} />
+        <>
+          {switcher}
+          <ExplodedView data={data} session={session} />
+        </>
       )}
     </section>
   )
@@ -457,7 +476,8 @@ function TreeView({
   data,
   state,
   scroll,
-}: Navigation & { data: VerticalResult }) {
+  children,
+}: Navigation & { data: VerticalResult; children: ReactNode }) {
   useSignals()
   const { zoom: manualZoom, autoFit, all, branch } = state.value
   const importsId = useId()
@@ -466,6 +486,26 @@ function TreeView({
   const viewport = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
   const rows = verticalRows(data, state.value)
+  const selected =
+    inspect &&
+    rows[inspect.level]?.cards.find((card) => card.path === inspect.path)
+  const returnTo = useRef<HTMLElement | null>(null)
+  const show = (card: Card, level: number) => {
+    returnTo.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    setInspect({ path: card.path, level })
+  }
+  useLayoutEffect(() => {
+    if (selected || !inspect) return
+    setInspect(undefined)
+  }, [selected, inspect])
+  useLayoutEffect(() => {
+    if (inspect || !returnTo.current) return
+    returnTo.current.focus({ preventScroll: true })
+    returnTo.current = null
+  }, [inspect])
   const maxColumns = Math.max(...rows.map((row) => row.cards.length))
   const [{ width: viewportWidth, height: viewportHeight }, setViewportSize] =
     useState({ width: 0, height: 0 })
@@ -528,12 +568,7 @@ function TreeView({
     const node = viewport.current
     if (!node) return
     function wheel(event: WheelEvent) {
-      if (
-        !node ||
-        !(event.ctrlKey || event.metaKey) ||
-        (event.target instanceof Element && event.target.closest('dialog'))
-      )
-        return
+      if (!node || !(event.ctrlKey || event.metaKey)) return
       event.preventDefault()
       const rect = node.getBoundingClientRect()
       zoomTo(
@@ -569,7 +604,7 @@ function TreeView({
     focus.current = undefined
   }, [step, padding, rowHeight])
   function choose(card: Card, level: number, expanded: boolean) {
-    if (!card.imports.length) return setInspect({ path: card.path, level })
+    if (!card.imports.length) return show(card, level)
     const next = trail.slice(0, level).map((c) => c.path)
     if (!expanded) next.push(card.path)
     state.value = { ...state.peek(), branch: next }
@@ -577,8 +612,9 @@ function TreeView({
   function fit() {
     state.value = { ...state.peek(), autoFit: true }
   }
-  return (
+  const toolbar = (
     <>
+      {children}
       {menuTarget && (
         <AreaMenu>
           <HeaderMenu buttonLabel="Assembly Explorer menu">
@@ -624,7 +660,7 @@ function TreeView({
                     <button
                       type="button"
                       className="menuButton"
-                      onClick={() => setInspect({ path: card.path, level })}
+                      onClick={() => show(card, level)}
                     >
                       Preview {card.title}
                     </button>
@@ -727,8 +763,26 @@ function TreeView({
           </ActionButton>
         </div>
       </div>
+    </>
+  )
+  return (
+    <>
+      {selected && inspect ? (
+        <Inspect
+          card={selected}
+          data={data}
+          ancestors={trail
+            .slice(0, inspect.level)
+            .filter((c) => c.path !== selected.path)}
+          close={() => setInspect(undefined)}
+        />
+      ) : (
+        toolbar
+      )}
       <div
         ref={viewport}
+        inert={!!selected}
+        aria-hidden={!!selected}
         className={styles.viewport}
         onScroll={({ currentTarget }) => {
           scroll.current = {
@@ -740,8 +794,7 @@ function TreeView({
           if (
             event.button !== 0 ||
             event.pointerType !== 'mouse' ||
-            (event.target instanceof Element &&
-              event.target.closest('button, dialog'))
+            (event.target instanceof Element && event.target.closest('button'))
           )
             return
           const node = event.currentTarget
@@ -795,11 +848,7 @@ function TreeView({
                       data={data}
                       expanded={active === j}
                       choose={() => choose(card, i, active === j)}
-                      inspect={
-                        inspect?.path === card.path && inspect.level === i
-                      }
-                      show={() => setInspect({ path: card.path, level: i })}
-                      close={() => setInspect(undefined)}
+                      show={() => show(card, i)}
                     />
                   ))}
                 </ul>

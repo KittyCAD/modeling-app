@@ -23,10 +23,16 @@ import {
   createTestSettings,
 } from '@src/lib/kcl/testFixtures'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { observeResize } from '@src/lib/observeResize'
+
+vi.mock('@src/lib/observeResize', () => ({
+  observeResize: vi.fn(() => () => {}),
+}))
 
 const created =
   vi.fn<(props: LocalRendererProps, host: LocalRendererHost) => void>()
 const disposed = vi.fn()
+const fit = vi.fn().mockResolvedValue(undefined)
 vi.mock('@src/clientSideScene/sceneInfra', () => ({
   SceneInfra: class {
     camControls = {
@@ -34,6 +40,8 @@ vi.mock('@src/clientSideScene/sceneInfra', () => ({
       resetLocalCameraToDefaultView: vi.fn(),
       setCameraProjection: vi.fn(),
       onWindowResize: vi.fn(),
+      zoomInteractionRevision: 0,
+      zoomToFit: fit,
     }
     renderer = { domElement: document.createElement('canvas') }
     labelRenderer = { domElement: document.createElement('div') }
@@ -176,7 +184,27 @@ it('executes only the selected subtree and waits for a drawn local frame before 
   expect(scene.dispose).toHaveBeenCalledOnce()
 })
 
-it('releases a late scene without executing when the dialog already closed', async () => {
+it('fits a resized part pane until the user pans or zooms', async () => {
+  const { mount, container } = fixture()
+  const close = mount()
+  onTestFinished(close)
+  await vi.waitFor(() => expect(created).toHaveBeenCalledOnce())
+  const controls = created.mock.calls[0][1].sceneInfra.camControls
+  const resize = vi
+    .mocked(observeResize)
+    .mock.calls.find(([elements]) => elements.includes(container))![1]
+  Object.defineProperties(container, {
+    clientWidth: { value: 260 },
+    clientHeight: { value: 480 },
+  })
+  resize()
+  expect(fit).toHaveBeenCalledOnce()
+  controls.zoomInteractionRevision++
+  resize()
+  expect(fit).toHaveBeenCalledOnce()
+})
+
+it('releases a late scene without executing when the preview already closed', async () => {
   const { mount, scene, status } = fixture()
   const close = mount()
   close()

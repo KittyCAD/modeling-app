@@ -17,6 +17,7 @@ import {
   resizeSceneCanvas,
 } from '@src/lib/kcl/scene/viewport'
 import { observeResize } from '@src/lib/observeResize'
+import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
@@ -71,7 +72,19 @@ export function createPreviewViewport(
     createCameraInputApplier(controls)(camera)
     const { theme, viewportRendering } = preferences.appearance.peek()
     applySceneOverlayTheme(sceneInfra, theme, viewportRendering)
-    const resize = () => resizeSceneCanvas(sceneInfra)
+    const initialZoom = controls.zoomInteractionRevision
+    const resize = () => {
+      resizeSceneCanvas(sceneInfra)
+      // Fit the part to the pane until the user chooses their own pan or zoom.
+      if (
+        sceneInfra.localRenderer &&
+        controls.zoomInteractionRevision === initialZoom &&
+        container.clientWidth &&
+        container.clientHeight
+      ) {
+        controls.zoomToFit({ padding: 0.1 }).catch(reportRejection)
+      }
+    }
     stopDensity = observeViewportDensity(resize)
     stopResize = observeResize([container], resize)
     sceneInfra.animate()
