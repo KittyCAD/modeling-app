@@ -2318,6 +2318,9 @@ export const zookeeperManagerMachine = setup({
 
       // If nothing was interrupted move onto the next phase
       if (!hasBeenInterruptedOnLast(context.conversation?.exchanges)) {
+        // A replay can include completion while the socket was offline.
+        if (context.clientCommands?.savingResults?.peek())
+          context.clientCommands.endTurn?.()
         return {
           awaitingResponse: false,
         }
@@ -2332,10 +2335,12 @@ export const zookeeperManagerMachine = setup({
         request.project_id &&
         event.projectId &&
         request.project_id !== event.projectId
-      )
+      ) {
+        commands?.endTurn?.()
         return Promise.reject(
           new Error('The interrupted turn belongs to another project.')
         )
+      }
 
       const filesAsByteArrays = await encodeLegacyProjectFiles(
         event.projectFiles
@@ -2400,6 +2405,9 @@ export const zookeeperManagerMachine = setup({
           if (!args.signal.aborted) end()
           return Promise.reject(new Error('Resume cancelled'))
         }
+      } else if (commands?.savingResults?.peek()) {
+        // A replay without its original request identity cannot own a transfer.
+        commands.endTurn?.()
       }
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
@@ -2657,6 +2665,8 @@ export const zookeeperManagerMachine = setup({
     [ZookeeperManagerTransitions.AuthTokenChanged]: {
       actions: ['endClientTurn', 'assignApiToken'],
     },
+    // Cancel can arrive while a disconnected turn is waiting to resume.
+    [ZookeeperManagerTransitions.Cancel]: { actions: 'endClientTurn' },
     [ZookeeperManagerTransitions.ModesReceive]: {
       actions: ['assignModeOptions'],
     },
@@ -2839,6 +2849,7 @@ export const zookeeperManagerMachine = setup({
         // Exiting aborts the pending encode or command preparation before send.
         [ZookeeperManagerTransitions.Cancel]: {
           target: ZookeeperManagerStates.WaitForContinueCheck,
+          actions: 'endClientTurn',
         },
       },
       invoke: {
@@ -2881,7 +2892,19 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerStates.Ready]: {
       type: 'parallel',
-      exit: 'endClientTurn',
+      exit: ({ context, event }) => {
+        const commands = context.clientCommands
+        // Ready also exits during reconnect. Withdraw pending decisions, but
+        // keep results already approved for this exchange until replay.
+        if (
+          commands?.detach &&
+          (context.abruptlyClosed ||
+            event.type === ZookeeperManagerTransitions.AbruptClose ||
+            event.type === ZookeeperManagerTransitions.NetworkOffline)
+        )
+          commands.detach()
+        else commands?.endTurn?.()
+      },
       on: {
         [ZookeeperManagerTransitions.BackendShutdown]: {
           actions: ['handleBackendShutdown', 'disconnectIfIdle'],

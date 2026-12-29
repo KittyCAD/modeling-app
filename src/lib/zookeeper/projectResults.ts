@@ -358,6 +358,7 @@ export function createProjectResultReceiver({
   }
 
   return {
+    projectId,
     saving,
     expectResult() {
       expected++
@@ -366,10 +367,6 @@ export function createProjectResultReceiver({
         if (expected) expected--
         saving.value = expected > 0 || !!transfer
       }
-    },
-    cancelExpected() {
-      expected = 0
-      saving.value = !!transfer
     },
     discard,
     async accept(

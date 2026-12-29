@@ -27,6 +27,16 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { createWorkspaceCommands } from '@src/lib/workspaces/registry/clientCommands'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
+import {
+  ControllableSetupWebSocket,
+  encodeReplayMessage,
+} from '@src/lib/zookeeper/testUtils'
+import {
+  createZookeeperManagerActor,
+  stopZookeeperManagerActor,
+  ZookeeperManagerStates,
+  ZookeeperManagerTransitions,
+} from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { provide, Registry } from 'plankton'
 import { beforeAll, expect, it, type TestContext, vi } from 'vitest'
 
@@ -449,6 +459,127 @@ it('blocks leaving from approval through the last verified result chunk', async 
   expect(blocked()).toBeUndefined()
 })
 
+it.for([
+  'before',
+  'between',
+  'completed offline',
+  'canceled offline',
+  'unidentified replay',
+])(
+  'keeps simulation protection through manager reconnect until the result or completion (%s)',
+  async (when, ctx) => {
+    const { transport, turn, chunk, root } = await setup(ctx)
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ permission: 'ask', version: 0 })
+    )
+    vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+    const actor = createZookeeperManagerActor('token', transport)
+    ctx.onTestFinished(() => {
+      stopZookeeperManagerActor(actor)
+      ControllableSetupWebSocket.instances.length = 0
+    })
+    async function resume(replay?: string) {
+      const completed = replay === 'completed offline'
+      actor.send({
+        type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+        conversationId: 'current',
+        refParentSend: actor.send,
+      })
+      const ws = await vi.waitUntil(() =>
+        ControllableSetupWebSocket.instances.shift()
+      )
+      ws.open()
+      await vi.waitUntil(() =>
+        ws.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+      )
+      ws.receive({
+        replay: {
+          messages: [
+            encodeReplayMessage({
+              type: 'user',
+              content: 'Simulate',
+              correlation_id:
+                replay === 'unidentified replay' ? undefined : 'turn',
+              project_id: projectId,
+            }),
+            ...(completed
+              ? [
+                  encodeReplayMessage({
+                    end_of_stream: { whole_response: 'Finished' },
+                  }),
+                ]
+              : []),
+          ],
+        },
+      })
+      ws.receive({ conversation_id: { conversation_id: 'current' } })
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.WaitForContinueCheck)
+      )
+      actor.send({
+        type: ZookeeperManagerStates.ContinueCheck,
+        projectName: 'Demo',
+        projectId,
+        projectFiles: [],
+      })
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+      )
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(!completed)
+      return ws
+    }
+    let socket = await resume()
+    async function command(args: Record<string, unknown>, consent = false) {
+      const id = (consent ? 'consent-' : 'result-') + crypto.randomUUID()
+      socket.receive({
+        client_command_request: {
+          request_id: id,
+          command_id: consent
+            ? 'simulation.request_consent'
+            : 'project.save_results',
+          catalog_revision: 1,
+          arguments: args,
+        },
+      })
+      if (consent) {
+        const choice = await vi.waitUntil(() => turn.simulation.peek())
+        choice.choose('allow_once')
+      }
+      const response = await vi.waitUntil(() =>
+        socket.sentPayloads.find(
+          (frame) => typeof frame === 'string' && frame.includes(id)
+        )
+      )
+      expect(JSON.parse(response)).toMatchObject({ status: 'succeeded' })
+    }
+    await command({ project_id: projectId }, true)
+    const file = chunk('velocity.obj', 'ab')
+    const first = { ...file, data: btoa('a') }
+    if (when === 'between') await command(first)
+    expect(transport.savingResults?.peek()).toBe(true)
+    socket.closeWithCode(1006)
+    expect(actor.getSnapshot().context.abruptlyClosed).toBe(true)
+    expect(transport.savingResults?.peek()).toBe(true)
+    if (when === 'canceled offline') {
+      actor.send({ type: ZookeeperManagerTransitions.Cancel })
+      expect(transport.savingResults?.peek()).toBe(false)
+      return
+    }
+    socket = await resume(when)
+    if (when === 'completed offline' || when === 'unidentified replay') {
+      expect(transport.savingResults?.peek()).toBe(false)
+      return
+    }
+    expect(transport.savingResults?.peek()).toBe(true)
+    if (when === 'before') await command(first)
+    await command({ ...file, data: btoa('b'), offset: 1 })
+    expect(await readFile(join(root, run, file.path), 'utf8')).toBe('ab')
+    await command(chunk('summary.json', '{}'))
+    await command(chunk('report.md', '# Flow'))
+    expect(transport.savingResults?.peek()).toBe(false)
+  }
+)
+
 it('continues a local save across reconnects before and between chunks of the same turn', async (ctx) => {
   const { transport, socket, submit, chunk, root } = await setup(ctx)
   socket.dispatchEvent(new Event('close'))
@@ -472,7 +603,16 @@ it('continues a local save across reconnects before and between chunks of the sa
   })
 })
 
-it.for(['project', 'account', 'conversation', 'turn', 'completion'] as const)(
+it.for([
+  'project',
+  'account',
+  'conversation',
+  'turn',
+  'completion',
+  'cancel',
+  'project ID',
+  'chat ID',
+] as const)(
   'abandons unfinished data after a change of %s',
   async (kind, ctx) => {
     const {
@@ -509,6 +649,18 @@ it.for(['project', 'account', 'conversation', 'turn', 'completion'] as const)(
     if (kind === 'completion') responding.value = false
     if (kind === 'turn') {
       await transport.prepareTurn?.('another', 'current', projectId)
+    }
+    if (kind === 'cancel') {
+      transport.endTurn?.()
+      await transport.prepareTurn?.('turn', 'current', projectId)
+    }
+    if (kind === 'project ID') {
+      await transport.prepareTurn?.('turn', 'current', 'local:other')
+      await transport.prepareTurn?.('turn', 'current', projectId)
+    }
+    if (kind === 'chat ID') {
+      await transport.prepareTurn?.('turn', 'other', projectId)
+      await transport.prepareTurn?.('turn', 'current', projectId)
     }
     expect(
       await submit({ ...step, offset: 1, data: btoa('b') }, ws)

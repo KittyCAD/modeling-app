@@ -442,24 +442,36 @@ export function connectApplication(
     detach: consent.endTurn,
     endTurn() {
       consent.endTurn()
-      results.peek()?.cancelExpected()
-    },
-    // The transport can replace its socket while this turn is still saving.
-    async prepareTurn(requestId, conversationId, projectId) {
       results.peek()?.discard()
-      results.value =
-        local && projectId?.startsWith('local:')
-          ? createProjectResultReceiver({
-              projectId,
-              opening: deps.opening,
-              projects: deps.projects,
-              files,
-            })
-          : undefined
+      results.value = undefined
+    },
+    async prepareTurn(requestId, conversationId, projectId) {
+      // Replaying the same exchange can resume an approved simulation before
+      // the first chunk or partway through a file. The socket is replaceable.
+      const next = activity.turn(conversationId, requestId)
+      const current = results.peek()
+      if (
+        turn.peek() !== next ||
+        current?.projectId !== projectId ||
+        accountId !== deps.accountId.peek()
+      ) {
+        current?.discard()
+        results.value =
+          local &&
+          projectId?.startsWith('local:') &&
+          accountId === deps.accountId.peek()
+            ? createProjectResultReceiver({
+                projectId,
+                opening: deps.opening,
+                projects: deps.projects,
+                files,
+              })
+            : undefined
+      }
       origin = inputs.tabId()
       conversation = conversationId
-      turn.value = activity.turn(conversationId, requestId)
-      consent.beginTurn(turn.peek(), projectId)
+      turn.value = next
+      consent.beginTurn(next, projectId)
       transport.beginTurn?.()
       const settings = await getApplicationInstructions(deps.accountId, files)
       personal = !!settings.personalText
