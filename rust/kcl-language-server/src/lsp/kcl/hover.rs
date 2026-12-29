@@ -319,6 +319,13 @@ impl HoverProvider for Node<Type> {
             ty = element;
             start += 1;
         }
+        let hover = |child: &Node<Type>| child.get_hover_value_for_position(pos, code, _opts);
+        match ty {
+            _ if !self.contains(pos) => return None,
+            Type::Union { tys } => return tys.iter().find_map(hover),
+            Type::Object { properties } => return properties.iter().find_map(|(_, field)| hover(field)),
+            _ => {}
+        }
         let range = if start == self.start {
             self.as_source_range()
         } else {

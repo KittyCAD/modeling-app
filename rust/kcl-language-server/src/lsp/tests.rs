@@ -1360,7 +1360,12 @@ fn lengths(p: [[number(mm); 2]; 3]) {}
 fn orientations(): [view::Orientation; 2+] {}
 fn parts(p: [Solid]) {}
 fn unknowns(): [UnknownType] {}
-fn functions(p: [fillet]) {}"#;
+fn functions(p: [fillet]) {}
+fn either(p: number | string) {}
+fn item(p: { size: number, nested: { shape: Solid } }) {}
+fn result(): Plane | bool {}
+fn records(): [{ values: [number], label: string }] {}
+fn unrecognized(p: { value: UnknownType | fillet }) {}"#;
     let open = did_open_params(code);
     let uri = open.text_document.uri.clone();
     server.did_open(open).await;
@@ -1384,6 +1389,19 @@ fn functions(p: [fillet]) {}"#;
         (12, "Solid", Some("A solid is a collection of extruded surfaces.")),
         (13, "UnknownType", None),
         (14, "fillet", None),
+        (15, "number", Some("A number.")),
+        (15, "string", Some("A sequence of characters")),
+        (16, "size", None),
+        (16, "number", Some("A number.")),
+        (16, "shape", None),
+        (16, "Solid", Some("A solid is a collection of extruded surfaces.")),
+        (17, "Plane", Some("An abstract plane.")),
+        (17, "bool", Some("A boolean value.")),
+        (18, "number", Some("A number.")),
+        (18, "label", None),
+        (18, "string", Some("A sequence of characters")),
+        (19, "UnknownType", None),
+        (19, "fillet", None),
     ] {
         let start = code.lines().nth(line as usize).unwrap().find(name).unwrap() as u32;
         let end = start + name.len() as u32;
