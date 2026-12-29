@@ -948,6 +948,13 @@ it.each([
   { workspace: 'Home', action: 'queued follow-up', destination: 'unassigned' },
   { workspace: 'Home', action: 'new draft', destination: 'unassigned' },
   { workspace: 'Home', action: 'resume', destination: 'unassigned' },
+  {
+    workspace: 'Design',
+    action: 'queued follow-up',
+    destination: 'unassigned',
+  },
+  { workspace: 'Design', action: 'new draft', destination: 'unassigned' },
+  { workspace: 'Design', action: 'resume', destination: 'unassigned' },
   { workspace: 'Home', action: 'new draft', destination: 'saved' },
   { workspace: 'Design', action: 'new draft', destination: 'saved' },
   { workspace: 'Home', action: 'queued follow-up', destination: 'draft' },

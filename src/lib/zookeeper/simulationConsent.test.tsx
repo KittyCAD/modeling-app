@@ -160,7 +160,11 @@ it.each(['allow_once', 'always_allow', 'never'] as const)(
     turn.simulation.peek()?.choose(decision)
     expect(await response(id)).toMatchObject({ result: { decision } })
     if (decision === 'never') expect(blocked()).toBeUndefined()
-    else expect(blocked()).toMatch(/simulation/)
+    else {
+      expect(blocked()).toMatch(/simulation/)
+      transport.detach?.()
+      expect(blocked()).toMatch(/simulation/)
+    }
     transport.endTurn?.()
     expect(blocked()).toBeUndefined()
   }
@@ -543,6 +547,7 @@ it('withdraws a duplicated pending request and ignores its old buttons', async (
 
 it.each([
   'cancel',
+  'detach',
   'disconnect',
   'next turn',
   'account',
@@ -555,6 +560,7 @@ it.each([
   const stale = turn.simulation.peek()
   expect(stale).toBeDefined()
   if (reason === 'cancel') transport.endTurn?.()
+  if (reason === 'detach') transport.detach?.()
   if (reason === 'disconnect') server.close()
   if (reason === 'next turn') await start('next')
   if (reason === 'account') session.token = 'new-token'

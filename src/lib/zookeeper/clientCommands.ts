@@ -50,6 +50,8 @@ export interface ClientCommandTransport {
   readonly savingResults?: ReadonlySignal<boolean>
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(): void
+  /** Release presentation-bound requests without ending a retained turn. */
+  detach?(): void
   endTurn?(): void
   openArea?(
     areaId: string,

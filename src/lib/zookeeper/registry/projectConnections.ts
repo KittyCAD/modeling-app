@@ -32,7 +32,8 @@ type Controller = ReturnType<typeof createZookeeperSessionController>
 
 /** The retained opening owns writes. Only the attached presentation supplies selection and scene inputs. */
 function followPresentation(
-  binding: ReadonlySignal<Binding | undefined>
+  binding: ReadonlySignal<Binding | undefined>,
+  documents: Binding['projectHost']['documents']
 ): Binding {
   const host = () => binding.value?.projectHost
   return {
@@ -40,7 +41,8 @@ function followPresentation(
       binding.peek()?.prepareModelReveal?.(id, busy),
     projectHost: {
       isDetached: () => !host() || !host()?.identity(),
-      documents: () => host()?.documents?.(),
+      // Buffers belong to the retained opening, including between presentations.
+      documents: () => (host()?.documents ?? documents)?.(),
       identity: () => host()?.identity(),
       project: () => host()?.project(),
       activeEditor: () => host()?.activeEditor(),
@@ -124,7 +126,7 @@ export function createProjectConnections(
         canResumeConversation,
         // The socket can outlive a Tab. Commands resolve the attached host on each request.
         clientCommands,
-        ...followPresentation(binding),
+        ...followPresentation(binding, projectHost.documents),
       })
     } catch (error) {
       release()
@@ -133,7 +135,7 @@ export function createProjectConnections(
     }
     const stopWatching = effect(() => {
       if (binding.value) return
-      clientCommands?.endTurn?.()
+      clientCommands?.detach?.()
       if (controller.hasPendingWork.value) return
       // A turn can finish and dispatch a queued prompt in the same update.
       queueMicrotask(() => {

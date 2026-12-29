@@ -1,6 +1,7 @@
 import type { KclManager } from '@src/lang/KclManager'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createEditorDocument } from '@src/lib/editors/document'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
@@ -8,6 +9,7 @@ import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import { createNotifications } from '@src/lib/notifications/notifications'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -36,6 +38,7 @@ import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 import {
   afterEach,
+  assert,
   beforeEach,
   describe,
   expect,
@@ -590,7 +593,8 @@ describe('Zookeeper session controller', () => {
 
   function connectChat(
     controller: ZookeeperSessionController,
-    dependencies: LegacyZookeeperSessionControllerDependencies
+    dependencies: LegacyZookeeperSessionControllerDependencies,
+    connectCommands?: () => ClientCommandTransport
   ) {
     let first = true
     const connections = createProjectConnections(new ProjectWriteLocks())
@@ -604,6 +608,7 @@ describe('Zookeeper session controller', () => {
         {
           ...dependencies,
           background: undefined,
+          connectCommands,
           projectHost: {
             identity: () => opening,
             project: () => dependencies.projectReference,
@@ -831,6 +836,31 @@ describe('Zookeeper session controller', () => {
       expect(returned?.currentConversationId.peek()).toBe(expected)
     }
   )
+
+  it('keeps an approved simulation active when reselecting the same chat before results arrive', async () => {
+    const { controller, dependencies } = createHarness({
+      scoped: true,
+      actorContext: { conversationId: 'current', awaitingResponse: true },
+      storeGet: Promise.resolve('current'),
+    })
+    const savingResults = signal(true)
+    const detach = vi.fn()
+    const attach = connectChat(controller, dependencies, () => ({
+      advertise: vi.fn(),
+      handleRequest: vi.fn(),
+      detach,
+      savingResults,
+      endTurn: () => {
+        savingResults.value = false
+      },
+    }))
+    const first = new AbortController()
+    await attach('current', first)
+    first.abort()
+    expect(await attach('current')).toBe(controller)
+    expect(detach).toHaveBeenCalledOnce()
+    expect(savingResults.peek()).toBe(true)
+  })
 
   it('preserves a prompt queued after a chat switch starts but before the connection reattaches', async () => {
     const { controller, dependencies, actor } = createHarness({
@@ -2355,9 +2385,31 @@ conversation_ids = ["${id}"]
     expect(controller.isResumingInterruptedTurn.value).toBe(false)
   })
 
-  it.each(['manual', 'automatic'])(
-    'retains a detached chat through resume until its answer finishes (%s)',
-    async (resume) => {
+  it.each([
+    { resume: 'manual', dirty: true, saving: false, expected: 'width = 6' },
+    { resume: 'automatic', dirty: true, saving: false, expected: 'width = 6' },
+    { resume: 'automatic', dirty: false, saving: true, expected: '' },
+    { resume: 'automatic', dirty: false, saving: false, expected: 'width = 2' },
+  ])(
+    'retains a detached chat and resumes with the latest file ($resume, dirty $dirty, saving $saving)',
+    async ({ resume, dirty, saving, expected }) => {
+      const base = createHarness()
+      await base.controller.dispose()
+      const file = {
+        name: 'main.kcl',
+        path: projectPath + '/main.kcl',
+        children: null,
+      }
+      const backing = createEditorDocument(saving ? '' : 'width = 6')
+      onTestFinished(() => backing.dispose())
+      const editor = {
+        ...backing.document,
+        id: Symbol(),
+        src: signal(file.path),
+        classification: signal(undefined),
+        readOnly: signal(false),
+      }
+      base.readFile.mockResolvedValue(new TextEncoder().encode('width = 2'))
       vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
       const actor = createActor(zookeeperManagerMachine, {
         input: { apiToken: 'test' },
@@ -2368,20 +2420,39 @@ conversation_ids = ["${id}"]
         ControllableSetupWebSocket.instances.length = 0
       })
       managerMocks.create.mockReturnValueOnce(actor)
-      const { controller, dependencies, projectSignal } = createHarness({
-        scoped: true,
-        initialConversationId: 'bracket',
-        source: {
-          file: {
-            name: 'main.kcl',
-            path: projectPath + '/main.kcl',
-            children: null,
-          },
-          code: 'width = 6',
-        },
-      })
+      const connections = createProjectConnections(new ProjectWriteLocks())
+      onTestFinished(() => connections.dispose())
       const lifetime = new AbortController()
-      await connectChat(controller, dependencies)(undefined, lifetime)
+      const controller = await connections.connect(
+        {
+          ...base.dependencies,
+          background: undefined,
+          initialConversationId: 'bracket',
+          refreshOpening: async () => {},
+          savedRevision: () => undefined,
+          projectHost: {
+            identity: () => base.project,
+            project: () => base.project,
+            activeEditor: () => undefined,
+            activeFile: () => file,
+            activeSource: () => ({ file, code: editor.contents.value }),
+            documents: () => ({
+              editors: [editor],
+              saving: {
+                state: () => signal({ dirty, saving }),
+                lastFocusedEditor: signal(editor),
+                save: vi.fn(),
+                adopt: vi.fn(),
+                withSourceLock: (_, run) => run(),
+              },
+            }),
+          },
+        },
+        createZookeeperSessionController,
+        lifetime.signal,
+        () => () => {}
+      )
+      assert.isDefined(controller)
       const dispose = vi.spyOn(controller, 'dispose')
       const user = { type: 'user', content: 'finish the bracket' }
       const connect = async (replay: boolean) => {
@@ -2416,7 +2487,6 @@ conversation_ids = ["${id}"]
         await vi.waitUntil(() => controller.hasPendingWork.peek())
       }
       lifetime.abort()
-      projectSignal.value = undefined
       if (resume === 'automatic') {
         socket.closeWithCode(1006)
         controller.reconnect()
@@ -2426,6 +2496,12 @@ conversation_ids = ["${id}"]
       }
       await vi.waitFor(() =>
         expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+      )
+      expect(projectFilesMocks.collect).toHaveBeenCalledWith(
+        expect.objectContaining({
+          selectedFilePath: file.path,
+          selectedFileContents: expected,
+        })
       )
       files.resolve([])
       await vi.waitUntil(

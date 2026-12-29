@@ -550,6 +550,7 @@ class SessionController implements ZookeeperSessionController {
       return new ZookeeperEditPatchHistory(
         {
           findEditor: (path) => {
+            if (host.isDetached?.()) return
             const documents = host.documents?.()
             const current = documents?.editors.find(
               (item) => item.src.peek() === path
@@ -1389,8 +1390,7 @@ class SessionController implements ZookeeperSessionController {
     if ('projectHost' in this.deps) {
       const shell = this.shellContext()
       if (shell) return { ...shell, live: undefined, shell: true }
-      // A prior turn may have edited the saved file while this chat was
-      // in the background. Use the original file, but reread its contents.
+      // Keep the original file identity and resolve its current contents below.
       if (fallback && this.deps.projectHost.isDetached?.())
         return { ...fallback, live: undefined, shell: false }
       return
@@ -1400,6 +1400,22 @@ class SessionController implements ZookeeperSessionController {
       return { ...projectContextFor(live, this.editor), live, shell: false }
     if (fallback && !this.getZdsProject())
       return { ...fallback, live: undefined, shell: false }
+  }
+
+  private async detachedContents(path: string) {
+    if ('projectHost' in this.deps) {
+      const documents = this.deps.projectHost.documents?.()
+      const editor = documents?.editors.find(
+        (item) =>
+          item.src.peek() === path && !item.binary && !item.signal.aborted
+      )
+      if (editor && documents) {
+        const state = documents.saving.state(editor).peek()
+        if (state.dirty || state.saving) return editor.contents.peek()
+      }
+    }
+    // A previous response may have changed a clean file in the background.
+    return readTextFile(this.deps.fileOperations, path)
   }
 
   private collectFiles(
@@ -1494,7 +1510,7 @@ class SessionController implements ZookeeperSessionController {
       if (!this.active || !isCurrent() || !isValidContext()) return false
       revision = savedRevision()
       if (!zdsProject && !context.shell && !context.isBinary) {
-        editorCode = await readTextFile(this.deps.fileOperations, editorPath)
+        editorCode = await this.detachedContents(editorPath)
       }
       const promptInputs = await Promise.all([
         this.collectFiles(context, editorCode, {
@@ -2076,7 +2092,7 @@ class SessionController implements ZookeeperSessionController {
     const files =
       zdsProject || context.shell || context.isBinary
         ? this.collectFiles(context, context.code ?? '')
-        : readTextFile(this.deps.fileOperations, path).then((code) =>
+        : this.detachedContents(path).then((code) =>
             this.collectFiles(context, code)
           )
     void files

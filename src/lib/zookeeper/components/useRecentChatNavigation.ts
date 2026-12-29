@@ -39,7 +39,7 @@ import {
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
 import { routerService } from '@src/lib/navigation/registry/contract'
-import type { Entry } from '@src/lib/navigation/entry'
+import type { Entry, Navigate } from '@src/lib/navigation/entry'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
 type ChatRequest =
@@ -135,19 +135,21 @@ export function useRecentChatNavigation() {
         : { ...destination.state }
     let opened = false
     await visit(
-      destination.href,
-      state,
       outgoing,
-      () => {
-        const reason = guards?.destinationBlocker()
-        if (reason) {
-          explain(reason)
-          return
-        }
-        sessions.select(project, conversationId)
-        opened = true
-      },
-      action.kind === 'conversation' ? 'saved' : 'draft'
+      action.kind === 'conversation' ? 'saved' : 'draft',
+      (navigate) =>
+        navigate(destination.href, {
+          state,
+          onCommit() {
+            const reason = guards?.destinationBlocker()
+            if (reason) {
+              explain(reason)
+              return
+            }
+            sessions.select(project, conversationId)
+            opened = true
+          },
+        })
     )
     if (opened && action.kind === 'picker') reveal('ttc')
     return opened
@@ -156,16 +158,15 @@ export function useRecentChatNavigation() {
   // Only saved chats can open during a reply, and local result writes must
   // finish in the selected project.
   async function visit(
-    href: string,
-    state: NonNullable<Entry['state']>,
     outgoing: ReadonlySignal<ChatActivity | undefined> | undefined,
-    onCommit: () => void,
-    destination: 'saved' | 'draft' | 'home'
+    destination: 'saved' | 'draft' | 'home',
+    run: (navigate: Navigate) => void | Promise<void>
   ) {
     if (!router || !sessions) return
     const existingDraft = sessions.draftRequest.peek()
     const homeRevision = sessions.homeChat.peek().revision
     let superseded = false
+    let state: Entry['state']
     const stop = effect(() => {
       const draft = sessions.draftRequest.value
       const selectedHome = sessions.homeChat.value.revision !== homeRevision
@@ -177,6 +178,7 @@ export function useRecentChatNavigation() {
       if (!blocked && !selectedHome && (!draft || draft === existingDraft))
         return
       superseded = true
+      if (!state) return
       router.cancelPending((entry) => {
         if (entry.state !== state) return false
         const reason = blocked && chatBlocker(source)
@@ -184,9 +186,13 @@ export function useRecentChatNavigation() {
         return true
       })
     })
-    const open = () => {
-      if (!superseded) return router.navigate(href, { state, onCommit })
-    }
+    // A view transition can defer the start of navigation past a new prompt.
+    const open = () =>
+      run((href, options) => {
+        if (superseded) return
+        state = options?.state
+        return router.navigate(href, options)
+      })
     try {
       if (destination === 'home' && preview)
         await returnToHomeChat(registry, open)
@@ -198,9 +204,11 @@ export function useRecentChatNavigation() {
   async function openDesignDraft() {
     if (!tabs?.canNavigate.peek() || !sessions || !auth.isLoggedIn.peek())
       return false
-    await tabs.openGlobal(
-      { kind: 'designDraft' },
-      draftTab ? 'home.composer' : undefined
+    await visit(chat?.controller, 'draft', (navigate) =>
+      tabs.openGlobal(
+        { kind: 'designDraft', navigate },
+        draftTab ? 'home.composer' : undefined
+      )
     )
     return tabs.items
       .peek()
@@ -241,15 +249,14 @@ export function useRecentChatNavigation() {
                 })
               : undefined,
         }
-        await visit(
-          href,
-          state,
-          chat?.controller,
-          () => {
-            sessions.startHomeChat()
-            opened = true
-          },
-          'home'
+        await visit(chat?.controller, 'home', (navigate) =>
+          navigate(href, {
+            state,
+            onCommit() {
+              sessions.startHomeChat()
+              opened = true
+            },
+          })
         )
         if (!opened) return false
       } else sessions.startHomeChat()

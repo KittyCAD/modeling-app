@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
+import type { Navigate } from '@src/lib/navigation/entry'
 import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { libraryView } from '@src/lib/workspaces/presets'
 import { PATHS } from '@src/lib/navigation/paths'
@@ -186,7 +187,7 @@ export function createTabActions(
     openGlobal: async (
       target:
         | string
-        | { kind: 'designDraft' }
+        | { kind: 'designDraft'; navigate?: Navigate }
         | { kind: 'destination'; workspace: string; fresh?: boolean },
       areaId?: string,
       params?: Record<string, string>
@@ -242,7 +243,9 @@ export function createTabActions(
           (existing && !store.items.peek().includes(existing))
         )
           return
-        return router.navigate(href, {
+        const navigate =
+          draft && target.navigate ? target.navigate : router.navigate
+        return navigate(href, {
           state: areaId
             ? { ...state, revealArea: store.requestArea(href, areaId) }
             : state,

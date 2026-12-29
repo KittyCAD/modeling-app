@@ -439,6 +439,7 @@ export function connectApplication(
     ...transport,
     accountId: deps.accountId,
     savingResults: computed(() => results.value?.saving.value ?? false),
+    detach: consent.endTurn,
     endTurn() {
       consent.endTurn()
       results.peek()?.cancelExpected()
