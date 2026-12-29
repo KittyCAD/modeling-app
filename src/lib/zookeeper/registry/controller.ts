@@ -95,6 +95,11 @@ interface PendingTurn extends QuickPromptPreview {
 
 export interface LegacyZookeeperSessionControllerDependencies {
   accountId?: ReadonlySignal<string | undefined>
+  canResumeConversation?: (
+    id: string,
+    token: string,
+    signal: AbortSignal
+  ) => Promise<boolean>
   reasoningModes?: ReasoningModes
   notifications?: ReadonlySignal<Notifications | undefined>
   apiToken: string
@@ -219,6 +224,7 @@ export interface ZookeeperSessionController {
   readonly queue: ReadonlySignal<readonly QueuedMessage[]>
   readonly queuedPromptCounts: ReadonlySignal<ReadonlyMap<string, number>>
   readonly showManualConnect: ReadonlySignal<boolean>
+  readonly conversationLookupFailed: ReadonlySignal<boolean>
   cancel(): void
   cancelQueuedQuickPrompt(conversationId: string): boolean
   checkBillingAccess(): void
@@ -392,6 +398,8 @@ class SessionController implements ZookeeperSessionController {
     if (!this.lookupLoaded || !this.savedConversationId)
       return this.savedConversationId ?? null
   }
+  private readonly retryLookup = signal<(() => void) | undefined>()
+  readonly conversationLookupFailed = computed(() => !!this.retryLookup.value)
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
@@ -1095,6 +1103,12 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.showManualConnectSignal.value = false
+    const retry = this.retryLookup.peek()
+    if (retry) {
+      this.retryLookup.value = undefined
+      retry()
+      return
+    }
     const snapshot = this.actor.getSnapshot()
     const actorConversationId = snapshot.context.conversationId
     if (actorConversationId === undefined && !this.lookupLoaded) {
@@ -1170,6 +1184,9 @@ class SessionController implements ZookeeperSessionController {
   private selectDuringLookup(conversationId: string | undefined) {
     if (this.lookupLoaded || !this.active || !('projectHost' in this.deps))
       return false
+    // Once history has arrived, a pending ownership check belongs only
+    // to automatic resume. A normal switch invalidates it and its retry.
+    if (this.conversationIdsSignal.peek().length) return false
     this.useHistorySelection = false
     this.savedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
@@ -1219,6 +1236,7 @@ class SessionController implements ZookeeperSessionController {
     this.pendingTurn.value = undefined
     this.lookupLoaded = true
     this.useHistorySelection = false
+    this.retryLookup.value = undefined
     this.savedConversationId = conversationId
     this.lastSavedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
@@ -1563,7 +1581,10 @@ class SessionController implements ZookeeperSessionController {
       abruptlyClosed,
     } = snapshot.context
     this.currentConversationIdSignal.value =
-      id ?? ('projectHost' in this.deps ? this.savedConversationId : undefined)
+      id ??
+      ('projectHost' in this.deps || !this.lookupLoaded
+        ? this.savedConversationId
+        : undefined)
     const pending = this.pendingTurn.peek()
     if (pending) {
       const sending = snapshot.matches({
@@ -1873,7 +1894,42 @@ class SessionController implements ZookeeperSessionController {
       this.conversationIdsSignal.value = ids
       // Only a retained opening can supply a prior selection. A fresh reload
       // still honors the project's New Chat preference.
-      finish(retained && ids.includes(retained) ? retained : resumeId)
+      const id = retained && ids.includes(retained) ? retained : resumeId
+      const check = this.deps.canResumeConversation
+      if (
+        !check ||
+        !id ||
+        id === uuidNIL ||
+        !this.useHistorySelection ||
+        this.deps.background
+      ) {
+        finish(id)
+        return
+      }
+      const verify = async () => {
+        const token = this.apiToken
+        try {
+          const owned = await check(id, token, this.lifetime.signal)
+          if (token === this.apiToken) {
+            finish(owned ? id : undefined)
+            return
+          }
+        } catch (error) {
+          if (!this.active || this.lookupLoaded) {
+            return
+          }
+          reportRejection(error)
+        }
+        if (!this.active || this.lookupLoaded) {
+          return
+        }
+        // Only a completed lookup can rule out a saved conversation.
+        this.savedConversationId = id
+        this.currentConversationIdSignal.value = id
+        this.reconnectAfterLookup = false
+        this.retryLookup.value = () => void verify()
+      }
+      void verify()
     }
     if (this.deps.background) {
       applyHistory(
