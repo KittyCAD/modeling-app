@@ -3,7 +3,11 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
 import jsonExtension from '@src/lib/json/registry'
-import { currentCompletions, startCompletion } from '@codemirror/autocomplete'
+import {
+  closeCompletion,
+  currentCompletions,
+  startCompletion,
+} from '@codemirror/autocomplete'
 import { foldable } from '@codemirror/language'
 import { kclExtensions } from '@src/lib/kcl/lsp/extensions'
 import { diagnosticCount } from '@codemirror/lint'
@@ -47,6 +51,10 @@ function server() {
       }
       messages.push(request)
       if (request.id === undefined) return
+      if (request.method === 'textDocument/signatureHelp') {
+        queueMicrotask(() => receive({ id: request.id, result: null }))
+        return
+      }
       const result =
         request.method === 'initialize'
           ? {
@@ -54,6 +62,7 @@ function server() {
                 textDocumentSync: 1,
                 completionProvider: {},
                 foldingRangeProvider: true,
+                signatureHelpProvider: {},
               },
             }
           : request.method === 'textDocument/foldingRange'
@@ -240,6 +249,37 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
     requireSuccess(editors.openEditor('/one/another.kcl', ''))
     editors.closeAreaGroup(second.id)
     await vi.waitFor(() => expect(client.messages('didClose')).toHaveLength(1))
+  } finally {
+    await registry.dispose()
+  }
+})
+
+it('requests KCL signature help between typed parentheses but not on paste', async () => {
+  const { registry, workers, editors } = await setup()
+  try {
+    const editor = requireSuccess(
+      editors.openEditor('/one/main.kcl', 'a = pow')
+    )
+    const view = requireSuccess(
+      editors.createAreaGroup(editor)
+    ).codeView.peek()!
+    const client = server()
+    workers[0].publish({ ...client, extensions: kclExtensions() })
+    await vi.waitFor(() => expect(client.messages('didOpen')).toHaveLength(1))
+    const pair = {
+      changes: { from: 7, insert: '()' },
+      selection: { anchor: 8 },
+    }
+    view.dispatch({ ...pair, userEvent: 'input.paste' })
+    expect(client.messages('signatureHelp')).toHaveLength(0)
+    view.dispatch({ changes: { from: 7, to: 9 } })
+    view.dispatch({ ...pair, userEvent: 'input.type' })
+    closeCompletion(view)
+    await vi.waitFor(() =>
+      expect(client.messages('signatureHelp')).toMatchObject([
+        { position: { line: 0, character: 8 } },
+      ])
+    )
   } finally {
     await registry.dispose()
   }
