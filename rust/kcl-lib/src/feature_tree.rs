@@ -74,6 +74,11 @@ impl FeatureTreeReader {
         self.history.count()
     }
 
+    #[cfg(feature = "integration-test-history")]
+    pub fn raw_history_for_tests(&self) -> &OperationsByModule {
+        &self.history
+    }
+
     pub fn numeric_variables(&self) -> Vec<NumericVariable<'_>> {
         self.numeric_declarations
             .get_or_init(|| {

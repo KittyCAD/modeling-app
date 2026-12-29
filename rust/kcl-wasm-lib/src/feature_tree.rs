@@ -23,6 +23,12 @@ fn node_id(value: JsValue) -> Option<FeatureTreeNodeId> {
 
 #[wasm_bindgen]
 impl WasmFeatureTreeReader {
+    #[cfg(feature = "integration-test-history")]
+    #[wasm_bindgen(js_name = getRawHistoryForTests)]
+    pub fn get_raw_history_for_tests(&self) -> Result<JsValue, JsValue> {
+        serialize(self.0.raw_history_for_tests())
+    }
+
     #[wasm_bindgen(js_name = getOperationCount)]
     pub fn get_operation_count(&self) -> usize {
         self.0.operation_count()

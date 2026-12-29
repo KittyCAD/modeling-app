@@ -158,6 +158,9 @@ Integration tests will be slower, require more dependencies, and could be flaky.
       - ends with `*.spec.*`
       - Any code that requires the Wasm blob loaded into memory
       - Any code that requires engine connection lite (websocket)
+      - Vitest builds a separate KCL Wasm package in `.vite/kcl-wasm-integration`
+        using `wasm-pack`. Only this package can export raw operation history on
+        demand for test fixtures; application builds do not enable that feature.
 - Playwright [config](./playwright.config.ts)
   - Code written under `/e2e/*/*`
   - ends with `*.spec.*`

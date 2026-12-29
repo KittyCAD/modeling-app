@@ -1,5 +1,6 @@
 // @ts-ignore: No types available
 import { lezer } from '@lezer/generator/rollup'
+import { resolve } from 'node:path'
 import tsconfigPaths from 'vite-tsconfig-paths'
 import { defineConfig } from 'vitest/config'
 import { wasmFactory } from './vite.wasm-factory'
@@ -61,9 +62,27 @@ export default defineConfig({
       },
       {
         extends: true,
+        resolve: {
+          alias: [
+            {
+              find: /^@rust\/kcl-wasm-lib\/pkg\/kcl_wasm_lib(?=\?|$)/,
+              replacement: resolve(
+                '.vite/kcl-wasm-integration/kcl_wasm_lib.js'
+              ),
+            },
+          ],
+        },
         test: {
           name: 'integration',
-          setupFiles: ['./src/test-setup/integrationBilling.ts'],
+          globalSetup: [
+            './src/test-setup/global-setup.ts',
+            './src/test-setup/integration-wasm-build.ts',
+          ],
+          setupFiles: [
+            './src/setupTests.ts',
+            './src/test-setup/integrationBilling.ts',
+            './src/test-setup/integration-wasm-loader.ts',
+          ],
           include: [
             'src/**/*.spec.{js,mjs,cjs,ts,mts,cts,jsx,tsx}',
             'packages/plankton/src/**/*.spec.{js,mjs,cjs,ts,mts,cts,jsx,tsx}',

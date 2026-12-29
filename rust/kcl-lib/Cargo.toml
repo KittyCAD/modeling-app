@@ -49,6 +49,8 @@ engine = []
 pyo3 = ["dep:pyo3", "dep:pyo3-stub-gen"]
 # Test-only compiler hooks used by the standalone language-server crate.
 lsp-test-util = []
+# Enables the raw history accessor for the separate Vitest Wasm package.
+integration-test-history = []
 # For debugging.
 snapshot-engine-responses = []
 
