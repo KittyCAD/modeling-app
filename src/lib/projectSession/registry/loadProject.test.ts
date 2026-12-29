@@ -636,7 +636,7 @@ describe('cloud project loader', () => {
       expect(loadAndValidateSettings).not.toHaveBeenCalled()
     }
   )
-  async function setupCloud() {
+  async function setupCloud(entrypoint = 'main.kcl') {
     const app = new App(App.getDefaultSystems())
     const registry = new Registry()
     const readFile = vi.fn(async () =>
@@ -682,7 +682,7 @@ describe('cloud project loader', () => {
         name: 'api-id',
         path,
         children: [
-          { name: 'main.kcl', path: `${path}/main.kcl`, children: null },
+          { name: entrypoint, path: `${path}/${entrypoint}`, children: null },
           { name: 'notes.md', path: `${path}/notes.md`, children: null },
         ],
       },
@@ -695,7 +695,7 @@ describe('cloud project loader', () => {
     const tabs = registry.required(workspaceTabsService)
     const loadTab = async (
       versionId?: string,
-      path = 'main.kcl',
+      path = entrypoint,
       signal?: AbortSignal
     ) => {
       const project = { kind: 'cloud' as const, id: 'api-id', versionId }
@@ -769,6 +769,53 @@ describe('cloud project loader', () => {
     projects.suspend()
     expect(original.signal.aborted).toBe(true)
   })
+
+  it.each([
+    ['opens the new entrypoint', ''],
+    ['rejects an explicit link to the missing file', '&file=part.kcl'],
+  ])(
+    '%s when the entrypoint changes while Home loads settings',
+    async (_, link) => {
+      const { app, registry, projects, loadTab, readFile } =
+        await setupCloud('part.kcl')
+      onTestFinished(() => registry.dispose())
+      const original = await loadTab(undefined, 'notes.md')
+      projects.suspend()
+      readFile.mockClear()
+      const root = original.project.peek().contents.path
+      prepareSettings.mockImplementationOnce(async () => {
+        expect(
+          projects.applyFileMutation(original, {
+            type: 'renamed',
+            source: root + '/part.kcl',
+            destination: root + '/main.kcl',
+          })
+        ).toBeUndefined()
+        return { applyToSession: vi.fn((_lifetime: AbortSignal) => undefined) }
+      })
+      const loading = loadProject(
+        app,
+        { type: 'cloud', projectId: 'api-id' },
+        {
+          url: new URL(
+            'https://app.zoo.dev/project/api-id?workspace=home.preview' + link
+          ),
+          signal: new AbortController().signal,
+        }
+      )
+      if (link) {
+        await expect(loading).rejects.toThrow(
+          'The requested file is unavailable'
+        )
+        expect(readFile).not.toHaveBeenCalled()
+        expect(projects.currentSession.peek()).toBeUndefined()
+      } else {
+        await expect(loading).resolves.toBeUndefined()
+        expect(readFile).toHaveBeenCalledExactlyOnceWith(root + '/main.kcl')
+        expect(projects.currentSession.peek()).toBe(original)
+      }
+    }
+  )
 
   it('does not reactivate a retained revision that expires during settings preparation', async () => {
     const { app, registry, projects, loadTab, account, readFile } =

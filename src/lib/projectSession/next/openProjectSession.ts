@@ -91,15 +91,15 @@ export async function openProjectSession(
         if (isErr(error)) return Promise.reject(error)
       }
     }
-    const project = opening.project.peek()
-    const file = projectRouteFile(target, project)
-    if (isErr(file)) return Promise.reject(file)
     const settings =
       projects.currentSession.peek() === opening
         ? undefined
-        : await prepareSettings(project)
+        : await prepareSettings(opening.project.peek())
     signal.throwIfAborted()
     if (!ownsServices() || opening.signal.aborted) return 'superseded'
+    // A background reply can replace the entrypoint while settings load.
+    const file = projectRouteFile(target, opening.project.peek())
+    if (isErr(file)) return Promise.reject(file)
     return finishOpening(opening, file, settings)
   }
 
