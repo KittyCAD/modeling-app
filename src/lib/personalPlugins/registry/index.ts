@@ -50,7 +50,10 @@ const commandAdapter: PersonalContributionAdapter = {
 
 // Create one host per account. Sessions share its registry slot and adapters,
 // while each plugin runs in a separate VM.
-export const createPersonalPluginsExtension = (storage: PluginStorage) =>
+export const createPersonalPluginsExtension = (
+  storage: PluginStorage,
+  account?: AbortSignal
+) =>
   factory({
     dependencies: { enqueue: registryReplacements },
     create: ({ enqueue }, scope) => {
@@ -100,8 +103,20 @@ export const createPersonalPluginsExtension = (storage: PluginStorage) =>
           toast(message)
         },
       })
+      let closing: Promise<void> | undefined
+      function close() {
+        // Reject queued publications before waiting for their sessions. Account
+        // removal can itself be holding the registry queue.
+        lifetime.abort()
+        return (closing ??= installations.dispose())
+      }
+      const revoke = () => {
+        void close().catch(reportRejection)
+      }
       return {
         start: () => {
+          if (account?.aborted) return revoke()
+          account?.addEventListener('abort', revoke, { once: true })
           void installations.restore().catch(reportRejection)
         },
         items: [
@@ -109,11 +124,9 @@ export const createPersonalPluginsExtension = (storage: PluginStorage) =>
           provide(personalPluginsService, installations),
           contribute(personalContributionAdaptersFacet, () => commandAdapter),
         ],
-        dispose: async () => {
-          // Account removal is itself a replacement. Release queued publications
-          // before waiting for the sessions that submitted them.
-          lifetime.abort()
-          await installations.dispose()
+        dispose: () => {
+          account?.removeEventListener('abort', revoke)
+          return close()
         },
       }
     },
@@ -131,23 +144,25 @@ export const accountPlugins = factory({
       start: () =>
         effect(() => {
           const owner = current.value
-          let stale = false
+          const account = new AbortController()
           void enqueue(async () => {
             // A sign-out or a second account switch can overtake this request.
-            if (stale || current.peek() !== owner) return
+            if (account.signal.aborted || current.peek() !== owner) return
             await scope.replace(
               active,
               owner
                 ? [
                     createPersonalPluginsExtension(
-                      resourcePluginStorage(owner.directory)
+                      resourcePluginStorage(owner.directory),
+                      account.signal
                     ),
                   ]
                 : []
             )
           }).catch(reportRejection)
           return () => {
-            stale = true
+            // A retained command must stop working even if removal has to wait.
+            account.abort()
           }
         }),
     }

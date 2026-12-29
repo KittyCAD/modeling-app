@@ -101,6 +101,7 @@ describe('plugin development sessions', () => {
       publication.resolve(undefined)
       await Promise.all([starting, stopping])
       expect(session.status.value).toBe('Stopped')
+      expect(session.running.value).toBe(false)
     } finally {
       publication.resolve(undefined)
       await session.dispose()

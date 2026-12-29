@@ -1,5 +1,7 @@
 import { signal } from '@preact/signals-core'
-import { Registry } from 'plankton'
+import { runCommand } from '@src/lib/commands/operation'
+import { registryReplacements } from '@src/lib/registryReplacements/registry/coordination'
+import { factory, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import {
   personalDirectory,
@@ -43,7 +45,16 @@ it('withdraws commands on sign-out and restores grants only for the original acc
   }
   const registry = new Registry()
   try {
-    await registry.configure([accountPlugins])
+    const release = Promise.withResolvers<undefined>()
+    let block!: () => Promise<undefined>
+    const blocker = factory({
+      dependencies: { enqueue: registryReplacements },
+      create({ enqueue }) {
+        block = () => enqueue(() => release.promise)
+        return {}
+      },
+    })
+    await registry.configure([accountPlugins, blocker])
     open('alice')
     await vi.waitFor(() =>
       expect(registry.optional(personalPluginsService)?.ready.value).toBe(true)
@@ -58,7 +69,16 @@ it('withdraws commands on sign-out and restores grants only for the original acc
     )
     await alice.settled()
     expect(registry.get(commandsFacet)).toHaveLength(1)
-    owner.value = undefined
+    const [retained] = registry.get(commandsFacet)
+    const waiting = block()
+    try {
+      owner.value = undefined
+      expect(registry.get(commandsFacet)).toContain(retained)
+      expect(await runCommand(retained)).toBeInstanceOf(Error)
+    } finally {
+      release.resolve(undefined)
+      await waiting
+    }
     await vi.waitFor(() =>
       expect(registry.optional(personalPluginsService)).toBeUndefined()
     )

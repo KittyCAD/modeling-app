@@ -85,9 +85,10 @@ export function createPluginSession(
         error = await publish(next, target, approved.grants)
       } catch (cause) {
         error = isErr(cause) ? cause : new Error(String(cause))
-      } finally {
-        candidate = undefined
       }
+      // stop() may have revoked this candidate while the registry was busy.
+      if (candidate !== next) return
+      candidate = undefined
       if (error) {
         next.dispose()
         status.value = error.message
@@ -123,6 +124,7 @@ export function createPluginSession(
       approval = undefined
       generation++
       candidate?.dispose()
+      candidate = undefined
       runtime?.dispose()
       return enqueue(async () => {
         const error = await publish(undefined)
