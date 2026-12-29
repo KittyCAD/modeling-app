@@ -29,6 +29,13 @@ sketch001 = sketch(on = XY) {
 }
 region001 = region(segments = [sketch001.circle1])`
 
+const parameterCode = filletCode
+  .replace('sketch001 = sketch', 'blockHeight = 12mm\nsketch001 = sketch')
+  .replace(
+    'extrude001 = extrude(region001, length = -12mm)',
+    'extrude001 = extrude(region001, length = blockHeight)'
+  )
+
 test.describe(
   'Local modeling requests in the Zookeeper panel',
   { tag: ['@desktop', '@macos', '@localRenderer', '@zookeeper'] },
@@ -74,6 +81,43 @@ test.describe(
 
       await editor.expectEditor.toContain('fillet001 = fillet(')
       await expect(page.getByTestId('local-modeling-suggestion')).toHaveCount(0)
+      await expect(modelingDialog.locator).toHaveCount(0)
+    })
+
+    test('applies a symmetric Chamfer to a selected edge', async ({
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      copilot,
+      modelingDialog,
+    }) => {
+      test.setTimeout(300_000)
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await editor.openPane()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', filletCode)
+      )
+      await editor.closePane()
+      await resetView(scene)
+      const [clickEdge] = await scene.makeSelectionHelpers({
+        kind: 'edge',
+        index: 4,
+      })
+      await clickEdge()
+      await expect(toolbar.selectionStatus).toContainText('1 edge')
+
+      await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await expect(page.getByText('Mini ready')).toBeVisible({
+        timeout: 300_000,
+      })
+      await copilot.conversationInput.fill('mini: Bevel these edges by 2 mm')
+      await copilot.submitButton.click()
+
+      await editor.expectEditor.toContain('chamfer001 = chamfer(')
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
@@ -209,6 +253,31 @@ test.describe(
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
+    test('edits one named numeric parameter without geometry selection', async ({
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      copilot,
+      page,
+    }) => {
+      test.setTimeout(300_000)
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await editor.openPane()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', parameterCode)
+      )
+      await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await expect(page.getByText('Mini ready')).toBeVisible({
+        timeout: 300_000,
+      })
+      await copilot.conversationInput.fill('mini: Change blockHeight to 25 mm')
+      await copilot.submitButton.click()
+
+      await editor.expectEditor.toContain('blockHeight = 25mm')
+    })
+
     test('rejects an unsupported mini request without changing KCL', async ({
       page,
       homePage,
@@ -226,10 +295,10 @@ test.describe(
         timeout: 300_000,
       })
 
-      await copilot.conversationInput.fill('mini: Chamfer this edge by 2 mm')
+      await copilot.conversationInput.fill('mini: Drill a 2 mm hole')
       await copilot.submitButton.click()
       await expect(
-        page.getByText(/Describe one Fillet, Shell, Extrude, or Appearance/)
+        page.getByText(/Describe one supported modeling edit/)
       ).toBeVisible({ timeout: 300_000 })
       expect(await editor.getCurrentCode()).toBe(originalCode)
     })

@@ -11,6 +11,9 @@ const resolveArguments = vi.hoisted(() => vi.fn())
 const getBodiesFromArtifactGraph = vi.hoisted(() => vi.fn())
 const getCodeRefsByArtifactId = vi.hoisted(() => vi.fn())
 const indexHideOperations = vi.hoisted(() => vi.fn())
+const enterEditFlow = vi.hoisted(() => vi.fn())
+const stringToKclExpression = vi.hoisted(() => vi.fn())
+const waitForNextExecution = vi.hoisted(() => vi.fn())
 const kclManager = vi.hoisted(() => ({
   ast: {},
   artifactGraph: {},
@@ -19,6 +22,7 @@ const kclManager = vi.hoisted(() => ({
   lastSuccessfulCode: 'original KCL',
   operations: [] as Operation[],
   execStateSignal: { value: { operations: { map: {} } } },
+  waitForNextExecution,
 }))
 
 vi.mock('@src/components/ModelingDialog/arguments', () => ({
@@ -33,7 +37,8 @@ vi.mock('@src/lang/std/artifactGraph', () => ({
   getCodeRefsByArtifactId,
 }))
 
-vi.mock('@src/lib/operations', () => ({ indexHideOperations }))
+vi.mock('@src/lib/operations', () => ({ indexHideOperations, enterEditFlow }))
+vi.mock('@src/lib/kclHelpers', () => ({ stringToKclExpression }))
 
 vi.mock('@src/lib/boot', () => ({
   app: {
@@ -50,6 +55,7 @@ vi.mock('@src/lib/boot', () => ({
       },
     },
     rustContext: {},
+    project: { executingEditor: { peek: () => kclManager } },
   },
 }))
 
@@ -65,6 +71,9 @@ beforeEach(() => {
   getBodiesFromArtifactGraph.mockReset()
   getCodeRefsByArtifactId.mockReset()
   indexHideOperations.mockReset().mockReturnValue(new Map())
+  enterEditFlow.mockReset()
+  stringToKclExpression.mockReset()
+  waitForNextExecution.mockReset()
   kclManager.code = 'original KCL'
   kclManager.lastSuccessfulCode = 'original KCL'
   kclManager.operations = []
@@ -114,7 +123,7 @@ function selectedBody(id: string): Selections {
   } as unknown as Selections
 }
 
-function prepareAppearance() {
+function prepareModelingCommand(name: string, selectionArgument = 'objects') {
   const selection = {
     graphSelections: [{ engineEntityId: 'selected-solid' }],
     otherSelections: [],
@@ -124,8 +133,8 @@ function prepareAppearance() {
   const modelActor = {
     getSnapshot: () => ({
       matches: (state: string) => state === modelState,
-      _nodes: [{ ownEvents: ['Appearance'] }],
-      can: (event: { type: string }) => event.type === 'Appearance',
+      _nodes: [{ ownEvents: [name] }],
+      can: (event: { type: string }) => event.type === name,
       context: { kclManager },
     }),
     subscribe: (observer: { next: (snapshot: unknown) => void }) => {
@@ -134,10 +143,10 @@ function prepareAppearance() {
     },
   }
   const command = {
-    name: 'Appearance',
+    name,
     groupId: 'modeling',
     useModelingDialog: true,
-    args: { objects: { inputType: 'selection' } },
+    args: { [selectionArgument]: { inputType: 'selection' } },
     machineActor: modelActor,
   }
   let commandState = 'Closed'
@@ -191,7 +200,168 @@ function prepareAppearance() {
   return { selection, emitCommand, emitModel }
 }
 
+const prepareAppearance = () => prepareModelingCommand('Appearance')
+
 describe('local modeling application', () => {
+  test.each([
+    ['Chamfer', 'selection', 'length', '2mm', 'Applying chamfer'],
+    ['Offset plane', 'plane', 'offset', '-10mm', 'Applying offset plane'],
+    ['Translate', 'objects', 'x', '5mm', 'Applying translate'],
+    ['Rotate', 'objects', 'angle', '30deg', 'Applying rotate'],
+    ['Scale', 'objects', 'factor', '1.2', 'Applying scale'],
+  ] as const)(
+    'submits the selected %s command with its native argument',
+    async (command, selectionArgument, argument, expression, applyingState) => {
+      const { selection, emitCommand, emitModel } = prepareModelingCommand(
+        command,
+        selectionArgument
+      )
+      const application = applyLocalModelingSuggestion(
+        {
+          command,
+          argument,
+          expression,
+          scope: 'selected',
+          ...(command === 'Rotate' ? { axis: 'Z' as const } : {}),
+        },
+        selection,
+        undefined,
+        () => undefined
+      )
+      await vi.waitFor(() =>
+        expect(sendCommand).toHaveBeenCalledWith({
+          type: 'Submit command programmatically',
+          data: {
+            argumentsToSubmit: {
+              [selectionArgument]: selection,
+              [argument]: expression,
+              ...(command === 'Rotate' ? { axis: 'Z' } : {}),
+            },
+          },
+        })
+      )
+      emitModel(applyingState)
+      emitCommand('Closed', {
+        selectedCommand: undefined,
+        programmaticSubmission: false,
+      })
+      kclManager.code = `${command} applied`
+      kclManager.lastSuccessfulCode = kclManager.code
+      emitModel('idle')
+      expect(await application).toEqual({ status: 'submitted' })
+    }
+  )
+
+  test.each([
+    ['opacity', '40'],
+    ['color', '#0000FF'],
+  ] as const)(
+    'changes %s while preserving an existing material appearance',
+    async (argument, expression) => {
+      const { emitCommand, emitModel } = prepareAppearance()
+      const selection = selectedBody('body-1')
+      filterDialogSelection.mockReturnValue(selection)
+      kclManager.operations = [appearanceOperation(['body-1'], ['roughness'])]
+      enterEditFlow.mockResolvedValue({
+        type: 'Find and select command',
+        data: {
+          name: 'Appearance',
+          groupId: 'modeling',
+          argDefaultValues: {
+            objects: selection,
+            color: '#00FF00',
+            roughness: '25',
+            nodeToEdit: [['body', '']],
+          },
+        },
+      })
+      const application = applyLocalModelingSuggestion(
+        {
+          command: 'Appearance',
+          argument,
+          expression,
+          scope: 'selected',
+        },
+        selection,
+        undefined,
+        () => undefined
+      )
+      await vi.waitFor(() =>
+        expect(sendCommand).toHaveBeenCalledWith({
+          type: 'Submit command programmatically',
+          data: {
+            argumentsToSubmit: {
+              objects: selection,
+              color: argument === 'color' ? expression : '#00FF00',
+              roughness: '25',
+              ...(argument === 'opacity' ? { opacity: expression } : {}),
+              nodeToEdit: [['body', '']],
+            },
+          },
+        })
+      )
+      emitModel('Applying appearance')
+      emitCommand('Closed', {
+        selectedCommand: undefined,
+        programmaticSubmission: false,
+      })
+      kclManager.code = `appearance ${argument} ${expression}`
+      kclManager.lastSuccessfulCode = kclManager.code
+      emitModel('idle')
+      expect(await application).toEqual({ status: 'submitted' })
+    }
+  )
+
+  test('edits one named numeric parameter through its existing code command', async () => {
+    const onSubmit = vi.fn(() => {
+      kclManager.code = 'blockHeight = 25mm'
+      kclManager.lastSuccessfulCode = kclManager.code
+    })
+    commandSnapshot.mockReturnValue({
+      matches: (state: string) => state === 'Closed',
+      context: {
+        commands: [{ groupId: 'code', name: 'parameter.edit', onSubmit }],
+      },
+    })
+    kclManager.operations = [
+      {
+        type: 'VariableDeclaration',
+        name: 'blockHeight',
+        value: { type: 'Number' },
+        nodePath: {
+          steps: [
+            { type: 'ProgramBodyItem', index: 0 },
+            { type: 'VariableDeclaration' },
+          ],
+        },
+      } as unknown as Operation,
+    ]
+    stringToKclExpression.mockResolvedValue({
+      valueAst: { type: 'Literal', value: 25 },
+      valueCalculated: '25mm',
+      valueText: '25mm',
+    })
+    waitForNextExecution.mockResolvedValue('completed')
+    expect(
+      await applyLocalModelingSuggestion(
+        {
+          command: 'parameter.edit',
+          argument: 'value',
+          expression: '25mm',
+          scope: 'named',
+          targetName: 'blockHeight',
+        },
+        { graphSelections: [], otherSelections: [] },
+        undefined,
+        () => undefined
+      )
+    ).toEqual({ status: 'submitted' })
+    expect(onSubmit).toHaveBeenCalledWith({
+      nodeToEdit: expect.any(Array),
+      value: expect.objectContaining({ valueText: '25mm' }),
+    })
+  })
+
   test('recolors the same solid by editing its latest color feature', async () => {
     const { emitCommand, emitModel } = prepareAppearance()
     const selection = selectedBody('body-1')
@@ -242,7 +412,6 @@ describe('local modeling application', () => {
   test.each([
     ['a different solid', [appearanceOperation(['body-2'])]],
     ['a shared color feature', [appearanceOperation(['body-1', 'body-2'])]],
-    ['a material feature', [appearanceOperation(['body-1'], ['metalness'])]],
     [
       'a later overlapping color feature',
       [

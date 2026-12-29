@@ -48,6 +48,23 @@ describe('Zookeeper panel research router', () => {
         hasSelection: true,
       })
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+    expect(
+      routeZookeeperPrompt('Bevel these edges by 2 mm', true, {
+        modelReady: true,
+        hasSelection: true,
+      })
+    ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+    expect(
+      routeZookeeperPrompt('Move this body 5 mm along X', true, {
+        modelReady: true,
+        hasSelection: true,
+      })
+    ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+    expect(
+      routeZookeeperPrompt('Change blockHeight to 25 mm', true, {
+        modelReady: true,
+      })
+    ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
   })
 
   it('leaves ordinary, attached, and not-yet-ready prompts on Zookeeper', () => {
@@ -61,6 +78,11 @@ describe('Zookeeper panel research router', () => {
     ).toEqual({ route: 'zookeeper' })
     expect(
       routeZookeeperPrompt('Change the colour of this part to blue', true, {
+        modelReady: true,
+      })
+    ).toEqual({ route: 'zookeeper' })
+    expect(
+      routeZookeeperPrompt('Bevel these edges by 2 mm', true, {
         modelReady: true,
       })
     ).toEqual({ route: 'zookeeper' })

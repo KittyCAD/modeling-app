@@ -16,8 +16,9 @@ import { app } from '@src/lib/boot'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { Command } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
+import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type { LocalModelingSuggestion } from '@src/lib/localModeling/command'
-import { indexHideOperations } from '@src/lib/operations'
+import { enterEditFlow, indexHideOperations } from '@src/lib/operations'
 import { isErr } from '@src/lib/trap'
 import { getActorNextEvents } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -28,6 +29,11 @@ const selectionArguments = {
   Shell: { name: 'faces', label: 'faces' },
   Extrude: { name: 'sketches', label: 'profiles' },
   Appearance: { name: 'objects', label: 'solids' },
+  Chamfer: { name: 'selection', label: 'edges' },
+  'Offset plane': { name: 'plane', label: 'planes or faces' },
+  Translate: { name: 'objects', label: 'solids' },
+  Rotate: { name: 'objects', label: 'solids' },
+  Scale: { name: 'objects', label: 'solids' },
 } as const
 
 export type LocalModelingApplication =
@@ -104,12 +110,11 @@ function appearanceToEdit(operations: Operation[], selection: Selections) {
       operation.isError ||
       ids.length !== targetIds.size ||
       !ids.every((id) => targetIds.has(id)) ||
-      Object.keys(operation.labeledArgs).some((name) => name !== 'color') ||
       !operation.labeledArgs.color ||
       !operation.nodePath.steps.length
     )
       return undefined
-    return pathToNodeFromRustNodePath(operation.nodePath)
+    return operation
   }
   return undefined
 }
@@ -146,7 +151,116 @@ const applyingStates = {
   Shell: 'Applying shell',
   Extrude: 'Applying extrude',
   Appearance: 'Applying appearance',
+  Chamfer: 'Applying chamfer',
+  'Offset plane': 'Applying offset plane',
+  Translate: 'Applying translate',
+  Rotate: 'Applying rotate',
+  Scale: 'Applying scale',
 } as const
+
+async function applyNamedParameterEdit(
+  suggestion: LocalModelingSuggestion,
+  signal: AbortSignal | undefined,
+  getContextChange: () => LocalModelingContextChange
+): Promise<LocalModelingApplication> {
+  const targetName = suggestion.targetName
+  const kclManager = app.project?.executingEditor.peek()
+  const commandSnapshot = app.commands.actor.getSnapshot()
+  const command = commandSnapshot.context.commands.find(
+    (candidate) =>
+      candidate.groupId === 'code' &&
+      candidate.name === 'parameter.edit' &&
+      !candidate.disabled
+  )
+  if (
+    !targetName ||
+    !kclManager ||
+    !command ||
+    !commandSnapshot.matches('Closed')
+  ) {
+    return {
+      status: 'unavailable',
+      reason: 'Open an editable model and finish the current command first.',
+    }
+  }
+  if (!isCodeTheSame(kclManager.code, kclManager.lastSuccessfulCode)) {
+    return {
+      status: 'unavailable',
+      reason:
+        'Wait for the model to finish executing before editing a parameter.',
+    }
+  }
+  const matches = kclManager.operations.filter(
+    (
+      operation
+    ): operation is Extract<Operation, { type: 'VariableDeclaration' }> =>
+      operation.type === 'VariableDeclaration' &&
+      operation.name === targetName &&
+      operation.value.type === 'Number'
+  )
+  if (matches.length !== 1) {
+    return {
+      status: 'unavailable',
+      reason: `Find one executed numeric parameter named ${targetName}, then retry.`,
+    }
+  }
+  const value = await stringToKclExpression(
+    suggestion.expression,
+    kclManager.rustContext
+  )
+  if (isErr(value) || 'errors' in value) {
+    return {
+      status: 'unavailable',
+      reason: 'That value is not a valid KCL parameter expression.',
+    }
+  }
+  signal?.throwIfAborted()
+  const finalChange = contextChanged(getContextChange)
+  if (finalChange) return finalChange
+  const nodeToEdit = pathToNodeFromRustNodePath(matches[0].nodePath).slice(
+    0,
+    -1
+  )
+  const codeBefore = kclManager.code
+  const completionController = new AbortController()
+  const onAbort = () => completionController.abort(signal?.reason)
+  signal?.addEventListener('abort', onAbort, { once: true })
+  const completion = kclManager.waitForNextExecution(
+    completionController.signal
+  )
+  void completion.catch(() => undefined)
+  try {
+    const result = command.onSubmit({ nodeToEdit, value } as never)
+    if (result instanceof Error) {
+      return { status: 'unavailable', reason: result.message }
+    }
+    const status = await completion
+    if (
+      status !== 'completed' ||
+      isCodeTheSame(kclManager.code, codeBefore) ||
+      !isCodeTheSame(kclManager.code, kclManager.lastSuccessfulCode)
+    ) {
+      return {
+        status: 'unavailable',
+        reason:
+          'The parameter edit did not finish. Review the model before retrying.',
+      }
+    }
+    return { status: 'submitted' }
+  } catch (error) {
+    signal?.throwIfAborted()
+    return {
+      status: 'unavailable',
+      reason:
+        error instanceof Error
+          ? error.message
+          : 'The parameter edit did not finish.',
+    }
+  } finally {
+    completionController.abort()
+    signal?.removeEventListener('abort', onAbort)
+  }
+}
 
 export async function applyLocalModelingSuggestion(
   suggestion: LocalModelingSuggestion,
@@ -157,6 +271,9 @@ export async function applyLocalModelingSuggestion(
   signal?.throwIfAborted()
   const initialChange = contextChanged(getContextChange)
   if (initialChange) return initialChange
+  if (suggestion.command === 'parameter.edit') {
+    return applyNamedParameterEdit(suggestion, signal, getContextChange)
+  }
   const snapshot = app.commands.actor.getSnapshot()
   if (!snapshot.matches('Closed')) {
     return {
@@ -216,19 +333,59 @@ export async function applyLocalModelingSuggestion(
     }
   }
 
-  const nodeToEdit =
+  const appearanceOperation =
     suggestion.command === 'Appearance' &&
     isCodeTheSame(kclManager.code, kclManager.lastSuccessfulCode)
       ? appearanceToEdit(kclManager.operations, selection)
       : undefined
+  if (
+    suggestion.command === 'Appearance' &&
+    suggestion.argument !== 'color' &&
+    !appearanceOperation
+  ) {
+    return {
+      status: 'unavailable',
+      reason:
+        'Set a color on the selected solid first, then retry this material edit.',
+    }
+  }
+  let appearanceArgs: Record<string, unknown> = {}
+  if (
+    appearanceOperation &&
+    suggestion.argument === 'color' &&
+    Object.keys(appearanceOperation.labeledArgs).every(
+      (name) => name === 'color'
+    )
+  ) {
+    appearanceArgs = {
+      nodeToEdit: pathToNodeFromRustNodePath(appearanceOperation.nodePath),
+    }
+  } else if (appearanceOperation) {
+    const edit = await enterEditFlow({
+      operation: appearanceOperation,
+      code: kclManager.code,
+      rustContext: kclManager.rustContext,
+      artifactGraph: kclManager.artifactGraph,
+    })
+    if (edit instanceof Error || edit.type !== 'Find and select command') {
+      return {
+        status: 'unavailable',
+        reason: 'The existing appearance could not be read safely.',
+      }
+    }
+    appearanceArgs = edit.data.argDefaultValues ?? {}
+  }
 
   const context = {
     ...snapshot.context,
     selectedCommand: command,
     argumentsToSubmit: {
+      ...appearanceArgs,
       [selectionArgument.name]: selection,
       [suggestion.argument]: suggestion.expression,
-      ...(nodeToEdit ? { nodeToEdit } : {}),
+      ...(suggestion.command === 'Rotate' && suggestion.axis
+        ? { axis: suggestion.axis }
+        : {}),
     },
   }
   const initialized = await initializeArguments(context)

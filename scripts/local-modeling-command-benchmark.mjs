@@ -7,17 +7,16 @@ import { createServer } from 'vite'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
 
 import {
-  extractExplicitColor,
-  extractExplicitDimension,
-} from '../src/lib/localModeling/command.ts'
-import {
   supported,
   unsupported,
   adversarialSupported,
   adversarialUnsupported,
 } from './local-modeling-command-corpus.mjs'
 
-function keywordBaseline(input) {
+let extractExplicitColor
+let extractExplicitDimension
+
+function legacyFourCommandBaseline(input) {
   if (
     extractExplicitColor(input) &&
     /\b(color|colour|paint|make|set|change|turn)\b/i.test(input)
@@ -37,13 +36,18 @@ async function evaluate(page, supportedPrompts, unsupportedPrompts) {
       prompt,
       expected: 'unsupported',
     })),
-  ]
+  ].filter(
+    ({ prompt }) =>
+      !process.env.MINI_BENCH_FILTER ||
+      new RegExp(process.env.MINI_BENCH_FILTER, 'i').test(prompt)
+  )
   const output = []
   for (const { prompt, expected } of corpus) {
     const at = performance.now()
-    const { result, usage, inferenceCalls } = await page.evaluate(
+    const { result, usage, inferenceCalls, responses } = await page.evaluate(
       async (request) => {
         window.localModelingUsages = []
+        window.localModelingResponses = []
         const result = await window.suggestLocalModelingCommand(request)
         const usages = window.localModelingUsages
         return {
@@ -61,6 +65,7 @@ async function evaluate(page, supportedPrompts, unsupportedPrompts) {
               }
             : null,
           inferenceCalls: usages.length,
+          responses: window.localModelingResponses,
         }
       },
       prompt
@@ -69,7 +74,7 @@ async function evaluate(page, supportedPrompts, unsupportedPrompts) {
     output.push({
       prompt,
       expected,
-      baseline: keywordBaseline(prompt),
+      legacyBaseline: legacyFourCommandBaseline(prompt),
       model:
         result.status === 'suggested'
           ? result.suggestion.command
@@ -77,6 +82,7 @@ async function evaluate(page, supportedPrompts, unsupportedPrompts) {
       latencyMs: performance.now() - at,
       usage,
       inferenceCalls,
+      responses,
     })
   }
   const report = (key) => ({
@@ -100,7 +106,7 @@ async function evaluate(page, supportedPrompts, unsupportedPrompts) {
       supported: supportedPrompts.length,
       unsupported: unsupportedPrompts.length,
     },
-    baseline: report('baseline'),
+    legacyFourCommandBaseline: report('legacyBaseline'),
     model: {
       ...report('model'),
       p50Ms: Math.round(times[Math.ceil(times.length * 0.5) - 1]),
@@ -150,6 +156,8 @@ const server = await createServer({
 let context
 try {
   await server.listen()
+  ;({ extractExplicitColor, extractExplicitDimension } =
+    await server.ssrLoadModule('/src/lib/localModeling/command.ts'))
   const address = server.httpServer.address()
   if (!address || typeof address === 'string')
     throw new Error('Benchmark server has no port')

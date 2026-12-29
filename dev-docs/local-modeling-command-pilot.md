@@ -2,10 +2,11 @@
 
 This draft tests a local Qwen2.5-0.5B model in Studio's Zookeeper panel. It is
 separate from the [KCL-writing pilot](https://github.com/KittyCAD/modeling-app/pull/15475).
-The model selects a native command and proposes its argument, value, and target
-scope. Studio checks the proposal, resolves the current selection, and runs the
-existing modeling command. The native command updates KCL and provides undo.
-The mini model does not write KCL or choose geometry IDs.
+The request guard narrows eligible native commands from the explicit target and
+value type. The model selects a command from that set and proposes its argument,
+value, and target scope. Studio checks the proposal, resolves the current
+selection, and runs the existing modeling command. The native command updates
+KCL and provides undo. The mini model does not write KCL or choose geometry IDs.
 
 ## Supported work in this draft
 
@@ -16,6 +17,16 @@ The mini model does not write KCL or choose geometry IDs.
 | `Extrude this sketch 20 mm` | Selected compatible profile | Extrude, `length = 20mm` | Adds an extrusion |
 | `Change the colour of this to blue` | Selection accepted by Appearance, such as a solid or its face | Appearance, `color = #0000FF` | Colors the owning solid |
 | `Change the colour of this model to green` | At least one visible, non-pattern solid; selection optional | Appearance, `color = #00FF00`, model scope | Colors the visible solids |
+| `Bevel these edges by 2 mm` | Selected compatible edges | Chamfer, `length = 2mm` | Adds a symmetric chamfer |
+| `Offset this plane by -10 mm` | Selected plane or planar face | Offset plane, `offset = -10mm` | Creates a parallel construction plane |
+| `Move this body 5 mm along X` | Selected compatible solid | Translate, `x = 5mm` | Moves the solid along X |
+| `Rotate this body 30 degrees around Z` | Selected compatible solid | Rotate, `axis = Z`, `angle = 30deg` | Rotates the solid around Z |
+| `Scale this body by 1.2` | Selected compatible solid | Scale, `factor = 1.2` | Uniformly scales the solid |
+| `Set opacity of this body to 40%` | Selected solid with an editable Appearance feature | Appearance, `opacity = 40` | Edits that feature while preserving its color |
+| `Set roughness of this body to 60%` | Selected solid with an editable Appearance feature | Appearance, `roughness = 60` | Edits that feature while preserving its other properties |
+| `Set metalness of this body to 75%` | Selected solid with an editable Appearance feature | Appearance, `metalness = 75` | Edits that feature while preserving its other properties |
+| `Set backface color of this body to blue` | Selected solid with an editable Appearance feature | Appearance, `backfaceColor = #0000FF` | Edits that feature while preserving its other properties |
+| `Change blockHeight to 25 mm` | One executed numeric parameter with that exact name in the active file | parameter.edit, `value = 25mm`, `targetName = blockHeight` | Edits the parameter through the native code command |
 
 A selected face can identify its owning solid for Appearance. Face-only color
 requests are outside this pilot and go to Zookeeper.
@@ -25,9 +36,11 @@ An unprefixed request enters Mini only when all of these criteria hold:
 - Studio is editing a project in Desktop or a Vercel branch preview, and the
   local model has reached `Mini ready`.
 - The request is text only, at most 160 characters, and describes exactly one
-  supported action with one explicit positive length and unit, or one color.
-- Fillet, Shell, and Extrude have a current selection. Appearance has a current
-  selection, or explicitly says `model` for whole-model color.
+  supported action with an explicit value. Transforms require a stated axis or
+  scale factor. Named parameter edits require an exact existing identifier.
+- All geometry commands have a current compatible selection. Whole-model color
+  is the one selection-free geometry edit. A named parameter edit does not need
+  a geometry selection.
 - The request is an instruction, not a question, negation, relative change, or
   sequence of actions. The pilot rejects other modeling operations even when
   they appear beside a supported one.
@@ -44,22 +57,30 @@ anything. `mini:` is an isolated test route with no fallback; it also waits for
 `Mini ready` before accepting a request. A selection is still needed for
 selected commands. Whole-model color skips hidden bodies, requires a visible
 body, and declines models containing a visible pattern body. A request that says
-only `this` stays on the current
-selection even if the model proposes whole-model scope.
+only `this` stays on the current selection even if the model proposes whole-model
+scope. Repeated color and material changes edit the latest compatible
+Appearance feature for the same selected solid, preserving its other material
+properties.
 
 This draft does not create a new sketch or model, identify an unselected
 "outer edge," color only one face, perform multiple actions, or handle holes,
-chamfers, transforms, dimensions, patterns, and parameter edits. Those requests
-continue through Zookeeper. Adding a command requires a held-out evaluation of
-command, value, target, and resulting KCL, then selection and validation coverage
-for its native workflow. Parameter edits, transforms, and holes are candidates
-for later work, not supported behavior in this PR.
+mirrors, patterns, revolve, sweep, or loft. Those requests continue through
+Zookeeper. Material edits require an existing editable Appearance feature on
+exactly the selected solid; the pilot asks for a color first if there is none.
+Named parameter edits cover one executed numeric variable in the active file,
+with an explicit nonzero length or positive unitless value up to 100; they do
+not cover a vague feature such as "this extrusion" or a sketch constraint. Translate
+requires a named X/Y/Z axis, Rotate an axis and degree angle, Scale a positive
+unitless factor, Chamfer a single symmetric length, and Offset plane one signed
+length. Adding a command requires a held-out evaluation of command, value,
+target, and resulting KCL, then selection and validation coverage for its native
+workflow.
 
 | Possible next work | What must be grounded first |
 | --- | --- |
-| Edit a dimension or feature parameter | A unique existing variable or feature, plus its editable native argument |
-| Move or rotate a part | A selected body, coordinate frame, direction or axis, and signed value |
-| Add a hole, chamfer, or pattern | Compatible face or edge selection and every required native command argument |
+| Edit a sketch constraint or feature argument | A unique existing operation and its editable native argument |
+| Move a part relative to another body | A reference body, coordinate frame, and signed offset |
+| Add a hole or pattern | Compatible geometry roles and every required native command argument |
 | Create a multi-feature part from a description | Several dependent actions and geometry choices; keep in Zookeeper for now |
 
 The expansion gate is evidence from real prompt traces and a held-out set of
@@ -88,17 +109,23 @@ Run the browser/WASM benchmark with
 browser profile for model caching. If Playwright Chromium is absent, install it
 or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed Chromium binary.
 
-On one M4 Pro, the synthetic development and adversarial sets produced 48/48
-accepted supported proposals and 0/45 unsupported suggestions, with warm model
-latency of about 1.2 s p50 / 1.45 s p95 and 504 / 23 local input/output tokens at
-p50. These are not held-out accuracy estimates. Removing the request guard in
-a separate probe caused 36/45 unsupported requests to produce a command
-suggestion, which is why the guarded path remains in this draft. See the
+On one M4 Pro, the expanded synthetic development set produced 52/52 accepted
+supported proposals and 0/31 unsupported suggestions. A second set with new
+phrasing for the added commands produced 25/26 accepted supported proposals and
+0/24 unsupported suggestions. The missed request was `Offset the selected
+construction plane 0.25 in`: the model proposed `0.25 mm`, so the exact-value
+guard rejected it and left the KCL unchanged. Warm model-call latency was about
+1.6 s p50 / 3.2 s p95 on the development set, with 486 / 29 local input/output
+tokens at p50. These are synthetic prompts, not a production accuracy estimate.
+Removing the guard in an earlier four-command probe caused 36/45 unsupported
+requests to produce a command suggestion, which is why the guarded path remains
+in this draft. See the
 [workflow comparison](local-modeling-workflow-comparison.md) for the Zookeeper
 baseline and KCL-writing pilot.
 
-The Desktop Playwright file covers one selected Fillet, Shell, and Extrude, one
-unselected whole-model Appearance, and one unsupported request. These cases
-need `VITE_ZOO_API_TOKEN` for a fresh run. Before rollout, smoke test a
+The Desktop Playwright file covers selected Fillet, Chamfer, Shell, and Extrude,
+one unselected whole-model Appearance, one named parameter edit, and one
+unsupported request. These cases need `VITE_ZOO_API_TOKEN` for a fresh run.
+Before rollout, smoke test a
 packaged Desktop build and a Vercel preview, then run a held-out evaluation
 with real user phrasing and score command, parameter, target, and resulting KCL.

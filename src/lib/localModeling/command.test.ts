@@ -177,9 +177,9 @@ describe('local modeling command guard', () => {
 
   it('never calls the model for a clear out-of-scope request', async () => {
     classify.mockClear()
-    expect(
-      await suggestLocalModelingCommand('Chamfer this edge by 2mm')
-    ).toMatchObject({ status: 'unsupported' })
+    expect(await suggestLocalModelingCommand('Drill a 2mm hole')).toMatchObject(
+      { status: 'unsupported' }
+    )
     expect(classify).not.toHaveBeenCalled()
   })
 

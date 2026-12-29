@@ -1,4 +1,18 @@
-export type LocalModelingCommand = 'Fillet' | 'Shell' | 'Extrude' | 'Appearance'
+import {
+  parseSimpleEditCandidate,
+  validateSimpleEditResponse,
+  type SimpleEditCommand,
+} from '@src/lib/localModeling/simpleEdits'
+import { findOneColor, findOneLength } from '@src/lib/localModeling/values'
+
+type OriginalLocalModelingCommand =
+  | 'Fillet'
+  | 'Shell'
+  | 'Extrude'
+  | 'Appearance'
+export type LocalModelingCommand =
+  | OriginalLocalModelingCommand
+  | SimpleEditCommand
 
 export async function preloadLocalModelingCommand(): Promise<void> {
   const { preloadLocalModelingModel } = await import(
@@ -9,9 +23,26 @@ export async function preloadLocalModelingCommand(): Promise<void> {
 
 export type LocalModelingSuggestion = {
   command: LocalModelingCommand
-  argument: 'radius' | 'thickness' | 'length' | 'color'
+  argument:
+    | 'radius'
+    | 'thickness'
+    | 'length'
+    | 'color'
+    | 'offset'
+    | 'x'
+    | 'y'
+    | 'z'
+    | 'angle'
+    | 'factor'
+    | 'backfaceColor'
+    | 'metalness'
+    | 'roughness'
+    | 'opacity'
+    | 'value'
   expression: string
-  scope: 'selected' | 'model'
+  scope: 'selected' | 'model' | 'named'
+  axis?: 'X' | 'Y' | 'Z'
+  targetName?: string
 }
 
 export type LocalModelingResult =
@@ -20,7 +51,7 @@ export type LocalModelingResult =
   | { status: 'unavailable'; reason: string }
 
 const unsupportedReason =
-  'Describe one Fillet, Shell, Extrude, or Appearance with one explicit dimension or color.'
+  'Describe one supported modeling edit with its target and explicit value.'
 
 const commandArguments = {
   Fillet: 'radius',
@@ -29,24 +60,6 @@ const commandArguments = {
   Appearance: 'color',
 } as const
 
-const colors: Record<string, string> = {
-  black: '#000000',
-  blue: '#0000FF',
-  cyan: '#00FFFF',
-  gray: '#808080',
-  grey: '#808080',
-  green: '#00FF00',
-  magenta: '#FF00FF',
-  orange: '#FFA500',
-  pink: '#FFC0CB',
-  purple: '#800080',
-  red: '#FF0000',
-  white: '#FFFFFF',
-  yellow: '#FFFF00',
-}
-
-const colorPattern =
-  /#[0-9a-f]{6}\b|\b(black|blue|cyan|gr[ae]y|green|magenta|orange|pink|purple|red|white|yellow)\b/gi
 const otherActionPattern =
   /\b(delete|duplicate|copy|hide|show|rename|save|generate)\b|\band\s+(?:create|remove)\b/i
 const unsafeRequestPattern =
@@ -62,42 +75,8 @@ export function extractExplicitColor(input: string): string | undefined {
     otherActionPattern.test(input)
   )
     return undefined
-  const matches = [...input.matchAll(colorPattern)]
-  if (matches.length !== 1) return undefined
-  const withoutColor = input.replace(matches[0][0], '')
-  if (/\d/.test(withoutColor)) return undefined
-  const color = matches[0][0]
-  return color.startsWith('#')
-    ? color.toUpperCase()
-    : colors[color.toLowerCase()]
+  return findOneColor(input)
 }
-
-const units: Record<string, string> = {
-  mm: 'mm',
-  millimeter: 'mm',
-  millimeters: 'mm',
-  millimetre: 'mm',
-  millimetres: 'mm',
-  cm: 'cm',
-  centimeter: 'cm',
-  centimeters: 'cm',
-  centimetre: 'cm',
-  centimetres: 'cm',
-  m: 'm',
-  meter: 'm',
-  meters: 'm',
-  metre: 'm',
-  metres: 'm',
-  in: 'in',
-  inch: 'in',
-  inches: 'in',
-  ft: 'ft',
-  foot: 'ft',
-  feet: 'ft',
-}
-
-const dimensionPattern =
-  /(?<![a-z0-9])((?:\d+(?:\.\d+)?|\.\d+))\s*(millimeters?|millimetres?|centimeters?|centimetres?|meters?|metres?|inches|inch|feet|foot|mm|cm|ft|in|m)\b/gi
 
 export function extractExplicitDimension(input: string): string | undefined {
   if (!input.trim() || input.length > 160) return undefined
@@ -115,20 +94,12 @@ export function extractExplicitDimension(input: string): string | undefined {
     ).length > 1
   )
     return undefined
-  const numbers = input.match(/[-+]?(?:\d+(?:\.\d+)?|\.\d+)/g)
-  const dimensions = [...input.matchAll(dimensionPattern)]
-  if (numbers?.length !== 1 || dimensions.length !== 1) return undefined
-  const [, rawValue, rawUnit] = dimensions[0]
-  if (numbers[0] !== rawValue) return undefined
-  const value = Number(rawValue)
-  if (!Number.isFinite(value) || value <= 0 || value > 100_000) return undefined
-  const unit = units[rawUnit.toLowerCase()]
-  return unit ? `${value}${unit}` : undefined
+  return findOneLength(input)
 }
 
 function hasCommandEvidence(
   input: string,
-  command: LocalModelingCommand
+  command: OriginalLocalModelingCommand
 ): boolean {
   switch (command) {
     case 'Fillet':
@@ -156,7 +127,7 @@ function hasCommandEvidence(
   }
 }
 
-function matchingCommands(input: string): LocalModelingCommand[] {
+function matchingCommands(input: string): OriginalLocalModelingCommand[] {
   if (extractExplicitColor(input))
     return hasCommandEvidence(input, 'Appearance') ? ['Appearance'] : []
   if (extractExplicitDimension(input))
@@ -166,10 +137,42 @@ function matchingCommands(input: string): LocalModelingCommand[] {
   return []
 }
 
+export function possibleLocalModelingCommands(
+  input: string
+): (LocalModelingCommand | 'unsupported')[] {
+  const command =
+    parseSimpleEditCandidate(input)?.suggestion.command ??
+    matchingCommands(input)[0]
+  switch (command) {
+    case 'Fillet':
+    case 'Chamfer':
+      return ['Fillet', 'Chamfer', 'unsupported']
+    case 'Shell':
+    case 'Translate':
+      return ['Shell', 'Translate', 'unsupported']
+    case 'Extrude':
+      return ['Extrude', 'unsupported']
+    case 'Appearance':
+      return ['Appearance', 'unsupported']
+    case 'Offset plane':
+      return ['Offset plane', 'unsupported']
+    case 'Rotate':
+      return ['Rotate', 'unsupported']
+    case 'Scale':
+      return ['Scale', 'unsupported']
+    case 'parameter.edit':
+      return ['parameter.edit', 'unsupported']
+    default:
+      return ['unsupported']
+  }
+}
+
 export function isLocalModelingCandidate(
   input: string,
   hasSelection: boolean
 ): boolean {
+  const simple = parseSimpleEditCandidate(input)
+  if (simple) return !simple.requiresSelection || hasSelection
   if (unsafeRequestPattern.test(input)) return false
   const dimension = extractExplicitDimension(input)
   const color = extractExplicitColor(input)
@@ -187,12 +190,14 @@ export function interpretLocalModelingResponse(
   input: string,
   responseText: string
 ): LocalModelingResult {
+  const simple = parseSimpleEditCandidate(input)
   const dimension = extractExplicitDimension(input)
   const color = extractExplicitColor(input)
   if (
-    (!dimension && !color) ||
-    unsafeRequestPattern.test(input) ||
-    matchingCommands(input).length !== 1
+    !simple &&
+    ((!dimension && !color) ||
+      unsafeRequestPattern.test(input) ||
+      matchingCommands(input).length !== 1)
   )
     return { status: 'unsupported', reason: unsupportedReason }
   let parsed: unknown
@@ -200,6 +205,12 @@ export function interpretLocalModelingResponse(
     parsed = JSON.parse(responseText)
   } catch {
     return { status: 'unsupported', reason: unsupportedReason }
+  }
+  if (simple) {
+    const suggestion = validateSimpleEditResponse(simple, parsed)
+    return suggestion
+      ? { status: 'suggested', suggestion }
+      : { status: 'unsupported', reason: unsupportedReason }
   }
   if (
     !parsed ||
@@ -217,7 +228,7 @@ export function interpretLocalModelingResponse(
   ) {
     return { status: 'unsupported', reason: unsupportedReason }
   }
-  const command = parsed.command as LocalModelingCommand
+  const command = parsed.command as OriginalLocalModelingCommand
   const expression = command === 'Appearance' ? color : dimension
   const proposedValue =
     command === 'Appearance'
@@ -256,9 +267,10 @@ export async function suggestLocalModelingCommand(
   onProgress?: (percent: number | undefined) => void
 ): Promise<LocalModelingResult> {
   if (
-    (!extractExplicitDimension(input) && !extractExplicitColor(input)) ||
-    unsafeRequestPattern.test(input) ||
-    matchingCommands(input).length !== 1
+    !parseSimpleEditCandidate(input) &&
+    ((!extractExplicitDimension(input) && !extractExplicitColor(input)) ||
+      unsafeRequestPattern.test(input) ||
+      matchingCommands(input).length !== 1)
   )
     return { status: 'unsupported', reason: unsupportedReason }
   try {
