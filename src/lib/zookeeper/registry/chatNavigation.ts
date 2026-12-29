@@ -1,6 +1,7 @@
 import type { ProjectRef } from '@src/lib/workspaces/scope'
 import {
   selectedTab,
+  findOpenProjectTab,
   isDesignDraft,
   isHomePreview,
   historyForTab,
@@ -91,10 +92,24 @@ export function chatDestination(
     if (!target.file) return { href, state: workspaceTabHistory(target.id) }
     return { href: target.href, state: historyForTab(target) }
   }
+  // Design changes the workspace of an existing project tab even when its
+  // current workspace cannot show chats. Closing that tab must cancel the load.
+  if (!home) {
+    const reusable = findOpenProjectTab(
+      tabs.items.peek(),
+      project.kind === 'local'
+        ? { localProjectPath: project.path }
+        : { remoteProjectId: project.id }
+    )
+    return {
+      href,
+      state: reusable
+        ? workspaceTabHistory(reusable.id)
+        : newWorkspaceTabHistory,
+    }
+  }
   return {
     href,
-    state: home
-      ? workspaceTabHistory(homeTabId(tabs, options?.preservePreview))
-      : newWorkspaceTabHistory,
+    state: workspaceTabHistory(homeTabId(tabs, options?.preservePreview)),
   }
 }

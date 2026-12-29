@@ -376,6 +376,21 @@ it('keeps a native project anchor when republishing the current visit without re
   expect(loader).toHaveBeenCalledOnce()
 })
 
+it('does not republish a stale fragment when Back keeps the same project entry key', async () => {
+  const { service, replace } = mount('/home')
+  await service.navigate('/project/one')
+  history.pushState(null, '', '/project/one#part')
+  pop(null)
+  expect(location.hash).toBe('#part')
+  replace.mockClear()
+  history.back()
+  await vi.waitFor(() =>
+    expect(selectionEntry(service.selection.peek()).hash).toBe('')
+  )
+  expect(location.hash).toBe('')
+  expect(replace).not.toHaveBeenCalled()
+})
+
 it('counts browser fragment entries when canceling Back across them', async () => {
   const pending = Promise.withResolvers<undefined>()
   const loader = vi.fn<NonNullable<Screen['loader']>>()

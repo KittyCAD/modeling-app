@@ -92,7 +92,7 @@ it('retains the Home opening that owns the older saved chat after a background r
   expect(open('/a', 'home.preview', 'home')).toBe(first)
 })
 
-it.each(['project', 'code', 'modeling'])(
+it.each(['project', 'code', 'modeling', 'interface', 'manufacture'])(
   'cancels the saved chat when its loading Design tab closes (%s)',
   async (workspace) => {
     const { tabs, open } = fixture()
@@ -130,6 +130,18 @@ it.each(['project', 'code', 'modeling'])(
     expect(tabs.activeId.peek()).toBe('tab:a')
   }
 )
+
+it('opens Design in the reusable project tab when a different workspace is selected', () => {
+  const { tabs, open } = fixture()
+  onTestFinished(() => tabs.dispose())
+  open('/a', 'interface', 'independent-tab:other')
+  open('/a', 'manufacture', 'tab:a')
+  open('/b', 'modeling', 'tab:b')
+  expect(chatDestination(tabs, { kind: 'local', path: '/a' }, false)).toEqual({
+    href: '/local/%2Fa?workspace=modeling',
+    state: { workspaceTabId: 'tab:a' },
+  })
+})
 
 it('keeps one draft through repeated navigation and distinguishes an ordinary Design tab at the same URL', () => {
   const { tabs } = fixture()

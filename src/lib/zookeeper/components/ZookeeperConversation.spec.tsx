@@ -1184,6 +1184,18 @@ describe('ZookeeperConversation', () => {
     expect(
       screen.queryByRole('button', { name: 'Resume interrupted request' })
     ).not.toBeInTheDocument()
+
+    rerender(
+      <ZookeeperConversation
+        {...conversationProps}
+        conversation={undefined}
+        interruptedTurnAwaitingResume={false}
+        isLoading
+        isResumingInterruptedTurn
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onCancel).toHaveBeenCalledTimes(2)
   })
 
   test('shows billing recovery without offering a new chat', () => {

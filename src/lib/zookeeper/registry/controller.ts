@@ -367,8 +367,13 @@ class SessionController implements ZookeeperSessionController {
   readonly isClearingChat: ReadonlySignal<boolean> = this.isClearingChatSignal
 
   private readonly isResumingInterruptedTurnSignal = signal(false)
-  readonly isResumingInterruptedTurn: ReadonlySignal<boolean> =
-    this.isResumingInterruptedTurnSignal
+  private readonly autoResumeAfterDisconnect = signal(false)
+  // Cancel must stay available during setup, before replay can start.
+  readonly isResumingInterruptedTurn = computed(
+    () =>
+      this.autoResumeAfterDisconnect.value ||
+      this.isResumingInterruptedTurnSignal.value
+  )
 
   private readonly showManualConnectSignal = signal(
     typeof navigator !== 'undefined' && navigator.onLine === false
@@ -403,7 +408,6 @@ class SessionController implements ZookeeperSessionController {
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
-  private readonly autoResumeAfterDisconnect = signal(false)
   private autoResumeAttemptsForTurn = 0
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
@@ -426,7 +430,6 @@ class SessionController implements ZookeeperSessionController {
   readonly hasPendingWork = computed(
     () =>
       this.promptRunning.value ||
-      this.autoResumeAfterDisconnect.value ||
       this.pendingTurn.value !== undefined ||
       this.queueSignal.value.some(
         ({ preparationFailed }) => !preparationFailed

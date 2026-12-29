@@ -4,7 +4,12 @@ import { readLaunch } from '@src/lib/navigation/launch'
 import type { Entry } from '@src/lib/navigation/entry'
 import type { ScopeAddresses } from '@src/lib/workspaces/registry/scopeAddresses'
 import { reportRejection } from '@src/lib/trap'
-import { batch, effect, type ReadonlySignal } from '@preact/signals-core'
+import {
+  batch,
+  effect,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import { entryAddress } from '@src/lib/navigation/desktop'
 import {
   initialEntry,
@@ -43,6 +48,7 @@ export function createBrowserBoundary(
   const href = (visit: Visit) => (desktop ? '#' : '') + publicPath(visit)
   let visit: Visit | undefined
   let traversal: ReturnType<typeof readVisit>
+  const restoration = signal(0)
   let restoring:
     | { target: Visit; writes: Array<() => void>; timer: number }
     | undefined
@@ -94,6 +100,7 @@ export function createBrowserBoundary(
       ) {
         // Older visits have no position from which to undo a traversal.
         publish(visit, false)
+        restoration.value = restoration.peek() + 1
         return
       }
       // Do not replace the entry the user may want to revisit with Back.
@@ -104,7 +111,9 @@ export function createBrowserBoundary(
         writes: [],
         timer: win.setTimeout(() => finishRestore(false), 1000),
       }
-      win.history.go(visit.position - target)
+      const delta = visit.position - target
+      restoration.value = restoration.peek() + 1
+      win.history.go(delta)
     },
     externalLink: (target) =>
       externalLink(target, win, launches.peek(), contributions.peek()),
@@ -208,6 +217,9 @@ export function createBrowserBoundary(
       if (next) service.commit(next.entry)
     })
     const stop = effect(() => {
+      // Canceling Back keeps the same presentation. Re-read workspace and URL
+      // fields that changed during traversal, after writes can be queued safely.
+      void restoration.value
       const entry = navigation.presentation.value?.entry
       if (!entry || !visit || traversal || entry.key !== visit.key) return
       const active = selection()

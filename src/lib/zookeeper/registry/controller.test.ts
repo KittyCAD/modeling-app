@@ -2491,6 +2491,10 @@ conversation_ids = ["${id}"]
         socket.closeWithCode(1006)
         controller.reconnect()
         await flushPromises()
+        expect(actor.getSnapshot().matches(ZookeeperManagerStates.Setup)).toBe(
+          true
+        )
+        expect(controller.isResumingInterruptedTurn.peek()).toBe(true)
         expect(dispose).not.toHaveBeenCalled()
         socket = await connect(true)
       }

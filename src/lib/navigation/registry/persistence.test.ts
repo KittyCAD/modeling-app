@@ -145,6 +145,28 @@ it('keeps the resource path and restores private history only on the original vi
   })
 })
 
+it('publishes field changes during and after a canceled Back without rewriting the previous visit', async () => {
+  const { filter, service, load } = await setup('/?ui.filter=previous')
+  await service.navigate('/home?job=123')
+  const pending = Promise.withResolvers<undefined>()
+  load.mockReturnValueOnce(pending.promise)
+  history.back()
+  await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(3))
+  filter.value = 'during'
+  expect(location.search).toBe('?ui.filter=previous')
+  service.cancelPending()
+  pending.resolve(undefined)
+  await vi.waitFor(() =>
+    expect(location.search).toBe('?job=123&ui.filter=during')
+  )
+  filter.value = 'after'
+  expect(location.search).toBe('?job=123&ui.filter=after')
+  history.back()
+  await vi.waitFor(() => expect(filter.value).toBe('previous'))
+  history.forward()
+  await vi.waitFor(() => expect(filter.value).toBe('after'))
+})
+
 it('discards a pending traversal when a newer selection wins', async () => {
   const { filter, service, load } = await setup('/?ui.filter=previous')
   await service.navigate('/home?job=123')
