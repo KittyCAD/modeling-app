@@ -285,7 +285,7 @@ second = post(height = 40mm)
     )
     fireEvent.doubleClick(
       await screen.findByRole('button', {
-        name: /Function call of post named pillar/,
+        name: /pillar Function call/,
       })
     )
     await screen.findByRole('region', { name: 'Edit post' })
@@ -295,7 +295,7 @@ second = post(height = 40mm)
     await act(async () => {
       fireEvent.doubleClick(
         screen.getByRole('button', {
-          name: /Function call of post named second/,
+          name: /second Function call/,
         })
       )
     })

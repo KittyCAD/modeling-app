@@ -35,6 +35,7 @@ import {
   ROOT_MODULE_ID,
   type SourceRange,
   type OperationsByModule,
+  type Program,
 } from '@src/lang/wasm'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -43,6 +44,7 @@ import {
   buildOperationTree,
   findSameVisibleStdLibOperationAfterSourceChange,
   getOperationKey,
+  type FunctionDefinition,
 } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
   isFunctionCallOperation,
@@ -106,7 +108,7 @@ import { routerService } from '@src/lib/navigation/registry/contract'
 export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
   revealSource: (range: SourceRange) => Promise<void>
-  isOperationSelected?: (operation: Operation) => boolean
+  isOperationSelected?: (operation: Operation | FunctionDefinition) => boolean
   openModeling?: () => void
 }
 
@@ -315,6 +317,9 @@ export const FeatureTreePaneContents = memo(() => {
 
   return (
     <FeatureTreeContents
+      program={
+        hasParseErrors ? kclManager.lastGoodAst : kclManager.astSignal.value
+      }
       model={model}
       operations={operations}
       running={running}
@@ -357,6 +362,7 @@ export const FeatureTreePaneContents = memo(() => {
 })
 
 export interface FeatureTreeContentProps {
+  program?: Program | null
   model: ReturnType<typeof buildFeatureTreeModel>
   operations: OperationsByModule
   running: boolean
@@ -381,6 +387,7 @@ export interface FeatureTreeContentProps {
 }
 
 export function FeatureTreeContents({
+  program,
   model,
   operations,
   running,
@@ -407,8 +414,8 @@ export function FeatureTreeContents({
   const hasReference = useMemo(
     () =>
       hasParseErrors &&
-      buildOperationTree(model.operations, ROOT_MODULE_ID).length > 0,
-    [hasParseErrors, model.operations]
+      buildOperationTree(model.operations, ROOT_MODULE_ID, program).length > 0,
+    [hasParseErrors, model.operations, program]
   )
   const visibilityOperations = useMemo(
     () => getHideOperations(getAllOperations(operations)),
@@ -468,6 +475,17 @@ export function FeatureTreeContents({
           )}
           <FeatureTreeRows
             operations={model.operations}
+            program={program}
+            renderDefinition={(definition) => (
+              <FunctionDefinitionItem
+                definition={definition}
+                rowHost={rowHost}
+                code={model.code}
+                disabled={model.readOnly || sketchNoFace}
+                onSelect={selectOperation}
+                editorSelection={editorSelection}
+              />
+            )}
             code={model.code}
             liveActiveModuleId={liveActiveModuleId}
             renderRow={(row) => (
@@ -490,6 +508,60 @@ export function FeatureTreeContents({
         </>
       </section>
     </div>
+  )
+}
+
+function FunctionDefinitionItem({
+  definition,
+  rowHost,
+  code,
+  disabled,
+  onSelect,
+  editorSelection,
+}: Pick<OperationProps, 'rowHost' | 'code' | 'onSelect' | 'editorSelection'> & {
+  definition: FunctionDefinition
+  disabled: boolean
+}) {
+  const { name, sourceRange } = definition
+  const [start, , moduleId] = sourceRange
+  const cursor: SourceRange = [start, start, moduleId]
+  const range = sourceRangeToUtf16(sourceRange, code)
+  const selected =
+    rowHost.isOperationSelected?.(definition) ??
+    editorSelection.ranges.some(({ from, to }) =>
+      isOverlap(range, topLevelRange(from, to))
+    )
+  function viewDefinition() {
+    rowHost.revealSource(cursor).catch(reportRejection)
+  }
+  return (
+    <OperationItemWrapper
+      name={name}
+      type="FunctionDefinition"
+      icon="function"
+      disabled={disabled}
+      isSelected={selected}
+      onClick={() => onSelect(cursor)}
+      onDoubleClick={viewDefinition}
+      menuItems={
+        disabled
+          ? undefined
+          : [
+              <ContextMenuItem onClick={viewDefinition} hotkey="Double click">
+                View KCL source code
+              </ContextMenuItem>,
+            ]
+      }
+      Tooltip={
+        <Tooltip
+          position="bottom-left"
+          wrapperClassName="left-0 right-0"
+          contentClassName="text-sm max-w-full"
+        >
+          Function definition for {name}. Double-click to view the KCL.
+        </Tooltip>
+      }
+    />
   )
 }
 
@@ -535,8 +607,11 @@ export function VariableTooltipContents({
         <span>{valueDetail.display}</span>
       </p>
     </div>
-  ) : type === 'GroupBegin' ? (
-    <>{`Function call of ${name} named ${variableName}`}</>
+  ) : type === 'FunctionCall' ? (
+    <>
+      Function call to {name}()
+      {variableName ? ' assigned to ' + variableName : ''}
+    </>
   ) : (
     <>{`${variableName ? '' : 'Unnamed '}${name}${variableName ? ` named ${variableName}` : ''}`}</>
   )
@@ -1044,11 +1119,10 @@ export const OperationItem = ({
                     // TODO: Add module instance support.
                     return
                   }
-                  const functionRange = item.group.functionSourceRange
-                  // For some reason, the cursor goes to the end of the source
-                  // range we select.  So set the end equal to the beginning.
-                  functionRange[1] = functionRange[0]
-                  viewOperationSource(functionRange).catch(reportRejection)
+                  const [start, , moduleId] = item.group.functionSourceRange
+                  viewOperationSource([start, start, moduleId]).catch(
+                    reportRejection
+                  )
                 }}
               >
                 View function definition
@@ -1204,7 +1278,7 @@ export const OperationItem = ({
               variableName={variableName}
               valueDetail={valueDetail}
               name={name}
-              type={item.type}
+              type={item.type === 'GroupBegin' ? item.group.type : item.type}
               isNamedView={isNamedView}
             />
           </Tooltip>

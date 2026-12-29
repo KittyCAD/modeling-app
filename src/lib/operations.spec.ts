@@ -34,6 +34,7 @@ import {
   isFunctionCallOperation,
   prepareToEditFunctionCall,
 } from '@src/lib/operations'
+import { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
@@ -316,6 +317,49 @@ levels = [0..<floorCount((8 + 2) / 2)]
         initiatedBy: 'client',
       })
     }
+  })
+
+  it('shows one top-level definition in source order before repeated calls', async () => {
+    const { instance, rustContext, engineCommandManager } =
+      await buildTheWorldAndNoEngineConnection()
+    onTestFinished(() => {
+      engineCommandManager.tearDown({
+        route: 'user-requested',
+        initiatedBy: 'client',
+      })
+    })
+    const code = `@settings(kclVersion = 3.0)
+height = 2mm
+export fn makePlane(size) {
+  fn inner(value) { return offsetPlane(XY, offset = value) }
+  return inner(value = size)
+}
+first = makePlane(size = height)
+second = makePlane(size = 5mm)
+@(feature_tree = false)
+fn hidden(value) { return value }
+fn unused(value) { return value }
+`
+    const program = assertParse(code, instance)
+    const { operations } = await enginelessExecutor(program, rustContext)
+    const rows = buildOperationTree(operations, 0, program)
+    const call = {
+      type: 'GroupBegin',
+      group: { type: 'FunctionCall', name: 'makePlane' },
+    }
+    expect(rows).toMatchObject([
+      { type: 'VariableDeclaration', name: 'height' },
+      {
+        type: 'FunctionDefinition',
+        name: 'makePlane',
+        sourceRange: [code.indexOf('export fn'), code.indexOf('\nfirst'), 0],
+      },
+      call,
+      call,
+      { type: 'FunctionDefinition', name: 'unused' },
+    ])
+    expect(getOperationIcon(userCall('makePlane'))).toBe('functionCall')
+    expect(getOperationIcon(sketchBlockBegin())).toBe('sketch')
   })
 
   describe('body visibility operations', () => {
@@ -1807,6 +1851,55 @@ ${operationName}(${targetLabel} = ${targetExpression}, tolerance = 0.1mm, datums
       expect(argDefaultValues.note).toBe('Note on XY')
       expect(argDefaultValues.framePlane).toBe('XZ')
     })
+
+    async function editGdtText(
+      name: string,
+      arg: string,
+      source: string,
+      value: string
+    ) {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code = `${name}(${arg} = ${source}, fontSize = 2mm)`
+      const operation = stdlib(name)
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.labeledArgs[arg] = {
+        value: { type: 'String', value },
+        sourceRange: rangeOfText(code, source),
+      }
+      return enterEditFlow({
+        operation,
+        code,
+        artifactGraph: new Map(),
+        rustContext,
+      })
+    }
+
+    it.each([
+      ['gdt::note', 'note', 'labelText', 'Label'],
+      ['gdt::note', 'note', '"X" + "Y"', 'XY'],
+      ['gdt::annotation', 'annotation', "'X' + 'Y'", 'XY'],
+      ['gdt::datum', 'name', 'D', 'Z'],
+    ])(
+      'directs %s edits with %s = %s to the code editor',
+      async (name, arg, source, value) => {
+        const result = await editGdtText(name, arg, source, value)
+        expect(result).toBeInstanceOf(Error)
+        expect(result).toMatchObject({
+          message: expect.stringContaining('code editor'),
+        })
+      }
+    )
+
+    it.each([`"part's size"`, `'3" datum'`, String.raw`'part\'s size'`])(
+      'opens a note with the literal %s',
+      async (source) => {
+        const note = source.slice(1, -1)
+        const result = await editGdtText('gdt::note', 'note', source, note)
+        expect(result).toMatchObject({ data: { argDefaultValues: { note } } })
+      }
+    )
   })
 
   describe('Clone edit flow', () => {
@@ -1863,6 +1956,46 @@ clone001 = clone(extrude001)`
   })
 
   describe('getOperationCalculatedDisplay', () => {
+    it('shows known units on parameters and calculated dimensions', async () => {
+      const { instance, rustContext, engineCommandManager } =
+        await buildTheWorldAndNoEngineConnection()
+      onTestFinished(() => {
+        engineCommandManager.tearDown({
+          route: 'user-requested',
+          initiatedBy: 'client',
+        })
+      })
+      const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+stockGauge = 0.5in
+foilGauge = 0.5mm
+pieces = 2
+spacerDepth = stockGauge / pieces
+tilt = 30deg
+twist = 0.5rad`
+      const { operations } = await enginelessExecutor(
+        assertParse(code, instance),
+        rustContext
+      )
+      const parameters = getAllOperations(operations).filter(
+        (op) => op.type === 'VariableDeclaration'
+      )
+      expect(
+        Object.fromEntries(
+          parameters.map((op) => [
+            op.name,
+            getOperationCalculatedDisplay(op.value),
+          ])
+        )
+      ).toMatchObject({
+        stockGauge: '0.50000in',
+        foilGauge: '0.50000mm',
+        pieces: '2.0000',
+        spacerDepth: '0.25000in',
+        tilt: '30.000deg',
+        twist: '0.50000rad',
+      })
+    })
+
     const red: OpKclValue = { type: 'Enum', enum_name: 'Color', variant: 'Red' }
     const green: OpKclValue = {
       type: 'Enum',

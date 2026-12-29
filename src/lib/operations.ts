@@ -2512,6 +2512,11 @@ const prepareToEditGdtCylindricity: PrepareToEditCallback = async ({
   }
 }
 
+const gdtTextLiteral = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')$/s
+const gdtTextExpressionError = {
+  reason: 'This GD&T text is an expression. Edit it in the code editor.',
+}
+
 const prepareToEditGdtDatum: PrepareToEditCallback = async ({
   operation,
   rustContext,
@@ -2529,8 +2534,8 @@ const prepareToEditGdtDatum: PrepareToEditCallback = async ({
   const faceArg = operation.labeledArgs?.['face']
   const faces = retrieveFaceAndEdgeSelectionsForEdit(artifactGraph, faceArg)
 
-  // Extract name argument as a plain string (strip quotes if present)
   const nameRaw = extractStringArgument(code, operation, 'name')
+  if (nameRaw && !gdtTextLiteral.test(nameRaw)) return gdtTextExpressionError
   const name = stripQuotes(nameRaw)
 
   // Extract optional parameters
@@ -3241,6 +3246,7 @@ const prepareToEditGdtAnnotation: PrepareToEditCallback = async ({
   if (!annotationRaw) {
     return { reason: 'Missing or invalid annotation argument' }
   }
+  if (!gdtTextLiteral.test(annotationRaw)) return gdtTextExpressionError
   const annotation = stripQuotes(annotationRaw)
 
   const optionalArgs = await Promise.all([
@@ -3288,6 +3294,7 @@ const prepareToEditGdtNote: PrepareToEditCallback = async ({
   if (!noteRaw) {
     return { reason: 'Missing or invalid note argument' }
   }
+  if (!gdtTextLiteral.test(noteRaw)) return gdtTextExpressionError
   const note = stripQuotes(noteRaw)
 
   const optionalArgs = await Promise.all([
@@ -3876,7 +3883,7 @@ export function getOperationIcon(op: Operation): CustomIconName {
       return 'make-variable'
     case 'GroupBegin':
       if (op.group.type === 'FunctionCall') {
-        return 'function'
+        return 'functionCall'
       }
       return 'sketch'
     case 'ModuleInstance':
@@ -3911,8 +3918,16 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
       return `${op.enum_name}::${op.variant}`
     case 'Bool':
       return String(op.value)
-    case 'Number':
-      return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
+    case 'Number': {
+      if (!isNonNullable(op.value)) return ''
+      const value = op.value.toPrecision(5)
+      const unit = op.ty?.type === 'Known' ? op.ty.value : undefined
+      if (unit?.type === 'Length') return value + unit.value
+      if (unit?.type === 'Angle') {
+        return value + (unit.value === 'degrees' ? 'deg' : 'rad')
+      }
+      return value
+    }
     case 'Helix':
     case 'Sketch':
     case 'Part':
