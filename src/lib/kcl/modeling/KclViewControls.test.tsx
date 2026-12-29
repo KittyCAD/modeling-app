@@ -1,10 +1,13 @@
 import { signal } from '@preact/signals-core'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { useRef } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
-vi.mock('@src/components/gizmo/GizmoView', () => ({
-  GizmoView: () => <div aria-label="View orientation gizmo" />,
+vi.mock('@src/components/gizmo/AxisGizmoView', () => ({
+  AxisGizmoView: () => null,
+}))
+vi.mock('@src/components/gizmo/CubeGizmoView', () => ({
+  CubeGizmoView: () => <div aria-label="View orientation gizmo" />,
 }))
 
 import { CameraControls } from '@src/clientSideScene/CameraControls'
@@ -19,7 +22,7 @@ import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { Themes } from '@src/lib/theme'
 
-function setup(id: string) {
+function setup(id: string, presentation: 'local' | 'streamed' = 'streamed') {
   const settings = createTestSettings()
   const manager = new ConnectionManager({ settingsActor: settings.actor })
   const camera = new CameraControls(
@@ -27,6 +30,7 @@ function setup(id: string) {
     manager,
     () => settings.current.peek()
   )
+  camera.localCameraMode = presentation === 'local'
   const axis = vi.spyOn(camera, 'updateCameraToAxis').mockResolvedValue()
   const zoom = vi.spyOn(camera, 'zoomToFit').mockResolvedValue()
   const center = vi.spyOn(camera, 'centerOnSelection').mockResolvedValue()
@@ -45,7 +49,7 @@ function setup(id: string) {
     camera.dispose()
     selection.dispose()
   })
-  const resource = createTestKclScene('streamed', {
+  const resource = createTestKclScene(presentation, {
     selection,
     viewControls: {
       id,
@@ -139,6 +143,55 @@ it('offers selection actions from the viewport that opened the menu', () => {
   ).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: 'View KCL source code' }))
   expect(revealSource).toHaveBeenCalledOnce()
+})
+
+it('returns pointer camera actions from the gizmo to the owning canvas', async () => {
+  const first = setup('first', 'local')
+  const second = setup('second', 'local')
+  const revealSource = vi.fn(async () => {})
+  render(
+    <>
+      <View resource={first.resource} id="first" />
+      <View
+        resource={second.resource}
+        id="second"
+        selectionActions={{ revealSource }}
+      />
+    </>
+  )
+  for (const [id, { camera }] of Object.entries({ first, second })) {
+    camera.domElement.tabIndex = 0
+    screen.getByTestId(id).appendChild(camera.domElement)
+  }
+
+  first.camera.domElement.focus()
+  const trigger = await within(screen.getByTestId('second')).findByRole(
+    'button',
+    { name: /View settings/ }
+  )
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('button', { name: 'Reset view' }), {
+    detail: 1,
+  })
+  expect(second.reset).toHaveBeenCalledOnce()
+  expect(first.reset).not.toHaveBeenCalled()
+  expect(second.camera.domElement).toHaveFocus()
+
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('button', { name: 'Reset view' }), {
+    detail: 0,
+  })
+  expect(trigger).toHaveFocus()
+
+  fireEvent.click(trigger)
+  fireEvent.click(
+    screen.getByRole('button', { name: 'View KCL source code' }),
+    {
+      detail: 1,
+    }
+  )
+  expect(revealSource).toHaveBeenCalledOnce()
+  expect(trigger).toHaveFocus()
 })
 
 it('offers project grid controls in the sketch menu', () => {

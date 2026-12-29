@@ -705,10 +705,6 @@ describe('KclManager settings ownership', () => {
       ).toBe('transparent')
       settings.app.theme.user = Themes.Light
       expect(theme).toHaveBeenLastCalledWith('light')
-      settings.app.allowOrbitInSketchMode.user = true
-      expect(
-        kclManager.sceneInfra.camControls._setting_allowOrbitInSketchMode
-      ).toBe(true)
       grid.mockClear()
       settings.modeling.majorGridSpacing.user =
         settings.modeling.majorGridSpacing.current + 1

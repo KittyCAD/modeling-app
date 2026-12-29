@@ -91,6 +91,7 @@ export function KclScene({
   const interaction = context.interactions.active.value
   const editingSketch =
     interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
+  const sketchCanvas = resource?.sceneInfra?.camControls.domElement
   const { config, projectReadOnly } = useContext(AreaPresentationContext)
   const interactive = hasPreviewTools(config)
   const { editor } = context.executor
@@ -138,8 +139,12 @@ export function KclScene({
   useEffect(() => {
     // Starting a sketch from the Feature Tree leaves focus on the plane
     // button. Give tool shortcuts to the viewport that opened the sketch.
-    if (editingSketch) viewport.current?.focus({ preventScroll: true })
-  }, [editingSketch])
+    const element = viewport.current
+    if (!editingSketch || !element) return
+    const target =
+      sketchCanvas && element.contains(sketchCanvas) ? sketchCanvas : element
+    target.focus({ preventScroll: true })
+  }, [editingSketch, sketchCanvas])
 
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col">

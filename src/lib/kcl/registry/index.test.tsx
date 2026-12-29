@@ -37,9 +37,12 @@ import { executorsService } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
 import {
+  localModelingNavigationService,
   modelingBehaviorService,
   modelingViewContextsService,
+  type AttachLocalModelingNavigation,
 } from '@src/lib/kcl/registry/contract'
+import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
@@ -831,8 +834,21 @@ it.each([false, true])(
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
     const resources: KclSceneResource[] = []
+    const navigation = new Set<Parameters<AttachLocalModelingNavigation>[0]>()
+    const expectNavigation = (local: boolean) => {
+      expect(navigation.size).toBe(local ? 2 : 0)
+      if (local) {
+        for (const { localHost } of resources.slice(-2))
+          expect([...navigation]).toContain(localHost?.sceneInfra)
+      }
+    }
     vi.mocked(openKclScene).mockImplementation(async (options) => {
-      const resource = createTestKclScene(options.presentation)
+      const resource = createTestKclScene(options.presentation, {
+        localHost:
+          options.presentation === 'local'
+            ? ({ sceneInfra: {} } as LocalRendererHost)
+            : undefined,
+      })
       resources.push(resource)
       return resource
     })
@@ -850,6 +866,12 @@ it.each([false, true])(
       executorsExtension,
       kclExtension,
       provide(fileOperationsService, testFileOperations),
+      provide(localModelingNavigationService, {
+        attach: (scene) => {
+          navigation.add(scene)
+          return () => navigation.delete(scene)
+        },
+      }),
       [
         [provide(settingsService, settings)],
         [contribute(wasmPromiseFacet, () => activeWasm.value)],
@@ -871,7 +893,7 @@ it.each([false, true])(
       const b = editors.areaState(second).peek().binding
       if (a.type !== 'ready' || b.type !== 'ready')
         return expect.fail('Modeling did not bind')
-      render(
+      const mounted = render(
         <>
           <a.Component editor={editor} instance={first} active />
           <b.Component editor={editor} instance={second} active />
@@ -881,6 +903,7 @@ it.each([false, true])(
         expect(resources).toHaveLength(2)
         for (const resource of resources)
           expect(resource.runtime.execute).toHaveBeenCalledOnce()
+        expectNavigation(local)
       })
       const shared = registry.required(executorsService).executors.peek()[0]
       const poses = resources.map((resource, index) => ({
@@ -911,6 +934,7 @@ it.each([false, true])(
               vi.mocked(resource.restoreCamera).mock.calls.map(([pose]) => pose)
             )
           ).toEqual(expect.arrayContaining(poses))
+          expectNavigation(desired)
         })
         for (const resource of retired)
           expect(resource.dispose).toHaveBeenCalledOnce()
@@ -942,7 +966,10 @@ it.each([false, true])(
         for (const [options] of vi.mocked(openKclScene).mock.calls.slice(-2)) {
           expect(options.wasm).toBe(activeWasm.peek())
         }
+        expectNavigation(local)
       })
+      mounted.unmount()
+      expect(navigation.size).toBe(0)
       requireSuccess(editors.closeEditor(editor.id))
     } finally {
       await registry.dispose()

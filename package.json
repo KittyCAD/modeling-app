@@ -21,6 +21,7 @@
     "packages/zds-plugin"
   ],
   "dependencies": {
+    "@3dconnexion/3dconnexionjs": "0.8.0",
     "@chainner/node-path": "^0.1.1",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.10.3",

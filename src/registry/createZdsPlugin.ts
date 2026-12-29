@@ -41,6 +41,7 @@ export type ZdsPluginActivationSetting = {
   category: ZdsPluginActivationSettingCategory
   settingName: string
   featurePolicy?: ZdsPluginFeatureActivationPolicy
+  requiresDesktopActivation?: boolean
 }
 export const zdsPluginActivationSettingsFacet = new Facet<
   ZdsPluginActivationSetting,
@@ -85,6 +86,7 @@ type ZdsPluginSpec = {
   description: string
   items: readonly Extension[]
   defaultSetting?: ZdsPluginDefault
+  requiresDesktopActivation?: boolean
   activationSetting?: ZdsPluginActivationSettingSpec
 }
 
@@ -98,6 +100,7 @@ type ZdsPluginSpec = {
  */
 export function createZdsPlugin({
   defaultSetting = 'core',
+  requiresDesktopActivation,
   ...spec
 }: ZdsPluginSpec): readonly Extension[] {
   const enabledByDefault = defaultSetting === 'core'
@@ -144,6 +147,7 @@ export function createZdsPlugin({
           category: activationSetting.category,
           settingName: activationSetting.settingName,
           featurePolicy: activationSetting.featurePolicy,
+          requiresDesktopActivation,
         }) satisfies InputOf<typeof zdsPluginActivationSettingsFacet>
     ),
   ]

@@ -1,4 +1,5 @@
 import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
+import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
@@ -125,6 +126,11 @@ export type ModelingStatusItem = {
       ) => Extract<StatusBarItemType, { element: 'text' }> | null
     }
 )
+
+export type AttachLocalModelingNavigation = (
+  scene: Pick<SceneInfra, 'camControls' | 'localRenderer'>
+) => () => void
+
 export const modelingViewContract = contract({
   modelingViewContextsService: service<
     ReadonlySignal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>
@@ -132,6 +138,9 @@ export const modelingViewContract = contract({
   modelingBehaviorService: service<ModelingBehaviorFactory>(
     'modeling-view.behavior'
   ),
+  localModelingNavigationService: service<{
+    attach: AttachLocalModelingNavigation
+  }>('modeling-view.local-navigation'),
   modelingInteractionViewsFacet: new Facet<
     ModelingInteractionViewDefinition,
     readonly ModelingInteractionViewDefinition[]
@@ -146,10 +155,14 @@ export const {
   modelingStatusItemsFacet,
   modelingInteractionViewsFacet,
   modelingBehaviorService,
+  localModelingNavigationService,
 } = modelingViewContract
 
 export const observations = inputs({
   modelingBehaviorService: observeService(modelingBehaviorService),
+  localModelingNavigationService: observeService(
+    localModelingNavigationService
+  ),
   modelingInteractionViewsFacet: observe(modelingInteractionViewsFacet),
   modelingStatusItemsFacet: observe(modelingStatusItemsFacet),
 })

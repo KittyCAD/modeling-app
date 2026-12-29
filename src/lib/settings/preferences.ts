@@ -24,7 +24,7 @@ export function availableCategories(
   })
 }
 
-/** A plugin's activation key can differ from its ID, or live in Modeling. */
+/** Plugins with a dedicated preference elsewhere are listed in that category. */
 export function availablePlugins(
   context: SettingsType,
   hasFeature: (feature: Feature) => boolean,
@@ -34,6 +34,7 @@ export function availablePlugins(
   return plugins.flatMap((plugin) => {
     const activation = activations.find((entry) => entry.pluginId === plugin.id)
     const category = activation?.category ?? 'plugins'
+    if (category !== 'plugins') return []
     const settingName = activation?.settingName ?? plugin.id
     const setting = Object.entries(context[category]).find(
       ([key]) => key === settingName

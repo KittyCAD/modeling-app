@@ -3422,12 +3422,6 @@ export class KclManager extends File {
       true
     )
     watchValue(
-      () => settings.value.app.allowOrbitInSketchMode.currentSignal.value,
-      (value) => {
-        this.sceneInfra.camControls._setting_allowOrbitInSketchMode = value
-      }
-    )
-    watchValue(
       () => settings.value.modeling.cameraProjection.currentSignal.value,
       (value) => {
         const controls = this.sceneInfra.camControls

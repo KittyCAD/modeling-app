@@ -776,33 +776,60 @@ export class App implements AppSubsystems {
       return
     }
     return this.queueRegistry(async () => {
-      const activePluginIds: string[] = []
-      const failedLoads = new Set<string>()
-      for (const plugin of this.registry.get(plugins)) {
+      const desiredPlugins = this.registry.get(plugins).flatMap((plugin) => {
         const activationSetting = pluginActivationSettings.get(plugin.id)
-        if (!activationSetting) {
-          continue
-        }
+        if (!activationSetting) return []
         const settingValue = this.getPluginActivationSettingValue(
           snapshot,
           activationSetting
         )
         const settingDesiredActive = settingValue?.current
-        if (typeof settingDesiredActive !== 'boolean') {
-          continue
-        }
+        if (typeof settingDesiredActive !== 'boolean') return []
         const desiredActive =
           settingDesiredActive &&
           (!activationSetting.featurePolicy?.disableWithoutFeature ||
             this.hasPluginActivationFeature(activationSetting))
-        if (desiredActive) {
-          activePluginIds.push(plugin.id)
+        return [
+          {
+            plugin,
+            desiredActive,
+            requiresDesktopActivation:
+              activationSetting.requiresDesktopActivation,
+          },
+        ]
+      })
+      // Renderer contributions can call Electron as soon as they are published.
+      const electron =
+        typeof window !== 'undefined' ? window.electron : undefined
+      let desktopActivationReady = !electron
+      if (electron?.pluginIpc) {
+        try {
+          await electron.pluginIpc.syncActivePlugins(
+            desiredPlugins.flatMap(({ plugin, desiredActive }) =>
+              desiredActive ? [plugin.id] : []
+            )
+          )
+          desktopActivationReady = true
+        } catch (error) {
+          reportRejection(error)
         }
+      }
+
+      const failedLoads = new Set<string>()
+      for (const {
+        plugin,
+        desiredActive,
+        requiresDesktopActivation,
+      } of desiredPlugins) {
         const toggle = this.registry.required(plugin.service)
         if (toggle.active.value === desiredActive) {
           continue
         }
         if (desiredActive) {
+          if (requiresDesktopActivation && !desktopActivationReady) {
+            failedLoads.add(plugin.id)
+            continue
+          }
           try {
             await toggle.enable()
           } catch (error) {
@@ -815,13 +842,6 @@ export class App implements AppSubsystems {
       }
       if (failedLoads.size || this.failedPluginLoads.peek().size) {
         this.failedPluginLoads.value = failedLoads
-      }
-      const syncActivePlugins =
-        typeof window !== 'undefined'
-          ? window.electron?.pluginIpc.syncActivePlugins
-          : undefined
-      if (syncActivePlugins) {
-        await syncActivePlugins(activePluginIds).catch(reportRejection)
       }
     })
   }
