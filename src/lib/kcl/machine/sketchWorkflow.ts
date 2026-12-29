@@ -16,7 +16,13 @@ interface Binding {
   publish: (event: SketchSolveMachineEvent) => void
 }
 
-/** Bind one catalog entry to the active view. Removing it ends this invocation. */
+/**
+ * Run one tool in the active sketch. Both the temporary XState adapter and
+ * the sketch controller use this function to connect the tool to its view.
+ *
+ * The caller supplies the current selection and receives edits. If the catalog
+ * drops or replaces the running tool, let it discard its draft before it exits.
+ */
 export function sketchWorkflow(
   { input, snapping, read, publish, deleteDraft }: Binding,
   finish: () => void

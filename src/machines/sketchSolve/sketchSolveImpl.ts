@@ -217,8 +217,9 @@ export type UpdateSketchOutcomeEvent = {
   }
 }
 
-// Until the sketch controller owns every tool, the machine spawns each
-// workflow as a child and stops it on completion or sketch exit.
+// Temporary XState adapter. The existing machine expects every tool to be
+// a child actor. Once the last tool moves, the controller calls sketchWorkflow
+// directly and takes over selection reads, draft cleanup and event delivery.
 const workflowActor = fromCallback<SketchInput, ToolInput>(
   ({ input, receive, sendBack }) => {
     const { parent } = input
@@ -269,6 +270,7 @@ export const equipTools = Object.freeze({
   lineTool,
   splineTool,
   centerArcTool,
+  // Temporary while the machine dispatches tools. The catalog owns Circle.
   circleTool: workflowActor,
   tangentialArcTool,
   threePointArcTool,
@@ -1680,7 +1682,9 @@ export const tearDownSketchSolve = fromPromise(
 )
 
 export type ToolInput = {
+  // Only the temporary workflowActor needs the parent reference.
   parent?: SolveActionArgs['self']
+  // The controller keeps the catalog and requires a tool ID once all tools use it.
   toolId?: EquipTool
   sketchTools?: SketchCatalog
   sceneInfra: SceneInfra

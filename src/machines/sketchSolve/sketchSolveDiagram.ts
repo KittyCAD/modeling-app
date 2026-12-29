@@ -1091,6 +1091,9 @@ export const sketchSolveMachine = setup({
             actions: ['send unequip to tool', 'store pending tool'],
           },
         ],
+        // Temporary while workflowActor wraps a session. Its completion event
+        // leaves the callback actor running, so completion, switching and
+        // unequipping must all stop the child to release scene callbacks.
         [CHILD_TOOL_DONE_EVENT]: {
           target: 'move and select',
           actions: [

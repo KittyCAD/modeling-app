@@ -58,6 +58,8 @@ export function scenePicks(
     Parameters<typeof sendHoveredSnappingCandidate>[0]['_parent']
   >
 ): Listen {
+  // Temporary until Point moves to a workflow. The shared snapping helpers
+  // still look up the sketch through a child actor's _parent.
   const self = { _parent: parent }
   const { sceneInfra, sketchId, rustContext } = host
   return (stage, send, signal) => {

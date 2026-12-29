@@ -66,6 +66,10 @@ export interface SketchSelection {
   hover: (id: SketchSolveSelectionId | null) => void
 }
 
+/**
+ * The view provides these operations for the lifetime of a tool. A tool can
+ * publish a preview or commit an edit without knowing who handles its events.
+ */
 export interface SketchHost {
   readonly selection?: SketchSelection
   readonly sceneInfra: SceneInfra
