@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useAppState } from '@src/AppState'
 import { useNetworkContext } from '@src/hooks/useNetworkContext'
@@ -101,7 +102,7 @@ function createExportToSlicerCommand({
           getSlicerExportDefinition(value)?.slicerName ?? String(value),
       },
     },
-    onSubmit: (data) => {
+    operation: deferOperation((data) => {
       const definition = getSlicerExportDefinition(getSubmittedSlicerId(data))
       if (!definition) {
         return new Error('Select a slicer to export to.')
@@ -114,7 +115,7 @@ function createExportToSlicerCommand({
         kclManager,
         fileOperations: getFileOperations(),
       })
-    },
+    }),
   }
 }
 const exportToSlicerSidebarItem: Factory = defineFactory({

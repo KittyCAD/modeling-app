@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { observeService } from '@src/registry/inputs'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
@@ -96,7 +97,7 @@ export const projectMenuCommands = factory({
               needsReview: false,
               disabled: true,
               hideFromSearch: true,
-              onSubmit: () => new Error('No project is open.'),
+              operation: deferOperation(() => new Error('No project is open.')),
             }
           const files = filesInput.fileOperationsService.required()
           const editors = editorsInput.editorsService.required()
@@ -119,7 +120,7 @@ export const projectMenuCommands = factory({
             icon: 'exportFolder',
             scopes: [PROJECT_MENU_SCOPE],
             needsReview: false,
-            onSubmit: async () => {
+            operation: deferOperation(async () => {
               if (session.signal.aborted)
                 return new Error('The project is closed.')
               const wasm = wasmInput.wasmPromiseFacet.value
@@ -172,7 +173,7 @@ export const projectMenuCommands = factory({
                 )
                 reportRejection(error)
               }
-            },
+            }),
           }
         })
       ),
