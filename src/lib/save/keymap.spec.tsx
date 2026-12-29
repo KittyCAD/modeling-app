@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { Registry, contribute, provide, slot } from 'plankton'
@@ -96,7 +97,7 @@ beforeEach(async () => {
       groupId: 'test',
       scopes: ['base'],
       needsReview: false,
-      onSubmit: unrelatedSave,
+      operation: deferOperation(unrelatedSave),
     }),
   ])
 })

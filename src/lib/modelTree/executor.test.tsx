@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals-core'
 import { authService } from '@src/lib/auth/registry/contract'
+import { runCommand } from '@src/lib/commands/operation'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -261,7 +262,7 @@ it('offers Model Tree for KCL and untitled files and shares one session across A
     assert.isDefined(renderCode)
     const firstCapture = executor.result(sourceCapture).peek().completed
     await act(async () => {
-      await renderCode.onSubmit()
+      await runCommand(renderCode)
     })
     expect(executor.result(sourceCapture).peek().completed).not.toBe(
       firstCapture
