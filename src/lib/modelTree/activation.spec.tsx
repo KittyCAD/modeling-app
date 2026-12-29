@@ -1,7 +1,9 @@
 import type { Feature } from '@kittycad/lib'
+import { signal } from '@preact/signals-core'
 import { App } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createTestAuth } from '@src/lib/kcl/testFixtures'
 import { layoutContributionsFacet } from '@src/lib/layout/registry/contract'
 import { ifcFeature } from '@src/lib/modelTree/registry'
 import { ifcPlugin, setFeatures } from '@src/lib/modelTree/testFeatures'
@@ -23,6 +25,8 @@ it('keeps IFC opt-in and reconciles saved settings when access changes', async (
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const rejected = vi.spyOn(trap, 'reportRejection')
   const app = App.fromProvided({
+    // A late sign-in check must not replace the feature grants under test.
+    auth: createTestAuth(signal('test-token')),
     registryOverrides: [createTestWasmRegistryItem(wasm)],
   })
   vi.mocked(useApp).mockReturnValue(app)
