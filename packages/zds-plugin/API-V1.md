@@ -45,6 +45,8 @@ fixtures for new API versions and behaviors.
 
 Use an optional `version` such as `"2.4.0"` for the plugin release. Use three
 decimal components without leading zeros. Keep `apiVersion: 1` for the v1 SDK.
+ZDS displays the release label without ordering releases or inferring compatibility.
+Authors can omit it. Changing the label alone has no effect on resolution.
 Bundle private code in the plugin file. Type imports disappear during compilation.
 ZDS has no package installer or runtime module loader.
 
@@ -52,3 +54,47 @@ For contributors, add the public shape to `Contributions`, select the contract
 major in `ContributionVersions`, and pin the corresponding host adapter in
 `v1Contracts`. An incompatible change needs a new contract and a compatibility
 test proving old sources still select the original adapter.
+
+## Installed capabilities
+
+A plugin with ID `fasteners` can declare
+`provides: ["fasteners/catalog", "fasteners/prices"]`. Another plugin
+can declare `requires: ["fasteners/catalog"]`. Use `provider/name` without
+a version suffix. Both names start with a
+lowercase letter and use lowercase letters, digits and hyphens. Declare at
+most 32 distinct entries per list.
+
+ZDS checks the name and the running provider independently of release labels.
+A name cannot establish that two implementations behave the same.
+These declarations control activation only. A provider must be installed and
+running. A match grants no permissions and exposes no callable methods.
+ZDS never downloads missing code. A plugin ID is a local name, not proof of
+publisher identity.
+
+## Checking interface changes
+
+For TypeScript plugins, declare the methods you provide or use in a top-level
+exported interface. Each quoted key must also appear in metadata under
+`provides` or `requires`.
+
+```ts
+export interface PluginContracts {
+  'fasteners/catalog': {
+    find: (query: { diameter: number }) => { length: number }[]
+  }
+}
+```
+
+ZDS checks the consumer's declared methods against the provider before
+activation and replacement. A provider can add an optional input or return
+extra fields. Requiring a new input or removing a promised output blocks the
+update for affected consumers. The host saves a normalized declaration so
+the comparison survives restarts. Reinstall after changing a development
+plugin's interface.
+
+Use one inline object parameter and inline data types. Supported values are
+strings, numbers, booleans, records with required or optional properties,
+and arrays. Use simple ASCII identifiers for fields and methods. References
+to other types, unions, overloads and generics are unsupported. Untyped
+requirements continue to check availability alone. Matching data shapes
+cannot establish units or the order in which a facet combines contributions.

@@ -55,6 +55,7 @@ export interface GuestContribution {
 // The sandbox checks effective access even when exercised without the
 // installation manager. Sessions accept fully approved builds only.
 export interface PluginRuntime {
+  readonly source: PluginAccess['source']
   readonly pluginName: string
   readonly allows: PluginAccess['allows']
   contributions: readonly GuestContribution[]
@@ -323,6 +324,7 @@ export async function createPluginRuntime(
     activation.value.dispose()
     active = true
     return {
+      source: plugin.source,
       pluginName: plugin.source.manifest.name,
       allows: plugin.allows,
       contributions,

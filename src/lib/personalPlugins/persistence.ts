@@ -1,4 +1,9 @@
 import {
+  extractInterfaces,
+  type TypedContracts,
+} from '@src/lib/personalPlugins/interfaces'
+import { readContracts } from '@src/lib/personalPlugins/capabilities'
+import {
   isReleaseVersion,
   isPluginId,
   isPluginDescription,
@@ -45,8 +50,8 @@ export function isSnapshotReference(
   return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 }
 
-/** ZDS assigns id. The author chooses pluginId and can reuse someone else's value. */
-export interface PluginInstallation {
+/** Installation identity is host-assigned; source identity and activation preference carry no grants. */
+export interface PluginInstallation extends TypedContracts {
   id: InstallationId
   pluginId: PluginId
   name: string
@@ -183,7 +188,18 @@ export function parsePluginPreferences(
       )
         source = { kind: 'development', path: item.source.path }
       else return new Error('Invalid plugin source reference.')
+      const contracts = readContracts(item.plugin_id, item)
+      if (isErr(contracts)) return contracts
+      if (item.signature !== undefined) {
+        if (typeof item.signature !== 'string' || item.signature.length > 16000)
+          return new Error('Invalid saved plugin interface.')
+        const parsed = extractInterfaces(item.signature, contracts)
+        if (!parsed || isErr(parsed) || parsed.signature !== item.signature)
+          return new Error('Invalid saved plugin interface.')
+        contracts.interfaces = parsed
+      }
       installations.set(item.id, {
+        ...contracts,
         id: item.id,
         pluginId: item.plugin_id,
         name: item.name,
@@ -251,7 +267,21 @@ export function serializePluginPreferences(
   return stringifyToml({
     version: preferences.version,
     installations: preferences.installations.map(
-      ({ id, pluginId, name, version, description, enabled, source }) => ({
+      ({
+        id,
+        pluginId,
+        name,
+        version,
+        description,
+        enabled,
+        source,
+        interfaces,
+        provides,
+        requires,
+      }) => ({
+        ...(interfaces ? { signature: interfaces.signature } : {}),
+        ...(provides ? { provides } : {}),
+        ...(requires ? { requires } : {}),
         id,
         plugin_id: pluginId,
         name,

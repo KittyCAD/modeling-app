@@ -1,7 +1,7 @@
 import { typescriptLanguage } from '@codemirror/lang-javascript'
 import type { SyntaxNode } from '@lezer/common'
 
-function children(node: SyntaxNode): SyntaxNode[] {
+export function children(node: SyntaxNode): SyntaxNode[] {
   const result: SyntaxNode[] = []
   for (let child = node.firstChild; child; child = child.nextSibling) {
     if (child.name !== 'LineComment' && child.name !== 'BlockComment')
@@ -10,12 +10,7 @@ function children(node: SyntaxNode): SyntaxNode[] {
   return result
 }
 
-/**
- * Importing the module to read its permissions would run top-level code before
- * anyone could review it. Walk the syntax tree instead. Require one explicit
- * metadata field so a later property or spread cannot override the first one.
- * QuickJS checks the actual activate function when the plugin starts.
- */
+/** Locate the reviewed literal without executing the plugin or reading its activation method. */
 export function findPluginMetadata(source: string): SyntaxNode | Error {
   const invalid = new Error(
     'Export a default plugin object with literal metadata and an activate method.'
@@ -60,8 +55,6 @@ function propertyName(source: string, key: SyntaxNode) {
     : readString(source, key)
 }
 
-// Parentheses and TypeScript annotations leave the object intact. Stop at
-// anything that would require evaluating JavaScript to discover the fields.
 function objectLiteral(initializer: SyntaxNode): SyntaxNode | undefined {
   let node: SyntaxNode | undefined = initializer
   while (node) {
@@ -87,8 +80,6 @@ function objectLiteral(initializer: SyntaxNode): SyntaxNode | undefined {
   }
 }
 
-// The editor parser recovers from incomplete code. Check punctuation as well
-// as values so a missing entry or an unexpected expression cannot disappear.
 function elements(node: SyntaxNode, open: string, close: string, kind: string) {
   const [first, ...rest] = children(node)
   if (first?.name !== open || rest.pop()?.name !== close) return
@@ -107,10 +98,7 @@ const escapes = new Map([
   ['0', '\0'],
 ])
 
-// Decode escapes before comparing field names. A quoted key can spell the
-// same name as an earlier key using a Unicode escape. Reject ambiguous escapes
-// without asking a JavaScript engine to evaluate the author's text.
-function readString(source: string, node: SyntaxNode) {
+export function readString(source: string, node: SyntaxNode) {
   const literal = source.slice(node.from, node.to)
   const quote = literal[0]
   if (
@@ -151,8 +139,6 @@ function readString(source: string, node: SyntaxNode) {
   return invalid ? undefined : value
 }
 
-// This pass accepts a small set of literal shapes. readManifestFields decides
-// which fields API v1 understands and what each value means.
 export function readPluginMetadata(
   source: string,
   object: SyntaxNode
@@ -205,9 +191,7 @@ export function readPluginMetadata(
   return Object.fromEntries(fields)
 }
 
-// Check after compilation so type imports have disappeared. This gives authors
-// an early error for common imports. QuickJS has no host module loader even
-// when the syntax check misses an indirect call.
+/** Check emitted JS so erased type imports remain valid. The sandbox independently omits a loader. */
 export function moduleLoadError(javascript: string): Error | undefined {
   let found = false
   typescriptLanguage.parser.parse(javascript).iterate({

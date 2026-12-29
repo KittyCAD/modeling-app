@@ -1,4 +1,5 @@
 import type { Signal } from '@preact/signals-core'
+import { PluginConflict } from '@src/lib/personalPlugins/CapabilitySummary'
 import type { InstallationTarget } from '@src/lib/personalPlugins/installations'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useId } from 'react'
@@ -65,7 +66,7 @@ export function PluginBuilder({
   }
   const install = (target: InstallationTarget) =>
     void approve().install(target).catch(reportRejection)
-
+  const blocked = model.conflict ?? model.missing
   return (
     <section aria-label="Plugin Builder" className={styles.root}>
       <div className={styles.body}>
@@ -124,6 +125,7 @@ export function PluginBuilder({
                   {status}
                 </p>
               )}
+              {blocked && <PluginConflict error={blocked} />}
 
               {permissions.length > 0 && (
                 <section
