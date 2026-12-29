@@ -1093,6 +1093,47 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
     })
   })
 
+  it.each([
+    ['translate', 'x = 5mm'],
+    ['scale', 'factor = 2'],
+    ['rotate', 'yaw = 15deg'],
+  ])(
+    'restores the evaluated global argument when editing %s',
+    async (name, arg) => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      for (const inWorld of [false, true]) {
+        const code = `@settings(kclVersion = 3.0)
+inWorld = ${inWorld}
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+result = ${name}(body, ${arg}, global = inWorld)`
+        const { operations, artifactGraph } = await enginelessExecutor(
+          assertParse(code, instance),
+          rustContext
+        )
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === name
+        )
+        if (!operation) {
+          throw new Error(`Missing ${name} operation`)
+        }
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph,
+          rustContext,
+        })
+        expect(edit).toMatchObject({
+          type: 'Find and select command',
+          data: { argDefaultValues: { global: inWorld } },
+        })
+      }
+    }
+  )
+
   describe('Rotate edit flow', () => {
     it('enters edit flow for roll/pitch/yaw rotate without an axis', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()

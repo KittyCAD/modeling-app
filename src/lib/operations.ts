@@ -3917,7 +3917,7 @@ async function prepareToEditTranslate({
   let x: KclCommandValue | undefined = undefined
   let y: KclCommandValue | undefined = undefined
   let z: KclCommandValue | undefined = undefined
-  let global: boolean | undefined
+  const global = extractBooleanArgument(operation, 'global')
   if (operation.labeledArgs.x) {
     const result = await stringToKclExpression(
       code.slice(...operation.labeledArgs.x.sourceRange.map(boundToUtf16)),
@@ -3963,13 +3963,6 @@ async function prepareToEditTranslate({
   }
   const xyz = xyzResult
 
-  if (operation.labeledArgs.global) {
-    global =
-      code.slice(
-        ...operation.labeledArgs.global.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
-
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
@@ -4007,9 +4000,6 @@ async function prepareToEditScale({
     }
   }
 
-  /** Version of `toUtf16` bound to our code, for mapping source range values. */
-  const boundToUtf16 = (n: number) => toUtf16(n, code)
-
   const objects = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the x y z arguments from a string to a KCL expression
@@ -4017,7 +4007,7 @@ async function prepareToEditScale({
   let y: KclCommandValue | undefined = undefined
   let z: KclCommandValue | undefined = undefined
   let factor: KclCommandValue | undefined = undefined
-  let global: boolean | undefined
+  const global = extractBooleanArgument(operation, 'global')
   if (operation.labeledArgs.x) {
     const res = await extractKclArgument(code, operation, 'x', rustContext)
     if ('error' in res) return { reason: res.error }
@@ -4037,12 +4027,6 @@ async function prepareToEditScale({
     const res = await extractKclArgument(code, operation, 'factor', rustContext)
     if ('error' in res) return { reason: res.error }
     factor = res
-  }
-  if (operation.labeledArgs.global) {
-    global =
-      code.slice(
-        ...operation.labeledArgs.global.sourceRange.map(boundToUtf16)
-      ) === 'true'
   }
 
   // 3. Assemble the default argument values for the command,
@@ -4091,7 +4075,7 @@ async function prepareToEditRotate({
   let roll: KclCommandValue | undefined = undefined
   let pitch: KclCommandValue | undefined = undefined
   let yaw: KclCommandValue | undefined = undefined
-  let global: boolean | undefined
+  const global = extractBooleanArgument(operation, 'global')
   if (operation.labeledArgs.roll) {
     const result = await stringToKclExpression(
       code.slice(...operation.labeledArgs.roll.sourceRange.map(boundToUtf16)),
@@ -4137,13 +4121,6 @@ async function prepareToEditRotate({
     return { reason: angleResult.error }
   }
   const angle = angleResult
-
-  if (operation.labeledArgs.global) {
-    global =
-      code.slice(
-        ...operation.labeledArgs.global.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
