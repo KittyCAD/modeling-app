@@ -1113,6 +1113,13 @@ class SessionController implements ZookeeperSessionController {
   }
 
   openConversation(conversationId: string) {
+    // The project can mount before the visit commits its chat selection.
+    // Let the pending history read connect to that chat on the first attempt.
+    if (!this.lookupLoaded && this.active && 'projectHost' in this.deps) {
+      this.savedConversationId = conversationId
+      this.currentConversationIdSignal.value = conversationId
+      return Promise.resolve()
+    }
     if (!this.conversationIdsSignal.peek().includes(conversationId)) {
       return Promise.resolve()
     }
@@ -1736,8 +1743,7 @@ class SessionController implements ZookeeperSessionController {
         return
       }
       this.lookupLoaded = true
-      this.savedConversationId =
-        initial === undefined ? conversationId : (initial ?? undefined)
+      if (initial === undefined) this.savedConversationId ??= conversationId
       if ('projectHost' in this.deps)
         this.currentConversationIdSignal.value =
           this.actor.getSnapshot().context.conversationId ??
