@@ -44,7 +44,7 @@ impl ServerArgs {
         let mut args = ServerArgs {
             listen_on: pargs
                 .opt_value_from_str("--listen-on")?
-                .unwrap_or("0.0.0.0:3333".parse().unwrap()),
+                .unwrap_or_else(|| SocketAddr::from(([0, 0, 0, 0], 3333))),
             num_engine_conns: pargs.opt_value_from_str("--num-engine-conns")?.unwrap_or(1),
             engine_address: pargs.opt_value_from_str("--engine-address")?,
         };
