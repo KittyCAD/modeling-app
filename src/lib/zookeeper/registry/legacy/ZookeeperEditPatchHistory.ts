@@ -1,3 +1,5 @@
+import type { ExchangeRecorder } from '@src/lib/zookeeper/exchangeHistory'
+import type { ProjectFileEdit } from '@src/lib/projectSession/projectOperations'
 import { isolateHistory } from '@codemirror/commands'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import { committedInteractiveEdit } from '@src/lib/editors/historyReplay'
@@ -68,7 +70,8 @@ export class ZookeeperEditPatchHistory {
   constructor(
     private readonly target:
       | ZookeeperHistoryEditor
-      | { findEditor: (path: string) => Editor | undefined },
+      | { findEditor: (path: string) => Editor | undefined }
+      | { recordExchange: ExchangeRecorder },
     private readonly fileOperations: Pick<
       FileOperationsRegistryService,
       'readFile'
@@ -117,6 +120,7 @@ export class ZookeeperEditPatchHistory {
     this.captureActiveEditorState(pending, activeFilePath)
     this.pendingByExchange.set(exchangeId, pending)
     this.markRecording()
+    if ('recordExchange' in this.target) return
     if ('findEditor' in this.target) {
       // A saved manual edit between tool calls must not be undone with the turn.
       const previous =
@@ -145,6 +149,43 @@ export class ZookeeperEditPatchHistory {
       } catch (error: unknown) {
         console.error('Failed to capture Zookeeper history snapshots.', error)
         invalidateZookeeperSnapshotFiles(pending)
+      }
+    }
+  }
+
+  /** Group the actual writes, including files omitted from the final streamed patch. */
+  captureWrite(exchangeId: number, edits: readonly ProjectFileEdit[]) {
+    return async () => {
+      const pending = this.pendingByExchange.get(exchangeId)
+      if (
+        !pending ||
+        !pending.projectPath ||
+        !('recordExchange' in this.target)
+      )
+        return Promise.reject(
+          new Error('The Zookeeper exchange closed before its write.')
+        )
+      pending.snapshotFilesBeforeCurrentWrite = cloneZookeeperSnapshotFiles(
+        pending.snapshotFilesByRelativePath
+      )
+      pending.position ??= this.target.recordExchange.position()
+      for (const { path, contents } of edits) {
+        const relativePath = fsZds.relative(pending.projectPath, path)
+        const previous = pending.snapshotFilesByRelativePath.get(relativePath)
+        const current = await this.target.recordExchange.read(path)
+        if (previous && previous.nextContent !== current)
+          return Promise.reject(
+            new Error('A file changed between Zookeeper edits: ' + relativePath)
+          )
+        pending.snapshotFilesByRelativePath.set(relativePath, {
+          relativePath,
+          absolutePath: path,
+          previousContent: previous ? previous.previousContent : current,
+          nextContent:
+            contents instanceof Uint8Array
+              ? new TextDecoder('utf-8', { fatal: true }).decode(contents)
+              : contents,
+        })
       }
     }
   }
@@ -199,7 +240,7 @@ export class ZookeeperEditPatchHistory {
       return
     }
 
-    if (!('findEditor' in this.target) && !pending.snapshotCaptureFailed) {
+    if ('path' in this.target && !pending.snapshotCaptureFailed) {
       try {
         await captureZookeeperSnapshotNextContents({
           fileOperations: this.fileOperations,
@@ -316,6 +357,7 @@ export class ZookeeperEditPatchHistory {
     pending: PendingZookeeperHistory,
     activeFilePath: string | undefined
   ) {
+    if ('recordExchange' in this.target) return
     if ('findEditor' in this.target) {
       if (!activeFilePath || pending.document !== undefined) return
       const editor = this.target.findEditor(activeFilePath)
@@ -336,7 +378,7 @@ export class ZookeeperEditPatchHistory {
   private releaseHistory?: () => void
 
   private markRecording() {
-    if (!('findEditor' in this.target))
+    if ('path' in this.target)
       this.releaseHistory ??= this.target.deferFileReload('history')
   }
 
@@ -356,11 +398,7 @@ export class ZookeeperEditPatchHistory {
       return
     }
 
-    if (
-      !pending.projectPath ||
-      !pending.patch?.changed_files?.length ||
-      !pending.activeFilePath
-    ) {
+    if (!pending.projectPath || !pending.patch?.changed_files?.length) {
       this.pendingByExchange.delete(exchangeId)
       this.releaseHistoryIfIdle()
       return
@@ -369,6 +407,14 @@ export class ZookeeperEditPatchHistory {
     this.pendingByExchange.delete(exchangeId)
     try {
       if (!this.isProjectCurrent(pending.projectPath)) return
+      if ('recordExchange' in this.target) {
+        this.target.recordExchange.commit(
+          getReadyZookeeperSnapshotFiles(pending),
+          pending.position
+        )
+        return
+      }
+      if (!pending.activeFilePath) return
       this.record({
         document: pending.document,
         activeFileDeleted: pending.activeFileDeleted,
@@ -394,6 +440,7 @@ export class ZookeeperEditPatchHistory {
       patchChangesCodeChangeFile,
     } = getZookeeperCodeChangeTarget(pending)
 
+    if ('recordExchange' in this.target) return
     if ('findEditor' in this.target) {
       // A Code-only workspace has no Modeling history owner. Commit the
       // already-applied text once the entire exchange has settled.
@@ -719,6 +766,7 @@ type PendingZookeeperSnapshotFile = {
 }
 
 type PendingZookeeperHistory = {
+  position?: number
   document?: { editor: Editor; before: string } | null
   activeFileDeleted: boolean
   activeEditorState?: EditorState

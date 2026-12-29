@@ -20,6 +20,11 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import {
+  createProjectHistory,
+  projectHistoryService,
+} from '@src/lib/projectSession/next/history'
+import { createExchangeRecorder } from '@src/lib/zookeeper/exchangeHistory'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { createZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
@@ -28,6 +33,9 @@ import {
   ZookeeperManagerStates,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
+
+it('undoes the whole reply from project history after Zookeeper creates an import', () =>
+  exerciseEdit('multi-file'))
 
 it('sends saved KCL with a Projects follow-up after leaving the editor', () =>
   exerciseEdit('projects'))
@@ -60,6 +68,7 @@ it.each(['cloud', 'cloud-workspace'] as const)(
 
 async function exerciseEdit(
   scenario:
+    | 'multi-file'
     | 'cloud'
     | 'cloud-workspace'
     | 'projects'
@@ -117,9 +126,11 @@ async function exerciseEdit(
     contents: { name: project.name, path, children },
     metadata: { title: project.name, readWriteAccess: true },
   })
+  const history = createProjectHistory(opening.signal)
   const registry = new Registry()
   await registry.configure([
     provide(projectSessionService, projects),
+    provide(projectHistoryService, { forSession: () => history }),
     editorsExtension,
     saveExtension,
   ])
@@ -192,7 +203,16 @@ async function exerciseEdit(
             opening,
             projectOperations,
             editors,
-            saving
+            saving,
+            createExchangeRecorder({
+              opening,
+              history,
+              files: operations,
+              operations: projectOperations,
+              editors,
+              saving,
+              refresh: refreshProject,
+            })
           ),
           refreshOpening: refreshProject,
           projectHost: {
@@ -268,10 +288,22 @@ async function exerciseEdit(
           result: {
             type: 'edit_kcl_code',
             status_code: 200,
-            outputs: { 'main.kcl': after },
+            outputs:
+              scenario === 'multi-file'
+                ? { 'main.kcl': after, 'part.kcl': 'height = 3' }
+                : { 'main.kcl': after },
             zookeeper_edit_patch: {
               run_id: '12902000-0000-4000-8000-000000000093',
               changed_files: [
+                ...(scenario === 'multi-file'
+                  ? [
+                      {
+                        path: 'part.kcl',
+                        status: 'created',
+                        contents: 'height = 3',
+                      },
+                    ]
+                  : []),
                 {
                   path: 'main.kcl',
                   status: 'modified',
@@ -376,6 +408,16 @@ async function exerciseEdit(
       { text: 'Make 20 cubes', mainFile: initialCode },
       { text: 'Add one more cube', mainFile: expected },
     ])
+    if (scenario === 'multi-file') {
+      const part = fs.join(path, 'part.kcl')
+      expect(document.undo()).toBe(false)
+      expect(await history.run('undo')).toBe(true)
+      expect(document.contents.peek()).toBe(initialCode)
+      await expect(readTextFile(operations, part)).rejects.toThrow()
+      expect(await history.run('redo')).toBe(true)
+      expect(document.contents.peek()).toBe(savedCode)
+      expect(await readTextFile(operations, part)).toBe('height = 3')
+    }
   } finally {
     await controller.dispose()
     vi.unstubAllGlobals()
