@@ -20,6 +20,7 @@ import {
   cloudProjectId,
   type Project,
 } from '@src/lib/projectSession/next/types'
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
 import { projectExplorerProjectMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
 
@@ -51,6 +52,12 @@ export default factory({
         project: canOpenProject(project) ? project : undefined,
       })
     }
+    function HomeDesktopHeaderItem() {
+      const workspace = useContext(WorkspaceSelectionContext)?.workspace
+      if ((workspace?.globalId ?? workspace?.id) !== 'home.dashboard')
+        return null
+      return createElement(DesktopAppButton)
+    }
 
     return {
       items: [
@@ -60,6 +67,12 @@ export default factory({
           workspacePlacement: 'end' as const,
           order: 120,
           Component: DesktopHeaderItem,
+        })),
+        contribute(appHeaderEndItemsFacet, () => ({
+          id: 'home.desktop',
+          workspacePlacement: 'end' as const,
+          order: 120,
+          Component: HomeDesktopHeaderItem,
         })),
         contribute(projectMenuItemsFacet, () => ({
           id: 'project.desktop.open',
