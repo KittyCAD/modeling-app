@@ -15067,6 +15067,81 @@ sketch1 = sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn sketch_mode_preserves_supporting_surface() {
+        // An initialized surface can be earlier than the last restored plane.
+        let offsets = "support = offsetPlane(YZ, offset = 4mm)\nother = offsetPlane(XZ, offset = 2mm)\n";
+        let face = "\
+base = sketch(on = XZ) {
+  c = circle(start = [5mm, 0mm], center = [0mm, 0mm])
+}
+part = extrude(region(segments = [base.c]), length = 3mm)
+cap = faceOf(part, face = END)
+";
+
+        let plane_count = |objects: &[Object]| {
+            objects
+                .iter()
+                .filter(|o| matches!(o.kind, ObjectKind::Plane(_)))
+                .count()
+        };
+        for version in ["3.0", "4.0-preview"] {
+            for (on, setup) in [("XY", ""), ("-YZ", offsets), ("support", offsets), ("cap", face)] {
+                let source = format!(
+                    r#"@settings(kclVersion = "{version}")
+{setup}profile = sketch(on = {on}) {{
+  line1 = line(start = [0mm, 0mm], end = [var 10mm, var 5mm])
+}}
+"#
+                );
+                let mut frontend = FrontendState::new();
+                let ctx = ExecutorContext::new_mock(None).await;
+                frontend.program = Program::parse_no_errs(&source).unwrap();
+                let initial = ctx.run_mock(&frontend.program, &MockConfig::default()).await.unwrap();
+                let initial = frontend.update_state_after_exec(initial, true);
+
+                let objects = &frontend.scene_graph.objects;
+                let sketch = objects.iter().find(|o| o.label == "profile").unwrap();
+                let sketch_id = sketch.id;
+                let surface = objects[expect_sketch(sketch).plane.0].clone();
+                assert_ne!(sketch_id, surface.id);
+                assert_ne!(surface.artifact_id, ArtifactId::placeholder());
+                match on {
+                    "cap" => assert!(matches!(surface.kind, ObjectKind::Face(_))),
+                    _ => assert!(matches!(surface.kind, ObjectKind::Plane(_))),
+                }
+
+                let object_count = objects.len();
+                let planes = plane_count(objects);
+                let check = |scene: &SceneGraph, outcome: &ExecOutcome| {
+                    let objects = &scene.objects;
+                    assert_eq!(objects.len(), object_count);
+                    assert_eq!(plane_count(objects), planes);
+                    let sketch = &objects[sketch_id.0];
+                    assert_eq!(expect_sketch(sketch).plane, surface.id, "KCL {version}, on = {on}");
+                    assert_eq!(objects[surface.id.0], surface);
+                    let Some(Artifact::SketchBlock(block)) = outcome.artifact_graph.get(&sketch.artifact_id) else {
+                        panic!("Expected a sketch block artifact");
+                    };
+                    assert_eq!(block.sketch_id, sketch_id);
+                    assert_eq!(block.plane_id, Some(surface.artifact_id));
+                };
+
+                check(&frontend.scene_graph, &initial);
+                let delta = frontend
+                    .edit_sketch(&ctx, ProjectId(0), FileId(0), Version(0), sketch_id)
+                    .await
+                    .unwrap();
+                check(&delta.new_graph, &delta.exec_outcome);
+                for _ in 0..2 {
+                    let (_, delta) = frontend.execute_mock(&ctx, Version(0), sketch_id).await.unwrap();
+                    check(&delta.new_graph, &delta.exec_outcome);
+                }
+                ctx.close().await;
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_sketch_mode_reuses_cached_on_expression() {
         check_sketch_mode_reuses_cached_on_expression(crate::KclVersion::default()).await;
     }
