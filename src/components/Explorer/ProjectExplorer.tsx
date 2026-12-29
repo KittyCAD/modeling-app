@@ -167,6 +167,7 @@ export interface ProjectExplorerHost {
   defaultUnit: Parameters<typeof newKclFile>[1]
   isCurrent: () => boolean
   canWrite?: () => boolean
+  onResume?: (show: () => void) => void
   refresh: () => Promise<void>
   rename: (from: string, to: string) => Promise<unknown>
   open: (path: string) => Promise<unknown>
@@ -875,20 +876,31 @@ export function ProjectExplorerTree({
       )
       setImportProgress({ stage: 'Refreshing' })
       const refreshed = await host.refresh().then(() => true, reportRejection)
-      if (!host.isCurrent() || trap(outcome)) return
-      const { imported, failed } = outcome
-      if (imported && target?.children)
+      if (
+        host.isCurrent() &&
+        !isErr(outcome) &&
+        outcome.imported &&
+        target?.children
+      )
         setOpenedRows((rows) => ({ ...rows, [target.key]: true }))
-      const summary = `Imported ${imported} file${imported === 1 ? '' : 's'}.`
-      const issues = []
-      if (failed.length) {
-        const more = failed.length > 3 ? ` and ${failed.length - 3} more` : ''
-        issues.push(`Failed to import ${failed.slice(0, 3).join(', ')}${more}.`)
+      const showResult = () => {
+        if (trap(outcome)) return
+        const { imported, failed } = outcome
+        const summary = `Imported ${imported} file${imported === 1 ? '' : 's'}.`
+        const issues = []
+        if (failed.length) {
+          const more = failed.length > 3 ? ` and ${failed.length - 3} more` : ''
+          issues.push(
+            `Failed to import ${failed.slice(0, 3).join(', ')}${more}.`
+          )
+        }
+        if (!refreshed) issues.push('Refresh Project Files to see the changes.')
+        if (issues.length) toast.error([summary, ...issues].join(' '))
+        else if (imported) toast.success(summary)
+        else toast.error('No files found to import.')
       }
-      if (!refreshed) issues.push('Refresh Project Files to see the changes.')
-      if (issues.length) toast.error([summary, ...issues].join(' '))
-      else if (imported) toast.success(summary)
-      else toast.error('No files found to import.')
+      if (host.isCurrent()) showResult()
+      else host.onResume?.(showResult)
     })
   }
   const handleDragOverTarget = useCallback(

@@ -20,8 +20,9 @@ creation or rename. The editor adopts a new path after the upload is acknowledge
 Project Files drops use `stageUntilSaved` to prepare a private copy inside the
 project's save queue. Other panes see new files only after the server accepts
 the update. If it rejects the drop, the previous save state remains available
-so Retry still applies to any earlier unsaved edits. Drop the files again to
-retry the import.
+so Retry still applies to any earlier unsaved edits. A revision conflict
+requires Retry to reload the cloud project before another write. Drop the
+files again to retry the import.
 
 ## Upload content types
 

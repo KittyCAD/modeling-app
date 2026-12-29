@@ -364,6 +364,16 @@ export function createCloudProjectRuntime(
     notify([{ path: pathFor(id), eventType: 'change' }])
     return archive
   }
+  const withThumbnail = (
+    files: ProjectArchiveFile[],
+    bytes?: Uint8Array<ArrayBuffer>
+  ) =>
+    bytes
+      ? [
+          ...files.filter((file) => file.relativePath !== PROJECT_IMAGE_NAME),
+          { relativePath: PROJECT_IMAGE_NAME, data: bytes },
+        ]
+      : files
   const commit = async (
     id: string,
     snapshot?: ProjectArchiveFile[],
@@ -383,13 +393,9 @@ export function createCloudProjectRuntime(
         new Error('Cloud project is missing its revision; save canceled.')
       )
     }
-    let archive = snapshot ?? (await collect(pathFor(id)))
+    const files = snapshot ?? (await collect(pathFor(id)))
     const thumbnail = pendingThumbnails.get(id)
-    if (thumbnail)
-      archive = [
-        ...archive.filter((file) => file.relativePath !== PROJECT_IMAGE_NAME),
-        { relativePath: PROJECT_IMAGE_NAME, data: thumbnail.bytes },
-      ]
+    const archive = withThumbnail(files, thumbnail?.bytes)
     const currentPaths = new Set(archive.map((f) => f.relativePath))
     let remote: RemoteProject
     try {
@@ -404,12 +410,19 @@ export function createCloudProjectRuntime(
         ),
       })
     } catch (error) {
-      if (
-        mode === 'reconcile' &&
-        error instanceof api.CloudApiError &&
-        error.status === 409
-      )
-        return reconcile(id, requestConfig, archive)
+      if (error instanceof api.CloudApiError && error.status === 409) {
+        if (mode === 'reconcile') return reconcile(id, requestConfig, archive)
+        if (mode === 'stage') {
+          // Invalidate queued writes without replacing the editor beneath the user.
+          project.generation++
+          project.needsReconciliation = true
+          return Promise.reject(
+            new Error(
+              'The cloud project changed. Retry to reload it, then drop the files again.'
+            )
+          )
+        }
+      }
       return Promise.reject(error)
     }
     if (config().accountId !== requestConfig.accountId)
@@ -498,7 +511,11 @@ export function createCloudProjectRuntime(
             // eslint-disable-next-line suggest-no-throw/suggest-no-throw
             throw new Error('Cloud account changed before save.')
           }
-          const snapshot = await collect(pathFor(id))
+          const files = await collect(pathFor(id))
+          // A pending preview already owns its filename when the import picks unique paths.
+          const snapshot = stageUntilSaved
+            ? withThumbnail(files, pendingThumbnails.get(id)?.bytes)
+            : files
           if (rollbackOnFailure) rollback = snapshot
           const before = new Map(
             snapshot.map((file) => [file.relativePath, file.data])
@@ -538,8 +555,9 @@ export function createCloudProjectRuntime(
           if (
             persist &&
             (changes.length > 0 ||
-              pendingThumbnails.has(id) ||
-              previousState?.state === 'failed')
+              (!stageUntilSaved &&
+                (pendingThumbnails.has(id) ||
+                  previousState?.state === 'failed')))
           )
             await commit(
               id,
@@ -568,7 +586,9 @@ export function createCloudProjectRuntime(
           const nameCollision = rollback && error instanceof FileAlreadyExists
           state(
             id,
-            reportSaveFailure && !nameCollision && !stageUntilSaved
+            reportSaveFailure &&
+              !nameCollision &&
+              (!stageUntilSaved || current.needsReconciliation)
               ? { state: 'failed', error }
               : (previousState ?? { state: 'saved' })
           )

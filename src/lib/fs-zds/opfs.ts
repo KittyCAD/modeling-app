@@ -346,6 +346,8 @@ const writeFileUnlocked = async (
       await handle.getFileHandle(parts.slice(-1)[0])
       exists = true
     } catch (error: unknown) {
+      if (error instanceof DOMException && error.name === 'TypeMismatchError')
+        return Promise.reject('EEXIST')
       if (!(error instanceof DOMException) || error.name !== 'NotFoundError') {
         return Promise.reject(error)
       }

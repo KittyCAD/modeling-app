@@ -389,6 +389,21 @@ describe('opfs', () => {
     )
   })
 
+  test('exclusive creation treats an existing directory as a name collision', async () => {
+    const project = addProjectWithMeta('{"mtimeMs":1}')
+    const folder = project.addDirectory('motor.step')
+    enableWriteLocks()
+    const opfs = await getOpfs()
+    await expect(
+      opfs.impl.writeFile(
+        path.join(projectPath, 'motor.step'),
+        new Uint8Array(),
+        { flag: 'wx' }
+      )
+    ).rejects.toBe('EEXIST')
+    expect(project.children.get('motor.step')).toBe(folder)
+  })
+
   test('only one concurrent exclusive creator writes a missing file', async () => {
     addProjectWithMeta('{"mtimeMs":1}')
     enableWriteLocks()

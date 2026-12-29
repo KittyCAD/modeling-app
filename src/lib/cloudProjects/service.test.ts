@@ -1018,6 +1018,20 @@ describe('Project Files drops', () => {
     expect(api.updateRemoteProject).not.toHaveBeenCalled()
   })
 
+  it('numbers a dropped file that collides with the pending project preview', async () => {
+    const { drop, storage } = await setupDrop()
+    await storage.stageThumbnail(drop.root, new TextEncoder().encode('preview'))
+    await importDroppedFiles({
+      ...drop,
+      items: [dropItem(droppedFile('thumbnail.png', 'dropped'))],
+    })
+    const read = (name: string) =>
+      readTextFile(storage.operations, posix.join(drop.root, name))
+    expect(await read('thumbnail.png')).toBe('preview')
+    expect(await read('thumbnail-1.png')).toBe('dropped')
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+  })
+
   it('identifies which of two identically named files could not be read', async () => {
     const { drop } = await setupDrop()
     const failed = droppedFile('sizes.kcl', '')
@@ -1150,7 +1164,7 @@ describe('Project Files drops', () => {
     const gate = Promise.withResolvers<typeof remote>()
     vi.mocked(api.updateRemoteProject)
       .mockReturnValueOnce(gate.promise)
-      .mockRejectedValueOnce(new api.CloudApiError(409, 'Conflict'))
+      .mockRejectedValueOnce(new Error('Upload rejected'))
     const main = posix.join(drop.root, 'main.kcl')
     const edit = storage.operations.writeFile(main, 'edited')
     await vi.waitFor(() =>
@@ -1163,7 +1177,7 @@ describe('Project Files drops', () => {
     await vi.waitFor(() => expect(storage.pending()).toBe(2))
     gate.resolve({ ...remote, revision: '2' })
     await edit
-    await expect(result).rejects.toThrow('Conflict')
+    await expect(result).rejects.toThrow('Upload rejected')
     expect(
       vi.mocked(api.updateRemoteProject).mock.calls[1][0].expectedRevision
     ).toBe('2')
@@ -1174,6 +1188,38 @@ describe('Project Files drops', () => {
     expect(storage.saves.peek().get('one')?.state).toBe('saved')
     await storage.retry('one')
     expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
+  })
+
+  it('requires recovery after a conflicting drop before saving another edit', async () => {
+    const { storage, drop } = await setupDrop()
+    const main = posix.join(drop.root, 'main.kcl')
+    vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
+      new api.CloudApiError(409, 'Conflict')
+    )
+    await expect(
+      importDroppedFiles({
+        ...drop,
+        items: [dropItem(droppedFile('new.kcl', 'new'))],
+      })
+    ).rejects.toThrow('Retry to reload')
+    expect(storage.saves.peek().get('one')?.state).toBe('failed')
+    await expect(
+      storage.operations.writeFile(main, 'stale edit')
+    ).rejects.toBeDefined()
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
+      ...remote,
+      revision: '3',
+    })
+    await storage.retry('one')
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+    await storage.operations.writeFile(main, 'fresh edit')
+    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedRevision: '3' })
+    )
+    expect(await readTextFile(storage.operations, main)).toBe('fresh edit')
+    expect(
+      await storage.operations.exists(posix.join(drop.root, 'new.kcl'))
+    ).toBe(false)
   })
 
   it('preserves a failed edit for retry when an import also fails', async () => {
@@ -1187,6 +1233,13 @@ describe('Project Files drops', () => {
     ).rejects.toBeDefined()
     const failed = storage.saves.peek().get('one')
     expect(failed?.state).toBe('failed')
+    const unreadable = droppedFile('unreadable.kcl', '')
+    unreadable.file = (_, reject) => reject?.(new DOMException('Unreadable'))
+    await expect(
+      importDroppedFiles({ ...drop, items: [dropItem(unreadable)] })
+    ).resolves.toEqual({ imported: 0, failed: ['unreadable.kcl'] })
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+    expect(storage.saves.peek().get('one')).toBe(failed)
     await expect(
       importDroppedFiles({
         ...drop,

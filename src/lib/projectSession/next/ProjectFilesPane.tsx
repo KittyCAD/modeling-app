@@ -404,6 +404,17 @@ export function createProjectPaneFiles(
     entries,
     isCurrent: canPresent,
     canWrite: () => isLive() && !readOnly.peek(),
+    onResume: (show: () => void) => {
+      if (!isLive()) return
+      if (canPresent()) return show()
+      const stop = projects.currentSession.subscribe((active) => {
+        if (active !== session) return
+        stop()
+        session.signal.removeEventListener('abort', stop)
+        show()
+      })
+      session.signal.addEventListener('abort', stop, { once: true })
+    },
   }
 }
 
