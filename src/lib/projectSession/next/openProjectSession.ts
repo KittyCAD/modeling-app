@@ -223,10 +223,25 @@ export async function openProjectSession(
     file: { path: string } | undefined,
     prepared?: PreparedProjectSettings
   ): Promise<OpeningResult> {
-    const error = file && (await inputs.openEditor(session, file))
-    signal.throwIfAborted()
-    if (isErr(error)) return Promise.reject(error)
-    if (!ownsServices() || session.signal.aborted) return 'superseded'
+    while (file) {
+      const before = session.project.peek()
+      const error = await inputs.openEditor(session, file)
+      signal.throwIfAborted()
+      if (!ownsServices() || session.signal.aborted) return 'superseded'
+      // Recheck the choice if a background edit raced the editor read.
+      // A failure for the same path still belongs to this visit.
+      const latest = session.project.peek()
+      if (target.kind === 'entrypoint' && latest !== before) {
+        const next = projectRouteFile(target, latest)
+        if (isErr(next)) return Promise.reject(next)
+        if (next?.path !== file.path) {
+          file = next
+          continue
+        }
+      }
+      if (isErr(error)) return Promise.reject(error)
+      break
+    }
     if (!prepared) return session
     return batch(() => {
       const problem = prepared.applyToSession(session.signal)

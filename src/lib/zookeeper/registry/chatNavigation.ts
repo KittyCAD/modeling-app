@@ -21,7 +21,7 @@ export function matchesChatProject(project: Project, ref: ChatProject) {
     : project.contents.path === ref.path
 }
 
-export function homeTabId(tabs: Tabs) {
+export function homeTabId(tabs: Tabs, project?: ChatProject) {
   const homes = tabs.items
     .peek()
     .filter(
@@ -29,6 +29,12 @@ export function homeTabId(tabs: Tabs) {
         (tab.scope === 'global' && !isDesignDraft(tab)) || isHomePreview(tab)
     )
   return (
+    homes.find(
+      (tab) =>
+        project &&
+        tab.scope !== 'global' &&
+        matchesChatProject(tab.opening.project.peek(), project)
+    )?.id ??
     homes.find((tab) => tab.id === tabs.activeId.peek())?.id ??
     homes.find((tab) => isHomePreview(tab) || tab.href === '/home')?.id ??
     'home:' + crypto.randomUUID()
@@ -73,13 +79,19 @@ export function chatDestination(
       )
     const target =
       design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
-    if (target) return { href: target.href, state: historyForTab(target) }
+    if (target)
+      return {
+        href: target.href,
+        state: { ...historyForTab(target), resumeTabFile: true },
+      }
   }
   return {
     href: projectWorkspaceHref(
       { scope: 'project', project },
       home ? 'home.preview' : 'modeling'
     ),
-    state: home ? workspaceTabHistory(homeTabId(tabs)) : newWorkspaceTabHistory,
+    state: home
+      ? workspaceTabHistory(homeTabId(tabs, project))
+      : newWorkspaceTabHistory,
   }
 }

@@ -16,6 +16,7 @@ import { activeDialog, dialogs, readBookmark } from '@src/lib/navigation/paths'
 export type LoadInput = {
   url: URL
   signal: AbortSignal
+  state?: Entry['state']
 }
 export type LoadResult = undefined | { redirect: string }
 export type Load = (input: LoadInput) => LoadResult | Promise<LoadResult>
@@ -79,7 +80,7 @@ export function createNavigation(
 ) {
   const presentation = signal<Presentation>()
   let pending: AbortController | undefined
-  let cancellable: Entry | undefined
+  let cancellable: { entry: Entry; change: Change } | undefined
   let committed: Screen | undefined
   let committedScope: object | undefined
   let disposed = false
@@ -96,7 +97,7 @@ export function createNavigation(
     const { signal } = controller
     pending = controller
     const previous = presentation.peek()
-    cancellable = change === 'POP' || !previous ? undefined : entry
+    cancellable = previous ? { entry, change } : undefined
     previous?.launch?.invalidate()
     let dialog: string | undefined
     let failure: Presentation['failure']
@@ -144,6 +145,7 @@ export function createNavigation(
         try {
           result = await load({
             url,
+            state: entry.state,
             signal: AbortSignal.any([signal, lifetime.signal]),
           })
         } finally {
@@ -222,10 +224,15 @@ export function createNavigation(
     select,
     start: () => select(initial, 'REPLACE'),
     cancelPending: (matches?: (entry: Entry) => boolean) => {
-      if (pending && cancellable && (!matches || matches(cancellable))) {
+      if (pending && cancellable && (!matches || matches(cancellable.entry))) {
+        const { change } = cancellable
         pending.abort()
         pending = undefined
         cancellable = undefined
+        // Back and Forward move the browser before the loader has committed.
+        const displayed = presentation.peek()
+        if (change === 'POP' && displayed)
+          history.publish(displayed.entry, 'REPLACE')
       }
     },
     href: (to: Destination) =>

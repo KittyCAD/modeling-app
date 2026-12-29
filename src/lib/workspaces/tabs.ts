@@ -251,7 +251,8 @@ type ProjectMenuPosition = { tabId: string; left: number; top: number }
 
 export function createWorkspaceTabs(
   location?: () => Entry | undefined,
-  definitions?: () => readonly WorkspaceCandidate[]
+  definitions?: () => readonly WorkspaceCandidate[],
+  hasPendingEdits?: (opening: OpenProjectSession) => boolean
 ) {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
@@ -286,6 +287,20 @@ export function createWorkspaceTabs(
 
   const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
+  // Rebinding the last Home preview can retire its editors before autosave.
+  // Check at the point of replacement, including edits made during the load.
+  function canReplacePreview(tab: WorkspaceTab) {
+    if (tab.scope === 'global' || !isHomePreview(tab)) return false
+    if (!hasPendingEdits?.(tab.opening)) return true
+    return items
+      .peek()
+      .some(
+        (other) =>
+          other.id !== tab.id &&
+          other.scope !== 'global' &&
+          other.opening === tab.opening
+      )
+  }
   function activate(tab: WorkspaceTab) {
     if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
     const previous = items.peek()
@@ -552,11 +567,12 @@ export function createWorkspaceTabs(
         current.find((tab) => tab.scope === 'global')?.id ??
         'home'
       const previous = current.find((tab) => tab.id === candidate)
-      if (previous && isHomePreview(previous)) close(previous.id, true)
+      const replace = previous && canReplacePreview(previous)
+      if (previous && replace) close(previous.id, true)
       // Back may point at a Home now occupied by a project. Keep its claim
       // and leave any other Home tabs at their own library destinations.
       const id =
-        previous && previous.scope !== 'global' && !isHomePreview(previous)
+        previous && previous.scope !== 'global' && !replace
           ? 'home:' + crypto.randomUUID()
           : candidate
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
@@ -629,7 +645,7 @@ export function createWorkspaceTabs(
         (replaceProject ||
           previousTab.scope === 'global' ||
           previousTab.opening === opening ||
-          (preview && isHomePreview(previousTab)))
+          (preview && canReplacePreview(previousTab)))
       const id =
         projectTab?.id ??
         (reuse

@@ -293,6 +293,31 @@ it('cancels a pending visit when its destination tab is closed', async () => {
   tabs.dispose()
 })
 
+it('restores the displayed visit when the destination of Back closes during loading', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const loader = vi.fn<NonNullable<Screen['loader']>>(() => pending.promise)
+  const { tabs, actions, slow, current, navigation, push } =
+    switchingTabs(loader)
+  const displayed = history.state
+  const destination = visitFor({
+    ...initialEntry(new URL(slow.href, location.href), null),
+    state: { workspaceTabId: slow.id },
+  })
+  // The browser moves the address bar before sending popstate.
+  history.replaceState(destination, '', slow.href)
+  pop(destination)
+  await actions.closeTab(slow.id)
+  pending.resolve(undefined)
+  await pending.promise
+  expect(loader.mock.calls[0][0].signal.aborted).toBe(true)
+  expect(tabs.items.peek()).toEqual([current])
+  expect(navigation.presentation.peek()?.entry.pathname).toBe('/home')
+  expect(location.pathname).toBe('/')
+  expect(history.state).toEqual(displayed)
+  expect(push).not.toHaveBeenCalled()
+  tabs.dispose()
+})
+
 it('keeps loading when another tab with the same address closes', async () => {
   const pending = Promise.withResolvers<undefined>()
   const { tabs, actions, slow, current, navigation } = switchingTabs(

@@ -287,8 +287,8 @@ export function createProjectWorkspace(
         .peek()
         .find((item) => item.id === tabs.activeId.peek())
       const current =
-        workspaceTabId(location.state, location.key) ??
         previous?.tabId ??
+        workspaceTabId(location.state, location.key) ??
         (active?.scope !== 'global' &&
         active?.opening === opening &&
         active.file === filePath

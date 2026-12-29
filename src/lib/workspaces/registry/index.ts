@@ -257,7 +257,17 @@ export default [
       })
       const store = createWorkspaceTabs(
         () => entry.value,
-        () => definitions.value
+        () => definitions.value,
+        (opening) => {
+          const buffers = editors.current.peek()
+          const saving = save.current.peek()
+          if (!buffers || !saving) return false
+          return buffers.editors.peek().some((editor) => {
+            if (buffers.openingFor(editor) !== opening) return false
+            const state = saving.state(editor).peek()
+            return state.dirty || state.saving
+          })
+        }
       )
       const actions = createTabActions(
         store,

@@ -11,5 +11,5 @@ export type ProjectSource =
 /** A project can be selected without opening an editor, even if it has an entrypoint. */
 export type ProjectTarget =
   | { kind: 'project' }
-  | { kind: 'entrypoint' }
+  | { kind: 'entrypoint'; preferredFile?: string }
   | { kind: 'file'; path: string }

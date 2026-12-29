@@ -4,6 +4,7 @@ import type { App } from '@src/lib/app'
 import type {
   ProjectAddress,
   ProjectSource,
+  ProjectTarget,
 } from '@src/lib/projectSession/address'
 import { openProject } from '@src/lib/projectSession/registry/openProject'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
@@ -16,7 +17,7 @@ import { cloudProjectSignIn } from '@src/lib/cloudProjects/registry/signIn'
 export async function loadProject(
   app: App,
   project: ProjectAddress,
-  { url, signal }: LoadInput
+  { url, signal, state }: LoadInput
 ) {
   const versionId = url.searchParams.get('version') ?? undefined
   let source: ProjectSource
@@ -38,11 +39,17 @@ export async function loadProject(
       )
     source = project
   }
-  const { target, problem } = resolveNavigation(
+  const { target: requested, problem } = resolveNavigation(
     url,
     app.registry.get(navigationFacet)
   )
   if (problem) return Promise.reject(new Error(problem))
+  // A chat resumes the tab's last file if it still exists. Pasted links
+  // never carry this in-process preference and must open the exact file.
+  const target: ProjectTarget =
+    state?.resumeTabFile === true && requested.kind === 'file'
+      ? { kind: 'entrypoint', preferredFile: requested.path }
+      : requested
   // Load the canvas before the project is shown, so it doesn't flash a spinner.
   const [result] = await Promise.all([
     openProject(app, { source, target, signal }),
