@@ -1,13 +1,12 @@
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import {
-  ancestors,
   canParent,
   type Item,
   ifcClass,
+  indexModel,
   isPart,
   type Kind,
   kinds,
-  partsUnder,
 } from '@src/lib/modelTree/model'
 import { propertiesFromPairs } from '@src/lib/modelTree/validation'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
@@ -76,7 +75,7 @@ type Draft = { base: Fields; fields: Fields; rowIds: string[] }
 
 function Properties({
   item,
-  items,
+  index,
   pending,
   onDraft,
   save,
@@ -84,7 +83,7 @@ function Properties({
   readOnly,
 }: {
   item: Item
-  items: Item[]
+  index: ReturnType<typeof indexModel>
   pending?: Draft
   onDraft: (draft?: Draft) => void
   save: Props['save']
@@ -107,10 +106,10 @@ function Properties({
   }
   const setProps = (props: Fields['props'], ids = rowIds) =>
     set({ ...draft, props }, ids)
-  const parents = items.filter(
+  const parents = index.items.filter(
     (p) =>
       canParent(p.kind, item.kind) &&
-      !ancestors(p, items).some((a) => a.id === item.id)
+      !index.ancestors(p).some((a) => a.id === item.id)
   )
   const patch = (k: 'name' | 'tag' | 'parent', value: string) =>
     set({ ...draft, [k]: value })
@@ -168,7 +167,7 @@ function Properties({
       <div className="it-class">{ifcClass(item.kind)}</div>
       <h2>{item.name}</h2>
       <ol className="it-path" aria-label="Inherited tag path">
-        {ancestors(item, items).map((i, index) => (
+        {index.ancestors(item).map((i, index) => (
           <li key={i.id} title={i.name}>
             {index > 0 && <b aria-hidden="true"> / </b>}
             {i.tag}
@@ -296,10 +295,10 @@ function Properties({
   )
 }
 
-function bodyIds(nodes: Item[], items: Item[]) {
-  return partsUnder(nodes, items).flatMap((part) =>
-    part.body ? [part.body] : []
-  )
+function bodyIds(nodes: Item[], index: ReturnType<typeof indexModel>) {
+  return index
+    .partsUnder(nodes)
+    .flatMap((part) => (part.body ? [part.body] : []))
 }
 
 export function ModelTree({
@@ -312,6 +311,7 @@ export function ModelTree({
   needsRender,
   scene,
 }: Props) {
+  const index = useMemo(() => indexModel(items), [items])
   const [mode, setMode] = useState<Mode>('Types')
   const [query, search] = useState('')
   const firstPart =
@@ -331,19 +331,19 @@ export function ModelTree({
       return new Set<string>()
     }
     const openPath = new Set(
-      firstPart && ancestors(firstPart, items).map((n) => n.id)
+      firstPart && index.ancestors(firstPart).map((n) => n.id)
     )
     const initial = new Set(
       items
         .filter(
           (n) =>
             !openPath.has(n.id) &&
-            items.some((child) => child.parent === n.id && child.body)
+            index.children(n.id).some((child) => child.body)
         )
         .map((n) => n.id)
     )
     return initial
-  }, [items, firstPart, folded, mode])
+  }, [items, firstPart, folded, mode, index])
   const draftHint = useId()
   const [drafts, setDrafts] = useState(() => new Map<string, Draft>())
   const [submitted, setSubmitted] = useState<{ before: Item; after: Item }>()
@@ -356,7 +356,7 @@ export function ModelTree({
   const groupSelection = selection?.group
   const picked = groupSelection
     ? undefined
-    : items.find((i) => i.id === selection?.ids[0])
+    : selection && index.byId.get(selection.ids[0])
   // Body IDs can change on each execution. The standalone tree owns its
   // selection by IFC identity, while the legacy pane follows the 3D scene.
   const selectedBodies = useMemo(() => {
@@ -370,19 +370,26 @@ export function ModelTree({
     return new Set(
       bodyIds(
         items.filter((i) => ids.has(i.id)),
-        items
+        index
       )
     )
-  }, [items, selection, scene.selectedBodies])
+  }, [items, selection, scene.selectedBodies, index])
   if (!project) {
     return notice
   }
   const filter = query.trim().toLowerCase()
   const matches = (i: Item) =>
     [i.tag, i.name, ifcClass(i.kind)].join(' ').toLowerCase().includes(filter)
-  const visible = new Set(
-    items.filter(matches).flatMap((n) => ancestors(n, items).map((a) => a.id))
-  )
+  const visible = new Set<string>()
+  if (mode === 'Relations') {
+    for (const item of items) {
+      if (matches(item)) {
+        for (const node of index.ancestors(item)) {
+          visible.add(node.id)
+        }
+      }
+    }
+  }
   const toggle = (id: string) => {
     const next = new Set(collapsed)
     if (!next.delete(id)) {
@@ -391,7 +398,7 @@ export function ModelTree({
     collapse(next)
   }
   function selectRows(nodes: Item[], group?: string) {
-    const err = scene.selectBodies?.(bodyIds(nodes, items))
+    const err = scene.selectBodies?.(bodyIds(nodes, index))
     if (err) {
       return setStatus(err.message)
     }
@@ -405,7 +412,7 @@ export function ModelTree({
     if (!selectedBodies.size) {
       return false
     }
-    const parts = partsUnder(roots, items)
+    const parts = index.partsUnder(roots)
     return (
       parts.length === selectedBodies.size &&
       parts.every((p) => p.body && selectedBodies.has(p.body))
@@ -416,7 +423,7 @@ export function ModelTree({
   const current =
     !scene.selectedBodies ||
     (picked && matchesSceneSelection([picked])) ||
-    (picked && !selectedBodies.size && !bodyIds([picked], items).length)
+    (picked && !selectedBodies.size && !bodyIds([picked], index).length)
       ? picked
       : selectedBodies.size === 1
         ? items.find((item) => item.body && selectedBodies.has(item.body))
@@ -426,8 +433,9 @@ export function ModelTree({
   }
   function row(n: Item, depth: number, nested: boolean): React.ReactNode {
     const children = nested
-      ? items
-          .filter((i) => i.parent === n.id)
+      ? index
+          .children(n.id)
+          .slice()
           .sort((a, b) => a.name.localeCompare(b.name))
       : []
     const open = !collapsed.has(n.id) || Boolean(filter)
@@ -500,16 +508,11 @@ export function ModelTree({
       let key = ifcClass(item.kind)
       let label = key
       if (mode === 'Storeys') {
-        const path = ancestors(item, items)
+        const path = index.ancestors(item)
         const storey = path.find((a) => a.kind === 'Storey')
         key = storey ? `storey:${storey.id}` : 'no-storey'
         label = storey?.name ?? 'No storey assigned'
-        if (
-          storey &&
-          items.some(
-            (n) => n.kind === 'Storey' && n.name === storey.name && n !== storey
-          )
-        ) {
+        if (storey && index.duplicateStoreys.has(storey.name)) {
           const building = path.find((a) => a.kind === 'Building')
           label = `${label} · ${building?.name} (${storey.tag})`
         }
@@ -711,7 +714,7 @@ export function ModelTree({
             item={
               busy && submitted?.before === current ? submitted.after : current
             }
-            items={items}
+            index={index}
             pending={drafts.get(current.id)}
             onDraft={(draft) => {
               setDrafts((old) => {

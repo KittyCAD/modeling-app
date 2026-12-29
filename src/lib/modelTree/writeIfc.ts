@@ -1,8 +1,8 @@
 import {
-  ancestors,
   type Geometry,
   type Item,
   ifcClass,
+  indexModel,
   projectOf,
 } from '@src/lib/modelTree/model'
 import { requireIfc } from '@src/lib/modelTree/validation'
@@ -66,8 +66,9 @@ export function writeIfc(items: Item[], geometry: Geometry) {
     return ref
   }
   const placements = new Map<string, string>()
+  const index = indexModel(items)
   const ordered = [...items].sort(
-    (a, b) => ancestors(a, items).length - ancestors(b, items).length
+    (a, b) => index.ancestors(a).length - index.ancestors(b).length
   )
   for (const n of ordered) {
     const args = [
@@ -135,7 +136,7 @@ export function writeIfc(items: Item[], geometry: Geometry) {
   for (const n of items) {
     const id = reference(n)
     const groups = new Map<string, string[]>()
-    for (const child of items.filter((c) => c.parent === n.id)) {
+    for (const child of index.children(n.id)) {
       const spatial =
         (n.kind === 'Storey' || n.kind === 'Building') &&
         child.kind !== 'Storey'
@@ -161,7 +162,8 @@ export function writeIfc(items: Item[], geometry: Geometry) {
     const props = {
       ...n.properties,
       EquipmentTag: n.tag,
-      AssemblyPath: ancestors(n, items)
+      AssemblyPath: index
+        .ancestors(n)
         .map((a) => a.tag)
         .join(' / '),
     }

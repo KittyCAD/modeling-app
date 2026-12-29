@@ -70,27 +70,60 @@ export function canParent(parent: Kind, child: Kind) {
   return false
 }
 
-export function ancestors(item: Item, items: Item[]) {
-  const path: Item[] = []
-  let current: Item | undefined = item
-  while (current) {
-    requireIfc(
-      !path.some((a) => a.id === current?.id),
-      'Assembly hierarchy contains a cycle.'
-    )
-    path.unshift(current)
-    const parentId: string | undefined = current.parent
-    current = items.find((a) => a.id === parentId)
+export function indexModel(items: Item[]) {
+  const byId = new Map<string, Item>()
+  const byParent = new Map<string, Item[]>()
+  const storeyNames = new Set<string>()
+  const duplicateStoreys = new Set<string>()
+  for (const item of items) {
+    requireIfc(!byId.has(item.id), `Duplicate IFC identity: ${item.id}`)
+    byId.set(item.id, item)
+    if (item.parent) {
+      const siblings = byParent.get(item.parent) ?? []
+      siblings.push(item)
+      byParent.set(item.parent, siblings)
+    }
+    if (item.kind === 'Storey') {
+      if (storeyNames.has(item.name)) {
+        duplicateStoreys.add(item.name)
+      }
+      storeyNames.add(item.name)
+    }
   }
-  return path
-}
-
-export function partsUnder(roots: readonly Item[], items: Item[]) {
-  const ids = new Set(roots.map((root) => root.id))
-  return items.filter(
-    (item) =>
-      item.body && ancestors(item, items).some((parent) => ids.has(parent.id))
-  )
+  const paths = new Map<Item, Item[]>()
+  function ancestors(item: Item): Item[] {
+    const cached = paths.get(item)
+    if (cached) {
+      return cached
+    }
+    const path: Item[] = []
+    const seen = new Set<Item>()
+    let current: Item | undefined = item
+    while (current) {
+      requireIfc(!seen.has(current), 'Assembly hierarchy contains a cycle.')
+      seen.add(current)
+      path.push(current)
+      current = current.parent ? byId.get(current.parent) : undefined
+    }
+    path.reverse()
+    paths.set(item, path)
+    return path
+  }
+  function partsUnder(roots: readonly Item[]) {
+    const ids = new Set(roots.map((root) => root.id))
+    return items.filter(
+      (item) =>
+        item.body && ancestors(item).some((parent) => ids.has(parent.id))
+    )
+  }
+  return {
+    items,
+    byId,
+    children: (id: string) => byParent.get(id) ?? [],
+    ancestors,
+    partsUnder,
+    duplicateStoreys,
+  }
 }
 
 export function projectOf(items: Item[]) {
@@ -105,12 +138,10 @@ export function projectOf(items: Item[]) {
 export function validateItems(items: Item[]) {
   requireIfc(items.every(isItem), 'Invalid model tree fields.')
   projectOf(items)
-  const ids = new Set<string>()
+  const index = indexModel(items)
   const bodies = new Set<string>()
   for (const n of items) {
-    requireIfc(!ids.has(n.id), `Duplicate IFC identity: ${n.id}`)
-    ids.add(n.id)
-    const parent = items.find((p) => p.id === n.parent)
+    const parent = n.parent && index.byId.get(n.parent)
     requireIfc(
       n.kind === 'Project'
         ? n.parent === undefined
@@ -125,7 +156,7 @@ export function validateItems(items: Item[]) {
     if (n.body) {
       bodies.add(n.body)
     }
-    ancestors(n, items)
+    index.ancestors(n)
   }
   return items
 }

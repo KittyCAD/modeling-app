@@ -2,8 +2,8 @@ import type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
 import { toUtf16 } from '@src/lang/errors'
 import type { Expr, Program, VariableMap } from '@src/lang/wasm'
 import {
-  ancestors,
   type Item,
+  indexModel,
   isKind,
   validateItems,
 } from '@src/lib/modelTree/model'
@@ -85,7 +85,8 @@ export function propertyChanges(
   next: Item,
   propertyKeys?: ReadonlyMap<string, string>
 ) {
-  const before = items.find((i) => i.id === next.id)
+  const index = indexModel(items)
+  const before = index.byId.get(next.id)
   requireIfc(before, 'The selected object was removed.')
   validateItems(items.map((i) => (i === before ? next : i)))
   const declarations = new Map<string, Expr>()
@@ -127,8 +128,9 @@ export function propertyChanges(
   function locate(item: Item) {
     let record = object(declarations.get('ifcModel'))
     let ref: Expr = record
-    for (const child of ancestors(item, items).slice(1)) {
-      const siblings = items.filter((i) => i.parent === child.parent)
+    for (const child of index.ancestors(item).slice(1)) {
+      requireIfc(child.parent, 'Missing parent on IFC child.')
+      const siblings = index.children(child.parent)
       const array = children(record)
       requireIfc(
         array?.elements.length === siblings.length,
@@ -243,8 +245,8 @@ export function propertyChanges(
     }
   }
   if (before.parent !== next.parent) {
-    const previous = items.find((i) => i.id === before.parent)
-    const target = items.find((i) => i.id === next.parent)
+    const previous = before.parent && index.byId.get(before.parent)
+    const target = next.parent && index.byId.get(next.parent)
     requireIfc(previous && target, 'Select a valid parent for this record.')
     const oldList = children(locate(previous).record)
     const dest = locate(target).record

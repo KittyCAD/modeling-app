@@ -10,7 +10,7 @@ import {
   readKclModel,
   type SourceChange,
 } from '@src/lib/modelTree/kcl'
-import { ancestors, partsUnder } from '@src/lib/modelTree/model'
+import { indexModel } from '@src/lib/modelTree/model'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { assert, beforeAll, expect, it } from 'vitest'
@@ -123,7 +123,7 @@ it('reads KCL edits and writes tag, property and parent changes back to the sour
   expect(beam.name).toBe('Léft rail')
   expect(beams).toHaveLength(2)
   expect(new Set(beams.map((i) => i.body)).size).toBe(2)
-  expect(partsUnder([assembly], items)).toEqual(beams)
+  expect(indexModel(items).partsUnder([assembly])).toEqual(beams)
 
   const parsed = parse(source, wasm)
   if (parsed instanceof Error || !resultIsOk(parsed)) {
@@ -150,12 +150,11 @@ it('reads KCL edits and writes tag, property and parent changes back to the sour
   const moved = rerun.find((i) => i.id === 'left')
   assert.isDefined(moved)
   expect(moved.properties).toEqual({ Section: 'Test section' })
-  expect(ancestors(moved, rerun).map((i) => i.tag)).toEqual([
-    'P',
-    'H',
-    'F',
-    'BM-TEST',
-  ])
+  expect(
+    indexModel(rerun)
+      .ancestors(moved)
+      .map((i) => i.tag)
+  ).toEqual(['P', 'H', 'F', 'BM-TEST'])
   expect(rerun.find((i) => i.id === 'right')?.parent).toBe('members')
 })
 

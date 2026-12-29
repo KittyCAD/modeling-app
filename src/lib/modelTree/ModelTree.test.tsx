@@ -349,3 +349,22 @@ it('keeps expansion separate when an assembly ID matches a type group', () => {
     'true'
   )
 })
+
+it('keeps ancestors of matches visible and drops unrelated siblings in Relations', () => {
+  render(
+    <ModelTree
+      items={[...structure, feed, buffer]}
+      scene={{}}
+      busy={false}
+      readOnly={false}
+      save={vi.fn()}
+      write={vi.fn()}
+    />
+  )
+  click('Relations')
+  click('Collapse all')
+  fill('Search model tree', 'Feed')
+  expect(button('Hall H')).toBeVisible()
+  expect(button('Feed A')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Buffer B' })).toBeNull()
+})

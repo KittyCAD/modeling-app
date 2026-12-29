@@ -1,4 +1,4 @@
-import { type Item, partsUnder, validateItems } from '@src/lib/modelTree/model'
+import { type Item, indexModel, validateItems } from '@src/lib/modelTree/model'
 import { writeIfc } from '@src/lib/modelTree/writeIfc'
 import { describe, expect, it } from 'vitest'
 
@@ -18,9 +18,9 @@ const items: Item[] = [
 ]
 describe('model hierarchy', () => {
   it('selects the descendant solid once across overlapping rows', () => {
-    expect(partsUnder([items[2], items[3], items[4]], items)).toEqual([
-      items[4],
-    ])
+    expect(
+      indexModel(items).partsUnder([items[2], items[3], items[4]])
+    ).toEqual([items[4]])
   })
   it('rejects cycles', () => {
     expect(() =>
