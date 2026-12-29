@@ -2994,44 +2994,57 @@ mod tests {
 
         use crate::engine::engine_manager::EngineManager;
 
-        let program = crate::Program::parse_no_errs(
-            r#"@settings(kclVersion = "4.0-preview")
-create = assembly
-fn coil() {
+        // The KCL 4 prelude loads std::assembly before the caller queues its coil.
+        // Only the alias resolves the constructor before that point.
+        for (setup, constructor) in [
+            ("create = assembly", "create"),
+            ("", "assembly"),
+            (r#"import "std::assembly""#, "assembly::assembly"),
+        ] {
+            let code = format!(
+                r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+{setup}
+fn coil() {{
   return helix(revolutions = 1, angleStart = 0deg, radius = 1mm, axis = Z, length = 5mm)
-}
+}}
 before = coil()
-create() { coil() }
-"#,
-        )
-        .unwrap();
-        // Use the real command paths with a mock transport. A full run sweeps the queue.
-        let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
-        let mut state = ExecState::new(&ctx);
-        state.set_entry_point_kcl_version(&program).unwrap();
-        ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
-        state.mut_stack().push_new_root_env(true).unwrap();
-        let error = ctx
-            .exec_block(&program.ast, &mut state, BodyType::Root)
-            .await
-            .unwrap_err();
-        assert!(error.message().contains("inside an assembly block"), "{error:?}");
-        assert_eq!(ctx.engine.stats().commands_batched.load(Ordering::Relaxed), 1);
-        assert!(
-            !ctx.engine_batch.is_empty().await,
-            "the caller's coil should still be queued"
-        );
+{constructor}() {{ coil() }}
+"#
+            );
+            let program = crate::Program::parse_no_errs(&code).unwrap();
+            // Use the real command paths with a mock transport. A full run sweeps the queue.
+            let ctx = ExecutorContext::new_with_engine(Arc::new(EngineManager::new_mock()), Default::default());
+            let mut state = ExecState::new(&ctx);
+            state.set_entry_point_kcl_version(&program).unwrap();
+            ctx.eval_prelude(&mut state, SourceRange::synthetic()).await.unwrap();
+            state.mut_stack().push_new_root_env(true).unwrap();
+            let error = ctx
+                .exec_block(&program.ast, &mut state, BodyType::Root)
+                .await
+                .unwrap_err();
+            assert!(
+                error.message().contains("inside an assembly block"),
+                "{constructor}: {error:?}"
+            );
+            let stats = ctx.engine.stats();
+            assert_eq!(stats.commands_batched.load(Ordering::Relaxed), 1, "{constructor}");
+            assert_eq!(stats.batches_sent.load(Ordering::Relaxed), 0, "{constructor}");
+            assert!(
+                !ctx.engine_batch.is_empty().await,
+                "{constructor}: the caller's coil should still be queued"
+            );
 
-        let next = crate::Program::parse_no_errs(
-            r#"@settings(kclVersion = "4.0-preview")
-create() {}
+            let next = crate::Program::parse_no_errs(&format!(
+                r#"@settings(kclVersion = "4.0-preview")
+{constructor}() {{}}
 after = coil()
-"#,
-        )
-        .unwrap();
-        ctx.exec_block(&next.ast, &mut state, BodyType::Root).await.unwrap();
-        assert_eq!(ctx.engine.stats().commands_batched.load(Ordering::Relaxed), 2);
-        assert!(ctx.engine_batch.is_empty().await);
+"#
+            ))
+            .unwrap();
+            ctx.exec_block(&next.ast, &mut state, BodyType::Root).await.unwrap();
+            assert_eq!(stats.commands_batched.load(Ordering::Relaxed), 2, "{constructor}");
+            assert!(ctx.engine_batch.is_empty().await);
+        }
     }
 
     #[tokio::test]
