@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { droppedKclFolders } from '@src/lib/projectExplorer/dropTestFixtures'
 import { importDroppedFiles } from '@src/lib/projectExplorer/importDroppedFiles'
 import { createCloudProjectStorageProvider } from '@src/lib/cloudProjects/storage'
@@ -4050,9 +4051,9 @@ describe('project screen', () => {
       const command = services
         .get(commandsFacet)
         .find((item) => item.id === match.item.command)
-      if (!command?.onSubmit) throw new Error('Missing command for ' + chord)
+      if (!command) throw new Error('Missing command for ' + chord)
       await act(async () => {
-        await command.onSubmit?.({})
+        await runCommand(command, {})
       })
     }
     const home = librarySearch(services)
