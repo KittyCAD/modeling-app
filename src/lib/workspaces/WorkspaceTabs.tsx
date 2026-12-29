@@ -14,6 +14,7 @@ import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { AQUARIUM_VERSION } from '@src/lib/constants'
 import { Link } from '@src/lib/navigation/NavigationView'
 import { reportRejection } from '@src/lib/trap'
 import { supportsScope } from '@src/lib/workspaces/matching'
@@ -31,11 +32,10 @@ import { useApp } from '@src/lib/boot'
 function tabLabel(tab: WorkspaceTab) {
   if (isHomePreview(tab)) return 'Home'
   if (tab.scope === 'global') return tab.label
-  const { metadata, version } = tab.opening.project.value
-  const prefix = version ? `@${version.label} ` : ''
+  const { metadata } = tab.opening.project.value
   if (isIndependentProjectTab(tab.id) && tab.file)
-    return prefix + metadata.title + ' / ' + tab.file
-  return prefix + metadata.title
+    return metadata.title + ' / ' + tab.file
+  return metadata.title
 }
 
 export function WorkspaceTabs() {
@@ -74,12 +74,16 @@ export function WorkspaceTabs() {
         className="flex min-w-0 self-stretch gap-1 overflow-x-auto px-2 pt-1"
       >
         {items.map((tab, index) => {
-          const label = labels[index]
+          const title = labels[index]
           const selected = active === tab.id
           const workspace = selected ? selection?.workspace : undefined
           const titleIsWorkspace =
             workspace && (tab.scope === 'global' || isHomePreview(tab))
           const projectTab = tab.scope !== 'global' && !isHomePreview(tab)
+          const version = projectTab
+            ? tab.opening.project.value.version
+            : undefined
+          const label = version ? `@${version.label} ${title}` : title
           const showProjectMenu = (left: number, top: number) => {
             const request = { tabId: tab.id, left, top }
             store.setProjectMenu(request)
@@ -195,6 +199,13 @@ export function WorkspaceTabs() {
                   aria-hidden
                   className={`h-4 w-4 shrink-0 ${selected ? 'text-primary' : 'text-2'}`}
                 />
+                {version && (
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium leading-4 ${version.versionId === AQUARIUM_VERSION ? 'status-mint' : 'status-slate'}`}
+                  >
+                    @{version.label}
+                  </span>
+                )}
                 {!titleIsWorkspace && (
                   <span
                     data-testid={
@@ -204,7 +215,7 @@ export function WorkspaceTabs() {
                     }
                     className="truncate"
                   >
-                    {label}
+                    {title}
                   </span>
                 )}
               </Link>

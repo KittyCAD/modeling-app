@@ -100,7 +100,15 @@ export function projectWorkspaceController(
           scopes: session ? ['project'] : [],
           trailing:
             session && !session.project.value.metadata.readWriteAccess
-              ? [{ id: 'read-only', element: 'text', label: 'View-only' }]
+              ? [
+                  {
+                    id: 'read-only',
+                    element: 'text',
+                    icon: 'lockClosed',
+                    label: 'View-only',
+                    className: 'text-default',
+                  },
+                ]
               : [],
           start: modeling.start,
           end: modeling.end,
