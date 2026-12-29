@@ -14,7 +14,8 @@ import { bindSketchDocument } from '@src/lib/kcl/sketch/document'
 import { KCLError } from '@src/lang/errors'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { deleteOperation } from '@src/lang/modifyAst/deleteSelection'
-import { bindSketchToolbar } from '@src/lib/kcl/sketch/toolbar'
+import { bindSketchActivation } from '@src/lib/kcl/sketch/activate'
+import { builtInSketchTools } from '@src/lib/kcl/registry/sketchTools'
 import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
 import { execStateFromRust } from '@src/lang/wasm'
 import {
@@ -607,11 +608,19 @@ export async function openMachineModelingOwner(
       },
       rustContext: rust,
     }
+    const experimental = () =>
+      deps.userFeatures.has(EXPERIMENTAL_POINT_AND_CLICK_FLAG, false)
+    const availableTools = computed(() => {
+      const tools = context.sketchTools?.value ?? builtInSketchTools
+      return tools.filter(
+        (tool) => !tool.command.experimental || experimental()
+      )
+    })
     const commonCommands = computed(() => [
       ...createToolbarCommands(
         () => toolbarTarget,
         () => deps.userFeatures,
-        context.sketchTools?.value
+        availableTools.value
       ),
       ...createAppCommands(
         () => appTarget,
@@ -925,12 +934,12 @@ export async function openMachineModelingOwner(
       commands.send({ type: 'Open' })
       commands.send({ type: 'Select command', data: { command } })
     }
-    const toolbarConfig = buildToolbarConfig(commands, {
-      showExperimentalFeatures: deps.userFeatures.has(
-        EXPERIMENTAL_POINT_AND_CLICK_FLAG,
-        false
-      ),
-    })
+    const toolbarConfig = computed(() =>
+      buildToolbarConfig(commands, {
+        showExperimentalFeatures: experimental(),
+        sketchTools: availableTools.value,
+      })
+    )
     let closing: Promise<void> | undefined
     const dispose = async () => {
       if (closed) return
@@ -997,16 +1006,15 @@ export async function openMachineModelingOwner(
         target
       )
     })
-    const sketchToolbar = bindSketchToolbar({
-      toolbarConfig,
+    const activateSketchTool = bindSketchActivation({
+      tools: availableTools,
+      commands: commonCommands,
       actor,
       results,
       wasm,
       lifetime: lifetime.signal,
       readOnly: context.editor.readOnly,
       dialogOpen: scene.selection.dialogOpen,
-      actions,
-      readSketch: () => toolbar.peek().sketch,
       modelingDisabledReason,
       sketchDisabledReason,
     })
@@ -1015,7 +1023,7 @@ export async function openMachineModelingOwner(
       signal: lifetime.signal,
       preview,
       sketchDisabledReason,
-      sketchToolbar,
+      activateSketchTool,
       tree,
       toolbar,
       scene,
@@ -1053,7 +1061,9 @@ export async function openMachineModelingOwner(
       toolbarCommands,
       openPreviewCommand,
       modelExportActions,
-      toolbarConfig,
+      get toolbarConfig() {
+        return toolbarConfig.value
+      },
       dispose: () => (closing ??= dispose()),
     }
   } catch (cause) {

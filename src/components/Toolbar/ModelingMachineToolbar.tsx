@@ -106,7 +106,7 @@ export function ModelingMachineToolbar(
     host.execute?.keystrokes,
     platform
   )
-  const { transitioning: disableSketchToolbar, symmetricToolPrompt } = props
+  const { transitioning, symmetricToolPrompt } = props
   const configCallbackProps: ToolbarItemCallbackProps = useMemo(
     () => ({
       actions: props.actions,
@@ -165,7 +165,7 @@ export function ModelingMachineToolbar(
       }
       const isDisabled =
         disableAllButtons ||
-        disableSketchToolbar ||
+        transitioning ||
         !isConfiguredAvailable ||
         maybeIconConfig.disabled?.(itemCallbackProps) === true
 
@@ -225,7 +225,7 @@ export function ModelingMachineToolbar(
     toolbarConfigurationName,
     toolbarConfig,
     disableAllButtons,
-    disableSketchToolbar,
+    transitioning,
     configCallbackProps,
     props.activeTool,
     props.disableModelingForUnrenderedChanges,
@@ -235,10 +235,10 @@ export function ModelingMachineToolbar(
     activeDialogCommandKey,
   ])
 
+  const mode = toolbarConfig[toolbarConfigurationName]
+  const shortcuts = mode.compact ?? []
   const expansion = host.previewToolbar
-  // Sketch tools send events to the active sketch, not modeling commands.
-  const previewToolbar =
-    toolbarConfigurationName === 'modeling' ? expansion : undefined
+  const previewToolbar = mode.selectionCommandGroup ? expansion : undefined
   const previewCommands =
     previewToolbar &&
     new Map(registeredCommands.map((command) => [commandKey(command), command]))
@@ -254,9 +254,9 @@ export function ModelingMachineToolbar(
         }),
     }
     const id = item.command
-    if (!previewToolbar || !id || item.id === 'sketch') return tool
+    if (!previewToolbar || !id || shortcuts.includes(item.id)) return tool
     const command = previewCommands?.get(id)
-    const available = command?.groupId === 'modeling'
+    const available = command && command.groupId === mode.selectionCommandGroup
     return {
       ...tool,
       disabled: item.disabled || !available || command.disabled,
@@ -275,6 +275,17 @@ export function ModelingMachineToolbar(
           : [item]
     )
   const compact: (ToolbarViewItem | 'break')[] = []
+  const tools = expansion ? flatTools() : []
+  if (expansion) {
+    for (const id of shortcuts) {
+      if (id === 'break') {
+        if (compact.length) compact.push('break')
+        continue
+      }
+      const tool = tools.find((item) => item.id === id)
+      if (tool) compact.push(adaptItem(tool))
+    }
+  }
   if (previewToolbar) {
     const contextualTools: ToolbarViewItem[] = []
     const selection = previewToolbar.selection
@@ -283,14 +294,11 @@ export function ModelingMachineToolbar(
       selection,
       previewToolbar.artifactGraph
     )
-    for (const item of flatTools()) {
-      if (item.id === 'sketch') {
-        compact.push(adaptItem(item), 'break')
-        continue
-      }
+    for (const item of tools) {
+      if (shortcuts.includes(item.id)) continue
       const id = item.command
       const command = id ? previewCommands?.get(id) : undefined
-      if (command?.groupId !== 'modeling') continue
+      if (!command || command.groupId !== mode.selectionCommandGroup) continue
       const tool = adaptItem(item)
       const argument =
         selectionCounts !== 'none' &&
@@ -318,19 +326,7 @@ export function ModelingMachineToolbar(
       }
     }
     compact.push(...contextualTools)
-  } else if (expansion && toolbarConfigurationName === 'sketchSolve') {
-    const shortcuts = [
-      'sketch-exit',
-      'line',
-      'corner-rectangle',
-      'circle-center',
-    ]
-    const tools = flatTools()
-    for (const id of shortcuts) {
-      const tool = tools.find((item) => item.id === id)
-      if (tool) compact.push(adaptItem(tool))
-      if (id === 'sketch-exit') compact.push('break')
-    }
+  } else if (expansion && mode.compact) {
     for (const tool of tools) {
       if (tool.isActive && !shortcuts.includes(tool.id))
         compact.push(adaptItem(tool))
@@ -352,7 +348,7 @@ export function ModelingMachineToolbar(
       expansion={expansion && { ...expansion, compact }}
       mode={toolbarConfigurationName}
       platform={platform}
-      disabled={disableSketchToolbar}
+      disabled={transitioning}
       disableAllButtons={disableAllButtons}
     >
       <ToolbarToasts toasts={host.toasts} />

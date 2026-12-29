@@ -1,3 +1,4 @@
+import type { SketchTool } from '@src/lib/kcl/sketch/workflow'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EquipTool } from '@src/machines/sketchSolve/sketchSolveImpl'
 import type { ArtifactGraph } from '@src/lang/wasm'
@@ -49,6 +50,8 @@ export const toolbarModeNameToKeymapScope: Record<ToolbarModeName, string> = {
 }
 
 type ToolbarMode = {
+  compact?: readonly string[]
+  selectionCommandGroup?: Command['groupId']
   items: (ToolbarItem | ToolbarDropdown | 'break')[]
 }
 
@@ -100,6 +103,7 @@ export type ToolbarItem = {
   title: string | ((props: ToolbarItemCallbackProps) => string)
   tooltipTitle?: string | ((props: ToolbarItemCallbackProps) => string)
   showTitle?: boolean
+  reserveTitleSpace?: boolean
   description?: string
   extraInfo?: string
   links: { label: string; url: string }[]
@@ -122,39 +126,26 @@ export function getToolbarItemDescription(
   )
 }
 
-function filterExperimentalToolbarConfig(
-  toolbarConfig: ToolbarConfig,
-  showExperimentalFeatures: boolean
-): ToolbarConfig {
-  if (showExperimentalFeatures) {
-    return toolbarConfig
-  }
-
+function filterToolbarMode(
+  mode: ToolbarMode,
+  include: (item: ToolbarItem) => boolean
+): ToolbarMode {
   return {
-    onlyCancel: filterExperimentalToolbarMode(toolbarConfig.onlyCancel),
-    modeling: filterExperimentalToolbarMode(toolbarConfig.modeling),
-    sketchSolve: filterExperimentalToolbarMode(toolbarConfig.sketchSolve),
+    ...mode,
+    items: mode.items.flatMap((item) => filterToolbarItem(item, include)),
   }
 }
 
-function filterExperimentalToolbarMode(toolbarMode: ToolbarMode): ToolbarMode {
-  return {
-    ...toolbarMode,
-    items: toolbarMode.items.flatMap(filterExperimentalToolbarItem),
-  }
-}
-
-function filterExperimentalToolbarItem(
-  item: ToolbarMode['items'][number]
+function filterToolbarItem(
+  item: ToolbarMode['items'][number],
+  include: (item: ToolbarItem) => boolean
 ): ToolbarMode['items'] {
   if (item === 'break') {
     return [item]
   }
 
   if ('array' in item) {
-    const array = item.array.filter(
-      (dropdownItem) => dropdownItem.status !== 'experimental'
-    )
+    const array = item.array.filter(include)
 
     if (array.length === 0) {
       return []
@@ -174,7 +165,7 @@ function filterExperimentalToolbarItem(
     ]
   }
 
-  return item.status === 'experimental' ? [] : [item]
+  return include(item) ? [item] : []
 }
 
 export type ToolbarItemResolved = Omit<
@@ -358,8 +349,10 @@ export function buildToolbarConfig(
   commands: ToolbarCommands,
   {
     showExperimentalFeatures = false,
+    sketchTools,
   }: {
     showExperimentalFeatures?: boolean
+    sketchTools?: readonly SketchTool[]
   } = {}
 ): ToolbarConfig {
   const modelingCommand = (
@@ -416,6 +409,8 @@ export function buildToolbarConfig(
       ],
     },
     modeling: {
+      compact: ['sketch', 'break'],
+      selectionCommandGroup: 'modeling',
       items: [
         {
           id: 'sketch',
@@ -429,6 +424,7 @@ export function buildToolbarConfig(
           title: ({ sketch }) => sketch.title,
           tooltipTitle: ({ sketch }) => sketch.tooltipTitle,
           showTitle: true,
+          reserveTitleSpace: true,
           ...sketchButtonHelp,
         },
         'break',
@@ -673,6 +669,13 @@ export function buildToolbarConfig(
       ],
     },
     sketchSolve: {
+      compact: [
+        'sketch-exit',
+        'break',
+        'line',
+        'corner-rectangle',
+        'circle-center',
+      ],
       items: [
         {
           id: 'sketch-exit',
@@ -835,10 +838,56 @@ export function buildToolbarConfig(
     },
   }
 
-  return filterExperimentalToolbarConfig(
-    toolbarConfig,
-    showExperimentalFeatures
-  )
+  const visible = (item: ToolbarItem) =>
+    showExperimentalFeatures || item.status !== 'experimental'
+  const sketch = filterToolbarMode(toolbarConfig.sketchSolve, (item) => {
+    if (!visible(item)) return false
+    return (
+      !sketchTools ||
+      !item.sketchSolveToolName ||
+      sketchTools.some(
+        (tool) =>
+          tool.id === item.sketchSolveToolName &&
+          tool.command.id === item.command
+      )
+    )
+  })
+  // Keep the built-in groups and shortcuts. A new contribution only needs
+  // a command and an equip action to appear in the same interaction mode.
+  if (sketchTools) {
+    const placed = new Set(
+      sketch.items.flatMap((item) =>
+        item === 'break'
+          ? []
+          : 'array' in item
+            ? item.array.map((child) => child.command)
+            : [item.command]
+      )
+    )
+    for (const { id, command } of sketchTools) {
+      if (
+        placed.has(command.id) ||
+        (command.experimental && !showExperimentalFeatures)
+      )
+        continue
+      placed.add(command.id)
+      sketch.items.push({
+        ...toolItem(id),
+        id: command.id,
+        command: command.id,
+        icon: command.icon,
+        title: command.displayName,
+        description: command.description,
+        links: [],
+        status: command.experimental ? 'experimental' : 'available',
+      })
+    }
+  }
+  return {
+    onlyCancel: filterToolbarMode(toolbarConfig.onlyCancel, visible),
+    modeling: filterToolbarMode(toolbarConfig.modeling, visible),
+    sketchSolve: sketch,
+  }
 }
 
 /**

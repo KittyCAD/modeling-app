@@ -40,6 +40,7 @@ export interface ToolbarViewItem {
   disabledReason?: string
   isActive?: boolean
   showTitle?: boolean
+  reserveTitleSpace?: boolean
   hotkey?: HotkeySequence
   extraInfo?: string
   links: { label: string; url: string }[]
@@ -510,7 +511,7 @@ export function ToolbarView({
                   bgClassName: bgClassName,
                 }}
                 className={
-                  (itemConfig.id === 'sketch' ? 'min-w-28 ' : '') +
+                  (itemConfig.reserveTitleSpace ? 'min-w-28 ' : '') +
                   'pressed:!text-chalkboard-10 pressed:enabled:hovered:!text-chalkboard-10 ' +
                   buttonBorderClassName +
                   ' ' +

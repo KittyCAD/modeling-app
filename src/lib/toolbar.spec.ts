@@ -1,3 +1,4 @@
+import { line } from '@src/lib/kcl/sketch/line'
 import { deferOperation } from '@src/lib/commands/operation'
 import {
   interactionKind,
@@ -101,6 +102,38 @@ function getToolbarItems(
 }
 
 describe('toolbar state helpers', () => {
+  test('the active sketch offers only contributed tools and leaves modeling unchanged', () => {
+    const commands = { send: vi.fn() }
+    const config = buildToolbarConfig(commands, {
+      sketchTools: [
+        {
+          ...line,
+          id: 'sketch.example',
+          command: {
+            id: 'example.draw',
+            displayName: 'Draw',
+            description: 'Draw a segment.',
+          },
+        },
+      ],
+    })
+    const items = getToolbarItems(config)
+    expect(items.some((item) => item.command === line.command.id)).toBe(false)
+    const draw = items.find((item) => item.command === 'example.draw')
+    expect(config.sketchSolve.items).toContain(draw)
+    const props = callbacks()
+    const equip = vi.spyOn(props.actions, 'equip')
+    draw?.onClick(props)
+    expect(equip).toHaveBeenCalledWith('sketch.example', false)
+    expect(
+      config.modeling.items.map((item) => (item === 'break' ? item : item.id))
+    ).toEqual(
+      buildToolbarConfig(commands).modeling.items.map((item) =>
+        item === 'break' ? item : item.id
+      )
+    )
+  })
+
   test('uses registered command descriptions with toolbar text as a fallback', () => {
     const item = {
       command: 'test:Available',

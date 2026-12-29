@@ -169,7 +169,7 @@ export function machineBehavior(
       if (!owner) return
       return {
         editor: owner.editor,
-        sketchToolbar: owner.sketchToolbar,
+        activateSketchTool: owner.activateSketchTool,
         sketchTool: () => owner.actor.activeTool.peek() ?? undefined,
         output: {
           get ast() {

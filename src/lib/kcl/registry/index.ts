@@ -563,7 +563,7 @@ export const kclEditorsExtension = factory({
         actions: [
           {
             id: 'sketchToolbar',
-            label: 'Used the sketch toolbar',
+            label: 'Activated a sketch tool',
             description:
               'Use explicit intent to start, edit, or select a sketch tool in place, including on Home. Pass a tool followed by an optional sketch variable name, e.g. "cornerRectangle sketch001". Omit the name for the current or only sketch. Available commands: start, edit, ' +
               Object.keys(TOOLBAR_COMMAND_IDS.sketchSolve).join(', ') +
@@ -576,16 +576,13 @@ export const kclEditorsExtension = factory({
             run(group, value, isCurrent) {
               const view = group && contexts.peek().get(group)
               const model = view?.document?.peek()
-              if (!model?.sketchToolbar) {
+              if (!model?.activateSketchTool) {
                 return new Error('Sketch editing is unavailable in this view.')
               }
               const [tool, name, extra] = value.trim().split(/\s+/)
-              if (!tool || extra) {
-                return new Error(
-                  'Provide a toolbar tool and optionally a sketch name.'
-                )
-              }
-              return model.sketchToolbar(tool, name, isCurrent)
+              if (!tool || extra)
+                return new Error('Provide a tool and optionally a sketch name.')
+              return model.activateSketchTool(tool, name, isCurrent)
             },
           },
           {

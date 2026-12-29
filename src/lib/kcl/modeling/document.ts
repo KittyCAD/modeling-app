@@ -82,7 +82,7 @@ export function createModelingEditor(
 export type ModelingEditor = ReturnType<typeof createModelingEditor>
 
 export interface ModelingDocument {
-  readonly sketchToolbar?: (
+  readonly activateSketchTool?: (
     tool: string,
     sketchName?: string,
     isCurrent?: () => boolean

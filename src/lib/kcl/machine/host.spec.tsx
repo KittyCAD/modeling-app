@@ -2278,15 +2278,15 @@ sketch001 = sketch(on = XY) {
     )
     view.preview.value = true
     try {
-      expect(await owner.sketchToolbar('circleCenter', '')).toBeInstanceOf(
+      expect(await owner.activateSketchTool('circleCenter', '')).toBeInstanceOf(
         Error
       )
       expect(
-        await owner.sketchToolbar('circleCenter', 'missing')
+        await owner.activateSketchTool('circleCenter', 'missing')
       ).toBeInstanceOf(Error)
       view.editor.readOnly.value = true
       expect(
-        await owner.sketchToolbar('circleCenter', 'sketch001')
+        await owner.activateSketchTool('circleCenter', 'sketch001')
       ).toBeInstanceOf(Error)
       view.editor.readOnly.value = false
       expect(owner.actor.idle.peek()).toBe(true)
@@ -2301,7 +2301,7 @@ sketch001 = sketch(on = XY) {
       const placeCircle = circlePlacement(owner)
       await act(async () => {
         expect(
-          await owner.sketchToolbar('circleCenter', 'sketch001')
+          await owner.activateSketchTool('circleCenter', 'sketch001')
         ).toBeUndefined()
       })
       expect(view.preview.peek()).toBe(true)
@@ -2315,9 +2315,9 @@ sketch001 = sketch(on = XY) {
       assert(target?.type === 'sketchBlock')
       expect(owner.actor.sketch.peek()?.sketchId).toBe(target.sketchId)
       expect(view.editor.contents.peek()).toBe(code)
-      expect(await owner.sketchToolbar('circleCenter', 'other')).toBeInstanceOf(
-        Error
-      )
+      expect(
+        await owner.activateSketchTool('circleCenter', 'other')
+      ).toBeInstanceOf(Error)
       expect(
         await screen.findByRole('button', { name: /Center Circle/i })
       ).toBeEnabled()
@@ -2346,10 +2346,10 @@ it('lets Zookeeper start plane picking and cancel without creating geometry', as
   view.preview.value = true
   try {
     const before = view.editor.contents.peek()
-    expect(await owner.sketchToolbar('start')).toBeUndefined()
+    expect(await owner.activateSketchTool('start')).toBeUndefined()
     expect(owner.actor.pickingPlane.peek()).toBe(true)
-    expect(await owner.sketchToolbar('line')).toBeInstanceOf(Error)
-    expect(await owner.sketchToolbar('cancel')).toBeUndefined()
+    expect(await owner.activateSketchTool('line')).toBeInstanceOf(Error)
+    expect(await owner.activateSketchTool('cancel')).toBeUndefined()
     expect(owner.actor.idle.peek()).toBe(true)
     expect(view.editor.contents.peek()).toBe(before)
   } finally {
@@ -2358,7 +2358,7 @@ it('lets Zookeeper start plane picking and cancel without creating geometry', as
 })
 
 it.each(['streamed', 'local'] as const)(
-  'hands off rectangles and switches through the available sketch toolbar on Home (%s)',
+  'hands off rectangles and switches through the available sketch commands on Home (%s)',
   async (presentation) => {
     const code =
       '@settings(kclVersion = 3.0)\nsketch001 = sketch(on = XY) {\n  circle(center = [0, 0], start = [10, 0])\n}'
@@ -2367,7 +2367,7 @@ it.each(['streamed', 'local'] as const)(
       code
     )
     view.preview.value = true
-    const run = owner.sketchToolbar
+    const run = owner.activateSketchTool
     try {
       for (const tool of ['bogus', 'spline', 'exit', 'construction']) {
         expect(await run(tool)).toBeInstanceOf(Error)
