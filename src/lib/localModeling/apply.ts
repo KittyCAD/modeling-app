@@ -7,6 +7,7 @@ import {
 } from '@src/components/ModelingDialog/arguments'
 import type { KclManager } from '@src/lang/KclManager'
 import { sourceRangeFromRust } from '@src/lang/sourceRange'
+import { getOperationsForCurrentFile } from '@src/lang/wasm'
 import {
   getBodiesFromArtifactGraph,
   getCodeRefsByArtifactId,
@@ -36,6 +37,12 @@ const selectionArguments = {
   Rotate: { name: 'objects', label: 'solids' },
   Scale: { name: 'objects', label: 'solids' },
 } as const
+
+const engineDefaultPlainSolidAppearance = {
+  color: '#E6E6E6',
+  metalness: '60',
+  roughness: '40',
+}
 
 export type LocalModelingApplication =
   | { status: 'submitted' }
@@ -90,11 +97,11 @@ function appearanceSolidIds(value: OpKclValue): string[] | undefined {
 }
 
 function appearanceToEdit(operations: Operation[], selection: Selections) {
-  if (selection.otherSelections.length) return undefined
+  if (selection.otherSelections.length) return null
   const targetIds = new Set<string>()
   for (const item of selection.graphSelections) {
     const id = item.artifact?.id
-    if (!id || targetIds.has(id)) return undefined
+    if (!id || targetIds.has(id)) return null
     targetIds.add(id)
   }
   if (!targetIds.size) return undefined
@@ -103,9 +110,9 @@ function appearanceToEdit(operations: Operation[], selection: Selections) {
     const operation = operations[index]
     if (operation.type !== 'StdLibCall' || operation.name !== 'appearance')
       continue
-    if (!operation.unlabeledArg) return undefined
+    if (!operation.unlabeledArg) return null
     const ids = appearanceSolidIds(operation.unlabeledArg.value)
-    if (!ids) return undefined
+    if (!ids) return null
     if (!ids.some((id) => targetIds.has(id))) continue
     if (
       operation.isError ||
@@ -114,7 +121,7 @@ function appearanceToEdit(operations: Operation[], selection: Selections) {
       !operation.labeledArgs.color ||
       !operation.nodePath.steps.length
     )
-      return undefined
+      return null
     return operation
   }
   return undefined
@@ -295,23 +302,44 @@ export async function applyLocalModelingSuggestion(
     }
   }
 
-  const appearanceOperation =
-    suggestion.command === 'Appearance' &&
-    isCodeTheSame(kclManager.code, kclManager.lastSuccessfulCode)
+  const appearanceCodeIsCurrent = isCodeTheSame(
+    kclManager.code,
+    kclManager.lastSuccessfulCode
+  )
+  let appearanceMatch =
+    suggestion.command === 'Appearance' && appearanceCodeIsCurrent
       ? appearanceToEdit(kclManager.operations, selection)
-      : undefined
+      : null
+  if (appearanceMatch === undefined && suggestion.command === 'Appearance') {
+    appearanceMatch = appearanceToEdit(
+      getOperationsForCurrentFile({
+        operationsByModule: kclManager.lastSuccessfulOperations,
+        filenames: kclManager.fileNames,
+        currentPath: kclManager.path,
+      }),
+      selection
+    )
+  }
+  const appearanceOperation = appearanceMatch || undefined
   if (
     suggestion.command === 'Appearance' &&
     suggestion.argument !== 'color' &&
-    !appearanceOperation
+    (appearanceMatch === null ||
+      (appearanceMatch === undefined &&
+        /\bappearance\s*\(/.test(kclManager.code)))
   ) {
     return {
       status: 'unavailable',
       reason:
-        'Set a color on the selected solid first, then retry this material edit.',
+        'Mini could not safely match the current appearance. Wait for the model to finish updating, then retry.',
     }
   }
-  let appearanceArgs: Record<string, unknown> = {}
+  let appearanceArgs: Record<string, unknown> =
+    suggestion.command === 'Appearance' &&
+    suggestion.argument !== 'color' &&
+    appearanceMatch === undefined
+      ? engineDefaultPlainSolidAppearance
+      : {}
   if (
     appearanceOperation &&
     suggestion.argument === 'color' &&

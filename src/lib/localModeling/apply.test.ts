@@ -22,7 +22,10 @@ const kclManager = vi.hoisted(() => ({
   rustContext: {},
   code: 'original KCL',
   lastSuccessfulCode: 'original KCL',
+  path: 'main.kcl',
+  fileNames: {},
   operations: [] as Operation[],
+  lastSuccessfulOperations: { map: {} },
   execStateSignal: { value: { operations: { map: {} } } },
   waitForNextExecution,
 }))
@@ -79,6 +82,7 @@ beforeEach(() => {
   kclManager.code = 'original KCL'
   kclManager.lastSuccessfulCode = 'original KCL'
   kclManager.operations = []
+  kclManager.lastSuccessfulOperations.map = {}
 })
 
 function appearanceOperation(
@@ -551,7 +555,7 @@ describe('local modeling application', () => {
     expect(await application).toEqual({ status: 'submitted' })
   })
 
-  test('edits opacity on the only visible body without a selection', async () => {
+  test('edits opacity from the last successful appearance when live operations are missing', async () => {
     const { emitCommand, emitModel } = prepareAppearance()
     const body = {
       type: 'sweep',
@@ -563,14 +567,18 @@ describe('local modeling application', () => {
       { range: [0, 10, 0], pathToNode: [] },
     ])
     filterDialogSelection.mockImplementation((value) => value)
-    kclManager.operations = [appearanceOperation(['body-1'])]
+    kclManager.code = 'appearance(block, color = "#FFFFFF")'
+    kclManager.lastSuccessfulCode = kclManager.code
+    kclManager.lastSuccessfulOperations.map = {
+      0: [appearanceOperation(['body-1'])],
+    }
     enterEditFlow.mockResolvedValue({
       type: 'Find and select command',
       data: {
         name: 'Appearance',
         groupId: 'modeling',
         argDefaultValues: {
-          color: '#00FF00',
+          color: '#FFFFFF',
           nodeToEdit: [['body', '']],
         },
       },
@@ -598,7 +606,7 @@ describe('local modeling application', () => {
                 }),
               ],
             }),
-            color: '#00FF00',
+            color: '#FFFFFF',
             opacity: '40',
             nodeToEdit: [['body', '']],
           },
@@ -614,6 +622,80 @@ describe('local modeling application', () => {
     kclManager.lastSuccessfulCode = kclManager.code
     emitModel('idle')
     expect(await application).toEqual({ status: 'submitted' })
+  })
+
+  test('sets opacity on a plain body without an existing appearance or selection', async () => {
+    const { emitCommand, emitModel } = prepareAppearance()
+    const body = {
+      type: 'sweep',
+      id: 'body-1',
+      codeRef: { range: [0, 10, 0], pathToNode: [] },
+    }
+    getBodiesFromArtifactGraph.mockReturnValue(new Map([['body-1', body]]))
+    getCodeRefsByArtifactId.mockReturnValue([
+      { range: [0, 10, 0], pathToNode: [] },
+    ])
+    filterDialogSelection.mockImplementation((value) => value)
+    const application = applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'opacity',
+        expression: '40',
+        scope: 'selected',
+      },
+      { graphSelections: [], otherSelections: [] },
+      undefined,
+      () => undefined
+    )
+    await vi.waitFor(() =>
+      expect(sendCommand).toHaveBeenCalledWith({
+        type: 'Submit command programmatically',
+        data: {
+          argumentsToSubmit: {
+            objects: expect.objectContaining({
+              graphSelections: [
+                expect.objectContaining({
+                  artifact: expect.objectContaining({ id: 'body-1' }),
+                }),
+              ],
+            }),
+            color: '#E6E6E6',
+            metalness: '60',
+            roughness: '40',
+            opacity: '40',
+          },
+        },
+      })
+    )
+    emitModel('Applying appearance')
+    emitCommand('Closed', {
+      selectedCommand: undefined,
+      programmaticSubmission: false,
+    })
+    kclManager.code = 'appearance opacity 40'
+    kclManager.lastSuccessfulCode = kclManager.code
+    emitModel('idle')
+    expect(await application).toEqual({ status: 'submitted' })
+  })
+
+  test('does not overwrite a shared appearance while setting opacity', async () => {
+    prepareAppearance()
+    const selection = selectedBody('body-1')
+    filterDialogSelection.mockReturnValue(selection)
+    kclManager.operations = [appearanceOperation(['body-1', 'body-2'])]
+    const result = await applyLocalModelingSuggestion(
+      {
+        command: 'Appearance',
+        argument: 'opacity',
+        expression: '40',
+        scope: 'selected',
+      },
+      selection,
+      undefined,
+      () => undefined
+    )
+    expect(result.status).toBe('unavailable')
+    expect(sendCommand).not.toHaveBeenCalled()
   })
 
   test('requires a selection for a body-specific edit when multiple bodies are visible', async () => {
