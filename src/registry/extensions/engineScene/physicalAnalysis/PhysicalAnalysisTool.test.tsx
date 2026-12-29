@@ -20,15 +20,17 @@ vi.mock('@kittycad/ui-components', () => ({
   Draggable: ({
     children,
     Handle,
+    className,
     style,
     'data-testid': testId,
   }: {
     children: React.ReactNode
     Handle: React.ReactNode
+    className?: string
     style?: React.CSSProperties
     'data-testid'?: string
   }) => (
-    <div style={style} data-testid={testId}>
+    <div style={style} className={className} data-testid={testId}>
       {Handle}
       {children}
     </div>
@@ -283,18 +285,19 @@ describe('physical analysis tool', () => {
       <PhysicalAnalysisDraggablePanel containerRef={containerRef} top={8} />
     )
 
-    expect(screen.getByTestId('physical-analysis-draggable-panel')).toHaveStyle(
-      { left: '8px' }
-    )
+    const panel = screen.getByTestId('physical-analysis-draggable-panel')
+    const originalPlacement = panel.className
+    // Draggable writes the user's position directly onto the panel.
+    const moved = { position: 'fixed', top: '253px', left: '528px' }
+    Object.assign(panel.style, moved)
 
     measurementToolService.open()
     rerender(
       <PhysicalAnalysisDraggablePanel containerRef={containerRef} top={8} />
     )
 
-    expect(screen.getByTestId('physical-analysis-draggable-panel')).toHaveStyle(
-      { left: '344px' }
-    )
+    expect(panel).toHaveStyle(moved)
+    expect(panel.className).not.toBe(originalPlacement)
   })
 
   it.each(['mounted', 'replaced'])(

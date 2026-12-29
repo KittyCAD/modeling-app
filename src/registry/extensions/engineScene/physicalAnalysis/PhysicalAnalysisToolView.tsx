@@ -21,6 +21,7 @@ import { reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import styles from './PhysicalAnalysisToolView.module.css'
 import toast from 'react-hot-toast'
 import {
   formatDistance,
@@ -598,21 +599,25 @@ export function PhysicalAnalysisDraggablePanelView({
     return null
   }
 
+  // Keep defaults separate from the inline coordinates Draggable writes after a move.
+  const placement = measurementToolService.isOpen.value
+    ? styles.paired
+    : 'left-2'
+  const availableTop = `100% - ${defaultPanelHeight + panelMargin}px - var(--modeling-footer-height, 0px)`
   return (
     <Draggable
       containerRef={containerRef}
       side="top"
-      className="pointer-events-auto max-h-[calc(100%-1rem)] max-w-[calc(100%-1rem)] overflow-hidden rounded-md border border-chalkboard-30 bg-chalkboard-10 text-chalkboard-100 shadow-lg dark:border-chalkboard-80 dark:bg-chalkboard-100 dark:text-chalkboard-10"
+      className={`${placement} pointer-events-auto max-h-[calc(100%-1rem)] max-w-[calc(100%-1rem)] overflow-hidden rounded-md border border-chalkboard-30 bg-chalkboard-10 text-chalkboard-100 shadow-lg dark:border-chalkboard-80 dark:bg-chalkboard-100 dark:text-chalkboard-10`}
       data-testid="physical-analysis-draggable-panel"
       style={{
         position: 'absolute',
         // Anchored from the top because CSS resize only grips the bottom
         // right corner; a bottom anchored box grows upward and the grip
         // stops tracking the pointer.
-        top,
-        left: measurementToolService.isOpen.value ? 344 : panelMargin,
+        top: `clamp(${panelMargin}px, ${availableTop}, var(--analysis-top, ${top}px))`,
         width: defaultPanelWidth,
-        height: defaultPanelHeight,
+        height: `min(${defaultPanelHeight}px, var(--analysis-height, 100%))`,
         minWidth: 280,
         minHeight: 120,
         resize: 'both',
