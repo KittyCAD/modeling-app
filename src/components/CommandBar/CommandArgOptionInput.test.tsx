@@ -13,6 +13,40 @@ vi.mock('@src/lib/boot', () => ({
 
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
 
+const width = { name: 'Width', value: 0 }
+const disabledWidth = { ...width, disabled: true }
+
+it.each([
+  { reason: 'no options', options: [] },
+  { reason: 'no matches', options: [width], query: 'zzzz' },
+  { reason: 'a disabled selection', options: [disabledWidth] },
+  {
+    reason: 'a newly disabled selection',
+    options: [width],
+    refresh: [disabledWidth],
+  },
+])('ignores Continue and Enter with $reason', ({ options, query, refresh }) => {
+  const onSubmit = vi.fn()
+  const picker = (choices = options) => (
+    <CommandArgOptionInput
+      arg={{ inputType: 'options', required: true, options: choices }}
+      argName="Name"
+      stepBack={vi.fn()}
+      onSubmit={onSubmit}
+    />
+  )
+  const view = render(picker())
+  const input = screen.getByRole('combobox')
+  if (query) fireEvent.change(input, { target: { value: query } })
+  if (refresh) view.rerender(picker(refresh))
+
+  using errors = vi.spyOn(console, 'error')
+  fireEvent.submit(input)
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(errors).not.toHaveBeenCalled()
+  expect(onSubmit).not.toHaveBeenCalled()
+})
+
 it('filters identically named projects by library and submits the selected project ID', async () => {
   const onSubmit = vi.fn()
   await act(async () => {
@@ -109,6 +143,9 @@ it('keeps object-valued parameter choices unique across option refreshes', async
     for (const name of names)
       expect(screen.getByRole('option', { name })).toBeVisible()
   }
+  fireEvent.submit(screen.getByRole('combobox'))
+  expect(onSubmit.mock.calls[0]?.[0]).toBe(choices[0].value)
+
   const parameter = screen.getByRole('option', {
     name: 'myParameter001',
   })
