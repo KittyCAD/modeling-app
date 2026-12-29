@@ -1,13 +1,16 @@
 use std::process::Command;
 use std::sync::Arc;
 
+use indexmap::IndexMap;
 use kcl_lib::ExecState;
 use kcl_lib::ExecutorContext;
 use kcl_lib::ExecutorSettings;
 use kcl_lib::InMemoryFiles;
+use kcl_lib::ModuleId;
 use kcl_lib::Program;
 use kcl_lib::TypedPath;
 use kcl_lib::engine_connection::EngineManager;
+use kcl_lib::exec::Operation;
 use kittycad_modeling_cmds::exec_kcl::ExecKclProjectErr;
 use kittycad_modeling_cmds::exec_kcl::ExecKclProjectOk;
 use kittycad_modeling_cmds::websocket::OkWebSocketResponseData;
@@ -30,6 +33,13 @@ sketch(on = XY) {
   point(at = [0mm, 0mm])
 }
 "#;
+
+fn wire_operations(operations: IndexMap<ModuleId, imbl::Vector<Operation>>) -> IndexMap<ModuleId, Vec<Operation>> {
+    operations
+        .into_iter()
+        .map(|(id, rows)| (id, rows.into_iter().collect()))
+        .collect()
+}
 
 async fn response(program: &Program, legacy: bool) -> WebSocketResponse {
     let project = TypedPath::new("/result-paths");
@@ -55,7 +65,7 @@ async fn response(program: &Program, legacy: bool) -> WebSocketResponse {
             let out = state.into_exec_outcome(env, &ctx).await.unwrap();
             assert!(out.issues.iter().all(|issue| !issue.is_err()), "{:?}", out.issues);
             Ok(ExecKclProjectOk::builder()
-                .operations(out.operations.map)
+                .operations(wire_operations(out.operations.map))
                 .artifact_graph(out.artifact_graph)
                 .variables(out.variables)
                 .issues(out.issues)
@@ -68,7 +78,7 @@ async fn response(program: &Program, legacy: bool) -> WebSocketResponse {
             assert!(err.error.message().contains("missingVariable"), "{}", err.error);
             Err(ExecKclProjectErr::builder()
                 .error(err.error)
-                .operations(err.operations.map)
+                .operations(wire_operations(err.operations.map))
                 .artifact_graph(err.artifact_graph)
                 .variables(err.variables)
                 .non_fatal(err.non_fatal)

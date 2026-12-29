@@ -327,13 +327,7 @@ impl UploadedProject {
                         self.restore_entrypoint_name(&mut issue.message);
                     }
                     error.variables = response.variables;
-                    error.operations = OperationsByModule {
-                        map: response
-                            .operations
-                            .into_iter()
-                            .map(|(id, rows)| (id, rows.into_iter().collect()))
-                            .collect(),
-                    };
+                    error.operations = OperationsByModule::from_wire(response.operations);
                     error.artifact_graph = response.artifact_graph;
                     error.scene_objects = response.scene_objects;
                     error.filenames = response.filenames;
@@ -362,13 +356,7 @@ impl UploadedProject {
         let source_files = self.sources(&mut filenames);
         Ok(ExecOutcome {
             variables: response.variables,
-            operations: OperationsByModule {
-                map: response
-                    .operations
-                    .into_iter()
-                    .map(|(id, rows)| (id, rows.into_iter().collect()))
-                    .collect(),
-            },
+            operations: OperationsByModule::from_wire(response.operations),
             artifact_graph: response.artifact_graph,
             named_views: None,
             scene_objects: response.scene_objects,

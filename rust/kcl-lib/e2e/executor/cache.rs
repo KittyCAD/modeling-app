@@ -18,7 +18,7 @@ struct Variation<'a> {
     settings: &'a kcl_lib::ExecutorSettings,
 }
 
-fn root_operations(outcome: &ExecOutcome) -> &Vec<Operation> {
+fn root_operations(outcome: &ExecOutcome) -> &imbl::Vector<Operation> {
     outcome
         .operations
         .get(&kcl_lib::ModuleId::default())

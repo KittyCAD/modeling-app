@@ -145,6 +145,13 @@ pub trait ExecutionCallbacks: std::fmt::Debug + Send + Sync + 'static {
 }
 
 impl OperationsByModule {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn from_wire(operations: IndexMap<ModuleId, Vec<Operation>>) -> Self {
+        Self {
+            map: operations.into_iter().map(|(id, rows)| (id, rows.into())).collect(),
+        }
+    }
+
     pub fn count(&self) -> usize {
         self.map.values().map(|operations| operations.len()).sum()
     }
