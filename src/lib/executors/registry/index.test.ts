@@ -7,6 +7,7 @@ import {
   defineExecutorCapability,
   executorCapabilityFacet,
   executorsService,
+  type Executor,
   type ExecutorCapability,
 } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -423,6 +424,160 @@ it('rejects a dependency that changed while the reader waited', async () => {
   )
   expect(executor.result(reader).peek().stale).toBe(true)
 })
+
+function testResource() {
+  const dispose = vi.fn()
+  const acquire = vi.fn(
+    (
+      _executor: Executor,
+      onDispose: (close: () => void) => void
+    ): { identity: symbol } | Error => {
+      onDispose(dispose)
+      return { identity: Symbol() }
+    }
+  )
+  const capability = defineExecutorCapability({
+    id: 'live',
+    matches: '*',
+    acquire,
+    execute: () => ({ count: 1 }),
+  })
+  return { capability, acquire, dispose }
+}
+
+it.each([0, 1])(
+  'shares on demand until the last release (first reader %i)',
+  async (first) => {
+    const { capability, acquire, dispose } = testResource()
+    await install(capability)
+    const editor = openEditor().editor
+    const service = registry.required(executorsService)
+    const a = requireSuccess(service.acquireExecutor(editor))
+    const b = requireSuccess(service.acquireExecutor(editor))
+    a.executor.input(capability).peek()
+    b.executor.result(capability).peek()
+    expect(a.executor.currentResource(capability)).toBeUndefined()
+    expect(acquire).not.toHaveBeenCalled()
+    const readers = [a, b].map(({ executor }) =>
+      requireSuccess(executor.retain(capability))
+    )
+    expect(readers[0].resource.identity).toBe(readers[1].resource.identity)
+    expect(acquire).toHaveBeenCalledOnce()
+    readers[first].release()
+    readers[first].release()
+    expect(dispose).not.toHaveBeenCalled()
+    readers[1 - first].release()
+    expect(dispose).toHaveBeenCalledOnce()
+    a.release()
+    b.release()
+    expect(dispose).toHaveBeenCalledOnce()
+  }
+)
+
+it.each([true, false])(
+  'an operation holds its own resource through completion (mounted: %s)',
+  async (mounted) => {
+    const { capability, acquire, dispose } = testResource()
+    const pending = Promise.withResolvers<number>()
+    const reader = defineExecutorCapability({
+      id: 'consumer',
+      matches: '*',
+      async execute(_, ctx) {
+        const live = ctx.borrow(capability)
+        if (live instanceof Error) return live
+        const data = await ctx.requireResult(capability)
+        if (data instanceof Error) return data
+        return { count: data.count + (await pending.promise) }
+      },
+    })
+    await install(capability, reader)
+    const executor = create(openEditor().editor)
+    const owner = mounted && requireSuccess(executor.retain(capability))
+    const request = executor.run(reader)
+    if (owner) owner.release()
+    expect(acquire).toHaveBeenCalledOnce()
+    expect(dispose).not.toHaveBeenCalled()
+    pending.resolve(2)
+    await request
+    expect(executor.result(reader).peek().data?.count).toBe(3)
+    expect(dispose).toHaveBeenCalledOnce()
+    expect(executor.currentResource(capability)).toBeUndefined()
+  }
+)
+
+it('isolates independent executors and reopened paths', async () => {
+  const { capability, dispose } = testResource()
+  await install(capability)
+  const doc = openEditor()
+  const a = create(doc.editor)
+  const b = create(doc.editor)
+  const first = requireSuccess(a.retain(capability))
+  const second = requireSuccess(b.retain(capability))
+  expect(first.resource).not.toBe(second.resource)
+  doc.close()
+  expect(dispose).toHaveBeenCalledTimes(2)
+  const reopened = create(openEditor().editor)
+  const next = requireSuccess(reopened.retain(capability))
+  first.release()
+  second.release()
+  expect(reopened.currentResource(capability)).toBe(next.resource)
+  expect(a.retain(capability)).toBeInstanceOf(Error)
+  next.release()
+  expect(dispose).toHaveBeenCalledTimes(3)
+})
+
+it.each(['throw', 'return'])(
+  'rolls back partial acquisition on %s and allows retry',
+  async (failure) => {
+    const { capability, acquire, dispose } = testResource()
+    acquire.mockImplementationOnce((_, onDispose) => {
+      onDispose(dispose)
+      const error = new Error('setup failed')
+      if (failure === 'throw') throw error
+      return error
+    })
+    await install(capability)
+    const executor = create(openEditor().editor)
+    expect(executor.retain(capability)).toEqual(new Error('setup failed'))
+    expect(dispose).toHaveBeenCalledOnce()
+    requireSuccess(executor.retain(capability)).release()
+    expect(dispose).toHaveBeenCalledTimes(2)
+  }
+)
+
+it.each(['withdrawal', 'editor', 'registry'])(
+  'cancels borrowers on %s and ignores late work',
+  async (owner) => {
+    const { capability, dispose } = testResource()
+    const pending = Promise.withResolvers<{ count: number }>()
+    let signal: AbortSignal | undefined
+    const reader = defineExecutorCapability({
+      id: 'consumer',
+      matches: '*',
+      execute(_, ctx) {
+        signal = ctx.signal
+        const live = ctx.borrow(capability)
+        return live instanceof Error ? live : pending.promise
+      },
+    })
+    await install(capability, reader)
+    const doc = openEditor()
+    const executor = create(doc.editor)
+    const area = requireSuccess(executor.retain(capability))
+    const request = executor.run(reader)
+    if (owner === 'withdrawal') await install(testResource().capability, reader)
+    if (owner === 'editor') doc.close()
+    if (owner === 'registry') await registry.dispose()
+    await request
+    expect(signal?.aborted).toBe(true)
+    expect(dispose).toHaveBeenCalledOnce()
+    area.release()
+    pending.resolve({ count: 42 })
+    await pending.promise
+    expect(executor.result(reader).peek().data).toBeUndefined()
+    expect(dispose).toHaveBeenCalledOnce()
+  }
+)
 
 it('shares one failure and retries it once on subsequent demand', async () => {
   const failure = new Error('temporary')

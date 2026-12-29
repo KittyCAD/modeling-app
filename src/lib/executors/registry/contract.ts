@@ -12,6 +12,10 @@ export interface ExecutorRunContext {
   /** Captured alongside the `contents` argument, so async work keeps its original source path. */
   readonly src: string
   readonly signal: AbortSignal
+  /** Hold a live capability resource until this attempt completes or is cancelled. */
+  readonly borrow: <R extends object>(
+    capability: ResourceCapability<R>
+  ) => R | Error
   /** Request one upstream result at a time. A dependent never supersedes a sibling reader's work. */
   readonly requireResult: <C extends ExecutorCapability>(
     capability: C
@@ -27,10 +31,23 @@ export interface ExecutorCapability<
   matches: EditorMatcher
   /** Dependencies beyond editor text. Freshness compares successive values with `Object.is`, so producers must publish a new value when those inputs change. A reader can select inputs owned by the specific executor. */
   revision?: ReadonlySignal<unknown> | ((executor: Executor) => unknown)
+  /** Register cleanup as each part is acquired, including before a possible failure. */
+  acquire?: (
+    executor: Executor,
+    onDispose: (release: () => void) => void
+  ) => object | Error
   execute: (
     contents: string,
     context: ExecutorRunContext
   ) => Error | T | Promise<Error | T>
+}
+
+export interface ResourceCapability<R extends object>
+  extends ExecutorCapability {
+  acquire: (
+    executor: Executor,
+    onDispose: (release: () => void) => void
+  ) => R | Error
 }
 
 /** The successful return type of `ExecutorCapability.execute`, excluding its returned `Error` case. */
@@ -91,6 +108,14 @@ export interface Executor {
   readonly result: <C extends ExecutorCapability>(
     capability: C
   ) => ReadonlySignal<ExecutionResult<CapabilityData<C>>>
+  /** A long-lived consumer owns the returned release function. */
+  readonly retain: <R extends object>(
+    capability: ResourceCapability<R>
+  ) => { resource: R; release: () => void } | Error
+  /** Observe an already acquired resource for freshness without retaining it. */
+  readonly currentResource: <R extends object>(
+    capability: ResourceCapability<R>
+  ) => R | undefined
   /** Capture current inputs and supersede only this capability's previous request. Edits never request or cancel work. */
   readonly run: (capability: ExecutorCapability) => Promise<void>
 }
