@@ -18,6 +18,7 @@ use super::ExecState;
 use super::ExecutorContext;
 use super::KclValue;
 use super::KclVersion;
+use super::memory::MODULE_PREFIX;
 use crate::SourceRange;
 use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
@@ -262,7 +263,12 @@ impl BlockLanguage {
         // Earlier sketches always let the solver shadow parent bindings.
         let prefer_lexical = exec_state.entry_point_version_at_least(KclVersion::V4Preview);
         for name in exports {
-            if prefer_lexical && exec_state.stack().has_lexical_binding(&name)? {
+            if prefer_lexical
+                && (exec_state.stack().has_lexical_binding(&name)?
+                    || exec_state
+                        .stack()
+                        .has_lexical_binding(&format!("{MODULE_PREFIX}{name}"))?)
+            {
                 continue;
             }
             let value = exec_state
