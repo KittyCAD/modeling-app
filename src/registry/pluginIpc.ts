@@ -1,4 +1,4 @@
-import type { IpcMain, IpcMainInvokeEvent } from 'electron'
+import type { IpcMainInvokeEvent, WebContents } from 'electron'
 
 export type PluginIpcChannel = `plugin:${string}`
 
@@ -17,8 +17,7 @@ export type PluginIpcHandler = (
 ) => unknown
 
 export type ElectronPluginContext = {
-  ipcMain: IpcMain
-  isPluginEnabled: (pluginId: string) => boolean
+  isPluginEnabled: (pluginId: string, contents: WebContents) => boolean
   handlePluginInvoke: (
     pluginId: string,
     channel: PluginIpcChannel,

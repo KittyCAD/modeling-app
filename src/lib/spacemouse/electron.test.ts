@@ -1,8 +1,36 @@
+import { registerElectronPluginIpc } from '@src/registry/electronPluginIpc'
+import {
+  PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL,
+  type PluginIpcHandler,
+} from '@src/registry/pluginIpc'
+import type { Certificate, IpcMainInvokeEvent, WebContents } from 'electron'
 import { X509Certificate } from 'node:crypto'
+import type * as fsPromises from 'node:fs/promises'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ app: { on: vi.fn() } }))
-import { matchesInstalledDriverCertificate } from '@src/lib/spacemouse/registry/electron'
+type CertificateErrorHandler = (
+  event: { preventDefault: () => void },
+  contents: WebContents,
+  url: string,
+  error: string,
+  certificate: Pick<Certificate, 'data'>,
+  callback: (trusted: boolean) => void
+) => void
+
+const { on, readFile } = vi.hoisted(() => ({
+  on: vi.fn<(event: string, listener: CertificateErrorHandler) => void>(),
+  readFile: vi.fn<(path: string, encoding: string) => Promise<string>>(),
+}))
+
+vi.mock('electron', () => ({ app: { on } }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof fsPromises>()
+  return { ...original, default: { ...original, readFile }, readFile }
+})
+import {
+  matchesInstalledDriverCertificate,
+  register,
+} from '@src/lib/spacemouse/registry/electron'
 
 // Self-signed test certificate for 127.51.68.120; never used by the plugin.
 const pem = `-----BEGIN CERTIFICATE-----
@@ -91,4 +119,76 @@ describe('SpaceMouse certificate pinning', () => {
       )
     ).toBe(false)
   })
+})
+
+it('uses each window’s current plugin activation for IPC and certificate requests', async () => {
+  const handlers = new Map<string, PluginIpcHandler>()
+  const ipc = registerElectronPluginIpc({
+    handle: (channel: string, handler: PluginIpcHandler) =>
+      handlers.set(channel, handler),
+  })
+  function invoke(contents: WebContents, channel: string, ...args: unknown[]) {
+    const handle = handlers.get(channel)
+    if (!handle) throw new Error(`Expected handler for ${channel}`)
+    return handle({ sender: contents } as IpcMainInvokeEvent, ...args)
+  }
+  const platform = process.platform
+  Object.defineProperty(process, 'platform', { value: 'darwin' })
+  try {
+    register(ipc)
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+  }
+  const handleCertificateError = on.mock.lastCall?.[1]
+  if (!handleCertificateError)
+    throw new Error('Expected a certificate listener')
+  const checkCertificate = (contents: WebContents) => {
+    return new Promise<boolean>((resolve) => {
+      handleCertificateError(
+        { preventDefault: vi.fn() },
+        contents,
+        endpoint,
+        '',
+        { data: pem },
+        resolve
+      )
+    })
+  }
+
+  const modelingWindow = {} as WebContents
+  const slicerWindow = {} as WebContents
+  const slicerChannel = 'plugin:test-slicer'
+  const launchSlicer = vi.fn(() => ({ ok: true }))
+  ipc.handlePluginInvoke('test-slicer', slicerChannel, launchSlicer)
+  const now = vi.spyOn(Date, 'now').mockReturnValue(duringValidity)
+  readFile.mockResolvedValue(pem)
+
+  try {
+    invoke(modelingWindow, PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL, [
+      'spacemouse',
+    ])
+    invoke(slicerWindow, PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL, [
+      'test-slicer',
+    ])
+    await expect(
+      invoke(slicerWindow, PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL, [123])
+    ).rejects.toThrow('Invalid Electron plugin activation list')
+
+    await expect(checkCertificate(modelingWindow)).resolves.toBe(true)
+    await expect(checkCertificate(slicerWindow)).resolves.toBe(false)
+    expect(invoke(modelingWindow, slicerChannel)).toMatchObject({ ok: false })
+    expect(invoke(slicerWindow, slicerChannel)).toEqual({ ok: true })
+    expect(launchSlicer).toHaveBeenCalledOnce()
+
+    const installedCertificate = Promise.withResolvers<string>()
+    readFile.mockReturnValueOnce(installedCertificate.promise)
+    const pendingCheck = checkCertificate(modelingWindow)
+    invoke(modelingWindow, PLUGIN_IPC_SYNC_ACTIVE_PLUGINS_CHANNEL, [])
+    installedCertificate.resolve(pem)
+    await expect(pendingCheck).resolves.toBe(false)
+  } finally {
+    now.mockRestore()
+    readFile.mockReset()
+    on.mockClear()
+  }
 })

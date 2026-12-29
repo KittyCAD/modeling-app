@@ -38,9 +38,9 @@ export function register({ isPluginEnabled }: ElectronPluginContext) {
   if (process.platform !== 'darwin') return
   app.on(
     'certificate-error',
-    (event, _contents, url, _error, certificate, callback) => {
+    (event, contents, url, _error, certificate, callback) => {
       if (
-        !isPluginEnabled('spacemouse') ||
+        !isPluginEnabled('spacemouse', contents) ||
         new URL(url).hostname !== '127.51.68.120'
       ) {
         callback(false)
@@ -50,11 +50,12 @@ export function register({ isPluginEnabled }: ElectronPluginContext) {
       readFile(MAC_DRIVER_CERTIFICATE, 'utf8')
         .then((installedPem) =>
           callback(
-            matchesInstalledDriverCertificate(
-              url,
-              certificate.data,
-              installedPem
-            )
+            isPluginEnabled('spacemouse', contents) &&
+              matchesInstalledDriverCertificate(
+                url,
+                certificate.data,
+                installedPem
+              )
           )
         )
         .catch(() => callback(false))

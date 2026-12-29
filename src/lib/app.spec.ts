@@ -942,9 +942,10 @@ describe('project system', () => {
       await app.dispose()
     }
   })
-  it('syncs plugin settings into plugin activation and only persists overrides', async () => {
+  function mockDesktopActivation(
+    syncActivePlugins: (ids: readonly string[]) => Promise<void>
+  ) {
     const previousElectron = window.electron
-    const syncActivePlugins = vi.fn().mockResolvedValue(undefined)
     window.electron = {
       os: {
         isLinux: true,
@@ -962,6 +963,15 @@ describe('project system', () => {
         syncActivePlugins,
       },
     } as unknown as typeof window.electron
+    return () => {
+      window.electron = previousElectron
+    }
+  }
+
+  it('syncs plugin settings into plugin activation and only persists overrides', async () => {
+    const syncActivePlugins = vi.fn().mockResolvedValue(undefined)
+    const syncAcknowledged = Promise.withResolvers<undefined>()
+    const restoreElectron = mockDesktopActivation(syncActivePlugins)
     const app = createAppForTest()
     try {
       await expect
@@ -996,6 +1006,11 @@ describe('project system', () => {
       ).toEqual({
         [pluginId]: false,
       })
+      syncActivePlugins.mockImplementation((pluginIds: readonly string[]) =>
+        pluginIds.includes(pluginId)
+          ? syncAcknowledged.promise
+          : Promise.resolve()
+      )
       app.settings.actor.send({
         type: `set.plugins.${pluginId}`,
         data: {
@@ -1004,17 +1019,65 @@ describe('project system', () => {
         },
         doNotPersist: true,
       } as never)
+      await expect
+        .poll(() => syncActivePlugins.mock.calls.at(-1)?.[0])
+        .toContain(pluginId)
+      expect(pluginToggle.active.value).toBe(false)
+      syncAcknowledged.resolve(undefined)
       await waitForSettingsIdle(app)
       expect(pluginToggle.active.value).toBe(true)
-      expect(syncActivePlugins.mock.calls.at(-1)?.[0]).toContain(pluginId)
       expect(
         getChangedSettingsAtLevel(app.settings.get(), 'user').plugins
       ).toBeUndefined()
     } finally {
+      syncAcknowledged.resolve(undefined)
       await app.dispose()
-      window.electron = previousElectron
+      restoreElectron()
     }
   })
+
+  it('keeps SpaceMouse disabled when desktop activation fails and retries on the next sync', async () => {
+    const syncActivePlugins = vi.fn().mockResolvedValue(undefined)
+    const restoreElectron = mockDesktopActivation(syncActivePlugins)
+    const app = createAppForTest()
+    try {
+      await waitForSettingsIdle(app)
+      const installed = app.registry.get(plugins)
+      const spaceMouse = installed.find((plugin) => plugin.id === 'spacemouse')
+      const codeEditor = installed.find((plugin) => plugin.id === 'code-editor')
+      if (!spaceMouse || !codeEditor)
+        throw new Error('Expected installed plugins')
+      const spaceMouseToggle = app.registry.required(spaceMouse.service)
+      const codeEditorToggle = app.registry.required(codeEditor.service)
+      await codeEditorToggle.disable()
+
+      syncActivePlugins.mockRejectedValue(
+        new Error('Desktop activation failed')
+      )
+      app.settings.actor.send({
+        type: 'set.modeling.spaceMouse',
+        data: { level: 'user', value: true },
+        doNotPersist: true,
+      } as never)
+      await waitForSettingsIdle(app)
+      expect(syncActivePlugins).toHaveBeenLastCalledWith(
+        expect.arrayContaining(['spacemouse', 'code-editor'])
+      )
+      expect(spaceMouseToggle.active.value).toBe(false)
+      expect(codeEditorToggle.active.value).toBe(true)
+      expect(app.failedPluginLoads.value).toContain('spacemouse')
+
+      syncActivePlugins.mockResolvedValue(undefined)
+      app.syncPluginSettings(app.settings.actor.getSnapshot())
+      await app.registryReady
+      expect(spaceMouseToggle.active.value).toBe(true)
+      expect(app.failedPluginLoads.value).not.toContain('spacemouse')
+    } finally {
+      await app.dispose()
+      restoreElectron()
+    }
+  })
+
   it('selects the create project command from the app command system', async () => {
     const userFeatures = createUserFeaturesForTest(new Set())
     const app = createAppForTest({

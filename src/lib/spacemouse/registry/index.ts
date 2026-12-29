@@ -56,6 +56,7 @@ const spaceMouse = createZdsPlugin({
     ),
   ],
   defaultSetting: 'off',
+  requiresDesktopActivation: true,
   activationSetting: {
     category: 'modeling',
     settingName: 'spaceMouse',
