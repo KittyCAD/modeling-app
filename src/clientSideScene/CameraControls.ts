@@ -1061,8 +1061,7 @@ export class CameraControls {
 
     if (this.pendingZoom) {
       if (this.effectiveCameraMode === 'local' && this.pendingZoom !== 1) {
-        this.zoomInteractionRevision += 1
-        this.cancelZoomToFit()
+        this.recordManualFraming()
       }
       if (this.camera instanceof PerspectiveCamera) {
         // move camera towards or away from the target
@@ -1106,8 +1105,7 @@ export class CameraControls {
         this.effectiveCameraMode === 'local' &&
         this.pendingPan.lengthSq() > 0
       ) {
-        this.zoomInteractionRevision += 1
-        this.cancelZoomToFit()
+        this.recordManualFraming()
       }
       if (this.camera instanceof PerspectiveCamera) {
         // move camera left/right and up/down
@@ -1285,8 +1283,7 @@ export class CameraControls {
 
   /** Applies a view to the client camera as Camera::setView does in the engine. */
   private async setLocalCameraView(view: CameraViewState) {
-    this.zoomInteractionRevision += 1
-    this.cancelZoomToFit()
+    this.recordManualFraming()
     this.lastPerspectiveFov = view.fov_y
     if (this.camera instanceof PerspectiveCamera) {
       this.camera.fov = view.fov_y
@@ -1448,6 +1445,11 @@ export class CameraControls {
       engineCommandManager: this.engineCommandManager,
       padding,
     })
+  }
+
+  recordManualFraming() {
+    this.zoomInteractionRevision += 1
+    this.cancelZoomToFit()
   }
 
   cancelZoomToFit() {

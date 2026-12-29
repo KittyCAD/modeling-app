@@ -12,6 +12,8 @@ import {
 const CONNECT_ERROR =
   'Cannot connect to the local 3Dconnexion service. Install or restart 3DxWare, allow local network access, and check that its local certificate is trusted.'
 
+const FRAMING_EPSILON = 1e-6
+
 type Extents = [number, number, number, number, number, number]
 type Position = [number, number, number]
 
@@ -28,6 +30,7 @@ export type SpaceMouseCameraControls = Pick<
   | 'isFovAnimationInProgress'
   | 'cameraChange'
   | 'onCameraChange'
+  | 'recordManualFraming'
 >
 
 export type SpaceMouseScene = {
@@ -331,6 +334,7 @@ export class DriverSpaceMouseController {
     )
       return
     const { camera, target } = this.controls
+    const previousDistance = camera.position.distanceTo(target)
     const matrix = new Matrix4().fromArray(values)
     const position = new Vector3().setFromMatrixPosition(matrix)
     const rotation = new Quaternion().setFromRotationMatrix(matrix).normalize()
@@ -342,13 +346,16 @@ export class DriverSpaceMouseController {
     // Project the old target onto the new view ray: pan moves it, orbit keeps
     // it fixed, and dolly changes the eye distance instead of dragging it along.
     const forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
-    const distance = Math.max(
-      target.clone().sub(camera.position).dot(forward),
-      0.001
-    )
-    target.copy(camera.position).addScaledVector(forward, distance)
+    const nextTarget = target.clone().sub(camera.position)
+    const distance = Math.max(nextTarget.dot(forward), 0.001)
+    nextTarget.copy(camera.position).addScaledVector(forward, distance)
+    const framingChanged =
+      target.distanceToSquared(nextTarget) > FRAMING_EPSILON ** 2 ||
+      (camera instanceof PerspectiveCamera &&
+        Math.abs(previousDistance - distance) > FRAMING_EPSILON)
+    target.copy(nextTarget)
     camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion)
-    this.cameraChanged()
+    this.cameraChanged(framingChanged)
   }
 
   setViewExtents(extents: Extents) {
@@ -363,8 +370,10 @@ export class DriverSpaceMouseController {
     const height = extents[4] - extents[1]
     if (height <= 0) return
     // Keep the base frustum intact: resize and projection switching own it.
-    camera.zoom = (camera.top - camera.bottom) / height
-    this.cameraChanged()
+    const zoom = (camera.top - camera.bottom) / height
+    const framingChanged = Math.abs(camera.zoom - zoom) > zoom * FRAMING_EPSILON
+    camera.zoom = zoom
+    this.cameraChanged(framingChanged)
   }
 
   setFov(fov: number) {
@@ -376,8 +385,10 @@ export class DriverSpaceMouseController {
     )
       return
     if (!Number.isFinite(fov) || fov <= 0 || fov >= Math.PI) return
-    camera.fov = (fov * 180) / Math.PI
-    this.cameraChanged()
+    const degrees = (fov * 180) / Math.PI
+    const framingChanged = Math.abs(camera.fov - degrees) > FRAMING_EPSILON
+    camera.fov = degrees
+    this.cameraChanged(framingChanged)
   }
 
   setTarget(position: Position) {
@@ -390,16 +401,18 @@ export class DriverSpaceMouseController {
       return
     const target = new Vector3().fromArray(position)
     // Move the eye with the target so its orientation remains consistent.
-    this.controls.camera.position.add(target.clone().sub(this.controls.target))
+    const pan = target.clone().sub(this.controls.target)
+    this.controls.camera.position.add(pan)
     this.controls.target.copy(target)
-    this.cameraChanged()
+    this.cameraChanged(pan.lengthSq() > FRAMING_EPSILON ** 2)
   }
 
-  private cameraChanged() {
+  private cameraChanged(framingChanged: boolean) {
     const camera = this.controls.camera
     camera.updateProjectionMatrix()
     this.applyingDriverUpdate = true
     try {
+      if (framingChanged) this.controls.recordManualFraming()
       this.controls.onCameraChange()
       // onCameraChange also synchronizes orthographic depth and clipping.
       camera.updateMatrixWorld(true)

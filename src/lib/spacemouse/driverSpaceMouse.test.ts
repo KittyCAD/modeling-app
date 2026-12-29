@@ -73,6 +73,7 @@ function setup(
     isDragging: false,
     isFovAnimationInProgress: false,
     cameraChange,
+    recordManualFraming: vi.fn(),
     onCameraChange: vi.fn(() => cameraChange.dispatch()),
   }
   const scene = {
@@ -230,6 +231,7 @@ describe('SpaceMouse local camera', () => {
       camera.up.distanceTo(new Vector3(0, 1, 0).applyQuaternion(rotation))
     ).toBeLessThan(1e-8)
     expect(controls.onCameraChange).toHaveBeenCalledOnce()
+    expect(controls.recordManualFraming).toHaveBeenCalledOnce()
 
     camera.position.set(30, 50, 70)
     expect(new Matrix4().fromArray(driver.getViewMatrix()).elements).toEqual(
@@ -243,6 +245,23 @@ describe('SpaceMouse local camera', () => {
     driver.dispose()
   })
 
+  it('records a dolly as manual framing and leaves an orbit eligible for auto-fit', () => {
+    const { driver, controls, camera } = setup()
+    const orbit = new Matrix4().makeRotationX(0.5)
+    orbit.setPosition(camera.position.clone().applyMatrix4(orbit))
+    driver.setViewMatrix(orbit.toArray())
+
+    expect(camera.position.y).not.toBe(0)
+    expect(controls.target.length()).toBeLessThan(1e-8)
+    expect(controls.recordManualFraming).not.toHaveBeenCalled()
+
+    const dolly = orbit.setPosition(camera.position.clone().multiplyScalar(0.5))
+    driver.setViewMatrix(dolly.toArray())
+    expect(camera.position.distanceTo(controls.target)).toBeCloseTo(50)
+    expect(controls.recordManualFraming).toHaveBeenCalledOnce()
+    driver.dispose()
+  })
+
   it('uses current projection, zoom and actual scene bounds', () => {
     const { driver, controls } = setup()
     const camera = new OrthographicCamera(-80, 80, 50, -50, -1000, 1000)
@@ -253,6 +272,7 @@ describe('SpaceMouse local camera', () => {
     expect(driver.getViewExtents()).toEqual([-40, -25, -1000, 40, 25, 1000])
     driver.setViewExtents([-20, -12.5, -1000, 20, 12.5, 1000])
     expect(camera.zoom).toBe(4)
+    expect(controls.recordManualFraming).toHaveBeenCalledOnce()
     expect([camera.left, camera.right, camera.top, camera.bottom]).toEqual([
       -80, 80, 50, -50,
     ])
@@ -265,15 +285,27 @@ describe('SpaceMouse local camera', () => {
     'uses the SDK vertical field of view at aspect ratio %s',
     (aspect) => {
       const camera = new PerspectiveCamera(45, aspect, 0.1, 1000)
-      const { driver } = setup(camera)
+      const { driver, controls } = setup(camera)
       expect(driver.getFov()).toBeCloseTo(Math.PI / 4)
       driver.setFov(Math.PI / 3)
       expect(camera.fov).toBeCloseTo(60)
+      expect(controls.recordManualFraming).toHaveBeenCalledOnce()
       const frustum = driver.getViewFrustum()
       expect(2 * Math.atan(frustum[3] / frustum[4])).toBeCloseTo(Math.PI / 3)
       driver.dispose()
     }
   )
+
+  it('preserves a target pan and ignores a repeated SDK target write', () => {
+    const { driver, controls, camera } = setup()
+    driver.setTarget([10, 20, 0])
+    driver.setTarget([10, 20, 0])
+
+    expect(camera.position.toArray()).toEqual([10, 20, 100])
+    expect(controls.target.toArray()).toEqual([10, 20, 0])
+    expect(controls.recordManualFraming).toHaveBeenCalledOnce()
+    driver.dispose()
+  })
 
   it('reports Z-up and the front view looking toward positive Y', () => {
     const { driver } = setup()
@@ -346,6 +378,7 @@ describe('SpaceMouse local camera', () => {
     driver.setFov(Number.NaN)
     expect(camera.position.toArray()).toEqual([0, 0, 100])
     expect(controls.onCameraChange).not.toHaveBeenCalled()
+    expect(controls.recordManualFraming).not.toHaveBeenCalled()
     driver.dispose()
   })
 })
