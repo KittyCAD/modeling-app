@@ -1,4 +1,5 @@
 import { testLaunches } from '@src/test-setup/launch'
+import toast from 'react-hot-toast'
 import { testAddresses } from '@src/test-setup/scopeAddresses'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
@@ -316,6 +317,55 @@ it('restores the displayed visit when the destination of Back closes during load
   expect(history.state).toEqual(displayed)
   expect(push).not.toHaveBeenCalled()
   tabs.dispose()
+})
+
+it('preserves the prior visit when reselecting the displayed tab during Back', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const loader = vi.fn<NonNullable<Screen['loader']>>()
+  const { service, navigation, replace } = mount('/home', [
+    { path: '/slow', loader },
+  ])
+  await service.navigate('/slow')
+  const prior = history.state
+  await service.navigate('/project/current')
+  const current = history.state
+  loader.mockReturnValueOnce(pending.promise)
+  const go = vi.spyOn(history, 'go').mockImplementation(() => {})
+  history.replaceState(prior, '', '/slow')
+  replace.mockClear()
+  pop(prior)
+  service.cancelPending()
+  pending.resolve(undefined)
+  await pending.promise
+  expect(replace).not.toHaveBeenCalled()
+  expect(go).toHaveBeenCalledExactlyOnceWith(1)
+  history.replaceState(current, '', '/project/current')
+  pop(current)
+  expect(navigation.presentation.peek()?.entry.pathname).toBe(
+    '/project/current'
+  )
+  history.replaceState(prior, '', '/slow')
+  pop(prior)
+  await vi.waitFor(() =>
+    expect(navigation.presentation.peek()?.entry.pathname).toBe('/slow')
+  )
+})
+
+it('shows why a chat visit failed while keeping the original project selected', async () => {
+  const error = vi.spyOn(toast, 'error')
+  const { service, navigation } = mount('/project/first', [
+    {
+      path: '/project/other',
+      loader: () =>
+        Promise.reject(new Error('Could not load project settings')),
+    },
+  ])
+  const selectChat = vi.fn()
+  await service.navigate('/project/other', { onCommit: selectChat })
+  expect(selectChat).not.toHaveBeenCalled()
+  expect(navigation.presentation.peek()?.entry.pathname).toBe('/project/first')
+  expect(location.pathname).toBe('/project/first')
+  expect(error.mock.calls[0]?.[0]).toContain('Could not load project settings')
 })
 
 it('keeps loading when another tab with the same address closes', async () => {

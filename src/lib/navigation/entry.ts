@@ -13,6 +13,8 @@ export type Entry = Address & {
 export type Destination = string | Partial<Address>
 export type NavigationOptions = {
   replace?: boolean
+  /** Automatic URL updates belong to this visit and must yield to user navigation. */
+  refreshOf?: string
   state?: Entry['state']
   /** Run only after this destination commits, never on failure, cancellation or redirect. */
   onCommit?: () => void

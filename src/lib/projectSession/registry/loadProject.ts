@@ -44,7 +44,7 @@ export async function loadProject(
     app.registry.get(navigationFacet)
   )
   if (problem) return Promise.reject(new Error(problem))
-  // A chat resumes the tab's last file if it still exists. Pasted links
+  // A tab resumes its last file if it still exists. Pasted links
   // never carry this in-process preference and must open the exact file.
   const target: ProjectTarget =
     state?.resumeTabFile === true && requested.kind === 'file'

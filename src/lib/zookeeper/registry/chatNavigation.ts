@@ -79,11 +79,7 @@ export function chatDestination(
       )
     const target =
       design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
-    if (target)
-      return {
-        href: target.href,
-        state: { ...historyForTab(target), resumeTabFile: true },
-      }
+    if (target) return { href: target.href, state: historyForTab(target) }
   }
   return {
     href: projectWorkspaceHref(

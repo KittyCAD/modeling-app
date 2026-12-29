@@ -4553,6 +4553,76 @@ describe('project screen', () => {
     ])
     router.dispose()
   })
+  it.for(['home.preview', 'modeling'])(
+    'keeps the requested visit when a reply replaces the displayed file in %s',
+    async (workspace, { onTestFinished }) => {
+      await services.replace(menuEntries, [workspaces, modelingArea])
+      const projects = services.required(projectSessionService)
+      const first = openProject('Bracket', [
+        {
+          name: 'part.kcl',
+          path: '/projects/Bracket/part.kcl',
+          children: null,
+        },
+        {
+          name: 'main.kcl',
+          path: '/projects/Bracket/main.kcl',
+          children: null,
+        },
+      ])
+      const pending = Promise.withResolvers<void>()
+      const router = testNavigation(
+        createWorkspaceRoutes({ inputs: inputs() }),
+        {
+          initialEntries: [
+            '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=' + workspace,
+          ],
+          async loadProject(address, input) {
+            if (
+              address.type === 'local' &&
+              address.path === '/projects/Plate'
+            ) {
+              await pending.promise
+              input.signal.throwIfAborted()
+              return loadRouteEditor(openProject('Plate'), input)
+            }
+            return loadRouteEditor(first, input)
+          },
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const tabs = services.required(workspaceTabsService)
+      await waitFor(() =>
+        expect(tabs.selection.peek()?.workspace.id).toBe(workspace)
+      )
+      const { href, state } = chatDestination(
+        tabs,
+        { kind: 'local', path: '/projects/Plate' },
+        workspace === 'home.preview'
+      )
+      const visit = router.navigate(href, { state })
+      await act(async () => {
+        requireSuccess(
+          projects.applyFileMutation(first, {
+            type: 'deleted',
+            path: '/projects/Bracket/part.kcl',
+          })
+        )
+      })
+      await act(async () => {
+        pending.resolve()
+        await visit
+      })
+      expect(router.entry.pathname).toBe('/local/%2Fprojects%2FPlate')
+      expect(
+        projects.currentSession.peek()?.project.peek().metadata.title
+      ).toBe('Plate')
+    }
+  )
+
   it('preserves unsaved Home edits when the background reply finishes before autosave', async ({
     onTestFinished,
   }) => {

@@ -20,6 +20,7 @@ const optionalText = Schema.optional(Schema.String)
 const visitSchema = Schema.Struct({
   zoo: Schema.Literal(1),
   key: Schema.String,
+  position: Schema.optional(Schema.Int),
   pathname: Schema.String.pipe(Schema.pattern(/^\/(?![\/\\])[^?#]*$/)),
   workspace: optionalText,
   tabId: optionalText,

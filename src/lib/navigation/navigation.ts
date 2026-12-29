@@ -1,7 +1,7 @@
 import type { ScopeAddresses } from '@src/lib/workspaces/registry/scopeAddresses'
 import type { ScopeToken } from '@src/lib/workspaces/registry/tabScopes'
 import type { PendingLaunch } from '@src/lib/navigation/launch'
-import { reportRejection } from '@src/lib/trap'
+import { reportRejection, trap } from '@src/lib/trap'
 import { effect, signal } from '@preact/signals-core'
 import type { ReactNode } from 'react'
 import {
@@ -38,6 +38,7 @@ type HistoryPort = {
   addresses?: ScopeAddresses
   origin: string
   go: (delta: number) => void | Promise<void>
+  restore: (displayed: Entry) => void
   publish: (entry: Entry, change: Change) => void
   externalLink: (url: string) => { href: string; depart: () => string }
   external: (url: string) => void
@@ -80,6 +81,12 @@ export function createNavigation(
 ) {
   const presentation = signal<Presentation>()
   let pending: AbortController | undefined
+  let deferredRefresh: (() => void | Promise<void>) | undefined
+  function resumeRefresh() {
+    const refresh = deferredRefresh
+    deferredRefresh = undefined
+    if (refresh) void Promise.resolve(refresh()).catch(reportRejection)
+  }
   let cancellable: { entry: Entry; change: Change } | undefined
   let committed: Screen | undefined
   let committedScope: object | undefined
@@ -182,7 +189,7 @@ export function createNavigation(
           }
         }
       }
-      committedScope = selection?.registration
+      if (!failure) committedScope = selection?.registration
     } catch (error) {
       failure = { error }
     }
@@ -190,10 +197,16 @@ export function createNavigation(
     pending = undefined
     cancellable = undefined
     if (failure && onCommit) {
-      // A failed close must leave the outgoing tab and its visit intact.
-      reportRejection(failure.error)
+      // The outgoing visit stays visible, so no error screen will be mounted.
+      trap(
+        failure.error instanceof Error
+          ? failure.error
+          : new Error(String(failure.error))
+      )
+      resumeRefresh()
       return
     }
+    deferredRefresh = undefined
     committed = screen
     // Failed opens retain their address without adding a visit or discarding Forward.
     history.publish(entry, failure && change === 'PUSH' ? 'REPLACE' : change)
@@ -210,6 +223,14 @@ export function createNavigation(
   }
   function navigate(to: Destination | number, options?: NavigationOptions) {
     if (typeof to === 'number') return history.go(to)
+    if (options?.refreshOf) {
+      if (options.refreshOf !== presentation.peek()?.entry.key) return
+      if (pending) {
+        // Only refresh the outgoing address if the user stays on that visit.
+        deferredRefresh = () => navigate(to, options)
+        return
+      }
+    }
     return select(
       entryFor(to, presentation.peek()?.entry ?? initial, options?.state),
       options?.replace ? 'REPLACE' : 'PUSH',
@@ -231,8 +252,8 @@ export function createNavigation(
         cancellable = undefined
         // Back and Forward move the browser before the loader has committed.
         const displayed = presentation.peek()
-        if (change === 'POP' && displayed)
-          history.publish(displayed.entry, 'REPLACE')
+        if (change === 'POP' && displayed) history.restore(displayed.entry)
+        resumeRefresh()
       }
     },
     href: (to: Destination) =>

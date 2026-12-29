@@ -52,6 +52,10 @@ export function testNavigation(
       index += delta
       return navigation.select(entries[index], 'POP')
     },
+    restore(displayed) {
+      const previous = entries.findIndex((entry) => entry.key === displayed.key)
+      if (previous >= 0) index = previous
+    },
     publish(entry, change) {
       action = change
       if (change === 'PUSH') entries.splice(++index, Infinity, entry)

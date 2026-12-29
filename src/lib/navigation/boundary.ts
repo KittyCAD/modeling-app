@@ -43,10 +43,21 @@ export function createBrowserBoundary(
   const href = (visit: Visit) => (desktop ? '#' : '') + publicPath(visit)
   let visit: Visit | undefined
   let traversal: ReturnType<typeof readVisit>
+  let restoring: { key: string; writes: Array<() => void> } | undefined
+  const initialPosition =
+    readVisit(win.history.state, contributions.peek(), launches.peek())?.visit
+      .position ?? 0
   function publish(next: Visit, push: boolean) {
-    visit = next
-    if (push) win.history.pushState(next, '', href(next))
-    else win.history.replaceState(next, '', href(next))
+    const position =
+      traversal?.visit.position ?? visit?.position ?? initialPosition
+    const record = { ...next, position: push ? position + 1 : position }
+    visit = record
+    const write = () => {
+      if (push) win.history.pushState(record, '', href(record))
+      else win.history.replaceState(record, '', href(record))
+    }
+    if (restoring) restoring.writes.push(write)
+    else write()
   }
   // Keep the original ownership for each entry. Removing an extension must
   // never make its private launch parameters appear in a later publication.
@@ -67,6 +78,23 @@ export function createBrowserBoundary(
     addresses,
     origin: desktop ? 'https://app.zoo.dev' : url.origin,
     go: (delta) => win.history.go(delta),
+    restore() {
+      const target = traversal?.visit.position
+      traversal = undefined
+      if (!visit) return
+      if (
+        target === undefined ||
+        visit.position === undefined ||
+        target === visit.position
+      ) {
+        // Older visits have no position from which to undo a traversal.
+        publish(visit, false)
+        return
+      }
+      // Do not replace the entry the user may want to revisit with Back.
+      restoring = { key: visit.key, writes: [] }
+      win.history.go(visit.position - target)
+    },
     externalLink: (target) =>
       externalLink(target, win, launches.peek(), contributions.peek()),
     external: (target) => win.location.replace(target),
@@ -123,6 +151,7 @@ export function createBrowserBoundary(
         state = {
           ...visit,
           hash,
+          position: (visit.position ?? 0) + 1,
           key: crypto.randomUUID(),
           entryFields: visit.entryFields.map((field) =>
             field.key === dialog
@@ -133,6 +162,14 @@ export function createBrowserBoundary(
       }
       const next = readVisit(state, contributions.peek(), launches.peek())
       if (!next) return
+      if (restoring) {
+        const { key, writes } = restoring
+        restoring = undefined
+        if (next.entry.key === key) {
+          for (const write of writes) write()
+          return
+        }
+      }
       traversal = next
       void navigation
         .select(next.entry, event.state === null ? 'REPLACE' : 'POP')

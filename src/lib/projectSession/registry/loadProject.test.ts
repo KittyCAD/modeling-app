@@ -7,6 +7,8 @@ import {
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
 import { testNavigation } from '@src/test-setup/navigation'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { routerService } from '@src/lib/navigation/registry/contract'
 import type { ProjectSettingsTarget } from '@src/lib/settings/project'
 import { signal } from '@preact/signals-core'
 import * as environmentModule from '@src/env'
@@ -649,6 +651,7 @@ describe('cloud project loader', () => {
     )
     await registry.configure([
       ...workspaceItems,
+      provide(routerService, createNavigationService()),
       editorsExtension,
       createProjectSessionExtension(
         factory({
@@ -822,57 +825,71 @@ describe('cloud project loader', () => {
     }
   )
 
-  it('returns to a Design chat after its background reply replaces the remembered file', async () => {
-    const { app, registry, projects, loadTab, readFile } =
-      await setupCloud('part.kcl')
-    onTestFinished(() => registry.dispose())
-    const tabs = registry.required(workspaceTabsService)
-    const project: ChatProject = { kind: 'cloud', id: 'api-id' }
-    const first = await loadTab()
-    tabs.visitProject(
-      { scope: 'project', project, file: 'part.kcl' },
-      first,
-      projects.retain,
-      'modeling'
-    )
-    const tabId = tabs.activeId.peek()
-    const second = projects.openProject({
-      contents: { name: 'other', path: '/other', children: [] },
-      metadata: { title: 'Other', readWriteAccess: true },
-    })
-    tabs.visitProject(
-      { scope: 'project', project: { kind: 'local', path: '/other' } },
-      second,
-      projects.retain,
-      'modeling'
-    )
-    const root = first.project.peek().contents.path
-    projects.applyFileMutation(first, {
-      type: 'renamed',
-      source: root + '/part.kcl',
-      destination: root + '/main.kcl',
-    })
-    const router = testNavigation([
-      {
-        path: '/project/*',
-        loader: (input) =>
-          loadProject(app, { type: 'cloud', projectId: project.id }, input),
-      },
-    ])
-    onTestFinished(() => router.dispose())
-    const { href, state } = chatDestination(tabs, project, false)
-    await router.navigate(href, { state })
-    expect(router.navigation.presentation.peek()?.failure).toBeUndefined()
-    expect(router.entry.state?.workspaceTabId).toBe(tabId)
-    expect(projects.currentSession.peek()).toBe(first)
-    expect(readFile).toHaveBeenLastCalledWith(root + '/main.kcl')
+  it.each(['Recent', 'tab', 'close neighbor'])(
+    'returns to a Design chat via %s after its reply replaces the remembered file',
+    async (via) => {
+      const { app, registry, projects, loadTab, readFile } =
+        await setupCloud('part.kcl')
+      onTestFinished(() => registry.dispose())
+      const tabs = registry.required(workspaceTabsService)
+      const project: ChatProject = { kind: 'cloud', id: 'api-id' }
+      const first = await loadTab()
+      tabs.visitProject(
+        { scope: 'project', project, file: 'part.kcl' },
+        first,
+        projects.retain,
+        'modeling'
+      )
+      const tabId = tabs.activeId.peek()
+      const second = projects.openProject({
+        contents: { name: 'other', path: '/other', children: [] },
+        metadata: { title: 'Other', readWriteAccess: true },
+      })
+      tabs.visitProject(
+        { scope: 'project', project: { kind: 'local', path: '/other' } },
+        second,
+        projects.retain,
+        'modeling'
+      )
+      const root = first.project.peek().contents.path
+      projects.applyFileMutation(first, {
+        type: 'renamed',
+        source: root + '/part.kcl',
+        destination: root + '/main.kcl',
+      })
+      const router = testNavigation([
+        {
+          path: '/project/*',
+          loader: (input) =>
+            loadProject(app, { type: 'cloud', projectId: project.id }, input),
+        },
+      ])
+      onTestFinished(() => router.dispose())
+      const disconnect = registry
+        .required(routerService)
+        .connect(router.navigate, router.navigation.cancelPending)
+      onTestFinished(disconnect)
+      const { href, state } = chatDestination(tabs, project, false)
+      if (via === 'tab') {
+        const tab = tabs.items.peek().find((item) => item.id === tabId)!
+        await tabs.selectTab(tab)
+      } else if (via === 'close neighbor') {
+        const other = tabs.activeId.peek()
+        await tabs.closeTab()
+        expect(tabs.items.peek().some((item) => item.id === other)).toBe(false)
+      } else await router.navigate(href, { state })
+      expect(router.navigation.presentation.peek()?.failure).toBeUndefined()
+      expect(router.entry.state?.workspaceTabId).toBe(tabId)
+      expect(projects.currentSession.peek()).toBe(first)
+      expect(readFile).toHaveBeenLastCalledWith(root + '/main.kcl')
 
-    // Pasting the exact same link still requires part.kcl.
-    await router.navigate(href)
-    expect(router.navigation.presentation.peek()?.failure?.error).toEqual(
-      new Error('The requested file is unavailable in this project')
-    )
-  })
+      // Pasting the exact same link still requires part.kcl.
+      await router.navigate(href)
+      expect(router.navigation.presentation.peek()?.failure?.error).toEqual(
+        new Error('The requested file is unavailable in this project')
+      )
+    }
+  )
 
   it.each(['entrypoint', 'file'])(
     'handles replacement during the editor read (%s)',

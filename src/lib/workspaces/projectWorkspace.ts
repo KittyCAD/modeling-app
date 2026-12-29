@@ -344,6 +344,7 @@ export function createProjectWorkspace(
           { ...location, search: '?' + merged.toString() },
           {
             replace: true,
+            refreshOf: location.key,
             state: {
               ...location.state,
               replaceProject: undefined,

@@ -150,6 +150,8 @@ export function workspaceHistory(
 export function historyForTab(tab: WorkspaceTab) {
   const workspace = workspaceIdForTab(tab)
   const history = workspaceHistory(tab.id, workspace, tab.preferred)
+  if (tab.scope === 'project' && tab.file)
+    return { ...history, resumeTabFile: true }
   return isDesignDraft(tab) ? { ...history, designDraft: true } : history
 }
 export const newWorkspaceTabHistory = { newWorkspaceTab: true } as const
