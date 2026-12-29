@@ -425,6 +425,13 @@ it('retires the dialog and picking capabilities of a closed view', async () => {
     const { fields: bindings, actor } = view.owner
     const controller = bindings.controller
     const { fields, results } = view.owner.dialogTarget.getSnapshot().context
+    expect(view.owner).not.toHaveProperty('model')
+    expect(view.owner.results).not.toHaveProperty('source')
+    expect(view.owner.results).not.toHaveProperty('controller')
+    expect(view.owner.results).not.toHaveProperty('errorsSignal')
+    expect(view.owner.results).not.toHaveProperty('setSketchSolveDiagnostics')
+    expect(view.owner.featureTree).not.toHaveProperty('controller')
+    expect(view.owner.featureTree.source).not.toHaveProperty('undo')
     expect(fields.controller).toBe(controller)
     expect(fields).not.toHaveProperty('source')
     expect(results).not.toHaveProperty('executeCode')

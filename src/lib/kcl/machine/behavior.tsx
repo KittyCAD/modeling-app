@@ -256,13 +256,13 @@ export function playwrightModel({
   }
 }
 
-function debugInputs({
-  results,
-  fields,
-  source,
-  entities,
-  isShiftDown,
-}: MachineModelingOwner) {
+function debugInputs(
+  owner: Pick<
+    MachineModelingOwner,
+    'results' | 'fields' | 'source' | 'entities' | 'isShiftDown'
+  >
+) {
+  const { results, fields, source, entities } = owner
   return {
     get ast() {
       return results.ast
@@ -283,7 +283,9 @@ function debugInputs({
       return results.operationsByModule
     },
     execStateSignal: results.execStateSignal,
-    isShiftDown,
+    get isShiftDown() {
+      return owner.isShiftDown
+    },
     engineCommandManager: fields.engineCommandManager,
     wasmInstancePromise: fields.wasmInstancePromise,
     sceneInfra: fields.sceneInfra,

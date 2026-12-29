@@ -20,7 +20,7 @@ type Results = {
   executedSource: ReadonlySignal<string>
 }
 /** Derived data for the current source. The executor owns publication and execution lifetime. */
-export function readModelingResults(
+export function createModelingResults(
   path: string,
   codeSignal: ReadonlySignal<string>,
   runtime: Results,
@@ -39,21 +39,17 @@ export function readModelingResults(
     buildArtifactIndex(state.value.artifactGraph)
   )
 
-  return {
+  const results = {
     hasEditsSinceLastExecutionSignal: computed(
       () => codeSignal.value !== runtime.executedSource.value
     ),
     diagnosticsSignal,
-    errorsSignal,
     variablesSignal,
     get errors() {
       return errorsSignal.value
     },
     get diagnostics() {
       return diagnosticsSignal.value
-    },
-    setSketchSolveDiagnostics(value: Diagnostic[]) {
-      sketchDiagnostics.value = value
     },
     hasErrors: () => runtime.failed.value || errorsSignal.value.length > 0,
     hasParseErrors: () =>
@@ -111,9 +107,21 @@ export function readModelingResults(
       return runtime.executedSource.value
     },
   }
+  // Error publication belongs to execution and Sketch. Readers only need the outcome.
+  return {
+    results,
+    reportErrors: (errors: KCLError[]) => {
+      errorsSignal.value = errors
+    },
+    setSketchSolveDiagnostics: (diagnostics: Diagnostic[]) => {
+      sketchDiagnostics.value = diagnostics
+    },
+  }
 }
 
-export type ModelingResults = ReturnType<typeof readModelingResults>
+export type ModelingResults = ReturnType<
+  typeof createModelingResults
+>['results']
 export type ExecuteCode = (
   code?: string,
   options?: { frameScene?: () => Promise<void> }

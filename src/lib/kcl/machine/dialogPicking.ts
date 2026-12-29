@@ -14,7 +14,11 @@ import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 
 /** Linked views offer targets through the same argument filter used by the legacy form and machine selection. */
 export function machineDialogPicking(
-  owner: MachineModelingOwner,
+  owner: Pick<MachineModelingOwner, 'applyCodeSelection'> & {
+    results: Pick<MachineModelingOwner['results'], 'artifactGraph' | 'ast'>
+    scene: Pick<MachineModelingOwner['scene'], 'selection'>
+    actor: Pick<MachineModelingOwner['actor'], 'selection'>
+  },
   field: { name: string; arg: SelectionArgument }
 ): PickingArgument {
   const { name, arg } = field

@@ -17,7 +17,18 @@ export function ModelingNamedViewsPanel({
 }: {
   views: ModelingNamedViews
   showModeling: () => boolean
-  owner: MachineModelingOwner
+  owner: Pick<
+    MachineModelingOwner,
+    | 'scene'
+    | 'rust'
+    | 'commands'
+    | 'commandDefinitions'
+    | 'deleteView'
+    | 'attachCommandFocus'
+  > & {
+    commandSource: Pick<MachineModelingOwner['commandSource'], 'activate'>
+    results: Pick<MachineModelingOwner['results'], 'code' | 'ast' | 'execState'>
+  }
   context: ModelingBehaviorContext
 }) {
   useSignals()

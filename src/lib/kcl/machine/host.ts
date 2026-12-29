@@ -10,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@preact/signals-core'
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import { bindSketchDocument } from '@src/lib/kcl/sketch/document'
 import { KCLError } from '@src/lang/errors'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { deleteOperation } from '@src/lang/modifyAst/deleteSelection'
@@ -33,7 +33,7 @@ import { createMachineCommand } from '@src/lib/createMachineCommand'
 import { isDesktop } from '@src/lib/isDesktop'
 import { bindSketchReplay } from '@src/lib/kcl/execution/checkpointReplay'
 import type { ExecuteCode } from '@src/lib/kcl/execution/results'
-import { readModelingResults } from '@src/lib/kcl/execution/results'
+import { createModelingResults } from '@src/lib/kcl/execution/results'
 import { codeCursor, sketchAtCursor } from '@src/lib/kcl/machine/codeSketch'
 import { createModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 import { modelingDialogTarget } from '@src/lib/kcl/machine/dialogTarget'
@@ -204,12 +204,13 @@ export async function openMachineModelingOwner(
     }
     const entities = scene.sceneInfra.acquireSketchEntities()
     rollback.push(entities.dispose)
-    const results = readModelingResults(
-      snapshot.src,
-      document.code,
-      scene.runtime,
-      computed(() => scene.runtime.ast.value ?? ast)
-    )
+    const { results, reportErrors, setSketchSolveDiagnostics } =
+      createModelingResults(
+        snapshot.src,
+        document.code,
+        scene.runtime,
+        computed(() => scene.runtime.ast.value ?? ast)
+      )
     function programFor(code: string) {
       if (
         closed ||
@@ -234,10 +235,10 @@ export async function openMachineModelingOwner(
       if (!programFor(code)) return
       try {
         await rebuild()
-        results.errorsSignal.value = []
+        reportErrors([])
       } catch (error) {
         if (!(error instanceof KCLError)) return Promise.reject(error)
-        results.errorsSignal.value = [error]
+        reportErrors([error])
         return
       }
       if (programFor(code)) await options.frameScene?.()
@@ -321,7 +322,7 @@ export async function openMachineModelingOwner(
         return controller
       },
       sceneInfra: scene.sceneInfra,
-      selectionFilter: selectionFilter,
+      selectionFilter,
       showPlanes: planes.showPlanes,
       hidePlanes: planes.hidePlanes,
     }
@@ -408,27 +409,12 @@ export async function openMachineModelingOwner(
     const actor = createModelingSession(
       {
         ...dialogInputsForView,
-        sketchDocument: {
-          get code() {
-            return results.code
-          },
-          get fileSettings() {
-            return results.fileSettings
-          },
-          setSketchSolveDiagnostics:
-            results.setSketchSolveDiagnostics.bind(results),
-          source: {
-            dispatch: editing.dispatch,
-            setHighlightRange: editing.setHighlightRange.bind(editing),
-            updateCodeEditor: editing.updateCodeEditor,
-            get currentSketchCheckpointId() {
-              return editing.currentSketchCheckpointId
-            },
-          },
+        sketchDocument: bindSketchDocument(results, editing, {
+          setSketchSolveDiagnostics,
           wasmInstancePromise: context.wasm,
-          syncSketchSolveOutcome: (text: string, delta: SceneGraphDelta) =>
+          syncSketchSolveOutcome: (text, delta) =>
             lease.publish(text, execStateFromRust(delta.exec_outcome)),
-        },
+        }),
         output: {
           path: results.path,
           get code() {
@@ -705,7 +691,15 @@ export async function openMachineModelingOwner(
       context.scene.peek() === scene
     const codeCommands = codeCommandInputs(results, edit, editing)
     const expressionContext = () => ({
-      model: fields,
+      model: {
+        get ast() {
+          return results.ast
+        },
+        astSignal: results.astSignal,
+        codeSignal: results.codeSignal,
+        variablesSignal: results.variablesSignal,
+        rustContext: rust,
+      },
       selectionRanges: actor.selection.peek(),
     })
     const projectNamedViews = createNamedViewsCommand(

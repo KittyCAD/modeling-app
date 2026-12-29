@@ -33,7 +33,7 @@ import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { EngineConnectionManagerEvents } from '@src/lib/engineConnection/utils'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import type { ExecuteCode } from '@src/lib/kcl/execution/results'
-import { readModelingResults } from '@src/lib/kcl/execution/results'
+import { createModelingResults } from '@src/lib/kcl/execution/results'
 import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
 import type { ModelingServices } from '@src/lib/kcl/modeling/sessionController'
 import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
@@ -411,26 +411,27 @@ export function createTestInteraction(deps: InteractionInputs, initial = '') {
     return parsed.program
   }
 
-  const results = readModelingResults(
-    'some-file',
-    document.code,
-    {
-      version,
-      parseDiagnostics,
-      events: new EventTarget(),
-      failed: signal(false),
-      logs: signal([]),
-      executing,
-      state,
-      fileSettings: computed(() => {
-        if (!wasm.value) return {}
-        const settings = getSettingsAnnotation(ast.value, wasm.value)
-        return settings instanceof Error ? {} : settings
-      }),
-      executedSource,
-    },
-    ast
-  )
+  const { results, reportErrors, setSketchSolveDiagnostics } =
+    createModelingResults(
+      'some-file',
+      document.code,
+      {
+        version,
+        parseDiagnostics,
+        events: new EventTarget(),
+        failed: signal(false),
+        logs: signal([]),
+        executing,
+        state,
+        fileSettings: computed(() => {
+          if (!wasm.value) return {}
+          const settings = getSettingsAnnotation(ast.value, wasm.value)
+          return settings instanceof Error ? {} : settings
+        }),
+        executedSource,
+      },
+      ast
+    )
   const executeCode: ExecuteCode = async (
     code = document.code.peek(),
     options = {}
@@ -447,7 +448,7 @@ export function createTestInteraction(deps: InteractionInputs, initial = '') {
         path: results.path,
       })
       state.value = result.execState
-      results.errorsSignal.value = result.errors
+      reportErrors(result.errors)
       executedSource.value = code
     } finally {
       executing.value = false
@@ -467,6 +468,7 @@ export function createTestInteraction(deps: InteractionInputs, initial = '') {
     }
   }
   const model = Object.assign(results, deps, {
+    setSketchSolveDiagnostics,
     controller: undefined as ModelingController | undefined,
     astSignal: ast,
     sceneInfra,

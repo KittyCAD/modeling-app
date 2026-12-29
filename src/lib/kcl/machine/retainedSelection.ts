@@ -21,6 +21,19 @@ import {
 } from '@src/lib/selections'
 import { isErr } from '@src/lib/trap'
 
+interface SelectionOwner {
+  results: Pick<
+    MachineModelingOwner['results'],
+    'artifactGraph' | 'artifactIndex'
+  >
+  fields: Pick<
+    MachineModelingOwner['fields'],
+    'selectionFilter' | 'engineCommandManager'
+  >
+  scene: Pick<MachineModelingOwner['scene'], 'runtime'>
+  actor: Pick<MachineModelingOwner['actor'], 'idle' | 'selection' | 'send'>
+}
+
 interface RetainedSelection {
   capture: symbol | undefined
   filter: readonly EntityType[]
@@ -47,7 +60,7 @@ export function artifactKey(graph: ArtifactGraph, id: string) {
 /** Most picks have a direct source range. Derived geometry such as sweep
  * edges can inherit its ranges from other artifacts and has no index entry. */
 function replayCandidates(
-  owner: MachineModelingOwner,
+  owner: SelectionOwner,
   selections: RetainedSelection['graphSelections']
 ) {
   const starts = new Set<number>()
@@ -71,7 +84,7 @@ function replayCandidates(
 
 /** Retain source identities across a handoff. Engine IDs belong to the outgoing scene. */
 export function captureModelingSelection(
-  owner: MachineModelingOwner
+  owner: SelectionOwner
 ): RetainedSelection | undefined {
   if (!owner.actor.idle.peek()) return undefined
   const { graphSelections, otherSelections } = owner.actor.selection.peek()
@@ -95,7 +108,7 @@ export function captureModelingSelection(
 
 /** Restore only geometry that has one source match in the replayed snapshot. */
 export function restoreModelingSelection(
-  owner: MachineModelingOwner,
+  owner: SelectionOwner,
   retained: RetainedSelection
 ) {
   setSelectionFilter(owner.fields, [...retained.filter])
