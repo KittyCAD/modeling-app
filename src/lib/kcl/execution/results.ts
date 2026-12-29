@@ -1,4 +1,3 @@
-import { liveFields } from '@src/lib/kcl/modeling/inputs'
 import type { ParseResult } from '@src/lang/wasm'
 import { buildArtifactIndex } from '@src/lib/artifactIndex'
 import type { Diagnostic } from '@codemirror/lint'
@@ -119,16 +118,3 @@ export type ExecuteCode = (
   code?: string,
   options?: { frameScene?: () => Promise<void> }
 ) => Promise<void>
-
-export const commandResults = liveFields(
-  'path',
-  'currentFileName',
-  'hasErrors',
-  'ast',
-  'artifactGraph',
-  'fileSettings',
-  'variables',
-  'kclProgramVersionSignal',
-  'hasEditsSinceLastExecutionSignal',
-  'isExecutingSignal'
-)

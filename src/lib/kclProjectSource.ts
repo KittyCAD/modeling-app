@@ -1,6 +1,6 @@
 import type { ImportPath } from '@rust/kcl-lib/bindings/ImportPath'
 import type { KclProject } from '@rust/kcl-lib/bindings/ModelingCmd'
-import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type RustContext from '@src/lib/rustContext'
 import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import { traverse } from '@src/lang/queryAst'
 import { parse, resultIsOk } from '@src/lang/wasm'
@@ -9,18 +9,22 @@ import fsZds from '@src/lib/fs-zds'
 import { getRelativePathIfContained, toWebSafePath } from '@src/lib/paths'
 import { isErr } from '@src/lib/trap'
 
+export interface ProjectSource extends Pick<ModelingResults, 'code' | 'path'> {
+  project: { peek(): { path: string } | undefined }
+  rustContext: Pick<RustContext, 'projectSourceFiles' | 'wasmInstancePromise'>
+}
+
 export async function gatherKclProjectSource(
-  kclManager: Pick<InteractionInputs, 'rustContext' | 'project'> &
-    Pick<ModelingResults, 'code' | 'path'>
+  source: ProjectSource
 ): Promise<KclProject> {
-  const projectPath = kclManager.project.peek()?.path
+  const projectPath = source.project.peek()?.path
   const relativePath = (path: string) => {
     const relative =
       projectPath && getRelativePathIfContained(projectPath, path)
     return relative ? toWebSafePath(relative) : undefined
   }
   const entrypoint = projectPath
-    ? relativePath(kclManager.path)
+    ? relativePath(source.path)
     : PROJECT_ENTRYPOINT
   if (!entrypoint?.endsWith(FILE_EXT)) {
     return Promise.reject(
@@ -28,8 +32,8 @@ export async function gatherKclProjectSource(
     )
   }
 
-  const entrypointSource = kclManager.code
-  const { rustContext } = kclManager
+  const entrypointSource = source.code
+  const { rustContext } = source
   const projectFiles = rustContext.projectSourceFiles
   const instance = await rustContext.wasmInstancePromise
   const sources = new Map<string, string>()
