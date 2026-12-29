@@ -44,6 +44,14 @@ two = increment(1)
 three = add(1, delta = 2)
 ```
 
+## Functions in the feature tree
+
+The feature tree shows each top-level **Function definition** in the current
+file once. Double-click it to open the definition in the code editor. If
+`boxes` and `boxes2` both call `stackBoxes` to make geometry, each has its
+own **Function call** row showing `stackBoxes()`. Changing the definition
+affects both calls.
+
 ## Point-and-click editability
 
 Custom functions are useful when the same parameterized feature needs to be

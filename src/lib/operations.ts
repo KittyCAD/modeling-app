@@ -62,6 +62,7 @@ import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
+  KCL_DEFAULT_ORIGIN,
   KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
   KCL_PRELUDE_EXTRUDE_METHOD_NEW,
   type KclPreludeBodyType,
@@ -1931,12 +1932,14 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
 
   // 4. Convert the center argument from a string to a KCL expression
   const centerArg = operation.labeledArgs?.['center']
-  if (!centerArg || !centerArg.sourceRange) {
+  if (centerArg && !centerArg.sourceRange) {
     return { reason: 'Missing or invalid center argument' }
   }
 
   const center = await stringToKclExpression(
-    code.slice(...centerArg.sourceRange.map(boundToUtf16)),
+    centerArg
+      ? code.slice(...centerArg.sourceRange.map(boundToUtf16))
+      : KCL_DEFAULT_ORIGIN,
     rustContext,
     { allowArrays: true }
   )
@@ -3691,7 +3694,7 @@ export function getOperationIcon(op: Operation): CustomIconName {
       return 'make-variable'
     case 'GroupBegin':
       if (op.group.type === 'FunctionCall') {
-        return 'function'
+        return 'functionCall'
       }
       return 'sketch'
     case 'ModuleInstance':
@@ -3726,8 +3729,16 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
       return `${op.enum_name}::${op.variant}`
     case 'Bool':
       return String(op.value)
-    case 'Number':
-      return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
+    case 'Number': {
+      if (!isNonNullable(op.value)) return ''
+      const value = op.value.toPrecision(5)
+      const unit = op.ty?.type === 'Known' ? op.ty.value : undefined
+      if (unit?.type === 'Length') return value + unit.value
+      if (unit?.type === 'Angle') {
+        return value + (unit.value === 'degrees' ? 'deg' : 'rad')
+      }
+      return value
+    }
     case 'Helix':
     case 'Sketch':
     case 'Part':

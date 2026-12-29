@@ -9,7 +9,6 @@ use std::ops::DerefMut;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::Mutex;
 
 use anyhow::Result;
 use kcl_api::NumericSuffix;
@@ -568,9 +567,9 @@ impl Node<Program> {
 
     /// Returns all the lsp symbols in the program.
     pub fn get_lsp_symbols<'a>(&'a self, code: &str) -> Result<Vec<DocumentSymbol>> {
-        let symbols = Arc::new(Mutex::new(vec![]));
+        let symbols = RefCell::new(vec![]);
         crate::walk::walk(self, |node: crate::walk::Node<'a>| {
-            let mut findings = symbols.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
+            let mut findings = symbols.borrow_mut();
             match node {
                 crate::walk::Node::TagDeclarator(tag) => {
                     findings.extend::<Vec<DocumentSymbol>>(tag.get_lsp_symbols(code));
@@ -582,8 +581,7 @@ impl Node<Program> {
             }
             Ok::<bool, anyhow::Error>(true)
         })?;
-        let x = symbols.lock().unwrap();
-        Ok(x.clone())
+        Ok(symbols.into_inner())
     }
 
     /// Check the provided Program for any lint findings.
@@ -591,14 +589,12 @@ impl Node<Program> {
     where
         RuleT: crate::lint::Rule<'a>,
     {
-        let v = Arc::new(Mutex::new(vec![]));
+        let findings = RefCell::new(vec![]);
         crate::walk::walk(self, |node: crate::walk::Node<'a>| {
-            let mut findings = v.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
-            findings.append(&mut rule.check(node, self)?);
+            findings.borrow_mut().extend(rule.check(node, self)?);
             Ok::<bool, anyhow::Error>(true)
         })?;
-        let x = v.lock().unwrap();
-        Ok(x.clone())
+        Ok(findings.into_inner())
     }
 
     pub fn lint_all(&self) -> Result<Vec<crate::lint::Discovered>> {
@@ -1522,12 +1518,8 @@ impl Expr {
             0,
             crate::unparser::ExprContext::Other,
         );
-        // If the code only has one line then we don't need to fold it.
-        if recasted.lines().count() <= 1 {
-            return None;
-        }
-
-        let first_line = code.get(self.start()..self.end())?.lines().next()?.to_owned();
+        recasted.lines().nth(1)?; // Only fold multiline expressions.
+        let first_line = code.get(self.start()..self.end())?.lines().next()?;
 
         Some(FoldingRange {
             start_line: (self.start() + first_line.len()) as u32,
@@ -1535,7 +1527,7 @@ impl Expr {
             end_line: self.end() as u32,
             end_character: None,
             kind: Some(FoldingRangeKind::Region),
-            collapsed_text: Some(first_line),
+            collapsed_text: Some(first_line.to_owned()),
         })
     }
 
@@ -2997,12 +2989,8 @@ impl Node<VariableDeclaration> {
     pub fn get_lsp_folding_range(&self, code: &str) -> Option<FoldingRange> {
         let mut recasted = String::new();
         self.recast(&mut recasted, &FormatOptions::default(), 0);
-        // If the recasted value only has one line, don't fold it.
-        if recasted.lines().count() <= 1 {
-            return None;
-        }
-
-        let first_line = code.get(self.start..self.end)?.lines().next()?.to_owned();
+        recasted.lines().nth(1)?; // Only fold multiline declarations.
+        let first_line = code.get(self.start..self.end)?.lines().next()?;
 
         Some(FoldingRange {
             start_line: (self.start + first_line.len()) as u32,
@@ -3010,7 +2998,7 @@ impl Node<VariableDeclaration> {
             end_line: self.end as u32,
             end_character: None,
             kind: Some(FoldingRangeKind::Region),
-            collapsed_text: Some(first_line),
+            collapsed_text: Some(first_line.to_owned()),
         })
     }
 
