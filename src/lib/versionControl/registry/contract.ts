@@ -10,6 +10,8 @@ export interface RevisionPage {
     createdAt: string
     current: boolean
   }[]
+  /** Providers with branches can label the history on its first page. */
+  branchLabel?: string
   nextCursor?: string
   emptyMessage?: string
   emptyLink?: { label: string; href: string }

@@ -81,7 +81,11 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
             (cursor ? previous.items : []).map((v) => [v.id, v])
           )
           for (const version of page.items) merged.set(version.id, version)
-          return { ...page, items: [...merged.values()] }
+          return {
+            ...page,
+            branchLabel: cursor ? previous.branchLabel : page.branchLabel,
+            items: [...merged.values()],
+          }
         })
         setStatus('ready')
       },
@@ -111,6 +115,14 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
           onClick={() => load()}
         />
       </AreaMenu>
+      {history.branchLabel && (
+        <div className="flex shrink-0 items-center gap-2 border-b b-4 px-3 py-1.5 text-xs">
+          <span className="text-2">Branch</span>
+          <span className="truncate font-medium" title={history.branchLabel}>
+            {history.branchLabel}
+          </span>
+        </div>
+      )}
       <div className="min-h-0 overflow-auto text-xs">
         <ol className="m-0 list-none p-0">
           {history.items.map((version) => {

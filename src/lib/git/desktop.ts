@@ -63,6 +63,7 @@ async function git(path: string, args: string[], input?: string) {
 async function list(path: string, cursor?: string): Promise<RevisionPage> {
   // Pin subsequent pages to one tip, even if a new commit arrives meanwhile.
   let head: string
+  let branchLabel: string | undefined
   let offset = 0
   if (cursor !== undefined) {
     const [tip, skip] = cursor.split(':')
@@ -72,7 +73,13 @@ async function list(path: string, cursor?: string): Promise<RevisionPage> {
     head = tip
   } else {
     try {
-      head = (await git(path, ['rev-parse', '--verify', '--quiet', 'HEAD']))
+      const branch = (await git(path, ['branch', '--show-current']))
+        .toString()
+        .replace(/\r?\n$/, '')
+      branchLabel = branch || 'Detached HEAD'
+      // Resolve the named branch even if the working tree switches meanwhile.
+      const ref = branch ? 'refs/heads/' + branch : 'HEAD'
+      head = (await git(path, ['rev-parse', '--verify', '--quiet', ref]))
         .toString()
         .trim()
     } catch (error) {
@@ -101,7 +108,8 @@ async function list(path: string, cursor?: string): Promise<RevisionPage> {
           items: [],
           emptyMessage: 'Could not find a Git repository for this project.',
         }
-      if (code === 1) return { items: [], emptyMessage: 'No Git commits yet.' }
+      if (code === 1)
+        return { items: [], branchLabel, emptyMessage: 'No Git commits yet.' }
       return Promise.reject(error)
     }
   }
@@ -131,6 +139,7 @@ async function list(path: string, cursor?: string): Promise<RevisionPage> {
     })
   }
   return {
+    branchLabel,
     items: items.slice(0, pageSize),
     nextCursor:
       items.length > pageSize ? head + ':' + (offset + pageSize) : undefined,

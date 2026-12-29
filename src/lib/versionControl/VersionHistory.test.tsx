@@ -17,7 +17,11 @@ it('keeps the first page on failure and retries the same cursor without duplicat
   const previous = { ...current, id: 'older', current: false }
   const list = vi
     .fn()
-    .mockResolvedValueOnce({ items: [current], nextCursor: 'next' })
+    .mockResolvedValueOnce({
+      items: [current],
+      branchLabel: 'parts/bracket',
+      nextCursor: 'next',
+    })
     .mockRejectedValueOnce(new Error('Offline'))
     .mockResolvedValueOnce({ items: [current, previous] })
   render(
@@ -51,6 +55,7 @@ it('keeps the first page on failure and retries the same cursor without duplicat
     '/local/%2Frepo?version=older'
   )
   expect(screen.getAllByRole('link')).toHaveLength(2)
+  expect(screen.getByText('parts/bracket')).toBeVisible()
   expect(list.mock.calls.map(([cursor]) => cursor)).toEqual([
     undefined,
     'next',
@@ -97,5 +102,6 @@ it('keeps cursors and pending results separate when switching history sources', 
   expect(first.mock.calls[1][1].aborted).toBe(true)
   expect(second).toHaveBeenCalledWith(undefined, expect.any(AbortSignal))
   expect(await screen.findByText('No saved versions.')).toBeVisible()
+  expect(screen.queryByText('Branch')).toBeNull()
   expect(screen.queryByRole('link')).toBeNull()
 })

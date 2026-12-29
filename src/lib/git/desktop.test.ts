@@ -30,8 +30,12 @@ it('reads only committed regular files under the project, including binary blobs
   const outside = await gitVersions.list(project)
   expect(outside.items).toEqual([])
   expect(outside.emptyLink).toBeUndefined()
-  git('init', '--quiet')
-  expect((await gitVersions.list(project)).items).toEqual([])
+  expect(outside.branchLabel).toBeUndefined()
+  git('init', '--quiet', '--initial-branch=parts/bracket')
+  expect(await gitVersions.list(project)).toMatchObject({
+    items: [],
+    branchLabel: 'parts/bracket',
+  })
 
   const data = new Uint8Array([0, 10, 255, 13, 0])
   await writeFile(join(project, 'parts', 'gear.bin'), data)
@@ -47,7 +51,8 @@ it('reads only committed regular files under the project, including binary blobs
     'my project/link'
   )
   git('commit', '--no-gpg-sign', '-m', 'Add gear')
-  const { items } = await gitVersions.list(project)
+  const { items, branchLabel } = await gitVersions.list(project)
+  expect(branchLabel).toBe('parts/bracket')
   expect(items).toMatchObject([{ title: 'Add gear', current: true }])
   expect(await gitVersions.read(project, items[0].id)).toEqual([
     { relativePath: 'parts/gear.bin', data },
@@ -58,4 +63,9 @@ it('reads only committed regular files under the project, including binary blobs
   await expect(
     gitVersions.read(project, git('rev-parse', 'HEAD^{tree}'))
   ).rejects.toThrow()
+  git('checkout', '--quiet', '--detach')
+  expect(await gitVersions.list(project)).toMatchObject({
+    branchLabel: 'Detached HEAD',
+    items,
+  })
 })
