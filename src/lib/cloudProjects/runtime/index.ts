@@ -67,6 +67,8 @@ export interface CloudProjectUpdate {
   readonly refreshed: boolean
 }
 
+type CreateProjectOptions = { libraryId?: string; defaultFile?: string }
+
 const downloadArchive = async (
   ...args: Parameters<typeof api.downloadRemoteProjectArchive>
 ) => parseProjectArchive(await api.downloadRemoteProjectArchive(...args))
@@ -1060,7 +1062,7 @@ export function createCloudProjectRuntime(
   const createProject = async (
     title: string,
     archive: readonly ProjectArchiveFile[],
-    options: { libraryId?: string } = {}
+    { defaultFile, ...options }: CreateProjectOptions = {}
   ) => {
     if (isOffline()) return Promise.reject(offlineError())
     const requestConfig = { ...config() }
@@ -1069,7 +1071,8 @@ export function createCloudProjectRuntime(
       return Promise.reject(new Error('Cloud account changed during creation.'))
     const filesWithTitle = withUpdatedProjectTomlInArchiveFiles(
       [...archive],
-      (contents) => prepareProjectTomlForDuplication(contents, title, v4())
+      (contents) =>
+        prepareProjectTomlForDuplication(contents, title, v4(), defaultFile)
     )
     if (filesWithTitle instanceof Error) return Promise.reject(filesWithTitle)
     if (isOffline()) return Promise.reject(offlineError())
@@ -1457,7 +1460,7 @@ export function createCloudProjectRuntime(
     createProject: async (
       title: string,
       archive: readonly ProjectArchiveFile[],
-      options: { libraryId?: string } = {}
+      options: CreateProjectOptions = {}
     ) => {
       const result = await createProject(title, archive, options)
       notify([{ path: result.path, eventType: 'addDir' }])

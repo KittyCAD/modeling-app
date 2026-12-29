@@ -102,7 +102,7 @@ function ProjectRow({
     if (!showAll) return
     conversationList.current
       ?.querySelectorAll<HTMLButtonElement>('[data-conversation-key]')[3]
-      ?.focus({ preventScroll: true })
+      ?.focus()
   }, [showAll])
   const visiblePreview = row.conversations.find(
     (item) => item.key === previewKey
