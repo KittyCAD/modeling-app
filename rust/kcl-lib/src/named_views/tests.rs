@@ -45,10 +45,17 @@ use super::ResolvedViewBatch;
 use super::ViewResolutionError;
 use super::ViewTarget;
 use super::engine_id_for_artifact;
-use super::resolver::resolve_all;
 use crate::docs::kcl_doc::DocData;
 use crate::docs::kcl_doc::walk_prelude;
 use crate::execution::gdt_definition_for_tests;
+
+fn resolve_all(
+    graph: &ArtifactGraph,
+    operations: &IndexMap<ModuleId, Vec<Operation>>,
+    filenames: &IndexMap<ModuleId, ModulePath>,
+) -> ResolvedViewBatch {
+    super::resolver::resolve_all(graph, operations.values().flatten(), filenames)
+}
 
 const LINKED_SWEEP_ENGINE_IDS: [(SweepSubType, u128); 7] = [
     (SweepSubType::Extrusion, 2),

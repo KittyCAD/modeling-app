@@ -182,16 +182,18 @@ pub(super) fn collect_execution_issues(
 impl GlobalState {
     pub(crate) fn operations_by_module(&self) -> OperationsByModule {
         let mut operations = OperationsByModule::default();
-        operations.insert(ModuleId::default(), self.root_module_artifacts.operations.clone());
+        operations
+            .map
+            .insert(ModuleId::default(), self.root_module_artifacts.operations.clone());
 
         for (module_id, module_info) in &self.module_infos {
             match &module_info.repr {
                 ModuleRepr::Root => {}
                 ModuleRepr::Kcl(_, Some(outcome)) => {
-                    operations.insert(*module_id, outcome.artifacts.operations.clone());
+                    operations.map.insert(*module_id, outcome.artifacts.operations.clone());
                 }
                 ModuleRepr::Foreign(_, Some((_, artifacts))) => {
-                    operations.insert(*module_id, artifacts.operations.clone());
+                    operations.map.insert(*module_id, artifacts.operations.clone());
                 }
                 ModuleRepr::Kcl(_, None) | ModuleRepr::Foreign(_, None) | ModuleRepr::Dummy => {}
             }
@@ -325,7 +327,7 @@ pub struct ModuleArtifactState {
     pub responses: IndexMap<Uuid, kittycad_modeling_cmds::websocket::WebSocketResponse>,
     /// Operations that have been performed in execution order, for display in
     /// the Feature Tree.
-    pub operations: Vec<Operation>,
+    pub operations: imbl::Vector<Operation>,
     /// [`ObjectId`] generator.
     pub object_id_generator: IncIdGenerator<usize>,
     /// Objects in the scene, created from execution.
@@ -583,7 +585,7 @@ impl ExecState {
     pub(super) fn resolve_named_views(&mut self) {
         self.global.named_views = Some(crate::named_views::resolve_all(
             &self.global.artifacts.graph,
-            &self.global.operations_by_module().map,
+            self.global.operations_by_module().values().flatten(),
             &self.global.filenames(),
         ));
     }
@@ -1253,16 +1255,14 @@ impl ExecState {
 
     pub(crate) fn push_op(&mut self, op: Operation) {
         let index = self.mod_local.artifacts.operations.len();
-        self.mod_local.artifacts.operations.push(op);
-        if let Some(operation) = self.mod_local.artifacts.operations.last().cloned()
-            && let Some(callbacks) = &self.execution_callbacks
-        {
+        if let Some(callbacks) = &self.execution_callbacks {
             callbacks.on_operation(OperationCallbackArgs {
                 module_id: self.mod_local.module_id,
-                operation,
+                operation: op.clone(),
                 index,
             });
         }
+        self.mod_local.artifacts.operations.push_back(op);
     }
 
     pub(crate) fn push_command(&mut self, command: ArtifactCommand) {
@@ -1886,7 +1886,7 @@ impl ModuleArtifactState {
         self.artifacts.clear();
         self.unprocessed_commands.clear();
         self.commands.clear();
-        self.operations.clear();
+        self.operations = Default::default();
         self.refactor_metadata.clear();
     }
 
@@ -1936,7 +1936,7 @@ impl ModuleArtifactState {
         self.artifacts.extend(other.artifacts);
         self.unprocessed_commands.extend(other.unprocessed_commands);
         self.commands.extend(other.commands);
-        self.operations.extend(other.operations);
+        self.operations.append(other.operations);
         if other.scene_objects.len() > self.scene_objects.len() {
             self.scene_objects
                 .extend(other.scene_objects[self.scene_objects.len()..].iter().cloned());

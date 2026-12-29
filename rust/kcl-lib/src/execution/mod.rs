@@ -125,7 +125,10 @@ use crate::parsing::ast::types::NodeRef;
 #[derive(Debug, Clone, Serialize, ts_rs::TS, PartialEq, Default)]
 #[ts(export)]
 pub struct OperationsByModule {
-    pub map: IndexMap<ModuleId, Vec<Operation>>,
+    // Share rows across the cache, readers and checkpoints. Appending to a
+    // cached execution shares the old prefix instead of cloning the history.
+    #[ts(as = "IndexMap<ModuleId, Vec<Operation>>")]
+    pub map: IndexMap<ModuleId, imbl::Vector<Operation>>,
 }
 
 #[derive(Clone, Serialize, ts_rs::TS)]
@@ -143,23 +146,23 @@ pub trait ExecutionCallbacks: std::fmt::Debug + Send + Sync + 'static {
 
 impl OperationsByModule {
     pub fn count(&self) -> usize {
-        self.map.values().map(Vec::len).sum()
+        self.map.values().map(|operations| operations.len()).sum()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.map.values().all(Vec::is_empty)
+        self.values().all(imbl::Vector::is_empty)
     }
 
-    pub fn get(&self, module_id: &ModuleId) -> Option<&Vec<Operation>> {
+    pub fn get(&self, module_id: &ModuleId) -> Option<&imbl::Vector<Operation>> {
         self.map.get(module_id)
     }
 
-    pub fn values(&self) -> indexmap::map::Values<'_, ModuleId, Vec<Operation>> {
+    pub fn values(&self) -> impl Iterator<Item = &imbl::Vector<Operation>> {
         self.map.values()
     }
 
     pub fn insert(&mut self, module_id: ModuleId, operations: Vec<Operation>) {
-        self.map.insert(module_id, operations);
+        self.map.insert(module_id, operations.into());
     }
 }
 
@@ -2508,7 +2511,7 @@ impl ExecutorContext {
         // purpose (firing onOperation callbacks for the live feature tree).
         // Clear them so they don't duplicate the operations the root module
         // body will produce when it actually executes its import statements.
-        exec_state.mod_local.artifacts.operations.clear();
+        exec_state.mod_local.artifacts.operations = Default::default();
 
         // Move any remaining setup artifacts (non-operation data from the
         // prelude, etc.) into the root state.
@@ -2792,19 +2795,23 @@ impl ExecutorContext {
         // KCL error leaves partial outputs.
         let programs = &exec_state.build_program_lookup(program.clone(), self.node_path_format);
         let cached_body_items = exec_state.global.artifacts.cached_body_items();
-        for op in exec_state
-            .global
-            .root_module_artifacts
-            .operations
-            .iter_mut()
-            .skip(start_op)
-        {
-            op.fill_node_paths(programs, cached_body_items);
+        let operations = &mut exec_state.global.root_module_artifacts.operations;
+        if start_op < operations.len() {
+            let mut appended = operations.focus_mut().narrow(start_op..);
+            for index in 0..appended.len() {
+                if let Some(op) = appended.get_mut(index) {
+                    op.fill_node_paths(programs, cached_body_items);
+                }
+            }
         }
         for module in exec_state.global.module_infos.values_mut() {
             if let ModuleRepr::Kcl(_, Some(outcome)) = &mut module.repr {
-                for op in &mut Arc::make_mut(outcome).artifacts.operations {
-                    op.fill_node_paths(programs, cached_body_items);
+                for index in 0..outcome.artifacts.operations.len() {
+                    if outcome.artifacts.operations[index].needs_node_path(programs)
+                        && let Some(op) = Arc::make_mut(outcome).artifacts.operations.get_mut(index)
+                    {
+                        op.fill_node_paths(programs, cached_body_items);
+                    }
                 }
             }
         }
@@ -2854,7 +2861,10 @@ impl ExecutorContext {
             //
             // TODO: Should we also clear them out of each module so that they
             // don't appear in test output?
-            exec_state.mod_local.artifacts.operations.truncate(initial_ops);
+            let operations = &mut exec_state.mod_local.artifacts.operations;
+            if initial_ops < operations.len() {
+                operations.truncate(initial_ops);
+            }
         }
 
         Ok(())

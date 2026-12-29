@@ -13,6 +13,7 @@ use crate::NodePathExt;
 
 pub trait OperationExt {
     fn fill_node_paths(&mut self, programs: &crate::execution::ProgramLookup, cached_body_items: usize);
+    fn needs_node_path(&self, programs: &crate::execution::ProgramLookup) -> bool;
 }
 
 impl OperationExt for Operation {
@@ -50,6 +51,34 @@ impl OperationExt for Operation {
             }
             Operation::GroupEnd => {}
         }
+    }
+
+    fn needs_node_path(&self, programs: &crate::execution::ProgramLookup) -> bool {
+        let (path, range) = match self {
+            Operation::StdLibCall {
+                node_path,
+                source_range,
+                stdlib_entry_source_range,
+                ..
+            } => (node_path, stdlib_entry_source_range.as_ref().unwrap_or(source_range)),
+            Operation::VariableDeclaration {
+                node_path,
+                source_range,
+                ..
+            }
+            | Operation::GroupBegin {
+                node_path,
+                source_range,
+                ..
+            }
+            | Operation::ModuleInstance {
+                node_path,
+                source_range,
+                ..
+            } => (node_path, source_range),
+            Operation::GroupEnd => return false,
+        };
+        path.is_empty() && programs.program_for_module(range.module_id()).is_some()
     }
 }
 

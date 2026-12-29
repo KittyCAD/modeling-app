@@ -311,16 +311,16 @@ pub struct NumericVariable<'a> {
 /// Top-level operations in one module, before grouping variables or expanding imports.
 /// Keep offsets into the original history even when most of it is inside function calls.
 pub fn visible_operations(module_id: ModuleId, operations: &[Operation]) -> impl Iterator<Item = OperationRef> + '_ {
-    visible_rows(module_id, operations).map(|(operation, _)| operation)
+    visible_rows(module_id, operations.iter()).map(|(operation, _)| operation)
 }
 
 /// Keep the matching end of each complete sketch so its rows can be read by
 /// position, even when multiple executions have identical source ranges.
-fn visible_rows(
+fn visible_rows<'a>(
     module_id: ModuleId,
-    operations: &[Operation],
-) -> impl Iterator<Item = (OperationRef, Option<usize>)> + '_ {
-    let mut history = operations.iter().enumerate();
+    operations: impl Iterator<Item = &'a Operation>,
+) -> impl Iterator<Item = (OperationRef, Option<usize>)> {
+    let mut history = operations.enumerate();
     std::iter::from_fn(move || {
         loop {
             let (index, operation) = history.next()?;
@@ -394,7 +394,7 @@ impl FeatureTree {
     /// Build one module's rows, leaving module instances as ordinary operations.
     pub fn for_module(module_id: ModuleId, operations: &[Operation]) -> Self {
         let mut builder = Builder::default();
-        builder.tree.roots = builder.append_module(module_id, operations);
+        builder.tree.roots = builder.append_module(module_id, operations.iter(), |index| &operations[index]);
         builder.tree
     }
 
@@ -436,7 +436,12 @@ impl Builder {
         if source == Some(root) {
             return Vec::new();
         }
-        let roots = self.append_module(root, history.get(&root).map_or(&[], Vec::as_slice));
+        let append = |builder: &mut Self, module_id| {
+            history.get(&module_id).map_or_else(Vec::new, |operations| {
+                builder.append_module(module_id, operations.iter(), |index| &operations[index])
+            })
+        };
+        let roots = append(self, root);
         while let Some((id, operation, target)) = self.pending.pop() {
             self.tree.nodes[id.0].kind = if self.expanded.insert(target) {
                 // All other ancestors were claimed before descent. A first edge back
@@ -444,7 +449,7 @@ impl Builder {
                 let children = if target == root || Some(target) == source {
                     Vec::new()
                 } else {
-                    self.append_module(target, history.get(&target).map_or(&[], Vec::as_slice))
+                    append(self, target)
                 };
                 FeatureTreeNodeType::ModuleInstance { operation, children }
             } else {
@@ -454,12 +459,17 @@ impl Builder {
         roots
     }
 
-    fn append_module(&mut self, module_id: ModuleId, operations: &[Operation]) -> Vec<FeatureTreeNodeId> {
+    fn append_module<'a>(
+        &mut self,
+        module_id: ModuleId,
+        operations: impl Iterator<Item = &'a Operation>,
+        operation_at: impl Fn(usize) -> &'a Operation,
+    ) -> Vec<FeatureTreeNodeId> {
         let tree = &mut self.tree;
         let mut roots = Vec::new();
         let pending_start = self.pending.len();
         let mut rows = visible_rows(module_id, operations).peekable();
-        let is_variable = |row: OperationRef| matches!(operations[row.index], Operation::VariableDeclaration { .. });
+        let is_variable = |row: OperationRef| matches!(operation_at(row.index), Operation::VariableDeclaration { .. });
         while let Some((operation, sketch_end)) = rows.next() {
             let kind = if is_variable(operation) {
                 // Write leaves directly into the arena. Only allocate a child list for a full group.
@@ -479,13 +489,13 @@ impl Builder {
             } else if let Some(end) = sketch_end.filter(|&end| end > operation.index + 1) {
                 // Sketch contents are flat, including nested calls and their bodies.
                 let children = (operation.index + 1..end)
-                    .filter(|&index| !matches!(operations[index], Operation::GroupEnd))
+                    .filter(|&index| !matches!(operation_at(index), Operation::GroupEnd))
                     .map(|index| {
                         if let Operation::ModuleInstance {
                             module_id,
                             source_range,
                             ..
-                        } = &operations[index]
+                        } = operation_at(index)
                         {
                             self.displayed.insert((*module_id, *source_range));
                         }
@@ -506,7 +516,7 @@ impl Builder {
                 module_id,
                 source_range,
                 ..
-            } = &operations[operation.index]
+            } = operation_at(operation.index)
             {
                 self.displayed.insert((*module_id, *source_range));
                 self.pending.push((id, operation, *module_id));

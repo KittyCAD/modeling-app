@@ -328,7 +328,11 @@ impl UploadedProject {
                     }
                     error.variables = response.variables;
                     error.operations = OperationsByModule {
-                        map: response.operations,
+                        map: response
+                            .operations
+                            .into_iter()
+                            .map(|(id, rows)| (id, rows.into_iter().collect()))
+                            .collect(),
                     };
                     error.artifact_graph = response.artifact_graph;
                     error.scene_objects = response.scene_objects;
@@ -359,7 +363,11 @@ impl UploadedProject {
         Ok(ExecOutcome {
             variables: response.variables,
             operations: OperationsByModule {
-                map: response.operations,
+                map: response
+                    .operations
+                    .into_iter()
+                    .map(|(id, rows)| (id, rows.into_iter().collect()))
+                    .collect(),
             },
             artifact_graph: response.artifact_graph,
             named_views: None,
