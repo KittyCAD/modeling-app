@@ -1058,8 +1058,13 @@ fn type_check_params_kw(
     });
     args.unlabeled = unlabeled_unlabeled;
     for (l, arg) in labeled_unlabeled {
-        let previous = args.labeled.insert(l.unwrap(), arg);
-        debug_assert!(previous.is_none());
+        let label = l.unwrap();
+        if exec_state.entry_point_version_at_least(KclVersion::V4Preview) && args.labeled.contains_key(&label) {
+            let message = format!("Argument `{label}` was supplied twice.");
+            let details = KclErrorDetails::new(message, vec![arg.source_range]);
+            return Err(KclError::new_argument(details));
+        }
+        args.labeled.insert(label, arg);
     }
 
     if let Some(block) = trailing_block {
@@ -1754,6 +1759,37 @@ p = echo(at = [0 -5])"#;
             let err = parse_execute(&program).await.unwrap_err();
             assert!(matches!(&err, KclError::Argument { .. }), "{err:?}");
             assert_eq!(err.message().ends_with(hint), expect_hint, "{}", err.message());
+        }
+    }
+
+    const DUPLICATE_SHORTHAND: &str = r#"fn read(value) { return value }
+value = "hello"
+result = read(value, value)"#;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn duplicate_shorthand_points_to_the_second_argument_in_kcl_4() {
+        let assembly = r#"fn save(body: Block) { return body }
+block = save() { x = 1 }
+result = assembly(block, block)"#;
+        for (body, label) in [(DUPLICATE_SHORTHAND, "value"), (assembly, "block")] {
+            let program = format!("@settings(kclVersion = \"4.0-preview\")\n{body}");
+            let err = parse_execute(&program).await.unwrap_err();
+            assert!(matches!(&err, KclError::Argument { .. }), "{err:?}");
+            assert_eq!(err.message(), format!("Argument `{label}` was supplied twice."));
+            let start = program.rfind(label).unwrap();
+            assert_eq!(
+                err.source_ranges()[0],
+                SourceRange::from([start, start + label.len(), 0])
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn duplicate_shorthand_is_preserved_before_kcl_4() {
+        for version in ["1.0", "2.0", "3.0-preview", "3.0"] {
+            let program = format!("@settings(kclVersion = \"{version}\")\n{DUPLICATE_SHORTHAND}");
+            let result = parse_execute(&program).await.unwrap();
+            assert_eq!(get_var(&result, "result").as_str(), Some("hello"), "KCL {version}");
         }
     }
 
