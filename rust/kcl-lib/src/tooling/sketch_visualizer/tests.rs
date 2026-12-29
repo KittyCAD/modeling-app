@@ -49,7 +49,7 @@ async fn missing_endpoint_fails_measurement_but_allows_preview() {
         outcome.sketch_polylines_mm("profile", None),
         Err(super::SketchVisualizationError::MissingSegmentPoint { .. })
     ));
-    assert!(outcome.render_sketch_png("profile").is_ok());
+    outcome.render_sketch_png("profile").unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
