@@ -972,6 +972,36 @@ describe('camera frame ownership', () => {
       )
     ).toEqual(['camera_drag_start', 'camera_drag_move', 'camera_drag_end'])
   })
+
+  it('ends a Zoo zoom drag when the right button is released with Ctrl held', () => {
+    vi.useFakeTimers()
+    const canvas = makeCanvas(256, 256)
+    canvas.setPointerCapture = vi.fn()
+    canvas.releasePointerCapture = vi.fn()
+    const { manager } = makeCameraControls(canvas)
+    vi.advanceTimersToNextFrame()
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockClear()
+
+    const drag = { pointerType: 'mouse', ctrlKey: true, button: 2, buttons: 2 }
+    canvas.dispatchEvent(new PointerEvent('pointerdown', drag))
+    canvas.dispatchEvent(
+      new PointerEvent('pointermove', { ...drag, button: -1, clientY: 20 })
+    )
+    canvas.dispatchEvent(
+      new PointerEvent('pointerup', { ...drag, buttons: 0, clientY: 20 })
+    )
+    vi.advanceTimersToNextFrame()
+
+    expect(
+      send.mock.calls.map(([command]) =>
+        command.type === 'modeling_cmd_req' ? command.cmd : null
+      )
+    ).toMatchObject([
+      { type: 'camera_drag_start', interaction: 'zoom' },
+      { type: 'camera_drag_move', interaction: 'zoom' },
+      { type: 'camera_drag_end', interaction: 'zoom' },
+    ])
+  })
 })
 
 describe('CameraControls viewport projection', () => {
