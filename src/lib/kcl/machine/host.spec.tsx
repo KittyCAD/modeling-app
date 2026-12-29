@@ -1179,7 +1179,17 @@ it('offers hidden base planes while creating an offset and restores them on canc
     })
     const before = planes.peek()
     expect(before.xy).toBe(false)
-    view.owner.commandSource.activate()
+    const document = machineBehavior(
+      {
+        owner: signal(view.owner),
+        error: signal(undefined),
+        closeDialog: () => {},
+        dispose: async () => {},
+      },
+      view.behavior
+    ).document?.value
+    assert(document?.activateCommands)
+    document.activateCommands()
     view.commandEnv.commands.send({
       type: 'Find and select command',
       data: { name: 'Offset plane', groupId: 'modeling' },

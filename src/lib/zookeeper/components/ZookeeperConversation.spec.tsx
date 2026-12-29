@@ -1365,6 +1365,36 @@ describe('ZookeeperConversation', () => {
     ).toHaveClass('text-chalkboard-100', 'dark:text-chalkboard-10')
   })
 
+  test('shows Mini ready only after the local model is loaded', () => {
+    const props: ZookeeperConversationProps = {
+      isLoading: false,
+      conversation: { exchanges: [] },
+      contexts: [],
+      onProcess: vi.fn(),
+      onCancel: vi.fn(),
+      onReconnect: vi.fn(),
+      needsReconnect: false,
+      hasPromptCompleted: true,
+      isProcessing: false,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+      localPilotEnabled: true,
+      localModelingReadiness: { status: 'loading', progress: 15 },
+    }
+    const { rerender } = render(<ZookeeperConversation {...props} />)
+    expect(screen.queryByText(/Preparing mini model/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Mini ready')).not.toBeInTheDocument()
+
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        localModelingReadiness={{ status: 'ready' }}
+      />
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Mini ready')
+  })
+
   function rendersRequestBubbleThenDisplayResponse(
     mode: MlCopilotModeId = 'deep'
   ) {

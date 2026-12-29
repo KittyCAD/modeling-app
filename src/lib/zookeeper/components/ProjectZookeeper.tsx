@@ -426,6 +426,13 @@ export function ProjectZookeeperPane({
             })
           }}
           selectionRanges={selections}
+          getCurrentCode={() =>
+            chat.document.peek()?.editor.codeSignal.peek() ?? ''
+          }
+          getCurrentFilePath={() => chat.document.peek()?.editor.path ?? ''}
+          activateCurrentModelingCommands={() =>
+            chat.document.peek()?.activateCommands?.()
+          }
         />
       </div>
     </ZookeeperSelectionModel.Provider>
