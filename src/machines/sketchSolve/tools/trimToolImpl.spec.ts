@@ -1,5 +1,5 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type { Coords2d } from '@src/lang/util'
 import { assertParse } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'

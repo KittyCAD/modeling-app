@@ -270,7 +270,7 @@ export const FeatureTreePaneContents = memo(() => {
       kclManager.hasEditsSinceLastExecutionSignal.value,
   })
   const running = kclManager.isExecuting
-  const operations = kclManager.operationsByModule
+  const operations = kclManager.operationSnapshot
   const model = buildFeatureTreeModel({
     operations,
     failedOperations: kclManager.errors.map((error) => error.operations),

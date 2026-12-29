@@ -16,7 +16,6 @@ import type {
   ExistingSegmentCtor,
   Number,
   SetProgramOutcome as RustSetProgramOutcome,
-  SceneGraphDelta,
   SegmentCtor,
   SegmentDragAnchor,
   SketchCtor,
@@ -32,7 +31,13 @@ import type { Program } from '@rust/kcl-lib/bindings/Program'
 import type { ParsedExecutionSource } from '@rust/kcl-lib/bindings/ParsedExecutionSource'
 import { type Context } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
 import { projectFsManager } from '@src/lang/std/fileSystemManager'
-import type { ExecCallbacks, ExecState } from '@src/lang/wasm'
+import type {
+  ExecCallbacks,
+  ExecState,
+  SceneGraphDelta,
+  WasmExecOutcome,
+  WasmKclErrorWithOutputs,
+} from '@src/lang/wasm'
 import {
   errFromErrWithOutputs,
   execStateFromRust,
@@ -657,9 +662,7 @@ class RustContext {
   ): Promise<SetProgramOutcome> {
     return await this.withContext(async (instance) => {
       try {
-        const result: RustSetProgramOutcome & {
-          checkpointId?: bigint | number | null
-        } = await instance.hack_set_program(
+        const result: NativeSetProgramOutcome = await instance.hack_set_program(
           JSON.stringify(program_ast),
           JSON.stringify(settings)
         )
@@ -1463,14 +1466,26 @@ type ContextWithDistanceConstraintEdit = Context & {
   }>
 }
 
-type SetProgramOutcome =
+type NativeSetProgramOutcome =
   | (Omit<
       Extract<RustSetProgramOutcome, { type: 'Success' }>,
+      'execOutcome' | 'checkpointId'
+    > & {
+      execOutcome: WasmExecOutcome
+      checkpointId?: bigint | number | null
+    })
+  | (Omit<Extract<RustSetProgramOutcome, { type: 'ExecFailure' }>, 'error'> & {
+      error: WasmKclErrorWithOutputs
+    })
+
+type SetProgramOutcome =
+  | (Omit<
+      Extract<NativeSetProgramOutcome, { type: 'Success' }>,
       'checkpointId'
     > & {
       checkpointId?: number | null
     })
-  | Exclude<RustSetProgramOutcome, { type: 'Success' }>
+  | Extract<NativeSetProgramOutcome, { type: 'ExecFailure' }>
 
 type NewSketchResult = SketchMutationResult & {
   sketchId: ApiObjectId

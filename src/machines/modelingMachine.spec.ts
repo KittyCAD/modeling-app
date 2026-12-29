@@ -1,5 +1,5 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type { KclManager } from '@src/lang/KclManager'
 import { getWallCodeRef } from '@src/lang/std/artifactGraph'
 /** Engine-using integration tests of modelingMachine.

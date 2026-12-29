@@ -1,8 +1,5 @@
-import type {
-  ApiObject,
-  SceneGraphDelta,
-  SourceDelta,
-} from '@rust/kcl-lib/bindings/FrontendApi'
+import type { ApiObject, SourceDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import { ORIGIN_TARGET } from '@src/machines/sketchSolve/sketchSolveSelection'
 import {
   confirmingDimensions,

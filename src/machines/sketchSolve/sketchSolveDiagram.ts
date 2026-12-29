@@ -1,8 +1,5 @@
-import type {
-  ApiObject,
-  SceneGraphDelta,
-  SegmentCtor,
-} from '@rust/kcl-lib/bindings/FrontendApi'
+import type { ApiObject, SegmentCtor } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import { toggleSketchExtension } from '@src/editor/plugins/sketch'
 import type { KclManager } from '@src/lang/KclManager'
 import type { Coords2d } from '@src/lang/util'

@@ -1,8 +1,8 @@
 import type {
   ApiConstraint,
   ApiObject,
-  SceneGraphDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import { describe, expect, it, vi } from 'vitest'
 
 import { MIN_DRAFT_GEOMETRY_DELTA_MM } from '@src/machines/sketchSolve/tools/draftGeometryPolicy'

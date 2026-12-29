@@ -7,7 +7,7 @@ import {
 } from '@src/lib/kclHelpers'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import * as UserFeatures from '@src/machines/userFeaturesMachine'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Exercise the real Wasm executor; only the engine socket is mocked.
 function mockEngine(kclManager: KclManager) {
@@ -123,14 +123,60 @@ innerRadius = 1mm`
       if (result.type !== 'Success' || result.checkpointId == null) {
         throw new Error('Expected a sketch checkpoint')
       }
+      const operations = result.execOutcome.operations
+      expect(operations).not.toHaveProperty('map')
+      expect(operations.featureTree?.getRoots()[0].metadata).toMatchObject({
+        name: 'x',
+      })
       checkpoints.push(result.checkpointId)
     }
 
     for (const [index, expected] of ['2in', '3mm'].entries()) {
-      await kclManager.rustContext.restoreSketchCheckpoint(checkpoints[index])
+      const restored = await kclManager.rustContext.restoreSketchCheckpoint(
+        checkpoints[index]
+      )
+      const operations = restored.sceneGraphDelta.exec_outcome.operations
+      expect(operations).not.toHaveProperty('map')
+      expect(operations.featureTree?.getRoots()[0].metadata).toMatchObject({
+        name: 'x',
+      })
       expect(
         await getCalculatedKclExpressionValue('x + 1', kclManager.rustContext)
       ).toHaveProperty('valueAsString', expected)
+    }
+  })
+
+  it('keeps the cached reader when appending operations or returning a partial execution', async () => {
+    const { kclManager } = createKclManagerTestHarness()
+    mockEngine(kclManager)
+    const { rustContext } = kclManager
+    const settings = jsAppSettings(kclManager.systemDeps.settings)
+    const run = async (code: string) => {
+      const ast = await kclManager.safeParse(
+        `@settings(kclVersion = 3.0)\n${code}`
+      )
+      if (!ast) throw new Error('Expected a valid program')
+      return rustContext.hackSetProgram(ast, settings)
+    }
+
+    const original = await run('width = 1mm')
+    const appended = await run('width = 1mm\nheight = 2mm')
+    const partial = await run(
+      'width = 1mm\nheight = 2mm\ndepth = 3mm\nbad = missing'
+    )
+    assert(original.type === 'Success')
+    assert(appended.type === 'Success')
+    assert(partial.type === 'ExecFailure')
+
+    for (const [operations, names] of [
+      [original.execOutcome.operations, ['width']],
+      [appended.execOutcome.operations, ['width', 'height']],
+      [partial.error.operations, ['width', 'height', 'depth']],
+    ] as const) {
+      expect(operations).not.toHaveProperty('map')
+      expect(
+        operations.featureTree?.getRoots().map((row) => row.metadata)
+      ).toMatchObject(names.map((name) => ({ name })))
     }
   })
 

@@ -19,7 +19,7 @@ import { Group, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // These tests exercise the annotation endpoints without loading Wasm or drawing labels.
-vi.mock('@src/lang/wasm', () => ({ emptyOperationsByModule: vi.fn() }))
+vi.mock('@src/lang/wasm', () => ({ emptyOperationSnapshot: vi.fn() }))
 vi.mock('@src/machines/sketchSolve/constraints/DimensionLine', () => ({
   createDimensionLine: vi.fn(() => new Group()),
   updateDimensionLine: vi.fn(),

@@ -44,7 +44,7 @@ export async function activateSceneEntityAtPoint(
   }: {
     kclManager: Pick<
       KclManager,
-      'artifactGraph' | 'ast' | 'code' | 'operationsByModule' | 'rustContext'
+      'artifactGraph' | 'ast' | 'code' | 'operationSnapshot' | 'rustContext'
     >
     engineCommandManager: ConnectionManager
     commandBarActor: CommandBarActorType
@@ -58,7 +58,7 @@ export async function activateSceneEntityAtPoint(
   // was replaced, or if the caller no longer permits editing in this view.
   const graph = kclManager.artifactGraph
   const code = kclManager.code
-  const operations = kclManager.operationsByModule
+  const operations = kclManager.operationSnapshot
   const isCurrent = () =>
     acceptsInput() &&
     kclManager.artifactGraph === graph &&
@@ -114,7 +114,7 @@ export async function activateSceneEntityAtPoint(
   // Annotation editing uses the command dialog for its generating operation.
   if (directArtifact?.type === 'gdtAnnotation') {
     const isCurrentAnnotation = () =>
-      isCurrent() && kclManager.operationsByModule === operations
+      isCurrent() && kclManager.operationSnapshot === operations
     if (!isCurrentAnnotation()) {
       return
     }

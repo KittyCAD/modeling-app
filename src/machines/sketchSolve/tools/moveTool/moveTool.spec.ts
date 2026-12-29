@@ -2,7 +2,6 @@ import type {
   ApiConstraint,
   ApiObject,
   ExistingSegmentCtor,
-  SceneGraphDelta,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
@@ -14,7 +13,7 @@ import type {
   SceneInfra,
 } from '@src/clientSideScene/sceneInfra'
 import { SKETCH_SOLVE_GROUP } from '@src/clientSideScene/sceneUtils'
-import { emptyOperationsByModule } from '@src/lang/wasm'
+import { emptyOperationSnapshot, type SceneGraphDelta } from '@src/lang/wasm'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { Themes } from '@src/lib/theme'
 import { isArray } from '@src/lib/utils'
@@ -856,7 +855,7 @@ function createSceneGraphDelta(objects: Array<ApiObject>): SceneGraphDelta {
     exec_outcome: {
       issues: [],
       variables: {},
-      operations: emptyOperationsByModule(),
+      operations: emptyOperationSnapshot(),
       artifactGraph: { map: {}, itemCount: 0 },
       namedViews: null,
       filenames: {},

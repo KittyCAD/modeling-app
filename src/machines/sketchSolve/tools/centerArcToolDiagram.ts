@@ -1,6 +1,6 @@
 import { assertEvent, assign, fromPromise, setup } from 'xstate'
 
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import {
   isSketchSolveErrorOutput,
   toastSketchSolveError,

@@ -427,7 +427,7 @@ export function editParameterCommand(
         },
         required: true,
         options() {
-          const reader = commandProps.kclManager.operationsByModule.featureTree
+          const reader = commandProps.kclManager.operationSnapshot.featureTree
           return (
             reader?.getNumericVariables().map(({ name, nodePath }) => ({
               name,

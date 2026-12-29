@@ -2,14 +2,14 @@ import { getBodiesFromArtifactGraph } from '@src/lang/std/artifactGraph'
 import type {
   ArtifactGraph,
   FeatureTreeReader,
-  OperationsByModule,
+  OperationSnapshot,
 } from '@src/lang/wasm'
 import { featureTreeOperationCount } from '@src/lib/kcl/featureTree/rows'
 
 interface FeatureTreeExecution {
-  operations: OperationsByModule
-  failedOperations: readonly OperationsByModule[]
-  lastSuccessfulOperations: OperationsByModule
+  operations: OperationSnapshot
+  failedOperations: readonly OperationSnapshot[]
+  lastSuccessfulOperations: OperationSnapshot
   code: string
   lastSuccessfulCode: string
   running: boolean

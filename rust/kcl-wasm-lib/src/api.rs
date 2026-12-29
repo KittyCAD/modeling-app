@@ -27,11 +27,14 @@ use crate::context::ExecutionMode;
 use crate::feature_tree::execution_error;
 use crate::feature_tree::execution_value;
 
-fn sketch_value<T: serde::Serialize>(result: T, delta: impl FnOnce(T) -> SceneGraphDelta) -> Result<JsValue, JsValue> {
+fn sketch_value<T: serde::Serialize>(
+    result: T,
+    delta: impl FnOnce(&mut T) -> &mut SceneGraphDelta,
+) -> Result<JsValue, JsValue> {
     execution_value(result, |result| {
         (
             &["sceneGraphDelta", "exec_outcome"],
-            delta(result).exec_outcome.operations,
+            &mut delta(result).exec_outcome.operations,
         )
     })
 }
@@ -176,7 +179,7 @@ impl Context {
         let (guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         // Serialize with execution, sketch edits and checkpoint restores while using their memory.
 
@@ -185,7 +188,7 @@ impl Context {
             .await
             .map_err(execution_error)?;
 
-        execution_value(result, |outcome| (&[], outcome.operations))
+        execution_value(result, |outcome| (&[], &mut outcome.operations))
     }
 
     /// Set the current program AST and execute it. Temporary hack for
@@ -201,13 +204,13 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Engine)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let result = guard.hack_set_program(&ctx, program).await.map_err(execution_error)?;
 
         execution_value(result, |result| match result {
-            SetProgramOutcome::Success { exec_outcome, .. } => (&["execOutcome"], exec_outcome.operations),
-            SetProgramOutcome::ExecFailure { error } => (&["error"], error.operations),
+            SetProgramOutcome::Success { exec_outcome, .. } => (&["execOutcome"], &mut exec_outcome.operations),
+            SetProgramOutcome::ExecFailure { error } => (&["error"], &mut error.operations),
         })
     }
 
@@ -230,7 +233,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .execute_mock(&ctx, version, sketch)
@@ -246,7 +249,7 @@ impl Context {
             checkpoint_id: Some(checkpoint_id),
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Create new sketch and enter sketch mode.
@@ -273,7 +276,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Engine)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta, sketch_id) = guard
             .new_sketch(&ctx, project, file, version, args)
@@ -290,7 +293,7 @@ impl Context {
             checkpoint_id: Some(checkpoint_id),
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Enter sketch mode for an existing sketch.
@@ -317,7 +320,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let scene_graph_delta = guard
             .edit_sketch(&ctx, project, file, version, sketch)
@@ -332,7 +335,7 @@ impl Context {
             checkpoint_id: Some(checkpoint_id),
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Exit sketch mode.
@@ -348,7 +351,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Engine)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let result = guard
             .exit_sketch(&ctx, version, sketch)
@@ -377,7 +380,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Engine)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let result = guard
             .delete_sketch(&ctx, version, sketch)
@@ -385,7 +388,7 @@ impl Context {
             .map_err(execution_error)?;
 
         execution_value(result, |(_, delta)| {
-            (&["1", "exec_outcome"], delta.exec_outcome.operations)
+            (&["1", "exec_outcome"], &mut delta.exec_outcome.operations)
         })
     }
 
@@ -412,7 +415,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .add_segment(&ctx, version, sketch, segment, label)
@@ -434,7 +437,7 @@ impl Context {
             checkpoint_id,
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Edit segment in sketch.
@@ -475,7 +478,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .edit_segments_with_options(
@@ -508,7 +511,7 @@ impl Context {
             checkpoint_id,
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Delete segments and constraints in sketch.
@@ -536,7 +539,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .delete_objects(&ctx, version, sketch, constraint_ids, segment_ids)
@@ -558,7 +561,7 @@ impl Context {
             checkpoint_id,
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Add a constraint to sketch.
@@ -583,7 +586,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .add_constraint(&ctx, version, sketch, constraint)
@@ -605,7 +608,7 @@ impl Context {
             checkpoint_id,
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Edit a constraint value in a sketch.
@@ -631,7 +634,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .edit_constraint_value(&ctx, version, sketch, constraint_id, value_expression.to_string())
@@ -653,7 +656,7 @@ impl Context {
             checkpoint_id,
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Edit an angle constraint in a sketch.
@@ -690,7 +693,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .edit_angle_constraint_with_options(
@@ -721,7 +724,7 @@ impl Context {
             checkpoint_id,
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Edit a distance constraint in a sketch.
@@ -763,7 +766,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .edit_distance_constraint_with_options(
@@ -794,7 +797,7 @@ impl Context {
             checkpoint_id,
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Edit a constraint label position in a sketch.
@@ -831,7 +834,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .edit_distance_constraint_label_position_with_options(
@@ -863,7 +866,7 @@ impl Context {
             checkpoint_id,
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     /// Execute trim operations on a sketch.
@@ -893,7 +896,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         // Import trim function from kcl-lib
         use kcl_lib::front::Coords2d as Coords2dCore;
@@ -988,7 +991,7 @@ impl Context {
         execution_value(result, |r| {
             (
                 &["scene_graph_delta", "exec_outcome"],
-                r.scene_graph_delta.exec_outcome.operations,
+                &mut r.scene_graph_delta.exec_outcome.operations,
             )
         })
     }
@@ -1020,7 +1023,7 @@ impl Context {
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
             .await
-            .map_err(|error| js_value_from_serde(&error))?;
+            .map_err(execution_error)?;
 
         let (source_delta, scene_graph_delta) = guard
             .chain_segment(&ctx, version, sketch, previous_segment_end_point_id, segment, label)
@@ -1042,7 +1045,7 @@ impl Context {
             checkpoint_id,
         };
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     #[wasm_bindgen]
@@ -1059,7 +1062,7 @@ impl Context {
             .await
             .map_err(|e: Error| js_value_from_serde(&e))?;
 
-        sketch_value(result, |r| r.scene_graph_delta)
+        sketch_value(result, |r| &mut r.scene_graph_delta)
     }
 
     #[wasm_bindgen]

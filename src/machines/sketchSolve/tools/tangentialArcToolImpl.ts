@@ -1,9 +1,9 @@
 import type {
   ApiObject,
-  SceneGraphDelta,
   SegmentCtor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type {
   OnMoveCallbackArgs,
   SceneInfra,

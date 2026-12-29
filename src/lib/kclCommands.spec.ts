@@ -29,11 +29,7 @@ it('reuses the edit command with live options and edits only the selected declar
     kclManager.updateCodeEditor(code, { shouldExecute: false })
     expect(await kclManager.executeAstMock(ast)).toBeNull()
     expect(kclManager.errors).toEqual([])
-    Object.defineProperty(kclManager.operationsByModule, 'map', {
-      get() {
-        throw new Error('Edit parameter must not read the legacy map')
-      },
-    })
+    expect(kclManager.operationSnapshot).not.toHaveProperty('map')
   }
   expect(readOptions()).toEqual([])
   await run('width = 10\nheight = 20\nlabel = "part"\n')
@@ -87,14 +83,8 @@ it('reuses the edit command with live options and edits only the selected declar
     .toContain(next.replace('30 + 2', '77'))
 
   const operations = vi
-    .spyOn(kclManager, 'operationsByModule', 'get')
-    .mockReturnValue({
-      get map(): never {
-        throw new Error(
-          'An absent reader must not fall back to legacy operations'
-        )
-      },
-    })
+    .spyOn(kclManager, 'operationSnapshot', 'get')
+    .mockReturnValue({})
   try {
     expect(readOptions()).toEqual([])
   } finally {

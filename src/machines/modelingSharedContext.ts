@@ -1,6 +1,5 @@
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { KclManager } from '@src/lang/KclManager'
-import { emptyOperationsByModule } from '@src/lang/wasm'
+import { emptyOperationSnapshot, type SceneGraphDelta } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type RustContext from '@src/lib/rustContext'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -34,7 +33,7 @@ export const dummyInitSketchGraphDelta: SceneGraphDelta = Object.freeze({
   exec_outcome: {
     issues: [],
     variables: {},
-    operations: emptyOperationsByModule(),
+    operations: emptyOperationSnapshot(),
     artifactGraph: { map: {}, itemCount: 0 },
     namedViews: null,
     filenames: {},

@@ -20,11 +20,8 @@ import type {
   SketchDetails,
 } from '@src/machines/modelingSharedTypes'
 
-import type {
-  ApiObject,
-  SceneGraphDelta,
-  SketchCtor,
-} from '@rust/kcl-lib/bindings/FrontendApi'
+import type { ApiObject, SketchCtor } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import type { OutputFormat3d } from '@rust/kcl-lib/bindings/ModelingCmd'

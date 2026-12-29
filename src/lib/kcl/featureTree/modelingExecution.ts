@@ -6,7 +6,7 @@ import {
 } from '@preact/signals-core'
 import { KCLError, KclParseFailure } from '@src/lang/errors'
 import {
-  emptyOperationsByModule,
+  emptyOperationSnapshot,
   type ExecState,
   type Program,
 } from '@src/lang/wasm'
@@ -97,7 +97,7 @@ export function observeFeatureTreeExecution({
       displayed: last,
       program: partial ? null : last?.program,
       documentReadOnly,
-      operations: rows?.operations ?? emptyOperationsByModule(),
+      operations: rows?.operations ?? emptyOperationSnapshot(),
       parseFailure,
       code,
       running,

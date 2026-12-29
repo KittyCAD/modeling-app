@@ -8,12 +8,8 @@ import { projectFsManager } from '@src/lang/std/fileSystemManager'
 import type { Diagnostic } from '@codemirror/lint'
 import { EditorView } from '@codemirror/view'
 import { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
-import type {
-  SceneGraphDelta,
-  SourceDelta,
-} from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SourceDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
-import type { KclErrorWithOutputs } from '@rust/kcl-lib/bindings/KclErrorWithOutputs'
 import type { ResolvedViewBatch } from '@rust/kcl-lib/bindings/ResolvedViewBatch'
 import { lineWrappingCompartment } from '@src/editor'
 import {
@@ -59,8 +55,15 @@ import {
   createKclManagerTestHarness,
   getLatestDispatchedDiagnostics,
 } from '@src/lang/testHelpers/kclManagerTestHarness'
-import type { Artifact, ArtifactGraph, ExecState } from '@src/lang/wasm'
+import type {
+  Artifact,
+  ArtifactGraph,
+  ExecState,
+  SceneGraphDelta,
+  WasmKclErrorWithOutputs,
+} from '@src/lang/wasm'
 import { defaultNodePath, emptyExecState, parse } from '@src/lang/wasm'
+import { countedExecution } from '@src/lib/kcl/featureTree/testFixtures'
 import { getOperationVariableName } from '@src/lib/operations'
 import { createSceneGraphDelta } from '@src/machines/sketchSolve/tools/sketchToolTestUtils'
 
@@ -94,7 +97,7 @@ function resolvedViews(objectId: string): ResolvedViewBatch {
   }
 }
 
-function engineExecutionError(): KclErrorWithOutputs {
+function engineExecutionError(): WasmKclErrorWithOutputs {
   return {
     error: {
       kind: 'engine',
@@ -106,7 +109,7 @@ function engineExecutionError(): KclErrorWithOutputs {
     },
     nonFatal: [],
     variables: {},
-    operations: { map: {} },
+    operations: {},
     artifactCommands: [],
     artifactGraph: { map: {}, itemCount: 0 },
     refactorMetadata: [],
@@ -168,21 +171,6 @@ function createEmptySceneGraphDelta(): SceneGraphDelta {
     new_objects: [],
     invalidates_ids: true,
     exec_outcome: [] as unknown as SceneGraphDelta['exec_outcome'],
-  }
-}
-
-function createOperation(name: string, index: number): Operation {
-  return {
-    type: 'VariableDeclaration',
-    name,
-    value: {
-      type: 'Number',
-      value: index,
-      ty: { type: 'Unknown' },
-    },
-    visibility: 'default',
-    nodePath: defaultNodePath(),
-    sourceRange: [index, index + 1, 0],
   }
 }
 
@@ -2423,7 +2411,6 @@ describe('KclManager sketch outcomes', () => {
         },
       }
       const delta = createSceneGraphDelta([])
-      delta.exec_outcome.operations.map[0] = [operation, { type: 'GroupEnd' }]
 
       expect(kclManager.ast.body).toHaveLength(0)
       setEditorBuffer(kclManager, code)
@@ -2446,7 +2433,6 @@ describe('KclManager sketch outcomes', () => {
 describe('KclManager file switching', () => {
   it('clears previous-file operations and artifacts while the next file executes', () => {
     const { kclManager } = createKclManagerTestHarness()
-    const previousOperation = createOperation('previousFileOperation', 0)
     const previousArtifactGraph = createArtifactGraphWithPreviousFileEntry()
     const previousExecState = {
       ...emptyExecState(),
@@ -2456,7 +2442,7 @@ describe('KclManager file switching', () => {
         filenames: {},
       },
       artifactGraph: previousArtifactGraph,
-      operations: { map: { 0: [previousOperation] } },
+      operations: countedExecution(1),
     }
 
     ;(kclManager as unknown as ExecStateTestApi).execState = previousExecState
@@ -2467,9 +2453,7 @@ describe('KclManager file switching', () => {
       effects: [setArtifactGraphEffect.of(previousArtifactGraph)],
     })
 
-    expect(kclManager.operationsByModule).toStrictEqual(
-      previousExecState.operations
-    )
+    expect(kclManager.operationSnapshot).toBe(previousExecState.operations)
     expect(kclManager.artifactGraph.size).toBe(1)
     const previousEditorArtifactGraph = kclManager.editorView.state.field(
       artifactGraphField,
@@ -2482,11 +2466,10 @@ describe('KclManager file switching', () => {
     kclManager.resetForFileSwitch()
 
     expect(kclManager.execState.namedViews).toBeNull()
-    expect(kclManager.operationsByModule).toStrictEqual(
-      emptyExecState().operations
-    )
-    expect(kclManager.lastSuccessfulOperations).toStrictEqual(
-      emptyExecState().operations
+    expect(kclManager.operationSnapshot).not.toBe(previousExecState.operations)
+    expect(kclManager.operationSnapshot.featureTree).toBeUndefined()
+    expect(kclManager.lastSuccessfulOperations).toBe(
+      kclManager.operationSnapshot
     )
     expect(kclManager.lastSuccessfulVariables).toStrictEqual({})
     expect(kclManager.artifactGraph.size).toBe(0)

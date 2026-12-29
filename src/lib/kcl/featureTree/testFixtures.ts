@@ -1,7 +1,7 @@
 import { projectFsManager } from '@src/lang/std/fileSystemManager'
-import { assertParse, type OperationsByModule } from '@src/lang/wasm'
+import { assertParse, type OperationSnapshot } from '@src/lang/wasm'
 import type { ModelingMachineInput } from '@src/machines/modelingSharedTypes'
-import { assert, vi } from 'vitest'
+import { vi } from 'vitest'
 
 export async function executeBracketProject({
   rustContext,
@@ -36,9 +36,6 @@ body = extrude(region(segments = [profile.perimeter]), length = 5mm)`
 /** Raw history can be nonempty even when all calls are filtered from the tree. */
 export function countedExecution(count: number) {
   return {
-    get map(): never {
-      return assert.fail('Unexpected operation history read')
-    },
     featureTree: {
       getOperationCount: () => count,
       getParameterRuns: vi.fn(() => []),
@@ -51,5 +48,5 @@ export function countedExecution(count: number) {
       getHiddenMask: vi.fn(() => new Uint8Array()),
       getHideOperation: vi.fn(() => null),
     },
-  } satisfies OperationsByModule
+  } satisfies OperationSnapshot
 }

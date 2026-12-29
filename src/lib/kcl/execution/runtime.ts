@@ -19,7 +19,7 @@ import {
 import { getSettingsAnnotation } from '@src/lang/queryAst'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { batch, signal } from '@preact/signals-core'
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import {
   type ExecState,

@@ -1,7 +1,5 @@
-import type {
-  ApiObject,
-  SceneGraphDelta,
-} from '@rust/kcl-lib/bindings/FrontendApi'
+import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type { Coords2d } from '@src/lang/util'
 import type RustContext from '@src/lib/rustContext'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'

@@ -16,7 +16,7 @@ import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { VisibilityToggle } from '@src/components/VisibilityToggle'
 import { RowItemWithIconMenuAndToggle } from '@src/components/RowItemWithIconMenuAndToggle'
 import { toUtf16 } from '@src/lang/errors'
-import type { OperationsByModule, Program } from '@src/lang/wasm'
+import type { OperationSnapshot, Program } from '@src/lang/wasm'
 import {
   featureTreeRoots,
   type RowNode,
@@ -41,7 +41,7 @@ export function FeatureTreeRows({
   program,
   ...context
 }: TreeRowContext & {
-  operations: OperationsByModule
+  operations: OperationSnapshot
   program?: Program | null
 }) {
   const reader = operations.featureTree

@@ -16,8 +16,9 @@ import type { Discovered } from '@rust/kcl-lib/bindings/Discovered'
 import type { ExecOutcome as RustExecOutcome } from '@rust/kcl-lib/bindings/ExecOutcome'
 import type { FeatureTreeNodeId } from '@rust/kcl-lib/bindings/FeatureTreeNodeId'
 import type { FeatureTreeRow } from '@rust/kcl-lib/bindings/FeatureTreeRow'
+import type { SceneGraphDelta as RustSceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { KclError as RustKclError } from '@rust/kcl-lib/bindings/KclError'
-import type { KclErrorWithOutputs } from '@rust/kcl-lib/bindings/KclErrorWithOutputs'
+import type { KclErrorWithOutputs as RustKclErrorWithOutputs } from '@rust/kcl-lib/bindings/KclErrorWithOutputs'
 import type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
 import type { LegacyAngleRefactorMeta } from '@rust/kcl-lib/bindings/LegacyAngleRefactorMeta'
 import type { MetaSettings } from '@rust/kcl-lib/bindings/MetaSettings'
@@ -289,7 +290,7 @@ export const parse = (
       [],
       [],
       {},
-      emptyOperationsByModule(),
+      emptyOperationSnapshot(),
       defaultArtifactGraph(),
       {},
       null
@@ -348,10 +349,24 @@ export interface FeatureTreeReader extends ArtifactVisibilityReader {
   getOperationForSourceRange(range: SourceRange): Operation | null
 }
 
-export interface OperationsByModule {
-  map: { [moduleId: number]: Operation[] }
+export interface OperationSnapshot {
   /** Absent on empty initial state and serialized copies. */
   readonly featureTree?: FeatureTreeReader
+}
+
+export type WasmExecOutcome = Omit<RustExecOutcome, 'operations'> & {
+  operations: OperationSnapshot
+}
+
+export type WasmKclErrorWithOutputs = Omit<
+  RustKclErrorWithOutputs,
+  'operations'
+> & {
+  operations: OperationSnapshot
+}
+
+export type SceneGraphDelta = Omit<RustSceneGraphDelta, 'exec_outcome'> & {
+  exec_outcome: WasmExecOutcome
 }
 
 export interface ExecCallbacks {
@@ -377,7 +392,7 @@ interface ResolvedNamedViewExecution {
 
 export interface ExecState {
   variables: { [key in string]?: KclValueView }
-  operations: OperationsByModule
+  operations: OperationSnapshot
   artifactGraph: ArtifactGraph
   /** Resolved views and the named view artifacts from the same execution. */
   namedViews: ResolvedNamedViewExecution | null
@@ -397,8 +412,8 @@ export interface ExecState {
   engineSceneGeneration: number | null
 }
 
-export function emptyOperationsByModule(): OperationsByModule {
-  return { map: {} }
+export function emptyOperationSnapshot(): OperationSnapshot {
+  return {}
 }
 
 /**
@@ -408,7 +423,7 @@ export function emptyOperationsByModule(): OperationsByModule {
 export function emptyExecState(): ExecState {
   return {
     variables: {},
-    operations: emptyOperationsByModule(),
+    operations: emptyOperationSnapshot(),
     artifactGraph: defaultArtifactGraph(),
     namedViews: null,
     legacyAngleRefactorMetadata: [],
@@ -445,42 +460,6 @@ function directTagFilletMetadataFromUnified(
     .map((entry) => entry.data)
 }
 
-export function getOperationsForModule(
-  operationsByModule: OperationsByModule | undefined,
-  moduleId: number | undefined
-): Operation[] {
-  if (moduleId === undefined) {
-    return []
-  }
-
-  return operationsByModule?.map[moduleId] ?? []
-}
-
-export function getRootOperations(
-  operationsByModule: OperationsByModule | undefined
-): Operation[] {
-  return getOperationsForModule(operationsByModule, ROOT_MODULE_ID)
-}
-
-export function getAllOperations(
-  operationsByModule: OperationsByModule | undefined
-): Operation[] {
-  return Object.values(operationsByModule?.map ?? {}).flatMap(
-    (operations) => operations ?? []
-  )
-}
-
-export function getOperationsForCurrentFile(input: {
-  operationsByModule: OperationsByModule | undefined
-  filenames: { [x: number]: ModulePath | undefined }
-  currentPath: string
-}): Operation[] {
-  const { operationsByModule, filenames, currentPath } = input
-  const moduleId = getCurrentModuleId(filenames, currentPath)
-
-  return getOperationsForModule(operationsByModule, moduleId ?? ROOT_MODULE_ID)
-}
-
 export function getCurrentModuleId(
   filenames: { [x: number]: ModulePath | undefined },
   currentPath: string
@@ -492,18 +471,7 @@ export function getCurrentModuleId(
   return moduleId === undefined ? undefined : Number(moduleId)
 }
 
-export function countOperations(
-  operationsByModule: OperationsByModule | undefined
-): number {
-  return Object.values(operationsByModule?.map ?? {}).reduce(
-    (count, operations) => {
-      return count + (operations?.length ?? 0)
-    },
-    0
-  )
-}
-
-export function execStateFromRust(execOutcome: RustExecOutcome): ExecState {
+export function execStateFromRust(execOutcome: WasmExecOutcome): ExecState {
   const artifactGraph = artifactGraphFromRust(execOutcome.artifactGraph)
   const legacyAngleRefactorMetadata = execOutcome.refactorMetadata
     .filter(
@@ -609,7 +577,7 @@ export function sketchFromKclValue(
 
 export const errFromErrWithOutputs = (e: any): KCLError => {
   // `e` is any, so let's figure out something useful to do with it.
-  const parsed: KclErrorWithOutputs = (() => {
+  const parsed: WasmKclErrorWithOutputs = (() => {
     // No need to parse, it's already an object.
     if (typeof e === 'object') {
       return e

@@ -1,5 +1,5 @@
 import type { CompilationIssue } from '@rust/kcl-lib/bindings/CompilationIssue'
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import toast from 'react-hot-toast'
 
 export const SKETCH_SOLVE_ERROR_TOAST_ID = 'sketch-solve-error'

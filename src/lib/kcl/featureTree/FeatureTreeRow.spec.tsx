@@ -120,7 +120,6 @@ it('queries open module branches, leaves sketches closed and scrolls references 
   )
   const getOperation = vi.fn(() => null)
   const operations = {
-    map: {},
     featureTree: {
       getOperationCount: vi.fn(),
       getParameterRuns: vi.fn(),

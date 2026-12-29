@@ -5,7 +5,7 @@ import type {
   RegionGetResolvableIntersectionInfo,
 } from '@kittycad/lib'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
-import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type { KclManager } from '@src/lang/KclManager'
 import type { Artifact, ArtifactId, CodeRef } from '@src/lang/std/artifactGraph'
 import type { PathToNode } from '@src/lang/wasm'

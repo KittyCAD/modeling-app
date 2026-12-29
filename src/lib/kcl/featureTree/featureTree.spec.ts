@@ -128,7 +128,7 @@ hidden003 = hide(sketch003)`
       )
       const reader = result.operations.featureTree
       assert(reader)
-      result.operations.map = {}
+      expect(result.operations).not.toHaveProperty('map')
       const item = featureTreeRoots(reader).find(
         ({ row }) => row?.item.type === 'GroupBegin'
       )?.row?.item

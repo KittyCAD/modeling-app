@@ -189,14 +189,12 @@ impl Context {
         let (_owner, ctx) = self
             .executor_for_operation(settings, path.as_deref(), ExecutionMode::Engine)
             .await
-            .map_err(|error| {
-                JsValue::from_serde(&error).unwrap_or_else(|error| JsValue::from_str(&error.to_string()))
-            })?;
+            .map_err(execution_error)?;
         // Use the same owner lock as execution so parsing another entry point
         // cannot clear a scene while its previous execution is publishing.
         match ctx.parse_for_execution(source).await {
             Ok(parsed) => JsValue::from_serde(&parsed).map_err(|error| JsValue::from_str(&error.to_string())),
-            Err(error) => Err(JsValue::from_serde(&error).map_err(|error| JsValue::from_str(&error.to_string()))?),
+            Err(error) => Err(execution_error(error)),
         }
     }
 
@@ -214,7 +212,7 @@ impl Context {
             .execute_typed(program_ast_json, path, settings)
             .await
             .map_err(execution_error)?;
-        execution_value(result, |delta| (&["exec_outcome"], delta.exec_outcome.operations))
+        execution_value(result, |delta| (&["exec_outcome"], &mut delta.exec_outcome.operations))
     }
 
     async fn execute_typed(
@@ -256,7 +254,7 @@ impl Context {
             .execute_mock_typed(program_ast_json, path, settings, use_prev_memory)
             .await
             .map_err(execution_error)?;
-        execution_value(result, |outcome| (&[], outcome.operations))
+        execution_value(result, |outcome| (&[], &mut outcome.operations))
     }
 
     async fn execute_mock_typed(

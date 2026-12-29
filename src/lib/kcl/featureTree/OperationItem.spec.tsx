@@ -1,6 +1,6 @@
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import type { FeatureTreeRow } from '@rust/kcl-lib/bindings/FeatureTreeRow'
-import type { OperationsByModule } from '@src/lang/wasm'
+import type { OperationSnapshot } from '@src/lang/wasm'
 import { signal } from '@preact/signals-core'
 import { EditorSelection } from '@codemirror/state'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
@@ -54,12 +54,7 @@ it('selects from metadata and gets edit arguments only from the displayed execut
       ]),
       getOperation: vi.fn(() => operation),
     }
-    const operations: OperationsByModule = {
-      featureTree,
-      get map(): never {
-        throw new Error('Unexpected history scan')
-      },
-    }
+    const operations: OperationSnapshot = { featureTree }
     return { operations, featureTree, operation }
   }
   const previous = snapshot('previous')
@@ -88,7 +83,7 @@ it('selects from metadata and gets edit arguments only from the displayed execut
     editorSelection: EditorSelection.single(0),
     selectOperation,
   } as unknown as ComponentProps<typeof FeatureTreeContents>
-  const tree = (operations: OperationsByModule, readOnly: boolean) => (
+  const tree = (operations: OperationSnapshot, readOnly: boolean) => (
     <FeatureTreeContents
       {...props}
       model={{ operations, readOnly, code: '"x"' }}

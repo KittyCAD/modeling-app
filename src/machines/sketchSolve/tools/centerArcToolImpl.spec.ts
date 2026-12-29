@@ -1,9 +1,5 @@
-import type {
-  ApiObject,
-  SceneGraphDelta,
-  SourceDelta,
-} from '@rust/kcl-lib/bindings/FrontendApi'
-import { emptyOperationsByModule } from '@src/lang/wasm'
+import type { ApiObject, SourceDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import { emptyOperationSnapshot, type SceneGraphDelta } from '@src/lang/wasm'
 import {
   createArcActor,
   finalizeArcActor,
@@ -67,7 +63,7 @@ function createSceneGraphDelta(
     exec_outcome: {
       issues: [],
       variables: {},
-      operations: emptyOperationsByModule(),
+      operations: emptyOperationSnapshot(),
       artifactGraph: { map: {}, itemCount: 0 },
       namedViews: null,
       filenames: {},

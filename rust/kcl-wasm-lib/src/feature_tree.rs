@@ -101,32 +101,43 @@ fn serialize(value: &impl serde::Serialize) -> Result<JsValue, JsValue> {
     JsValue::from_serde(value).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
-/// Serialize the legacy payload before moving its history into the JS-owned
-/// reader. Non-enumerable so JSON, object spreads and structuredClone never
-/// copy a wasm pointer. Saved operation snapshots retain the original handle.
+/// Move history out before serialization. The operations object is only a
+/// snapshot identity for the non-enumerable, JS-owned reader handle.
 pub(crate) fn execution_value<T: serde::Serialize>(
-    result: T,
-    history: impl FnOnce(T) -> (&'static [&'static str], OperationsByModule),
+    mut result: T,
+    history: impl FnOnce(&mut T) -> (&'static [&'static str], &mut OperationsByModule),
 ) -> Result<JsValue, JsValue> {
+    let (path, history) = history(&mut result);
+    let operations = std::mem::take(history);
     let value = serialize(&result).map_err(|e| {
         let error = KclErrorWithOutputs::no_outputs(KclError::internal(format!(
             "Could not serialize KCL result. {TRUE_BUG} Details: {e:?}"
         )));
-        serialize(&error).unwrap_or(e)
+        serialize(&error)
+            .and_then(|value| {
+                attach_reader(&value, Default::default())?;
+                Ok(value)
+            })
+            .unwrap_or(e)
     })?;
-    let (path, operations) = history(result);
     let mut outcome = value.clone();
     for &key in path {
         outcome = Reflect::get(&outcome, &key.into())?;
     }
-    let target = Reflect::get(&outcome, &"operations".into())?;
-    let descriptor = Object::new();
-    let reader = WasmFeatureTreeReader(FeatureTreeReader::new(operations));
-    Reflect::set(&descriptor, &"value".into(), &reader.into())?;
-    Object::define_property(&target.unchecked_into::<Object>(), &"featureTree".into(), &descriptor);
+    attach_reader(&outcome, operations)?;
     Ok(value)
 }
 
+fn attach_reader(outcome: &JsValue, operations: OperationsByModule) -> Result<(), JsValue> {
+    let target = Object::new();
+    let descriptor = Object::new();
+    let reader = WasmFeatureTreeReader(FeatureTreeReader::new(operations));
+    Reflect::set(&descriptor, &"value".into(), &reader.into())?;
+    Object::define_property(&target, &"featureTree".into(), &descriptor);
+    Reflect::set(outcome, &"operations".into(), &target)?;
+    Ok(())
+}
+
 pub(crate) fn execution_error(error: KclErrorWithOutputs) -> JsValue {
-    execution_value(error, |e| (&[], e.operations)).unwrap_or_else(|e| e)
+    execution_value(error, |e| (&[], &mut e.operations)).unwrap_or_else(|e| e)
 }

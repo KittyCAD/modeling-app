@@ -3,7 +3,7 @@ import type { KCLError } from '@src/lang/errors'
 import { kclErrorsToDiagnostics, toUtf8, toUtf16 } from '@src/lang/errors'
 import { defaultArtifactGraph } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
-import { emptyOperationsByModule } from '@src/lang/wasm'
+import { emptyOperationSnapshot } from '@src/lang/wasm'
 import { describe, expect, it } from 'vitest'
 
 describe('test UTF conversions', () => {
@@ -45,7 +45,7 @@ describe('test kclErrToDiagnostic', () => {
         kclBacktrace: [],
         nonFatal: [],
         variables: {},
-        operations: emptyOperationsByModule(),
+        operations: emptyOperationSnapshot(),
         artifactGraph: defaultArtifactGraph(),
         filenames: {},
         defaultPlanes: null,
@@ -60,7 +60,7 @@ describe('test kclErrToDiagnostic', () => {
         kclBacktrace: [],
         nonFatal: [],
         variables: {},
-        operations: emptyOperationsByModule(),
+        operations: emptyOperationSnapshot(),
         artifactGraph: defaultArtifactGraph(),
         filenames: {},
         defaultPlanes: null,
@@ -111,7 +111,7 @@ describe('test kclErrToDiagnostic', () => {
         ],
         nonFatal: [],
         variables: {},
-        operations: emptyOperationsByModule(),
+        operations: emptyOperationSnapshot(),
         artifactGraph: defaultArtifactGraph(),
         filenames: {},
         defaultPlanes: null,
@@ -151,7 +151,7 @@ describe('test kclErrToDiagnostic', () => {
         ],
         nonFatal: [],
         variables: {},
-        operations: emptyOperationsByModule(),
+        operations: emptyOperationSnapshot(),
         artifactGraph: defaultArtifactGraph(),
         filenames: {},
         defaultPlanes: null,
@@ -187,7 +187,7 @@ describe('test kclErrToDiagnostic', () => {
         ],
         nonFatal: [],
         variables: {},
-        operations: emptyOperationsByModule(),
+        operations: emptyOperationSnapshot(),
         artifactGraph: defaultArtifactGraph(),
         filenames: {},
         defaultPlanes: null,
@@ -233,7 +233,7 @@ describe('test kclErrToDiagnostic', () => {
         ],
         nonFatal: [],
         variables: {},
-        operations: emptyOperationsByModule(),
+        operations: emptyOperationSnapshot(),
         artifactGraph: defaultArtifactGraph(),
         filenames: {},
         defaultPlanes: null,
@@ -275,7 +275,7 @@ describe('test kclErrToDiagnostic', () => {
       ],
       nonFatal: [],
       variables: {},
-      operations: emptyOperationsByModule(),
+      operations: emptyOperationSnapshot(),
       artifactGraph: defaultArtifactGraph(),
       filenames: {},
       defaultPlanes: null,

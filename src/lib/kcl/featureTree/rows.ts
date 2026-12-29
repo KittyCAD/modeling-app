@@ -4,11 +4,11 @@ import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import type {
   ArtifactVisibilityReader,
   FeatureTreeReader,
-  OperationsByModule,
+  OperationSnapshot,
 } from '@src/lang/wasm'
 import type { DisplayOperation } from '@src/lib/operations'
 
-export function featureTreeOperationCount(operations: OperationsByModule) {
+export function featureTreeOperationCount(operations: OperationSnapshot) {
   return operations.featureTree?.getOperationCount() ?? 0
 }
 

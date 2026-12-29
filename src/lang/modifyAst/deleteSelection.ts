@@ -1,7 +1,5 @@
-import type {
-  SceneGraphDelta,
-  SourceDelta,
-} from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SourceDelta } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { KclManager } from '@src/lang/KclManager'
 import { executeAstMock } from '@src/lang/executeAstMock'

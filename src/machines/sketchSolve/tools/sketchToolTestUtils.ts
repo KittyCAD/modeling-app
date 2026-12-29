@@ -1,10 +1,7 @@
-import type {
-  ApiObject,
-  SceneGraphDelta,
-} from '@rust/kcl-lib/bindings/FrontendApi'
+import type { ApiObject } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { KclManager } from '@src/lang/KclManager'
-import { emptyOperationsByModule } from '@src/lang/wasm'
+import { emptyOperationSnapshot, type SceneGraphDelta } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { Themes } from '@src/lib/theme'
@@ -46,7 +43,7 @@ export function createSceneGraphDelta(
     exec_outcome: {
       issues: [],
       variables: {},
-      operations: emptyOperationsByModule(),
+      operations: emptyOperationSnapshot(),
       artifactGraph: { map: {}, itemCount: 0 },
       namedViews: null,
       filenames: {},

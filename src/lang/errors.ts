@@ -13,7 +13,7 @@ import { sourceRangeContains } from '@src/lang/sourceRange'
 import { isTopLevelModule } from '@src/lang/util'
 import type {
   ArtifactGraph,
-  OperationsByModule,
+  OperationSnapshot,
   VariableMap,
 } from '@src/lang/wasm'
 
@@ -25,7 +25,7 @@ export class KCLError extends Error {
   kclBacktrace: BacktraceItem[]
   nonFatal: CompilationIssue[]
   variables: VariableMap
-  operations: OperationsByModule
+  operations: OperationSnapshot
   artifactGraph: ArtifactGraph
   filenames: { [x: number]: ModulePath | undefined }
   defaultPlanes: DefaultPlanes | null
@@ -39,7 +39,7 @@ export class KCLError extends Error {
     kclBacktrace: BacktraceItem[],
     nonFatal: CompilationIssue[],
     variables: VariableMap,
-    operations: OperationsByModule,
+    operations: OperationSnapshot,
     artifactGraph: ArtifactGraph,
     filenames: { [x: number]: ModulePath | undefined },
     defaultPlanes: DefaultPlanes | null,

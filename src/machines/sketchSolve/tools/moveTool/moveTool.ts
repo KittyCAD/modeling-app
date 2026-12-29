@@ -5,11 +5,11 @@ import type {
   ApiPoint2d,
   ConstraintLabelPositionEdit,
   ExistingSegmentCtor,
-  SceneGraphDelta,
   SegmentCtor,
   SegmentDragAnchor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type {
   OnMoveCallbackArgs,

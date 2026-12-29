@@ -1,12 +1,10 @@
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
-import type { FeatureTreeReader, OperationsByModule } from '@src/lang/wasm'
+import type { FeatureTreeReader, OperationSnapshot } from '@src/lang/wasm'
 import { assert } from 'vitest'
 
 type TestHistory = { map: { [moduleId: number]: Operation[] | undefined } }
 
-export function readOperationHistory(
-  snapshot: OperationsByModule
-): TestHistory {
+export function readOperationHistory(snapshot: OperationSnapshot): TestHistory {
   const reader = snapshot.featureTree as
     | (FeatureTreeReader & { getRawHistoryForTests(): TestHistory })
     | undefined
@@ -17,7 +15,7 @@ export function readOperationHistory(
   return reader.getRawHistoryForTests()
 }
 
-export function getAllOperations(snapshot: OperationsByModule): Operation[] {
+export function getAllOperations(snapshot: OperationSnapshot): Operation[] {
   return Object.values(readOperationHistory(snapshot).map).flatMap(
     (rows) => rows ?? []
   )

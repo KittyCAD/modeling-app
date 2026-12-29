@@ -44,17 +44,17 @@ import { isSketchBlock, isTopLevelModule, topLevelRange } from '@src/lang/util'
 import type {
   ArtifactGraph,
   ExecState,
-  OperationsByModule,
+  OperationSnapshot,
   PathToNode,
   Program,
+  SceneGraphDelta,
   VariableMap,
 } from '@src/lang/wasm'
 import {
   emptyExecState,
-  emptyOperationsByModule,
+  emptyOperationSnapshot,
   execStateFromRust,
   getKclVersion,
-  getOperationsForCurrentFile,
   getSketchCheckpointLimit,
   parse,
   recast,
@@ -146,11 +146,7 @@ import {
   untracked,
   type ReadonlySignal,
 } from '@preact/signals-core'
-import type {
-  ApiFile,
-  SceneGraphDelta,
-  SourceDelta,
-} from '@rust/kcl-lib/bindings/FrontendApi'
+import type { ApiFile, SourceDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import {
   baseEditorExtensions,
@@ -553,7 +549,7 @@ export class KclManager extends File {
 
   private _variables = signal<VariableMap>({})
   lastSuccessfulVariables: VariableMap = {}
-  lastSuccessfulOperations: OperationsByModule = emptyOperationsByModule()
+  lastSuccessfulOperations: OperationSnapshot = emptyOperationSnapshot()
   private _pendingFeatureTreeSourceSelection =
     signal<PendingFeatureTreeSourceSelection | null>(null)
   private _logs = signal<string[]>([])
@@ -600,14 +596,7 @@ export class KclManager extends File {
   undoListenerEffect = EditorView.updateListener.of((vu) => {
     this.updateHistoryDepth(vu.state)
   })
-  get operations() {
-    return getOperationsForCurrentFile({
-      operationsByModule: this.execState.operations,
-      filenames: this.execState.filenames,
-      currentPath: this.path,
-    })
-  }
-  get operationsByModule() {
+  get operationSnapshot() {
     return this.execState.operations
   }
   /**

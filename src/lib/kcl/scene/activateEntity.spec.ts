@@ -25,18 +25,12 @@ it('opens the picked annotation for editing from the current execution', async (
       undefined,
       false
     )
-    Object.defineProperty(operations, 'map', {
-      get() {
-        throw new Error(
-          'Viewport annotation editing must not read raw operations'
-        )
-      },
-    })
+    expect(operations).not.toHaveProperty('map')
     return {
       ast,
       code,
       artifactGraph,
-      operationsByModule: operations,
+      operationSnapshot: operations,
       rustContext,
     }
   }
@@ -115,7 +109,7 @@ second = gdt::note(note = "Second note")
   const { id } = secondAnnotation()
   sendCommand.mockClear()
   pick.mockImplementationOnce(async () => {
-    kclManager.operationsByModule = replay.operationsByModule
+    kclManager.operationSnapshot = replay.operationSnapshot
     return { reference: { type: 'annotation', annotation_id: id } }
   })
   await click()

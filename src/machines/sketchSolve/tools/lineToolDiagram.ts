@@ -1,10 +1,10 @@
 import { assertEvent, assign, fromPromise, setup } from 'xstate'
 
 import type {
-  SceneGraphDelta,
   SegmentCtor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
+import type { SceneGraphDelta } from '@src/lang/wasm'
 import type { KclManager } from '@src/lang/KclManager'
 import { baseUnitToNumericSuffix } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
