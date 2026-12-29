@@ -84,7 +84,11 @@ export async function readProject(
     'stat' | 'readDirectory' | 'readFile' | 'canReadWrite'
   >,
   projectPath: string,
-  options: { signal?: AbortSignal; library?: ProjectLibraryOwnership } = {}
+  options: {
+    signal?: AbortSignal
+    library?: ProjectLibraryOwnership
+    fallbackTitle?: string
+  } = {}
 ): Promise<Pick<Project, 'contents' | 'metadata'>> {
   const { signal, library } = options
   const contents = await getProjectContents(fileOperations, projectPath, signal)
@@ -106,7 +110,7 @@ export async function readProject(
   return {
     contents,
     metadata: {
-      title: metadata.title ?? contents.name,
+      title: metadata.title ?? options.fallbackTitle ?? contents.name,
       ...(metadata.hasSettings ? { hasSettings: true as const } : {}),
       ...(metadata.defaultFile ? { defaultFile: metadata.defaultFile } : {}),
       library,

@@ -11,9 +11,14 @@ interface MemoryEntry {
   inode: number
 }
 
+export type MemoryPaths = Pick<
+  IZooDesignStudioFS,
+  'basename' | 'dirname' | 'extname' | 'join' | 'relative' | 'resolve' | 'sep'
+>
+
 /** A filesystem backed exclusively by owned bytes. It never accesses disk or OPFS. */
 export function createMemoryFileSystem(
-  paths: IZooDesignStudioFS
+  paths: MemoryPaths | IZooDesignStudioFS
 ): IZooDesignStudioFS & {
   peekText: (path: string) => string | undefined
   replaceDirectory: (
@@ -134,8 +139,13 @@ export function createMemoryFileSystem(
     }
   }
   return {
-    ...paths,
-    isSameEntry: undefined,
+    basename: paths.basename,
+    dirname: paths.dirname,
+    extname: paths.extname,
+    join: paths.join,
+    relative: paths.relative,
+    resolve: paths.resolve,
+    sep: paths.sep,
     peekText: (path) => {
       const data = entries.get(key(path))?.data
       return data && new TextDecoder().decode(data)

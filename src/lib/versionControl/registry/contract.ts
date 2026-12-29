@@ -1,4 +1,4 @@
-import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { ProjectSource } from '@src/lib/projectSession/address'
 import type { ProjectBinding } from '@src/lib/workspaces/scope'
 import { contract, Facet } from 'plankton'
 
@@ -11,12 +11,24 @@ export interface RevisionPage {
     current: boolean
   }[]
   nextCursor?: string
+  emptyMessage?: string
+}
+
+export interface ProjectSnapshot {
+  path: string
+  label: string
+  title?: string
+  defaultFile?: string
+  caseSensitive: boolean
+  signal: AbortSignal
+  release: () => void
 }
 
 /** Each provider owns its cursors and decides how to address a saved revision. */
 export interface VersionHistorySource {
   readonly owner?: string
   list(cursor: string | undefined, signal: AbortSignal): Promise<RevisionPage>
+  open(id: string, signal: AbortSignal): Promise<ProjectSnapshot>
   destination(id: string): ProjectBinding
   viewing?: string
 }
@@ -24,7 +36,8 @@ export interface VersionHistorySource {
 export interface VersionHistoryContribution {
   id: string
   label: string
-  bind(opening: OpenProjectSession): VersionHistorySource | undefined
+  /** Bind by address so a saved link can open before a session exists. */
+  bind(project: ProjectSource): VersionHistorySource | undefined
 }
 
 export const { versionHistorySourcesFacet } = contract({

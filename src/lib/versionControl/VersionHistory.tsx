@@ -68,14 +68,14 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
     const controller = new AbortController()
     const { cursor } = request
     void source.list(cursor, controller.signal).then(
-      ({ items, nextCursor }) => {
+      ({ items, nextCursor, emptyMessage }) => {
         if (controller.signal.aborted) return
         setHistory((previous) => {
           const merged = new Map(
             (cursor ? previous.items : []).map((v) => [v.id, v])
           )
           for (const version of items) merged.set(version.id, version)
-          return { items: [...merged.values()], nextCursor }
+          return { items: [...merged.values()], nextCursor, emptyMessage }
         })
         setStatus('ready')
       },
@@ -163,7 +163,7 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
           </div>
         )}
         {status === 'ready' && !history.items.length && (
-          <p className="p-2">No saved versions.</p>
+          <p className="p-2">{history.emptyMessage ?? 'No saved versions.'}</p>
         )}
         {status === 'ready' && history.nextCursor && (
           <ActionButton

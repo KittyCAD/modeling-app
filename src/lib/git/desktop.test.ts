@@ -1,0 +1,48 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gitVersions } from '@src/lib/git/desktop'
+import { expect, it, onTestFinished } from 'vitest'
+
+it('reads only committed regular files under the project, including binary blobs', async () => {
+  const repo = await mkdtemp(join(tmpdir(), 'zoo-git-'))
+  onTestFinished(() => rm(repo, { recursive: true, force: true }))
+  const project = join(repo, 'my project')
+  await mkdir(join(project, 'parts'), { recursive: true })
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=Zoo', '-c', 'user.email=test@example.com', ...args],
+      { cwd: repo, encoding: 'utf8' }
+    ).trim()
+  expect((await gitVersions.list(project)).items).toEqual([])
+  git('init', '--quiet')
+  expect((await gitVersions.list(project)).items).toEqual([])
+
+  const data = new Uint8Array([0, 10, 255, 13, 0])
+  await writeFile(join(project, 'parts', 'gear.bin'), data)
+  await writeFile(join(repo, 'outside'), 'other project')
+  git('add', '.')
+  // A symlink in the index needs no OS permission to create a link on disk.
+  git(
+    'update-index',
+    '--add',
+    '--cacheinfo',
+    '120000',
+    git('rev-parse', ':outside'),
+    'my project/link'
+  )
+  git('commit', '--no-gpg-sign', '-m', 'Add gear')
+  const { items } = await gitVersions.list(project)
+  expect(items).toMatchObject([{ title: 'Add gear', current: true }])
+  expect(await gitVersions.read(project, items[0].id)).toEqual([
+    { relativePath: 'parts/gear.bin', data },
+  ])
+  await expect(gitVersions.read(project, 'HEAD')).rejects.toThrow(
+    'full Git commit ID'
+  )
+  await expect(
+    gitVersions.read(project, git('rev-parse', 'HEAD^{tree}'))
+  ).rejects.toThrow()
+})

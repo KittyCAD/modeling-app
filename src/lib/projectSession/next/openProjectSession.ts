@@ -1,3 +1,4 @@
+import fsZds from '@src/lib/fs-zds'
 import { batch } from '@preact/signals-core'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
@@ -22,10 +23,12 @@ import type {
   ProjectSettingsTarget,
 } from '@src/lib/settings/project'
 import { isErr } from '@src/lib/trap'
+import type { ProjectSnapshot } from '@src/lib/versionControl/registry/contract'
 
 type OpeningInputs = {
   projects: ProjectSessionService
   files: Parameters<typeof readProject>[0]
+  openVersion: (id: string) => Promise<ProjectSnapshot>
   ownsServices: () => boolean
   libraries: () => readonly ProjectLibrarySetting[]
   prepare: (
@@ -44,12 +47,10 @@ type OpeningResult = OpenProjectSession | 'superseded'
 /** Reuse a live opening for the same source and revision. Only the caller decides
  * where to navigate if the provider or retained opening disappears during IO. */
 export async function openProjectSession(
-  source:
+  source: (
     | LocalProjectAddress
-    | (CloudProjectAddress & {
-        cloud: CloudStorageService
-        versionId?: string
-      }),
+    | (CloudProjectAddress & { cloud: CloudStorageService })
+  ) & { versionId?: string },
   target: ProjectTarget,
   signal: AbortSignal,
   inputs: OpeningInputs
@@ -72,7 +73,11 @@ export async function openProjectSession(
   if (opening) {
     // Inactive local openings miss filesystem events. Refresh the tree before
     // resolving the entrypoint or a link, preserving edits made during the read.
-    if (source.type === 'local' && projects.currentSession.peek() !== opening) {
+    if (
+      source.type === 'local' &&
+      !source.versionId &&
+      projects.currentSession.peek() !== opening
+    ) {
       const previous = opening.project.peek().contents
       const contents = await getProjectContents(
         inputs.files,
@@ -98,19 +103,24 @@ export async function openProjectSession(
     if (!ownsServices() || opening.signal.aborted) return 'superseded'
     return finishOpening(opening, file, settings)
   }
-  if (source.type === 'cloud' && source.versionId) {
-    const { cloud, projectId, versionId } = source
-    const snapshot = await cloud.versions.open(projectId, versionId, signal)
+  if (source.versionId !== undefined) {
+    const { versionId } = source
+    const snapshot = await inputs.openVersion(versionId)
     let owner: OpenProjectSession | undefined
     try {
       const loaded = await readProject(inputs.files, snapshot.path, {
         signal,
+        fallbackTitle:
+          source.type === 'local' ? fsZds.basename(source.path) : undefined,
       })
       return await startSession(
         {
           ...loaded,
           version: {
-            origin: { type: 'cloud', projectId },
+            origin:
+              source.type === 'cloud'
+                ? { type: 'cloud', projectId: source.projectId }
+                : { type: 'local', path: source.path },
             versionId,
             label: snapshot.label,
             signal: snapshot.signal,

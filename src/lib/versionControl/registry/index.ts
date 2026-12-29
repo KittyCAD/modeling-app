@@ -1,5 +1,6 @@
 import { computed } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { VersionHistory } from '@src/lib/versionControl/VersionHistory'
 import { versionHistorySourcesFacet } from '@src/lib/versionControl/registry/contract'
 import {
@@ -24,12 +25,17 @@ export default factory({
         const contributions = providers.value
         const sources = useMemo(
           () =>
-            computed(() =>
-              contributions.flatMap((provider) => {
-                const source = provider.bind(opening)
+            computed(() => {
+              const project = opening.project.peek()
+              const address = {
+                ...projectOrigin(project),
+                versionId: project.version?.versionId,
+              }
+              return contributions.flatMap((provider) => {
+                const source = provider.bind(address)
                 return source ? [{ provider, source }] : []
               })
-            ),
+            }),
           [contributions, opening]
         )
         return createElement(VersionHistory, {

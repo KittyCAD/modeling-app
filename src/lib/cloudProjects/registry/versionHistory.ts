@@ -1,7 +1,6 @@
 import { cloudRevisionLabel } from '@src/lib/cloudProjects/revisionLabel'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { VersionHistoryContribution } from '@src/lib/versionControl/registry/contract'
-import { cloudProjectId } from '@src/lib/projectSession/next/types'
 
 export function cloudVersionHistory(
   versions: CloudStorageService['versions']
@@ -9,13 +8,13 @@ export function cloudVersionHistory(
   return {
     id: 'cloudProjects',
     label: 'Zoo Cloud',
-    bind(opening) {
-      const project = opening.project.peek()
-      const id = cloudProjectId(project)
-      if (!id) return
+    bind(project) {
+      if (project.type !== 'cloud') return
+      const id = project.projectId
       return {
         owner: versions.accountId.value,
-        viewing: project.version?.versionId,
+        viewing: project.versionId,
+        open: (versionId, signal) => versions.open(id, versionId, signal),
         async list(cursor, signal) {
           const page = await versions.list(id, cursor, signal)
           return {

@@ -28,6 +28,7 @@ it('keeps the first page on failure and retries the same cursor without duplicat
             provider: { id: 'test', label: 'Test' },
             source: {
               list,
+              open: vi.fn(),
               viewing: 'older',
               destination: (id) => ({
                 scope: 'project',
@@ -72,11 +73,11 @@ it('keeps cursors and pending results separate when switching history sources', 
         sources={[
           {
             provider: { id: 'cloud', label: 'Cloud' },
-            source: { list: first, destination },
+            source: { list: first, destination, open: vi.fn() },
           },
           {
             provider: { id: 'other', label: 'Other' },
-            source: { list: second, destination },
+            source: { list: second, destination, open: vi.fn() },
           },
         ]}
       />
