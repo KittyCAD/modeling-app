@@ -314,6 +314,115 @@ test(
   }
 )
 
+const aquariumUrl = `/project/${projectId}?version=aquarium`
+const publishedCode = '@settings(kclVersion = 3.0)\nwidth = 42\n'
+
+async function mockPublication(
+  context: BrowserContext,
+  username: string,
+  files: Record<string, string>
+) {
+  const project = `**/projects/public/${projectId}`
+  const json = { id: projectId, title: 'Published plate', owner: { username } }
+  await context.route(project, (route) => route.fulfill({ json }))
+  await context.route(`${project}/download**`, async (route) =>
+    route.fulfill({
+      contentType: 'application/zip',
+      body: await zipProject(files),
+    })
+  )
+}
+
+async function expectCode(page: Page, width: number, editable: boolean) {
+  await openPane(page, 'code')
+  await expect.poll(() => readEditorCode(page)).toContain(`width = ${width}`)
+  const editor = page.locator('.cm-content').first()
+  await expect(editor).toHaveAttribute('contenteditable', String(editable))
+}
+
+test(
+  'copies the viewed Aquarium publication only on request',
+  { tag: ['@web', '@default-workspace'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context, { startEmpty: true })
+    const files = {
+      // With no configured default, the publication opens the first KCL file in the ZIP.
+      'parts/plate.kcl': publishedCode,
+      'a.kcl': '@settings(kclVersion = 3.0)\n',
+      '.zoo/thumbnail.png': 'cached',
+    }
+    await mockPublication(context, remote.user.username, files)
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(`/?project-id=${projectId}&ask-open-desktop=true`)
+    const copy = page
+      .getByRole('region', { name: 'Workspace status' })
+      .getByRole('button', { name: 'Create an editable copy' })
+    await expect(copy).toBeVisible({ timeout: 30_000 })
+    const file = 'file=parts%2Fplate.kcl'
+    await expect(page).toHaveURL(`${aquariumUrl}&${file}`)
+    await expectCode(page, 42, false)
+    expect(remote.creates).toEqual([])
+    expect(remote.downloads).toEqual([])
+    files['parts/plate.kcl'] = publishedCode.replace('42', '55')
+    await copy.click()
+    await expect.poll(() => remote.creates).toHaveLength(1)
+    const [created] = remote.creates
+    expect(created.title).toBe('Published plate')
+    expect(created.files['parts/plate.kcl']).toBe(publishedCode)
+    expect(created.files['.zoo/thumbnail.png']).toBeUndefined()
+    await expect(page).toHaveURL(`/project/${created.id}?${file}`)
+    await expectCode(page, 42, true)
+    expect(remote.uploads).toEqual([])
+    await page.goto(aquariumUrl)
+    await expectCode(page, 55, false)
+    await paneRegion(page, 'code')
+      .getByRole('combobox', { name: 'Area type' })
+      .fill('Version history')
+    await page.getByRole('option', { name: 'Version history' }).click()
+    await expect(page.getByTestId('area-versionControl.history')).toHaveText(
+      'No version history available for this project.'
+    )
+  }
+)
+
+test(
+  'an Aquarium link lets anyone with edit access open the working copy',
+  { tag: ['@web'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    remote.project.files['main.kcl'] = publishedCode
+    const editable = {
+      ...cloudProjectResponse(remote.project),
+      access: { can_edit: true },
+    }
+    await context.route(
+      (url) => url.pathname === '/user/projects',
+      (route) => route.fulfill({ json: { items: [editable], next_page: null } })
+    )
+    await mockPublication(context, 'maker', { 'main.kcl': publishedCode })
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(aquariumUrl)
+    const draft = page.getByRole('button', { name: 'Open working copy' })
+    await expect(draft).toBeVisible({ timeout: 30_000 })
+    await expectCode(page, 42, false)
+    expect(
+      remote.downloadRequests.flatMap((request) => request.paths)
+    ).not.toContain('main.kcl')
+
+    remote.project.revision = '2'
+    remote.project.files['main.kcl'] = publishedCode.replace('42', '55')
+    await draft.click()
+    await expect(page).toHaveURL(
+      (url) => isProjectUrl(url) && !url.searchParams.has('version')
+    )
+    await expectCode(page, 55, true)
+    expect(remote.creates).toEqual([])
+    expect(remote.uploads).toEqual([])
+  }
+)
+
 async function mockReadOnlyCloudProject(context: BrowserContext) {
   await mockClientErrorReports(context)
   const remote = await mockCloudStorage(context)

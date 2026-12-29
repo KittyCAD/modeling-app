@@ -1,3 +1,4 @@
+import { AQUARIUM_VERSION, PROJECT_ID_QUERY_PARAM } from '@src/lib/constants'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 const HOME = '/home'
 
@@ -50,13 +51,25 @@ export function readBookmark<T extends { pathname: string; search: string }>(
   const pathname = match ? (match[1] ?? HOME) : input.pathname
   const library = /^\/library\/([^/]+)\/?$/.exec(pathname)
   const params = new URLSearchParams(input.search)
+  const hadDesktopPrompt = params.has('ask-open-desktop')
+  params.delete('ask-open-desktop')
+  const projectId = params.get(PROJECT_ID_QUERY_PARAM)
+  if (projectId && [PATHS.INDEX, HOME, `${HOME}/`].includes(pathname)) {
+    params.delete(PROJECT_ID_QUERY_PARAM)
+    params.set('version', AQUARIUM_VERSION)
+    return {
+      ...input,
+      pathname: projectRoute({ type: 'cloud', projectId }),
+      search: '?' + params.toString(),
+    }
+  }
   // Shared job links used to include the source project's identity. Resolve
   // the job before trying to open a project the recipient may not have.
   const job =
     /^\/project\/[^/]+\/?$/.test(pathname) &&
     params.get('workspace') === 'manufacture' &&
     params.has('job')
-  if (!match && !library && !job) return input
+  if (!match && !library && !job && !hadDesktopPrompt) return input
   if (job) {
     params.delete('file')
     params.delete('version')
@@ -77,7 +90,7 @@ export function readBookmark<T extends { pathname: string; search: string }>(
   return {
     ...input,
     pathname: library || job ? HOME : pathname,
-    search: '?' + params.toString(),
+    search: params.size ? '?' + params.toString() : '',
   }
 }
 

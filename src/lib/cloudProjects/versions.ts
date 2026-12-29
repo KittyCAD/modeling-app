@@ -1,5 +1,6 @@
 import { cloudRevisionLabel } from '@src/lib/cloudProjects/revisionLabel'
 import { computed, effect } from '@preact/signals-core'
+import { AQUARIUM_VERSION } from '@src/lib/constants'
 import { hydrateCloudProject } from '@src/lib/cloudProjects/runtime'
 import {
   downloadRemoteProjectArchive,
@@ -9,6 +10,7 @@ import {
 import { parseProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import type { CloudApiConfig } from '@src/lib/cloudProjects/runtime/types'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
+import { isErr } from '@src/lib/trap'
 import { createVersionMount } from '@src/lib/versionControl/versionMount'
 
 export function createCloudVersions(
@@ -32,16 +34,12 @@ export function createCloudVersions(
     })
   }
 
-  async function open(
+  async function downloadSaved(
+    session: CloudApiConfig,
     projectId: string,
     versionId: string,
     signal: AbortSignal
   ) {
-    stop ??= observeOwner()
-    const session = config()
-    const lifetime = owner.signal
-    signal = AbortSignal.any([signal, lifetime])
-    signal.throwIfAborted()
     const version = await getRemoteProjectVersion(
       session,
       { id: projectId },
@@ -60,6 +58,28 @@ export function createCloudVersions(
     )
     signal.throwIfAborted()
     const files = await parseProjectArchive(archive)
+    return {
+      files,
+      label: cloudRevisionLabel(versionId),
+      title: version.title,
+      defaultFile: version.entrypoint_path,
+    }
+  }
+
+  async function open(
+    projectId: string,
+    versionId: string,
+    signal: AbortSignal
+  ) {
+    stop ??= observeOwner()
+    const session = config()
+    const lifetime = owner.signal
+    signal = AbortSignal.any([signal, lifetime])
+    signal.throwIfAborted()
+    const { files, ...metadata } =
+      versionId === AQUARIUM_VERSION
+        ? await downloadPublished(projectId, signal)
+        : await downloadSaved(session, projectId, versionId, signal)
     signal.throwIfAborted()
     const snapshot = await snapshots.open(signal, lifetime, (memory, path) =>
       hydrateCloudProject(memory, path, files)
@@ -70,11 +90,27 @@ export function createCloudVersions(
         new Error('The cloud account changed while opening this version.')
       )
     }
+    return { ...snapshot, ...metadata }
+  }
+
+  async function downloadPublished(projectId: string, signal: AbortSignal) {
+    const { getProjectNameById, downloadProjectById } = await import(
+      '@src/lib/cloudProjects/runtime/project'
+    )
+    const title = await getProjectNameById(projectId, signal)
+    if (isErr(title)) return Promise.reject(title)
+    signal.throwIfAborted()
+    const download = await downloadProjectById(projectId, signal)
+    if (isErr(download)) return Promise.reject(download)
+    const files = download.files.map((file) => ({
+      relativePath: file.requestedFileName,
+      data: file.requestedData,
+    }))
     return {
-      ...snapshot,
-      label: cloudRevisionLabel(versionId),
-      title: version.title,
-      defaultFile: version.entrypoint_path,
+      files,
+      label: AQUARIUM_VERSION,
+      title,
+      defaultFile: download.entrypointFilePath,
     }
   }
 

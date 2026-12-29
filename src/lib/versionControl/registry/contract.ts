@@ -34,16 +34,21 @@ export interface ProjectSnapshot {
 export interface VersionHistorySource {
   readonly owner?: string
   list(cursor: string | undefined, signal: AbortSignal): Promise<RevisionPage>
-  open(id: string, signal: AbortSignal): Promise<ProjectSnapshot>
   destination(id: string): ProjectBinding
   viewing?: string
+}
+
+export interface ProjectVersions {
+  open(id: string, signal: AbortSignal): Promise<ProjectSnapshot>
+  /** Published snapshots can open without exposing the project's history. */
+  history?: VersionHistorySource
 }
 
 export interface VersionHistoryContribution {
   id: string
   label: string
   /** Bind by address so a saved link can open before a session exists. */
-  bind(project: ProjectSource): VersionHistorySource | undefined
+  bind(project: ProjectSource): ProjectVersions | undefined
 }
 
 export const { versionHistorySourcesFacet } = contract({

@@ -1,6 +1,10 @@
 import { Disclosure } from '@headlessui/react'
 import type { Diagnostic } from '@codemirror/lint'
-import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
+import type {
+  Group,
+  Operation,
+  OpKclValue,
+} from '@rust/kcl-lib/bindings/Operation'
 import type { ComponentProps, ReactNode } from 'react'
 import { memo, useMemo } from 'react'
 import type { ContextMenu } from '@src/components/ContextMenu'
@@ -8,12 +12,17 @@ import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { VisibilityToggle } from '@src/components/VisibilityToggle'
 import { RowItemWithIconMenuAndToggle } from '@src/components/RowItemWithIconMenuAndToggle'
 import { toUtf16 } from '@src/lang/errors'
-import { ROOT_MODULE_ID, type OperationsByModule } from '@src/lang/wasm'
+import {
+  ROOT_MODULE_ID,
+  type OperationsByModule,
+  type Program,
+} from '@src/lang/wasm'
 import {
   buildOperationTree,
   getOperationTreeNodeKey,
   isOperationTreeBranch,
   type OperationTreeNode,
+  type FunctionDefinition,
 } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
   getOperationIcon,
@@ -34,18 +43,24 @@ interface TreeRow {
 interface TreeRowContext {
   code: string
   renderRow?: (row: TreeRow) => ReactNode
+  renderDefinition?: (definition: FunctionDefinition) => ReactNode
   liveActiveModuleId?: number | null
 }
 
 export function FeatureTreeRows({
   operations,
+  program,
+  renderDefinition,
   code,
   renderRow,
   liveActiveModuleId,
-}: TreeRowContext & { operations: OperationsByModule }) {
+}: TreeRowContext & {
+  operations: OperationsByModule
+  program?: Program | null
+}) {
   const tree = useMemo(
-    () => buildOperationTree(operations, ROOT_MODULE_ID),
-    [operations]
+    () => buildOperationTree(operations, ROOT_MODULE_ID, program),
+    [operations, program]
   )
   if (!tree.length) {
     return null
@@ -59,6 +74,7 @@ export function FeatureTreeRows({
         <OperationTreeNodeItem
           key={getOperationTreeNodeKey(node, index)}
           node={node}
+          renderDefinition={renderDefinition}
           code={code}
           renderRow={renderRow}
           liveActiveModuleId={liveActiveModuleId}
@@ -97,7 +113,7 @@ export function OperationRow({
       {...props}
       icon={getOperationIcon(item)}
       name={getOperationLabel(item)}
-      type={item.type}
+      type={item.type === 'GroupBegin' ? item.group.type : item.type}
       customSuffix={
         item.type === 'ModuleInstance' && item.glob ? (
           <span className="text-3 text-xs">*</span>
@@ -347,6 +363,19 @@ const OperationTreeNodeItem = memo(function OperationTreeNodeItem({
     )
   }
 
+  if (node.type === 'FunctionDefinition') {
+    return props.renderDefinition ? (
+      props.renderDefinition(node)
+    ) : (
+      <OperationItemWrapper
+        name={node.name}
+        icon="function"
+        type="FunctionDefinition"
+        disabled
+      />
+    )
+  }
+
   // A plain ModuleInstance node (not a branch) is a deduplicated reference.
   // Clicking it should scroll to the expanded branch for that module.
   const referenceModuleId =
@@ -363,7 +392,7 @@ const OperationTreeNodeItem = memo(function OperationTreeNodeItem({
 
 export type OpValueProps = {
   name: string
-  type?: Operation['type']
+  type?: Operation['type'] | Group['type'] | FunctionDefinition['type']
   variableName?: string
   valueDetail?: {
     calculated: OpKclValue
@@ -424,6 +453,16 @@ export const OperationItemWrapper = memo(
                   {getOperationCalculatedDisplay(valueDetail.calculated)}
                 </code>
               </>
+            ) : null}
+            {type === 'FunctionDefinition' || type === 'FunctionCall' ? (
+              <span className="truncate text-xs text-2">
+                {type === 'FunctionCall'
+                  ? 'Function call'
+                  : 'Function definition'}
+                {type === 'FunctionCall' && variableName ? (
+                  <> &middot; {name}()</>
+                ) : null}
+              </span>
             ) : null}
             {customSuffix ?? null}
           </>

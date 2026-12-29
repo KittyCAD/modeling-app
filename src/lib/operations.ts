@@ -3691,7 +3691,7 @@ export function getOperationIcon(op: Operation): CustomIconName {
       return 'make-variable'
     case 'GroupBegin':
       if (op.group.type === 'FunctionCall') {
-        return 'function'
+        return 'functionCall'
       }
       return 'sketch'
     case 'ModuleInstance':
@@ -3726,8 +3726,16 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
       return `${op.enum_name}::${op.variant}`
     case 'Bool':
       return String(op.value)
-    case 'Number':
-      return isNonNullable(op.value) ? op.value.toPrecision(5) : ''
+    case 'Number': {
+      if (!isNonNullable(op.value)) return ''
+      const value = op.value.toPrecision(5)
+      const unit = op.ty?.type === 'Known' ? op.ty.value : undefined
+      if (unit?.type === 'Length') return value + unit.value
+      if (unit?.type === 'Angle') {
+        return value + (unit.value === 'degrees' ? 'deg' : 'rad')
+      }
+      return value
+    }
     case 'Helix':
     case 'Sketch':
     case 'Part':

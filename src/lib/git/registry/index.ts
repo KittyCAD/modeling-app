@@ -19,18 +19,20 @@ function gitHistory(
       if (project.type !== 'local') return
       const { path } = project
       return {
-        viewing: project.versionId,
-        async list(cursor, signal) {
-          const request = AbortSignal.any([signal, lifetime])
-          request.throwIfAborted()
-          const page = await git.list(path, cursor)
-          request.throwIfAborted()
-          return page
+        history: {
+          viewing: project.versionId,
+          async list(cursor, signal) {
+            const request = AbortSignal.any([signal, lifetime])
+            request.throwIfAborted()
+            const page = await git.list(path, cursor)
+            request.throwIfAborted()
+            return page
+          },
+          destination: (versionId) => ({
+            scope: 'project',
+            project: { kind: 'local', path, versionId },
+          }),
         },
-        destination: (versionId) => ({
-          scope: 'project',
-          project: { kind: 'local', path, versionId },
-        }),
         async open(id, signal) {
           signal.throwIfAborted()
           lifetime.throwIfAborted()

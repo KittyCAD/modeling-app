@@ -32,7 +32,7 @@ export default factory({
                 versionId: project.version?.versionId,
               }
               return contributions.flatMap((provider) => {
-                const source = provider.bind(address)
+                const source = provider.bind(address)?.history
                 return source ? [{ provider, source }] : []
               })
             }),

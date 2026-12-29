@@ -36,7 +36,7 @@ it('retires snapshots and late results when the Git provider is replaced', async
   const source = providers.value[0].bind(address)!
   const signal = new AbortController().signal
   const saved = await source.open('old', signal)
-  const pending = source.list(undefined, signal)
+  const pending = source.history!.list(undefined, signal)
   expect(mounts.value).toHaveLength(1)
   await registry.replace(extensions, [])
   expect(saved.signal.aborted).toBe(true)
@@ -51,7 +51,7 @@ it('retires snapshots and late results when the Git provider is replaced', async
     name: 'AbortError',
   })
   expect(read).toHaveBeenCalledOnce()
-  await expect(replacement.list(undefined, signal)).resolves.toEqual({
+  await expect(replacement.history!.list(undefined, signal)).resolves.toEqual({
     items: [],
   })
 })
