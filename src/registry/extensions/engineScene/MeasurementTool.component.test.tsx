@@ -172,7 +172,13 @@ it.each(['mounted', 'replaced'])(
     fireEvent.click(screen.getByRole('button', { name: 'Measure' }))
 
     const close = await within(stream).findByRole('button', { name: /Close/ })
-    expect(await within(stream).findByText('No selection.')).toBeVisible()
+    const details = within(stream).getByRole('region', {
+      name: 'Measurement details',
+    })
+    expect(details).toHaveClass('overflow-y-auto')
+    expect(details).toHaveAttribute('tabindex', '0')
+    expect(details).not.toContainElement(close)
+    expect(await within(details).findByText('No selection.')).toBeVisible()
     fireEvent.click(close)
     expect(
       within(stream).queryByRole('button', { name: /Close/ })
