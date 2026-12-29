@@ -1,7 +1,7 @@
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
-import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
+import { IMPORT_PROJECT_COMMAND } from '@src/lib/projectLibraries/commands/importProject'
 import { libraryNavigation } from '@src/lib/home/navigation'
 import {
   type ProjectLibrary,

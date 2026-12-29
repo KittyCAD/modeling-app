@@ -31,7 +31,7 @@ import projectLibraries from '@src/lib/projectLibraries/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
-import { createProjectCommands } from '@src/lib/homeProjects/commands'
+import { createProjectCommands } from '@src/lib/projectLibraries/commands'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import {
   projectCatalogEntriesFacet,
@@ -147,6 +147,23 @@ async function setup() {
   return { start, add, user, isLoggedIn, disk, readdir }
 }
 
+function projectPicker() {
+  const command = createProjectCommands({
+    projectOperations: registry.required(projectOperationsService),
+    projectLibraries: registry.required(projectLibrariesService),
+    getProjectCatalogEntries: () => registry.get(projectCatalogEntriesFacet),
+    getCreateProjectLibraryTargets: () => [],
+    projectSession: { openFile: vi.fn() },
+    navigateToProject: vi.fn(),
+    getDefaultProjectUnits: () => 'mm',
+  }).find((command) => command.name === 'Import file from URL')
+  const picker = command?.args?.projectName
+  if (picker?.inputType !== 'options' || typeof picker.options !== 'function')
+    throw new Error('Missing dynamic project picker')
+  const options = picker.options
+  return { options: () => options({ argumentsToSubmit: {} }) }
+}
+
 it('browses, searches and refreshes after restart without listing even the library root', async () => {
   const { start, add, disk, readdir } = await setup()
   await add('Bracket')
@@ -177,20 +194,10 @@ it('browses, searches and refreshes after restart without listing even the libra
     const readFile = disk.readFile.bind(disk)
     const read = vi.spyOn(disk, 'readFile')
     const stat = vi.spyOn(disk, 'stat')
-    const command = createProjectCommands({
-      projectOperations: registry.required(projectOperationsService),
-      projectLibraries: registry.required(projectLibrariesService),
-      projectSession: { openFile: vi.fn() },
-      navigateToProject: vi.fn(),
-      getDefaultProjectUnits: () => 'mm',
-    }).find((command) => command.name === 'Import file from URL')
-    const picker = command?.args?.projectName
-    if (picker?.inputType !== 'options' || typeof picker.options !== 'function')
-      throw new Error('Missing dynamic project picker')
-    const options = picker.options
-    const choices = () => options({ argumentsToSubmit: {} })
+    const picker = projectPicker()
     expect(
-      choices()
+      picker
+        .options()
         .map((p) => p.name)
         .sort()
     ).toEqual(['Bracket', 'Plate'])
@@ -231,8 +238,11 @@ it('browses, searches and refreshes after restart without listing even the libra
     expect(
       read.mock.calls.filter(([path]) => path.endsWith('projects-v1.json'))
     ).toHaveLength(2)
-    expect(choices()).toContainEqual(
-      expect.objectContaining({ value: 'Bracket', name: 'Bracket revision' })
+    expect(picker.options()).toContainEqual(
+      expect.objectContaining({
+        value: 'local:/Parts/Bracket',
+        name: 'Bracket revision',
+      })
     )
     await screen.findByText('Bracket revision')
     expect(readdir).not.toHaveBeenCalled()
@@ -256,8 +266,8 @@ it('switches Home and command listings with the account and discards signed-out 
     await start()
     discover()
     await screen.findByRole('button', { name: /Bracket/ })
-    const commands = registry.required(projectLibrariesService)
-    expect(commands.localProjects).toHaveLength(1)
+    const picker = projectPicker()
+    expect(picker.options()).toHaveLength(1)
     expect(
       disk.peekText(
         '/user/resources/known-projects/zoo.dev/alex/projects-v1.json'
@@ -267,10 +277,10 @@ it('switches Home and command listings with the account and discards signed-out 
     act(() => {
       user.value = { ...user.value, id: 'sam' }
     })
-    expect(commands.localProjects).toEqual([])
+    expect(picker.options()).toEqual([])
     await settled()
     expect(screen.queryByText('Bracket')).toBeNull()
-    expect(commands.localProjects).toEqual([])
+    expect(picker.options()).toEqual([])
     expect(readdir).not.toHaveBeenCalled()
     await add('Plate')
     discover()
@@ -300,7 +310,7 @@ it('switches Home and command listings with the account and discards signed-out 
       isLoggedIn.value = false
     })
     await settled()
-    expect(commands.localProjects).toEqual([])
+    expect(picker.options()).toEqual([])
     expect(readdir).not.toHaveBeenCalled()
   } finally {
     cleanup()
@@ -332,7 +342,7 @@ it('keeps an in-flight discovery with the account that requested it', async () =
     })
     pending.resolve(['Bracket'])
     await expect(discovery).resolves.toBe(1)
-    expect(registry.required(projectLibrariesService).localProjects).toEqual([])
+    expect(projectPicker().options()).toEqual([])
     expect(screen.queryByText('Bracket')).toBeNull()
     act(() => {
       user.value = { ...user.value, id: 'alex' }
@@ -396,13 +406,13 @@ it('persists a provider rename and forgets a deleted project across restart', as
       await libraries.whenLocalProjectsReady()
     })
     expect(disk.peekText('/Parts/Bracket/project.toml')).toContain('Fixture')
-    expect(libraries.localProjects).toMatchObject([{ title: 'Fixture' }])
+    expect(projectPicker().options()).toMatchObject([{ name: 'Fixture' }])
     await screen.findByRole('button', { name: /Fixture/ })
     await act(async () => {
       await libraries.delete(registry.get(projectCatalogEntriesFacet)[0])
       await libraries.whenLocalProjectsReady()
     })
-    await waitFor(() => expect(libraries.localProjects).toEqual([]))
+    await waitFor(() => expect(projectPicker().options()).toEqual([]))
     first.unmount()
     await registry.dispose()
     // Reusing the old path must not resurrect a forgotten entry.

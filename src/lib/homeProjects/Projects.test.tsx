@@ -137,7 +137,7 @@ beforeEach(async () => {
     provide(projectLibrariesService, {
       projectDirectoryPath: '',
       defaultProjectName: 'untitled',
-      localProjects: [],
+      captureOwner: () => () => true,
       whenLocalProjectsReady: vi.fn(),
       refreshProjects: vi.fn(),
       ...withProjectProgress({

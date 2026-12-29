@@ -9,7 +9,7 @@ import {
   type ProjectImportSource,
   projectImportSourceFromDrop,
   projectImportSourceFromZip,
-} from '@src/lib/homeProjects/importProject'
+} from '@src/lib/projectLibraries/commands/importProject'
 import { webSafePathSplit } from '@src/lib/pathUtils'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'

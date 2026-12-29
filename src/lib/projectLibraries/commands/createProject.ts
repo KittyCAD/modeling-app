@@ -9,9 +9,9 @@ import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import {
+  type BaseUnit,
   baseUnitLabels,
   baseUnitsUnion,
-  type BaseUnit,
 } from '@src/lib/settings/settingsTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type { ProjectLibraryTypeOperations } from '@src/lib/projectLibraries/registry/contract'
@@ -23,6 +23,8 @@ export interface ProjectDetails {
 }
 
 export interface CreateProjectLibraryTarget {
+  /** A library ID and path may be reused by a different signed-in account. */
+  isCurrentOwner?: () => boolean
   library: ProjectLibrary
   createProject: NonNullable<ProjectLibraryTypeOperations['createProject']>
 }
@@ -56,7 +58,7 @@ export function createProjectForm({
   commandBarAnchor,
   onSubmit,
 }: {
-  getTargets?: () => readonly CreateProjectLibraryTarget[]
+  getTargets: () => readonly CreateProjectLibraryTarget[]
   getCurrentLibraryId?: () => string | undefined
   getDefaultUnits: () => BaseUnit
   defaultTitle?: () => string
@@ -64,11 +66,11 @@ export function createProjectForm({
   onSubmit: (details: ProjectDetails) => unknown
 }): Command {
   const options = () =>
-    getTargets?.().map(({ library }) => ({
+    getTargets().map(({ library }) => ({
       name: getLibraryDestinationLabel(library),
       value: library.id,
       isCurrent: false,
-    })) ?? []
+    }))
   return {
     scopes: GLOBAL_COMMAND_SCOPES,
     icon: 'folder',
@@ -141,7 +143,7 @@ function projectName(title: string, fallback: string) {
   return name
 }
 
-export function newProjectInput(
+function newProjectInput(
   details: ProjectDetails,
   defaultName: string,
   defaultUnits: BaseUnit
@@ -167,15 +169,38 @@ export function newProjectInput(
   }
 }
 
+/** A missing selection can use the default. A vanished selection must never redirect a write. */
+export function createTarget(
+  targets: readonly CreateProjectLibraryTarget[],
+  libraryId: unknown
+) {
+  return libraryId === undefined || libraryId === ''
+    ? targets[0]
+    : targets.find(({ library }) => library.id === libraryId)
+}
+
+/** Reacquire the provider after an asynchronous read without redirecting the import. */
+export function resolveImportTarget(
+  targets: readonly CreateProjectLibraryTarget[],
+  captured: CreateProjectLibraryTarget
+) {
+  if (captured.isCurrentOwner && !captured.isCurrentOwner()) return
+  const destination = captured.library
+  return targets.find(
+    ({ library }) =>
+      library.id === destination.id &&
+      library.path === destination.path &&
+      library.type === destination.type
+  )
+}
+
 export async function createProjectInLibrary(
   details: ProjectDetails,
   targets: readonly CreateProjectLibraryTarget[],
   defaultName: string,
   defaultUnits: BaseUnit
 ) {
-  const target = details.libraryId
-    ? targets.find(({ library }) => library.id === details.libraryId)
-    : targets[0]
+  const target = createTarget(targets, details.libraryId)
   if (!target)
     return new Error(
       details.libraryId
@@ -185,4 +210,16 @@ export async function createProjectInLibrary(
   const input = newProjectInput(details, defaultName, defaultUnits)
   if (input instanceof Error) return input
   return target.createProject.run({ library: target.library, ...input })
+}
+
+/** URL launches choose a destination before downloading and reacquire its provider before writing. */
+export function captureLaunchDestination(
+  getTargets: () => readonly CreateProjectLibraryTarget[]
+) {
+  const destination = getTargets()[0]
+  if (!destination)
+    return new Error('No writable project library is available.')
+  return () =>
+    resolveImportTarget(getTargets(), destination) ??
+    new Error('The selected project library is no longer available.')
 }

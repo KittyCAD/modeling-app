@@ -71,7 +71,6 @@ export default function projectLibrariesRegistryService(
                 getDefaultProjectName: () =>
                   settingsInputs.settingsService.required().get().projects
                     .defaultProjectName.current,
-                getEntries,
                 waitForDirectoryProjects,
                 refreshProject: () =>
                   projectSessionInputs.projectSession
@@ -80,6 +79,12 @@ export default function projectLibrariesRegistryService(
                 navigateHome: () =>
                   routerInputs.routerService.required().navigate(PATHS.HOME),
               }),
+              {
+                captureOwner: () => {
+                  const captured = owner.peek()
+                  return () => captured === owner.peek()
+                },
+              },
               createLibraryProjectOperations({
                 getOwner: () => owner.peek(),
                 getSession,

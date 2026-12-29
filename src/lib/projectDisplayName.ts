@@ -11,34 +11,6 @@ export function getProjectDisplayName(
   return project.title?.trim() || project.name || 'project'
 }
 
-export function getProjectDirectoryOptions(
-  projects: readonly Pick<Project, 'name' | 'title'>[] | undefined,
-  {
-    defaultValue,
-  }: {
-    defaultValue?: string
-  } = {}
-) {
-  return (
-    projects?.map((project) => ({
-      name: getProjectDisplayName(project),
-      value: project.name,
-      isCurrent: project.name === defaultValue,
-    })) ?? []
-  )
-}
-
-export function getProjectOptionNameFromDirectoryName({
-  projects,
-  directoryName,
-}: {
-  projects: readonly Pick<Project, 'name' | 'title'>[] | undefined
-  directoryName: string
-}) {
-  const project = projects?.find((folder) => folder.name === directoryName)
-  return project ? getProjectDisplayName(project) : directoryName
-}
-
 /** Prefix ambiguous cloud titles so the distinction survives truncation. */
 export function projectLabels(
   entries: readonly { label: string; cloudId?: string }[]

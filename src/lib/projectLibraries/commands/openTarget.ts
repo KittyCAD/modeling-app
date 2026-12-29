@@ -1,11 +1,12 @@
 import { recentProjectHref } from '@src/lib/workspaces/tabs'
 export { recentProjectHref }
-import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
+
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 
 /** A Workspace can show an empty local project. The library handoff needs
  * an entry file, or a remote project the library can materialize first. */
-export function homeProjectOpenTarget(
+export function projectOpenTarget(
   project: ProjectCatalogEntry,
   actions: Pick<LibraryProjectOperations, 'canOpen'>,
   navigate?: (href: string, newTab?: boolean) => void | Promise<void>

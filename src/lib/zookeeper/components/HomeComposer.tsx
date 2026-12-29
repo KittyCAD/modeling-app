@@ -8,7 +8,7 @@ import {
   createProjectForm,
   createProjectInLibrary,
   type ProjectDetails,
-} from '@src/lib/homeProjects/createProject'
+} from '@src/lib/projectLibraries/commands/createProject'
 import {
   useCallback,
   useContext,

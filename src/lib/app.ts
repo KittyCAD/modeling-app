@@ -9,9 +9,9 @@ import { lspService } from '@src/lang/lsp/registry/contract'
 import { type BillingRegistryService, billingService } from '@src/lib/billing'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { createProjectCommands } from '@src/lib/homeProjects/commands'
+import { createProjectCommands } from '@src/lib/projectLibraries/commands'
+import { createImportProjectCommand } from '@src/lib/projectLibraries/commands/importProjectCommand'
 import { notificationsService } from '@src/lib/notifications/registry/contract'
-import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { setKclRuntimeFlagsOnWasm } from '@src/lib/kclRuntimeFlags'
 import { layoutService } from '@src/lib/layout/registry/contract'
@@ -486,6 +486,7 @@ export class App implements AppSubsystems {
       settings.app.libraries.current,
       libraryTypes
     )
+    const isCurrentOwner = this.projectLibraries.captureOwner()
     const targets = libraries.flatMap((library) => {
       const createProject = getProjectLibraryCreateProjectOperation(
         libraryTypes.get(library.type),
@@ -495,6 +496,7 @@ export class App implements AppSubsystems {
         ? [
             {
               library,
+              isCurrentOwner,
               createProject,
             },
           ]
@@ -525,10 +527,6 @@ export class App implements AppSubsystems {
                   this.registry.required(notificationsService).loading(message),
               },
               getTargets: this.getCreateProjectLibraryTargets,
-              cloudAccount: () =>
-                this.auth.isLoggedIn.peek()
-                  ? (this.auth.user.peek()?.id ?? this.auth.token.peek())
-                  : undefined,
               currentLibraryId: () => this.currentProjectLibraryIdSignal.value,
             })
           ),
@@ -540,10 +538,7 @@ export class App implements AppSubsystems {
             projectOperations: this.projectOperations,
             projectSession: this.projectSession,
             projectLibraries: this.projectLibraries,
-            getCurrentProjectDirectoryName: () =>
-              this.settings.actor.getSnapshot().context.currentProject?.name,
-            getCurrentProjectPath: () =>
-              this.settings.actor.getSnapshot().context.currentProject?.path,
+            getCurrentProjectPath: () => this.project?.path,
             getCurrentProjectLibraryId: () =>
               this.currentProjectLibraryIdSignal.value,
             getDefaultProjectUnits: () =>

@@ -1,8 +1,10 @@
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
+import { fileDestinations } from '@src/lib/projectLibraries/commands/fileDestinations'
 import { knownProjects } from '@src/lib/knownProjects/registry'
 import { factory, provide, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import type { KnownProjects } from '@src/lib/knownProjects/knownProjects'
-import { rememberVisits } from '@src/lib/projectLibraries/registry/visits'
+import projectLibraries from '@src/lib/projectLibraries/registry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createArrangement } from '@src/lib/workspaces/layout'
 import { homeComposer } from '@src/lib/workspaces/presets'
@@ -32,7 +34,7 @@ it('records an opened local folder outside any library only after its workspace 
           )
         )
       ),
-      rememberVisits,
+      projectLibraries,
       factory({
         dependencies: { current: knownProjects },
         create({ current }) {
@@ -55,6 +57,7 @@ it('records an opened local folder outside any library only after its workspace 
       projects.retain
     )
     expect(await known!.inDirectory('/Other')).toEqual([])
+    expect(registry.get(projectCatalogEntriesFacet)).toEqual([])
     tabs.connectSelection(() => ({
       entryKey: 'committed',
       tabId: tabs.activeId.value!,
@@ -68,6 +71,11 @@ it('records an opened local folder outside any library only after its workspace 
       .toEqual([
         { address: { type: 'local', path }, lastOpenedAt: expect.any(Number) },
       ])
+    const entries = registry.get(projectCatalogEntriesFacet)
+    expect(entries).toMatchObject([{ localProjectPath: path, libraryIds: [] }])
+    expect(fileDestinations('/Projects', entries, path)).toEqual([
+      { id: 'local:' + path, path, title: 'Part' },
+    ])
   } finally {
     await registry.dispose()
     tabs.dispose()

@@ -18,7 +18,8 @@ export function localCatalogEntries(
   libraries: readonly {
     libraryId: string
     projects: readonly DirectoryProjectSummary[]
-  }[]
+  }[],
+  active?: DirectoryProjectSummary
 ): ProjectCatalogEntryContribution[] {
   const folders = new Map<
     string,
@@ -33,6 +34,14 @@ export function localCatalogEntries(
     }
   }
 
+  // An unlisted open folder can receive files without joining a library.
+  if (active) {
+    const path = normalizeLibraryPath(active.path)
+    const listed = folders.get(path)
+    if (!listed) folders.set(path, { project: active, libraryIds: new Set() })
+    else if (!active.readWriteAccess)
+      listed.project = { ...listed.project, readWriteAccess: false }
+  }
   const copies = new Map<string, string[]>()
   for (const [path, { project }] of folders) {
     const id = project.projectId

@@ -23,7 +23,7 @@ import { canReadWriteDirectory } from '@src/lib/desktop'
 import {
   IMPORT_PROJECT_COMMAND,
   projectImportSourceFromDrop,
-} from '@src/lib/homeProjects/importProject'
+} from '@src/lib/projectLibraries/commands/importProject'
 import { isDesktop } from '@src/lib/isDesktop'
 import { PATHS } from '@src/lib/navigation/paths'
 import {

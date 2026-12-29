@@ -300,27 +300,20 @@ test.describe(
       await fileTreeFixture.openPane()
       await expect
         .poll(
-          async () =>
-            await page.evaluate(() => {
-              return {
-                hasFolders:
-                  window.app.projectLibraries.localProjects.length > 0,
-                pending: window.app.projectOperations.pending.value,
-              }
-            }),
+          () => page.evaluate(() => window.app.projectOperations.pending.value),
           {
             timeout: 30_000,
-            message: 'The initial project listing should complete',
+            message: 'The initial project operations should complete',
           }
         )
-        .toMatchObject({ hasFolders: true, pending: 0 })
+        .toBe(0)
 
       const filePaneScroll = page.getByTestId('file-pane-scroll-container')
       const partsFolder = filePaneScroll.getByRole('treeitem', {
         name: 'parts',
         exact: true,
       })
-      await expect(partsFolder).toBeVisible()
+      await expect(partsFolder).toBeVisible({ timeout: 30_000 })
       await partsFolder.click()
       const startingFilePath = await fs.join(
         dir,

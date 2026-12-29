@@ -23,10 +23,15 @@ The directory provider reads [known local projects](../knownProjects/knownProjec
 and contributes to the same [catalog](registry/catalog.ts) as Cloud Projects.
 Overlapping directory libraries share one entry per normalized folder path.
 Separate folders with a matching project ID stay distinct for copy warnings.
-Home, menus and chat read `projectCatalogEntriesFacet` directly. The command
-bar queries the local entries through
-`projectLibraries.localProjects`, scoped to writable destinations in the active
-directory. Relative paths distinguish nested projects with the same folder name.
+Home, menus, chat and [project commands](commands/index.ts) query
+`projectCatalogEntriesFacet`. Existing project arguments carry catalog IDs,
+including the legacy `projectName` file argument. Commands resolve the ID again
+before acting. A missing choice never becomes a folder name. **Open Folder**
+accepts an explicit unlisted path. Creation goes through a writable library provider.
+
+[File destinations](commands/fileDestinations.ts) include writable local projects
+under the active directory and the writable open project. Writes use the exact
+catalog path, so nested projects with the same name stay distinct.
 Entering Home, searching and opening a picker never list
 the library folder. The [directory scanner](directoryScanner.ts) checks known
 paths for availability, title and entrypoint hints. Missing paths stay in the
