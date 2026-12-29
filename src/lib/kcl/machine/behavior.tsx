@@ -87,6 +87,7 @@ export function machinePresentation(
       })
     },
     ...(isPlaywright() ? { playwrightModel: owner.model } : {}),
+    activateCommands: owner.commandSource.activate,
     FeatureTree: revealSource
       ? (props: ModelingFeatureTreeProps) => (
           <Suspense fallback={null}>

@@ -9684,27 +9684,6 @@ mod pattern3d_array_of_extrudes {
         super::execute(TEST_NAME).await
     }
 }
-mod chamfers_referencing_other_chamfers {
-    const TEST_NAME: &str = "chamfers_referencing_other_chamfers";
-
-    /// Test parsing KCL.
-    #[test]
-    fn parse() {
-        super::parse(TEST_NAME)
-    }
-
-    /// Test that parsing and unparsing KCL produces the original KCL input.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn unparse() {
-        super::unparse(TEST_NAME).await
-    }
-
-    /// Test that KCL is executed correctly.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn kcl_test_execute() {
-        super::execute(TEST_NAME).await
-    }
-}
 // These KCL 3.0 edge-cut fixtures hoist every edge lookup above the first cut,
 // since edge cuts are sent to the engine immediately.
 mod fillets_referencing_other_fillets_v3 {
@@ -10595,3 +10574,22 @@ block_simulation!(kcl4_blocks_pipe_implicit);
 block_simulation!(kcl4_blocks_pipe_local);
 block_simulation!(pipe_callback_kcl3);
 block_simulation!(sketch_block_compatibility_pipe);
+block_simulation!(kcl4_assembly_typed);
+block_simulation!(kcl4_assembly_names);
+block_simulation!(kcl4_assembly_version);
+block_simulation!(kcl4_assembly_reserved_forwarded);
+block_simulation!(kcl4_assembly_nested);
+block_simulation!(kcl4_assembly_reuse);
+block_simulation!(kcl4_assembly_pipeline);
+block_simulation!(kcl4_assembly_source_location);
+block_simulation!(kcl4_assembly_reserved_meta);
+block_simulation!(kcl4_assembly_wrong_type);
+block_simulation!(kcl4_assembly_missing_block);
+block_simulation!(kcl4_assembly_duplicate_block);
+block_simulation!(kcl4_assembly_object);
+block_simulation!(kcl4_assembly_exit);
+block_simulation!(kcl4_assembly_return);
+block_simulation!(kcl4_assembly_engine_queue);
+block_simulation!(kcl4_assembly_engine_query);
+block_simulation!(kcl4_assembly_engine_flush);
+block_simulation!(kcl4_assembly_mixed);

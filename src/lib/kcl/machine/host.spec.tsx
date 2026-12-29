@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
@@ -39,6 +40,7 @@ import {
   type MachineModelingOwner,
   openMachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
+import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { Themes } from '@src/lib/theme'
 import { SKETCH_SOLVE_ORIGIN_SPRITE } from '@src/machines/sketchSolve/originSprite'
@@ -235,9 +237,8 @@ it.each(['standalone', 'project'])(
       await failedRun(kcl('partial = 18\nbroken = missingValue'))
       expect(screen.getByRole('button', { name: /partial/ })).toBeVisible()
       expect(screen.queryByText('lastGood')).not.toBeInTheDocument()
-      expect(
-        screen.queryByRole('button', { name: 'View error' })
-      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'View error' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /Execute/ })).toBeNull()
       expect(execution.state.value.readOnly).toBe(true)
     } finally {
       projects.closeProject()
@@ -2180,7 +2181,7 @@ it('keeps model export available in a read-only project without enabling editing
       view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
         ?.machineActor
     ).toBe(owner.actor)
-    command.onSubmit({ type: 'step', up: 'y', scale: 'mm' })
+    await runCommand(command, { type: 'step', up: 'y', scale: 'mm' })
     await vi.waitFor(() => expect(exported).toHaveBeenCalled())
     owner.model.updateCodeEditor('disallowed edit')
     expect(view.view.editor.contents.peek()).toContain('answer = 42')
@@ -2430,3 +2431,48 @@ profile = sketch(on = XY) {
     await view.dispose()
   }
 })
+
+it.each(['streamed', 'local'] as const)(
+  'reports a failed %s Modeling command against the edited source until recovery',
+  async (presentation) => {
+    const opened = await openMachineTestView(presentation, undefined, {
+      linked: presentation === 'local',
+    })
+    const { owner, native } = opened
+    try {
+      owner.scene.machineInput.manager.started = true
+      const run = async (value: string) => {
+        owner.model.updateCodeEditor(
+          '@settings(kclVersion = 3.0)\nanswer = ' + value,
+          { shouldExecute: false, shouldWriteToDisk: false }
+        )
+        await owner.model.executeCode()
+      }
+      await run('missingValue')
+      const failure = native.machineFailure.peek()
+      expect(owner.model.errors[0]?.msg).toContain('missingValue')
+      expect(failure?.error).toBe(owner.model.errors[0])
+      assert(failure)
+      expect(
+        new TextDecoder().decode(
+          failure.failedSources.files.get(failure.failedSources.src)
+        )
+      ).toBe(opened.view.editor.contents.peek())
+      const source = opened.view.editor.contents.peek()
+      const failed = { ...failure, running: false, stale: true }
+      expect(executionDiagnostics(failed, source)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            severity: 'error',
+            from: source.indexOf('missingValue'),
+          }),
+        ])
+      )
+      await run('42')
+      expect(native.machineFailure.peek()).toBeUndefined()
+      expect(native.failed.peek()).toBe(false)
+    } finally {
+      await opened.dispose()
+    }
+  }
+)

@@ -32,17 +32,18 @@ import {
   RevisionModelPicker,
   usePartPicker,
 } from '@src/lib/manufacturing/PartPicker'
-import {
-  FileUploadHelp,
-  ModelError,
-  StepUploadHelp,
-} from '@src/lib/manufacturing/Portal'
+import { FileUploadHelp, ModelError } from '@src/lib/manufacturing/Portal'
 import {
   type Drawing,
   EngineUnavailableError,
   MultipleSolidsError,
   sameProject,
+  stepExtension,
 } from '@src/lib/manufacturing/part'
+import {
+  duplicateModels,
+  ModelWarnings,
+} from '@src/lib/manufacturing/ModelWarnings'
 import { Specifications } from '@src/lib/manufacturing/Specifications'
 import { isErr, reportRejection } from '@src/lib/trap'
 import type { FormEvent, ReactNode } from 'react'
@@ -133,21 +134,24 @@ type Status =
   | 'Analyzing…'
   | 'Complete'
 
-function PartIcon({ status }: { status: Status }) {
+function PartIcon({ status, warning }: { status: Status; warning?: string }) {
   if (status === 'Analyzing…')
     return <Spinner className="size-4 shrink-0" aria-hidden="true" />
-  if (status === 'Incomplete' || status === 'Invalid model')
+  if (status === 'Incomplete' || status === 'Invalid model' || warning) {
     return (
       <CustomIcon
         name="triangleExclamation"
         className={
-          status === 'Incomplete'
-            ? 'size-4 shrink-0 text-warn-70 dark:text-warn-40'
-            : 'size-4 shrink-0 text-destroy-70 dark:text-destroy-40'
+          status === 'Invalid model'
+            ? 'size-4 shrink-0 text-destroy-70 dark:text-destroy-40'
+            : 'size-4 shrink-0 text-warn-70 dark:text-warn-40'
         }
-        aria-hidden
+        role="img"
+        aria-label={warning}
+        aria-hidden={!warning}
       />
     )
+  }
   return <CustomIcon name="model" className={styles.modelIcon} aria-hidden />
 }
 
@@ -165,6 +169,7 @@ function PendingCard({
   files,
   revision,
   card,
+  duplicates,
   catalog,
   entries,
   disabled,
@@ -176,6 +181,7 @@ function PendingCard({
   files: PickerFiles
   revision?: RevisionControls
   card: PendingPart
+  duplicates?: readonly string[]
   catalog: Catalog
   entries: string[]
   disabled: boolean
@@ -199,9 +205,17 @@ function PendingCard({
   const entry = pendingEntry(card) ?? ''
   const unavailable = !!entry && !entries.includes(entry)
   const model = card.part
+  const retryEntry =
+    issue instanceof EngineUnavailableError
+      ? issue.entry
+      : card.issue && model?.modelWarning
+        ? entry
+        : undefined
+  const showFields = !unavailable && !foreignProject && !busy
   const status: Status = busy
     ? 'Analyzing…'
-    : card.issue instanceof MultipleSolidsError
+    : card.issue instanceof MultipleSolidsError ||
+        (card.issue && stepExtension.test(entry))
       ? 'Invalid model'
       : unavailable || pendingPartError(card, catalog)
         ? 'Incomplete'
@@ -228,7 +242,18 @@ function PendingCard({
   return (
     <details open className={styles.newPart}>
       <summary className={styles.pendingHeader}>
-        <PartIcon status={status} />
+        <PartIcon
+          status={status}
+          warning={
+            model?.modelWarning && !card.issue
+              ? stepExtension.test(entry)
+                ? 'Unverified STEP model'
+                : 'Unverified KCL model'
+              : duplicates
+                ? 'Possible duplicate part'
+                : undefined
+          }
+        />
         <strong>{card.entry || 'New part'}</strong>
         <PartStatus status={status} />
         <CustomIcon name="caretDown" aria-hidden className="size-4 shrink-0" />
@@ -254,11 +279,12 @@ function PendingCard({
             id={id}
             className={styles.message}
             onRetry={
-              issue instanceof EngineUnavailableError &&
+              retryEntry &&
               !busy &&
               !disabled &&
-              entries.includes(issue.entry)
-                ? () => choose(issue.entry)
+              !foreignProject &&
+              entries.includes(retryEntry)
+                ? () => choose(retryEntry)
                 : undefined
             }
           />
@@ -269,11 +295,18 @@ function PendingCard({
         ) : (
           <p id={id} className={styles.note}>
             {unavailable || !entries.length
-              ? 'Choose an available KCL model from the original project.'
-              : 'Use a saved KCL model with one solid body.'}
+              ? 'Choose an available model from the original project.'
+              : 'Use a saved model with one solid body.'}
           </p>
         )}
-        {!unavailable && !foreignProject && model && !busy && (
+        {model && showFields && !card.issue && (
+          <ModelWarnings
+            part={model}
+            duplicates={duplicates}
+            onRetry={!disabled ? () => choose(entry) : undefined}
+          />
+        )}
+        {showFields && model && (
           <fieldset disabled={disabled} className={styles.fields}>
             <PartFields
               part={model}
@@ -303,7 +336,12 @@ function PendingCard({
             type="submit"
             variant="primary"
             disabled={
-              disabled || busy || !model || unavailable || foreignProject
+              disabled ||
+              busy ||
+              !!card.issue ||
+              !model ||
+              unavailable ||
+              foreignProject
             }
           >
             Done
@@ -360,7 +398,7 @@ export function PartsStep({
   const pending =
     account.pending.value || account.uncertain.value || !!draft.copyUncertain
 
-  const { files, entries, project, busy, isStep } = usePartPicker({
+  const { files, entries, project, busy } = usePartPicker({
     binding,
     revision: !!revision,
   })
@@ -384,6 +422,14 @@ export function PartsStep({
   const part = edit?.model
   const dirty = hasPartEdits(draft)
   const rows = draft.parts ?? []
+  const duplicates = duplicateModels(
+    rows.flatMap((row) => {
+      if ('id' in row) {
+        return row.part?.entry ?? []
+      }
+      return row === edit?.part ? edit.model.entry : row.entry
+    })
+  )
   const incomplete = new Set(
     parts.filter(
       (part) =>
@@ -627,6 +673,7 @@ export function PartsStep({
                       revision={revision}
                       catalog={catalog}
                       card={card}
+                      duplicates={card.part && duplicates.get(card.part.entry)}
                       entries={availableModels.filter(
                         (entry) => entry === card.entry || !reserved.has(entry)
                       )}
@@ -693,6 +740,10 @@ export function PartsStep({
                       </ActionButton>
                     )}
                   </div>
+                  <ModelWarnings
+                    part={model}
+                    duplicates={duplicates.get(model.entry)}
+                  />
                   {change && (
                     <div className="grid min-w-0 gap-2 rounded-md border border-warn-70 bg-warn-10/30 p-2 text-sm dark:border-warn-80 dark:bg-warn-80/20">
                       <strong
@@ -709,7 +760,7 @@ export function PartsStep({
                       {editing && (
                         <>
                           <p className="m-0">
-                            The saved KCL or an imported file differs from the
+                            The saved model or an imported file differs from the
                             submitted version. To include it, choose Update
                             model, then Update Part.
                           </p>
@@ -795,20 +846,16 @@ export function PartsStep({
                 {foreignProject
                   ? otherProject
                   : !project
-                    ? 'Open a project from Libraries to choose a KCL model.'
+                    ? 'Open a project from Libraries to choose a model.'
                     : !entries.length
-                      ? 'This project does not have any KCL models in Project Files.'
-                      : 'All KCL models are in this job.'}
+                      ? 'This project does not have any KCL, STEP, or STP models in Project Files.'
+                      : 'All models are in this job.'}
               </p>
             )
           ))}
-        {!edit &&
-          !revision &&
-          (isStep ? (
-            <StepUploadHelp />
-          ) : !entries.length && !foreignProject ? (
-            <FileUploadHelp />
-          ) : null)}
+        {!edit && !revision && !entries.length && !foreignProject && (
+          <FileUploadHelp />
+        )}
         {edit && switchTarget && (
           <Dialog
             open

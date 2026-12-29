@@ -8,17 +8,13 @@ import {
 import { type FactoryCustomerJobSummary, factory } from '@kittycad/lib'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { createKCClient } from '@src/lib/kcClient'
-import {
-  loadCatalog,
-  type Order,
-  type Outcome,
-  submitJob,
-} from '@src/lib/manufacturing/api'
+import { loadCatalog, type Order, submitJob } from '@src/lib/manufacturing/api'
 import { validate } from 'uuid'
 
 import {
   isPending,
   type FactoryDraft,
+  type SubmissionOutcome,
   draftActions,
   revisionFor,
   sameRevisionParts,
@@ -150,7 +146,7 @@ export function createFactoryAccount(
       : factory.get_user_factory_job(params)
   }
   // A successful POST identifies the revision but omits its timestamps.
-  async function loadSubmissionDates(row: RecentJob) {
+  async function loadSubmissionDetail(row: RecentJob) {
     const result = await detail(row.id, lifetime.signal).catch(() => undefined)
     const job = result?.job
     if (
@@ -168,6 +164,7 @@ export function createFactoryAccount(
           ? { ...item, createdAt: job.created_at, updatedAt: job.updated_at }
           : item
       )
+    return result
   }
   const account = {
     submission(
@@ -227,7 +224,7 @@ export function createFactoryAccount(
       ),
     // One account can have several Areas. A confirmed upload belongs to the account
     // and may finish after the initiating Area closes.
-    async submit(order: Order): Promise<Outcome> {
+    async submit(order: Order): Promise<SubmissionOutcome> {
       const { signal } = lifetime
       if (draft.peek().parts?.some(isPending))
         return {
@@ -300,7 +297,8 @@ export function createFactoryAccount(
             row,
             ...history.peek().filter((job) => job.id !== outcome.id),
           ]
-          if (row.jobVersionId) void loadSubmissionDates(row)
+          if (row.jobVersionId)
+            return { ...outcome, detail: loadSubmissionDetail(row) }
         }
         if (outcome.kind === 'uncertain') uncertain.value = true
         return outcome

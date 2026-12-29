@@ -59,7 +59,7 @@ export function ProjectSearchBar({
 }) {
   const inputRef = useProjectSearchFocus()
   return (
-    <div className="relative min-w-0 flex-1 basis-24">
+    <div className="relative min-w-0 flex-1 basis-20">
       <div className="studio-field flex h-7 items-center gap-1.5 px-1.5">
         <CustomIcon name="search" className="h-5 w-5 shrink-0 text-2" />
         <input

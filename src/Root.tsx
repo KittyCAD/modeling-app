@@ -7,20 +7,16 @@ import { useEffect, useState } from 'react'
 
 import { AppStateProvider } from '@src/AppState'
 import { Auth } from '@src/Auth'
-import { OpenInDesktopAppHandler } from '@src/components/OpenInDesktopAppHandler'
 import { installScrollbars } from '@src/lib/scrollbars'
 import { useApp } from '@src/lib/boot'
 import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
-import { routerService } from '@src/registry/contracts/router'
-import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { useSelector } from '@xstate/react'
 import { useLayoutEffect } from 'react'
-import { Outlet } from 'react-router-dom'
+import type { ReactNode } from 'react'
 
-function RootLayout() {
+function RootLayout({ children }: { children: ReactNode }) {
   useEffect(installScrollbars, [])
   const app = useApp()
-  const router = app.registry.required(routerService)
   const shininess = useSelector(
     app.settings.actor,
     (state) => state.context.app.shininess.current
@@ -52,18 +48,15 @@ function RootLayout() {
 
   return (
     <>
-      <RouterServiceSync router={router} />
-      <OpenInDesktopAppHandler>
-        <RouteEffects />
-        <Auth>
-          <AppStateProvider>
-            <ReduceMotionContext.Provider value={reduceMotion}>
-              <Outlet />
-            </ReduceMotionContext.Provider>
-          </AppStateProvider>
-        </Auth>
-        <SessionExpiredDialogHost />
-      </OpenInDesktopAppHandler>
+      <RouteEffects />
+      <Auth>
+        <AppStateProvider>
+          <ReduceMotionContext.Provider value={reduceMotion}>
+            {children}
+          </ReduceMotionContext.Provider>
+        </AppStateProvider>
+      </Auth>
+      <SessionExpiredDialogHost />
     </>
   )
 }
@@ -71,8 +64,7 @@ function RootLayout() {
 export default RootLayout
 
 // TODO: Move sign-in redirects to `Auth` and the desktop settings file watcher
-// to the settings service. Keep redirects behind `OpenInDesktopAppHandler` so
-// they wait for the user's choice, and watch settings across project switches.
+// to the settings service.
 function RouteEffects() {
   const app = useApp()
   const settingsActor = app.settings.actor

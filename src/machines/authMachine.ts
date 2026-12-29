@@ -1,3 +1,4 @@
+import { startupTestToken } from '@src/lib/navigation/browser'
 import type { UserResponse } from '@kittycad/lib'
 import { oauth2 } from '@kittycad/lib'
 import env, {
@@ -14,7 +15,6 @@ import {
   LEGACY_COOKIE_NAME,
   OAUTH2_DEVICE_CLIENT_ID,
   TOKEN_PERSIST_KEY,
-  VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM,
   ZOO_DOMAIN_REGULATED,
   ZOO_DOMAIN_PRODUCTION,
 } from '@src/lib/constants'
@@ -113,7 +113,7 @@ export type Events =
 /**
  * Determine which token do we have persisted to initialize the auth machine
  */
-export const persistedToken = getTokenFromEnvOrCookie()
+export const persistedToken = getTokenFromEnvOrCookie(startupTestToken())
 console.log('Initial persisted token')
 console.table([
   ['cookie', !!getCookie()],
@@ -436,7 +436,7 @@ export function getCookie(): string | null {
   }
 }
 
-function getTokenFromEnvOrCookie(): string {
+function getTokenFromEnvOrCookie(queryToken?: string | null): string {
   if (typeof window === 'undefined') return ''
 
   // Try to retrieve the token from the cookie
@@ -444,8 +444,6 @@ function getTokenFromEnvOrCookie(): string {
   if (cookieToken) return cookieToken
 
   // Store the token passed to the Vercel environment
-  const queryParams = new URLSearchParams(window.location?.search ?? '')
-  const queryToken = queryParams.get(VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM)
   if (queryToken && IS_STAGING_OR_DEBUG) {
     window.localStorage?.setItem(TOKEN_PERSIST_KEY, queryToken)
     window.localStorage?.setItem(IS_PLAYWRIGHT_KEY, 'true')

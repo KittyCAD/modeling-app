@@ -18,6 +18,8 @@ import type {
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import type { Notifications } from '@src/lib/notifications/registry/contract'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds from '@src/lib/fs-zds'
 import { getParentAbsolutePath } from '@src/lib/paths'
@@ -94,6 +96,7 @@ interface PendingTurn extends QuickPromptPreview {
 export interface LegacyZookeeperSessionControllerDependencies {
   accountId?: ReadonlySignal<string | undefined>
   reasoningModes?: ReasoningModes
+  notifications?: ReadonlySignal<Notifications | undefined>
   apiToken: string
   renderBackgroundThumbnail?: (
     projectPath: string,
@@ -128,7 +131,9 @@ interface ProjectHost {
     | { editors: readonly Editor[]; saving: EditorSave }
     | undefined
   activeFile: () => FileEntry | undefined
-  activeSource: () => { file: FileEntry; code: string } | undefined
+  activeSource: () =>
+    | { file: FileEntry; code: string; isBinary?: boolean }
+    | undefined
 }
 export type ZookeeperSessionControllerDependencies =
   | LegacyZookeeperSessionControllerDependencies
@@ -137,13 +142,18 @@ export type ZookeeperSessionControllerDependencies =
       'kclManager' | 'project' | 'session' | 'background'
     > & {
       background?: never
-      /** Omit to resume the latest chat, use null for a new chat. */
+      /** Omit to resume the selection or latest chat, use null for a new chat. */
       initialConversationId?: string | null
+      /** The prior presentation's selection, valid only while still in history. */
+      resumeConversationId?: string
       activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       refreshOpening: () => Promise<void>
-      prepareModelReveal?: () => ZookeeperNewFileRequest['reveal']
+      prepareModelReveal?: (
+        requestId: string,
+        busy: ReadonlySignal<boolean>
+      ) => ZookeeperNewFileRequest['reveal']
       savedRevision: () => string | undefined
     })
 
@@ -165,6 +175,7 @@ type QueuedProjectContext = {
   project: Project
   file: FileEntry
   code?: string
+  isBinary?: boolean
   path: string
   editor?: ModelingEditor
   fileNames: ModelingEditor['fileNames']
@@ -251,6 +262,22 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
 const MAX_AUTO_RESUMES_PER_TURN = 5
 const runningByBilling = new Map<BillingRegistryService, number>()
+
+function promptResultPreview(reply = '') {
+  const text = reply.trim().replace(/\s+/g, ' ')
+  if (!text) return 'Your prompt is complete.'
+  const limit = 200
+  if (text.length <= limit) return text
+
+  const characters: string[] = []
+  for (const { segment } of new Intl.Segmenter().segment(text)) {
+    if (characters.length === limit) {
+      return characters.slice(0, limit - 3).join('') + '...'
+    }
+    characters.push(segment)
+  }
+  return text
+}
 
 class SessionController implements ZookeeperSessionController {
   readonly actor: ZookeeperManagerActor
@@ -488,7 +515,32 @@ class SessionController implements ZookeeperSessionController {
 
   private createEditHistory() {
     const editor = this.editor
-    if (!editor) return
+    if (!editor) {
+      if (!('projectHost' in this.deps)) return
+      const host = this.deps.projectHost
+      return new ZookeeperEditPatchHistory(
+        {
+          findEditor: (path) => {
+            const documents = host.documents?.()
+            const current = documents?.editors.find(
+              (item) => item.src.peek() === path
+            )
+            if (
+              !documents ||
+              !current ||
+              current.binary ||
+              current.signal.aborted ||
+              current.readOnly.peek()
+            )
+              return
+            const state = documents.saving.state(current).peek()
+            if (!state.dirty && !state.saving) return current
+          },
+        },
+        this.deps.fileOperations,
+        (path) => !!host.identity() && host.project()?.path === path
+      )
+    }
     return new ZookeeperEditPatchHistory(
       editor,
       this.deps.fileOperations,
@@ -532,7 +584,9 @@ class SessionController implements ZookeeperSessionController {
       refreshOpening: 'projectHost' in deps ? deps.refreshOpening : undefined,
       projectOperations: deps.projectOperations,
       prepareModelReveal:
-        'projectHost' in deps ? deps.prepareModelReveal : undefined,
+        'projectHost' in deps
+          ? (id) => deps.prepareModelReveal?.(id, this.hasPendingWork)
+          : undefined,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       syncSavedEdits:
         'projectHost' in deps
@@ -1123,6 +1177,14 @@ class SessionController implements ZookeeperSessionController {
     this.lastSavedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
 
+    const projectId = this.projectId
+    const clearSelection =
+      conversationId === undefined && projectId && projectId !== uuidNIL
+        ? this.trackPersistence(
+            this.deps.conversationStore.clearActiveConversation(projectId)
+          ).catch(reportRejection)
+        : undefined
+
     let startingFreshConversation = false
     const startFreshConversation = () => {
       if (startingFreshConversation) {
@@ -1135,7 +1197,10 @@ class SessionController implements ZookeeperSessionController {
       }
       startingFreshConversation = true
       this.legacyHistory?.finishPending()
-      void this.legacyFileRequestProcessor.reset().then(() => {
+      void Promise.all([
+        this.legacyFileRequestProcessor.reset(),
+        clearSelection,
+      ]).then(() => {
         if (!isCurrentOperation()) {
           return
         }
@@ -1237,6 +1302,7 @@ class SessionController implements ZookeeperSessionController {
       file,
       path: file.path,
       code: source?.code ?? editor?.code,
+      isBinary: source?.isBinary,
       editor,
       fileNames: editor?.fileNames ?? {},
     }
@@ -1269,7 +1335,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private collectFiles(
-    { project, path, fileNames }: QueuedProjectContext,
+    { project, path, fileNames, isBinary }: QueuedProjectContext,
     contents: string,
     options: { kclOnly?: boolean; skipUnreadableFiles?: boolean } = {}
   ) {
@@ -1277,7 +1343,8 @@ class SessionController implements ZookeeperSessionController {
       exclude: isSavedResult,
       fileOperations: this.deps.fileOperations,
       selectedFileContents: contents,
-      selectedFilePath: path,
+      // Only text editors can override the file's stored bytes with a draft.
+      selectedFilePath: isBinary ? undefined : path,
       fileNames,
       projectContext: project,
       ...options,
@@ -1320,6 +1387,7 @@ class SessionController implements ZookeeperSessionController {
         return (
           current?.path === editorPath &&
           current.code === capturedCode &&
+          current.isBinary === context.isBinary &&
           current.editor === kclManager
         )
       }
@@ -1350,14 +1418,14 @@ class SessionController implements ZookeeperSessionController {
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
     let resolveReferences: ResolveSelectionReferences | undefined
     try {
-      // Saving the chat ID changes project.toml and advances the cloud revision.
-      if (project.cloudProjectId)
-        await this.saveConversationId(this.actor.getSnapshot(), {
-          beforePrompt: true,
-        })
+      // Save the chat ID in project.toml before capturing local files or the cloud revision.
+      const save = this.saveConversationId(this.actor.getSnapshot(), {
+        beforePrompt: true,
+      })
+      if (save) await save
       if (!this.active || !isCurrent() || !isValidContext()) return false
       revision = savedRevision()
-      if (!zdsProject && !context.shell) {
+      if (!zdsProject && !context.shell && !context.isBinary) {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([
@@ -1369,11 +1437,11 @@ class SessionController implements ZookeeperSessionController {
       ])
       projectFiles = promptInputs[0]
       if (revision) {
-        const activeBytes = await this.deps.fileOperations.readFile(editorPath)
-        if (
-          new TextDecoder().decode(activeBytes) !== editorCode ||
-          savedRevision() !== revision
-        ) {
+        const textChanged =
+          !context.isBinary &&
+          (await readTextFile(this.deps.fileOperations, editorPath)) !==
+            editorCode
+        if (textChanged || savedRevision() !== revision) {
           revision = undefined
           projectFiles = await this.collectFiles(context, editorCode)
         }
@@ -1484,6 +1552,38 @@ class SessionController implements ZookeeperSessionController {
       snapshot,
       conversation
     )
+    const notifications = this.deps.notifications?.peek()
+    if (
+      notifications &&
+      this.promptRunning.peek() &&
+      !snapshot.context.awaitingResponse &&
+      !this.userStoppedTurn &&
+      snapshot.matches(ZookeeperManagerStates.Ready) &&
+      (status === 'complete' || status === 'question' || status === 'error')
+    ) {
+      const project = getProjectDisplayName(this.getProject())
+      const body =
+        status === 'error'
+          ? 'Your prompt failed. Open the chat for details.'
+          : promptResultPreview(conversation.exchanges.at(-1)?.deltasAggregated)
+      const options = {
+        toast: false,
+        push: { desktop: { title: 'Zookeeper', body } },
+      }
+      if (status === 'question') {
+        notifications.info(`Zookeeper requested input in ${project}.`, options)
+      } else if (status === 'error') {
+        notifications.error(
+          `Zookeeper prompt failed in ${project}. Open the chat for details.`,
+          options
+        )
+      } else {
+        notifications.success(
+          `Zookeeper finished a prompt in ${project}.`,
+          options
+        )
+      }
+    }
     const prompt = getConversationPromptSummary(conversation)
     const summary = prompt ?? previous?.summary
     const exchangeCount = conversation.exchanges.length
@@ -1719,23 +1819,32 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    const applyHistory = (ids: readonly string[]) => {
+    const applyHistory = (
+      ids: readonly string[],
+      resumeId: string | undefined
+    ) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
-      finish(this.deps.background?.conversationId ?? ids.at(-1))
+      const resume =
+        'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
+      finish(resumeId && resume && ids.includes(resume) ? resume : resumeId)
     }
     if (this.deps.background) {
-      applyHistory(this.deps.background.history)
+      applyHistory(
+        this.deps.background.history,
+        this.deps.background.conversationId
+      )
       return
     }
     void this.trackPersistence(
-      this.deps.conversationStore
-        .readHistory(projectId)
-        .then(applyHistory, (error: unknown) => {
+      this.deps.conversationStore.readHistory(projectId).then(
+        ({ ids, resumeId }) => applyHistory(ids, resumeId),
+        (error: unknown) => {
           if (!this.active || this.lookupLoaded) return
           reportRejection(error)
           finish(undefined)
-        })
+        }
+      )
     )
   }
 
@@ -1842,7 +1951,7 @@ class SessionController implements ZookeeperSessionController {
     const generation = ++this.continueCheckGeneration
     this.isResumingInterruptedTurnSignal.value = true
     const files =
-      zdsProject || context.shell
+      zdsProject || context.shell || context.isBinary
         ? this.collectFiles(context, context.code ?? '')
         : readTextFile(this.deps.fileOperations, path).then((code) =>
             this.collectFiles(context, code)

@@ -1,7 +1,10 @@
 import type { KclManager } from '@src/lang/KclManager'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import fsZds from '@src/lib/fs-zds'
+import { createNotifications } from '@src/lib/notifications/notifications'
+import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
+import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import { posix } from 'node:path'
 import { waitFor } from '@testing-library/react'
 import { signal, type Signal } from '@preact/signals-core'
@@ -10,6 +13,7 @@ import type * as ZookeeperManagerMachineModule from '@src/lib/zookeeper/zookeepe
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
 import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
+import { encodeLegacyProjectFiles } from '@src/lib/zookeeper/registry/legacy/currentFiles'
 import { S } from '@src/machines/utils'
 import {
   ControllableSetupWebSocket,
@@ -18,7 +22,15 @@ import {
 import { createActor } from 'xstate'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest'
 
 const managerMocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -224,7 +236,9 @@ function createHarness({
   apiToken = 'initial-token',
   initialProjectId = projectId,
   initialConversationId,
+  resumeConversationId,
   storeGet = Promise.resolve(undefined),
+  savedHistory,
   cloudProjectId,
   scoped = false,
   source,
@@ -234,12 +248,15 @@ function createHarness({
   apiToken?: string
   initialProjectId?: string | undefined
   initialConversationId?: string | null
+  resumeConversationId?: string
   storeGet?: Promise<string | undefined>
+  savedHistory?: readonly string[]
   cloudProjectId?: string
   scoped?: boolean
   source?: {
     file: { path: string; name: string; children: null }
     code: string
+    isBinary?: boolean
   }
 } = {}) {
   const actor = new TestActor()
@@ -247,10 +264,19 @@ function createHarness({
   managerMocks.create.mockReturnValue(actor)
 
   const billingSend = vi.fn()
+  const showNotification = vi.fn()
+  const { notifications } = createNotifications({
+    show: showNotification,
+    dismiss: vi.fn(),
+  })
   const conversationStore: ZookeeperConversationStore = {
     readHistory: vi.fn(() =>
-      storeGet.then((latestId) => (latestId ? [latestId] : []))
+      storeGet.then((resumeId) => ({
+        ids: savedHistory ?? (resumeId ? [resumeId] : []),
+        resumeId,
+      }))
     ),
+    clearActiveConversation: vi.fn().mockResolvedValue(undefined),
     saveProjectConversationId: vi.fn().mockResolvedValue(undefined),
   }
   const project: Project = createProjectForTest(projectPath, {
@@ -315,6 +341,7 @@ function createHarness({
   const dependencies = {
     apiToken,
     billing: { send: billingSend },
+    notifications: signal(notifications),
     conversationStore,
     fileOperations: {
       readFile,
@@ -340,6 +367,7 @@ function createHarness({
           ...dependencies,
           background: undefined,
           initialConversationId,
+          resumeConversationId,
           refreshOpening: reloadFiles,
           projectHost: {
             isDetached: () => !projectSignal.value,
@@ -368,6 +396,7 @@ function createHarness({
     applyEdits: dependencies.projectOperations.applyEdits,
     reloadFiles,
     billingSend,
+    showNotification,
     controller,
     conversationStore,
     executingEditor,
@@ -411,6 +440,73 @@ describe('Zookeeper session controller', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
+
+  const reply = (text: string) => ({
+    responses: [{ end_of_stream: { whole_response: text } }],
+    deltasAggregated: text,
+  })
+  const failure = {
+    responses: [{ error: { detail: 'Private error' } }],
+    deltasAggregated: 'Partial reply',
+  }
+  const completion = reply('Partial edits may remain.')
+  const failedMigration = {
+    ...completion,
+    migrationRequestId: 'migration-1',
+    responses: [...failure.responses, ...completion.responses],
+  }
+  const failed = [
+    'Your prompt failed. Open the chat for details.',
+    {
+      kind: 'error',
+      message: 'Zookeeper prompt failed in bracket. Open the chat for details.',
+    },
+  ] as const
+
+  const complete = {
+    kind: 'success',
+    message: 'Zookeeper finished a prompt in bracket.',
+  }
+  it.each([
+    [reply('  Updated\n  bracket.kcl. '), 'Updated bracket.kcl.', complete],
+    [
+      reply('Which edge?'),
+      'Which edge?',
+      { kind: 'info', message: 'Zookeeper requested input in bracket.' },
+    ],
+    [
+      reply('a'.repeat(196) + '👍🏽abcd'),
+      'a'.repeat(196) + '👍🏽...',
+      complete,
+    ],
+    [reply('  '), 'Your prompt is complete.', complete],
+    [failure, ...failed],
+    [failedMigration, ...failed],
+  ] as const)(
+    'notifies once when a running prompt finishes (#%#)',
+    (exchange, body, entry) => {
+      const { actor, controller, showNotification } = createHarness()
+      const result: Partial<SnapshotContext> = {
+        conversationId: 'chat',
+        conversation: { exchanges: [exchange] },
+      }
+      actor.emit('ready', result)
+      expect(showNotification).not.toHaveBeenCalled()
+
+      actor.emit('ready', { awaitingResponse: true })
+      actor.emit('ready', result)
+      actor.emit('ready', result)
+      actor.emit('ready', { awaitingResponse: true })
+      controller.cancel()
+      actor.emit('ready', result)
+      expect(showNotification).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        entry.kind,
+        entry.message,
+        { toast: false, push: { desktop: { title: 'Zookeeper', body } } }
+      )
+    }
+  )
 
   it('finishes a detached edit against its own project before binding the reopened editor', async () => {
     const h = createHarness({ scoped: true })
@@ -537,6 +633,31 @@ describe('Zookeeper session controller', () => {
   })
 
   it.each([
+    { remembered: 'earlier', selected: undefined, expected: 'earlier' },
+    { remembered: 'removed', selected: undefined, expected: 'latest' },
+    { remembered: 'earlier', selected: null, expected: undefined },
+    { remembered: 'earlier', selected: 'latest', expected: 'latest' },
+  ])(
+    'resumes a saved chat ($remembered) unless explicitly redirected ($selected)',
+    async ({ remembered, selected, expected }) => {
+      const { actor, conversationStore } = createHarness({
+        actorState: 'await',
+        scoped: true,
+        initialConversationId: selected,
+        resumeConversationId: remembered,
+        storeGet: Promise.resolve('latest'),
+        savedHistory: ['earlier', 'latest'],
+      })
+      await waitFor(() =>
+        expect(
+          sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+        ).toEqual([expect.objectContaining({ conversationId: expected })])
+      )
+      expect(conversationStore.saveProjectConversationId).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
     { selected: null, expected: undefined },
     { selected: 'earlier', expected: 'earlier' },
     { selected: undefined, expected: 'latest' },
@@ -630,6 +751,43 @@ describe('Zookeeper session controller', () => {
           }),
         ])
       )
+    }
+  )
+
+  it.each([
+    { name: 'part.png', isBinary: true, bytes: [0x89, 0x50, 0x4e, 0x47, 0xff] },
+    { name: 'notes.md', isBinary: false, bytes: [65, 66] },
+  ])(
+    'preserves binary bytes and empty text edits for an active $name',
+    async ({ name, isBinary, bytes }) => {
+      await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+      const fs = createMemoryFileSystem(fsZds)
+      const file = { name, path: fs.join(projectPath, name), children: null }
+      await fs.mkdir(projectPath, { recursive: true })
+      await fs.writeFile(file.path, new Uint8Array(bytes))
+      const scheduler = createFileOperationsScheduler(fs)
+      onTestFinished(() => scheduler.dispose())
+      const { collectProjectFiles } = await vi.importActual<
+        typeof ProjectFilesModule
+      >('@src/lib/projectSession/projectFiles')
+      projectFilesMocks.collect.mockImplementationOnce((args) =>
+        collectProjectFiles({ ...args, fileOperations: scheduler.operations })
+      )
+      const { actor, controller } = createHarness({
+        actorState: 'ready-await',
+        scoped: true,
+        source: { file, code: '', isBinary },
+      })
+
+      controller.sendOrQueue('Inspect the active file', undefined, [])
+      const sent = () =>
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      await waitFor(() => expect(sent()).toHaveLength(1))
+      const [message] = sent()
+      expect(message.fileSelectedDuringPrompting.entry).toEqual(file)
+      expect(await encodeLegacyProjectFiles(message.projectFiles)).toEqual({
+        [name]: isBinary ? bytes : [],
+      })
     }
   )
 
@@ -782,50 +940,50 @@ describe('Zookeeper session controller', () => {
     }
   )
 
-  it.each([false, true])(
-    'saves the chat identity before capturing its cloud revision (scoped: %s)',
-    async (scoped) => {
+  it.each([
+    { scoped: false, cloud: true },
+    { scoped: true, cloud: true },
+    { scoped: true, cloud: false },
+  ])(
+    'saves the chat ID before collecting files (scoped: $scoped, cloud: $cloud)',
+    async ({ scoped, cloud }) => {
       const h = createHarness({
         scoped,
-        cloudProjectId: 'remote-one',
+        cloudProjectId: cloud ? 'remote-one' : undefined,
         actorState: 'await',
       })
       const saved = Promise.withResolvers<undefined>()
       let remoteRevision = 'before-chat-save'
       h.savedRevision.mockImplementation(() => remoteRevision)
-      vi.mocked(
-        h.conversationStore.saveProjectConversationId
-      ).mockImplementation(async () => {
+      const save = vi.mocked(h.conversationStore.saveProjectConversationId)
+      save.mockImplementation(async () => {
         await saved.promise
         remoteRevision = 'after-chat-save'
       })
+      const sent = () =>
+        sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
       h.executingEditor.value = h.kclManager
       h.actor.emit('ready-await', {
-        cloudProjectSave: true,
+        cloudProjectSave: cloud,
         conversationId: 'new-chat',
         conversation: { exchanges: [] },
       })
       h.controller.sendOrQueue('edit this bracket', undefined, [])
       try {
         await waitFor(() =>
-          expect(
-            h.conversationStore.saveProjectConversationId
-          ).toHaveBeenCalledWith({
+          expect(save).toHaveBeenCalledWith({
             projectId,
             conversationId: 'new-chat',
           })
         )
-        expect(
-          sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
-        ).toEqual([])
+        expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+        expect(sent()).toEqual([])
       } finally {
         saved.resolve(undefined)
       }
       await waitFor(() =>
-        expect(
-          sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
-        ).toEqual([
-          expect.objectContaining({ savedCloudRevision: remoteRevision }),
+        expect(sent()).toMatchObject([
+          { savedCloudRevision: cloud ? remoteRevision : undefined },
         ])
       )
     }
@@ -1380,6 +1538,20 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(2)
   })
 
+  it('starts fresh on reload even when the previous chat is still in history', async () => {
+    const { actor, controller } = createHarness({
+      actorState: 'await',
+      scoped: true,
+      savedHistory: ['earlier', 'missing'],
+      resumeConversationId: 'earlier',
+    })
+    await flushPromises()
+    expect(controller.conversationIds.value).toEqual(['earlier', 'missing'])
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+    ).toEqual([expect.objectContaining({ conversationId: undefined })])
+  })
+
   it('starts one fresh conversation while preserving saved history', async () => {
     const lookup = Promise.withResolvers<string | undefined>()
     const { actor, controller, conversationStore } = createHarness({
@@ -1388,6 +1560,9 @@ describe('Zookeeper session controller', () => {
     })
     controller.sendOrQueue('queued before switching', undefined, [])
     await controller.startConversation()
+    expect(conversationStore.clearActiveConversation).toHaveBeenCalledWith(
+      projectId
+    )
     lookup.resolve(undefined)
 
     expect(controller.isClearingChat.value).toBe(true)

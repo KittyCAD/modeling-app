@@ -1,6 +1,13 @@
+import { waitForCodeView } from '@src/lib/editors/waitForCodeView'
+import {
+  readEditorText,
+  rememberLineEndings,
+} from '@src/lib/editors/textSource'
 import { EditorView } from '@codemirror/view'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
-import { inputs } from '@src/registry/inputs'
+import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
+import { showDiagnostics } from '@src/lib/editors/diagnostics'
+import { inputs, observe } from '@src/registry/inputs'
 import { matchesEditor } from '@src/lib/editors/matching'
 import { ReadOnlyIndicator } from '@src/lib/editors/ReadOnlyIndicator'
 import {
@@ -9,9 +16,12 @@ import {
   type Signal,
   signal,
 } from '@preact/signals-core'
-import { CodeArea, CodeErrorIndicator } from '@src/lib/editors/CodeMirrorView'
+import { CodeArea } from '@src/lib/editors/CodeMirrorView'
 import { watchEditorCapabilities } from '@src/lib/editors/capabilities'
-import { createEditorClassification } from '@src/lib/editors/classification'
+import {
+  createEditorClassification,
+  fileFormat,
+} from '@src/lib/editors/classification'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { defaultEditorExtensions } from '@src/lib/editors/defaults'
@@ -38,7 +48,7 @@ import {
   observations as nextProjectSessionObservations,
   type OpenProjectSession,
 } from '@src/lib/projectSession/next/contract'
-import { isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
 import {
   factory as defineFactory,
@@ -63,12 +73,14 @@ interface EditorRecord {
 const extension: Factory = defineFactory({
   dependencies: {
     editors: editorsObservations,
+    reports: observe(diagnosticSources),
     nextProjectSession: nextProjectSessionObservations,
     history: inputs({ projectHistoryObservation }),
   },
   key: 'editors',
   create: ({
     editors: editorsInputs,
+    reports,
     nextProjectSession: nextProjectSessionInputs,
     history: historyInputs,
   }) => {
@@ -98,6 +110,7 @@ const extension: Factory = defineFactory({
       )
     )
     const codeExtensions = editorsInputs.codeEditorsExtensionFacet
+    const formats = editorsInputs.editorFileFormatsFacet
     const languages = editorsInputs.editorLanguagesFacet
     const contextBoundary = createEditorContextBoundary()
     // Internal project/service shutdown must still release resources if triggered from contributed code.
@@ -206,7 +219,7 @@ const extension: Factory = defineFactory({
           closeEditor(record.instance.editor.id)
       },
       createEditor: (contents = '') => service.openEditor(undefined, contents),
-      openEditor: (src, contents, owner) => {
+      openEditor: (src, input, owner) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         if (disposed) return new Error('The editors service is closed')
@@ -216,6 +229,23 @@ const extension: Factory = defineFactory({
           nextProjectSessionInputs.projectSessionService.current.value?.currentSession.peek()
         if (opening?.signal.aborted)
           return new Error('The project opening is closed')
+        // Decide once at open. Renaming a binary file or removing its Area
+        // must never turn its empty text document into a writable source.
+        const format =
+          typeof input !== 'string' && src
+            ? fileFormat(src, formats.peek())
+            : undefined
+        const binary =
+          typeof input !== 'string' && format?.representation === 'binary'
+            ? { bytes: signal(input.bytes), mediaType: format.mediaType }
+            : undefined
+        const contents =
+          typeof input === 'string'
+            ? input
+            : binary
+              ? ''
+              : readEditorText(input.bytes, input.approvedBytes)
+        if (isErr(contents)) return contents
         const projectHistory =
           opening &&
           historyInputs.projectHistoryObservation.current.value?.forSession(
@@ -240,23 +270,32 @@ const extension: Factory = defineFactory({
           resources.onDispose(() => projectHistory.forget(backing.document))
         resources.onDispose(backing.dispose)
         const text = backing.document.contents
-        const language = createEditorClassification(source, text, languages)
-        const readOnly: ReadonlySignal<boolean> = computed(() =>
-          editorsInputs.editorReadOnlyPoliciesFacet.value.some(
-            (policy) =>
-              (typeof policy.readOnly === 'function'
-                ? policy.readOnly(opening, source.value ?? '')
-                : policy.readOnly.value) &&
-              matchesEditor(policy.matches, {
-                src: source.value ?? '',
-                contents: text.value,
-                ...language.classification.value,
-              })
-          )
+        const language = createEditorClassification(
+          source,
+          text,
+          languages,
+          formats,
+          binary?.mediaType
+        )
+        const readOnly: ReadonlySignal<boolean> = computed(
+          () =>
+            !!binary ||
+            editorsInputs.editorReadOnlyPoliciesFacet.value.some(
+              (policy) =>
+                (typeof policy.readOnly === 'function'
+                  ? policy.readOnly(opening, source.value ?? '')
+                  : policy.readOnly.value) &&
+                matchesEditor(policy.matches, {
+                  src: source.value ?? '',
+                  contents: text.value,
+                  ...language.classification.value,
+                })
+            )
         )
         const editor: Editor = {
           readOnly,
           ...backing.document,
+          binary: binary?.bytes,
           get state() {
             return backing.document.state
           },
@@ -266,6 +305,8 @@ const extension: Factory = defineFactory({
           classification: language.classification,
         }
         try {
+          if (typeof input !== 'string' && !binary)
+            rememberLineEndings(editor, contents)
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
             historyCommand: projectHistory
@@ -329,10 +370,8 @@ const extension: Factory = defineFactory({
       // A departing React panel may render once more after its editor has closed.
       areaState: (instance) =>
         presentationRecords.get(instance.id)?.bindings.state ?? closedAreaState,
-      bindArea: (instance, areaId, config, workspaceId) =>
-        presentationRecords
-          .get(instance.id)
-          ?.bindings.bindArea(areaId, config, workspaceId),
+      bindArea: (instance, areaId, config) =>
+        presentationRecords.get(instance.id)?.bindings.bindArea(areaId, config),
       observeBinding: (instance, areaId) =>
         presentationRecords.get(instance.id)?.bindings.observeBinding(areaId) ??
         signal(undefined),
@@ -380,7 +419,44 @@ const extension: Factory = defineFactory({
           { className: 'm-auto p-4 text-center text-sm text-2' },
           'Select a file to edit its code.'
         ),
-      Indicator: CodeErrorIndicator,
+      fixer: {
+        priority: 0,
+        text: {
+          available: (_, group) => !group.editor.readOnly.value,
+          fix({ group, problems, signal }) {
+            const doc = group.editor.state.doc
+            const first = problems[0]
+            const binding = service.observeBinding?.(group, 'editors.code')
+            const text = group.editor.contents.peek()
+            void waitForCodeView(
+              service,
+              group,
+              signal,
+              () =>
+                group.editor.contents.value === text &&
+                binding?.value?.type !== 'error'
+            )
+              .then((view) => {
+                if (
+                  signal.aborted ||
+                  !view?.dom.isConnected ||
+                  !view.state.doc.eq(doc)
+                )
+                  return
+                view.dispatch({
+                  selection: { anchor: first.from, head: first.to },
+                  // The gutter marker sits on the first line of a multiline error.
+                  effects: EditorView.scrollIntoView(first.from, {
+                    y: 'center',
+                  }),
+                })
+                view.focus()
+              })
+              .catch(reportRejection)
+            return undefined
+          },
+        },
+      },
       icon: 'code',
       zookeeper: {
         placement: 'right',
@@ -424,8 +500,8 @@ const extension: Factory = defineFactory({
       },
       independentSurface: true,
       focusPriority: 50,
-      label: 'Code',
-      matches: '*',
+      label: 'Text Editor',
+      matches: ({ representation }) => representation !== 'binary',
       priority: -100,
       Component: ({ context, active, editor, instance, workspaceRole }) =>
         createElement(CodeArea, {
@@ -450,7 +526,10 @@ const extension: Factory = defineFactory({
     > = {
       id: 'editors.defaults',
       matches: '*',
-      extensions: (host) => defaultEditorExtensions(host, history.run),
+      extensions: (host) => {
+        showDiagnostics(host, reports)
+        return defaultEditorExtensions(host, history.run)
+      },
     } satisfies InputOf<typeof codeEditorsExtensionFacet>
     return {
       items: [

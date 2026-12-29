@@ -1,4 +1,5 @@
-import { homePreview } from '@src/lib/projectSession/registry/homePreview'
+import { deferOperation } from '@src/lib/commands/operation'
+import { projectCommandsHidden } from '@src/lib/workspaces/registry/projectCommands'
 import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { factory, contribute, provide } from 'plankton'
 import { observations as savingObservations } from '@src/lib/save/registry/contract'
@@ -42,14 +43,14 @@ export const RENAME_EDITOR_COMMAND = {
 const extension = factory({
   key: 'save',
   dependencies: {
-    homePreview,
+    projectCommandsHidden,
     saving: savingObservations,
     editors: editorsObservations,
     project: projectObservations,
     files: fileObservations,
   },
   create: ({
-    homePreview,
+    projectCommandsHidden,
     saving: savingInputs,
     editors: editorsInputs,
     project,
@@ -161,37 +162,39 @@ const extension = factory({
         provideCommand({
           ...RENAME_EDITOR_COMMAND,
           get disabled() {
-            return homePreview.value
+            return projectCommandsHidden.value
           },
           hideFromSearch: true,
           displayName: 'Rename editor',
           description: 'Rename the last focused editor.',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: () => {
-            if (homePreview.peek()) return new Error('Project is read-only')
+          operation: deferOperation(() => {
+            if (projectCommandsHidden.peek())
+              return new Error('Project is read-only')
             const editor = currentEditor()
             if (!editor) return new Error('Focus an editor to rename it')
             return naming.service.rename(editor)
-          },
+          }),
         }),
         provideCommand({
           ...SAVE_EDITOR_COMMAND,
           get disabled() {
-            return homePreview.value
+            return projectCommandsHidden.value
           },
           hideFromSearch: true,
           displayName: 'Save editor',
           description: 'Save the last focused editor.',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: async () => {
-            if (homePreview.peek()) return new Error('Project is read-only')
+          operation: deferOperation(async () => {
+            if (projectCommandsHidden.peek())
+              return new Error('Project is read-only')
             const editor = currentEditor()
             if (!editor) return new Error('Focus an editor to save it')
             const result = await saving.service.save(editor)
             return result
-          },
+          }),
         }),
       ],
       dispose: () => {

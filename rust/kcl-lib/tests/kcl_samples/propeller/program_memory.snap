@@ -181,10 +181,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5279,
-            "end": 5286,
+            "commentStart": 5255,
+            "end": 5262,
             "moduleId": 0,
-            "start": 5279,
+            "start": 5255,
             "type": "TagDeclarator",
             "value": "rootArc"
           },
@@ -195,10 +195,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5516,
-            "end": 5523,
+            "commentStart": 5492,
+            "end": 5499,
             "moduleId": 0,
-            "start": 5516,
+            "start": 5492,
             "type": "TagDeclarator",
             "value": "wideArc"
           },
@@ -209,10 +209,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5751,
-            "end": 5757,
+            "commentStart": 5727,
+            "end": 5733,
             "moduleId": 0,
-            "start": 5751,
+            "start": 5727,
             "type": "TagDeclarator",
             "value": "tipArc"
           },
@@ -223,10 +223,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5979,
-            "end": 5986,
+            "commentStart": 5955,
+            "end": 5962,
             "moduleId": 0,
-            "start": 5979,
+            "start": 5955,
             "type": "TagDeclarator",
             "value": "tipDrop"
           },
@@ -237,10 +237,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6337,
-            "end": 6345,
+            "commentStart": 6313,
+            "end": 6321,
             "moduleId": 0,
-            "start": 6337,
+            "start": 6313,
             "type": "TagDeclarator",
             "value": "rootEdge"
           },
@@ -268,10 +268,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 1.7200000000000428,
             "tag": {
-              "commentStart": 5279,
-              "end": 5286,
+              "commentStart": 5255,
+              "end": 5262,
               "moduleId": 0,
-              "start": 5279,
+              "start": 5255,
               "type": "TagDeclarator",
               "value": "rootArc"
             },
@@ -298,10 +298,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 188.70978017930597,
             "tag": {
-              "commentStart": 5516,
-              "end": 5523,
+              "commentStart": 5492,
+              "end": 5499,
               "moduleId": 0,
-              "start": 5516,
+              "start": 5492,
               "type": "TagDeclarator",
               "value": "wideArc"
             },
@@ -328,10 +328,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 5.498135681495622,
             "tag": {
-              "commentStart": 5751,
-              "end": 5757,
+              "commentStart": 5727,
+              "end": 5733,
               "moduleId": 0,
-              "start": 5751,
+              "start": 5727,
               "type": "TagDeclarator",
               "value": "tipArc"
             },
@@ -352,10 +352,10 @@ description: Variables in memory after executing propeller.kcl
               0.010000000010784715
             ],
             "tag": {
-              "commentStart": 5979,
-              "end": 5986,
+              "commentStart": 5955,
+              "end": 5962,
               "moduleId": 0,
-              "start": 5979,
+              "start": 5955,
               "type": "TagDeclarator",
               "value": "tipDrop"
             },
@@ -376,10 +376,10 @@ description: Variables in memory after executing propeller.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 6147,
-              "end": 6158,
+              "commentStart": 6123,
+              "end": 6134,
               "moduleId": 0,
-              "start": 6147,
+              "start": 6123,
               "type": "TagDeclarator",
               "value": "neutralEdge"
             },
@@ -400,10 +400,10 @@ description: Variables in memory after executing propeller.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 6337,
-              "end": 6345,
+              "commentStart": 6313,
+              "end": 6321,
               "moduleId": 0,
-              "start": 6337,
+              "start": 6313,
               "type": "TagDeclarator",
               "value": "rootEdge"
             },
@@ -600,10 +600,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5279,
-            "end": 5286,
+            "commentStart": 5255,
+            "end": 5262,
             "moduleId": 0,
-            "start": 5279,
+            "start": 5255,
             "type": "TagDeclarator",
             "value": "rootArc"
           },
@@ -614,10 +614,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5516,
-            "end": 5523,
+            "commentStart": 5492,
+            "end": 5499,
             "moduleId": 0,
-            "start": 5516,
+            "start": 5492,
             "type": "TagDeclarator",
             "value": "wideArc"
           },
@@ -628,10 +628,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5751,
-            "end": 5757,
+            "commentStart": 5727,
+            "end": 5733,
             "moduleId": 0,
-            "start": 5751,
+            "start": 5727,
             "type": "TagDeclarator",
             "value": "tipArc"
           },
@@ -642,10 +642,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5979,
-            "end": 5986,
+            "commentStart": 5955,
+            "end": 5962,
             "moduleId": 0,
-            "start": 5979,
+            "start": 5955,
             "type": "TagDeclarator",
             "value": "tipDrop"
           },
@@ -656,10 +656,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6337,
-            "end": 6345,
+            "commentStart": 6313,
+            "end": 6321,
             "moduleId": 0,
-            "start": 6337,
+            "start": 6313,
             "type": "TagDeclarator",
             "value": "rootEdge"
           },
@@ -687,10 +687,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 1.7200000000000428,
             "tag": {
-              "commentStart": 5279,
-              "end": 5286,
+              "commentStart": 5255,
+              "end": 5262,
               "moduleId": 0,
-              "start": 5279,
+              "start": 5255,
               "type": "TagDeclarator",
               "value": "rootArc"
             },
@@ -717,10 +717,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 188.70978017930597,
             "tag": {
-              "commentStart": 5516,
-              "end": 5523,
+              "commentStart": 5492,
+              "end": 5499,
               "moduleId": 0,
-              "start": 5516,
+              "start": 5492,
               "type": "TagDeclarator",
               "value": "wideArc"
             },
@@ -747,10 +747,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 5.498135681495622,
             "tag": {
-              "commentStart": 5751,
-              "end": 5757,
+              "commentStart": 5727,
+              "end": 5733,
               "moduleId": 0,
-              "start": 5751,
+              "start": 5727,
               "type": "TagDeclarator",
               "value": "tipArc"
             },
@@ -771,10 +771,10 @@ description: Variables in memory after executing propeller.kcl
               0.010000000010784715
             ],
             "tag": {
-              "commentStart": 5979,
-              "end": 5986,
+              "commentStart": 5955,
+              "end": 5962,
               "moduleId": 0,
-              "start": 5979,
+              "start": 5955,
               "type": "TagDeclarator",
               "value": "tipDrop"
             },
@@ -795,10 +795,10 @@ description: Variables in memory after executing propeller.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 6147,
-              "end": 6158,
+              "commentStart": 6123,
+              "end": 6134,
               "moduleId": 0,
-              "start": 6147,
+              "start": 6123,
               "type": "TagDeclarator",
               "value": "neutralEdge"
             },
@@ -819,10 +819,10 @@ description: Variables in memory after executing propeller.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 6337,
-              "end": 6345,
+              "commentStart": 6313,
+              "end": 6321,
               "moduleId": 0,
-              "start": 6337,
+              "start": 6313,
               "type": "TagDeclarator",
               "value": "rootEdge"
             },
@@ -940,10 +940,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 1.7200000000000428,
           "tag": {
-            "commentStart": 5279,
-            "end": 5286,
+            "commentStart": 5255,
+            "end": 5262,
             "moduleId": 0,
-            "start": 5279,
+            "start": 5255,
             "type": "TagDeclarator",
             "value": "rootArc"
           },
@@ -970,10 +970,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 188.70978017930597,
           "tag": {
-            "commentStart": 5516,
-            "end": 5523,
+            "commentStart": 5492,
+            "end": 5499,
             "moduleId": 0,
-            "start": 5516,
+            "start": 5492,
             "type": "TagDeclarator",
             "value": "wideArc"
           },
@@ -1000,10 +1000,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 5.498135681495622,
           "tag": {
-            "commentStart": 5751,
-            "end": 5757,
+            "commentStart": 5727,
+            "end": 5733,
             "moduleId": 0,
-            "start": 5751,
+            "start": 5727,
             "type": "TagDeclarator",
             "value": "tipArc"
           },
@@ -1024,10 +1024,10 @@ description: Variables in memory after executing propeller.kcl
             0.010000000010784715
           ],
           "tag": {
-            "commentStart": 5979,
-            "end": 5986,
+            "commentStart": 5955,
+            "end": 5962,
             "moduleId": 0,
-            "start": 5979,
+            "start": 5955,
             "type": "TagDeclarator",
             "value": "tipDrop"
           },
@@ -1048,10 +1048,10 @@ description: Variables in memory after executing propeller.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 6147,
-            "end": 6158,
+            "commentStart": 6123,
+            "end": 6134,
             "moduleId": 0,
-            "start": 6147,
+            "start": 6123,
             "type": "TagDeclarator",
             "value": "neutralEdge"
           },
@@ -1072,10 +1072,10 @@ description: Variables in memory after executing propeller.kcl
             0.0
           ],
           "tag": {
-            "commentStart": 6337,
-            "end": 6345,
+            "commentStart": 6313,
+            "end": 6321,
             "moduleId": 0,
-            "start": 6337,
+            "start": 6313,
             "type": "TagDeclarator",
             "value": "rootEdge"
           },
@@ -1194,10 +1194,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 1.7200000000000428,
                   "tag": {
-                    "commentStart": 5279,
-                    "end": 5286,
+                    "commentStart": 5255,
+                    "end": 5262,
                     "moduleId": 0,
-                    "start": 5279,
+                    "start": 5255,
                     "type": "TagDeclarator",
                     "value": "rootArc"
                   },
@@ -1224,10 +1224,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 188.70978017930597,
                   "tag": {
-                    "commentStart": 5516,
-                    "end": 5523,
+                    "commentStart": 5492,
+                    "end": 5499,
                     "moduleId": 0,
-                    "start": 5516,
+                    "start": 5492,
                     "type": "TagDeclarator",
                     "value": "wideArc"
                   },
@@ -1254,10 +1254,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 5.498135681495622,
                   "tag": {
-                    "commentStart": 5751,
-                    "end": 5757,
+                    "commentStart": 5727,
+                    "end": 5733,
                     "moduleId": 0,
-                    "start": 5751,
+                    "start": 5727,
                     "type": "TagDeclarator",
                     "value": "tipArc"
                   },
@@ -1278,10 +1278,10 @@ description: Variables in memory after executing propeller.kcl
                     0.010000000010784715
                   ],
                   "tag": {
-                    "commentStart": 5979,
-                    "end": 5986,
+                    "commentStart": 5955,
+                    "end": 5962,
                     "moduleId": 0,
-                    "start": 5979,
+                    "start": 5955,
                     "type": "TagDeclarator",
                     "value": "tipDrop"
                   },
@@ -1302,10 +1302,10 @@ description: Variables in memory after executing propeller.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 6147,
-                    "end": 6158,
+                    "commentStart": 6123,
+                    "end": 6134,
                     "moduleId": 0,
-                    "start": 6147,
+                    "start": 6123,
                     "type": "TagDeclarator",
                     "value": "neutralEdge"
                   },
@@ -1326,10 +1326,10 @@ description: Variables in memory after executing propeller.kcl
                     0.0
                   ],
                   "tag": {
-                    "commentStart": 6337,
-                    "end": 6345,
+                    "commentStart": 6313,
+                    "end": 6321,
                     "moduleId": 0,
-                    "start": 6337,
+                    "start": 6313,
                     "type": "TagDeclarator",
                     "value": "rootEdge"
                   },
@@ -2316,10 +2316,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5279,
-            "end": 5286,
+            "commentStart": 5255,
+            "end": 5262,
             "moduleId": 0,
-            "start": 5279,
+            "start": 5255,
             "type": "TagDeclarator",
             "value": "rootArc"
           },
@@ -2330,10 +2330,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5516,
-            "end": 5523,
+            "commentStart": 5492,
+            "end": 5499,
             "moduleId": 0,
-            "start": 5516,
+            "start": 5492,
             "type": "TagDeclarator",
             "value": "wideArc"
           },
@@ -2344,10 +2344,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5751,
-            "end": 5757,
+            "commentStart": 5727,
+            "end": 5733,
             "moduleId": 0,
-            "start": 5751,
+            "start": 5727,
             "type": "TagDeclarator",
             "value": "tipArc"
           },
@@ -2358,10 +2358,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 5979,
-            "end": 5986,
+            "commentStart": 5955,
+            "end": 5962,
             "moduleId": 0,
-            "start": 5979,
+            "start": 5955,
             "type": "TagDeclarator",
             "value": "tipDrop"
           },
@@ -2372,10 +2372,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6337,
-            "end": 6345,
+            "commentStart": 6313,
+            "end": 6321,
             "moduleId": 0,
-            "start": 6337,
+            "start": 6313,
             "type": "TagDeclarator",
             "value": "rootEdge"
           },
@@ -2403,10 +2403,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 1.7200000000000428,
             "tag": {
-              "commentStart": 5279,
-              "end": 5286,
+              "commentStart": 5255,
+              "end": 5262,
               "moduleId": 0,
-              "start": 5279,
+              "start": 5255,
               "type": "TagDeclarator",
               "value": "rootArc"
             },
@@ -2433,10 +2433,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 188.70978017930597,
             "tag": {
-              "commentStart": 5516,
-              "end": 5523,
+              "commentStart": 5492,
+              "end": 5499,
               "moduleId": 0,
-              "start": 5516,
+              "start": 5492,
               "type": "TagDeclarator",
               "value": "wideArc"
             },
@@ -2463,10 +2463,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 5.498135681495622,
             "tag": {
-              "commentStart": 5751,
-              "end": 5757,
+              "commentStart": 5727,
+              "end": 5733,
               "moduleId": 0,
-              "start": 5751,
+              "start": 5727,
               "type": "TagDeclarator",
               "value": "tipArc"
             },
@@ -2487,10 +2487,10 @@ description: Variables in memory after executing propeller.kcl
               0.010000000010784715
             ],
             "tag": {
-              "commentStart": 5979,
-              "end": 5986,
+              "commentStart": 5955,
+              "end": 5962,
               "moduleId": 0,
-              "start": 5979,
+              "start": 5955,
               "type": "TagDeclarator",
               "value": "tipDrop"
             },
@@ -2511,10 +2511,10 @@ description: Variables in memory after executing propeller.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 6147,
-              "end": 6158,
+              "commentStart": 6123,
+              "end": 6134,
               "moduleId": 0,
-              "start": 6147,
+              "start": 6123,
               "type": "TagDeclarator",
               "value": "neutralEdge"
             },
@@ -2535,10 +2535,10 @@ description: Variables in memory after executing propeller.kcl
               0.0
             ],
             "tag": {
-              "commentStart": 6337,
-              "end": 6345,
+              "commentStart": 6313,
+              "end": 6321,
               "moduleId": 0,
-              "start": 6337,
+              "start": 6313,
               "type": "TagDeclarator",
               "value": "rootEdge"
             },
@@ -2683,10 +2683,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 0.05000000000000071,
           "tag": {
-            "commentStart": 7865,
-            "end": 7874,
+            "commentStart": 7841,
+            "end": 7850,
             "moduleId": 0,
-            "start": 7865,
+            "start": 7841,
             "type": "TagDeclarator",
             "value": "upperNose"
           },
@@ -2713,10 +2713,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 70.20710236146941,
           "tag": {
-            "commentStart": 8171,
-            "end": 8182,
+            "commentStart": 8147,
+            "end": 8158,
             "moduleId": 0,
-            "start": 8171,
+            "start": 8147,
             "type": "TagDeclarator",
             "value": "upperCamber"
           },
@@ -2743,10 +2743,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 0.05000000000000033,
           "tag": {
-            "commentStart": 8454,
-            "end": 8463,
+            "commentStart": 8430,
+            "end": 8439,
             "moduleId": 0,
-            "start": 8454,
+            "start": 8430,
             "type": "TagDeclarator",
             "value": "upperTail"
           },
@@ -2773,10 +2773,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 0.05000000000000071,
           "tag": {
-            "commentStart": 8768,
-            "end": 8777,
+            "commentStart": 8744,
+            "end": 8753,
             "moduleId": 0,
-            "start": 8768,
+            "start": 8744,
             "type": "TagDeclarator",
             "value": "lowerTail"
           },
@@ -2803,10 +2803,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 70.20710236146941,
           "tag": {
-            "commentStart": 9100,
-            "end": 9111,
+            "commentStart": 9076,
+            "end": 9087,
             "moduleId": 0,
-            "start": 9100,
+            "start": 9076,
             "type": "TagDeclarator",
             "value": "lowerCamber"
           },
@@ -2833,10 +2833,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 0.05000000000000033,
           "tag": {
-            "commentStart": 9401,
-            "end": 9410,
+            "commentStart": 9377,
+            "end": 9386,
             "moduleId": 0,
-            "start": 9401,
+            "start": 9377,
             "type": "TagDeclarator",
             "value": "lowerNose"
           },
@@ -3447,10 +3447,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 0.05000000000000071,
                   "tag": {
-                    "commentStart": 7865,
-                    "end": 7874,
+                    "commentStart": 7841,
+                    "end": 7850,
                     "moduleId": 0,
-                    "start": 7865,
+                    "start": 7841,
                     "type": "TagDeclarator",
                     "value": "upperNose"
                   },
@@ -3477,10 +3477,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 70.20710236146941,
                   "tag": {
-                    "commentStart": 8171,
-                    "end": 8182,
+                    "commentStart": 8147,
+                    "end": 8158,
                     "moduleId": 0,
-                    "start": 8171,
+                    "start": 8147,
                     "type": "TagDeclarator",
                     "value": "upperCamber"
                   },
@@ -3507,10 +3507,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 0.05000000000000033,
                   "tag": {
-                    "commentStart": 8454,
-                    "end": 8463,
+                    "commentStart": 8430,
+                    "end": 8439,
                     "moduleId": 0,
-                    "start": 8454,
+                    "start": 8430,
                     "type": "TagDeclarator",
                     "value": "upperTail"
                   },
@@ -3537,10 +3537,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 0.05000000000000071,
                   "tag": {
-                    "commentStart": 8768,
-                    "end": 8777,
+                    "commentStart": 8744,
+                    "end": 8753,
                     "moduleId": 0,
-                    "start": 8768,
+                    "start": 8744,
                     "type": "TagDeclarator",
                     "value": "lowerTail"
                   },
@@ -3567,10 +3567,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 70.20710236146941,
                   "tag": {
-                    "commentStart": 9100,
-                    "end": 9111,
+                    "commentStart": 9076,
+                    "end": 9087,
                     "moduleId": 0,
-                    "start": 9100,
+                    "start": 9076,
                     "type": "TagDeclarator",
                     "value": "lowerCamber"
                   },
@@ -3597,10 +3597,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 0.05000000000000033,
                   "tag": {
-                    "commentStart": 9401,
-                    "end": 9410,
+                    "commentStart": 9377,
+                    "end": 9386,
                     "moduleId": 0,
-                    "start": 9401,
+                    "start": 9377,
                     "type": "TagDeclarator",
                     "value": "lowerNose"
                   },
@@ -4230,10 +4230,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 7865,
-            "end": 7874,
+            "commentStart": 7841,
+            "end": 7850,
             "moduleId": 0,
-            "start": 7865,
+            "start": 7841,
             "type": "TagDeclarator",
             "value": "upperNose"
           },
@@ -4244,10 +4244,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 8171,
-            "end": 8182,
+            "commentStart": 8147,
+            "end": 8158,
             "moduleId": 0,
-            "start": 8171,
+            "start": 8147,
             "type": "TagDeclarator",
             "value": "upperCamber"
           },
@@ -4258,10 +4258,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 8454,
-            "end": 8463,
+            "commentStart": 8430,
+            "end": 8439,
             "moduleId": 0,
-            "start": 8454,
+            "start": 8430,
             "type": "TagDeclarator",
             "value": "upperTail"
           },
@@ -4272,10 +4272,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 8768,
-            "end": 8777,
+            "commentStart": 8744,
+            "end": 8753,
             "moduleId": 0,
-            "start": 8768,
+            "start": 8744,
             "type": "TagDeclarator",
             "value": "lowerTail"
           },
@@ -4286,10 +4286,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 9100,
-            "end": 9111,
+            "commentStart": 9076,
+            "end": 9087,
             "moduleId": 0,
-            "start": 9100,
+            "start": 9076,
             "type": "TagDeclarator",
             "value": "lowerCamber"
           },
@@ -4300,10 +4300,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 9401,
-            "end": 9410,
+            "commentStart": 9377,
+            "end": 9386,
             "moduleId": 0,
-            "start": 9401,
+            "start": 9377,
             "type": "TagDeclarator",
             "value": "lowerNose"
           },
@@ -4331,10 +4331,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 0.05000000000000071,
             "tag": {
-              "commentStart": 7865,
-              "end": 7874,
+              "commentStart": 7841,
+              "end": 7850,
               "moduleId": 0,
-              "start": 7865,
+              "start": 7841,
               "type": "TagDeclarator",
               "value": "upperNose"
             },
@@ -4361,10 +4361,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 70.20710236146941,
             "tag": {
-              "commentStart": 8171,
-              "end": 8182,
+              "commentStart": 8147,
+              "end": 8158,
               "moduleId": 0,
-              "start": 8171,
+              "start": 8147,
               "type": "TagDeclarator",
               "value": "upperCamber"
             },
@@ -4391,10 +4391,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 0.05000000000000033,
             "tag": {
-              "commentStart": 8454,
-              "end": 8463,
+              "commentStart": 8430,
+              "end": 8439,
               "moduleId": 0,
-              "start": 8454,
+              "start": 8430,
               "type": "TagDeclarator",
               "value": "upperTail"
             },
@@ -4421,10 +4421,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 0.05000000000000071,
             "tag": {
-              "commentStart": 8768,
-              "end": 8777,
+              "commentStart": 8744,
+              "end": 8753,
               "moduleId": 0,
-              "start": 8768,
+              "start": 8744,
               "type": "TagDeclarator",
               "value": "lowerTail"
             },
@@ -4451,10 +4451,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 70.20710236146941,
             "tag": {
-              "commentStart": 9100,
-              "end": 9111,
+              "commentStart": 9076,
+              "end": 9087,
               "moduleId": 0,
-              "start": 9100,
+              "start": 9076,
               "type": "TagDeclarator",
               "value": "lowerCamber"
             },
@@ -4481,10 +4481,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 0.05000000000000033,
             "tag": {
-              "commentStart": 9401,
-              "end": 9410,
+              "commentStart": 9377,
+              "end": 9386,
               "moduleId": 0,
-              "start": 9401,
+              "start": 9377,
               "type": "TagDeclarator",
               "value": "lowerNose"
             },
@@ -4624,10 +4624,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 5279,
-                "end": 5286,
+                "commentStart": 5255,
+                "end": 5262,
                 "moduleId": 0,
-                "start": 5279,
+                "start": 5255,
                 "type": "TagDeclarator",
                 "value": "rootArc"
               },
@@ -4638,10 +4638,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 5516,
-                "end": 5523,
+                "commentStart": 5492,
+                "end": 5499,
                 "moduleId": 0,
-                "start": 5516,
+                "start": 5492,
                 "type": "TagDeclarator",
                 "value": "wideArc"
               },
@@ -4652,10 +4652,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 5751,
-                "end": 5757,
+                "commentStart": 5727,
+                "end": 5733,
                 "moduleId": 0,
-                "start": 5751,
+                "start": 5727,
                 "type": "TagDeclarator",
                 "value": "tipArc"
               },
@@ -4666,10 +4666,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 5979,
-                "end": 5986,
+                "commentStart": 5955,
+                "end": 5962,
                 "moduleId": 0,
-                "start": 5979,
+                "start": 5955,
                 "type": "TagDeclarator",
                 "value": "tipDrop"
               },
@@ -4680,10 +4680,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 6337,
-                "end": 6345,
+                "commentStart": 6313,
+                "end": 6321,
                 "moduleId": 0,
-                "start": 6337,
+                "start": 6313,
                 "type": "TagDeclarator",
                 "value": "rootEdge"
               },
@@ -4711,10 +4711,10 @@ description: Variables in memory after executing propeller.kcl
                 ],
                 "radius": 1.7200000000000428,
                 "tag": {
-                  "commentStart": 5279,
-                  "end": 5286,
+                  "commentStart": 5255,
+                  "end": 5262,
                   "moduleId": 0,
-                  "start": 5279,
+                  "start": 5255,
                   "type": "TagDeclarator",
                   "value": "rootArc"
                 },
@@ -4741,10 +4741,10 @@ description: Variables in memory after executing propeller.kcl
                 ],
                 "radius": 188.70978017930597,
                 "tag": {
-                  "commentStart": 5516,
-                  "end": 5523,
+                  "commentStart": 5492,
+                  "end": 5499,
                   "moduleId": 0,
-                  "start": 5516,
+                  "start": 5492,
                   "type": "TagDeclarator",
                   "value": "wideArc"
                 },
@@ -4771,10 +4771,10 @@ description: Variables in memory after executing propeller.kcl
                 ],
                 "radius": 5.498135681495622,
                 "tag": {
-                  "commentStart": 5751,
-                  "end": 5757,
+                  "commentStart": 5727,
+                  "end": 5733,
                   "moduleId": 0,
-                  "start": 5751,
+                  "start": 5727,
                   "type": "TagDeclarator",
                   "value": "tipArc"
                 },
@@ -4795,10 +4795,10 @@ description: Variables in memory after executing propeller.kcl
                   0.010000000010784715
                 ],
                 "tag": {
-                  "commentStart": 5979,
-                  "end": 5986,
+                  "commentStart": 5955,
+                  "end": 5962,
                   "moduleId": 0,
-                  "start": 5979,
+                  "start": 5955,
                   "type": "TagDeclarator",
                   "value": "tipDrop"
                 },
@@ -4819,10 +4819,10 @@ description: Variables in memory after executing propeller.kcl
                   0.0
                 ],
                 "tag": {
-                  "commentStart": 6147,
-                  "end": 6158,
+                  "commentStart": 6123,
+                  "end": 6134,
                   "moduleId": 0,
-                  "start": 6147,
+                  "start": 6123,
                   "type": "TagDeclarator",
                   "value": "neutralEdge"
                 },
@@ -4843,10 +4843,10 @@ description: Variables in memory after executing propeller.kcl
                   0.0
                 ],
                 "tag": {
-                  "commentStart": 6337,
-                  "end": 6345,
+                  "commentStart": 6313,
+                  "end": 6321,
                   "moduleId": 0,
-                  "start": 6337,
+                  "start": 6313,
                   "type": "TagDeclarator",
                   "value": "rootEdge"
                 },
@@ -4956,10 +4956,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 5279,
-                "end": 5286,
+                "commentStart": 5255,
+                "end": 5262,
                 "moduleId": 0,
-                "start": 5279,
+                "start": 5255,
                 "type": "TagDeclarator",
                 "value": "rootArc"
               },
@@ -4970,10 +4970,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 5516,
-                "end": 5523,
+                "commentStart": 5492,
+                "end": 5499,
                 "moduleId": 0,
-                "start": 5516,
+                "start": 5492,
                 "type": "TagDeclarator",
                 "value": "wideArc"
               },
@@ -4984,10 +4984,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 5751,
-                "end": 5757,
+                "commentStart": 5727,
+                "end": 5733,
                 "moduleId": 0,
-                "start": 5751,
+                "start": 5727,
                 "type": "TagDeclarator",
                 "value": "tipArc"
               },
@@ -4998,10 +4998,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 5979,
-                "end": 5986,
+                "commentStart": 5955,
+                "end": 5962,
                 "moduleId": 0,
-                "start": 5979,
+                "start": 5955,
                 "type": "TagDeclarator",
                 "value": "tipDrop"
               },
@@ -5012,10 +5012,10 @@ description: Variables in memory after executing propeller.kcl
               "id": "[uuid]",
               "sourceRange": [],
               "tag": {
-                "commentStart": 6337,
-                "end": 6345,
+                "commentStart": 6313,
+                "end": 6321,
                 "moduleId": 0,
-                "start": 6337,
+                "start": 6313,
                 "type": "TagDeclarator",
                 "value": "rootEdge"
               },
@@ -5043,10 +5043,10 @@ description: Variables in memory after executing propeller.kcl
                 ],
                 "radius": 1.7200000000000428,
                 "tag": {
-                  "commentStart": 5279,
-                  "end": 5286,
+                  "commentStart": 5255,
+                  "end": 5262,
                   "moduleId": 0,
-                  "start": 5279,
+                  "start": 5255,
                   "type": "TagDeclarator",
                   "value": "rootArc"
                 },
@@ -5073,10 +5073,10 @@ description: Variables in memory after executing propeller.kcl
                 ],
                 "radius": 188.70978017930597,
                 "tag": {
-                  "commentStart": 5516,
-                  "end": 5523,
+                  "commentStart": 5492,
+                  "end": 5499,
                   "moduleId": 0,
-                  "start": 5516,
+                  "start": 5492,
                   "type": "TagDeclarator",
                   "value": "wideArc"
                 },
@@ -5103,10 +5103,10 @@ description: Variables in memory after executing propeller.kcl
                 ],
                 "radius": 5.498135681495622,
                 "tag": {
-                  "commentStart": 5751,
-                  "end": 5757,
+                  "commentStart": 5727,
+                  "end": 5733,
                   "moduleId": 0,
-                  "start": 5751,
+                  "start": 5727,
                   "type": "TagDeclarator",
                   "value": "tipArc"
                 },
@@ -5127,10 +5127,10 @@ description: Variables in memory after executing propeller.kcl
                   0.010000000010784715
                 ],
                 "tag": {
-                  "commentStart": 5979,
-                  "end": 5986,
+                  "commentStart": 5955,
+                  "end": 5962,
                   "moduleId": 0,
-                  "start": 5979,
+                  "start": 5955,
                   "type": "TagDeclarator",
                   "value": "tipDrop"
                 },
@@ -5151,10 +5151,10 @@ description: Variables in memory after executing propeller.kcl
                   0.0
                 ],
                 "tag": {
-                  "commentStart": 6147,
-                  "end": 6158,
+                  "commentStart": 6123,
+                  "end": 6134,
                   "moduleId": 0,
-                  "start": 6147,
+                  "start": 6123,
                   "type": "TagDeclarator",
                   "value": "neutralEdge"
                 },
@@ -5175,10 +5175,10 @@ description: Variables in memory after executing propeller.kcl
                   0.0
                 ],
                 "tag": {
-                  "commentStart": 6337,
-                  "end": 6345,
+                  "commentStart": 6313,
+                  "end": 6321,
                   "moduleId": 0,
-                  "start": 6337,
+                  "start": 6313,
                   "type": "TagDeclarator",
                   "value": "rootEdge"
                 },
@@ -5301,10 +5301,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3471,
-            "end": 3483,
+            "commentStart": 3447,
+            "end": 3459,
             "moduleId": 0,
-            "start": 3471,
+            "start": 3447,
             "type": "TagDeclarator",
             "value": "bottomRadius"
           },
@@ -5315,10 +5315,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3549,
-            "end": 3557,
+            "commentStart": 3525,
+            "end": 3533,
             "moduleId": 0,
-            "start": 3549,
+            "start": 3525,
             "type": "TagDeclarator",
             "value": "boreWall"
           },
@@ -5329,10 +5329,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3624,
-            "end": 3635,
+            "commentStart": 3600,
+            "end": 3611,
             "moduleId": 0,
-            "start": 3624,
+            "start": 3600,
             "type": "TagDeclarator",
             "value": "chamferEdge"
           },
@@ -5343,10 +5343,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 3703,
-            "end": 3712,
+            "commentStart": 3679,
+            "end": 3688,
             "moduleId": 0,
-            "start": 3703,
+            "start": 3679,
             "type": "TagDeclarator",
             "value": "topRadius"
           },
@@ -5368,10 +5368,10 @@ description: Variables in memory after executing propeller.kcl
               -2.0
             ],
             "tag": {
-              "commentStart": 3471,
-              "end": 3483,
+              "commentStart": 3447,
+              "end": 3459,
               "moduleId": 0,
-              "start": 3471,
+              "start": 3447,
               "type": "TagDeclarator",
               "value": "bottomRadius"
             },
@@ -5392,10 +5392,10 @@ description: Variables in memory after executing propeller.kcl
               -2.0
             ],
             "tag": {
-              "commentStart": 3549,
-              "end": 3557,
+              "commentStart": 3525,
+              "end": 3533,
               "moduleId": 0,
-              "start": 3549,
+              "start": 3525,
               "type": "TagDeclarator",
               "value": "boreWall"
             },
@@ -5416,10 +5416,10 @@ description: Variables in memory after executing propeller.kcl
               1.6
             ],
             "tag": {
-              "commentStart": 3624,
-              "end": 3635,
+              "commentStart": 3600,
+              "end": 3611,
               "moduleId": 0,
-              "start": 3624,
+              "start": 3600,
               "type": "TagDeclarator",
               "value": "chamferEdge"
             },
@@ -5440,10 +5440,10 @@ description: Variables in memory after executing propeller.kcl
               2.0
             ],
             "tag": {
-              "commentStart": 3703,
-              "end": 3712,
+              "commentStart": 3679,
+              "end": 3688,
               "moduleId": 0,
-              "start": 3703,
+              "start": 3679,
               "type": "TagDeclarator",
               "value": "topRadius"
             },
@@ -5464,10 +5464,10 @@ description: Variables in memory after executing propeller.kcl
               2.0
             ],
             "tag": {
-              "commentStart": 3778,
-              "end": 3786,
+              "commentStart": 3754,
+              "end": 3762,
               "moduleId": 0,
-              "start": 3778,
+              "start": 3754,
               "type": "TagDeclarator",
               "value": "axisEdge"
             },
@@ -5575,10 +5575,10 @@ description: Variables in memory after executing propeller.kcl
             -2.0
           ],
           "tag": {
-            "commentStart": 3471,
-            "end": 3483,
+            "commentStart": 3447,
+            "end": 3459,
             "moduleId": 0,
-            "start": 3471,
+            "start": 3447,
             "type": "TagDeclarator",
             "value": "bottomRadius"
           },
@@ -5599,10 +5599,10 @@ description: Variables in memory after executing propeller.kcl
             -2.0
           ],
           "tag": {
-            "commentStart": 3549,
-            "end": 3557,
+            "commentStart": 3525,
+            "end": 3533,
             "moduleId": 0,
-            "start": 3549,
+            "start": 3525,
             "type": "TagDeclarator",
             "value": "boreWall"
           },
@@ -5623,10 +5623,10 @@ description: Variables in memory after executing propeller.kcl
             1.6
           ],
           "tag": {
-            "commentStart": 3624,
-            "end": 3635,
+            "commentStart": 3600,
+            "end": 3611,
             "moduleId": 0,
-            "start": 3624,
+            "start": 3600,
             "type": "TagDeclarator",
             "value": "chamferEdge"
           },
@@ -5647,10 +5647,10 @@ description: Variables in memory after executing propeller.kcl
             2.0
           ],
           "tag": {
-            "commentStart": 3703,
-            "end": 3712,
+            "commentStart": 3679,
+            "end": 3688,
             "moduleId": 0,
-            "start": 3703,
+            "start": 3679,
             "type": "TagDeclarator",
             "value": "topRadius"
           },
@@ -5671,10 +5671,10 @@ description: Variables in memory after executing propeller.kcl
             2.0
           ],
           "tag": {
-            "commentStart": 3778,
-            "end": 3786,
+            "commentStart": 3754,
+            "end": 3762,
             "moduleId": 0,
-            "start": 3778,
+            "start": 3754,
             "type": "TagDeclarator",
             "value": "axisEdge"
           },
@@ -6295,10 +6295,10 @@ description: Variables in memory after executing propeller.kcl
                     -2.0
                   ],
                   "tag": {
-                    "commentStart": 3471,
-                    "end": 3483,
+                    "commentStart": 3447,
+                    "end": 3459,
                     "moduleId": 0,
-                    "start": 3471,
+                    "start": 3447,
                     "type": "TagDeclarator",
                     "value": "bottomRadius"
                   },
@@ -6319,10 +6319,10 @@ description: Variables in memory after executing propeller.kcl
                     -2.0
                   ],
                   "tag": {
-                    "commentStart": 3549,
-                    "end": 3557,
+                    "commentStart": 3525,
+                    "end": 3533,
                     "moduleId": 0,
-                    "start": 3549,
+                    "start": 3525,
                     "type": "TagDeclarator",
                     "value": "boreWall"
                   },
@@ -6343,10 +6343,10 @@ description: Variables in memory after executing propeller.kcl
                     1.6
                   ],
                   "tag": {
-                    "commentStart": 3624,
-                    "end": 3635,
+                    "commentStart": 3600,
+                    "end": 3611,
                     "moduleId": 0,
-                    "start": 3624,
+                    "start": 3600,
                     "type": "TagDeclarator",
                     "value": "chamferEdge"
                   },
@@ -6367,10 +6367,10 @@ description: Variables in memory after executing propeller.kcl
                     2.0
                   ],
                   "tag": {
-                    "commentStart": 3703,
-                    "end": 3712,
+                    "commentStart": 3679,
+                    "end": 3688,
                     "moduleId": 0,
-                    "start": 3703,
+                    "start": 3679,
                     "type": "TagDeclarator",
                     "value": "topRadius"
                   },
@@ -6391,10 +6391,10 @@ description: Variables in memory after executing propeller.kcl
                     2.0
                   ],
                   "tag": {
-                    "commentStart": 3778,
-                    "end": 3786,
+                    "commentStart": 3754,
+                    "end": 3762,
                     "moduleId": 0,
-                    "start": 3778,
+                    "start": 3754,
                     "type": "TagDeclarator",
                     "value": "axisEdge"
                   },
@@ -8014,10 +8014,10 @@ description: Variables in memory after executing propeller.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 6713,
-            "end": 6731,
+            "commentStart": 6689,
+            "end": 6707,
             "moduleId": 0,
-            "start": 6713,
+            "start": 6689,
             "type": "TagDeclarator",
             "value": "hubClearanceCircle"
           },
@@ -8045,10 +8045,10 @@ description: Variables in memory after executing propeller.kcl
             ],
             "radius": 4.0,
             "tag": {
-              "commentStart": 6713,
-              "end": 6731,
+              "commentStart": 6689,
+              "end": 6707,
               "moduleId": 0,
-              "start": 6713,
+              "start": 6689,
               "type": "TagDeclarator",
               "value": "hubClearanceCircle"
             },
@@ -8150,10 +8150,10 @@ description: Variables in memory after executing propeller.kcl
           ],
           "radius": 4.0,
           "tag": {
-            "commentStart": 6713,
-            "end": 6731,
+            "commentStart": 6689,
+            "end": 6707,
             "moduleId": 0,
-            "start": 6713,
+            "start": 6689,
             "type": "TagDeclarator",
             "value": "hubClearanceCircle"
           },
@@ -8380,10 +8380,10 @@ description: Variables in memory after executing propeller.kcl
                   ],
                   "radius": 4.0,
                   "tag": {
-                    "commentStart": 6713,
-                    "end": 6731,
+                    "commentStart": 6689,
+                    "end": 6707,
                     "moduleId": 0,
-                    "start": 6713,
+                    "start": 6689,
                     "type": "TagDeclarator",
                     "value": "hubClearanceCircle"
                   },
