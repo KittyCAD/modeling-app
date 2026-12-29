@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { KclManager } from '@src/lang/KclManager'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
@@ -67,7 +68,7 @@ export function createAppCommands(
     icon,
     hideFromSearch = true,
     scopes,
-    onSubmit,
+    operation,
   }: {
     id: string
     displayName: string
@@ -75,7 +76,7 @@ export function createAppCommands(
     icon?: Command['icon']
     hideFromSearch?: boolean
     scopes: Command['scopes']
-    onSubmit: Command['onSubmit']
+    operation: Command['operation']
   }): Command {
     return {
       id,
@@ -87,7 +88,7 @@ export function createAppCommands(
       hideFromSearch,
       scopes,
       needsReview: false,
-      onSubmit,
+      operation,
     }
   }
 
@@ -181,21 +182,23 @@ export function createAppCommands(
       id: APP_COMMAND_IDS.editor.undo,
       displayName: 'Undo',
       scopes: historyScopes,
-      onSubmit: () =>
-        getProjectHistory()?.run('undo') ?? getExecutingEditor()?.undo(),
+      operation: deferOperation(
+        () => getProjectHistory()?.run('undo') ?? getExecutingEditor()?.undo()
+      ),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.redo,
       displayName: 'Redo',
       scopes: historyScopes,
-      onSubmit: () =>
-        getProjectHistory()?.run('redo') ?? getExecutingEditor()?.redo(),
+      operation: deferOperation(
+        () => getProjectHistory()?.run('redo') ?? getExecutingEditor()?.redo()
+      ),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.format,
       displayName: 'Format code',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      onSubmit: () => {
+      operation: deferOperation(() => {
         const kclManager = getExecutingEditor()
         return kclManager
           ?.format()
@@ -204,25 +207,27 @@ export function createAppCommands(
               kclManager.editorView.focus()
           })
           .catch(reportRejection)
-      },
+      }),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.convertToVariable,
       displayName: 'Convert to variable',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      onSubmit: () => getExecutingEditor()?.convertToVariable(),
+      operation: deferOperation(() =>
+        getExecutingEditor()?.convertToVariable()
+      ),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.editor.render,
       displayName: 'Render code',
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      onSubmit: reexecuteOrToastAutosaveBehavior,
+      operation: deferOperation(reexecuteOrToastAutosaveBehavior),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.modeling.deleteSelection,
       displayName: 'Delete selection',
       scopes: FILE_COMMAND_SCOPES,
-      onSubmit: deleteSelection,
+      operation: deferOperation(deleteSelection),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.modeling.centerCameraOnSelection,
@@ -231,19 +236,21 @@ export function createAppCommands(
       icon: 'camera',
       hideFromSearch: false,
       scopes: FILE_COMMAND_SCOPES,
-      onSubmit: () => sendModelingEvent({ type: 'Center camera on selection' }),
+      operation: deferOperation(() =>
+        sendModelingEvent({ type: 'Center camera on selection' })
+      ),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.modeling.selectAllInCurrentSketch,
       displayName: 'Select all in current sketch',
       scopes: SKETCH_COMMAND_SCOPES,
-      onSubmit: selectAllInCurrentSketchCommand,
+      operation: deferOperation(selectAllInCurrentSketchCommand),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.modeling.toggleSnapToGrid,
       displayName: 'Toggle snap to grid',
       scopes: FILE_COMMAND_SCOPES,
-      onSubmit: toggleSnapToGrid,
+      operation: deferOperation(toggleSnapToGrid),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.view.reset,
@@ -252,23 +259,23 @@ export function createAppCommands(
       icon: 'refresh',
       hideFromSearch: false,
       scopes: FILE_COMMAND_SCOPES,
-      onSubmit: resetView,
+      operation: deferOperation(resetView),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.search.focusProjects,
       displayName: 'Focus project search',
       scopes: [HOME_COMMAND_SCOPE],
-      onSubmit: () => {
+      operation: deferOperation(() => {
         projectSearchFocusRequest.value += 1
-      },
+      }),
     }),
     createAppCommand({
       id: APP_COMMAND_IDS.search.focusSettings,
       displayName: 'Focus settings search',
       scopes: [SETTINGS_COMMAND_SCOPE],
-      onSubmit: () => {
+      operation: deferOperation(() => {
         settingsSearchFocusRequest.value += 1
-      },
+      }),
     }),
   ]
 }

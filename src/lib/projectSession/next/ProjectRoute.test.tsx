@@ -1,10 +1,11 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { diagnosticCount } from '@codemirror/lint'
 import { useMemo } from 'react'
 import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
 import type { LoadInput } from '@src/lib/navigation/navigation'
 import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import type { Navigate } from '@src/lib/navigation/entry'
+import type { Entry, Navigate } from '@src/lib/navigation/entry'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import {
@@ -2318,7 +2319,10 @@ describe('project screen', () => {
   function Home() {
     return <WorkspaceRoute inputs={inputs()} />
   }
-  function createFileRouter(session: OpenProjectSession, initialEntry: string) {
+  function createFileRouter(
+    session: OpenProjectSession,
+    initialEntry: string | Partial<Entry>
+  ) {
     return testNavigation(
       [
         {
@@ -3534,6 +3538,56 @@ describe('project screen', () => {
     router.dispose()
   })
 
+  it.for(['main.kcl', 'part.kcl'])(
+    'restores chat-only Home and keeps Forward after opening %s in Design',
+    async (name, { onTestFinished }) => {
+      await services.replace(menuEntries, [workspaces, modelingArea])
+      const session = openProject('Bracket', [
+        {
+          name: 'main.kcl',
+          path: '/projects/Bracket/main.kcl',
+          children: null,
+        },
+        {
+          name: 'part.kcl',
+          path: '/projects/Bracket/part.kcl',
+          children: null,
+        },
+      ])
+      const router = createFileRouter(session, {
+        pathname: '/local/%2Fprojects%2FBracket',
+        search: '?file=main.kcl&workspace=home.preview',
+        state: { newHomeProject: true },
+      })
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const { selection } = services.required(workspaceTabsService)
+      const picker = await screen.findByRole('button', {
+        name: 'Show workspaces',
+      })
+      const home = selection.peek()!
+      expect(screen.queryByRole('region', { name: 'Modeling' })).toBeNull()
+      fireEvent.click(picker)
+      fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
+      await waitFor(() =>
+        expect(selection.peek()?.workspace.id).toBe('modeling')
+      )
+      const design = selection.peek()!
+      await waitFor(() => expect(design.arrangement.canUndo()).toBe(true))
+      await act(async () => design.openFile?.('/projects/Bracket/' + name))
+      await act(async () => design.arrangement.undo())
+      expect(selection.peek()?.arrangement).toBe(home.arrangement)
+      expect(screen.queryByRole('region', { name: 'Modeling' })).toBeNull()
+      expect(router.entry.search).toContain('file=' + name)
+      await waitFor(() => expect(home.arrangement.canRedo()).toBe(true))
+      await act(async () => home.arrangement.redo())
+      expect(selection.peek()?.arrangement).toBe(design.arrangement)
+      expect(router.entry.search).toContain('file=' + name)
+    }
+  )
+
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     await installGlobalWorkspaces()
     await services.replace(menuEntries, [
@@ -3801,9 +3855,9 @@ describe('project screen', () => {
       const command = services
         .get(commandsFacet)
         .find((item) => item.id === match.item.command)
-      if (!command?.onSubmit) throw new Error('Missing command for ' + chord)
+      if (!command) throw new Error('Missing command for ' + chord)
       await act(async () => {
-        await command.onSubmit?.({})
+        await runCommand(command, {})
       })
     }
     const home = librarySearch(services)

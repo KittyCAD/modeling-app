@@ -105,6 +105,18 @@ export const defaultKeymap: KeymapDocument = {
       keystrokes: [isDesktop() ? 'mod+,' : 'mod+shift+,'],
       command: 'zds.settings.open',
     },
+    ...(isDesktop()
+      ? []
+      : [
+          {
+            id: 'settings.open-shifted-comma',
+            title: 'Open settings',
+            keystrokes: ['mod+shift+<'],
+            command: 'zds.settings.open',
+            hidden: true,
+            userBindingCommand: 'zds.settings.open',
+          },
+        ]),
     {
       id: 'settings.project',
       title: 'Project settings',

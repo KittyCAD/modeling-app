@@ -85,11 +85,10 @@ function createCoreSettings() {
             Object.values(Themes).map((v) => ({
               name: v,
               value: v,
-              isCurrent:
-                v ===
-                settingsContext.app.theme[
-                  cmdContext.argumentsToSubmit.level as SettingsLevel
-                ],
+              isCurrent: settingsContext.app.theme.shouldShowCurrentLabel(
+                cmdContext.argumentsToSubmit.level as SettingsLevel,
+                v
+              ),
             })),
         },
       }),
