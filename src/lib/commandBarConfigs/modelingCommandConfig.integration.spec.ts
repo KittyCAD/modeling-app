@@ -422,6 +422,34 @@ describe('GDT tolerance defaults', () => {
   })
 })
 
+it.each([
+  ['[primary, "B"]'],
+  ['["B", primary]'],
+  ['["A", /* backup */ "B"]'],
+  ['["a"]'],
+  ['["AB"]'],
+  ['[primary + "", "B"]'],
+  ['["A", "B"]', 'A, B'],
+  [`[ 'A', "B", ]`, 'A, B', '["A", "B"]'],
+])(
+  'round-trips GD&T datum references in %s',
+  (kcl, input = kcl, output = kcl) => {
+    const config = modelingMachineCommandConfig['GDT Parallelism']
+    if (!config || isArray(config)) throw new Error('Expected GDT config')
+    const datums = config.args?.datums
+    if (
+      datums?.inputType !== 'kcl' ||
+      !datums.kclValueToInput ||
+      !datums.inputToKclValue
+    ) {
+      throw new Error('Expected GD&T datum converters')
+    }
+    const displayed = datums.kclValueToInput(kcl)
+    expect(displayed).toBe(input)
+    expect(datums.inputToKclValue(displayed)).toBe(output)
+  }
+)
+
 describe('Extrude surface arguments', () => {
   it('allows extrude profiles to include body edge selections', () => {
     const commandConfig = modelingMachineCommandConfig.Extrude
