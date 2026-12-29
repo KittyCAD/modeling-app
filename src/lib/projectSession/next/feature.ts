@@ -19,7 +19,7 @@ const projectShellUpdates = service<{ settled: () => Promise<void> }>(
 )
 
 /** Gates share one queue; routes wait for its completed publications and cleanup. */
-const replacements = defineFactory({
+export const replacements = defineFactory({
   create: () => {
     let pending = Promise.resolve()
     return {

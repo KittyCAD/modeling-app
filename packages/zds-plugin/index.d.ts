@@ -3,6 +3,10 @@ export interface PluginMetadata {
   id: string
   name: string
   description?: string
+  /** Optional release label, e.g. "1.3.0". Independent of the host API. */
+  version?: string
+  /** Bundle private code into this file. Runtime dependencies are unsupported. */
+  dependencies?: never
   apiVersion: 1
   permissions: readonly string[]
 }
@@ -18,7 +22,10 @@ export interface CommandContribution {
   run: () => void
 }
 
-/** Each supported contribution point has a host adapter. Future SDK entry points extend this map. */
+/** Each API v1 shorthand is pinned to one contract major. Never follow the latest adapter. */
+export interface ContributionVersions {
+  command: 1
+}
 export interface Contributions {
   command: CommandContribution
 }

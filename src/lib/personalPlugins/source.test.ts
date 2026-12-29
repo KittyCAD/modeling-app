@@ -11,6 +11,43 @@ const plugin = (fields?: string) =>
   `export default { metadata: ${metadata(fields)}, activate() {} }`
 
 describe('plugin source inspection', () => {
+  it.each([
+    "import fs from 'node:fs'; fs.readFileSync('a')",
+    "import('other')",
+    "require('other')",
+  ])('reports runtime dependencies before activation: %s', async (prelude) => {
+    expect(await compilePlugin(prelude + '\n' + plugin())).toEqual(
+      expect.objectContaining({
+        message: expect.stringContaining('Bundle private libraries'),
+      })
+    )
+  })
+
+  it.each([
+    "dependencies: { other: '^1' }",
+    'dependencies: []',
+    "peerDependencies: ['other']",
+  ])('explains the single-file rule for %s', (field) => {
+    expect(
+      parsePluginManifest(plugin('apiVersion: 1, permissions: [], ' + field))
+    ).toEqual(
+      expect.objectContaining({
+        message: expect.stringContaining('Bundle private libraries'),
+      })
+    )
+  })
+
+  it.each(['1', '01.2.3', '1.0.0-beta', 'latest', '^1.2.3'])(
+    'rejects a non-release label %s',
+    (version) => {
+      expect(
+        parsePluginManifest(
+          plugin(`apiVersion: 1, permissions: [], version: "${version}"`)
+        )
+      ).toBeInstanceOf(Error)
+    }
+  )
+
   it('reads the default object without executing the module', async () => {
     const result = await compilePlugin(`
 const helper = () => { throw new Error('must not run') }

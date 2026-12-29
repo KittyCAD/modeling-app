@@ -14,6 +14,7 @@ export function ProjectSettings({
   if (!session || session.signal.aborted) return null
   return (
     <SettingsView
+      currentSession={currentSession}
       projectPath={session.project.value.contents.path}
       projectReadOnly={!session.project.value.metadata.readWriteAccess}
     />

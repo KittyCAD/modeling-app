@@ -154,6 +154,14 @@ export function readPluginMetadata(
     if (!key || colon?.name !== ':' || !value || rest.length) return invalid
     const name = propertyName(source, key)
     if (name === undefined || fields.has(name)) return invalid
+    if (
+      name === 'dependencies' ||
+      name === 'devDependencies' ||
+      name === 'peerDependencies'
+    )
+      return new Error(
+        'Bundle private libraries into the plugin file. ZDS does not install packages or import other plugins.'
+      )
     switch (value.name) {
       case 'String': {
         const text = readString(source, value)
@@ -181,4 +189,27 @@ export function readPluginMetadata(
     }
   }
   return Object.fromEntries(fields)
+}
+
+/** Check emitted JS so erased type imports remain valid. The sandbox independently omits a loader. */
+export function moduleLoadError(javascript: string): Error | undefined {
+  let found = false
+  typescriptLanguage.parser.parse(javascript).iterate({
+    enter(node) {
+      if (found) return false
+      if (
+        node.name === 'DynamicImport' ||
+        node.name === 'ImportDeclaration' ||
+        (node.name === 'CallExpression' &&
+          node.node.firstChild?.name === 'VariableName' &&
+          javascript.slice(node.from, node.node.firstChild.to) === 'require')
+      )
+        found = true
+    },
+  })
+  return found
+    ? new Error(
+        'Bundle private libraries into the plugin file. Only type imports are supported, for example import type { Plugin } from "@zoo/zds-plugin".'
+      )
+    : undefined
 }

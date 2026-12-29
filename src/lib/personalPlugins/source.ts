@@ -3,6 +3,7 @@ import { isArray, isRecord } from '@src/lib/utils'
 import type { PluginMetadata } from '@zoo/zds-plugin'
 import {
   findPluginMetadata,
+  moduleLoadError,
   readPluginMetadata,
 } from '@src/lib/personalPlugins/metadata'
 
@@ -16,8 +17,7 @@ export interface PluginSource {
 
 export const MAX_PLUGIN_SOURCE_LENGTH = 128_000
 
-export const matchesPluginSource = ({ src }: { src: string }) =>
-  /\.zds\.[jt]s$/i.test(src)
+export { matchesPluginSource } from '@src/lib/personalPlugins/authoring'
 
 export function parsePluginManifest(source: string): PluginManifest | Error {
   if (source.length > MAX_PLUGIN_SOURCE_LENGTH)
@@ -25,6 +25,15 @@ export function parsePluginManifest(source: string): PluginManifest | Error {
   const object = findPluginMetadata(source)
   if (isErr(object)) return object
   return readManifestFields(readPluginMetadata(source, object))
+}
+
+/** Local releases use three decimal components. A digest still identifies the reviewed bytes. */
+export function isReleaseVersion(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 64 &&
+    /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value)
+  )
 }
 
 export function readManifestFields(value: unknown): PluginManifest | Error {
@@ -44,6 +53,10 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
       'Expected id, name, apiVersion: 1, and a permissions array.'
     )
   }
+  if (value.version !== undefined && !isReleaseVersion(value.version))
+    return new Error(
+      'Use a release version like 1.2.0 (major.minor.patch), or omit version.'
+    )
   if (
     value.description !== undefined &&
     (typeof value.description !== 'string' || value.description.length > 2000)
@@ -55,9 +68,14 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
   if (
     Object.keys(value).some(
       (key) =>
-        !['id', 'name', 'description', 'apiVersion', 'permissions'].includes(
-          key
-        )
+        ![
+          'id',
+          'name',
+          'description',
+          'version',
+          'apiVersion',
+          'permissions',
+        ].includes(key)
     )
   ) {
     return new Error('Unknown plugin metadata field.')
@@ -65,6 +83,7 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
   return {
     id: value.id,
     name: value.name,
+    ...(value.version ? { version: value.version } : {}),
     ...(typeof value.description === 'string' && value.description.trim()
       ? { description: value.description.trim() }
       : {}),
@@ -85,7 +104,8 @@ export async function compilePlugin(
       transforms: ['typescript', 'imports'],
       filePath: `${manifest.id}.zds.ts`,
     })
-    return { manifest, javascript: code, source }
+    const error = moduleLoadError(code)
+    return error ?? { manifest, javascript: code, source }
   } catch (cause) {
     return new Error(
       `Plugin compilation failed: ${isErr(cause) ? cause.message : String(cause)}`
