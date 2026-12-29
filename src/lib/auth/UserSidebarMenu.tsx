@@ -10,6 +10,7 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import env from '@src/env'
 import usePlatform from '@src/hooks/usePlatform'
+import { APP_DOWNLOAD_PATH } from '@src/lib/appVersion'
 import { isDesktop } from '@src/lib/isDesktop'
 import type { AccountSettingsSection } from '@src/lib/settings/registry/accountSettings'
 import { reportRejection } from '@src/lib/trap'
@@ -93,6 +94,15 @@ const UserSidebarMenu = ({
             'Release notes',
             'https://github.com/KittyCAD/modeling-app/releases',
           ],
+          ...(isDesktop()
+            ? []
+            : [
+                [
+                  'download-desktop-app',
+                  'Download desktop app',
+                  withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`),
+                ],
+              ]),
         ].map(([id, label, to]) => ({
           id,
           Element: 'externalLink' as const,
