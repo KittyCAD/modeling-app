@@ -59,7 +59,7 @@ ${plugin()}
         id: 'hello',
         name: 'Hello',
         apiVersion: 1,
-        permissions: [],
+        permissions: { kind: 'supported', permissions: [] },
       },
     })
   })
@@ -80,7 +80,7 @@ ${plugin()}
       name: "Zoo's 🦊",
       description: 'One\nTwo */',
       apiVersion: 1,
-      permissions: ['ui.notify'],
+      permissions: { kind: 'supported', permissions: ['ui.notify'] },
     })
   })
 

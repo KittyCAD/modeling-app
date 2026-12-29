@@ -1,3 +1,6 @@
+import { createPluginInstallations } from '@src/lib/personalPlugins/installations'
+import type { PluginStorage } from '@src/lib/personalPlugins/persistence'
+import type { PluginSource } from '@src/lib/personalPlugins/source'
 import {
   FileNotFound,
   type FileContents,
@@ -101,4 +104,23 @@ export async function compiledHello(
   permissions = ['ui.notify']
 ) {
   return compilePlugin(helloPlugin(message, permissions))
+}
+
+export async function installSnapshot(
+  storage: PluginStorage,
+  source: PluginSource,
+  approved: ReadonlySet<string> = new Set(['ui.notify'])
+) {
+  const manager = createPluginInstallations({
+    storage,
+    publish: async () => undefined,
+    notify: () => {},
+  })
+  try {
+    const error = await manager.restore()
+    if (error) return error
+    return await manager.install(source, approved)
+  } finally {
+    await manager.dispose()
+  }
 }

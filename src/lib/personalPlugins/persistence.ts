@@ -1,5 +1,9 @@
 import {
   isReleaseVersion,
+  isPluginId,
+  isPluginDescription,
+  isPluginName,
+  type PluginId,
   MAX_PLUGIN_SOURCE_LENGTH,
 } from '@src/lib/personalPlugins/source'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
@@ -8,34 +12,53 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import { isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
-export const supportedPluginPermissions = ['ui.notify'] as const
-export type PluginPermission = (typeof supportedPluginPermissions)[number]
+import {
+  isPluginPermission,
+  type PluginPermission,
+} from '@src/lib/personalPlugins/permissions'
+
+declare const installationId: unique symbol
+export type InstallationId = string & { readonly [installationId]: true }
+
+export function isInstallationId(id: unknown): id is InstallationId {
+  return typeof id === 'string' && REGEXP_UUIDV4.test(id)
+}
+
+export function newInstallationId(): InstallationId | Error {
+  const id = crypto.randomUUID()
+  if (!isInstallationId(id))
+    return new Error('Invalid generated installation ID')
+  return id
+}
+
+declare const digest: unique symbol
+export type SnapshotReference = string & { readonly [digest]: true }
+
+export function isSnapshotReference(
+  value: unknown
+): value is SnapshotReference {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+}
 
 /** ZDS assigns id. The author chooses pluginId and can reuse someone else's value. */
 export interface PluginInstallation {
-  id: string
-  pluginId: string
+  id: InstallationId
+  pluginId: PluginId
   name: string
   description?: string
   version?: string
   enabled: boolean
-  source:
-    | { kind: 'snapshot'; reference: string }
-    | { kind: 'development'; path: string }
+  source: { kind: 'snapshot'; reference: SnapshotReference }
+  grants: readonly PluginPermission[]
 }
 
-/** Grants belong to installation identities and are removed with their installation. */
+// The TOML has separate tables. Join them here so a grant always belongs to
+// one installation and disappears when that installation is removed.
 export interface PluginPreferences {
   version: 1
   installations: readonly PluginInstallation[]
-  grants: readonly {
-    installationId: string
-    permissions: readonly PluginPermission[]
-  }[]
 }
 
-// The token is the exact preferences text read from storage. A missing file
-// has a null token so two first-time saves can detect a competing creation.
 export interface PluginPreferencesSnapshot {
   preferences: PluginPreferences
   token: string | null
@@ -43,7 +66,7 @@ export interface PluginPreferencesSnapshot {
 
 export interface PluginStorage {
   load: () => Promise<PluginPreferencesSnapshot | Error>
-  readSnapshot: (reference: string) => Promise<string>
+  readSnapshot: (reference: SnapshotReference) => Promise<string>
   save: (
     preferences: PluginPreferences,
     expectedToken: string | null,
@@ -53,13 +76,10 @@ export interface PluginStorage {
 }
 
 export interface ManagedPluginSnapshot {
-  readonly reference: string
+  readonly reference: SnapshotReference
   readonly bytes: Uint8Array<ArrayBuffer>
 }
 
-// A stored reference becomes part of a filename. Accept only a digest here
-// so a malformed record cannot supply a relative path.
-const snapshotReference = /^[a-f0-9]{64}$/
 // Preserve a leading byte order mark and reject invalid UTF-8. Substituting
 // characters could change the code that runs after a restart.
 const snapshotDecoder = new TextDecoder('utf-8', {
@@ -69,7 +89,12 @@ const snapshotDecoder = new TextDecoder('utf-8', {
 
 async function snapshotDigest(bytes: Uint8Array<ArrayBuffer>) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  const reference = Array.from(hash, (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('')
+  if (!isSnapshotReference(reference))
+    return new Error('Invalid generated snapshot reference')
+  return reference
 }
 
 export async function createManagedPluginSnapshot(
@@ -82,26 +107,18 @@ export async function createManagedPluginSnapshot(
   // saving a copy that might differ from the source the user reviewed.
   if (snapshotDecoder.decode(bytes) !== source)
     return new Error('Plugin source cannot be saved as UTF-8 without changes.')
-  return { reference: await snapshotDigest(bytes), bytes }
+  const reference = await snapshotDigest(bytes)
+  return isErr(reference) ? reference : { reference, bytes }
 }
 
 function referencedSnapshots(preferences: PluginPreferences) {
-  return new Set(
-    preferences.installations.flatMap(({ source }) =>
-      source.kind === 'snapshot' ? [source.reference] : []
-    )
-  )
+  return new Set(preferences.installations.map((item) => item.source.reference))
 }
 
 export const emptyPluginPreferences = (): PluginPreferences => ({
   version: 1,
   installations: [],
-  grants: [],
 })
-
-export function isPluginPermission(value: unknown): value is PluginPermission {
-  return value === 'ui.notify'
-}
 
 /** Parse the complete document before permitting any activation or mutation. Invalid stores are never reset implicitly. */
 export function parsePluginPreferences(
@@ -125,76 +142,55 @@ export function parsePluginPreferences(
       return new Error('This build cannot load plugin setting overrides.')
     if (value.installations.length > 32)
       return new Error('At most 32 plugins can be installed.')
-    const installations: PluginInstallation[] = []
-    const ids = new Set<string>()
+    const installations = new Map<string, PluginInstallation>()
     for (const item of value.installations) {
       if (
         !isRecord(item) ||
-        typeof item.id !== 'string' ||
-        !REGEXP_UUIDV4.test(item.id) ||
-        ids.has(item.id) ||
-        typeof item.plugin_id !== 'string' ||
-        !/^[a-z][a-z0-9-]{0,63}$/.test(item.plugin_id) ||
-        typeof item.name !== 'string' ||
-        !item.name.trim() ||
-        item.name.length > 120 ||
+        !isInstallationId(item.id) ||
+        installations.has(item.id) ||
+        !isPluginId(item.plugin_id) ||
+        !isPluginName(item.name) ||
         (item.version !== undefined && !isReleaseVersion(item.version)) ||
         (item.description !== undefined &&
-          (typeof item.description !== 'string' ||
-            item.description.length > 2000)) ||
-        typeof item.enabled !== 'boolean' ||
-        !isRecord(item.source)
+          !isPluginDescription(item.description)) ||
+        typeof item.enabled !== 'boolean'
       )
         return new Error('Invalid or duplicate plugin installation.')
-      let source: PluginInstallation['source']
       if (
-        item.source.kind === 'snapshot' &&
-        typeof item.source.reference === 'string' &&
-        snapshotReference.test(item.source.reference)
+        !isRecord(item.source) ||
+        item.source.kind !== 'snapshot' ||
+        !isSnapshotReference(item.source.reference)
       )
-        source = { kind: 'snapshot', reference: item.source.reference }
-      else if (
-        item.source.kind === 'development' &&
-        typeof item.source.path === 'string' &&
-        item.source.path.trim() &&
-        item.source.path.length <= 4096
-      )
-        source = { kind: 'development', path: item.source.path }
-      else return new Error('Invalid plugin source reference.')
-      ids.add(item.id)
-      installations.push({
+        return new Error('Invalid plugin source reference.')
+      installations.set(item.id, {
         id: item.id,
         pluginId: item.plugin_id,
         name: item.name,
         ...(item.version ? { version: item.version } : {}),
-        ...(typeof item.description === 'string' && item.description.trim()
+        ...(item.description?.trim()
           ? { description: item.description.trim() }
           : {}),
         enabled: item.enabled,
-        source,
+        source: { kind: 'snapshot', reference: item.source.reference },
+        grants: [],
       })
     }
-    // Resolve grants only after collecting all installation IDs. Reject duplicate
-    // and orphaned rows so there is exactly one interpretation of each approval.
-    const grants: PluginPreferences['grants'][number][] = []
     const granted = new Set<string>()
     for (const grant of value.grants) {
       if (
         !isRecord(grant) ||
         typeof grant.installation_id !== 'string' ||
-        !ids.has(grant.installation_id) ||
         granted.has(grant.installation_id) ||
         !isArray(grant.permissions) ||
         !grant.permissions.every(isPluginPermission)
       )
         return new Error('Invalid plugin permission grant.')
-      granted.add(grant.installation_id)
-      grants.push({
-        installationId: grant.installation_id,
-        permissions: [...new Set(grant.permissions)],
-      })
+      const installation = installations.get(grant.installation_id)
+      if (!installation) return new Error('Invalid plugin permission grant.')
+      granted.add(installation.id)
+      installation.grants = [...new Set(grant.permissions)]
     }
-    return { version: 1, installations, grants }
+    return { version: 1, installations: [...installations.values()] }
   } catch (cause) {
     return new Error(
       `Cannot read plugin preferences: ${isErr(cause) ? cause.message : String(cause)}`
@@ -207,14 +203,20 @@ export function serializePluginPreferences(
 ): string {
   return stringifyToml({
     version: preferences.version,
-    installations: preferences.installations.map(({ pluginId, ...item }) => ({
-      ...item,
-      plugin_id: pluginId,
-    })),
-    grants: preferences.grants.map(({ installationId, permissions }) => ({
-      installation_id: installationId,
-      permissions: [...permissions],
-    })),
+    installations: preferences.installations.map(
+      ({ id, pluginId, name, version, description, enabled, source }) => ({
+        id,
+        plugin_id: pluginId,
+        name,
+        ...(version ? { version } : {}),
+        ...(description ? { description } : {}),
+        enabled,
+        source,
+      })
+    ),
+    grants: preferences.installations.flatMap(({ id, grants }) =>
+      grants.length ? [{ installation_id: id, permissions: [...grants] }] : []
+    ),
   })
 }
 
@@ -225,7 +227,7 @@ export function createFilePluginStorage(
     'readFile' | 'writeFile' | 'remove'
   > & { replace: (temporary: string, destination: string) => Promise<void> },
   path: string,
-  snapshotPath: (reference: string) => string,
+  snapshotPath: (reference: SnapshotReference) => string,
   scope = path
 ): PluginStorage {
   const sender = crypto.randomUUID()
@@ -273,10 +275,6 @@ export function createFilePluginStorage(
   return {
     load,
     async readSnapshot(reference) {
-      if (!snapshotReference.test(reference))
-        return Promise.reject(
-          new Error('Invalid installed plugin source reference.')
-        )
       const bytes = new Uint8Array(
         await operations.readFile(snapshotPath(reference), {
           maxBytes: 4 * MAX_PLUGIN_SOURCE_LENGTH,

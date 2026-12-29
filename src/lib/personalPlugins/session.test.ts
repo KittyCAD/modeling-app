@@ -1,3 +1,4 @@
+import { reviewPlugin } from '@src/lib/personalPlugins/permissions'
 import { firstCommand } from '@src/lib/personalPlugins/testCommand'
 import { contribute, factory, Facet, Registry } from 'plankton'
 import { createPluginPublication } from '@src/lib/personalPlugins/registry/publication'
@@ -17,10 +18,12 @@ async function source(message: string, permissions = '["ui.notify"]') {
   activate: zds => zds.contribute('command', { id: 'test', title: 'Test', run: () => zds.ui.notify(${JSON.stringify(message)}) }),
 }`)
   if (result instanceof Error) throw result
-  return result
+  const review = reviewPlugin(result, new Set(['ui.notify']))
+  if (review.kind !== 'approved') throw new Error('Expected approved source')
+  return review
 }
 
-describe('plugin development sessions', () => {
+describe('plugin sessions', () => {
   it('waits for explicit start, reloads successful edits, and keeps the previous instance after failure', async () => {
     let installed: PluginRuntime | undefined
     const messages: string[] = []
@@ -33,43 +36,25 @@ describe('plugin development sessions', () => {
     )
     try {
       const first = await source('first')
-      await session.update(first)
       expect(installed).toBeUndefined()
-      await session.start(first, new Set(['ui.notify']))
+      await session.start(first)
       const previous = installed!
-      await session.update(await source('second'))
+      await session.start(await source('second'))
       expect(firstCommand(previous)()).toBeInstanceOf(Error)
       expect(firstCommand(installed!)()).toBeUndefined()
       const broken = await source('broken')
-      await session.update({
+      await session.start({
         ...broken,
-        javascript: "throw new Error('bad build')",
+        source: {
+          ...broken.source,
+          javascript: "throw new Error('bad build')",
+        },
       })
       expect(session.status.value).toContain('bad build')
       expect(firstCommand(installed!)()).toBeUndefined()
       expect(messages).toEqual(['second', 'second'])
       await session.stop()
       expect(installed).toBeUndefined()
-    } finally {
-      await session.dispose()
-    }
-  })
-
-  it('requires approval when an edit adds permissions', async () => {
-    let installed: PluginRuntime | undefined
-    const session = createPluginSession(
-      async (runtime) => {
-        installed = runtime
-        return undefined
-      },
-      () => {}
-    )
-    try {
-      await session.start(await source('first', '[]'), new Set())
-      const previous = installed
-      await session.update(await source('second'))
-      expect(installed).toBe(previous)
-      expect(session.status.value).toContain('require approval')
     } finally {
       await session.dispose()
     }
@@ -90,10 +75,7 @@ describe('plugin development sessions', () => {
       (message) => messages.push(message)
     )
     try {
-      const starting = session.start(
-        await source('late'),
-        new Set(['ui.notify'])
-      )
+      const starting = session.start(await source('late'))
       await vi.waitFor(() => expect(candidate).toBeDefined())
       const stopping = session.stop()
       expect(firstCommand(candidate!)()).toBeInstanceOf(Error)
@@ -149,9 +131,9 @@ it.each(['acquisition', 'cleanup', 'startup'])(
       (message) => messages.push(message)
     )
     try {
-      await session.start(await source('first'), new Set(['ui.notify']))
+      await session.start(await source('first'))
       const [previous] = registry.get(commands)
-      await session.update(await source('second'))
+      await session.start(await source('second'))
       const [current] = registry.get(commands)
       expect(firstCommand(current)()).toBeUndefined()
       if (phase === 'acquisition') {

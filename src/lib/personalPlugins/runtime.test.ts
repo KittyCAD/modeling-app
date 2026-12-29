@@ -1,11 +1,12 @@
-import { readCommandContribution } from '@src/lib/personalPlugins/commandContribution'
+import { runtimeAccess } from '@src/lib/personalPlugins/testCommand'
+import { readCommandContribution } from '@src/lib/personalPlugins/registry/contributions'
 import { firstCommand } from '@src/lib/personalPlugins/testCommand'
 import { compilePlugin } from '@src/lib/personalPlugins/source'
 import {
   createPluginRuntime,
   type PluginRuntime,
 } from '@src/lib/personalPlugins/runtime'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const metadata = `{
   id: "test",
@@ -30,8 +31,9 @@ export default { metadata: ${metadata}, activate: ${activation} }`
     )
     if (source instanceof Error) throw source
     const messages: string[] = []
-    const runtime = await createPluginRuntime(source, grants, (message) =>
-      messages.push(message)
+    const runtime = await createPluginRuntime(
+      runtimeAccess(source, grants),
+      (message) => messages.push(message)
     )
     if (!(runtime instanceof Error)) runtimes.push(runtime)
     return { runtime, messages }
@@ -82,6 +84,31 @@ export default { metadata: ${metadata}, activate: ${activation} }`
     expect(messages).toEqual([])
   })
 
+  it.each(['constructor', 'unknown'])(
+    'rejects the unrecognized contribution %s before publication',
+    async (kind) => {
+      const { runtime } = await load(`zds => zds.contribute('${kind}', {})`)
+      expect(runtime).toEqual(new Error('Unknown API v1 contribution'))
+    }
+  )
+
+  it('does not transfer an old notification grant to code that omits the declaration', async () => {
+    const source = await compilePlugin(`export default {
+      metadata: {id:'test',name:'Test',apiVersion:1,permissions:[]},
+      activate: ${command("zds.ui.notify('undeclared')")}
+    }`)
+    if (source instanceof Error) throw source
+    const notify = vi.fn()
+    const runtime = await createPluginRuntime(
+      runtimeAccess(source, new Set(['ui.notify'])),
+      notify
+    )
+    if (runtime instanceof Error) throw runtime
+    runtimes.push(runtime)
+    expect(firstCommand(runtime)()?.message).toContain('Permission denied')
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('denies notifications without a grant', async () => {
     const { runtime, messages } = await load(
       command("zds.ui.notify('secret')"),
@@ -104,15 +131,11 @@ export default { metadata: ${metadata}, activate: ${activation} }`
       },
     }`)
     if (source instanceof Error) throw source
-    const runtime = await createPluginRuntime(
-      source,
-      new Set(['ui.notify']),
-      () => {}
-    )
+    const runtime = await createPluginRuntime(runtimeAccess(source), () => {})
     if (runtime instanceof Error) throw runtime
     runtimes.push(runtime)
     expect(runtime.contributions).toMatchObject([
-      { kind: 'command', definition: { title: 'Test' } },
+      { contract: 'command@1', definition: { title: 'Test' } },
     ])
   })
 
@@ -125,7 +148,10 @@ export default { metadata: ${metadata}, activate: ${activation} }`
       get() { throw new Error('Getter ran') },
     });`)
     if (source instanceof Error) throw source
-    const result = await createPluginRuntime(source, new Set(), () => {})
+    const result = await createPluginRuntime(
+      runtimeAccess(source, new Set()),
+      () => {}
+    )
     if (!(result instanceof Error)) {
       result.dispose()
       throw new Error('Expected the runtime to reject the getter')

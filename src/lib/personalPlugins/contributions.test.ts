@@ -1,4 +1,5 @@
-import { PluginCallback } from '@src/lib/personalPlugins/callback'
+import { runtimeAccess } from '@src/lib/personalPlugins/testCommand'
+import { PluginCallback } from '@src/lib/personalPlugins/runtime'
 import {
   type PersonalContributionAdapter,
   prepareContributions,
@@ -23,8 +24,7 @@ describe('personal contribution adapters', () => {
     if (isErr(source)) throw source
     const messages: string[] = []
     const runtime = await createPluginRuntime(
-      source,
-      new Set(['ui.notify']),
+      runtimeAccess(source),
       (message) => messages.push(message)
     )
     if (isErr(runtime)) throw runtime
@@ -34,7 +34,6 @@ describe('personal contribution adapters', () => {
         values
     )
     const adapter: PersonalContributionAdapter = {
-      contract: 'command@1' as const,
       requiredPermissions: [],
       prepare: (value) => {
         if (
@@ -56,29 +55,13 @@ describe('personal contribution adapters', () => {
     }
     const registry = new Registry()
     try {
-      const items = prepareContributions(
-        runtime,
-        source.manifest,
-        'installation-1',
-        new Set(['ui.notify']),
-        [adapter]
-      )
+      const items = prepareContributions(runtime, 'installation-1', {
+        'command@1': adapter,
+      })
       if (isErr(items)) throw items
-      const incompatible = {
-        ...adapter,
-        contract: 'command@2' as const,
-        prepare: vi.fn(() => []),
-      }
       expect(
-        prepareContributions(
-          runtime,
-          source.manifest,
-          'installation-1',
-          new Set(['ui.notify']),
-          [incompatible]
-        )
+        prepareContributions(runtime, 'installation-1', {})
       ).toBeInstanceOf(Error)
-      expect(incompatible.prepare).not.toHaveBeenCalled()
       await registry.configure(items)
       const [entry] = registry.get(entries)
       expect(entry.label).toBe('Custom feature')
@@ -90,28 +73,24 @@ describe('personal contribution adapters', () => {
     }
   })
 
-  it('rejects unknown contribution kinds and checks grants before invoking an adapter', () => {
-    const runtime = {
-      contributions: [{ kind: 'command', definition: {} }],
-      dispose: () => {},
-    }
-    const manifest = {
-      id: 'test',
-      name: 'Test',
-      apiVersion: 1 as const,
-      permissions: ['example.access'],
-    }
+  it('checks effective grants before invoking an adapter', async () => {
+    const source = await compilePlugin(`export default {
+      metadata: {id:'test',name:'Test',apiVersion:1,permissions:[]},
+      activate() {}
+    }`)
+    if (isErr(source)) throw source
     const prepare = vi.fn(() => [])
-    const adapter = {
-      contract: 'command@1' as const,
-      requiredPermissions: ['example.access'],
-      prepare,
-    }
     expect(
-      prepareContributions(runtime, manifest, 'test', new Set(), [])
-    ).toBeInstanceOf(Error)
-    expect(
-      prepareContributions(runtime, manifest, 'test', new Set(), [adapter])
+      prepareContributions(
+        {
+          pluginName: source.manifest.name,
+          allows: runtimeAccess(source, new Set(['ui.notify'])).allows,
+          contributions: [{ contract: 'command@1', definition: {} }],
+          dispose: () => {},
+        },
+        'test',
+        { 'command@1': { requiredPermissions: ['ui.notify'], prepare } }
+      )
     ).toBeInstanceOf(Error)
     expect(prepare).not.toHaveBeenCalled()
   })

@@ -1,21 +1,46 @@
 import { isErr } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
-import type { PluginMetadata } from '@zoo/zds-plugin'
+import {
+  parsePermissions,
+  type RequestedPermissions,
+} from '@src/lib/personalPlugins/permissions'
 import {
   findPluginMetadata,
   moduleLoadError,
   readPluginMetadata,
 } from '@src/lib/personalPlugins/metadata'
 
-export type PluginManifest = PluginMetadata
+declare const pluginId: unique symbol
+export type PluginId = string & { readonly [pluginId]: true }
+
+export function isPluginId(id: unknown): id is PluginId {
+  return typeof id === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(id)
+}
+
+export function isPluginName(name: unknown): name is string {
+  return typeof name === 'string' && !!name.trim() && name.length <= 120
+}
+
+export function isPluginDescription(text: unknown): text is string {
+  return typeof text === 'string' && text.length <= 2000
+}
+
+export interface PluginManifest {
+  readonly id: PluginId
+  readonly name: string
+  readonly version?: string
+  readonly description?: string
+  readonly apiVersion: 1
+  readonly permissions: RequestedPermissions
+}
 
 // Keep the reviewed manifest, original text and generated code together.
 // Installation saves the text. QuickJS runs the generated code. Permission
 // checks use the parsed manifest even if the plugin mutates its own exports.
 export interface PluginSource {
-  manifest: PluginManifest
-  source: string
-  javascript: string
+  readonly manifest: PluginManifest
+  readonly source: string
+  readonly javascript: string
 }
 
 // Parsing and compilation run in ZDS, outside QuickJS's memory budget.
@@ -41,15 +66,12 @@ export function isReleaseVersion(value: unknown): value is string {
 
 // Keep unfamiliar permission names visible for review. Installation rejects
 // unsupported requests. Silently dropping them would hide what the author asked for.
-export function readManifestFields(value: unknown): PluginManifest | Error {
+function readManifestFields(value: unknown): PluginManifest | Error {
   if (isErr(value)) return value
   if (!isRecord(value)) return new Error('Expected a plugin metadata object.')
   if (
-    typeof value.id !== 'string' ||
-    !/^[a-z][a-z0-9-]{0,63}$/.test(value.id) ||
-    typeof value.name !== 'string' ||
-    !value.name.trim() ||
-    value.name.length > 120 ||
+    !isPluginId(value.id) ||
+    !isPluginName(value.name) ||
     value.apiVersion !== 1 ||
     !isArray(value.permissions) ||
     !value.permissions.every((entry) => typeof entry === 'string')
@@ -64,7 +86,7 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
     )
   if (
     value.description !== undefined &&
-    (typeof value.description !== 'string' || value.description.length > 2000)
+    !isPluginDescription(value.description)
   ) {
     return new Error(
       'Plugin description must be text of at most 2000 characters.'
@@ -93,7 +115,7 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
       ? { description: value.description.trim() }
       : {}),
     apiVersion: 1,
-    permissions: [...new Set(value.permissions)],
+    permissions: parsePermissions(value.permissions),
   }
 }
 

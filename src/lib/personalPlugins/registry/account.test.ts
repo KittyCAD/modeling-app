@@ -13,10 +13,16 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { accountPlugins } from '@src/lib/personalPlugins/registry/index'
+import {
+  accountPlugins,
+  resourcePluginStorage,
+} from '@src/lib/personalPlugins/registry/index'
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import { commandsFacet } from '@src/registry/contracts/commands'
-import { compiledHello } from '@src/lib/personalPlugins/testSupport'
+import {
+  compiledHello,
+  installSnapshot,
+} from '@src/lib/personalPlugins/testSupport'
 let root: string
 vi.mock('@src/lib/desktop', () => ({
   getAppSettingsFilePath: async () => join(root, 'settings.toml'),
@@ -33,15 +39,15 @@ vi.mock('@src/lib/resources/registry/personal', async () => {
 it('withdraws commands on sign-out and restores grants only for the original account', async () => {
   root = await mkdtemp(join(tmpdir(), 'plugin-accounts-'))
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const directory = (id: string) =>
+    personalDirectory(
+      testFileOperations,
+      requireSuccess(parseResourceName('personal-plugins')),
+      requireSuccess(parseResourceName('test')),
+      requireSuccess(parseResourceName(id))
+    )
   const open = (id: string) => {
-    owner.value = {
-      directory: personalDirectory(
-        testFileOperations,
-        requireSuccess(parseResourceName('personal-plugins')),
-        requireSuccess(parseResourceName('test')),
-        requireSuccess(parseResourceName(id))
-      ),
-    }
+    owner.value = { directory: directory(id) }
   }
   const registry = new Registry()
   try {
@@ -55,20 +61,17 @@ it('withdraws commands on sign-out and restores grants only for the original acc
       },
     })
     await registry.configure([accountPlugins, blocker])
+    requireSuccess(
+      await installSnapshot(
+        resourcePluginStorage(directory('alice')),
+        requireSuccess(await compiledHello())
+      )
+    )
     open('alice')
     await vi.waitFor(() =>
       expect(registry.optional(personalPluginsService)?.ready.value).toBe(true)
     )
-    const alice = registry.required(personalPluginsService)
-    requireSuccess(
-      await alice.install(
-        requireSuccess(await compiledHello()),
-        { kind: 'snapshot' },
-        new Set(['ui.notify'])
-      )
-    )
-    await alice.settled()
-    expect(registry.get(commandsFacet)).toHaveLength(1)
+    await vi.waitFor(() => expect(registry.get(commandsFacet)).toHaveLength(1))
     const [retained] = registry.get(commandsFacet)
     const waiting = block()
     try {

@@ -1,5 +1,8 @@
+import { isPluginId } from '@src/lib/personalPlugins/source'
 import {
   createManagedPluginSnapshot,
+  isInstallationId,
+  isSnapshotReference,
   parsePluginPreferences,
   serializePluginPreferences,
   type PluginPreferences,
@@ -11,19 +14,28 @@ import { parse as parseToml } from 'smol-toml'
 import { describe, expect, it } from 'vitest'
 
 const id = '650c2238-e165-4707-b67d-045eebae7cdb'
-const preferences = (reference = 'a'.repeat(64)): PluginPreferences => ({
-  version: 1,
-  installations: [
-    {
-      id,
-      pluginId: 'hello',
-      name: 'Hello',
-      enabled: true,
-      source: { kind: 'snapshot', reference },
-    },
-  ],
-  grants: [{ installationId: id, permissions: ['ui.notify'] }],
-})
+function preferences(reference = 'a'.repeat(64)): PluginPreferences {
+  const pluginId = 'hello'
+  if (
+    !isPluginId(pluginId) ||
+    !isInstallationId(id) ||
+    !isSnapshotReference(reference)
+  )
+    throw new Error('Invalid fixture')
+  return {
+    version: 1,
+    installations: [
+      {
+        id,
+        pluginId,
+        name: 'Hello',
+        enabled: true,
+        grants: ['ui.notify'],
+        source: { kind: 'snapshot', reference },
+      },
+    ],
+  }
+}
 
 describe('installed plugin preferences', () => {
   it('round-trips the managed reference and grants without serializing source text', () => {
@@ -57,7 +69,10 @@ describe('installed plugin preferences', () => {
     'version = 2\ninstallations = []\ngrants = []',
     'version = 1\ninstallations = []\n[[grants]]\ninstallation_id = "missing"\npermissions = ["ui.notify"]',
     'broken = [',
-    serializePluginPreferences(preferences('../outside.zds.ts')),
+    serializePluginPreferences(preferences()).replace(
+      'a'.repeat(64),
+      '../outside.zds.ts'
+    ),
   ])(
     'fails closed for unsupported or corrupt stored preferences',
     async (contents) => {
@@ -211,7 +226,7 @@ describe('installed plugin preferences', () => {
     )
     requireSuccess(
       await fixture.storage.save(
-        { ...updated.preferences, installations: [], grants: [] },
+        { ...updated.preferences, installations: [] },
         updated.token
       )
     )

@@ -1,20 +1,41 @@
-import { PluginCallback } from '@src/lib/personalPlugins/callback'
+import type { PluginAccess } from '@src/lib/personalPlugins/permissions'
+import type { ContributionVersions } from '@zoo/zds-plugin'
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
 import {
   newQuickJSWASMModuleFromVariant,
   type QuickJSContext,
   type QuickJSHandle,
 } from 'quickjs-emscripten-core'
-import type { PluginSource } from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
+
+/**
+ * Only the host can construct this wrapper. A plugin can send an object with
+ * an invoke property over JSON, but it cannot give that object this prototype.
+ */
+export class PluginCallback {
+  constructor(readonly invoke: () => Error | undefined) {}
+}
+
+// Pin each public shorthand to its API v1 contract before storing the message.
+type Contract = {
+  [K in keyof ContributionVersions]: `${K}@${ContributionVersions[K]}`
+}
+const contracts = { command: 'command@1' } satisfies Contract
+function isContributionKind(kind: string): kind is keyof Contract {
+  return Object.hasOwn(contracts, kind)
+}
 
 /** The host knows how to route this message. Each adapter still has to parse its definition. */
 export interface GuestContribution {
-  kind: string
+  contract: Contract[keyof Contract]
   definition: unknown
 }
 
+// The sandbox checks effective access even when exercised without the
+// installation manager. Sessions accept fully approved builds only.
 export interface PluginRuntime {
+  readonly pluginName: string
+  readonly allows: PluginAccess['allows']
   contributions: readonly GuestContribution[]
   dispose: () => void
 }
@@ -89,8 +110,7 @@ const bootstrap = `
  * accepting an activate function inherited from a modified prototype.
  */
 export async function createPluginRuntime(
-  source: PluginSource,
-  grants: ReadonlySet<string>,
+  plugin: PluginAccess,
   notify: (message: string) => void
 ): Promise<PluginRuntime | Error> {
   let vm: QuickJSContext | undefined
@@ -172,7 +192,12 @@ export async function createPluginRuntime(
       ) {
         return context.newString('Invalid contribution')
       }
-      contributions.push({ kind: value.kind, definition: value.definition })
+      if (!isContributionKind(value.kind))
+        return context.newString('Unknown API v1 contribution')
+      contributions.push({
+        contract: contracts[value.kind],
+        definition: value.definition,
+      })
     })
     // Check at the point where ZDS would display a message. An activation can
     // register a command without permission to notify. Even approved plugins
@@ -182,10 +207,7 @@ export async function createPluginRuntime(
         return context.newString(
           'Notifications are available only to active commands'
         )
-      if (
-        !source.manifest.permissions.includes('ui.notify') ||
-        !grants.has('ui.notify')
-      )
+      if (!plugin.allows('ui.notify'))
         return context.newString('Permission denied: ui.notify')
       if (context.typeof(message) !== 'string')
         return context.newString('Expected notification text')
@@ -225,7 +247,7 @@ export async function createPluginRuntime(
     }
     bridge = made.value
     const activate = context.getProp(bridge, 'activate')
-    const code = context.newString(source.javascript)
+    const code = context.newString(plugin.source.javascript)
     const activation = context.callFunction(activate, bridge, code)
     activate.dispose()
     code.dispose()
@@ -237,6 +259,8 @@ export async function createPluginRuntime(
     activation.value.dispose()
     active = true
     return {
+      pluginName: plugin.source.manifest.name,
+      allows: plugin.allows,
       contributions,
       dispose,
     }

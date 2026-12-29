@@ -1,14 +1,38 @@
-import type { Contributions, ContributionVersions } from '@zoo/zds-plugin'
-
-/** Adding a contribution to the SDK requires choosing its major here and in the SDK. */
-const v1Contracts = {
-  command: 'command@1',
-} satisfies { [K in keyof Contributions]: `${K}@${ContributionVersions[K]}` }
-
-import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
-import type { PluginManifest } from '@src/lib/personalPlugins/source'
+import { deferOperation } from '@src/lib/commands/operation'
+import {
+  GLOBAL_COMMAND_SCOPES,
+  provideCommand,
+} from '@src/registry/contracts/commands'
+import {
+  PluginCallback,
+  type GuestContribution,
+  type PluginRuntime,
+} from '@src/lib/personalPlugins/runtime'
+import type { PluginPermission } from '@src/lib/personalPlugins/permissions'
 import { isErr } from '@src/lib/trap'
-import { type Extension, Facet } from 'plankton'
+import type { Extension } from 'plankton'
+
+// A plugin can bypass the TypeScript SDK. Copy just the fields the command
+// palette accepts and require a callback that the host bound to this runtime.
+// The host supplies the command's namespace and scope.
+export function readCommandContribution(value: unknown) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('id' in value) ||
+    typeof value.id !== 'string' ||
+    !/^[a-z][a-z0-9-]{0,63}$/.test(value.id) ||
+    !('title' in value) ||
+    typeof value.title !== 'string' ||
+    !value.title.trim() ||
+    value.title.length > 120
+  ) {
+    return new Error('Commands require a short id and title.')
+  }
+  if (!('run' in value) || !(value.run instanceof PluginCallback))
+    return new Error('The command’s run property must be a function.')
+  return { id: value.id, title: value.title, run: value.run.invoke }
+}
 
 /**
  * A trusted ZDS feature translates a guest value into a Plankton extension.
@@ -16,54 +40,61 @@ import { type Extension, Facet } from 'plankton'
  * invalidate the whole batch before the registry sees it.
  */
 export interface PersonalContributionAdapter {
-  contract: `${string}@${number}`
-  requiredPermissions: readonly string[]
+  requiredPermissions: readonly PluginPermission[]
   prepare: (
     definition: unknown,
     context: {
       namespace: string
-      manifest: PluginManifest
+      pluginName: string
     }
   ) => Extension | Error
 }
 
-export const personalContributionAdaptersFacet = new Facet<
-  PersonalContributionAdapter,
-  readonly PersonalContributionAdapter[]
->('personalPlugins.contributionAdapters', (values) => values)
+// Registering a command adds a palette entry. It grants no access to ZDS.
+// Use the installation namespace for lookup because titles and local IDs
+// come from plugin authors. QuickJS checks each privileged call separately.
+const commandAdapter: PersonalContributionAdapter = {
+  requiredPermissions: [],
+  prepare: (value, { namespace, pluginName }) => {
+    const command = readCommandContribution(value)
+    if (isErr(command)) return command
+    const { id, title, run } = command
+    return provideCommand({
+      id: `${namespace}.${id}`,
+      name: `${namespace}.${id}`,
+      displayName: `${pluginName}: ${title}`,
+      icon: 'function',
+      groupId: namespace,
+      scopes: GLOBAL_COMMAND_SCOPES,
+      needsReview: false,
+      operation: deferOperation(run),
+    })
+  },
+}
 
 export function prepareContributions(
   runtime: PluginRuntime,
-  manifest: PluginManifest,
   namespace: string,
-  grants: ReadonlySet<string>,
-  adapters: readonly PersonalContributionAdapter[]
+  adapters: Partial<
+    Record<GuestContribution['contract'], PersonalContributionAdapter>
+  > = { 'command@1': commandAdapter }
 ): Extension[] | Error {
   const items: Extension[] = []
   for (const contribution of runtime.contributions) {
-    const kind = contribution.kind
-    // The guest chooses this key. Ignore inherited names such as constructor.
-    if (!Object.hasOwn(v1Contracts, kind))
-      return new Error(`Unknown API v1 contribution: ${kind}`)
-    const contract = v1Contracts[kind as keyof typeof v1Contracts]
-    const matches = adapters.filter((adapter) => adapter.contract === contract)
-    // Two matching adapters would make permission checks depend on load order.
-    if (matches.length !== 1)
-      return new Error(`Expected one adapter for ${contract}`)
-    const adapter = matches[0]
+    const adapter = adapters[contribution.contract]
+    if (!adapter)
+      return new Error(`Missing adapter for ${contribution.contract}`)
     if (
       adapter.requiredPermissions.some(
-        (permission) =>
-          !manifest.permissions.includes(permission) || !grants.has(permission)
+        (permission) => !runtime.allows(permission)
       )
-    ) {
+    )
       return new Error(
-        `Permission denied for contribution: ${contribution.kind}`
+        `Permission denied for contribution: ${contribution.contract}`
       )
-    }
     const item = adapter.prepare(contribution.definition, {
       namespace,
-      manifest,
+      pluginName: runtime.pluginName,
     })
     if (isErr(item)) return item
     items.push(item)

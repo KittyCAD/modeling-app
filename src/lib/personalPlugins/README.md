@@ -20,16 +20,16 @@ different checks.
    code before review. The [compiler](source.ts) keeps the original source and
    the parsed request together. The plugin cannot gain access by changing its
    metadata at runtime.
-2. [Record approval](installations.ts). The author requests `ui.notify`. ZDS
+2. [Record approval](permissions.ts). The author requests `ui.notify`. ZDS
    checks that it supports the request and the user approved it. ZDS assigns
    the installation an ID and saves grants under that ID. Anyone can copy the
    author's plugin ID.
 3. [Activate the plugin](runtime.ts). QuickJS runs the module in a separate
    WebAssembly instance. The plugin can register commands during activation.
    It cannot display a notification then, even with approval.
-4. [Register the command](registry/index.ts). ZDS checks the title, local ID
+4. [Register the command](registry/contributions.ts). ZDS checks the title, local ID
    and handler before adding the command to the palette. The function stays
-   in QuickJS. ZDS receives a [callback](callback.ts) bound to that instance.
+   in QuickJS. ZDS receives a [callback](runtime.ts) bound to that instance.
    ZDS rejects a hand-written callback reference, even if the author
    guesses the index of an existing function.
 5. [Run the command](runtime.ts). When the user chooses **Hello plugin: Say
@@ -46,11 +46,9 @@ the snapshot unchanged. The digest detects a changed copy while the reference
 is intact. It cannot identify the author or protect against someone who can
 rewrite both files.
 
-A development installation can run edited code with its existing grants.
-ZDS waits for an open editor to supply a build. A stored path alone cannot
-trigger a file read at startup. A different plugin ID requires a separate
-installation. A request for more access pauses the update. The previous
-instance can keep running with its existing grants during review.
+If a snapshot requests a permission that this version of ZDS cannot grant,
+Settings lists the unsupported request. If the user revoked a supported
+permission, Settings offers a new approval for that specific snapshot.
 
 Reinstalling a plugin with the same declared ID keeps the first installation's
 ID, enables it and replaces its grants with the new approval. ZDS removes any

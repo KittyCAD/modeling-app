@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals-core'
-import type { PluginSource } from '@src/lib/personalPlugins/source'
+import type { ApprovedPlugin } from '@src/lib/personalPlugins/permissions'
 import {
   createPluginRuntime,
   type PluginRuntime,
@@ -13,21 +13,13 @@ import { isErr } from '@src/lib/trap'
  */
 export function createPluginSession(
   // Return an error only when the registry rejected the replacement before commit.
-  publish: (
-    runtime: PluginRuntime | undefined,
-    source?: PluginSource,
-    grants?: ReadonlySet<string>
-  ) => Promise<Error | undefined>,
+  publish: (runtime: PluginRuntime | undefined) => Promise<Error | undefined>,
   notify: (message: string) => void
 ) {
   const status = signal('Stopped')
   const running = signal(false)
-  const enabled = signal(false)
-  let latest: PluginSource | undefined
-  let installed: PluginSource | undefined
   let runtime: PluginRuntime | undefined
   let candidate: PluginRuntime | undefined
-  let approval: { pluginId: string; grants: ReadonlySet<string> } | undefined
   let generation = 0
   let disposed = false
   let pending = Promise.resolve()
@@ -39,36 +31,12 @@ export function createPluginSession(
   }
   // Starting QuickJS takes time. A later edit or stop invalidates this request
   // even if it arrives while the new runtime is starting.
-  const reload = (force = false) => {
-    const approved = approval
-    const target = latest
+  const start = (plugin: ApprovedPlugin) => {
     const revision = ++generation
     return enqueue(async () => {
-      if (
-        disposed ||
-        !enabled.peek() ||
-        !approved ||
-        !target ||
-        revision !== generation ||
-        (!force && installed?.source === target.source)
-      )
-        return
-      if (target.manifest.id !== approved.pluginId) {
-        status.value =
-          'Plugin ID changed. Review access and start a new preview.'
-        return
-      }
-      if (
-        target.manifest.permissions.some(
-          (permission) => !approved.grants.has(permission)
-        )
-      ) {
-        status.value =
-          'Permission changes require approval. The previous instance remains active.'
-        return
-      }
+      if (disposed || revision !== generation) return
       status.value = 'Starting...'
-      const next = await createPluginRuntime(target, approved.grants, notify)
+      const next = await createPluginRuntime(plugin, notify)
       if (isErr(next)) {
         status.value = next.message
         return
@@ -82,7 +50,7 @@ export function createPluginSession(
       candidate = next
       let error: Error | undefined
       try {
-        error = await publish(next, target, approved.grants)
+        error = await publish(next)
       } catch (cause) {
         error = isErr(cause) ? cause : new Error(String(cause))
       }
@@ -96,7 +64,6 @@ export function createPluginSession(
       }
       runtime?.dispose()
       runtime = next
-      installed = target
       running.value = true
       status.value = 'Running'
     })
@@ -104,24 +71,11 @@ export function createPluginSession(
   return {
     status,
     running,
-    enabled,
-    update: (source: PluginSource) => {
-      latest = source
-      return enabled.peek() ? reload() : Promise.resolve()
-    },
-    start: (source: PluginSource, approved: ReadonlySet<string>) => {
-      if (disposed) return Promise.resolve()
-      latest = source
-      approval = { pluginId: source.manifest.id, grants: new Set(approved) }
-      enabled.value = true
-      return reload(true)
-    },
+    start,
     // Removing commands can wait behind another registry change. Dispose the
     // runtimes first so a caller holding a command cannot run it in the meantime.
     stop: () => {
       running.value = false
-      enabled.value = false
-      approval = undefined
       generation++
       candidate?.dispose()
       candidate = undefined
@@ -134,7 +88,6 @@ export function createPluginSession(
         }
         runtime?.dispose()
         runtime = undefined
-        installed = undefined
         status.value = 'Stopped'
       })
     },

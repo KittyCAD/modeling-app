@@ -1,13 +1,8 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import {
-  pluginButton,
-  pluginPrimaryButton,
-  pluginQuietButton,
-} from '@src/lib/personalPlugins/presentation'
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
-import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
-import { isPluginPermission } from '@src/lib/personalPlugins/persistence'
+import type { InstalledPluginSettings } from '@src/lib/personalPlugins/installations'
+
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
@@ -21,11 +16,17 @@ export function InstalledPluginsSection({ registry }: { registry: Registry }) {
   ) : null
 }
 
+/** Keep approval actions visually distinct from routine controls in Settings. */
+const pluginButton =
+  'inline-flex min-h-9 items-center justify-center gap-2 rounded-md border b-4 bg-default px-3 py-2 text-sm font-medium text-default transition-colors hover:bg-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-default'
+const pluginPrimaryButton = `${pluginButton} !border-transparent !bg-primary !text-6 dark:!text-default hover:!bg-primary/90`
+const pluginQuietButton = `${pluginButton} !border-transparent !bg-transparent text-2 hover:!bg-2`
+
 /** Settings remain available when an installed source is closed, missing, or invalid. */
 export function InstalledPlugins({
   manager,
 }: {
-  manager: PluginInstallations
+  manager: InstalledPluginSettings
 }) {
   useSignals()
   const busy = manager.busy.value
@@ -89,17 +90,7 @@ export function InstalledPlugins({
         </div>
       )}
       {manager.entries.value.map((entry) => {
-        const installation = entry.installation
-        const failedAction = entry.failedAction.value
-        const review = entry.review.value
-        const running = entry.session.running.value && !entry.issue.value
-        // Show the extra permissions this build requests. Pass the reviewed build
-        // back on approval so a newer edit cannot silently replace it.
-        const pending =
-          review?.manifest.permissions.filter(
-            (permission) =>
-              !entry.granted.value.some((grant) => grant === permission)
-          ) ?? []
+        const { installation, failedAction, review, running } = entry
         return (
           <article
             key={installation.id}
@@ -126,9 +117,7 @@ export function InstalledPlugins({
                       </span>
                     )}
                     <span className="rounded bg-2 px-2 py-0.5 text-xs text-2">
-                      {installation.source.kind === 'snapshot'
-                        ? 'Snapshot'
-                        : 'Development'}
+                      Snapshot
                     </span>
                   </div>
                   {installation.description && (
@@ -142,11 +131,6 @@ export function InstalledPlugins({
                 <code className="break-all rounded border b-4 px-2 py-1">
                   {installation.pluginId}
                 </code>
-                <p className="min-w-0 break-all">
-                  {installation.source.kind === 'snapshot'
-                    ? 'Installed snapshot'
-                    : `Development source: ${installation.source.path}`}
-                </p>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-2/70 p-3">
                 <label className="flex items-center gap-2 text-sm">
@@ -181,7 +165,7 @@ export function InstalledPlugins({
                     aria-hidden="true"
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'bg-primary' : 'bg-4'}`}
                   />
-                  {entry.status.value}
+                  {entry.status}
                 </p>
               </div>
               <div className="border-t b-4 pt-4">
@@ -194,37 +178,32 @@ export function InstalledPlugins({
                   Permissions
                 </h4>
                 <p className="mt-2 text-sm text-2">
-                  {entry.granted.value.includes('ui.notify')
+                  {entry.grants.includes('ui.notify')
                     ? 'Can show notifications in ZDS.'
                     : 'No permissions approved.'}
                 </p>
-                {review && pending.length > 0 && (
+                {review && (
                   <p className="mt-2 break-words text-xs leading-5 text-2">
                     Requested access awaiting approval:{' '}
-                    <code className="break-all">{pending.join(', ')}</code>
+                    <code className="break-all">
+                      {review.missing.join(', ')}
+                    </code>
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {review && pending.length > 0 && (
+                  {review && (
                     <button
                       className={pluginPrimaryButton}
                       type="button"
-                      disabled={
-                        busy ||
-                        !!failedAction ||
-                        !installation.enabled ||
-                        !review.manifest.permissions.every(isPluginPermission)
-                      }
+                      disabled={busy || !!failedAction || !installation.enabled}
                       onClick={() => {
-                        void manager
-                          .approve(installation.id, review)
-                          .catch(reportRejection)
+                        void review.approve().catch(reportRejection)
                       }}
                     >
                       Approve requested permissions
                     </button>
                   )}
-                  {entry.granted.value.length > 0 && (
+                  {entry.grants.length > 0 && (
                     <button
                       className={pluginButton}
                       type="button"
