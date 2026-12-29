@@ -149,14 +149,21 @@ impl Node<ImportStatement> {
 
 impl Node<Program> {
     compute_digest!(|slf, hasher| {
-        hasher.update(slf.body.len().to_ne_bytes());
-        for body_item in slf.body.iter_mut() {
+        let Program {
+            body,
+            inner_attrs,
+            shebang,
+            non_code_meta: _,
+            digest: _,
+        } = &mut slf.inner;
+        hasher.update(body.len().to_ne_bytes());
+        for body_item in body {
             hasher.update(body_item.compute_digest());
         }
-        for attr in &mut slf.inner_attrs {
+        for attr in inner_attrs {
             hasher.update(attr.compute_digest());
         }
-        if let Some(shebang) = &slf.shebang {
+        if let Some(shebang) = shebang {
             hasher.update(&shebang.inner.content);
         }
     });
