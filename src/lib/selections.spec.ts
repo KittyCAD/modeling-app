@@ -3832,6 +3832,18 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     )
   })
 
+  test('counts a region picked from Code through an entity reference', async () => {
+    const { instance } = await buildTheWorldAndNoEngineConnection()
+    expect(
+      getSelectionTypeDisplayText(assertParse('', instance), {
+        graphSelections: [
+          { entityRef: { type: 'region', region_id: 'region-path' } },
+        ],
+        otherSelections: [],
+      })
+    ).toBe('1 region')
+  })
+
   test('treats path artifacts with region subtype as region selections', () => {
     const codeRef = { range: [0, 0, 0], pathToNode: [] } as any
     const regionPath = {

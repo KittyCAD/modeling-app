@@ -34,12 +34,11 @@ export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
 export const PROJECT_ENTRYPOINT = `main${FILE_EXT}` as const
 /** Save editor buffers after this much uninterrupted inactivity. */
 export const EDITOR_SAVE_DEBOUNCE_MS = 1_500
-/** Thumbnail file name */
-export const PROJECT_IMAGE_NAME = `thumbnail.png`
+/** Store files the app can regenerate here, relative to the local project root. */
+export const PROJECT_ARTIFACTS_DIRECTORY = '.zoo'
+export const PROJECT_IMAGE_NAME = 'thumbnail.png'
 /** The default name given to new kcl files in a project */
 export const DEFAULT_FILE_NAME = 'Untitled'
-/** The default name for a tutorial project */
-export const ONBOARDING_PROJECT_NAME = 'tutorial-project'
 /**
  * The default starting constant name for various modeling operations.
  * These are used to generate unique names for new objects.
@@ -213,9 +212,6 @@ export const MAKE_TOAST_MESSAGES = {
   SUCCESS: 'Started print successfully.',
 }
 
-/** Toast id for the onboarding */
-export const ONBOARDING_TOAST_ID = 'onboarding-toast'
-
 /** Toast id for the wasm init err toast on web */
 export const WASM_INIT_FAILED_TOAST_ID = 'wasm-init-failed-toast'
 
@@ -308,12 +304,6 @@ export const VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM = 'vercel-playwright-token'
 /** Should we mark all the ML features as "beta"? */
 export const IS_ML_EXPERIMENTAL = true
 export const ML_EXPERIMENTAL_MESSAGE = 'This feature is experimental.'
-/**
- * HTML data-* attribute for tagging elements for highlighting
- * while in the onboarding flow.
- */
-export const ONBOARDING_DATA_ATTRIBUTE = 'onboarding-id'
-
 /** A query parameter that invokes a command */
 export const CMD_NAME_QUERY_PARAM = 'cmd'
 /** A query parameter that invokes a command */
@@ -331,7 +321,7 @@ export const CODE_QUERY_PARAM = 'code'
 /** A query parameter to skip the sign-on view if unnecessary. */
 export const IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM =
   'immediate-sign-in-if-necessary'
-/** React Router state flag that starts desktop sign-in after accepting the session-expired dialog. */
+/** Navigation state flag that starts desktop sign-in after accepting the session-expired dialog. */
 export const SESSION_EXPIRED_SIGN_IN_ROUTE_STATE_KEY = 'sessionExpiredSignIn'
 /**
  * A query parameter to allow the app to be accessed on mobile devices.

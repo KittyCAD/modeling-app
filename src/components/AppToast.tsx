@@ -26,8 +26,14 @@ export function AppToast({ toast }: { toast: Toast }) {
         style: {
           backgroundColor:
             toast.iconTheme?.primary ??
-            (toast.type === 'success' ? '#61d345' : '#ff4b4b'),
-          color: toast.iconTheme?.secondary ?? '#fff',
+            (toast.type === 'success'
+              ? 'var(--zookeeper-green)'
+              : 'var(--toast-error-bg)'),
+          color:
+            toast.iconTheme?.secondary ??
+            (toast.type === 'success'
+              ? 'var(--toast-success)'
+              : 'var(--toast-error)'),
         },
       })
     ) : null

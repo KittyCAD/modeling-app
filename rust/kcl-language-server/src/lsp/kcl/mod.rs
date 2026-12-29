@@ -9,6 +9,8 @@ use std::sync::Mutex;
 use anyhow::Result;
 use clap::Parser;
 use dashmap::DashMap;
+use ropey::RopeSlice;
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::RwLock;
 use tower_lsp::Client;
 use tower_lsp::LanguageServer;
@@ -114,12 +116,15 @@ use crate::exec::KclValue;
 use crate::lsp::LspSuggestion;
 use crate::lsp::ToLspRange;
 use crate::lsp::backend::Backend as _;
+use crate::lsp::backend::document_path;
 use crate::lsp::kcl::hover::Hover;
 use crate::lsp::kcl::hover::HoverOpts;
 use crate::lsp::kcl::hover::HoverProvider;
 use crate::lsp::util::IntoDiagnostic;
 use crate::parsing::PIPE_OPERATOR;
+use crate::parsing::ast::types::BodyItem;
 use crate::parsing::ast::types::Expr;
+use crate::parsing::ast::types::ImportPath;
 use crate::parsing::ast::types::VariableKind;
 use crate::parsing::token::RESERVED_WORDS;
 use crate::parsing::token::TokenStream;
@@ -193,6 +198,10 @@ pub struct Backend {
     pub code_map: DashMap<String, Vec<u8>>,
     /// Diagnostics.
     pub diagnostics_map: DashMap<String, Vec<Diagnostic>>,
+    /// Last published version, including documents whose diagnostic set is empty.
+    pub(super) diagnostic_versions: DashMap<String, i32>,
+    /// Keep document updates in order while an analysis is reading imported files.
+    pub(super) document_updates: Arc<AsyncMutex<()>>,
     /// Symbols map.
     pub symbols_map: DashMap<String, Vec<DocumentSymbol>>,
     /// Semantic tokens map.
@@ -271,6 +280,8 @@ impl Backend {
             ast_map: Default::default(),
             code_map: Default::default(),
             diagnostics_map: Default::default(),
+            diagnostic_versions: Default::default(),
+            document_updates: Default::default(),
             symbols_map: Default::default(),
             semantic_tokens_map: Default::default(),
             is_initialized: Default::default(),
@@ -303,10 +314,7 @@ impl Backend {
         } else {
             &self.stdlib_completions
         };
-        StdlibItems {
-            items,
-            version: ast.kcl_version,
-        }
+        StdlibItems::for_position(items, ast, position)
     }
 
     fn stdlib_signatures_for_position<'a>(
@@ -319,10 +327,7 @@ impl Backend {
         } else {
             &self.stdlib_signatures
         };
-        StdlibItems {
-            items,
-            version: ast.kcl_version,
-        }
+        StdlibItems::for_position(items, ast, position)
     }
 
     fn stdlib_args_for_position<'a>(
@@ -335,10 +340,7 @@ impl Backend {
         } else {
             &self.stdlib_args
         };
-        StdlibItems {
-            items,
-            version: ast.kcl_version,
-        }
+        StdlibItems::for_position(items, ast, position)
     }
 
     fn remove_from_ast_maps(&self, filename: &str) {
@@ -456,6 +458,10 @@ impl crate::lsp::backend::Backend for Backend {
         &self.code_map
     }
 
+    fn is_open_document(&self, uri: &str) -> bool {
+        self.diagnostic_versions.contains_key(uri)
+    }
+
     async fn insert_code_map(&self, uri: String, text: Vec<u8>) {
         self.code_map.insert(uri, text);
     }
@@ -469,6 +475,7 @@ impl crate::lsp::backend::Backend for Backend {
         self.token_map.clear();
         self.ast_map.clear();
         self.diagnostics_map.clear();
+        self.diagnostic_versions.clear();
         self.symbols_map.clear();
         self.semantic_tokens_map.clear();
     }
@@ -505,7 +512,7 @@ impl crate::lsp::backend::Backend for Backend {
 
         // Check if the tokens are the same.
         if !tokens_changed && !force && !had_diagnostics {
-            // We return early here because the tokens are the same.
+            self.notify_analysis(&params).await;
             return;
         }
 
@@ -520,6 +527,7 @@ impl crate::lsp::backend::Backend for Backend {
         if let Some(err) = lex_error {
             self.add_to_diagnostics(&params, &[err], Replaces::All).await;
             self.remove_from_ast_maps(&filename);
+            self.notify_analysis(&params).await;
             return;
         }
 
@@ -530,6 +538,7 @@ impl crate::lsp::backend::Backend for Backend {
             Err(err) => {
                 self.add_to_diagnostics(&params, &[err], Replaces::All).await;
                 self.remove_from_ast_maps(&filename);
+                self.notify_analysis(&params).await;
                 return;
             }
         };
@@ -538,11 +547,13 @@ impl crate::lsp::backend::Backend for Backend {
 
         if errs.iter().any(|e| e.severity == crate::errors::Severity::Fatal) {
             self.remove_from_ast_maps(&filename);
+            self.notify_analysis(&params).await;
             return;
         }
 
         let Some(mut program) = program else {
             self.remove_from_ast_maps(&filename);
+            self.notify_analysis(&params).await;
             return;
         };
 
@@ -568,7 +579,7 @@ impl crate::lsp::backend::Backend for Backend {
         };
 
         if !ast_changed && !force && !had_diagnostics {
-            // Return early if the ast did not change and we don't need to force.
+            self.notify_analysis(&params).await;
             return;
         }
 
@@ -583,18 +594,22 @@ impl crate::lsp::backend::Backend for Backend {
             // Update our semantic tokens.
             self.update_semantic_tokens(&tokens, &params).await;
 
-            let mut discovered_findings: Vec<_> = ast.lint_all().into_iter().flatten().collect();
-            // Filter out Z0005 (old sketch syntax) from LSP diagnostics.
-            discovered_findings.retain(|finding| finding.finding.code != "Z0005");
-            self.add_to_diagnostics(
-                &params,
-                &discovered_findings,
-                Replaces::Severities(&[DiagnosticSeverity::INFORMATION]),
-            )
-            .await;
+            if let Ok(mut findings) = ast.lint_all() {
+                // Exclude old sketch syntax. A completed lint pass replaces all
+                // previous findings, including when the last one was fixed.
+                findings.retain(|finding| finding.finding.code != "Z0005");
+                self.publish_diagnostics(
+                    &params,
+                    convert_diagnostics(&params, &findings),
+                    Replaces::Severities(&[DiagnosticSeverity::INFORMATION]),
+                )
+                .await;
+            }
         }
 
-        // Send the notification to the client that the ast was updated.
+        self.notify_analysis(&params).await;
+
+        // Keep the AST notification for the legacy editor.
         if self.can_execute().await || self.executor_ctx().await.is_none() {
             // Only send the notification if we can execute.
             // Otherwise it confuses the client.
@@ -604,7 +619,7 @@ impl crate::lsp::backend::Backend for Backend {
         }
 
         // Execute the code if we have an executor context.
-        let outcome = self.execute(&ast).await;
+        let outcome = self.execute(&ast, Some(&params.uri)).await;
 
         // Execution is the last producer of Error and Warning diagnostics, so any
         // the map still holds came from an earlier pass. This publish replaces
@@ -669,6 +684,17 @@ impl Backend {
 
     pub async fn executor_ctx(&self) -> tokio::sync::RwLockReadGuard<'_, Option<crate::execution::ExecutorContext>> {
         self.executor_ctx.read().await
+    }
+
+    async fn notify_analysis(&self, params: &TextDocumentItem) {
+        self.client
+            .send_notification::<custom_notifications::DocumentAnalysisUpdated>(
+                tower_lsp::lsp_types::VersionedTextDocumentIdentifier {
+                    uri: params.uri.clone(),
+                    version: params.version,
+                },
+            )
+            .await;
     }
 
     async fn update_semantic_tokens(&self, tokens: &TokenStream, params: &TextDocumentItem) {
@@ -883,10 +909,9 @@ impl Backend {
 
     /// Publish `items` for the document, replacing what `replaces` selects.
     ///
-    /// Sends at most one notification, and none at all when the document's
-    /// diagnostics come out unchanged. Publishing the removal and the
-    /// replacement separately would show the client a state in which the
-    /// removed diagnostics are gone and the new ones have not arrived.
+    /// Sends at most one notification for a changed set or a new version.
+    /// Publishing the removal and replacement separately would briefly clear
+    /// diagnostics that are still present.
     async fn publish_diagnostics(&self, params: &TextDocumentItem, items: Vec<Diagnostic>, replaces: Replaces) {
         let previous = self
             .diagnostics_map
@@ -909,11 +934,15 @@ impl Backend {
             }
         }
 
-        // The client's set is whatever was published last, which is what the map
-        // holds. Re-sending an identical set tells it nothing.
-        if published == previous {
+        if published == previous
+            && self
+                .diagnostic_versions
+                .get(params.uri.as_str())
+                .is_some_and(|version| *version == params.version)
+        {
             return;
         }
+        self.diagnostic_versions.insert(params.uri.to_string(), params.version);
 
         if published.is_empty() {
             self.diagnostics_map.remove(params.uri.as_str());
@@ -922,15 +951,42 @@ impl Backend {
         }
 
         self.client
-            .publish_diagnostics(params.uri.clone(), published, None)
+            .publish_diagnostics(params.uri.clone(), published, Some(params.version))
             .await;
+    }
+
+    async fn update_document(&self, params: TextDocumentItem) {
+        self.insert_code_map(params.uri.to_string(), params.text.as_bytes().to_vec())
+            .await;
+        let uri = params.uri.clone();
+        let version = params.version;
+        self.inner_on_change(params, false).await;
+        // Analysis may skip unchanged source. Still acknowledge the new version
+        // so every editor surface can use the server's current diagnostics.
+        if !self
+            .diagnostic_versions
+            .get(uri.as_str())
+            .is_some_and(|published| *published == version)
+        {
+            let diagnostics = self
+                .diagnostics_map
+                .get(uri.as_str())
+                .map(|items| items.clone())
+                .unwrap_or_default();
+            self.diagnostic_versions.insert(uri.to_string(), version);
+            self.client.publish_diagnostics(uri, diagnostics, Some(version)).await;
+        }
     }
 
     /// Run the program and return the compilation issues it raised.
     ///
     /// Returns no issues when this server is not set up to execute. The caller
     /// publishes the diagnostics, so that one publish carries the whole pass.
-    async fn execute(&self, ast: &Program) -> Result<Vec<CompilationIssue>, KclErrorWithOutputs> {
+    async fn execute(
+        &self,
+        ast: &Program,
+        uri: Option<&url::Url>,
+    ) -> Result<Vec<CompilationIssue>, KclErrorWithOutputs> {
         // Check if we can execute.
         if !self.can_execute().await {
             return Ok(Vec::new());
@@ -949,6 +1005,11 @@ impl Backend {
 
         // Use run_mock for mock contexts, run_with_caching for live contexts
         let result = if executor_ctx.is_mock() {
+            let mut executor_ctx = executor_ctx.clone();
+            if let Some(path) = uri.and_then(document_path) {
+                executor_ctx.settings.project_directory = path.parent();
+                executor_ctx.settings.current_file = Some(path);
+            }
             executor_ctx
                 .run_mock(
                     ast,
@@ -1129,6 +1190,7 @@ impl LanguageServer for Backend {
     }
 
     async fn did_change_workspace_folders(&self, params: DidChangeWorkspaceFoldersParams) {
+        let _update = self.document_updates.lock().await;
         self.do_did_change_workspace_folders(params).await
     }
 
@@ -1153,18 +1215,61 @@ impl LanguageServer for Backend {
     }
 
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
-        self.do_did_open(params).await
+        let _update = self.document_updates.lock().await;
+        self.update_document(params.text_document).await;
     }
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
-        self.do_did_change(params).await;
+        let _update = self.document_updates.lock().await;
+        let document = params.text_document;
+        if self
+            .diagnostic_versions
+            .get(document.uri.as_str())
+            .is_some_and(|version| *version >= document.version)
+        {
+            return;
+        }
+        if let Some(change) = params.content_changes.into_iter().next() {
+            self.update_document(TextDocumentItem {
+                uri: document.uri,
+                version: document.version,
+                text: change.text,
+                language_id: String::new(),
+            })
+            .await;
+        }
     }
 
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
-        self.do_did_save(params).await
+        let _update = self.document_updates.lock().await;
+        let uri = params.text_document.uri;
+        let version = self.diagnostic_versions.get(uri.as_str()).map(|version| *version);
+        // A save carries no version. Only reanalyze if it describes the current document.
+        if let (Some(version), Some(text)) = (version, params.text)
+            && self
+                .code_map
+                .get(uri.as_str())
+                .is_some_and(|current| *current == text.as_bytes())
+        {
+            self.update_document(TextDocumentItem {
+                uri,
+                version,
+                text,
+                language_id: String::new(),
+            })
+            .await;
+        }
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
+        let _update = self.document_updates.lock().await;
+        let uri = params.text_document.uri.as_str();
+        self.diagnostic_versions.remove(uri);
+        self.diagnostics_map.remove(uri);
+        self.code_map.remove(uri);
+        self.token_map.remove(uri);
+        self.semantic_tokens_map.remove(uri);
+        self.remove_from_ast_maps(uri);
         self.do_did_close(params).await;
     }
 
@@ -1178,7 +1283,14 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
-        let pos = position_to_char_index(params.text_document_position_params.position, current_code);
+        let Position { line, character } = params.text_document_position_params.position;
+        let Some(text) = current_code.lines().nth(line as usize) else {
+            return Ok(None);
+        };
+        let text = ropey::RopeSlice::from(text);
+        let column = (character as usize).min(text.len_utf16_cu());
+        let byte_column = text.char_to_byte(text.utf16_cu_to_char(column));
+        let pos = position_to_char_index(Position::new(line, 0), current_code) + byte_column;
 
         // Let's iterate over the AST and find the node that contains the cursor.
         let Some(ast) = self.ast_map.get(&filename) else {
@@ -1379,52 +1491,45 @@ impl LanguageServer for Backend {
             return Ok(Some(CompletionResponse::Array(completions)));
         };
 
-        // Get the current line up to cursor, with bounds checking
-        if let Some(line) = current_code
+        let cursor = params.text_document_position.position;
+        let line_prefix = current_code
             .lines()
-            .nth(params.text_document_position.position.line as usize)
-        {
-            let char_pos = params.text_document_position.position.character as usize;
-            if char_pos <= line.len() {
-                let line_prefix = &line[..char_pos];
-                // Get last word
-                let last_word = line_prefix
-                    .split(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
-                    .next_back()
-                    .unwrap_or("");
-
-                // If the last word starts with a digit, return no completions
-                if !last_word.is_empty() && last_word.chars().next().unwrap().is_ascii_digit() {
-                    return Ok(None);
-                }
-            }
+            .nth(cursor.line as usize)
+            .and_then(|line| {
+                let line = RopeSlice::from(line);
+                let end = line.try_utf16_cu_to_char(cursor.character as usize).ok()?;
+                line.get_slice(..end)?.as_str()
+            })
+            .unwrap_or_default();
+        let last_word = line_prefix
+            .rsplit(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
+            .next()
+            .unwrap_or_default();
+        if last_word.starts_with(|c: char| c.is_ascii_digit()) {
+            return Ok(None);
         }
 
-        // Add more to the completions if we have more.
-        let Some(ast) = self
+        let ast = self
             .ast_map
-            .get(params.text_document_position.text_document.uri.as_ref())
-        else {
-            completions.extend(
-                StdlibItems {
-                    items: &self.stdlib_completions,
-                    version: Default::default(),
-                }
-                .values()
-                .cloned(),
-            );
-            completions.extend(self.kcl_keywords.values().cloned());
-            return Ok(Some(CompletionResponse::Array(completions)));
-        };
-
-        let position = position_to_char_index(params.text_document_position.position, current_code);
-        if ast.ast.in_comment(position) {
+            .get(params.text_document_position.text_document.uri.as_ref());
+        let position = position_to_char_index(cursor, current_code);
+        if ast.as_ref().is_some_and(|ast| ast.ast.in_comment(position)) {
             // If we are in a code comment we don't want to show completions.
             return Ok(None);
         }
 
-        completions.extend(self.stdlib_completions_for_position(&ast, position).values().cloned());
+        let stdlib = ast
+            .as_ref()
+            .map(|ast| self.stdlib_completions_for_position(ast, position))
+            .unwrap_or_else(|| StdlibItems::without_ast(&self.stdlib_completions));
+        match stdlib.completions(line_prefix) {
+            StdlibCompletions::MembersOnly(items) => return Ok(Some(CompletionResponse::Array(items))),
+            StdlibCompletions::InScope(items) => completions.extend(items),
+        }
         completions.extend(self.kcl_keywords.values().cloned());
+        let Some(ast) = ast else {
+            return Ok(Some(CompletionResponse::Array(completions)));
+        };
 
         // If we're inside a CallExpression or something where a function parameter label could be completed,
         // then complete it.
@@ -1496,10 +1601,7 @@ impl LanguageServer for Backend {
         let stdlib_signatures = ast
             .as_ref()
             .map(|ast| self.stdlib_signatures_for_position(ast, pos))
-            .unwrap_or(StdlibItems {
-                items: &self.stdlib_signatures,
-                version: Default::default(),
-            });
+            .unwrap_or_else(|| StdlibItems::without_ast(&self.stdlib_signatures));
 
         // Get the character at the position.
         let Some(ch) = current_code.chars().nth(pos) else {
@@ -1530,7 +1632,7 @@ impl LanguageServer for Backend {
                 let last_word = current_code[..p2].split_whitespace().last()?;
 
                 // Get the function name.
-                return stdlib_signatures.get(last_word);
+                return stdlib_signatures.signature(last_word);
             } else if ch == ',' {
                 // If we have a comma, then get the string in front of
                 // the closest ( and try to get the signature.
@@ -1540,14 +1642,14 @@ impl LanguageServer for Backend {
                 // Get the string in front of the (.
                 let last_word = current_code[..last_paren].split_whitespace().last()?;
                 // Get the function name.
-                return stdlib_signatures.get(last_word);
+                return stdlib_signatures.signature(last_word);
             }
 
             None
         };
 
         if let Some(signature) = check_char(ch) {
-            return Ok(Some(signature.clone()));
+            return Ok(Some(signature));
         }
 
         // Check if we have context.
@@ -1559,7 +1661,7 @@ impl LanguageServer for Backend {
                 if (character == '(' || character == ',')
                     && let Some(signature) = check_char(character)
                 {
-                    return Ok(Some(signature.clone()));
+                    return Ok(Some(signature));
                 }
             }
         }
@@ -1579,25 +1681,15 @@ impl LanguageServer for Backend {
         };
 
         match hover {
-            Hover::Function { name, range: _ } => {
-                // Get the docs for this function.
-                let Some(signature) = stdlib_signatures.get(&name) else {
-                    return Ok(None);
-                };
-
-                Ok(Some(signature.clone()))
-            }
+            Hover::Function { name, .. } => Ok(stdlib_signatures.signature(&name)),
             Hover::Signature {
                 name,
                 parameter_index,
                 range: _,
             } => {
-                let Some(signature) = stdlib_signatures.get(&name) else {
+                let Some(mut signature) = stdlib_signatures.signature(&name) else {
                     return Ok(None);
                 };
-
-                let mut signature = signature.clone();
-
                 signature.active_parameter = Some(parameter_index);
 
                 Ok(Some(signature))
@@ -1836,19 +1928,71 @@ impl LanguageServer for Backend {
     }
 }
 
+const ASSEMBLY_ITEMS: [&str; 4] = ["assembly", "AssemblyDefinition", "part", "Part"];
+
 // Older sketches have their own syntax. Offering the KCL 4 function's
 // signature there would suggest passing a named Block argument.
 fn block_builtin_available(name: &str, version: kcl_lib::KclVersion) -> bool {
-    version >= kcl_lib::KclVersion::V4Preview || !matches!(name, "sketch" | "Block")
+    version >= kcl_lib::KclVersion::V4Preview
+        || (!matches!(name, "sketch" | "Block") && !ASSEMBLY_ITEMS.contains(&name))
 }
 
 struct StdlibItems<'a, T> {
     items: &'a HashMap<String, T>,
     version: kcl_lib::KclVersion,
+    assembly_modules: Vec<String>,
 }
 
 impl<'a, T> StdlibItems<'a, T> {
+    fn without_ast(items: &'a HashMap<String, T>) -> Self {
+        Self {
+            items,
+            version: Default::default(),
+            assembly_modules: Vec::new(),
+        }
+    }
+
+    fn for_position(items: &'a HashMap<String, T>, ast: &Program, position: usize) -> Self {
+        // The prelude imports the items. Only a whole-module import binds a qualifier.
+        let assembly_modules = ast
+            .ast
+            .body
+            .iter()
+            .take_while(|item| item.end() <= position)
+            .filter_map(|item| {
+                if let BodyItem::ImportStatement(import) = item
+                    && !import.selector.imports_items()
+                    && let ImportPath::Std { path } = &import.path
+                    && path == &["std", "assembly"]
+                {
+                    import.module_name()
+                } else {
+                    None
+                }
+            })
+            .collect();
+        Self {
+            items,
+            version: ast.kcl_version,
+            assembly_modules,
+        }
+    }
+
+    fn strip_assembly_qualifier<'n>(&self, name: &'n str) -> Option<&'n str> {
+        let (module, member) = name.rsplit_once("::")?;
+        self.assembly_modules
+            .iter()
+            .any(|name| name == module)
+            .then_some(member)
+    }
+
+    fn assembly_member<'n>(&self, name: &'n str) -> Option<&'n str> {
+        self.strip_assembly_qualifier(name)
+            .filter(|member| ASSEMBLY_ITEMS.contains(member))
+    }
+
     fn get(&self, name: &str) -> Option<&'a T> {
+        let name = self.assembly_member(name).unwrap_or(name);
         if block_builtin_available(name, self.version) {
             self.items.get(name)
         } else {
@@ -1861,6 +2005,57 @@ impl<'a, T> StdlibItems<'a, T> {
             .iter()
             .filter(|(name, _)| block_builtin_available(name, self.version))
             .map(|(_, item)| item)
+    }
+}
+
+enum StdlibCompletions {
+    MembersOnly(Vec<CompletionItem>),
+    InScope(Vec<CompletionItem>),
+}
+
+impl StdlibItems<'_, CompletionItem> {
+    fn completion_name(line_prefix: &str) -> &str {
+        let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+        let mut before = line_prefix.trim_end_matches(is_ident);
+        while let Some(prefix) = before.strip_suffix("::") {
+            before = prefix.trim_end_matches(is_ident);
+        }
+        &line_prefix[before.len()..]
+    }
+
+    fn assembly_items(&self) -> impl Iterator<Item = CompletionItem> {
+        ASSEMBLY_ITEMS.into_iter().filter_map(|name| self.get(name).cloned())
+    }
+
+    fn completions(&self, line_prefix: &str) -> StdlibCompletions {
+        let name = Self::completion_name(line_prefix);
+        if self.strip_assembly_qualifier(name).is_some() {
+            // Editors replace only the word after `::`, leaving the qualifier in
+            // place.
+            return StdlibCompletions::MembersOnly(self.assembly_items().collect());
+        }
+
+        let mut items: Vec<_> = self.values().cloned().collect();
+        for module in &self.assembly_modules {
+            for mut item in self.assembly_items() {
+                item.label = format!("{module}::{}", item.label);
+                item.insert_text = item.insert_text.map(|text| format!("{module}::{text}"));
+                items.push(item);
+            }
+        }
+        StdlibCompletions::InScope(items)
+    }
+}
+
+impl StdlibItems<'_, SignatureHelp> {
+    fn signature(&self, name: &str) -> Option<SignatureHelp> {
+        let mut help = self.get(name)?.clone();
+        if let Some(member) = self.assembly_member(name) {
+            for signature in &mut help.signatures {
+                signature.label = signature.label.replacen(member, name, 1);
+            }
+        }
+        Some(help)
     }
 }
 
@@ -2081,7 +2276,7 @@ fn get_arg_maps_from_stdlib_in_context(
 fn position_to_char_index(position: Position, code: &str) -> usize {
     // Get the character position from the start of the file.
     let mut char_position = 0;
-    for (index, line) in code.lines().enumerate() {
+    for (index, line) in code.split('\n').enumerate() {
         if index == position.line as usize {
             char_position += position.character as usize;
             break;
@@ -2120,6 +2315,82 @@ mod tests {
             Ok(value) => value,
             Err(panic) => std::panic::resume_unwind(panic),
         }
+    }
+
+    #[tokio::test]
+    async fn document_execution_resolves_transitive_imports_relative_to_source() {
+        use tower_lsp::lsp_types::TextDocumentIdentifier;
+        use tower_lsp::lsp_types::WorkspaceFoldersChangeEvent;
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("kcl-lib/tests/import_export/input.kcl");
+        let uri = url::Url::from_file_path(&path).unwrap();
+
+        let workspace = || DidChangeWorkspaceFoldersParams {
+            event: WorkspaceFoldersChangeEvent {
+                added: vec![WorkspaceFolder {
+                    uri: uri.join(".").unwrap(),
+                    name: "imports".into(),
+                }],
+                removed: vec![],
+            },
+        };
+        server.did_change_workspace_folders(workspace()).await;
+        let dependency = server
+            .code_map
+            .iter()
+            .find(|entry| entry.key().ends_with("/export_2.kcl"))
+            .expect("workspace scan includes the transitive import")
+            .key()
+            .parse::<url::Url>()
+            .unwrap();
+        let edited = "export other = 42";
+        server
+            .did_open(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem {
+                    uri: dependency.clone(),
+                    language_id: "kcl".into(),
+                    version: 1,
+                    text: edited.into(),
+                },
+            })
+            .await;
+        server.did_change_workspace_folders(workspace()).await;
+        assert_eq!(
+            server.code_map.get(dependency.as_str()).unwrap().as_slice(),
+            edited.as_bytes()
+        );
+        server
+            .did_close(DidCloseTextDocumentParams {
+                text_document: TextDocumentIdentifier {
+                    uri: dependency.clone(),
+                },
+            })
+            .await;
+        assert!(!server.code_map.contains_key(dependency.as_str()));
+        server
+            .did_open(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem {
+                    uri: uri.clone(),
+                    language_id: "kcl".to_owned(),
+                    version: 1,
+                    text: std::fs::read_to_string(path).unwrap(),
+                },
+            })
+            .await;
+        let diagnostics = server.diagnostics_map.get(uri.as_str());
+        assert!(
+            diagnostics.as_ref().is_none_or(|items| items
+                .iter()
+                .all(|item| item.severity != Some(DiagnosticSeverity::ERROR))),
+            "{diagnostics:?}"
+        );
+        assert_eq!(
+            server.diagnostic_versions.get(uri.as_str()).map(|version| *version),
+            Some(1)
+        );
     }
 
     #[tokio::test]
@@ -2173,20 +2444,20 @@ mod tests {
         with_context(ctx, async |_| {
             let initial =
                 Program::parse_no_errs("@settings(kclVersion = 3.0)\nremoved = 2\nanswer = removed\n").unwrap();
-            server.execute(&initial).await.unwrap();
+            server.execute(&initial, None).await.unwrap();
             assert_eq!(
                 with_cached_var(&server, "answer", KclValue::value_str).await,
                 Some(Some("2".to_owned()))
             );
 
             let invalid = Program::parse_no_errs("@settings(kclVersion = 3.0)\nanswer = removed\n").unwrap();
-            let error = server.execute(&invalid).await.unwrap_err();
+            let error = server.execute(&invalid, None).await.unwrap_err();
             assert!(error.error.message().contains("not defined"), "{error:?}");
 
             let recovered =
                 Program::parse_no_errs("@settings(kclVersion = 3.0)\nfn value() { return 7 }\nanswer = value()\n")
                     .unwrap();
-            server.execute(&recovered).await.unwrap();
+            server.execute(&recovered, None).await.unwrap();
             assert_eq!(
                 with_cached_var(&server, "answer", KclValue::value_str).await,
                 Some(Some("7".to_owned()))
@@ -2302,6 +2573,18 @@ return 42"#;
         let position = Position::new(2, 0);
         let index = position_to_char_index(position, code);
         assert_eq!(index, 12);
+    }
+
+    #[test]
+    fn test_position_to_char_index_with_different_line_endings() {
+        for code in [
+            "a = 1\nb = 2\nc = pow(12, exp = 3)",
+            "a = 1\r\nb = 2\r\nc = pow(12, exp = 3)",
+            "a = 1\r\n\nc = pow(12, exp = 3)",
+        ] {
+            let index = position_to_char_index(Position::new(2, 8), code);
+            assert_eq!(index, code.find("12").unwrap());
+        }
     }
 
     #[test]
@@ -2458,9 +2741,14 @@ return 42"#;
             let entries = StdlibItems {
                 items: &completions,
                 version,
+                assembly_modules: Vec::new(),
             };
-            for name in ["Block", "sketch"] {
-                assert_eq!(entries.get(name).is_some(), version == kcl_lib::KclVersion::V4Preview);
+            for name in ["Block", "sketch", "assembly", "AssemblyDefinition", "part", "Part"] {
+                assert_eq!(
+                    entries.get(name).is_some(),
+                    version == kcl_lib::KclVersion::V4Preview,
+                    "{name}"
+                );
             }
         }
     }

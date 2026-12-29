@@ -1,5 +1,6 @@
+import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
-import { type Artifact, assertParse } from '@src/lang/wasm'
+import { type Artifact, assertParse, recast } from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import {
   extrudeSelectionRequiresBodyType,
@@ -40,6 +41,7 @@ import {
   canSubmitSelectionArg,
   type ResolvedSelectionType,
 } from '@src/lib/selections'
+import { stringToKclExpression } from '@src/lib/kclHelpers'
 import { isArray } from '@src/lib/utils'
 import type {
   ModelingMachineContext,
@@ -317,6 +319,30 @@ describe('GDT dialog text validation', () => {
   )
 })
 
+it('distinguishes named GD&T datum lists from typed shorthand', async () => {
+  const config = modelingMachineCommandConfig['GDT Parallelism']
+  if (!config || isArray(config)) throw new Error('Expected GDT config')
+  const datums = config.args?.datums
+  if (
+    datums?.inputType !== 'kcl' ||
+    !datums.kclValueToInput ||
+    !datums.inputToKclValue
+  ) {
+    throw new Error('Expected GD&T datum converters')
+  }
+
+  const { instance } = await buildTheWorldAndNoEngineConnection()
+  for (const name of ['D', 'REFS']) {
+    const input = datums.kclValueToInput(name)
+    const value = datums.inputToKclValue(input)
+    const ast = assertParse(`datums = ${value}`, instance)
+    expect(recast(ast, instance)).toBe(`datums = ${name}\n`)
+  }
+  expect(datums.kclValueToInput('["D"]')).toBe('D')
+  expect(datums.inputToKclValue('D')).toBe('["D"]')
+  expect(datums.inputToKclValue('A, B')).toBe('["A", "B"]')
+})
+
 describe('GDT tolerance defaults', () => {
   it('uses the current file unit for the tolerance input default', () => {
     const modelingContext = {
@@ -395,6 +421,34 @@ describe('GDT tolerance defaults', () => {
     }
   })
 })
+
+it.each([
+  ['[primary, "B"]'],
+  ['["B", primary]'],
+  ['["A", /* backup */ "B"]'],
+  ['["a"]'],
+  ['["AB"]'],
+  ['[primary + "", "B"]'],
+  ['["A", "B"]', 'A, B'],
+  [`[ 'A', "B", ]`, 'A, B', '["A", "B"]'],
+])(
+  'round-trips GD&T datum references in %s',
+  (kcl, input = kcl, output = kcl) => {
+    const config = modelingMachineCommandConfig['GDT Parallelism']
+    if (!config || isArray(config)) throw new Error('Expected GDT config')
+    const datums = config.args?.datums
+    if (
+      datums?.inputType !== 'kcl' ||
+      !datums.kclValueToInput ||
+      !datums.inputToKclValue
+    ) {
+      throw new Error('Expected GD&T datum converters')
+    }
+    const displayed = datums.kclValueToInput(kcl)
+    expect(displayed).toBe(input)
+    expect(datums.inputToKclValue(displayed)).toBe(output)
+  }
+)
 
 describe('Extrude surface arguments', () => {
   it('allows extrude profiles to include body edge selections', () => {
@@ -707,6 +761,63 @@ describe('Sweep-like bodyType argument', () => {
 })
 
 describe('Transform arguments', () => {
+  it('checks the evaluated instance count in both pattern commands', async ({
+    onTestFinished,
+  }) => {
+    const world = await buildTheWorldAndNoEngineConnection()
+    onTestFinished(() => {
+      world.commandBarActor.stop()
+      world.settingsActor.stop()
+    })
+    const wasmInstance = world.instance
+    const value = async (text: string) => {
+      const result = await stringToKclExpression(text, world.rustContext, {
+        allowArrays: true,
+      })
+      if (!('valueAst' in result)) throw new Error(text)
+      return result
+    }
+    const args = {
+      solids: { graphSelections: [], otherSelections: [] },
+      axis: 'Z',
+      center: await value('[0, 0, 0]'),
+      distance: await value('12'),
+    }
+    for (const [name, call] of [
+      [
+        'Pattern Linear 3D',
+        'patternLinear3d(post, instances = 3, distance = 12, axis = Z)',
+      ],
+      [
+        'Pattern Circular 3D',
+        'patternCircular3d(post, instances = 3, center = [0, 0, 0], axis = Z)',
+      ],
+    ] as const) {
+      const ast = assertParse(
+        `@settings(kclVersion = 3.0)\ncopies = ${call}`,
+        wasmInstance
+      )
+      const nodeToEdit = createPathToNodeForLastVariable(ast, false)
+      const apply = async (text: string) =>
+        modelingCommandCodemods[name].transform({
+          ast,
+          artifactGraph: new Map(),
+          wasmInstance,
+          args: { ...args, nodeToEdit, instances: await value(text) },
+        })
+      for (const text of ['2.5', '5 / 2', '-1', '0']) {
+        expect(await apply(text), `${name}: ${text}`).toEqual(
+          new Error('Instances must be a positive whole number.')
+        )
+      }
+      const result = await apply('1 + 2')
+      if (result instanceof Error) throw result
+      expect(recast(result.modifiedAst, wasmInstance)).toContain(
+        'instances = 1 + 2'
+      )
+    }
+  })
+
   it('prepopulates clearable transform values', () => {
     for (const [commandName, argName, defaultValue] of [
       ['Translate', 'x', KCL_DEFAULT_TRANSLATE_X],

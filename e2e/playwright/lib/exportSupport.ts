@@ -1,3 +1,4 @@
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
 import type { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
 import type { OutputFormat3d } from '@kittycad/lib'
 import type { Page, TestInfo } from '@playwright/test'
@@ -45,7 +46,7 @@ export const doExport = async (
   page: Page,
   cmdBar: CmdBarFixture,
   testInfo: TestInfo,
-  exportFrom: 'dropdown' | 'sidebarButton' | 'commandBar' = 'dropdown'
+  exportFrom: 'dropdown' | 'commandBar' = 'dropdown'
 ): Promise<Paths> => {
   const relPathToSpec = path.relative(testInfo.project.testDir, testInfo.file)
   const specSubdir = path.dirname(relPathToSpec)
@@ -55,17 +56,8 @@ export const doExport = async (
       ? path.join(testInfo.project.testDir, snapshotsDirName)
       : path.join(testInfo.project.testDir, specSubdir, snapshotsDirName)
   if (exportFrom === 'dropdown') {
-    await page.getByTestId('project-sidebar-toggle').click()
-
-    const exportMenuButton = page
-      .getByTestId('project-sidebar-menu')
-      .getByText('Export 3D model', { exact: true })
-    await expect(exportMenuButton).toBeVisible()
-    await exportMenuButton.click()
-  } else if (exportFrom === 'sidebarButton') {
-    await expect(page.getByTestId('export-pane-button')).toBeVisible()
-    await page.getByTestId('export-pane-button').click()
-  } else if (exportFrom === 'commandBar') {
+    await selectProjectAction(page, 'Export 3D model')
+  } else {
     const commandBarButton = page.getByRole('button', { name: 'Commands' })
     await expect(commandBarButton).toBeVisible()
     // Click the command bar button
@@ -98,7 +90,7 @@ export const doExport = async (
 
   await expect(page.getByText('Exported successfully')).toBeVisible()
 
-  if (exportFrom === 'sidebarButton' || exportFrom === 'commandBar') {
+  if (exportFrom === 'commandBar') {
     return {
       modelPath: '',
       imagePath: '',

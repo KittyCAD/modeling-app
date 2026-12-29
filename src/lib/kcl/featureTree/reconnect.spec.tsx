@@ -2,17 +2,17 @@ import { computed, signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { defaultNodePath } from '@src/lang/wasm'
-import { FeatureTreeEditorView } from '@src/lib/kcl/featureTree/editorView'
+import { FeatureTreeEditorView } from '@src/lib/kcl/featureTree/FeatureTreeEditorView'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 
-it('keeps the last module tree expandable while its Modeling scene reconnects', async () => {
+it('keeps the last module tree expandable while its Modeling scene reconnects', () => {
   const view = modelingTestContext()
   const scene = signal<typeof view.resource | undefined>(view.resource)
   const execution = observeFeatureTreeExecution({
     editor: view.editor,
     scene,
-    execution: view.viewState,
+    execution: view.areaState,
   })
   const runtime = view.resource.runtime
   runtime.state.value = {
@@ -47,6 +47,7 @@ it('keeps the last module tree expandable while its Modeling scene reconnects', 
   const mounted = render(
     <FeatureTreeEditorView
       context={{
+        modelingOpen: signal(true),
         openModeling: () => {},
         surface: signal({
           execution: execution.state,
@@ -61,9 +62,9 @@ it('keeps the last module tree expandable while its Modeling scene reconnects', 
     act(() => {
       scene.value = undefined
     })
-    expect(
-      await screen.findByRole('button', { name: 'Extrude' })
-    ).toBeDisabled()
+    // Going offline must show the saved rows immediately, without a module download.
+    expect(screen.queryByRole('button', { name: 'Open Modeling' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Extrude' })).toBeDisabled()
     const caret = screen.getByRole('button', {
       name: /hardware/i,
       expanded: true,

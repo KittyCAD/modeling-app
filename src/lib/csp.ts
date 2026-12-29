@@ -129,6 +129,7 @@ const buildCsp = (domain?: string, apiSubdomain?: string) => {
       "worker-src 'self' blob:",
       "style-src 'self' 'unsafe-inline'",
       "img-src * blob: data: 'unsafe-inline'",
+      "media-src 'self' https://zoo.dev",
       `connect-src ${connectSources.join(' ')}`,
       "object-src 'none'",
       CSP_SCRIPT_SRC,

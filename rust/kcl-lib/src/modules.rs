@@ -95,6 +95,7 @@ pub(crate) fn std_module_name(path: &[String]) -> Result<String, String> {
 pub(crate) fn read_std(mod_name: &str) -> Option<&'static str> {
     match mod_name {
         "prelude" => Some(include_str!("../std/prelude.kcl")),
+        "anchors" => Some(include_str!("../std/anchors.kcl")),
         "assembly" => Some(include_str!("../std/assembly.kcl")),
         "assembly::lang" => Some(include_str!("../std/assembly/lang.kcl")),
         "drawing" => Some(include_str!("../std/drawing.kcl")),
@@ -330,12 +331,23 @@ mod tests {
 
     #[test]
     fn assembly_lang_resolves_to_its_own_bundled_source() {
+        use crate::parsing::ast::types::BodyItem;
+        use crate::parsing::ast::types::VariableKind;
+
         let path = ["std".to_owned(), "assembly".to_owned(), "lang".to_owned()];
         let name = std_module_name(&path).unwrap();
         let module = crate::Program::parse_no_errs(read_std(&name).unwrap()).unwrap();
         assert_eq!(name, "assembly::lang");
         assert_eq!(module.kcl_version, crate::KclVersion::V4Preview);
-        assert!(module.ast.body.is_empty());
+        let body = &module.ast.body;
+        assert!(
+            body.iter()
+                .any(|item| matches!(item, BodyItem::TypeDeclaration(ty) if ty.name() == "PartInstance"))
+        );
+        assert!(body.iter().any(|item| {
+            matches!(item, BodyItem::VariableDeclaration(var)
+                if var.kind == VariableKind::Fn && var.name() == "partInstance")
+        }));
     }
 
     #[test]
