@@ -81,7 +81,7 @@ function sourceIndexToLineColumn(
   index: number
 ): { line: number; column: number } {
   const codeStart = code.slice(0, index)
-  const lines = codeStart.split('\n')
+  const lines = codeStart.split(/\r\n?|\n/)
   const line = lines.length
   const column = lines[lines.length - 1].length
   return { line, column }
