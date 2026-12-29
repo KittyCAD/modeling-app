@@ -1,3 +1,4 @@
+import type { DirectoryProjectSummary } from '@src/lib/projectLibraries/directoryScanner'
 import { type ReadonlySignal, signal } from '@preact/signals-core'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
@@ -64,7 +65,7 @@ async function writeProjectFiles(
 
 /** Project operations share one storage boundary and have no navigation effects. */
 export function createProjectOperations(deps: ProjectOperationsDependencies) {
-  const projects = signal<readonly Project[]>([])
+  const projects = signal<readonly DirectoryProjectSummary[]>([])
   let listGeneration = 0
   const pending = signal(0)
   const run = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -77,7 +78,7 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
   }
   const { operations } = deps
   return {
-    projects: projects as ReadonlySignal<readonly Project[]>,
+    projects: projects as ReadonlySignal<readonly DirectoryProjectSummary[]>,
     pending,
     listProjects: (directory: string) =>
       run(async () => {
@@ -88,7 +89,6 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
         const result = await readProjectsFromProjectDirectory({
           fileOperations: operations,
           projectDirectoryPath: directory,
-          wasmInstancePromise: deps.wasm(),
         })
         if (generation === listGeneration) projects.value = result
         return result
