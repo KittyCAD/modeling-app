@@ -313,13 +313,13 @@ impl HoverProvider for PipeExpression {
 }
 
 impl HoverProvider for Node<Type> {
-    fn get_hover_value_for_position(&self, pos: usize, code: &str, opts: &HoverOpts) -> Option<Hover> {
+    fn get_hover_value_for_position(&self, pos: usize, code: &str, _opts: &HoverOpts) -> Option<Hover> {
         let (mut ty, mut start) = (&self.inner, self.start);
         while let Type::Array { ty: element, .. } = ty {
             ty = element;
             start += 1;
         }
-        let hover = |child: &Node<Type>| child.get_hover_value_for_position(pos, code, opts);
+        let hover = |child: &Node<Type>| child.get_hover_value_for_position(pos, code, _opts);
         match ty {
             _ if !self.contains(pos) => return None,
             Type::Union { tys } => return tys.iter().find_map(hover),
