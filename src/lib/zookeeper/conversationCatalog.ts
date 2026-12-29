@@ -41,6 +41,7 @@ export function createConversationCatalog() {
     if (request !== current) return
 
     batch(() => {
+      hasMore.value = current.pager.hasNext()
       if (!isErr(page)) {
         const next = new Map(entries.peek())
         for (const conversation of page) {
@@ -52,7 +53,6 @@ export function createConversationCatalog() {
         }
         entries.value = next
       }
-      hasMore.value = current.pager.hasNext()
       initialPageSettled.value = true
       loading.value = false
     })
