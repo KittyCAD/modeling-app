@@ -8,6 +8,11 @@
     left: 8px;
     --analysis-top: 5rem;
     /* Leave Measure its 228px height and 8px above and below it. */
-    --analysis-height: calc(100% - var(--analysis-top) - 244px - var(--modeling-footer-height, 0px));
+    --analysis-height: calc(
+      100% -
+      var(--analysis-top) -
+      244px -
+      var(--modeling-footer-height, 0px)
+    );
   }
 }
