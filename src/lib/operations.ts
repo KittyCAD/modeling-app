@@ -3691,7 +3691,7 @@ export function getOperationIcon(op: Operation): CustomIconName {
       return 'make-variable'
     case 'GroupBegin':
       if (op.group.type === 'FunctionCall') {
-        return 'function'
+        return 'functionCall'
       }
       return 'sketch'
     case 'ModuleInstance':
