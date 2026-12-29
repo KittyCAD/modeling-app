@@ -81,6 +81,11 @@ pub fn recast_wasm(json_str: &str) -> Result<JsValue, JsError> {
 }
 
 #[wasm_bindgen]
+pub fn round_number_literal(value: f64, decimals: u8) -> f64 {
+    kcl_lib::pretty::round_number_literal(value, usize::from(decimals))
+}
+
+#[wasm_bindgen]
 pub fn format_number_literal(value: f64, suffix_json: &str, decimals: Option<usize>) -> Result<String, JsError> {
     console_error_panic_hook::set_once();
 

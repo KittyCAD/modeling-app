@@ -21,6 +21,11 @@ pub enum FormatNumericSuffixError {
     Invalid(NumericSuffix),
 }
 
+pub fn round_number_literal(value: f64, decimals: usize) -> f64 {
+    let factor = 10_f64.powi(decimals as i32);
+    normalize_negative_zero((value * factor).round() / factor)
+}
+
 /// For UI code generation, format a number with a suffix. The result must parse
 /// as a literal. If it can't be done, returns an error. `decimals` defaults to 2
 //
@@ -32,10 +37,7 @@ pub fn format_number_literal(
 ) -> Result<String, FormatNumericSuffixError> {
     // Format to `d` decimal places maximum (matching TypeScript roundOff function)
     let d = decimals.unwrap_or(2);
-    // Round first to ensure we don't have floating point precision issues
-    let factor = 10_f64.powi(d as i32);
-    let rounded = (value * factor).round() / factor;
-    let rounded = normalize_negative_zero(rounded);
+    let rounded = round_number_literal(value, d);
     // Format with up to `d` decimal places, removing trailing zeros
     let formatted = if rounded.fract().abs() < 1e-10 {
         // Integer value

@@ -19,7 +19,10 @@ import {
 } from '@src/machines/sketchSolve/snapping'
 import { MIN_DRAFT_GEOMETRY_DELTA_MM } from '@src/machines/sketchSolve/tools/draftGeometryPolicy'
 import type { RectOriginMode } from '@src/machines/sketchSolve/tools/rectTool'
-import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
+import {
+  placedPoint,
+  placementCoordinates,
+} from '@src/lib/rustContext/sketchWriteSettings'
 
 type AppSettings = Awaited<ReturnType<typeof jsAppSettings>>
 type NumericSuffix = ReturnType<typeof baseUnitToNumericSuffix>
@@ -498,17 +501,17 @@ export async function updateDraftRectangleAligned({
   let start1 = origin
   let start3 = clicked
   if (mode === 'center') {
+    const wasm = await rustContext.wasmInstancePromise
+    const [cx, cy] = placementCoordinates(origin, wasm)
+    const [x, y] = placementCoordinates(clicked, wasm)
     const reflected = placedPoint(
-      [
-        2 * startPoint[0] - currentPoint[0],
-        2 * startPoint[1] - currentPoint[1],
-      ],
+      [2 * cx - x, 2 * cy - y],
       units,
       draft.originSnapTarget,
       snapTarget
     )
-    const left = currentPoint[0] < startPoint[0]
-    const below = currentPoint[1] < startPoint[1]
+    const left = x < cx
+    const below = y < cy
     start1 = {
       x: left ? clicked.x : reflected.x,
       y: below ? clicked.y : reflected.y,

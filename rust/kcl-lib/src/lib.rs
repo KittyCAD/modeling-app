@@ -287,6 +287,7 @@ pub mod pretty {
     pub use crate::fmt::format_number_literal;
     pub use crate::fmt::format_number_value;
     pub use crate::fmt::human_display_number;
+    pub use crate::fmt::round_number_literal;
 }
 
 pub mod front {

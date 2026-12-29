@@ -5,6 +5,7 @@ import type {
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import { describe, expect, it, vi } from 'vitest'
 
+import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { MIN_DRAFT_GEOMETRY_DELTA_MM } from '@src/machines/sketchSolve/tools/draftGeometryPolicy'
 import {
   createDraftRectangle,
@@ -388,7 +389,9 @@ describe('rectUtils.createDraftRectangle', () => {
 
 describe('rectUtils.updateDraftRectangleAligned', () => {
   it('updates center rectangle diagonals and center point alongside the outer lines', async () => {
-    const rustContext = createMockRustContext()
+    const rustContext = Object.assign(createMockRustContext(), {
+      wasmInstancePromise: initialiseWasmNode(),
+    })
     const kclManager = createMockKclManager()
     // eslint-disable-next-line @typescript-eslint/unbound-method
     const editSegmentsMock = vi.mocked(rustContext.editSegments)

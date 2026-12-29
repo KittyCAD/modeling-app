@@ -197,6 +197,27 @@ it('keeps each rectangle axis at the precision of the click that set it', async 
   expect(kclSource.text).toContain('[var 1.25mm, var 4.2mm]')
 })
 
+it('reflects the saved freehand corner about the snapped center', async () => {
+  const input = await newSketch()
+  const origin: [number, number] = [1.25, 1.25]
+  const { draft } = await createDraftRectangle({
+    ...input,
+    mode: 'center',
+    origin,
+    snapTarget: { type: 'grid' },
+  })
+  const { kclSource } = await updateDraftRectangleAligned({
+    ...input,
+    draft,
+    mode: 'center',
+    startPoint: origin,
+    currentPoint: [3.246, -2.25],
+  })
+  expect(kclSource.text).toContain('[var 1.25mm, var 1.25mm]')
+  expect(kclSource.text).toContain('[var 3.2mm, var -2.3mm]')
+  expect(kclSource.text).toContain('[var -0.7mm, var 4.8mm]')
+})
+
 it('keeps snapped spline controls when appending a freehand point', async () => {
   const { rustContext, sketchId } = await newSketch()
   const { sceneGraphDelta } = await rustContext.addSegment(
