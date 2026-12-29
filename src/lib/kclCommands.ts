@@ -17,7 +17,6 @@ import {
   type PathToNode,
   type VariableDeclarator,
   changeDefaultUnits,
-  getAllOperations,
   isPathToNode,
   pathToNodeFromRustNodePath,
   recast,
@@ -427,9 +426,7 @@ export function editParameterCommand(
         },
         required: true,
         options() {
-          return getAllOperations(
-            commandProps.kclManager.execState.operations
-          ).flatMap((op) => {
+          return commandProps.kclManager.operations.flatMap((op) => {
             if (op.type !== 'VariableDeclaration') return []
             if (op.value.type !== 'Number') return []
             const value = pathToNodeFromRustNodePath(op.nodePath).slice(0, -1)
