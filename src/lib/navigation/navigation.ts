@@ -102,6 +102,17 @@ export function createNavigation(
   ) {
     if (disposed) return
     entry = readBookmark(entry)
+    const interrupted = cancellable
+    if (!refreshIf && interrupted?.refreshIf) {
+      // A file replacement may already be loading when the user leaves.
+      // Retry it only if the outgoing visit survives the switch.
+      deferredRefresh = () =>
+        navigate(interrupted.entry, {
+          state: interrupted.entry.state,
+          replace: true,
+          refreshIf: interrupted.refreshIf,
+        })
+    }
     pending?.abort()
     const controller = new AbortController()
     const { signal } = controller

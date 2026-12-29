@@ -494,6 +494,43 @@ it.each([false, true])(
   }
 )
 
+it.each(['cancels', 'fails', 'succeeds'])(
+  'resumes an interrupted file refresh only if a later chat switch stays on the project (%s)',
+  async (result) => {
+    const pending = Promise.withResolvers<undefined>()
+    const file = Promise.withResolvers<undefined>()
+    const loader = vi.fn<NonNullable<Screen['loader']>>()
+    const { service, navigation } = mount('/home', [
+      { path: '/project/a', loader },
+      { path: '/project/b', loader: () => pending.promise },
+    ])
+    await service.navigate('/project/a?file=part.kcl')
+    loader.mockClear().mockReturnValueOnce(file.promise)
+    const key = service.selection.peek().key
+    const refresh = service.navigate('/project/a?file=main.kcl', {
+      replace: true,
+      refreshIf: () => service.selection.peek().key === key,
+    })
+    const switching = service.navigate('/project/b', { onCommit: vi.fn() })
+    expect(loader.mock.calls[0][0].signal.aborted).toBe(true)
+    if (result === 'cancels') service.cancelPending()
+    if (result === 'fails') pending.reject(new Error('Cannot open B'))
+    else pending.resolve(undefined)
+    file.resolve(undefined)
+    await Promise.all([refresh, switching])
+    if (result === 'succeeds') {
+      expect(loader).toHaveBeenCalledOnce()
+      expect(location.pathname).toBe('/project/b')
+    } else {
+      expect(loader).toHaveBeenCalledTimes(2)
+      expect(navigation.presentation.peek()?.entry.search).toBe(
+        '?file=main.kcl'
+      )
+      expect(location.search).toBe('?file=main.kcl')
+    }
+  }
+)
+
 it('keeps loading when another tab with the same address closes', async () => {
   const pending = Promise.withResolvers<undefined>()
   const { tabs, actions, slow, current, navigation } = switchingTabs(

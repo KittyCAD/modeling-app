@@ -76,6 +76,10 @@ export function chatDestination(
   home: boolean,
   options?: { preservePreview: boolean }
 ) {
+  const href = projectWorkspaceHref(
+    { scope: 'project', project },
+    home ? 'home.preview' : 'modeling'
+  )
   if (!home) {
     const design = tabs.items.peek().filter((tab) => {
       const workspace = workspaceIdForTab(tab)
@@ -89,13 +93,15 @@ export function chatDestination(
     })
     const target =
       design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
-    if (target) return { href: target.href, state: historyForTab(target) }
+    if (target && target.scope !== 'global') {
+      // Reuse the tab, but let a project-only view discover the file needed
+      // to send a follow-up.
+      if (!target.file) return { href, state: workspaceTabHistory(target.id) }
+      return { href: target.href, state: historyForTab(target) }
+    }
   }
   return {
-    href: projectWorkspaceHref(
-      { scope: 'project', project },
-      home ? 'home.preview' : 'modeling'
-    ),
+    href,
     state: home
       ? workspaceTabHistory(homeTabId(tabs, project, options?.preservePreview))
       : newWorkspaceTabHistory,

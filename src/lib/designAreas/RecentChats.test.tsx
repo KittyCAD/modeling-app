@@ -768,10 +768,15 @@ it('leaves no conversation request for a later tab visit after reselecting the o
   }
 })
 
-it.each(['Home', 'Design'])(
-  'stays in %s if a follow-up is queued while another project loads',
-  async (workspace) => {
-    const { queue, hasPendingWork } = gearChat()
+it.each([
+  { workspace: 'Home', action: 'queued follow-up' },
+  { workspace: 'Design', action: 'queued follow-up' },
+  { workspace: 'Home', action: 'new draft' },
+  { workspace: 'Design', action: 'new draft' },
+])(
+  'stays in $workspace after a $action while another project loads',
+  async ({ workspace, action }) => {
+    const { path, queue, hasPendingWork } = gearChat()
     queue.value = []
     hasPendingWork.value = true
     const pending = Promise.withResolvers<undefined>()
@@ -808,11 +813,17 @@ it.each(['Home', 'Design'])(
         'holes'
       )
       expect(load).toHaveBeenCalledOnce()
-      queue.value = [{ preparationFailed: false }]
+      if (action === 'new draft') {
+        hasPendingWork.value = false
+        act(() => result.current.newChat())
+      } else queue.value = [{ preparationFailed: false }]
       pending.resolve(undefined)
       expect(await opening).toBe(false)
       expect(visit.entry.pathname).toBe('/home')
-      expect(sessions.selection.peek()).toBeUndefined()
+      if (action === 'new draft') {
+        expect(sessions.draftRequest.peek()?.projectPath).toBe(path)
+        expect(sessions.selection.peek()?.conversationId).toBeNull()
+      } else expect(sessions.selection.peek()).toBeUndefined()
     } finally {
       disconnect()
       visit.dispose()

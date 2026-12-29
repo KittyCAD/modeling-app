@@ -1,6 +1,11 @@
 import type { KclManager } from '@src/lang/KclManager'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
 import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
 import { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
 import { createNotifications } from '@src/lib/notifications/notifications'
@@ -880,6 +885,66 @@ describe('Zookeeper session controller', () => {
       expect(conversationStore.saveProjectConversationId).not.toHaveBeenCalled()
     }
   )
+
+  it('sends a saved chat follow-up from a project-only Design tab with an available entrypoint', async () => {
+    await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+    const projects = createProjectSessionService({
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+    })
+    const tabs = createWorkspaceTabs()
+    onTestFinished(() => tabs.dispose())
+    const file = {
+      name: 'main.kcl',
+      path: fsZds.join(projectPath, 'main.kcl'),
+      children: null,
+    }
+    const session = projects.openProject({
+      contents: { name: 'bracket', path: projectPath, children: [file] },
+      metadata: { title: 'Bracket', readWriteAccess: true },
+    })
+    tabs.visitProject(
+      {
+        scope: 'project',
+        project: { kind: 'local', path: projectPath },
+        projectOnly: true,
+      },
+      session,
+      projects.retain,
+      'project',
+      'tab:bracket'
+    )
+    tabs.visitHome('/home')
+    const { href, state } = chatDestination(
+      tabs,
+      { kind: 'local', path: projectPath },
+      false
+    )
+    expect(state).toMatchObject({ workspaceTabId: 'tab:bracket' })
+    const { target } = resolveNavigation(new URL(href, 'https://app.zoo.dev'))
+    const active = projectRouteFile(target, session.project.peek())
+    if (active instanceof Error) throw active
+    expect(active?.path).toBe(file.path)
+    const { actor, controller } = createHarness({
+      actorState: 'ready-await',
+      scoped: true,
+      initialConversationId: 'older',
+      savedHistory: ['older', 'latest'],
+      source: active ? { file, code: 'size = 10' } : undefined,
+    })
+    await flushPromises()
+    controller.sendOrQueue('check the size', undefined, [])
+    await vi.waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toMatchObject([
+        {
+          prompt: 'check the size',
+          fileSelectedDuringPrompting: { entry: { path: file.path } },
+        },
+      ])
+    )
+  })
 
   it('connects before a Modeling view exists and uses the current model for the next prompt', async () => {
     const harness = createHarness({ actorState: 'await', scoped: true })

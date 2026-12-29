@@ -1,4 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
+import { effect } from '@preact/signals-core'
 import { useContext, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import {
@@ -132,13 +133,16 @@ export function useRecentChatNavigation() {
           }
         : destination.state
     let opened = false
-    // The outgoing composer stays interactive while the project loads.
-    // A follow-up still needs that composer if preparing it fails.
-    const stop = source?.queue.subscribe((queue) => {
-      if (!queue.length) return
+    // The outgoing composer stays interactive while the project loads. A
+    // later New Chat or queued follow-up takes precedence over this visit.
+    const existingDraft = sessions.draftRequest.peek()
+    const stop = effect(() => {
+      const draft = sessions.draftRequest.value
+      const queued = source?.queue.value.length
+      if (!queued && (!draft || draft === existingDraft)) return
       router.cancelPending((entry) => {
         if (entry.state !== state) return false
-        const reason = chatBlocker(source)
+        const reason = queued && chatBlocker(source)
         if (reason) explain(reason)
         return true
       })
@@ -157,7 +161,7 @@ export function useRecentChatNavigation() {
         },
       })
     } finally {
-      stop?.()
+      stop()
     }
     if (opened && action.kind === 'picker') reveal('ttc')
     return opened
