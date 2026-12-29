@@ -988,6 +988,13 @@ export fn extrude(
 /// dimension.
 ///
 /// Revolve occurs around a local sketch axis rather than a global axis.
+/// On the standard `XZ` plane, sketch Y points along world Z. Use `axis = Y`
+/// to revolve around world Z. Passing `axis = Z` gives a zero vector because
+/// a 2D axis ignores the Z component.
+///
+/// For an offset axis, use a coplanar line with `construction = false` or give
+/// the origin and direction in sketch coordinates. Reversing the direction
+/// reverses the sweep of a partial turn.
 ///
 /// You can provide more than one sketch to revolve, and they will all be
 /// revolved around the same axis.
@@ -1262,6 +1269,19 @@ export fn extrude(
 /// }
 /// region001 = region(segments = [sketch001.line1, sketch001.line2])
 /// revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)
+/// ```
+///
+/// ```kcl,sketchSolve
+/// @settings(kclVersion = 3.0)
+///
+/// profile = sketch(on = XZ) {
+///   rim = circle(start = [12mm, 0mm], center = [10mm, 0mm])
+/// }
+/// disk = region(segments = [profile.rim])
+///
+/// // On XZ, axis = Y turns around world Z. Offset that axis by 2 mm along X.
+/// offsetAxis = { origin = [2mm, 0mm], direction = [0, 1] }
+/// halfRing = revolve(disk, axis = offsetAxis, angle = 180deg)
 /// ```
 @(impl = std_rust, feature_tree = true)
 export fn revolve(

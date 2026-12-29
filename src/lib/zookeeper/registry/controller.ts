@@ -260,6 +260,7 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 }
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
+const MAX_AUTO_RESUMES_PER_TURN = 5
 const runningByBilling = new Map<BillingRegistryService, number>()
 
 function promptResultPreview(reply = '') {
@@ -382,7 +383,7 @@ class SessionController implements ZookeeperSessionController {
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private autoResumeAfterDisconnect = false
-  private autoResumeAttemptedForTurn = false
+  private autoResumeAttemptsForTurn = 0
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -1152,7 +1153,7 @@ class SessionController implements ZookeeperSessionController {
     this.continueCheckGeneration += 1
     this.continueCheckInFlight = false
     this.autoResumeAfterDisconnect = false
-    this.autoResumeAttemptedForTurn = false
+    this.autoResumeAttemptsForTurn = 0
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     this.requestedResumeId = undefined
@@ -1176,6 +1177,14 @@ class SessionController implements ZookeeperSessionController {
     this.lastSavedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
 
+    const projectId = this.projectId
+    const clearSelection =
+      conversationId === undefined && projectId && projectId !== uuidNIL
+        ? this.trackPersistence(
+            this.deps.conversationStore.clearActiveConversation(projectId)
+          ).catch(reportRejection)
+        : undefined
+
     let startingFreshConversation = false
     const startFreshConversation = () => {
       if (startingFreshConversation) {
@@ -1188,7 +1197,10 @@ class SessionController implements ZookeeperSessionController {
       }
       startingFreshConversation = true
       this.legacyHistory?.finishPending()
-      void this.legacyFileRequestProcessor.reset().then(() => {
+      void Promise.all([
+        this.legacyFileRequestProcessor.reset(),
+        clearSelection,
+      ]).then(() => {
         if (!isCurrentOperation()) {
           return
         }
@@ -1461,7 +1473,7 @@ class SessionController implements ZookeeperSessionController {
     }
     this.markPendingTurn(snapshot, message)
     this.userStoppedTurn = false
-    this.autoResumeAttemptedForTurn = false
+    this.autoResumeAttemptsForTurn = 0
     this.actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       prompt,
@@ -1622,7 +1634,9 @@ class SessionController implements ZookeeperSessionController {
       snapshot.context.abruptlyClosed &&
       this.promptRunning.peek() &&
       !this.userStoppedTurn &&
-      !this.autoResumeAttemptedForTurn &&
+      (this.autoResumeAttemptsForTurn === 0 ||
+        (this.autoResumeAttemptsForTurn < MAX_AUTO_RESUMES_PER_TURN &&
+          snapshot.context.canRetryResume)) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
       this.autoResumeAfterDisconnect = true
@@ -1805,28 +1819,32 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    const applyHistory = (ids: readonly string[]) => {
+    const applyHistory = (
+      ids: readonly string[],
+      resumeId: string | undefined
+    ) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
       const resume =
         'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
-      finish(
-        this.deps.background?.conversationId ??
-          (resume && ids.includes(resume) ? resume : ids.at(-1))
-      )
+      finish(resumeId && resume && ids.includes(resume) ? resume : resumeId)
     }
     if (this.deps.background) {
-      applyHistory(this.deps.background.history)
+      applyHistory(
+        this.deps.background.history,
+        this.deps.background.conversationId
+      )
       return
     }
     void this.trackPersistence(
-      this.deps.conversationStore
-        .readHistory(projectId)
-        .then(applyHistory, (error: unknown) => {
+      this.deps.conversationStore.readHistory(projectId).then(
+        ({ ids, resumeId }) => applyHistory(ids, resumeId),
+        (error: unknown) => {
           if (!this.active || this.lookupLoaded) return
           reportRejection(error)
           finish(undefined)
-        })
+        }
+      )
     )
   }
 
@@ -1889,7 +1907,7 @@ class SessionController implements ZookeeperSessionController {
       !this.userStoppedTurn
     ) {
       this.autoResumeAfterDisconnect = false
-      this.autoResumeAttemptedForTurn = true
+      this.autoResumeAttemptsForTurn += 1
       this.resumeInterruptedTurnPending = true
       this.isResumingInterruptedTurnSignal.value = true
     }

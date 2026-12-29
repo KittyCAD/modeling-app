@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import viewportScreenshot from '@src/lib/viewportScreenshot/registry'
 import { signal } from '@preact/signals-core'
 import type { ZDSProject } from '@src/lib/projectSession'
@@ -201,7 +202,7 @@ describe('engineScene extension', () => {
     })
 
     expect(measurementToolService.isOpen.value).toBe(false)
-    command?.onSubmit()
+    await runCommand(command!)
     expect(measurementToolService.isOpen.value).toBe(true)
 
     measurementToolService.close()
@@ -234,7 +235,7 @@ describe('engineScene extension', () => {
     })
 
     expect(physicalAnalysisService.isOpen.value).toBe(false)
-    command?.onSubmit()
+    await runCommand(command!)
     expect(physicalAnalysisService.isOpen.value).toBe(true)
 
     physicalAnalysisService.close()
