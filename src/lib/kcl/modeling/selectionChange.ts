@@ -1,8 +1,7 @@
 import type { EditorSelection, TransactionSpec } from '@codemirror/state'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { liveFields } from '@src/lib/kcl/modeling/inputs'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { selectionV2Equals } from '@src/lang/queryAst'
 import {
@@ -13,24 +12,25 @@ import {
 import { reportRejection } from '@src/lib/trap'
 import { EditorView } from 'codemirror'
 
+export interface SelectionEditor {
+  isShiftDown: boolean
+  artifactGraph: ArtifactGraph
+  code: string
+  source: {
+    revealCodeSelection(selection: EditorSelection): void
+    createEditorSelection(selections: Selections): EditorSelection
+    dispatch(spec: TransactionSpec): void
+  }
+}
 /** Synchronize a selection across the editor, scene and engine for one view. */
 export function changeSelection({
   selectionRanges,
   engineCommandManager,
-  selectionEditor: kclManager,
+  selectionEditor,
   event,
 }: {
   engineCommandManager: ConnectionManager
-  selectionEditor: {
-    isShiftDown: boolean
-    artifactGraph: ArtifactGraph
-    code: string
-    source: {
-      revealCodeSelection(selection: EditorSelection): void
-      createEditorSelection(selections: Selections): EditorSelection
-      dispatch(spec: TransactionSpec): void
-    }
-  }
+  selectionEditor: SelectionEditor
   selectionRanges: Selections
   event: Extract<ModelingMachineEvent, { type: 'Set selection' }>
 }): Selections {
@@ -47,7 +47,7 @@ export function changeSelection({
     const sel = setSelections.selection
     const isEmpty =
       !sel || (typeof sel === 'object' && !sel.entityRef && !sel.codeRef)
-    if (isEmpty && kclManager.isShiftDown) {
+    if (isEmpty && selectionEditor.isShiftDown) {
       // if the user is holding shift, but they didn't select anything
       // don't nuke their other selections (frustrating to have one bad click ruin your
       // whole selection)
@@ -55,17 +55,17 @@ export function changeSelection({
         graphSelections: selectionRanges.graphSelections || [],
         otherSelections: selectionRanges.otherSelections,
       }
-    } else if (isEmpty && !kclManager.isShiftDown) {
+    } else if (isEmpty && !selectionEditor.isShiftDown) {
       selections = {
         graphSelections: [],
         otherSelections: [],
       }
-    } else if (!isEmpty && !kclManager.isShiftDown) {
+    } else if (!isEmpty && !selectionEditor.isShiftDown) {
       selections = {
         graphSelections: [sel],
         otherSelections: [],
       }
-    } else if (!isEmpty && kclManager.isShiftDown) {
+    } else if (!isEmpty && selectionEditor.isShiftDown) {
       // Handle Shift key – compare V2 to V2 via selectionV2Equals
       const newV2 = sel
       const current = selectionRanges.graphSelections || []
@@ -81,16 +81,16 @@ export function changeSelection({
 
     const { engineEvents, codeMirrorSelection } = planSelectionBatch({
       selections,
-      artifactGraph: kclManager.artifactGraph,
-      code: kclManager.code,
+      artifactGraph: selectionEditor.artifactGraph,
+      code: selectionEditor.code,
       systemDeps: {
         engineCommandManager,
       },
     })
     if (codeMirrorSelection) {
       if (sel?.codeRef)
-        kclManager.source.revealCodeSelection(codeMirrorSelection)
-      kclManager.source.dispatch({
+        selectionEditor.source.revealCodeSelection(codeMirrorSelection)
+      selectionEditor.source.dispatch({
         selection: codeMirrorSelection,
         scrollIntoView:
           setSelections.scrollIntoView === undefined &&
@@ -123,7 +123,7 @@ export function changeSelection({
         selection.entityId === setSelections.selection.entityId
     )
 
-    const otherSelections = kclManager.isShiftDown
+    const otherSelections = selectionEditor.isShiftDown
       ? shouldDeselect
         ? selectionRanges.otherSelections.filter(
             (selection) =>
@@ -136,15 +136,15 @@ export function changeSelection({
       : [setSelections.selection]
 
     const selections: Selections = {
-      graphSelections: kclManager.isShiftDown
+      graphSelections: selectionEditor.isShiftDown
         ? selectionRanges.graphSelections
         : [],
       otherSelections,
     }
     const { engineEvents } = planSelectionBatch({
       selections,
-      artifactGraph: kclManager.artifactGraph,
-      code: kclManager.code,
+      artifactGraph: selectionEditor.artifactGraph,
+      code: selectionEditor.code,
       systemDeps: {
         engineCommandManager,
       },
@@ -167,7 +167,7 @@ export function changeSelection({
         selection.id === setSelections.selection.id
     )
 
-    const otherSelections = kclManager.isShiftDown
+    const otherSelections = selectionEditor.isShiftDown
       ? shouldDeselect
         ? selectionRanges.otherSelections.filter(
             (selection) =>
@@ -180,15 +180,15 @@ export function changeSelection({
       : [setSelections.selection]
 
     const selections: Selections = {
-      graphSelections: kclManager.isShiftDown
+      graphSelections: selectionEditor.isShiftDown
         ? selectionRanges.graphSelections
         : [],
       otherSelections,
     }
     const { engineEvents } = planSelectionBatch({
       selections,
-      artifactGraph: kclManager.artifactGraph,
-      code: kclManager.code,
+      artifactGraph: selectionEditor.artifactGraph,
+      code: selectionEditor.code,
       systemDeps: {
         engineCommandManager,
       },
@@ -205,7 +205,7 @@ export function changeSelection({
     setSelections.selectionType === 'axisSelection' ||
     setSelections.selectionType === 'defaultPlaneSelection'
   ) {
-    if (kclManager.isShiftDown) {
+    if (selectionEditor.isShiftDown) {
       selections = {
         graphSelections: selectionRanges.graphSelections || [],
         otherSelections: [setSelections.selection],
@@ -220,14 +220,14 @@ export function changeSelection({
     if (setSelections.selectionType === 'defaultPlaneSelection') {
       const { engineEvents, codeMirrorSelection } = planSelectionBatch({
         selections,
-        artifactGraph: kclManager.artifactGraph,
-        code: kclManager.code,
+        artifactGraph: selectionEditor.artifactGraph,
+        code: selectionEditor.code,
         systemDeps: {
           engineCommandManager,
         },
       })
 
-      kclManager.source.dispatch({
+      selectionEditor.source.dispatch({
         selection: codeMirrorSelection,
       })
 
@@ -240,11 +240,11 @@ export function changeSelection({
   }
 
   if (setSelections.selectionType === 'completeSelection') {
-    const codeMirrorSelection = kclManager.source.createEditorSelection(
+    const codeMirrorSelection = selectionEditor.source.createEditorSelection(
       setSelections.selection
     )
 
-    kclManager.source.dispatch({
+    selectionEditor.source.dispatch({
       selection: codeMirrorSelection,
       effects: setSelections.scrollIntoView
         ? [
@@ -258,8 +258,8 @@ export function changeSelection({
     // This turns the selection into blue, needed when selecting with ctrl+A
     const { engineEvents } = planSelectionBatch({
       selections: setSelections.selection,
-      artifactGraph: kclManager.artifactGraph,
-      code: kclManager.code,
+      artifactGraph: selectionEditor.artifactGraph,
+      code: selectionEditor.code,
       systemDeps: {
         engineCommandManager,
       },
@@ -273,21 +273,3 @@ export function changeSelection({
   }
   return selectionRanges
 }
-
-export const selectionInputs = liveFields(
-  'ast',
-  'astSignal',
-  'code',
-  'artifactGraph',
-  'isShiftDown',
-  'controller'
-)
-
-export const selectionSource = liveFields(
-  'dispatch',
-  'editorView',
-  'revealCodeSelection',
-  'createEditorSelection',
-  'highlightRange',
-  'setHighlightRange'
-)

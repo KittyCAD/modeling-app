@@ -1,11 +1,13 @@
+import { modelingCommands } from '@src/lib/kcl/modeling/commands'
 import { expect, it, vi } from 'vitest'
 import type {
   SessionActions,
   SketchResult,
-} from '@src/lib/kcl/modeling/controller'
+} from '@src/lib/kcl/modeling/interactionSession'
 import { createInteractionSession } from '@src/lib/kcl/modeling/interactionSession'
 
 function setup() {
+  const hideGeometry = vi.fn()
   const actions = {
     controls: {
       restoreScene: vi.fn(),
@@ -17,11 +19,17 @@ function setup() {
       enterSketch: vi.fn(),
       centerOnSelection: vi.fn(),
     },
-    canExport: () => true,
-    isCommandOpen: () => false,
     hasGeometry: () => true,
-    isCodemod: (_type: string): _type is never => false,
-    applyCodemod: vi.fn(),
+    commands: modelingCommands({
+      canExport: () => true,
+      isCommandOpen: () => false,
+      isCodemod: () => false,
+      applyCodemod: vi.fn(),
+      hideGeometry,
+      makeModel: vi.fn(),
+      deleteSelection: vi.fn(),
+      exportModel: vi.fn(),
+    }),
     select: vi.fn<SessionActions['select']>((current, { data }) =>
       data.selectionType === 'mirrorCodeMirrorSelections'
         ? data.selection
@@ -32,13 +40,9 @@ function setup() {
     editSketch: vi.fn(),
     openSketch: vi.fn(),
     exitSketch: vi.fn(),
-    exportModel: vi.fn(),
-    makeModel: vi.fn(),
-    hideGeometry: vi.fn(),
-    deleteSelection: vi.fn(),
   } satisfies SessionActions
   const session = createInteractionSession(actions)
-  return { session, actions }
+  return { session, actions, hideGeometry }
 }
 
 it('finishes opening the plane picker before processing a synchronous cancel', () => {
@@ -55,9 +59,9 @@ it('finishes opening the plane picker before processing a synchronous cancel', (
 })
 
 it('waits for a running edit before releasing a view', async () => {
-  const { session, actions } = setup()
+  const { session, hideGeometry } = setup()
   const pending = Promise.withResolvers<undefined>()
-  actions.hideGeometry.mockReturnValueOnce(pending.promise)
+  hideGeometry.mockReturnValueOnce(pending.promise)
   session.start()
   session.send({ type: 'Hide', data: { objects: session.selection.peek() } })
   const closed = vi.fn()
@@ -105,4 +109,13 @@ it('cancels pending plane selection without disturbing the other view', async ()
     session.stop()
     other.stop()
   }
+})
+
+it('discards queued commands when a view closes before starting', () => {
+  const { session, hideGeometry } = setup()
+  session.send({ type: 'Hide', data: { objects: session.selection.peek() } })
+  session.stop()
+  session.start()
+  expect(hideGeometry).not.toHaveBeenCalled()
+  expect(session.phase.peek()).toBe('stopped')
 })

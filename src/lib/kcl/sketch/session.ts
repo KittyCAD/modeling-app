@@ -1,3 +1,4 @@
+import { serializeTransitions } from '@src/lib/kcl/serializeTransitions'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import {
   refreshSketchSolveScale,
@@ -43,27 +44,14 @@ export function startSketchSession(
 ): SketchHandle {
   const snapshot = signal(initialSketch(input))
   type Event = SketchSolveMachineEvent | { type: 'stop' }
-  const pending: Event[] = []
-  let processing = true
-  function drain() {
-    if (processing) return
-    processing = true
-    try {
-      for (const event of pending) {
-        if (snapshot.peek().status !== 'active') break
-        const next = handleSketchEvent(snapshot.peek(), event, session)
-        snapshot.value = next
-        if (next.status === 'done') finished?.(session)
-      }
-    } finally {
-      pending.length = 0
-      processing = false
-    }
-  }
+  const enqueue = serializeTransitions()
   function send(event: Event) {
-    if (snapshot.peek().status !== 'active') return
-    pending.push(event)
-    drain()
+    enqueue(() => {
+      if (snapshot.peek().status !== 'active') return
+      const next = handleSketchEvent(snapshot.peek(), event, session)
+      snapshot.value = next
+      if (next.status === 'done') finished?.(session)
+    })
   }
 
   const exiting = computed(
@@ -119,8 +107,6 @@ export function startSketchSession(
     send,
     stop: () => send({ type: 'stop' }),
   }
-  openSketch(snapshot.peek(), session)
-  processing = false
-  drain()
+  enqueue(() => openSketch(snapshot.peek(), session))
   return session
 }
