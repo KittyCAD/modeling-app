@@ -238,9 +238,7 @@ it('opens saved chats from the sidebar without an active project', () => {
 })
 
 it('focuses the first hidden chat after More when a question is pinned', () => {
-  registry.required.mockReturnValue({})
-  registry.observe.mockReturnValue(signal([historyProject]))
-  const home = drawerHome(() => [
+  renderHistory(() => [
     summary('chat-1', 'First chat'),
     summary('chat-2', 'Second chat'),
     summary('chat-3', 'Third chat'),
@@ -250,24 +248,6 @@ it('focuses the first hidden chat after More when a question is pinned', () => {
       question: 'Which face?',
     },
   ])
-
-  render(
-    <ZookeeperProjectDrawer
-      paneToggle={null}
-      activeId={signal(undefined)}
-      currentProject={signal(undefined)}
-      projectModificationTimes={signal(new Map())}
-      history={{
-        hasMore: signal(false),
-        loading: signal(false),
-        loadMore: vi.fn(),
-      }}
-      home={home}
-      open={signal(false)}
-      openProject={vi.fn()}
-      selectedKey={signal(undefined)}
-    />
-  )
 
   // Happy DOM needs hex escapes for quotes in the preview's attribute selector.
   const css = CSS
