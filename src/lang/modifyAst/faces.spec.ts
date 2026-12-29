@@ -18,7 +18,8 @@ import {
   getEdgeCutMeta,
   resolveToCodeRef,
 } from '@src/lang/queryAst'
-import { type PlaneArtifact, getAllOperations, recast } from '@src/lang/wasm'
+import { type PlaneArtifact, recast } from '@src/lang/wasm'
+import { getAllOperations } from '@src/lang/operationSnapshotTestUtils'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { bracket } from '@src/lib/exampleKcl'
 import { stringToKclExpression } from '@src/lib/kclHelpers'

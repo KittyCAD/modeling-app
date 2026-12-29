@@ -27,9 +27,9 @@ import {
   type PathToNode,
   type SweepEdgeArtifact,
   assertParse,
-  getAllOperations,
   recast,
 } from '@src/lang/wasm'
+import { getAllOperations } from '@src/lang/operationSnapshotTestUtils'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'

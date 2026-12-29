@@ -12,12 +12,12 @@ const WASM_PATH = join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
 import {
   type SourceRange,
   assertParse,
-  getAllOperations,
   recast,
   defaultNodePath,
   nodePathFromRange,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
+import { getAllOperations } from '@src/lang/operationSnapshotTestUtils'
 import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
 import {
   enterEditFlow,

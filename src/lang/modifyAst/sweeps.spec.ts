@@ -20,9 +20,9 @@ import {
   type Artifact,
   type ArtifactGraph,
   assertParse,
-  getAllOperations,
   recast,
 } from '@src/lang/wasm'
+import { getAllOperations } from '@src/lang/operationSnapshotTestUtils'
 import type RustContext from '@src/lib/rustContext'
 import {
   createSelectionFromArtifacts,

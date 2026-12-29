@@ -4,12 +4,8 @@ import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { getAstAndArtifactGraph } from '@src/lib/testHelpers'
-import {
-  recast,
-  getAllOperations,
-  type Artifact,
-  type ArtifactGraph,
-} from '@src/lang/wasm'
+import { recast, type Artifact, type ArtifactGraph } from '@src/lang/wasm'
+import { getAllOperations } from '@src/lang/operationSnapshotTestUtils'
 import { retrieveEdgeSelectionsFromOpArg } from '@src/lang/modifyAst/edges'
 import { enterEditFlow } from '@src/lib/operations'
 import {

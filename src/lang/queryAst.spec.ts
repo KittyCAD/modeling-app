@@ -28,12 +28,8 @@ import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import { codeRefFromRange } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
 import type { ArtifactGraph, Identifier, PathToNode } from '@src/lang/wasm'
-import {
-  assertParse,
-  defaultNodePath,
-  getAllOperations,
-  recast,
-} from '@src/lang/wasm'
+import { assertParse, defaultNodePath, recast } from '@src/lang/wasm'
+import { getAllOperations } from '@src/lang/operationSnapshotTestUtils'
 import {
   enginelessExecutor,
   getAstAndArtifactGraph,
