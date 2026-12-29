@@ -10175,6 +10175,43 @@ s = sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn test_drag_cannot_move_a_function_literal_indirectly_through_a_constraint() {
+        let source = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+fn x() {
+  return var 0mm
+}
+s = sketch(on = XY) {
+  a = point(at = [x(), var 0mm])
+  b = point(at = [x(), var 10mm])
+  c = point(at = [var 0mm, var 20mm])
+  fixed([b, [7mm, 10mm]])
+  vertical([a, c])
+}
+"#;
+        let ctx = ExecutorContext::new_mock(None).await;
+        let mut frontend = FrontendState::new();
+        seed_frontend_with_mock(&mut frontend, &ctx, &Program::parse_no_errs(source).unwrap()).await;
+        let sketch = find_first_sketch_object(&frontend.scene_graph).unwrap();
+        let sketch_id = sketch.id;
+        let [a, b, c] = expect_sketch(sketch).segments[..] else {
+            panic!("Expected three points");
+        };
+        frontend
+            .edit_sketch(&ctx, ProjectId(0), FileId(0), Version(0), sketch_id)
+            .await
+            .unwrap();
+
+        let target = point_expr_mm(5.0, 25.0);
+        for (source, delta) in preview_and_commit_point_drag(&mut frontend, &ctx, sketch_id, c, target).await {
+            assert_point_position_close(point_position(&delta.new_graph, a), point_number_mm(0.0, 0.0));
+            assert_point_position_close(point_position(&delta.new_graph, b), point_number_mm(7.0, 10.0));
+            assert_point_position_close(point_position(&delta.new_graph, c), point_number_mm(0.0, 25.0));
+            assert!(source.text.contains("return var 0mm"), "{}", source.text);
+        }
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_edit_segments_with_anchor_ids_limits_drag_fixed_constraints() {
         let initial_source = "\
 sketch(on = XY) {

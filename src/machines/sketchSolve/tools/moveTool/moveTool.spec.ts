@@ -2487,6 +2487,9 @@ describe('createOnDragCallback', () => {
 
       expect(rustContext.restoreSketchCheckpoint).toHaveBeenCalledWith(99)
       expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
+      expect(
+        rustContext.restoreSketchCheckpoint.mock.invocationCallOrder.at(-1)
+      ).toBeGreaterThan(rustContext.editSegments.mock.invocationCallOrder[1])
       expect(send).toHaveBeenLastCalledWith({
         type: 'update sketch outcome',
         data: {
