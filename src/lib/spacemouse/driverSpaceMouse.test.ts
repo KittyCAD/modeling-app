@@ -14,8 +14,8 @@ import {
 import {
   DriverSpaceMouseController,
   type SpaceMouseCameraControls,
-} from './driverSpaceMouse'
-import { SpaceMouseController } from './spaceMouseController'
+} from '@src/lib/spacemouse/driverSpaceMouse'
+import { SpaceMouseController } from '@src/lib/spacemouse/spaceMouseController'
 import vendorSource from '@public/vendor/3dconnexion.min.js?raw'
 
 vi.mock('/vendor/3dconnexion.min.js?url', () => ({
@@ -56,6 +56,7 @@ function setup(
 ) {
   camera.position.set(0, 0, 100)
   const canvas = document.createElement('canvas')
+  canvas.tabIndex = 0
   document.body.appendChild(canvas)
   const cameraChange = new Signal()
   const controls: SpaceMouseCameraControls = {
@@ -343,7 +344,7 @@ describe('SpaceMouse local camera', () => {
     driver.dispose()
     driver.setViewMatrix(move)
     expect(camera.position.toArray()).toEqual([0, 0, 100])
-    expect(canvas.hasAttribute('tabindex')).toBe(false)
+    expect(canvas.tabIndex).toBe(0)
     expect(canvas.hasAttribute('id')).toBe(false)
   })
 

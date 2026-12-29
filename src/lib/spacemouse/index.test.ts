@@ -1,10 +1,11 @@
+import { localModelingNavigationService } from '@src/lib/kcl/registry/contract'
+import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { engineSceneViewExtensionsFacet } from '@src/registry/contracts/engineScene'
 import { settingsFacet } from '@src/registry/contracts/settings'
-import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
 import { zdsPluginActivationSettingsFacet } from '@src/registry/createZdsPlugin'
 import { Registry, plugins } from 'plankton'
 import { describe, expect, it } from 'vitest'
-import spaceMouse from '.'
+import spaceMouse from '@src/lib/spacemouse/registry'
 
 describe('SpaceMouse plugin', () => {
   it('is off by default under Modeling and contributes controls only while enabled', async () => {
@@ -37,6 +38,7 @@ describe('SpaceMouse plugin', () => {
     )
     expect(toggle.active.value).toBe(false)
     expect(registry.get(engineSceneViewExtensionsFacet)).toEqual([])
+    expect(registry.optional(localModelingNavigationService)).toBeUndefined()
 
     await toggle.enable()
 
@@ -45,11 +47,15 @@ describe('SpaceMouse plugin', () => {
       registry.get(engineSceneViewExtensionsFacet).map((item) => item.id)
     ).toEqual(['spacemouse.controller'])
     expect(registry.get(statusBarGlobalItemsFacet)).toEqual([])
+    expect(
+      registry.optional(localModelingNavigationService)?.attach
+    ).toBeTypeOf('function')
 
     await toggle.disable()
 
     expect(toggle.active.value).toBe(false)
     expect(registry.get(engineSceneViewExtensionsFacet)).toEqual([])
+    expect(registry.optional(localModelingNavigationService)).toBeUndefined()
     await registry.dispose()
   })
 })

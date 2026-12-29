@@ -1,10 +1,24 @@
 import { isDesktop } from '@src/lib/isDesktop'
+import type { AttachLocalModelingNavigation } from '@src/lib/kcl/registry/contract'
 import { err, report, reportRejection } from '@src/lib/trap'
 import {
   DriverSpaceMouseController,
   type SpaceMouseCameraControls,
   type SpaceMouseScene,
-} from './driverSpaceMouse'
+} from '@src/lib/spacemouse/driverSpaceMouse'
+
+export const attachSpaceMouse: AttachLocalModelingNavigation = (
+  scene,
+  canRotate
+) => {
+  const controller = new SpaceMouseController(scene.camControls, {
+    getBounds: () => scene.localRenderer?.getFitBounds(),
+    getSelectionBounds: () => scene.localRenderer?.getSelectionBounds(),
+    canRotate,
+  })
+  controller.autoConnect().catch(reportRejection)
+  return () => controller.dispose()
+}
 
 export class SpaceMouseController {
   private driver: DriverSpaceMouseController | null = null

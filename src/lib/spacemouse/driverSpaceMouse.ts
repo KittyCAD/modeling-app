@@ -115,9 +115,6 @@ export class DriverSpaceMouseController {
   private applyingDriverUpdate = false
   private synchronizingCamera = false
   private readonly removeCameraChangeListener: () => void
-  private readonly previousCanvasId: string
-  private readonly previousCanvasTabIndex: string | null
-  private readonly previousCanvasOutline: string
 
   constructor(
     private readonly controls: SpaceMouseCameraControls,
@@ -127,15 +124,7 @@ export class DriverSpaceMouseController {
     this.removeCameraChangeListener = controls.cameraChange.add(() => {
       if (!this.applyingDriverUpdate) this.cameraRevision += 1
     })
-    const canvas = controls.domElement
-    this.previousCanvasId = canvas.id
-    this.previousCanvasTabIndex = canvas.getAttribute('tabindex')
-    this.previousCanvasOutline = canvas.style.outline
-    if (!canvas.id) canvas.id = 'spacemouse-viewport'
-    canvas.tabIndex = 0
-    canvas.style.outline = 'none'
-    canvas.addEventListener('pointerdown', this.focusCanvas)
-    canvas.addEventListener('blur', this.onStopMotion)
+    controls.domElement.addEventListener('blur', this.onStopMotion)
     window.addEventListener('blur', this.onStopMotion)
     document.addEventListener('visibilitychange', this.onVisibilityChange)
   }
@@ -175,16 +164,9 @@ export class DriverSpaceMouseController {
     this.onStopMotion()
     this.finishConnecting?.(new Error('SpaceMouse connection cancelled.'))
     this.closeDriver()
-    const canvas = this.controls.domElement
-    canvas.removeEventListener('pointerdown', this.focusCanvas)
-    canvas.removeEventListener('blur', this.onStopMotion)
+    this.controls.domElement.removeEventListener('blur', this.onStopMotion)
     window.removeEventListener('blur', this.onStopMotion)
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
-    if (this.previousCanvasId) canvas.id = this.previousCanvasId
-    else canvas.removeAttribute('id')
-    if (this.previousCanvasTabIndex === null) canvas.removeAttribute('tabindex')
-    else canvas.setAttribute('tabindex', this.previousCanvasTabIndex)
-    canvas.style.outline = this.previousCanvasOutline
   }
 
   private closeDriver() {
@@ -195,9 +177,6 @@ export class DriverSpaceMouseController {
       console.warn('Unable to close the 3Dconnexion session.', error)
     }
   }
-
-  private focusCanvas = () =>
-    this.controls.domElement.focus({ preventScroll: true })
 
   private isViewportActive() {
     return (

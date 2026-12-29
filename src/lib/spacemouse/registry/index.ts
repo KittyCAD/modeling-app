@@ -2,13 +2,18 @@ import {
   defineEngineSceneViewExtension,
   engineSceneViewExtensionsFacet,
 } from '@src/registry/contracts/engineScene'
+import {
+  localModelingNavigationService,
+  type AttachLocalModelingNavigation,
+} from '@src/lib/kcl/registry/contract'
+import { reportRejection } from '@src/lib/trap'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
-import { contribute } from 'plankton'
+import { contribute, provide } from 'plankton'
 import { Suspense, createElement, lazy } from 'react'
 
 const SpaceMouseSceneController = lazy(async () => {
   const { SpaceMouseSceneController } = await import(
-    './SpaceMouseSceneController'
+    '@src/lib/spacemouse/SpaceMouseSceneController'
   )
   return { default: SpaceMouseSceneController }
 })
@@ -20,11 +25,27 @@ const SpaceMouseSceneOverlay = () =>
     createElement(SpaceMouseSceneController)
   )
 
+const attachLocalNavigation: AttachLocalModelingNavigation = (
+  scene,
+  canRotate
+) => {
+  const lifetime = new AbortController()
+  import('@src/lib/spacemouse/spaceMouseController')
+    .then(({ attachSpaceMouse }) => {
+      if (lifetime.signal.aborted) return
+      const dispose = attachSpaceMouse(scene, canRotate)
+      lifetime.signal.addEventListener('abort', dispose, { once: true })
+    })
+    .catch(reportRejection)
+  return () => lifetime.abort()
+}
+
 const spaceMouse = createZdsPlugin({
   id: 'spacemouse',
   title: 'SpaceMouse',
   description: '3Dconnexion SpaceMouse viewport controls.',
   items: [
+    provide(localModelingNavigationService, { attach: attachLocalNavigation }),
     contribute(engineSceneViewExtensionsFacet, () =>
       defineEngineSceneViewExtension({
         id: 'spacemouse.controller',

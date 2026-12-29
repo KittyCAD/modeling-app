@@ -2,7 +2,7 @@ import { X509Certificate } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { on: vi.fn() } }))
-import { matchesInstalledDriverCertificate } from './electron'
+import { matchesInstalledDriverCertificate } from '@src/lib/spacemouse/registry/electron'
 
 // Self-signed test certificate for 127.51.68.120; never used by the plugin.
 const pem = `-----BEGIN CERTIFICATE-----

@@ -6,7 +6,8 @@ the local renderer merged in [#14506](https://github.com/KittyCAD/modeling-app/p
 ## Setup
 
 1. Install and start the [3Dconnexion driver](https://3dconnexion.com/us/drivers/).
-2. Enable **Use Local Renderer** in user modeling settings and restart the app.
+2. Check that **Use Local Renderer** is enabled in user modeling settings. It
+   is on by default.
 3. Enable **SpaceMouse** in **Settings > Modeling**.
 4. Open a model and click the viewport to give it focus. If the browser asks
    for local network access, allow it. Move the puck to navigate and use the
@@ -64,7 +65,7 @@ the driver-managed CAD navigation used here.
 
 ## Validation
 
-Run `npm run test:unit -- src/registry/plugins/spacemouse` for camera and
+Run `npm run test:unit -- src/lib/spacemouse` for camera and
 connection lifecycle regressions with a fake driver. These tests do not require
 Wasm, a driver installation, or physical hardware.
 

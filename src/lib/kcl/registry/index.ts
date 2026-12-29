@@ -353,15 +353,27 @@ export const kclEditorsExtension = factory({
             container,
             lifetime && handoffs.forPresentation(lifetime)
           )
+          const detachNavigation = effect(() => {
+            const host = session.resource.value?.localHost
+            const navigation =
+              modelingInput.localModelingNavigationService.current.value
+            if (!host || !navigation) return
+            return navigation.attach(
+              host.sceneInfra,
+              () =>
+                context.interactions.active.peek()?.id !== 'kcl.sketch' ||
+                settings.current.peek().app.allowOrbitInSketchMode.current
+            )
+          })
           const unregister = correspondence.registerModel(
             modelingCorrespondenceEndpoint(instance.id, context)
           )
           if (unregister instanceof Error) {
             reportRejection(unregister)
-            return detach
           }
           return () => {
-            unregister()
+            detachNavigation()
+            if (!(unregister instanceof Error)) unregister()
             detach()
           }
         },

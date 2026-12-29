@@ -3,8 +3,8 @@ import { useEffect, useRef } from 'react'
 import { shouldLockViewControls } from '@src/components/viewControlMenuUtils'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useApp, useSingletons } from '@src/lib/boot'
-import { reportRejection } from '@src/lib/trap'
-import { SpaceMouseController } from './spaceMouseController'
+import { attachSceneKeyboardFocus } from '@src/lib/kcl/scene/selectionAdapter'
+import { attachSpaceMouse } from '@src/lib/spacemouse/spaceMouseController'
 
 export function SpaceMouseSceneController() {
   const {
@@ -20,14 +20,18 @@ export function SpaceMouseSceneController() {
   )
 
   useEffect(() => {
-    const controller = new SpaceMouseController(sceneInfra.camControls, {
-      getBounds: () => sceneInfra.localRenderer?.getFitBounds(),
-      getSelectionBounds: () => sceneInfra.localRenderer?.getSelectionBounds(),
-      canRotate: () => !rotationLocked.current,
-    })
-    controller.autoConnect().catch(reportRejection)
-
-    return () => controller.dispose()
+    if (!sceneInfra.camControls.localCameraMode) return
+    const stopFocus = attachSceneKeyboardFocus(
+      sceneInfra.camControls.domElement
+    )
+    const stopSpaceMouse = attachSpaceMouse(
+      sceneInfra,
+      () => !rotationLocked.current
+    )
+    return () => {
+      stopSpaceMouse()
+      stopFocus()
+    }
   }, [sceneInfra])
 
   return null
