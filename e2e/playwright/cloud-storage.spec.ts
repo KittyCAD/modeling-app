@@ -376,6 +376,13 @@ test(
     expect(remote.uploads).toEqual([])
     await page.goto(aquariumUrl)
     await expectCode(page, 55, false)
+    await paneRegion(page, 'code')
+      .getByRole('combobox', { name: 'Area type' })
+      .fill('Version history')
+    await page.getByRole('option', { name: 'Version history' }).click()
+    await expect(page.getByTestId('area-versionControl.history')).toHaveText(
+      'No version history available for this project.'
+    )
   }
 )
 
