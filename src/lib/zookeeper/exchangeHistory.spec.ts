@@ -95,14 +95,19 @@ async function fixture() {
   function send(
     exchangeId: number,
     outputs: Record<string, string>,
-    deleted: string[] = []
+    deleted: string[] = [],
+    focused = 'main.kcl'
   ) {
     processor.enqueue(
       {
         exchangeId,
         orderedId: ++id,
         projectNameCurrentlyOpened: 'demo',
-        fileFocusedOnInEditor: { path: main, name: 'main.kcl', children: null },
+        fileFocusedOnInEditor: {
+          path: path(focused),
+          name: focused,
+          children: null,
+        },
         toolOutput: {
           type: 'edit_kcl_code',
           status_code: 200,
@@ -268,25 +273,28 @@ it('replays manual typing in a created file after undoing and redoing its creati
 })
 
 it('restores manual history in a deleted file even when its streamed patch has stale contents', async () => {
-  const { send, finish, open, part, history, editors, put, saving } =
+  const { send, finish, open, part, history, editors, put, saving, state } =
     await fixture()
   const b = open(part, 'b')
   b.dispatch({ changes: { from: 1, insert: '!' } })
   await put(part, 'b!')
   saving.adopt(b, 'b!')
-  send(1, { 'main.kcl': 'A' }, ['part.kcl'])
+  send(1, {}, ['part.kcl'])
+  send(1, { 'main.kcl': 'A' })
   await finish()
   expect(b.signal.aborted).toBe(true)
   expect(await history.run('undo')).toBe(true)
   const restored = editors.editors
     .peek()
     .find((item) => item.src.peek() === part)
+  expect(await state()).toEqual(['a', 'b!', null])
   expect(restored?.contents.peek()).toBe('b!')
   expect(await history.run('undo')).toBe(true)
   expect(restored?.contents.peek()).toBe('b')
   expect(await history.run('redo')).toBe(true)
   expect(await history.run('redo')).toBe(true)
   expect(restored?.signal.aborted).toBe(true)
+  expect(await state()).toEqual(['A', null, null])
 })
 
 it('cycles two multi-file exchanges in order including changes to unopened imports', async () => {
@@ -363,4 +371,27 @@ it('retains a restored import when the project refresh fails after replay', asyn
   expect(await state()).toEqual(['a', 'b', null])
   expect(await history.run('redo')).toBe(true)
   expect(await state()).toEqual(['A', null, null])
+})
+
+it('preserves local undo and redo in a focused import across a later project exchange', async () => {
+  const { open, part, history, send, finish, put, saving, state } =
+    await fixture()
+  const b = open(part, 'b')
+  b.dispatch({ changes: { from: 1, insert: '!' } })
+  expect(b.undo()).toBe(true)
+  expect(b.contents.peek()).toBe('b')
+  expect(b.redo()).toBe(true)
+  await put(part, 'b!')
+  saving.adopt(b, 'b!')
+  send(1, { 'part.kcl': 'B', 'main.kcl': 'A' }, [], 'part.kcl')
+  await finish()
+  expect(await state()).toEqual(['A', 'B', null])
+  expect(await history.run('undo')).toBe(true)
+  expect(await state()).toEqual(['a', 'b!', null])
+  expect(await history.run('undo')).toBe(true)
+  expect(b.contents.peek()).toBe('b')
+  expect(await history.run('redo')).toBe(true)
+  expect(b.contents.peek()).toBe('b!')
+  expect(await history.run('redo')).toBe(true)
+  expect(await state()).toEqual(['A', 'B', null])
 })
