@@ -1,3 +1,4 @@
+import type { SettingsPage } from '@src/registry/contracts/settingsPages'
 import type { SettingsTab } from '@src/lib/settings/navigation'
 import { ActionButton } from '@src/components/ActionButton'
 import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
@@ -9,6 +10,7 @@ interface SettingsHeaderProps {
   hasOpenProject: boolean
   value: SettingsTab
   onChange: (tab: SettingsTab) => void
+  pluginPages?: readonly SettingsPage[]
   keybinding?: string
 }
 
@@ -17,6 +19,7 @@ export function SettingsHeader({
   hasOpenProject,
   value,
   onChange,
+  pluginPages,
   keybinding,
 }: SettingsHeaderProps) {
   return (
@@ -29,6 +32,7 @@ export function SettingsHeader({
       />
       <div className={headerStyles.search}>
         <SettingsSearchBar
+          pluginPages={pluginPages}
           keybinding={keybinding}
           hasOpenProject={hasOpenProject}
         />

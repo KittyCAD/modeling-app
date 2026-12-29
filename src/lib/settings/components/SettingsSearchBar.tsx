@@ -1,3 +1,5 @@
+import { settingsPageFieldId } from '@src/registry/contracts/settingsPages'
+import type { SettingsPage } from '@src/registry/contracts/settingsPages'
 import { Combobox } from '@headlessui/react'
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -34,6 +36,7 @@ import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import type { SettingsTab } from '@src/lib/settings/navigation'
 
 interface SettingsSearchBarProps {
+  pluginPages?: readonly SettingsPage[]
   keybinding?: string
   hasOpenProject: boolean
 }
@@ -47,6 +50,7 @@ export type SettingsSearchItem = {
 }
 
 export function SettingsSearchBar({
+  pluginPages,
   keybinding,
   hasOpenProject,
 }: SettingsSearchBarProps) {
@@ -97,6 +101,15 @@ export function SettingsSearchBar({
             }))
         )
       ),
+      ...(pluginPages ?? []).flatMap((page) =>
+        Object.entries(page.fields).map(([key, field]) => ({
+          name: settingsPageFieldId(page.id, key),
+          displayName: field.title,
+          description: field.description ?? '',
+          category: page.title,
+          level: 'user' as const,
+        }))
+      ),
       ...pluginPreferences.map(({ id, plugin: { title, description } }) => ({
         category: 'Plugins',
         name: id,
@@ -125,6 +138,7 @@ export function SettingsSearchBar({
       commandScopes,
       levels,
       hasFeature,
+      pluginPages,
       pluginPreferences,
       accountId,
     ]

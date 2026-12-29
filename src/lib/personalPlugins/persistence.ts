@@ -1,9 +1,11 @@
 import {
-  isReleaseVersion,
+  type PluginId,
   isPluginId,
   isPluginDescription,
   isPluginName,
-  type PluginId,
+} from '@src/lib/personalPlugins/source'
+import {
+  isReleaseVersion,
   MAX_PLUGIN_SOURCE_LENGTH,
 } from '@src/lib/personalPlugins/source'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
@@ -12,10 +14,18 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import { isErr, reportRejection } from '@src/lib/trap'
 import { isArray, isRecord } from '@src/lib/utils'
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
+import type { SettingValue } from '@zoo/zds-plugin'
 import {
+  isSettingKey,
+  isSettingValue,
+} from '@src/lib/personalPlugins/settings/schema'
+
+import {
+  supported as supportedPluginPermissions,
   isPluginPermission,
   type PluginPermission,
 } from '@src/lib/personalPlugins/permissions'
+export { supportedPluginPermissions, isPluginPermission, type PluginPermission }
 
 declare const installationId: unique symbol
 export type InstallationId = string & { readonly [installationId]: true }
@@ -40,23 +50,26 @@ export function isSnapshotReference(
   return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 }
 
-/** ZDS assigns id. The author chooses pluginId and can reuse someone else's value. */
+/** Installation identity is host-assigned; source identity and activation preference carry no grants. */
 export interface PluginInstallation {
   id: InstallationId
   pluginId: PluginId
+  grants: readonly PluginPermission[]
   name: string
   description?: string
   version?: string
   enabled: boolean
   source: { kind: 'snapshot'; reference: SnapshotReference }
-  grants: readonly PluginPermission[]
 }
 
-// The TOML has separate tables. Join them here so a grant always belongs to
-// one installation and disappears when that installation is removed.
+/** Grants belong to installation identities and are removed with their installation. */
 export interface PluginPreferences {
   version: 1
   installations: readonly PluginInstallation[]
+  settings: readonly {
+    installationId: string
+    values: Readonly<Record<string, SettingValue>>
+  }[]
 }
 
 export interface PluginPreferencesSnapshot {
@@ -112,12 +125,17 @@ export async function createManagedPluginSnapshot(
 }
 
 function referencedSnapshots(preferences: PluginPreferences) {
-  return new Set(preferences.installations.map((item) => item.source.reference))
+  return new Set(
+    preferences.installations.flatMap(({ source }) =>
+      source.kind === 'snapshot' ? [source.reference] : []
+    )
+  )
 }
 
 export const emptyPluginPreferences = (): PluginPreferences => ({
   version: 1,
   installations: [],
+  settings: [],
 })
 
 /** Parse the complete document before permitting any activation or mutation. Invalid stores are never reset implicitly. */
@@ -135,11 +153,6 @@ export function parsePluginPreferences(
       !isArray(value.grants)
     )
       return new Error('Unsupported plugin preferences schema.')
-    if (
-      value.settings !== undefined &&
-      (!isArray(value.settings) || value.settings.length > 0)
-    )
-      return new Error('This build cannot load plugin setting overrides.')
     if (value.installations.length > 32)
       return new Error('At most 32 plugins can be installed.')
     const installations = new Map<string, PluginInstallation>()
@@ -156,23 +169,27 @@ export function parsePluginPreferences(
         typeof item.enabled !== 'boolean'
       )
         return new Error('Invalid or duplicate plugin installation.')
-      if (
-        !isRecord(item.source) ||
-        item.source.kind !== 'snapshot' ||
-        !isSnapshotReference(item.source.reference)
-      )
+      if (!isRecord(item.source))
         return new Error('Invalid plugin source reference.')
+      let source: PluginInstallation['source']
+      if (
+        item.source.kind === 'snapshot' &&
+        typeof item.source.reference === 'string' &&
+        isSnapshotReference(item.source.reference)
+      )
+        source = { kind: 'snapshot', reference: item.source.reference }
+      else return new Error('Invalid plugin source reference.')
       installations.set(item.id, {
+        grants: [],
         id: item.id,
         pluginId: item.plugin_id,
         name: item.name,
         ...(item.version ? { version: item.version } : {}),
-        ...(item.description?.trim()
+        ...(typeof item.description === 'string' && item.description.trim()
           ? { description: item.description.trim() }
           : {}),
         enabled: item.enabled,
-        source: { kind: 'snapshot', reference: item.source.reference },
-        grants: [],
+        source,
       })
     }
     const granted = new Set<string>()
@@ -190,7 +207,34 @@ export function parsePluginPreferences(
       granted.add(installation.id)
       installation.grants = [...new Set(grant.permissions)]
     }
-    return { version: 1, installations: [...installations.values()] }
+    const settings: PluginPreferences['settings'][number][] = []
+    const configured = new Set<string>()
+    if (value.settings !== undefined && !isArray(value.settings))
+      return new Error('Invalid plugin settings collection.')
+    for (const record of value.settings ?? []) {
+      if (
+        !isRecord(record) ||
+        typeof record.installation_id !== 'string' ||
+        !installations.has(record.installation_id) ||
+        configured.has(record.installation_id) ||
+        !isRecord(record.values) ||
+        Object.keys(record.values).length > 128 ||
+        Object.entries(record.values).some(
+          ([key, value]) => !isSettingKey(key) || !isSettingValue(value)
+        )
+      )
+        return new Error('Invalid plugin setting overrides.')
+      configured.add(record.installation_id)
+      const values: [string, SettingValue][] = []
+      for (const [key, value] of Object.entries(record.values)) {
+        if (isSettingValue(value)) values.push([key, value])
+      }
+      settings.push({
+        installationId: record.installation_id,
+        values: Object.fromEntries(values),
+      })
+    }
+    return { version: 1, installations: [...installations.values()], settings }
   } catch (cause) {
     return new Error(
       `Cannot read plugin preferences: ${isErr(cause) ? cause.message : String(cause)}`
@@ -204,23 +248,22 @@ export function serializePluginPreferences(
   return stringifyToml({
     version: preferences.version,
     installations: preferences.installations.map(
-      ({ id, pluginId, name, version, description, enabled, source }) => ({
-        id,
+      ({ grants: _grants, pluginId, ...item }) => ({
+        ...item,
         plugin_id: pluginId,
-        name,
-        ...(version ? { version } : {}),
-        ...(description ? { description } : {}),
-        enabled,
-        source,
       })
     ),
     grants: preferences.installations.flatMap(({ id, grants }) =>
       grants.length ? [{ installation_id: id, permissions: [...grants] }] : []
     ),
+    settings: preferences.settings.map(({ installationId, values }) => ({
+      installation_id: installationId,
+      values: { ...values },
+    })),
   })
 }
 
-/** Store each account's grants alongside its snapshots, outside project files. */
+/** The user's configuration filesystem owns this document; no project settings participate. */
 export function createFilePluginStorage(
   operations: Pick<
     FileOperationsRegistryService,
@@ -280,8 +323,6 @@ export function createFilePluginStorage(
           maxBytes: 4 * MAX_PLUGIN_SOURCE_LENGTH,
         })
       )
-      // Verify the bytes before compilation. This detects a changed copy as long
-      // as the account's stored reference is intact. It cannot identify an author.
       if ((await snapshotDigest(bytes)) !== reference)
         return Promise.reject(
           new Error(
@@ -293,7 +334,6 @@ export function createFilePluginStorage(
     subscribe: (changed) => {
       if (typeof BroadcastChannel === 'undefined') return () => {}
       const channel = new BroadcastChannel(channelName)
-      // Treat messages as a reason to reload. Never accept grants from a message.
       channel.onmessage = (event: MessageEvent<unknown>) => {
         if (isRecord(event.data) && event.data.sender !== sender) changed()
       }
@@ -315,8 +355,6 @@ export function createFilePluginStorage(
             ? emptyPluginPreferences()
             : parsePluginPreferences(current)
         if (isErr(previous)) return previous
-        // An update may keep an existing reference or introduce the source supplied
-        // with this save. A leftover file in the directory is insufficient approval.
         const oldReferences = referencedSnapshots(previous)
         const nextReferences = referencedSnapshots(checked)
         if (
@@ -363,16 +401,13 @@ export function createFilePluginStorage(
             channel?.close()
           }
         }
-        // Several installations can share a copy. Remove it only after publishing
-        // preferences that no longer refer to it.
         for (const reference of oldReferences) {
           if (nextReferences.has(reference)) continue
           await removeFile(snapshotPath(reference))
         }
         return { preferences: checked, token }
       }
-      // Web Locks keep cooperating windows from passing the same token check.
-      // Without a lock, a writer can still race us between the check and replace.
+      // Same-origin windows serialize the compare/write pair; the token also detects external edits.
       return globalThis.navigator?.locks
         ? navigator.locks.request(`zds.personalPlugins:${scope}`, write)
         : write()

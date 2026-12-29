@@ -1,13 +1,16 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
+import {
+  pluginButton,
+  pluginPrimaryButton,
+  pluginQuietButton,
+} from '@src/lib/personalPlugins/presentation'
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import type { InstalledPluginSettings } from '@src/lib/personalPlugins/installations'
-
+import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
-// Show the list only while an account owns the service. Signing out removes
-// the old account's controls even when Settings stays open.
 export function InstalledPluginsSection({ registry }: { registry: Registry }) {
   useSignals()
   const resolution = registry.observe(personalPluginsService).value
@@ -15,12 +18,6 @@ export function InstalledPluginsSection({ registry }: { registry: Registry }) {
     <InstalledPlugins manager={resolution.value} />
   ) : null
 }
-
-/** Keep approval actions visually distinct from routine controls in Settings. */
-const pluginButton =
-  'inline-flex min-h-9 items-center justify-center gap-2 rounded-md border b-4 bg-default px-3 py-2 text-sm font-medium text-default transition-colors hover:bg-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-default'
-const pluginPrimaryButton = `${pluginButton} !border-transparent !bg-primary !text-6 dark:!text-default hover:!bg-primary/90`
-const pluginQuietButton = `${pluginButton} !border-transparent !bg-transparent text-2 hover:!bg-2`
 
 /** Settings remain available when an installed source is closed, missing, or invalid. */
 export function InstalledPlugins({
@@ -46,7 +43,7 @@ export function InstalledPlugins({
             </span>
           </div>
           <p className="mt-1 text-sm leading-6 text-2">
-            Your local plugins and their approved access.
+            Your local plugins, saved settings, and approved access.
           </p>
         </div>
         <button
@@ -86,11 +83,14 @@ export function InstalledPlugins({
             aria-hidden="true"
             className="mt-0.5 h-5 w-5 shrink-0 text-2"
           />
-          <p className="text-sm font-medium">No plugins installed yet</p>
+          <div>
+            <p className="text-sm font-medium">No plugins installed yet</p>
+          </div>
         </div>
       )}
       {manager.entries.value.map((entry) => {
-        const { installation, failedAction, review, running } = entry
+        const { installation, review, failedAction, running } = entry
+        const page = installation.enabled ? entry.settingsPage.value : undefined
         return (
           <article
             key={installation.id}
@@ -153,7 +153,7 @@ export function InstalledPlugins({
                     <span className="mt-0.5 block text-xs text-2">
                       {installation.enabled
                         ? 'Available across ZDS sessions.'
-                        : 'Disabled plugins stay installed.'}
+                        : 'Settings are kept while this plugin is disabled.'}
                     </span>
                   </span>
                 </label>
@@ -219,6 +219,15 @@ export function InstalledPlugins({
                   )}
                 </div>
               </div>
+              {page && <OpenPluginSettings id={page.id} />}
+              {entry.status === 'Running' && !entry.settingsPage.value && (
+                <p className="border-t b-4 pt-3 text-xs leading-5 text-2">
+                  This version does not declare settings.
+                  {
+                    ' Snapshots keep the source from installation; install an updated copy to pick up new settings.'
+                  }
+                </p>
+              )}
             </div>
             <footer className="flex flex-wrap items-center justify-between gap-2 border-t b-4 bg-2/50 px-5 py-3">
               <button
@@ -253,5 +262,18 @@ export function InstalledPlugins({
         )
       })}
     </section>
+  )
+}
+
+function OpenPluginSettings({ id }: { id: string }) {
+  const { select } = useSettingsNavigation()
+  return (
+    <button
+      type="button"
+      className={`${pluginButton} self-start`}
+      onClick={() => select({ tab: 'user', target: id })}
+    >
+      Open settings
+    </button>
   )
 }

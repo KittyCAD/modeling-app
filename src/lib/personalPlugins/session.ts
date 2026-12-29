@@ -1,3 +1,4 @@
+import type { ReadPluginSetting } from '@src/lib/personalPlugins/settings/schema'
 import { signal } from '@preact/signals-core'
 import type { ApprovedPlugin } from '@src/lib/personalPlugins/permissions'
 import {
@@ -14,7 +15,8 @@ import { isErr } from '@src/lib/trap'
 export function createPluginSession(
   // Return an error only when the registry rejected the replacement before commit.
   publish: (runtime: PluginRuntime | undefined) => Promise<Error | undefined>,
-  notify: (message: string) => void
+  notify: (message: string) => void,
+  readSetting?: ReadPluginSetting
 ) {
   const status = signal('Stopped')
   const running = signal(false)
@@ -36,7 +38,7 @@ export function createPluginSession(
     return enqueue(async () => {
       if (disposed || revision !== generation) return
       status.value = 'Starting...'
-      const next = await createPluginRuntime(plugin, notify)
+      const next = await createPluginRuntime(plugin, notify, readSetting)
       if (isErr(next)) {
         status.value = next.message
         return

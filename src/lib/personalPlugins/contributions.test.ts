@@ -34,6 +34,7 @@ describe('personal contribution adapters', () => {
         values
     )
     const adapter: PersonalContributionAdapter = {
+      contract: 'command@1',
       requiredPermissions: [],
       prepare: (value) => {
         if (
@@ -55,12 +56,10 @@ describe('personal contribution adapters', () => {
     }
     const registry = new Registry()
     try {
-      const items = prepareContributions(runtime, 'installation-1', {
-        'command@1': adapter,
-      })
+      const items = prepareContributions(runtime, 'installation-1', [adapter])
       if (isErr(items)) throw items
       expect(
-        prepareContributions(runtime, 'installation-1', {})
+        prepareContributions(runtime, 'installation-1', [])
       ).toBeInstanceOf(Error)
       await registry.configure(items)
       const [entry] = registry.get(entries)
@@ -83,13 +82,14 @@ describe('personal contribution adapters', () => {
     expect(
       prepareContributions(
         {
+          source,
           pluginName: source.manifest.name,
           allows: runtimeAccess(source, new Set(['ui.notify'])).allows,
-          contributions: [{ contract: 'command@1', definition: {} }],
+          contributions: [{ kind: 'command', definition: {} }],
           dispose: () => {},
         },
         'test',
-        { 'command@1': { requiredPermissions: ['ui.notify'], prepare } }
+        [{ contract: 'command@1', requiredPermissions: ['ui.notify'], prepare }]
       )
     ).toBeInstanceOf(Error)
     expect(prepare).not.toHaveBeenCalled()

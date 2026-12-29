@@ -6,9 +6,7 @@ import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
 
 /** Exercise the same command binding as the palette, including after disposal. */
 export function firstCommand(runtime: PluginRuntime) {
-  const entry = runtime.contributions.find(
-    ({ contract }) => contract === 'command@1'
-  )
+  const entry = runtime.contributions.find(({ kind }) => kind === 'command')
   return requireSuccess(readCommandContribution(entry?.definition)).run
 }
 
