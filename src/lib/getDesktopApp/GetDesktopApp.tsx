@@ -20,6 +20,10 @@ import toast from 'react-hot-toast'
 
 export const OPEN_IN_DESKTOP_APP = 'Open in desktop app'
 
+export function desktopDownloadUrl() {
+  return withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)
+}
+
 function offerDesktopDownload() {
   const id = 'desktop-app-download'
   const dismiss = () => toast.dismiss(id)
@@ -29,7 +33,7 @@ function offerDesktopDownload() {
         Didn't open?{' '}
         <a
           className="text-link underline"
-          href={withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)}
+          href={desktopDownloadUrl()}
           target="_blank"
           rel="noreferrer"
           onClick={dismiss}
@@ -77,7 +81,7 @@ export function GetDesktopAppLink({
     <ActionButton
       Element="externalLink"
       variant={variant}
-      to={withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)}
+      to={desktopDownloadUrl()}
       className={className}
       iconStart={showIcon ? downloadIcon : undefined}
       aria-label="Get desktop app"

@@ -1,6 +1,12 @@
 import { posix } from 'node:path'
 import { AppToaster } from '@src/components/AppToaster'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import accountMenu from '@src/lib/auth/registry/accountMenu'
+import {
+  accountMenuLinksFacet,
+  type AuthRegistryService,
+  authService,
+} from '@src/lib/auth/registry/contract'
 import {
   cloudStorageService,
   type CloudStorageService,
@@ -15,7 +21,7 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { provide, Registry } from 'plankton'
+import { provide, Registry, slot } from 'plankton'
 import toast from 'react-hot-toast'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import getDesktopAppExtension from '.'
@@ -31,12 +37,37 @@ describe('get desktop app extension', () => {
     localStorage.removeItem('zds.desktopAppButton.seen')
   })
 
-  it('omits the toolbar action in Electron', async () => {
+  it('omits the toolbar action and account download in Electron', async () => {
     using detect = vi.spyOn(desktop, 'isDesktop')
     detect.mockReturnValue(true)
     await using registry = new Registry()
     await registry.configure([getDesktopAppExtension])
     expect(registry.get(appHeaderEndItemsFacet)).toHaveLength(0)
+    expect(registry.get(accountMenuLinksFacet)).toHaveLength(0)
+  })
+
+  it('adds and removes the download link while the account menu is open', async () => {
+    await using registry = new Registry()
+    const extension = slot([])
+    await registry.configure([
+      accountMenu,
+      provide(authService, { useUser: () => undefined } as AuthRegistryService),
+      extension,
+    ])
+    const [{ Component }] = registry.get(appHeaderEndItemsFacet)
+    render(<Component className="" />)
+    fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
+    const download = () =>
+      screen.queryByRole('link', { name: 'Download desktop app' })
+
+    await act(() => registry.replace(extension, getDesktopAppExtension))
+    expect(download()?.getAttribute('href')).toContain(
+      '/design-studio/download'
+    )
+
+    await act(() => registry.replace(extension, []))
+    expect(download()).toBeNull()
+    expect(screen.getByTestId('user-dropdown')).toBeVisible()
   })
 
   it('rejects a stale command when switching from Aquarium to the working copy', async () => {

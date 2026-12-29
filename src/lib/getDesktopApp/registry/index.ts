@@ -1,5 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { accountMenuLinksFacet } from '@src/lib/auth/registry/contract'
 import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
 import { deferOperation } from '@src/lib/commands/operation'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
@@ -23,6 +24,7 @@ import { contribute, factory, type InputOf } from 'plankton'
 import { createElement, useContext } from 'react'
 import {
   DesktopAppButton,
+  desktopDownloadUrl,
   HomeGetDesktopApp,
   OPEN_IN_DESKTOP_APP,
   openInDesktopApp,
@@ -101,6 +103,11 @@ const getDesktopAppExtension = [
 
       return {
         items: [
+          contribute(accountMenuLinksFacet, () => ({
+            label: 'Download desktop app',
+            href: desktopDownloadUrl(),
+            icon: 'download' as const,
+          })),
           contribute(appHeaderEndItemsFacet, () => ({
             id: 'project.desktop',
             requires: projectHeaderControls,

@@ -3,7 +3,6 @@ import type { UserResponse } from '@kittycad/lib'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
-import * as desktop from '@src/lib/isDesktop'
 import { describe, expect, test, vi } from 'vitest'
 
 const actions = {
@@ -14,18 +13,6 @@ const actions = {
 }
 
 describe('UserSidebarMenu tests', () => {
-  test.each(['web', 'desktop'])(
-    'offers a download only in the browser (%s)',
-    (platform) => {
-      using detect = vi.spyOn(desktop, 'isDesktop')
-      detect.mockReturnValue(platform === 'desktop')
-      render(<UserSidebarMenu {...actions} />)
-      fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
-      const link = screen.queryByRole('link', { name: 'Download desktop app' })
-      expect(!!link).toBe(platform === 'web')
-    }
-  )
-
   test("Renders user's name and email if available", async () => {
     const userWellFormed: UserResponse = {
       id: '8675309',
