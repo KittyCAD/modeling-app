@@ -172,27 +172,36 @@ dragSketch = sketch(on = XY) {
 
       // Mock sketch evaluation can run without sending an Engine command.
       // Count local interpreter entry points rather than WebSocket traffic.
-      await page.evaluate(() => {
-        const rust = window.app.project!.executingEditor.value!.rustContext
-        const preview = rust.previewSketchDrag.bind(rust)
-        rust.previewSketchDrag = async (...args) => {
-          const result = await preview(...args)
-          if (result) performance.mark('test-sketch-drag-preview')
-          return result
-        }
-        const edit = rust.editSegments.bind(rust)
-        rust.editSegments = async (...args) => {
-          performance.mark('test-sketch-drag-execution')
-          const result = await edit(...args)
-          performance.mark('test-sketch-drag-commit-finished')
-          return result
-        }
-        const execute = rust.sketchExecuteMock.bind(rust)
-        rust.sketchExecuteMock = (...args) => {
-          performance.mark('test-sketch-drag-execution')
-          return execute(...args)
-        }
-      })
+      const instrumentSketchDrag = () =>
+        page.getByTestId('stream').evaluate((element) => {
+          const model =
+            element.playwrightModeling?.behavior.presentation.value
+              ?.playwrightModel
+          if (!model) throw new Error('No active sketch model')
+          const rust = model.rustContext
+          const instrumented = Symbol.for('test-sketch-drag-instrumented')
+          if (Reflect.get(rust, instrumented)) return
+          Reflect.set(rust, instrumented, true)
+          const preview = rust.previewSketchDrag.bind(rust)
+          rust.previewSketchDrag = async (...args) => {
+            performance.mark('test-sketch-drag-preview-called')
+            const result = await preview(...args)
+            if (result) performance.mark('test-sketch-drag-preview')
+            return result
+          }
+          const edit = rust.editSegments.bind(rust)
+          rust.editSegments = async (...args) => {
+            performance.mark('test-sketch-drag-execution')
+            const result = await edit(...args)
+            performance.mark('test-sketch-drag-commit-finished')
+            return result
+          }
+          const execute = rust.sketchExecuteMock.bind(rust)
+          rust.sketchExecuteMock = (...args) => {
+            performance.mark('test-sketch-drag-execution')
+            return execute(...args)
+          }
+        })
       const markCount = (name: string) =>
         page.evaluate((mark) => performance.getEntriesByName(mark).length, name)
       const handle = async (index: number) => {
@@ -208,27 +217,36 @@ dragSketch = sketch(on = XY) {
           })
         )
       const checkpoint = () =>
-        page.evaluate(
-          () =>
-            window.app.project?.executingEditor.value?.currentSketchCheckpointId
-        )
+        page.getByTestId('stream').evaluate((element) => {
+          const model =
+            element.playwrightModeling?.behavior.presentation.value
+              ?.playwrightModel
+          if (!model) throw new Error('No active sketch model')
+          return model.currentSketchCheckpointId
+        })
       const midpoint = (
         a: Awaited<ReturnType<typeof handle>>,
         b: Awaited<ReturnType<typeof handle>>
       ) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
       const drag = async (x: number, y: number, dx: number, dy: number) => {
+        await instrumentSketchDrag()
         const previousCode = await editor.getCurrentCode()
         const executionMark = 'test-sketch-drag-execution'
         const previewMark = 'test-sketch-drag-preview'
+        const previewCallMark = 'test-sketch-drag-preview-called'
         const previousCheckpoint = await checkpoint()
         const executionsBefore = await markCount(executionMark)
         const previewsBefore = await markCount(previewMark)
+        const previewCallsBefore = await markCount(previewCallMark)
         await page.mouse.move(x, y)
         await page.mouse.down()
         await page.keyboard.down('Shift')
         let previewPositions: Awaited<ReturnType<typeof positions>> = []
         try {
           await page.mouse.move(x + dx, y + dy, { steps: 12 })
+          await expect
+            .poll(() => markCount(previewCallMark))
+            .toBeGreaterThan(previewCallsBefore)
           await expect
             .poll(() => markCount(previewMark))
             .toBeGreaterThan(previewsBefore)
