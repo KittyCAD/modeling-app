@@ -658,6 +658,55 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
     })
   })
 
+  it('reopens a circular pattern after deleting a blank line above it', async () => {
+    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
+    const original = `@settings(kclVersion = 3.0)
+
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+copies = patternCircular3d(body, axis = Z, instances = 1, center = [1mm, 0mm, 0mm], arcDegrees = 270deg, rotateDuplicates = true, useOriginal = true)`
+    const { operations, artifactGraph } = await enginelessExecutor(
+      assertParse(original, instance),
+      rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'patternCircular3d'
+    )
+    if (!operation) {
+      throw new Error('Missing circular pattern operation')
+    }
+
+    const cached = structuredClone(operation)
+    const code = original.replace('\n\n', '\n')
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      ast: assertParse(code, instance),
+      artifactGraph,
+      rustContext,
+    })
+    if (isErr(edit)) {
+      throw edit
+    }
+    expect(edit).toMatchObject({
+      type: 'Find and select command',
+      data: {
+        name: 'Pattern Circular 3D',
+        argDefaultValues: {
+          instances: { valueText: '1' },
+          axis: 'Z',
+          center: { valueText: '[1mm, 0mm, 0mm]' },
+          arcDegrees: { valueText: '270deg' },
+          rotateDuplicates: true,
+          useOriginal: true,
+        },
+      },
+    })
+    expect(operation).toEqual(cached)
+  })
+
   describe('tagged treatment edit flow', () => {
     it.each(['Fillet', 'Chamfer'] as const)(
       'edits a tagged %s with a downstream annotation',
