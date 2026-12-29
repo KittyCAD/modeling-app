@@ -1315,6 +1315,11 @@ export fn patternTransform2d(
 
 /// Get the opposite edge to the edge given.
 ///
+/// Pass the original segment tag, such as `base.tags.front`. The `Edge` returned
+/// by [getCommonEdge](/docs/kcl-std/functions/std-sketch-getCommonEdge) cannot
+/// serve as a `TaggedEdge`. For a fillet or chamfer on the opposite cap, you
+/// can also select the edge by its [adjacent faces](/docs/kcl-lang/edge-references).
+///
 /// ```kcl,legacySketch
 /// exampleSketch = startSketchOn(XZ)
 ///   |> startProfile(at = [0, 0])
@@ -1340,6 +1345,24 @@ export fn patternTransform2d(
 ///     radius = 3,
 ///     tags = [getOppositeEdge(referenceEdge)],
 ///   )
+/// ```
+///
+/// ```kcl,sketchSolve
+/// @settings(kclVersion = 3.0)
+///
+/// profile = sketch(on = XY) {
+///   front = line(start = [0mm, 0mm], end = [20mm, 0mm])
+///   right = line(start = [20mm, 0mm], end = [20mm, 20mm])
+///   back = line(start = [20mm, 20mm], end = [0mm, 20mm])
+///   left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+/// }
+/// base = region(segments = [profile.front, profile.right])
+/// block = extrude(base, length = 20mm, tagEnd = $top)
+///
+/// opposite = getOppositeEdge(base.tags.front)
+///
+/// // Round the same edge using its two adjacent faces.
+/// rounded = fillet(block, edges = [{ sideFaces = [base.tags.front, top] }], radius = 3mm)
 /// ```
 @(impl = std_rust, feature_tree = false)
 export fn getOppositeEdge(
@@ -1417,6 +1440,11 @@ export fn getPreviousAdjacentEdge(
 
 /// Get the shared edge between two faces.
 ///
+/// Use two adjacent faces from the same sketch. Name an extrusion cap with
+/// `tagStart` or `tagEnd` because `START` and `END` cannot be used here.
+/// The result is an `Edge`. [getOppositeEdge](/docs/kcl-std/functions/std-sketch-getOppositeEdge)
+/// takes the original segment tag (a `TaggedEdge`) instead.
+///
 /// ```kcl,sketchSolve
 /// @settings(defaultLengthUnit = mm, kclVersion = 3.0)
 ///
@@ -1441,6 +1469,24 @@ export fn getPreviousAdjacentEdge(
 ///
 /// // Select the edge shared by the chamfer and the extrusion's end face.
 /// commonEdge = { sideFaces = [chamfer0, end0] }
+/// ```
+///
+/// ```kcl,sketchSolve
+/// @settings(kclVersion = 3.0)
+///
+/// profile = sketch(on = XY) {
+///   front = line(start = [0mm, 0mm], end = [20mm, 0mm])
+///   right = line(start = [20mm, 0mm], end = [20mm, 20mm])
+///   back = line(start = [20mm, 20mm], end = [0mm, 20mm])
+///   left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+/// }
+/// base = region(segments = [profile.front, profile.right])
+/// block = extrude(base, length = 20mm, tagEnd = $top)
+///
+/// common = getCommonEdge(faces = [base.tags.front, top])
+///
+/// // Chamfer the same edge using its two adjacent faces.
+/// beveled = chamfer(block, edges = [{ sideFaces = [base.tags.front, top] }], length = 3mm)
 /// ```
 @(impl = std_rust, feature_tree = false)
 export fn getCommonEdge(
