@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { provide, Registry, slot } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -28,7 +29,7 @@ it('contributes the capture screenshot command', async () => {
     icon: 'camera',
     needsReview: false,
     scopes: FILE_COMMAND_SCOPES,
-    onSubmit: expect.any(Function),
+    operation: expect.objectContaining({ prepare: expect.any(Function) }),
   })
   expect(command?.hideFromSearch).not.toBe(true)
 })
@@ -48,7 +49,8 @@ it('uses the current viewport even when the palette retained the command', async
     await registry.replace(viewport, [
       provide(viewportScreenshotService, { capture: () => frame }),
     ])
-    await command?.onSubmit()
+    if (!command) throw new Error('Missing screenshot command')
+    await runCommand(command)
     expect(vi.mocked(saveViewportScreenshot).mock.lastCall?.[1].capture()).toBe(
       frame
     )
