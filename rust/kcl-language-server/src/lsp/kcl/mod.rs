@@ -817,7 +817,7 @@ impl Backend {
                                         None => token_type_index,
                                     };
 
-                                    if block_builtin_available(&call_expr.callee.name.name, ast.kcl_version)
+                                    if stdlib_item_available(&call_expr.callee.name.name, ast.kcl_version)
                                         && self.stdlib_completions.contains_key(&call_expr.callee.name.name)
                                     {
                                         // This is a stdlib function.
@@ -1930,11 +1930,23 @@ impl LanguageServer for Backend {
 
 const ASSEMBLY_ITEMS: [&str; 4] = ["assembly", "AssemblyDefinition", "part", "Part"];
 
-// Older sketches have their own syntax. Offering the KCL 4 function's
-// signature there would suggest passing a named Block argument.
-fn block_builtin_available(name: &str, version: kcl_lib::KclVersion) -> bool {
-    version >= kcl_lib::KclVersion::V4Preview
-        || (!matches!(name, "sketch" | "Block") && !ASSEMBLY_ITEMS.contains(&name))
+static STDLIB_ADDED_IN: std::sync::OnceLock<HashMap<String, Option<String>>> = std::sync::OnceLock::new();
+
+fn stdlib_versions(stdlib: &ModData) -> HashMap<String, Option<String>> {
+    stdlib
+        .all_docs()
+        .map(|doc| {
+            let since = doc.properties().added_in.as_ref().map(ToString::to_string);
+            (doc.preferred_name().to_owned(), since)
+        })
+        .collect()
+}
+
+fn stdlib_item_available(name: &str, version: kcl_lib::KclVersion) -> bool {
+    let versions = STDLIB_ADDED_IN.get_or_init(|| stdlib_versions(&crate::docs::kcl_doc::walk_stdlib()));
+    // Enum variants inherit the version of their type.
+    let since = versions.get(name).or_else(|| versions.get(name.rsplit_once("::")?.0));
+    kcl_lib::is_kcl_version_available(version, since.and_then(Option::as_deref), None).unwrap_or(false)
 }
 
 struct StdlibItems<'a, T> {
@@ -1993,7 +2005,7 @@ impl<'a, T> StdlibItems<'a, T> {
 
     fn get(&self, name: &str) -> Option<&'a T> {
         let name = self.assembly_member(name).unwrap_or(name);
-        if block_builtin_available(name, self.version) {
+        if stdlib_item_available(name, self.version) {
             self.items.get(name)
         } else {
             None
@@ -2003,7 +2015,7 @@ impl<'a, T> StdlibItems<'a, T> {
     fn values(&self) -> impl Iterator<Item = &'a T> {
         self.items
             .iter()
-            .filter(|(name, _)| block_builtin_available(name, self.version))
+            .filter(|(name, _)| stdlib_item_available(name, self.version))
             .map(|(_, item)| item)
     }
 }
@@ -2110,6 +2122,7 @@ fn get_completions_from_stdlib_in_context(
     kcl_std: &ModData,
     context: StdlibCompletionContext,
 ) -> Result<HashMap<String, CompletionItem>> {
+    STDLIB_ADDED_IN.get_or_init(|| stdlib_versions(kcl_std));
     let mut completions = HashMap::new();
 
     for d in kcl_std.all_docs() {
@@ -2735,21 +2748,49 @@ return 42"#;
 
     #[test]
     fn kcl4_block_builtin_completions_follow_program_version() {
+        use kcl_lib::KclVersion::V1;
+        use kcl_lib::KclVersion::V2;
+        use kcl_lib::KclVersion::V3;
+        use kcl_lib::KclVersion::V3Preview;
+        use kcl_lib::KclVersion::V4Preview;
+
         let stdlib = crate::docs::kcl_doc::walk_stdlib();
         let completions = get_completions_from_stdlib(&stdlib).unwrap();
-        for version in [kcl_lib::KclVersion::V3, kcl_lib::KclVersion::V4Preview] {
+        let signatures = get_signatures_from_stdlib(&stdlib);
+        for version in [V1, V2, V3Preview, V3, V4Preview] {
             let entries = StdlibItems {
                 items: &completions,
                 version,
                 assembly_modules: Vec::new(),
             };
-            for name in ["Block", "sketch", "assembly", "AssemblyDefinition", "part", "Part"] {
+            for (name, since) in [
+                ("clone", V1),
+                ("view::named", V3Preview),
+                ("view::Orientation::Top", V3Preview),
+                ("Block", V4Preview),
+                ("sketch", V4Preview),
+                ("assembly", V4Preview),
+                ("AssemblyDefinition", V4Preview),
+                ("part", V4Preview),
+                ("Part", V4Preview),
+                ("anchors::edgeDirection", V4Preview),
+                ("assembly::lang::partInstance", V4Preview),
+                ("drawing::SheetSize::IsoA4", V4Preview),
+            ] {
+                let available = version >= since;
+                assert_eq!(entries.get(name).is_some(), available, "{version:?} {name}");
                 assert_eq!(
-                    entries.get(name).is_some(),
-                    version == kcl_lib::KclVersion::V4Preview,
-                    "{name}"
+                    entries.values().any(|item| item.label == name),
+                    available,
+                    "{version:?} {name}"
                 );
             }
+            let help = StdlibItems {
+                items: &signatures,
+                version,
+                assembly_modules: Vec::new(),
+            };
+            assert_eq!(help.signature("anchors::edgeDirection").is_some(), version >= V4Preview);
         }
     }
 
