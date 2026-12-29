@@ -54,6 +54,7 @@ export function createModelingEditor(model: KclManager) {
 export type ModelingEditor = ReturnType<typeof createModelingEditor>
 
 export interface ModelingDocument {
+  readonly activateCommands?: () => void
   readonly sketchToolbar?: (
     tool: string,
     sketchName?: string,
