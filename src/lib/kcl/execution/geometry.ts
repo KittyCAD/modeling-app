@@ -16,7 +16,7 @@ import type {
   KclSceneResource,
 } from '@src/lib/kcl/scene/open'
 
-type Mode = 'interactive' | 'read-only' | 'live'
+type Mode = 'interactive' | 'live'
 type GeometryAccess = Pick<KclSceneResource['runtime'], 'ast' | 'exportModel'>
 export type BindGeometry = (
   session: Session,
@@ -64,6 +64,9 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
     }
     signal.throwIfAborted()
   }
+  // A successful scene can leave data behind without retaining its session.
+  // Only inspection can establish the separate cached single-solid verdict.
+  let recent: Pick<Evaluation, 'sources' | 'result'> | undefined
   let saved: { sources: KclSourceSnapshot; result: ExecState } | undefined
   function matching(sources: KclSourceSnapshot) {
     for (const evaluation of live.values()) {
@@ -114,9 +117,9 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
   return {
     inspect,
     detached(sources: KclSourceSnapshot) {
-      if (!lifetime.aborted && saved && sameSource(saved.sources, sources)) {
-        return saved.result
-      }
+      if (lifetime.aborted) return
+      if (recent && sameSource(recent.sources, sources)) return recent.result
+      if (saved && sameSource(saved.sources, sources)) return saved.result
     },
     // A cached result alone cannot export solids. Only the runtime that
     // produced these entity IDs can supply the corresponding mesh and AST.
@@ -147,11 +150,7 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
         if (lifetime.aborted) {
           return new Error('KCL settings changed during execution')
         }
-        const reusable =
-          matching(sources) ??
-          (mode === 'read-only' && saved && sameSource(saved.sources, sources)
-            ? saved
-            : undefined)
+        const reusable = matching(sources)
         if (reusable) {
           return { result: reusable.result }
         }
@@ -185,6 +184,7 @@ export function createGeometryExecution(inputs: Inputs, lifetime: AbortSignal) {
           runtime.state.value === outcome.result &&
           runtime.executionRevision.value === revision
         if (current()) {
+          recent = { sources, result: outcome.result }
           live.set(session, { scene, current, sources, result: outcome.result })
         }
         return outcome

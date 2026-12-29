@@ -33,3 +33,7 @@ export function createKclExecution(
 export type KclExecutionCapability = ExecutorCapability<{
   sources: KclSourceSnapshot
 }>
+
+/** A failed temporary connection is gone by the time a data reader presents
+ * the error. Retrying the request acquires a new lifetime. */
+export class KclConnectionError extends Error {}

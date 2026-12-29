@@ -3,7 +3,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
 import {
   createLiveEditorGeometry,
-  createReadOnlyGeometry,
+  createEvaluationResource,
 } from '@src/lib/kcl/execution/editorGeometry'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
@@ -210,10 +210,9 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       readTheme,
     })
-    const acquireGeometry = createReadOnlyGeometry({
+    const acquireGeometry = createEvaluationResource({
       bind: geometry.bind,
       capability: execution.capability,
-      getExecutors,
       getSettings: () => settingsInput.settingsService.current.value,
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       getToken: () => auth.authService.current.value?.token.value,
@@ -230,7 +229,7 @@ export const kclEditorsExtension = factory({
         geometry: geometry.revision.value,
       }))
     )
-    const drawingsView = defineDrawingsArea(acquireGeometry)
+    const drawingsView = defineDrawingsArea(liveGeometry, readerPolicy)
     function openModeling(instance: EditorAreaGroup) {
       const editors = editorsInput.editorsService.required()
       const result = editors.selectArea(instance.id, 'kcl.modeling')
@@ -613,7 +612,10 @@ export const kclEditorsExtension = factory({
         contribute(workspaceAreasFacet, () => variablesView.area),
         contribute(workspaceAreasFacet, () => logs.view),
         withUserFeature(
-          contribute(workspaceAreasFacet, () => drawingsView),
+          [
+            contribute(executorCapabilityFacet, () => drawingsView.capability),
+            contribute(workspaceAreasFacet, () => drawingsView.area),
+          ],
           'drawings'
         ),
         contribute(workspaceAreasFacet, () => featureTree.view),

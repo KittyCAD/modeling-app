@@ -1,9 +1,10 @@
-import { signal } from '@preact/signals-core'
 import type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
-import { emptyExecState } from '@src/lang/wasm'
-import { DrawingsView } from '@src/lib/kcl/drawings/DrawingsView'
-import type { KclSession } from '@src/lib/kcl/modeling/session'
-import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
+import { signal } from '@preact/signals-core'
+import { getDrawingSheets } from '@src/lib/kcl/drawings/sheets'
+import {
+  DrawingsView,
+  type DrawingState,
+} from '@src/lib/kcl/drawings/DrawingsView'
 import {
   act,
   cleanup,
@@ -41,23 +42,18 @@ function sheet(
 afterEach(cleanup)
 
 it('shows evaluated sheets as tabs and recovers when execution removes the selected sheet', async () => {
-  const execution = signal<KclViewExecutionState>({
+  const execution = signal<DrawingState>({
     running: false,
     stale: false,
-    result: {
-      ...emptyExecState(),
-      variables: {
+    data: {
+      sheets: getDrawingSheets({
         detail: sheet('A4', 210, 297),
         assembly: sheet('Assembly', 8.5, 25.4, 'in', 'cm'),
         unrelated: { type: 'String', value: 'not a drawing' },
-      },
+      }),
     },
   })
-  const session = {
-    state: signal<KclSession['state']['value']>({ type: 'ready' }),
-    reconnect: () => {},
-  }
-  render(<DrawingsView execution={execution} session={session} />)
+  render(<DrawingsView execution={execution} retry={() => {}} />)
   const assembly = await screen.findByRole('tab', { name: 'assembly' })
   expect(
     screen.getByRole('img', { name: 'Top ruler in millimeters' })
@@ -86,10 +82,7 @@ it('shows evaluated sheets as tabs and recovers when execution removes the selec
     execution.value = {
       running: false,
       stale: false,
-      result: {
-        ...emptyExecState(),
-        variables: { detail: sheet('A3', 297, 420) },
-      },
+      data: { sheets: getDrawingSheets({ detail: sheet('A3', 297, 420) }) },
     }
   })
   expect(
@@ -99,7 +92,7 @@ it('shows evaluated sheets as tabs and recovers when execution removes the selec
     screen.queryByRole('tab', { name: 'assembly' })
   ).not.toBeInTheDocument()
   act(() => {
-    execution.value = { running: false, stale: false, result: emptyExecState() }
+    execution.value = { running: false, stale: false, data: { sheets: [] } }
   })
   expect(
     await screen.findByText(/No drawing sheets in this file/)

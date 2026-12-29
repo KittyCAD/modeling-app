@@ -134,7 +134,7 @@ it('honors cancellation even when an identical result is available', async () =>
 
 function view(
   { files, bind, send, lifetime }: Awaited<ReturnType<typeof setup>>,
-  mode: 'interactive' | 'read-only' | 'live',
+  mode: 'interactive' | 'live',
   isDraft = () => false
 ) {
   const result = emptyExecState()
@@ -173,10 +173,10 @@ function view(
   }
 }
 
-it('shares Modeling with Drawings and inspection while a second viewport runs independently', async () => {
+it('shares Modeling with live readers and inspection while a second viewport runs independently', async () => {
   const context = await setup()
   const model = view(context, 'interactive')
-  const drawing = view(context, 'read-only')
+  const drawing = view(context, 'live')
   const other = view(context, 'interactive')
   const [first, shared] = await Promise.all([model.run(), drawing.run()])
   expect(first).toEqual({ result: model.result })
@@ -220,20 +220,20 @@ it('serves Drawings from a matching detached evaluation with no viewport', async
   await context.inspect()
   const sources = { src: 'main.kcl', files: context.files }
   expect(context.detached(sources)).toBe(result)
-  const drawing = view(context, 'read-only')
-  expect(drawing.runtimeFor(result)).toBeUndefined()
-  expect(await drawing.run()).toEqual({ result })
-  expect(drawing.execute).not.toHaveBeenCalled()
+  const live = view(context, 'live')
+  expect(live.runtimeFor(result)).toBeUndefined()
+  expect(open).toHaveBeenCalledOnce()
+  expect(execute).toHaveBeenCalledOnce()
   context.files.get('helper.kcl')?.fill(7)
   expect(context.detached(sources)).toBeUndefined()
-  await drawing.run()
-  expect(drawing.execute).toHaveBeenCalledOnce()
+  await live.run()
+  expect(live.execute).toHaveBeenCalledOnce()
 })
 
-it('shares a Drawings-only execution with another reader and inspection', async () => {
+it('shares a geometry-only execution with another reader and inspection', async () => {
   const context = await setup()
-  const first = view(context, 'read-only')
-  const second = view(context, 'read-only')
+  const first = view(context, 'live')
+  const second = view(context, 'live')
   const [a, b] = await Promise.all([first.run(), second.run()])
   expect(a).toEqual(b)
   expect(first.execute).toHaveBeenCalledOnce()
@@ -281,7 +281,26 @@ it('excludes editable sketches from live and data readers', async () => {
   expect(reader.runtimeFor(model.result)).toBeUndefined()
   expect(await reader.run()).toEqual({ result: reader.result })
   expect(reader.execute).toHaveBeenCalledOnce()
-  expect(await view(context, 'read-only').run()).toEqual({
-    result: reader.result,
-  })
+  expect(context.detached({ src: 'main.kcl', files: context.files })).toBe(
+    reader.result
+  )
+})
+
+it('keeps data when a live owner closes without granting export or inspection authority', async () => {
+  const context = await setup()
+  const model = view(context, 'interactive')
+  await model.run()
+  model.scene.value = undefined
+  const sources = { src: 'main.kcl', files: context.files }
+  expect(context.detached(sources)).toBe(model.result)
+  expect(model.runtimeFor(model.result)).toBeUndefined()
+  expect(open).not.toHaveBeenCalled()
+  expect(context.detached({ ...sources, src: 'other.kcl' })).toBeUndefined()
+  const edited = new Map(context.files)
+  edited.set('helper.kcl', new Uint8Array([42]))
+  expect(context.detached({ ...sources, files: edited })).toBeUndefined()
+  await context.inspect()
+  expect(open).toHaveBeenCalledOnce()
+  context.executeRevision.value = 'in'
+  expect(context.detached(sources)).toBeUndefined()
 })
