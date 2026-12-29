@@ -1,6 +1,7 @@
 import type { FeatureTreeRow } from '@rust/kcl-lib/bindings/FeatureTreeRow'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { assert, describe, expect, it, vi } from 'vitest'
+import { assertParse } from '@src/lang/wasm'
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ layout: { signal: { value: null } } }),
@@ -30,6 +31,44 @@ it('clears rows when a serialized snapshot has raw operations but no reader', as
     />
   )
   expect(screen.queryByText('bracket')).toBeNull()
+})
+
+it('keeps parameter groups lazy across function definitions and fetches only the expanded slice', async () => {
+  const { rustContext, wasmInstance } = await buildModelingMachineInput()
+  const code = `@settings(kclVersion = 3.0)
+single = 1
+fn before() { return 1 }
+${Array.from({ length: 50 }, (_, i) => `first${i} = ${i}`).join('\n')}
+fn between() { return 2 }
+${Array.from({ length: 5 }, (_, i) => `second${i} = ${i}`).join('\n')}
+fn after() { return 3 }`
+  const program = assertParse(code, wasmInstance)
+  const { operations } = await rustContext.executeMock(
+    program,
+    {},
+    undefined,
+    false
+  )
+  assert(operations.featureTree)
+  const children = vi.spyOn(operations.featureTree, 'getChildren')
+  render(
+    <FeatureTreeRows operations={operations} program={program} code={code} />
+  )
+  expect(
+    screen.getAllByRole('button').map((button) => button.textContent)
+  ).toMatchObject([
+    expect.stringContaining('single'),
+    expect.stringContaining('before'),
+    '50 Parameters',
+    expect.stringContaining('between'),
+    '5 Parameters',
+    expect.stringContaining('after'),
+  ])
+  expect(children.mock.calls).toEqual([[expect.any(Number), 0, 1]])
+  fireEvent.click(screen.getByText('5 Parameters'))
+  expect(children).toHaveBeenLastCalledWith(expect.any(Number), 51, 5)
+  expect(screen.getByText('second4')).toBeVisible()
+  expect(screen.queryByText('first0')).toBeNull()
 })
 
 it('queries open module branches, leaves sketches closed and scrolls references to the original', () => {
@@ -84,6 +123,7 @@ it('queries open module branches, leaves sketches closed and scrolls references 
     map: {},
     featureTree: {
       getOperationCount: vi.fn(),
+      getParameterRuns: vi.fn(),
       isHidden: vi.fn(),
       getHideOperation: vi.fn(),
       getRoots,
