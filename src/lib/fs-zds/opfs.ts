@@ -246,7 +246,7 @@ const readdir = async (path: string) => {
 type ReadFileOptions = undefined | 'utf8' | { encoding?: 'utf-8' }
 type ReadFileReturn<T> = T extends 'utf8' | { encoding: 'utf-8' }
   ? string
-  : Uint8Array
+  : Uint8Array<ArrayBuffer>
 
 const readFile = async <T extends ReadFileOptions>(
   targetPath: string,
@@ -455,10 +455,56 @@ const isSameEntry = async (
   return matches === 1
 }
 
-// Kind of a misnomer coming from NodeJS. This should be called `move`.
+// A writable stream publishes its buffered bytes on close. The worker fallback
+// truncates the live file first, so it cannot safely publish a replacement.
+async function publishStagedFile(
+  source: string,
+  destination: string
+): Promise<undefined> {
+  const bytes = await readFile(source, undefined)
+  const publish = async () => {
+    const parent = await walk(path.dirname(destination))
+    if (!parent) return Promise.reject('ENOENT')
+    if (!(parent instanceof FileSystemDirectoryHandle))
+      return Promise.reject('ENOTDIR')
+    const existing = await walk(destination)
+    if (existing instanceof FileSystemDirectoryHandle)
+      return Promise.reject('EISDIR')
+    const name = path.basename(destination)
+    const file =
+      existing ?? (await parent.getFileHandle(name, { create: true }))
+    let stream: FileSystemWritableFileStream | undefined
+    try {
+      stream = await file.createWritable()
+      await stream.write(bytes)
+      await stream.close()
+    } catch (error) {
+      await stream?.abort().catch(() => {})
+      // getFileHandle creates an empty entry before the first write.
+      if (!existing) await parent.removeEntry(name).catch(() => {})
+      return Promise.reject(error)
+    }
+  }
+  if (navigator.locks) {
+    await navigator.locks.request(
+      `zds-opfs-write:${path.resolve(destination)}`,
+      publish
+    )
+  } else {
+    await publish()
+  }
+  // The destination is live. Reporting failure now could make the caller
+  // roll back files that the new contents already reference.
+  await rm(source).catch((error) =>
+    console.warn('Could not remove staged OPFS file', error)
+  )
+  return undefined
+}
+
 const rename = async (
   sourcePath: string,
-  targetPath: string
+  targetPath: string,
+  options?: { overwrite: true }
 ): Promise<undefined> => {
   const handle = await walk(sourcePath)
   if (handle === undefined) return Promise.reject('ENOENT')
@@ -480,6 +526,17 @@ const rename = async (
   const target = await walk(targetPath)
   if (target && (await isSameEntry(sourcePath, targetPath)))
     return Promise.reject('ENOTSUP')
+
+  if (options?.overwrite) {
+    if (!(handle instanceof FileSystemFileHandle))
+      return Promise.reject('EISDIR')
+    // Check support before creating a first-install destination.
+    if (target instanceof FileSystemDirectoryHandle)
+      return Promise.reject('EISDIR')
+    if (typeof (target ?? handle).createWritable !== 'function')
+      return Promise.reject('ENOTSUP')
+    return publishStagedFile(sourcePath, targetPath)
+  }
 
   if (handle instanceof FileSystemFileHandle) {
     await cp(sourcePath, targetPath)

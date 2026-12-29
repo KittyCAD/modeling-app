@@ -77,7 +77,7 @@ export interface IZooDesignStudioFS {
   rename: (
     src: string,
     dest: string,
-    options?: any
+    options?: { overwrite: true }
     // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
   ) => Promise<void | undefined>
   writeFile: (

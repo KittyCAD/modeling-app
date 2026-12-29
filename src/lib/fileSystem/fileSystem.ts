@@ -137,7 +137,8 @@ export interface FileSystemService {
   readonly remove: (path: string) => Effect.Effect<void, FileSystemError>
   readonly rename: (
     source: string,
-    destination: string
+    destination: string,
+    options?: { overwrite: true }
   ) => Effect.Effect<void, FileSystemError>
 }
 
@@ -336,11 +337,11 @@ export function makeFileSystem(backing: IZooDesignStudioFS): FileSystemService {
       tryBacking('remove', path, () =>
         backing.rm(path, { recursive: true })
       ).pipe(Effect.asVoid),
-    rename: (source, destination) =>
+    rename: (source, destination, options) =>
       tryBacking(
         'rename',
         source,
-        () => backing.rename(source, destination),
+        () => backing.rename(source, destination, options),
         destination
       ).pipe(Effect.asVoid),
   }

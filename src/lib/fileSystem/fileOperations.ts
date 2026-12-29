@@ -228,8 +228,15 @@ const makeFileOperations = (
         validateMutation(path, backingFileSystem.makeDirectory(path)),
       remove: (path: string) =>
         validateMutation(path, backingFileSystem.remove(path)),
-      rename: (source: string, destination: string) =>
-        validateMutation(source, backingFileSystem.rename(source, destination)),
+      rename: (
+        source: string,
+        destination: string,
+        options?: { overwrite: true }
+      ) =>
+        validateMutation(
+          source,
+          backingFileSystem.rename(source, destination, options)
+        ),
       copy: (source: string, destination: string, overwrite?: boolean) =>
         validateMutation(
           destination,
@@ -596,7 +603,7 @@ const makeFileOperations = (
         coordinateMutation(
           [source, destination],
           options?.overwrite
-            ? fileSystem.rename(source, destination)
+            ? fileSystem.rename(source, destination, options)
             : renameEntry(fileSystem, backing, source, destination)
         ),
     })
