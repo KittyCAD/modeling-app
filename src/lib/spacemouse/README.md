@@ -12,9 +12,10 @@ SpaceMouse navigation for local Modeling views.
    access, allow it. Adjust navigation mode, sensitivity, and axes in 3DxWare.
 
 SpaceMouse connects automatically on desktop and in browsers with loopback
-permission. If permission is undecided, connection starts on the first viewport
-click. After starting 3DxWare or changing browser permissions, reopen the model
-or toggle SpaceMouse to retry.
+permission. If permission is undecided, click the viewport to connect.
+SpaceMouse retries automatically when 3DxWare is unavailable or disconnects.
+If you previously denied loopback access, allow it in the browser's site settings
+and reopen the model.
 
 Browsers require trust in the driver's local certificate. On macOS, Electron can
 also accept the exact, unexpired certificate installed by 3DxNLServer at

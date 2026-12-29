@@ -185,6 +185,57 @@ describe('SpaceMouse connection', () => {
     controller.dispose()
   })
 
+  it('retries when 3DxWare starts late and cancels pending retries on disposal', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(isDesktop).mockReturnValue(true)
+    const { controller } = setupController()
+    const initialConnection = controller.autoConnect()
+    const first = await waitForFakeDriver()
+
+    await vi.advanceTimersByTimeAsync(6_000)
+    await initialConnection
+    expect(first.close).toHaveBeenCalledOnce()
+    expect(FakeDriver.instances).toHaveLength(2)
+
+    const retry = FakeDriver.instances[1]
+    retry.client.onConnect()
+    retry.client.on3dmouseCreated()
+    await Promise.resolve()
+    retry.client.onDisconnect('Driver stopped')
+    expect(vi.getTimerCount()).toBe(1)
+    controller.dispose()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('reconnects after losing the browser driver while loopback permission is granted', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const query = vi.fn().mockResolvedValue({ state: 'granted' })
+    vi.stubGlobal('navigator', { permissions: { query } })
+    const { controller } = setupController()
+    const connection = controller.autoConnect()
+    const first = await waitForFakeDriver()
+    first.client.onConnect()
+    first.client.on3dmouseCreated()
+    await connection
+
+    first.client.onDisconnect('Driver stopped')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(FakeDriver.instances).toHaveLength(2)
+    const retry = FakeDriver.instances[1]
+    retry.client.onConnect()
+    retry.client.on3dmouseCreated()
+    await Promise.resolve()
+
+    query.mockResolvedValue({ state: 'denied' })
+    retry.client.onDisconnect('Driver stopped')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(query).toHaveBeenCalledTimes(3)
+    expect(FakeDriver.instances).toHaveLength(2)
+    controller.dispose()
+  })
+
   it('skips streamed views', async () => {
     vi.mocked(isDesktop).mockReturnValue(true)
     const { controller, controls } = setupController()
