@@ -45,13 +45,19 @@ function report(code: string) {
   }
 }
 
-const benchRoller = readFileSync('e2e/fixtures/bench-roller/main.kcl', 'utf8')
 const carWheel = readFileSync(
   'public/kcl-samples/car-wheel-assembly/main.kcl',
   'utf8'
 )
 
-it('counts five Bench Roller parts and updates only the bracket when it is cloned', () => {
+it('counts five imported parts and updates only the cloned bracket', () => {
+  const assembly = `@settings(kclVersion = 3.0)
+import "base-plate.kcl" as basePlate
+import "support-bracket.kcl" as bracket
+import "idler-roller.kcl" as roller
+import "axle-pin.kcl" as axle
+import "spacer-collar.kcl" as spacer
+rightBracket = clone(bracket) |> translate(x = 27mm)`
   const quantities = {
     'base-plate.kcl': 1,
     'support-bracket.kcl': 2,
@@ -59,15 +65,15 @@ it('counts five Bench Roller parts and updates only the bracket when it is clone
     'axle-pin.kcl': 1,
     'spacer-collar.kcl': 1,
   }
-  expect(report(benchRoller)).toEqual({ quantities, total: 6 })
-  expect(report(benchRoller + '\nspare = clone(bracket)')).toEqual({
+  expect(report(assembly)).toEqual({ quantities, total: 6 })
+  expect(report(assembly + '\nspare = clone(bracket)')).toEqual({
     quantities: { ...quantities, 'support-bracket.kcl': 3 },
     total: 7,
   })
 })
 
 it('shows an empty BOM for a modeled part with no imports', () => {
-  const part = readFileSync('e2e/fixtures/bench-roller/axle-pin.kcl', 'utf8')
+  const part = readFileSync('public/kcl-samples/bracket/main.kcl', 'utf8')
   expect(report(part)).toEqual({ quantities: {}, total: 0 })
 })
 
@@ -255,9 +261,8 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       .find((c) => c.id === areaId)!
     const execute = vi.spyOn(capability, 'execute')
     const editors = registry.required(editorsService)
-    const editor = requireSuccess(
-      editors.openEditor(`${mount}/main.kcl`, benchRoller)
-    )
+    const code = '@settings(kclVersion = 3.0)\nimport "bracket.kcl"'
+    const editor = requireSuccess(editors.openEditor(`${mount}/main.kcl`, code))
     const active = presentation(editors, editor)
     const surfaces = (visible: boolean) => (
       <WorkspaceHost
@@ -277,20 +282,20 @@ it('shares a calculation across visible BOM Areas, catches up after hidden edits
       />
     )
     const { rerender } = render(surfaces(true))
-    expect(await screen.findAllByText('5 parts · 6 pieces')).toHaveLength(2)
+    expect(await screen.findAllByText('1 part · 1 piece')).toHaveLength(2)
     expect(execute).toHaveBeenCalledTimes(1)
     rerender(surfaces(false))
     await act(async () => {
       editor.dispatch({
         changes: {
-          from: benchRoller.length,
+          from: code.length,
           insert: '\nspare = clone(bracket)',
         },
       })
     })
     expect(execute).toHaveBeenCalledTimes(1)
     rerender(surfaces(true))
-    expect(await screen.findAllByText('5 parts · 7 pieces')).toHaveLength(2)
+    expect(await screen.findAllByText('1 part · 2 pieces')).toHaveLength(2)
     expect(execute).toHaveBeenCalledTimes(2)
     const replace = (code: string) =>
       act(() => {
