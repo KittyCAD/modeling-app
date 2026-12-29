@@ -12,10 +12,8 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  type ChatActivity,
-  useChatProject,
-} from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import type { ChatActivity } from '@src/lib/zookeeper/chatActivity'
+import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
@@ -762,6 +760,46 @@ it('leaves no conversation request for a later tab visit after reselecting the o
     store.visitEmpty()
   }
 })
+
+it.each(['queued', 'running'])(
+  'keeps a prompt %s during a delayed switch within its project',
+  async (status) => {
+    const { path, queue, hasPendingWork } = gearChat()
+    queue.value = []
+    const pending = Promise.withResolvers<undefined>()
+    const visit = testNavigation(
+      [{ path: '/local/*', loader: () => pending.promise }],
+      { initialEntries: ['/home'] }
+    )
+    const disconnect = router.connect(
+      visit.navigate,
+      visit.navigation.cancelPending
+    )
+    try {
+      const { result } = renderHook(useRecentChatNavigation)
+      const opening = result.current.openChat(
+        {
+          id: 'gear',
+          name: 'Gear',
+          source: 'local',
+          status: 'local',
+          localProjectPath: path,
+          readWriteAccess: true,
+        },
+        'older'
+      )
+      if (status === 'queued') queue.value = [{ preparationFailed: false }]
+      else hasPendingWork.value = true
+      pending.resolve(undefined)
+      expect(await opening).toBe(false)
+      expect(sessions.selection.peek()).toBeUndefined()
+    } finally {
+      disconnect()
+      visit.dispose()
+      router.connect(navigate)
+    }
+  }
+)
 
 it('only opens the running chat when the destination project is busy', () => {
   const project = { localProjectPath: '/Plate' }

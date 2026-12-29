@@ -3,7 +3,11 @@ import {
   revealEditorArea,
   openAndRevealArea,
 } from '@src/lib/workspaces/automation'
-import { type Arrangement, revealDefaultArea } from '@src/lib/workspaces/layout'
+import {
+  type Arrangement,
+  revealArea,
+  revealDefaultArea,
+} from '@src/lib/workspaces/layout'
 import type {
   AreaContext,
   AreaContribution,
@@ -40,8 +44,12 @@ export function useAreaReveal(
   const fromEditor = request === file
   useLayoutEffect(() => {
     if (!arrangement || !area || !request?.consume()) return
-    if ('keepVisible' in request && request.keepVisible) {
-      const next = revealDefaultArea(arrangement, area.id)
+    if (request === navigation && navigation.keepVisible) {
+      const layout = revealDefaultArea(arrangement, area.id)
+      const next =
+        navigation.alsoReveal && !arrangement.arranging.peek()
+          ? revealArea(layout, navigation.alsoReveal)
+          : layout
       if (next !== arrangement.get()) arrangement.set(next)
       return
     }
@@ -49,5 +57,5 @@ export function useAreaReveal(
       ? revealEditorArea(arrangement, area)
       : openAndRevealArea(arrangement, area)
     if (isErr(result)) toast.error(result.message)
-  }, [arrangement, area, request, fromEditor])
+  }, [arrangement, area, request, navigation, fromEditor])
 }

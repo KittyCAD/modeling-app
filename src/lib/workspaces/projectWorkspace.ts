@@ -337,14 +337,19 @@ export function createProjectWorkspace(
         return
       }
       if (published?.key === location.key && published.href === href) return
-      published = { key: location.key, href }
+      const update = { key: location.key, href }
+      published = update
 
       void Promise.resolve(
         navigate(
           { ...location, search: '?' + merged.toString() },
           {
             replace: true,
-            refreshOf: location.key,
+            refreshIf: () =>
+              published === update &&
+              selection.peek().key === location.key &&
+              projects.currentSession.peek() === opening &&
+              !opening.signal.aborted,
             state: {
               ...location.state,
               replaceProject: undefined,

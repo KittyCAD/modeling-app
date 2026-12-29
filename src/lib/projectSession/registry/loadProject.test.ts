@@ -7,6 +7,8 @@ import {
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
 import { testNavigation } from '@src/test-setup/navigation'
+import { restoreVisit, visitFor } from '@src/lib/navigation/visit'
+import { entryFor } from '@src/lib/navigation/entry'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import type { ProjectSettingsTarget } from '@src/lib/settings/project'
@@ -825,7 +827,7 @@ describe('cloud project loader', () => {
     }
   )
 
-  it.each(['Recent', 'tab', 'close neighbor'])(
+  it.each(['Recent', 'tab', 'close neighbor', 'Back'])(
     'returns to a Design chat via %s after its reply replaces the remembered file',
     async (via) => {
       const { app, registry, projects, loadTab, readFile } =
@@ -877,6 +879,12 @@ describe('cloud project loader', () => {
         const other = tabs.activeId.peek()
         await tabs.closeTab()
         expect(tabs.items.peek().some((item) => item.id === other)).toBe(false)
+      } else if (via === 'Back') {
+        const restored = restoreVisit(
+          visitFor(entryFor(href, router.entry, state))
+        )
+        if (!restored) throw new Error('Missing history entry')
+        await router.navigation.select(restored, 'POP')
       } else await router.navigate(href, { state })
       expect(router.navigation.presentation.peek()?.failure).toBeUndefined()
       expect(router.entry.state?.workspaceTabId).toBe(tabId)

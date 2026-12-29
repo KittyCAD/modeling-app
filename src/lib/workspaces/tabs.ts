@@ -280,6 +280,7 @@ export function createWorkspaceTabs(
         areaId: string
         requestId: string
         keepVisibleIn?: string
+        alsoReveal?: string
       }
     | undefined
   const layouts = new Map<string, Map<string, Arrangement>>()
@@ -415,7 +416,7 @@ export function createWorkspaceTabs(
     requestArea(
       href: string,
       areaId: string,
-      options?: { keepVisibleIn: string }
+      options?: { keepVisibleIn: string; alsoReveal?: string }
     ) {
       pendingReveal = {
         href,
@@ -449,6 +450,7 @@ export function createWorkspaceTabs(
       const request = pendingReveal
       return {
         areaId: request.areaId,
+        alsoReveal: request.alsoReveal,
         keepVisible: !!request.keepVisibleIn,
         consume() {
           if (

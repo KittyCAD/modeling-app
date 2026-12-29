@@ -147,18 +147,21 @@ it('keeps the resource path and restores private history only on the original vi
 
 it('discards a pending traversal when a newer selection wins', async () => {
   const { filter, service, load } = await setup('/?ui.filter=previous')
-  const previous = history.state
   await service.navigate('/home?job=123')
   filter.value = 'current'
   const pending = Promise.withResolvers<undefined>()
   load.mockReturnValueOnce(pending.promise)
-  window.dispatchEvent(new PopStateEvent('popstate', { state: previous }))
+  history.back()
+  await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(3))
+  expect(location.search).toBe('?ui.filter=previous')
   expect(filter.value).toBe('current')
   await service.navigate('/home?job=456')
   pending.resolve(undefined)
   await pending.promise
   expect(filter.value).toBe('current')
-  expect(location.search).toBe('?job=456&ui.filter=current')
+  await vi.waitFor(() =>
+    expect(location.search).toBe('?job=456&ui.filter=current')
+  )
   filter.value = 'updated'
   expect(location.search).toBe('?job=456&ui.filter=updated')
 })

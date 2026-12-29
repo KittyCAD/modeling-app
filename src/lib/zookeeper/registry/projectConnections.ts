@@ -7,6 +7,8 @@ import {
   type ReadonlySignal,
 } from '@preact/signals-core'
 import { reportRejection } from '@src/lib/trap'
+import { chatBlocker } from '@src/lib/zookeeper/chatActivity'
+import toast from 'react-hot-toast'
 import type { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
 import type {
   createZookeeperSessionController,
@@ -230,13 +232,18 @@ export function createProjectConnections(
         },
         { once: true }
       )
-      // A retained controller has already read its initial conversation.
+      // A prompt can arrive after selection, before this presentation attaches.
       const requested = deps.initialConversationId
-      if (retained && requested !== undefined) {
+      if (
+        retained &&
+        requested !== undefined &&
+        requested !== retained.controller.currentConversationId.peek()
+      ) {
         const controller = retained.controller
-        if (requested === null) await controller.startConversation()
-        else if (requested !== controller.currentConversationId.peek())
-          await controller.openConversation(requested)
+        const reason = chatBlocker(controller)
+        if (reason) toast(reason, { id: 'zookeeper-new-chat' })
+        else if (requested === null) await controller.startConversation()
+        else await controller.openConversation(requested)
       }
       return entry.controller
     },

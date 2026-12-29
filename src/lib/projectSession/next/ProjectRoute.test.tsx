@@ -14,6 +14,11 @@ import {
   testNavigation,
 } from '@src/test-setup/navigation'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import {
+  createComposerSessions,
+  homeComposerPrompts,
+} from '@src/lib/zookeeper/registry/composer'
 import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
@@ -79,6 +84,7 @@ import projectExplorer from '@src/lib/projectExplorer/registry'
 import workspaces, { presets } from '@src/lib/workspaces/registry'
 import {
   navigationFacet,
+  type AreaContribution,
   workspaceAreasFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
@@ -145,6 +151,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -4554,6 +4561,72 @@ describe('project screen', () => {
     ])
     router.dispose()
   })
+  it('reveals the saved chat in a collapsed Design pane after leaving a Design draft', async ({
+    onTestFinished,
+  }) => {
+    const sessions = createComposerSessions()
+    await services.replace(menuEntries, [
+      modelingArea,
+      provide(homeComposerPrompts, sessions),
+      contribute(
+        workspaceAreasFacet,
+        (): AreaContribution => ({
+          id: 'ttc',
+          scope: 'project',
+          label: 'Zookeeper',
+          icon: 'sparkles',
+          Component: () => <p>Project conversation</p>,
+        })
+      ),
+    ])
+    const path = '/projects/Bracket'
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: path + '/main.kcl', children: null },
+    ])
+    const projects = services.required(projectSessionService)
+    const router = testNavigation(
+      createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=modeling',
+        ],
+        loadProject: (_, input) =>
+          loadRouteEditor(
+            projects.openProject(session.project.peek(), { reuse: true }),
+            input
+          ),
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    const tabs = services.required(workspaceTabsService)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Collapse Zookeeper' })
+    )
+    const original = tabs.activeId.peek()
+    await act(() => tabs.openGlobal({ kind: 'designDraft' }))
+    const { result } = renderHook(useRecentChatNavigation)
+    expect(result.current.inDesignDraft).toBe(true)
+    await act(async () => {
+      await result.current.openChat(
+        {
+          id: 'bracket',
+          name: 'Bracket',
+          source: 'local',
+          status: 'local',
+          localProjectPath: path,
+          readWriteAccess: true,
+        },
+        'older'
+      )
+    })
+    expect(tabs.activeId.peek()).toBe(original)
+    expect(sessions.selection.peek()?.conversationId).toBe('older')
+    expect(screen.getByText('Project conversation')).toBeVisible()
+  })
+
   it.for(['home.preview', 'modeling'])(
     'keeps the requested visit when a reply replaces the displayed file in %s',
     async (workspace, { onTestFinished }) => {
@@ -4623,6 +4696,68 @@ describe('project screen', () => {
       ).toBe('Plate')
     }
   )
+
+  it('keeps the original file if a rename is undone before a switch is canceled', async ({
+    onTestFinished,
+  }) => {
+    await services.replace(menuEntries, [modelingArea])
+    const projects = services.required(projectSessionService)
+    const editors = services.required(editorsService)
+    const root = '/projects/Bracket/'
+    const first = openProject(
+      'Bracket',
+      ['part.kcl', 'main.kcl'].map((name) => ({
+        name,
+        path: root + name,
+        children: null,
+      }))
+    )
+    const pending = Promise.withResolvers<undefined>()
+    const router = testNavigation(
+      [
+        {
+          scope: projectScope,
+          element: <ProjectShell inputs={inputs()} session={first} />,
+        },
+        { path: '/slow', loader: () => pending.promise },
+      ],
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?file=part.kcl&workspace=modeling',
+        ],
+        loadProject: (_, input) => loadRouteEditor(first, input),
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(
+      <TestView service={services.required(routerService)} router={router} />
+    )
+    await screen.findByRole('region', { name: 'Modeling' })
+    const editor = editors.editors.peek()[0]
+    const switching = router.navigate('/slow')
+    const rename = (from: string, to: string) =>
+      act(async () => {
+        editors.setSource(editor.id, root + to)
+        requireSuccess(
+          projects.applyFileMutation(first, {
+            type: 'renamed',
+            source: root + from,
+            destination: root + to,
+          })
+        )
+      })
+    await rename('part.kcl', 'renamed.kcl')
+    await rename('renamed.kcl', 'part.kcl')
+    await act(async () => {
+      router.navigation.cancelPending()
+      pending.resolve(undefined)
+      await switching
+    })
+    expect(router.navigation.presentation.peek()?.failure).toBeUndefined()
+    expect(router.entry.search).toContain('file=part.kcl')
+    const pane = await screen.findByRole('region', { name: 'Modeling' })
+    expect(within(pane).getByText('part.kcl')).toBeVisible()
+  })
 
   it('preserves unsaved Home edits when the background reply finishes before autosave', async ({
     onTestFinished,

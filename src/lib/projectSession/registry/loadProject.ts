@@ -8,7 +8,11 @@ import type {
 } from '@src/lib/projectSession/address'
 import { openProject } from '@src/lib/projectSession/registry/openProject'
 import { resolveNavigation } from '@src/lib/workspaces/navigation'
-import { navigationFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  navigationFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { type LoadInput, redirect } from '@src/lib/navigation/navigation'
 import { PATHS } from '@src/lib/navigation/paths'
 import { cloudProjectSignIn } from '@src/lib/cloudProjects/registry/signIn'
@@ -17,7 +21,7 @@ import { cloudProjectSignIn } from '@src/lib/cloudProjects/registry/signIn'
 export async function loadProject(
   app: App,
   project: ProjectAddress,
-  { url, signal, state }: LoadInput
+  { url, signal, state, traversal }: LoadInput
 ) {
   const versionId = url.searchParams.get('version') ?? undefined
   let source: ProjectSource
@@ -44,10 +48,23 @@ export async function loadProject(
     app.registry.get(navigationFacet)
   )
   if (problem) return Promise.reject(new Error(problem))
-  // A tab resumes its last file if it still exists. Pasted links
-  // never carry this in-process preference and must open the exact file.
+  // Only a live tab for this project and revision can resume a stale file
+  // during Back or Forward. Pasted URLs remain strict.
+  function returningToTab() {
+    if (state?.resumeTabFile === true) return true
+    if (!traversal || !state?.workspaceTabId) return false
+    const tab = app.registry
+      .optional(workspaceTabsService)
+      ?.items.peek()
+      .find((item) => item.id === state.workspaceTabId)
+    return (
+      tab?.scope === 'project' &&
+      tab.opening ===
+        app.registry.required(projectSessionService).findRetained(source)
+    )
+  }
   const target: ProjectTarget =
-    state?.resumeTabFile === true && requested.kind === 'file'
+    requested.kind === 'file' && returningToTab()
       ? { kind: 'entrypoint', preferredFile: requested.path }
       : requested
   // Load the canvas before the project is shown, so it doesn't flash a spinner.

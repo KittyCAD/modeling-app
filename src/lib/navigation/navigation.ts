@@ -17,6 +17,7 @@ export type LoadInput = {
   url: URL
   signal: AbortSignal
   state?: Entry['state']
+  traversal?: boolean
 }
 export type LoadResult = undefined | { redirect: string }
 export type Load = (input: LoadInput) => LoadResult | Promise<LoadResult>
@@ -153,6 +154,7 @@ export function createNavigation(
           result = await load({
             url,
             state: entry.state,
+            traversal: change === 'POP',
             signal: AbortSignal.any([signal, lifetime.signal]),
           })
         } finally {
@@ -223,16 +225,19 @@ export function createNavigation(
   }
   function navigate(to: Destination | number, options?: NavigationOptions) {
     if (typeof to === 'number') return history.go(to)
-    if (options?.refreshOf) {
-      if (options.refreshOf !== presentation.peek()?.entry.key) return
+    if (options?.refreshIf) {
+      if (!options.refreshIf()) return
       if (pending) {
         // Only refresh the outgoing address if the user stays on that visit.
         deferredRefresh = () => navigate(to, options)
         return
       }
     }
+    const displayed = presentation.peek()?.entry
+    // Superseding a traversal also abandons the address the browser moved to.
+    if (displayed && cancellable?.change === 'POP') history.restore(displayed)
     return select(
-      entryFor(to, presentation.peek()?.entry ?? initial, options?.state),
+      entryFor(to, displayed ?? initial, options?.state),
       options?.replace ? 'REPLACE' : 'PUSH',
       0,
       options?.onCommit

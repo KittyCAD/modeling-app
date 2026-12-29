@@ -1,6 +1,8 @@
 import type { KclManager } from '@src/lang/KclManager'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
+import { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
 import { createNotifications } from '@src/lib/notifications/notifications'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -384,6 +386,7 @@ function createHarness({
   return {
     actor,
     dirty,
+    dependencies,
     readFile,
     savedRevision,
     applyEdits: dependencies.projectOperations.applyEdits,
@@ -561,6 +564,48 @@ describe('Zookeeper session controller', () => {
         },
       })
     )
+  })
+
+  it('preserves a prompt queued after a chat switch starts but before the connection reattaches', async () => {
+    const { controller, dependencies, actor } = createHarness({
+      scoped: true,
+      actorContext: { conversationId: 'current', awaitingResponse: true },
+      storeGet: Promise.resolve('current'),
+      savedHistory: ['older', 'current'],
+    })
+    const connections = createProjectConnections(new ProjectWriteLocks())
+    onTestFinished(() => connections.dispose())
+    const attach = (initialConversationId?: string) =>
+      connections.connect(
+        {
+          ...dependencies,
+          background: undefined,
+          projectHost: {
+            identity: () => dependencies.projectReference,
+            project: () => dependencies.projectReference,
+            activeEditor: () => undefined,
+            activeFile: () => undefined,
+            activeSource: () => undefined,
+          },
+          savedRevision: () => undefined,
+          refreshOpening: async () => {},
+          initialConversationId,
+        },
+        () => controller,
+        new AbortController().signal,
+        () => () => {}
+      )
+    await attach()
+    const loading = Promise.withResolvers<undefined>()
+    const opening = loading.promise.then(() => attach('older'))
+    controller.sendOrQueue('keep this edit', undefined, [])
+    expect(controller.queue.peek()).toHaveLength(1)
+    loading.resolve(undefined)
+    await opening
+    expect(controller.queue.peek()).toMatchObject([{ text: 'keep this edit' }])
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)
+    ).toHaveLength(0)
   })
 
   it('connects only to the saved chat selected while project history loads', async () => {

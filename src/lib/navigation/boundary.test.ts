@@ -351,6 +351,43 @@ it('preserves the prior visit when reselecting the displayed tab during Back', a
   )
 })
 
+it.each(['fails', 'is canceled'])(
+  'restores the displayed visit if a chat supersedes Back and then %s',
+  async (outcome) => {
+    const loading = Promise.withResolvers<undefined>()
+    const other = Promise.withResolvers<undefined>()
+    const loader = vi.fn<NonNullable<Screen['loader']>>()
+    const { service, navigation } = mount('/home', [
+      { path: '/first', loader },
+      { path: '/other', loader: () => other.promise },
+    ])
+    await service.navigate('/first')
+    const first = history.state
+    await service.navigate('/current')
+    const current = history.state
+    loader.mockReturnValueOnce(loading.promise)
+    const go = vi.spyOn(history, 'go').mockImplementation(() => {
+      history.replaceState(current, '', '/current')
+      pop(current)
+    })
+    history.replaceState(first, '', '/first')
+    pop(first)
+    const selectChat = vi.fn()
+    const switching = service.navigate('/other', { onCommit: selectChat })
+    if (outcome === 'fails') other.reject(new Error('Missing chat project'))
+    else {
+      service.cancelPending()
+      other.resolve(undefined)
+    }
+    loading.resolve(undefined)
+    await switching
+    expect(selectChat).not.toHaveBeenCalled()
+    expect(navigation.presentation.peek()?.entry.pathname).toBe('/current')
+    expect(location.pathname).toBe('/current')
+    expect(go).toHaveBeenCalledExactlyOnceWith(1)
+  }
+)
+
 it('shows why a chat visit failed while keeping the original project selected', async () => {
   const error = vi.spyOn(toast, 'error')
   const { service, navigation } = mount('/project/first', [
@@ -373,12 +410,12 @@ it('refreshes only the last replacement file if the user cancels the switch', as
   const { service, navigation, push } = mount('/project/first?file=part.kcl', [
     { path: '/slow', loader: () => pending.promise },
   ])
-  const refreshOf = service.selection.peek().key
+  const key = service.selection.peek().key
   const switching = service.navigate('/slow')
   for (const file of ['middle.kcl', 'last.kcl']) {
     await service.navigate('/project/first?file=' + file, {
       replace: true,
-      refreshOf,
+      refreshIf: () => service.selection.peek().key === key,
     })
   }
   expect(location.search).toBe('?file=part.kcl')

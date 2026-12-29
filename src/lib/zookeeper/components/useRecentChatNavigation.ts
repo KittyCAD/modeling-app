@@ -27,10 +27,8 @@ import {
 } from '@src/lib/zookeeper/registry/contract'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
-import {
-  useChatProject,
-  type ChatActivity,
-} from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import { chatBlocker, type ChatActivity } from '@src/lib/zookeeper/chatActivity'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import {
   chatDestination,
@@ -46,15 +44,6 @@ type ChatRequest =
   | { kind: 'picker' }
   | { kind: 'draft' }
   | { kind: 'conversation'; conversationId: string }
-
-function blocker(controller?: ChatActivity, savedChatProjectPath?: string) {
-  if (controller?.queue.peek().length)
-    return 'Finish or remove queued messages before starting a new chat.'
-  if (savedChatProjectPath && savedChatProjectPath !== controller?.projectPath)
-    return
-  if (controller?.hasPendingWork.peek())
-    return 'Wait for Zookeeper to finish or stop the current response first.'
-}
 
 function explain(reason: string) {
   toast(reason, { id: 'zookeeper-new-chat' })
@@ -93,7 +82,8 @@ export function useRecentChatNavigation() {
   }
   async function openProject(
     project: ChatProject,
-    action: ChatRequest | { kind: 'send'; prompt: HomePrompt }
+    action: ChatRequest | { kind: 'send'; prompt: HomePrompt },
+    destinationBlocker?: () => string | undefined
   ) {
     if (!tabs || !router || !sessions) return false
     const conversationId =
@@ -131,6 +121,7 @@ export function useRecentChatNavigation() {
             ...destination.state,
             revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
               keepVisibleIn: home ? 'home.preview' : 'modeling',
+              alsoReveal: 'ttc',
             }),
           }
         : destination.state
@@ -138,11 +129,16 @@ export function useRecentChatNavigation() {
     await router.navigate(destination.href, {
       state,
       onCommit: () => {
+        const reason = destinationBlocker?.()
+        if (reason) {
+          explain(reason)
+          return
+        }
         sessions.select(project, conversationId)
-        reveal('ttc')
         opened = true
       },
     })
+    if (opened && action.kind === 'picker') reveal('ttc')
     return opened
   }
   async function openDesignDraft() {
@@ -170,7 +166,7 @@ export function useRecentChatNavigation() {
     const reason =
       source &&
       !sameChat(source) &&
-      blocker(source, action.kind === 'conversation' ? path : undefined)
+      chatBlocker(source, action.kind === 'conversation' ? path : undefined)
     if (reason) return explain(reason)
     if (!project) {
       if (action.kind === 'draft' && (draftTab || !home))
@@ -210,12 +206,17 @@ export function useRecentChatNavigation() {
         ? { kind: 'cloud' as const, id: project.remoteProjectId }
         : undefined
     if (!ref) return false
-    const target =
-      path && registry.optional(projectConnectionsService)?.forPath(path)
-    const blocked =
-      target && target !== source && !sameChat(target) && blocker(target)
+    function destinationBlocker() {
+      if (!path) return
+      const current = chat?.controller.peek()
+      const target =
+        registry.optional(projectConnectionsService)?.forPath(path) ??
+        (current?.projectPath === path ? current : undefined)
+      if (target && !sameChat(target)) return chatBlocker(target)
+    }
+    const blocked = destinationBlocker()
     if (blocked) return explain(blocked)
-    return openProject(ref, action)
+    return openProject(ref, action, destinationBlocker)
   }
   function open(
     project?: HomeProjectEntry,
@@ -236,7 +237,7 @@ export function useRecentChatNavigation() {
       return destination === 'current'
         ? 'This project is not available for a new chat.'
         : undefined
-    return blocker(controller)
+    return chatBlocker(controller)
   }
   function newProjectDraft() {
     pending.current?.()
