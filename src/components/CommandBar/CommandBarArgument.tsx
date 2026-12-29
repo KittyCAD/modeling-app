@@ -1,3 +1,4 @@
+import { commandModel } from '@src/components/CommandBar/commandModel'
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
 import CommandBarBasicInput from '@src/components/CommandBar/CommandBarBasicInput'
 import CommandBarCameraInput from '@src/components/CommandBar/CommandBarCameraInput'
@@ -75,7 +76,8 @@ function ArgumentInput({
   onSubmit: (event: any) => void
 }) {
   const app = useApp()
-  const executingEditor = app.project?.executingEditor.value
+  const command = app.commands.useState().context.selectedCommand
+  const executingEditor = commandModel(command)
   switch (arg.inputType) {
     case 'camera':
       return executingEditor ? (

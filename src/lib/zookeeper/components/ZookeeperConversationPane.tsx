@@ -25,7 +25,7 @@ import {
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -33,7 +33,7 @@ export const ZookeeperConversationPane = (props: {
   composer?: ZookeeperConversationProps['composer']
   controller: ZookeeperSessionController
   canMigrateKcl?: boolean
-  selectionRanges: ModelingMachineContext['selectionRanges'] | null
+  selectionRanges: Selections | null
   zookeeperMode: SettingsType['app']['zookeeperMode']
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
 }) => {

@@ -1,3 +1,7 @@
+import type { ModelingController } from '@src/lib/kcl/modeling/interaction'
+import type { ModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
+import { jsAppSettings } from '@src/lib/settings/settingsUtils'
+import { reportRejection } from '@src/lib/trap'
 import type RustContext from '@src/lib/rustContext'
 
 type NativeSketch = Pick<
@@ -64,4 +68,48 @@ export function createCheckpointReplay(native: NativeSketch) {
     }
   }
   return { restore, invalidate }
+}
+
+/** Serialize history restores for this document while its sketch still owns the native model. */
+export function bindSketchReplay(
+  document: ModelingDocumentAdapter,
+  getController: () => ModelingController | undefined,
+  rustContext: RustContext,
+  programFor: (code: string) => ProgramInput[0] | null,
+  sketchExecuted: (successful: boolean) => void
+) {
+  let pending = Promise.resolve()
+  const transactions = document.bind((code, id, live) => {
+    const controller = getController()
+    const sketch = controller?.sketch.peek()
+    if (!controller || !sketch || !controller.sketching.peek()) return
+    const current = () =>
+      getController() === controller &&
+      live() &&
+      controller.sketch.peek() === sketch
+    pending = pending
+      .then(async () => {
+        if (!current()) return
+        const data = await rustContext.checkpointReplay.restore(id, {
+          current,
+          source: () => code,
+          rebuild: async () => {
+            const program = programFor(code)
+            if (program)
+              return [program, jsAppSettings(rustContext.settingsActor)]
+          },
+        })
+        if (!current() || data === undefined) return
+        if (id === null) sketchExecuted(data !== 'exit')
+        if (data === 'exit') {
+          controller.send({ type: 'Exit sketch' })
+          return
+        }
+        document.checkpointId = data.checkpointId
+        controller.send({ type: 'update sketch outcome', data })
+      })
+      .catch(reportRejection)
+  })
+
+  return { transactions, flush: () => pending }
 }

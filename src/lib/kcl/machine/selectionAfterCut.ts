@@ -1,7 +1,7 @@
 import { getPrimitiveEdgeSelections } from '@src/lang/modifyAst/edges'
 import { removeEnginePrimitiveSelectionFromSelections } from '@src/lib/selections'
 import { selectionV2Equals } from '@src/lang/queryAst'
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 /** A new Fillet or Chamfer consumes only the edges it used. Keep any

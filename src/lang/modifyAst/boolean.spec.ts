@@ -1,5 +1,5 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
-import type { KclManager } from '@src/lang/KclManager'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import {
   addIntersect,
@@ -20,7 +20,7 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let kclManagerInThisFile: KclManager = null!
+let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 let rustContextInThisFile: RustContext = null!
 
 setupEngineTestWorld(
@@ -37,7 +37,7 @@ async function getSolidsAndTools(
   solidIds: number[],
   toolIds: number[],
   instance: ModuleType,
-  kclManager: KclManager
+  kclManager: EngineTestWorld['kclManager']
 ) {
   const { artifactGraph, ast } = await getAstAndArtifactGraph(
     code,
@@ -270,7 +270,7 @@ extrude002 = extrude(profile002, length = -1)`
       solidIds: number[],
       toolIds: number[],
       instance: ModuleType,
-      kclManager: KclManager,
+      kclManager: EngineTestWorld['kclManager'],
       rustContext: RustContext
     ) {
       const { ast, artifactGraph, solids, tools } = await getSolidsAndTools(

@@ -1,5 +1,5 @@
-import { ZookeeperExtraInputs } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ConversationQuestionPreview } from '@src/lib/zookeeper/components/ConversationQuestionPreview'
+import { ZookeeperExtraInputs } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 

@@ -1,7 +1,4 @@
-import { computed, effect, type Signal, signal } from '@preact/signals-core'
-import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
-import { KclManager } from '@src/lang/KclManager'
-import { lspService } from '@src/lang/lsp/registry/contract'
+import { type Signal, signal } from '@preact/signals-core'
 import {
   type AuthRegistryService,
   authService,
@@ -12,7 +9,6 @@ import type { ConnectionManager } from '@src/lib/engineConnection/connectionMana
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
 import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
 import { isPlaywright } from '@src/lib/isPlaywright'
-import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { setKclRuntimeFlagsOnWasm } from '@src/lib/kclRuntimeFlags'
 import { layoutService } from '@src/lib/layout/registry/contract'
 import type { LayoutService } from '@src/lib/layout/types'
@@ -20,10 +16,8 @@ import type { MachineManager } from '@src/lib/MachineManager'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { notificationsService } from '@src/lib/notifications/registry/contract'
-import type { Project } from '@src/lib/project'
 import { projectLibrariesFromSettings } from '@src/lib/projectLibraries'
-import { projectWithLibraryOwnership } from '@src/lib/projectLibraryOwnership'
-import { ZDSProject } from '@src/lib/projectSession'
+import type { ZDSProject } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import type RustContext from '@src/lib/rustContext'
@@ -33,10 +27,6 @@ import { reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { onActiveWasmInstance } from '@src/lib/wasmLifecycle'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import {
-  buildZookeeperHistoryExtension,
-  type PreparedZookeeperPatchFileReplay,
-} from '@src/lib/zookeeper/editorPlugin'
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
 import {
   UserFeaturesTransition,
@@ -62,7 +52,6 @@ import {
   type InteractionPerformanceService,
   interactionPerformanceService,
 } from '@src/registry/contracts/interactionPerformance'
-import { keymapService } from '@src/registry/contracts/keymap'
 import { machineManagerService } from '@src/registry/contracts/machineManager'
 import {
   getProjectLibraryCreateProjectOperation,
@@ -110,25 +99,6 @@ const activeWasmSlot = createSlot([], Symbol())
 type AppRegistryOptions = {
   registryOverrides?: readonly Extension[]
 }
-function zookeeperReplayChangesProjectFileSet(
-  replayFiles: readonly PreparedZookeeperPatchFileReplay[]
-) {
-  return replayFiles.some(
-    (replayFile) =>
-      replayFile.previousContent === null || replayFile.nextContent === null
-  )
-}
-function getZookeeperReplayFallbackFilePath(
-  project: ZDSProject,
-  deletedPaths: Set<string>
-) {
-  const defaultFile = project.projectIORefSignal.value.default_file
-  const candidates = [
-    defaultFile,
-    ...project.files.map((file) => file.path),
-  ].filter((path, index, paths) => paths.indexOf(path) === index)
-  return candidates.find((path) => path && !deletedPaths.has(path))
-}
 
 // The boot layer exposes the app for debugging and E2E tests.
 declare global {
@@ -160,6 +130,7 @@ export interface AppSubsystems {
   registryReady?: Promise<void>
 }
 export class App implements AppSubsystems {
+  readonly failedPluginLoads = signal<ReadonlySet<string>>(new Set())
   public get fileOperations(): FileOperationsRegistryService {
     return this.registry.required(fileOperationsService)
   }
@@ -179,13 +150,14 @@ export class App implements AppSubsystems {
   set project(newProject: ZDSProject | undefined) {
     this.projectSession.setProject(newProject)
   }
-  singletons: ReturnType<typeof this.buildSingletons>
+  replaceCrashedWasm(module: Promise<ModuleType>) {
+    this.wasmPromise = module
+  }
+
   /**
    * THE bundle of WASM, a cornerstone of our app. We use this for:
    * - settings parse/unparse
    * - KCL parsing, execution, linting, and LSP
-   *
-   * Access this through `kclManager.wasmInstance`, not directly.
    */
   wasmPromise: Promise<ModuleType>
   /** Auth system. Use `send` method to act with auth. */
@@ -267,7 +239,15 @@ export class App implements AppSubsystems {
       })
       .catch(reportRejection)
     this.syncUserFeaturesFromAuth(this.auth.actor.getSnapshot())
-    this.singletons = this.buildSingletons()
+    this.queueRegistry(() =>
+      this.registry.replace(appViewportScreenshotSlot, [
+        [
+          provide(viewportScreenshotService, {
+            capture: () => takeViewportScreenshot(undefined),
+          }),
+        ],
+      ])
+    )
     this.settings.actor.subscribe(this.syncPluginSettings)
     this.syncPluginSettingsFromCurrent()
   }
@@ -362,83 +342,6 @@ export class App implements AppSubsystems {
       }
     }
   }
-  async openProject(
-    projectIORef: Project,
-    assertCurrent: () => void = () => {}
-  ) {
-    const ownedProject = await projectWithLibraryOwnership(
-      projectIORef,
-      this.settings.get().app.libraries.current
-    )
-    assertCurrent()
-    const outgoingEditor = this.project?.executingEditor.peek()
-    if (outgoingEditor) {
-      await outgoingEditor.stopExecutionForProjectSwitch()
-      assertCurrent()
-    }
-    const projectIORefSignal = signal(ownedProject)
-    const nextProject = await ZDSProject.open(projectIORefSignal, this)
-    assertCurrent()
-    this.disposeProjectHistoryExtensions?.()
-    // We only ever allow one project to be open at a time in the app,
-    // so we gotta clean up after ourselves and close any open project.
-    this.project?.close()
-    this.project = nextProject
-
-    // These extensions make global project operations un/redoable.
-    this.disposeProjectHistoryExtensions = effect(() => {
-      const project = this.project
-      const executingEditor = project?.executingEditor.value
-      if (!project || !executingEditor) {
-        return
-      }
-      const disposeFSHistory = buildFSHistoryExtension(
-        {
-          fileOperations: this.fileOperations,
-          projectSession: this.projectSession,
-          projectLibraries: this.projectLibraries,
-        },
-        executingEditor
-      )
-      const disposeZookeeperHistory = buildZookeeperHistoryExtension({
-        fileOperations: this.fileOperations,
-        kclManager: executingEditor,
-        onCurrentFileDelete: async (deletedPaths) => {
-          const fallbackPath = getZookeeperReplayFallbackFilePath(
-            project,
-            deletedPaths
-          )
-          if (!fallbackPath) {
-            return Promise.reject(
-              new Error(
-                'Cannot replay this Zookeeper edit because no fallback KCL file is available.'
-              )
-            )
-          }
-          await project.openEditor(fallbackPath, executingEditor)
-        },
-        onActiveFileRestore: async (restoredPath, restoredContents) => {
-          await project.openEditor(
-            restoredPath,
-            executingEditor,
-            restoredContents
-          )
-        },
-        onProjectFilesReplay: async (replayFiles) => {
-          await project.syncReplayedFilesToRust(replayFiles)
-          if (zookeeperReplayChangesProjectFileSet(replayFiles)) {
-            this.projectLibraries.refreshProjects().catch(reportRejection)
-          }
-        },
-      })
-      return () => {
-        disposeFSHistory()
-        disposeZookeeperHistory()
-      }
-    })
-    return this.project
-  }
-  private disposeProjectHistoryExtensions: (() => void) | undefined = undefined
   private hasStoppedSubsystems = false
   private stopSubsystems() {
     if (this.hasStoppedSubsystems) {
@@ -447,7 +350,6 @@ export class App implements AppSubsystems {
     this.hasStoppedSubsystems = true
     this.registry.optional(projectSessionService)?.closeProject()
     this.closeLegacyProject()
-    this.singletons.kclManager.close()
     this.unsubscribeFromActiveWasmInstance?.()
     this.unsubscribeFromActiveWasmInstance = undefined
   }
@@ -456,8 +358,6 @@ export class App implements AppSubsystems {
     this.closeLegacyProject()
   }
   closeLegacyProject() {
-    this.disposeProjectHistoryExtensions?.()
-    this.disposeProjectHistoryExtensions = undefined
     this.project?.close()
     this.project = undefined
   }
@@ -688,53 +588,6 @@ export class App implements AppSubsystems {
     return false
   }
 
-  readonly failedPluginLoads = signal<ReadonlySet<string>>(new Set())
-
-  /**
-   * Keep plugin runtime state aligned with the persisted settings model.
-   *
-   * Settings stay the source of truth. Plugin toggle services are an imperative
-   * projection of settled settings, and activation policy is applied here so
-   * plugins do not mutate settings while the registry graph is being built.
-   */
-
-  /**
-   * Build the world!
-   */
-  buildSingletons() {
-    // TODO: Remove this and make the app handle no executing editor,
-    // so we don't need to stub with empty strings
-    const kclManager = new KclManager('', '', {
-      project: computed(() => this.project?.projectIORefSignal.value),
-      fileOperations: this.fileOperations,
-      textFileIO: this.projectSession.textFileIO,
-      modelingReady: () => this.project?.modelingReady ?? Promise.resolve(),
-      projectSession: this.projectSession,
-      settings: this.settings.actor,
-      kclExecutionSettings: this.registry.required(kclExecutionSettingsService),
-      wasmInstancePromise: this.wasmPromise,
-      commandBar: this.commands.actor,
-      projectPath: signal(''),
-      engineCommandManager: this.engineCommandManager,
-      rustContext: this.rustContext,
-      userFeatures: this.userFeatures,
-      keymap: this.registry.required(keymapService),
-    })
-    this.queueRegistry(() =>
-      this.registry.replace(appViewportScreenshotSlot, [
-        [
-          provide(viewportScreenshotService, {
-            capture: () =>
-              takeViewportScreenshot(kclManager.sceneInfra.localRenderer),
-          }),
-        ],
-      ])
-    )
-    this.registry.required(lspService).attachKclManager(kclManager)
-    return {
-      kclManager,
-    }
-  }
   private registryWork: Promise<void> = Promise.resolve()
 
   /** Wait until graph changes triggered by earlier graph changes also finish. */
@@ -760,10 +613,7 @@ export class App implements AppSubsystems {
       return this.shutdown
     }
     this.stopSubsystems()
-    this.shutdown = Promise.all([
-      this.registryReady,
-      this.singletons.kclManager.waitForFileSaves(),
-    ])
+    this.shutdown = Promise.all([this.registryReady])
       .then(() => this.registry.dispose())
       .finally(() => {
         // Registry-owned consumers release their command subscriptions before the

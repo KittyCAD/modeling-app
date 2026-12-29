@@ -1,4 +1,4 @@
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
 import { geometryTool } from '@src/lib/kcl/tools/geometry'
 
 export const geometryTools = [
@@ -52,9 +52,9 @@ export const geometryTools = [
   geometryTool('Blend'),
 ]
 
-export function isGeometrySubmission(
-  event: ModelingMachineEvent
-): event is Extract<
+export function isGeometrySubmission(event: {
+  type: string
+}): event is Extract<
   ModelingMachineEvent,
   { type: (typeof geometryTools)[number]['name'] }
 > {

@@ -10,7 +10,27 @@ const Toolbar = lazy(async () => {
 
 const Gizmo = lazy(async () => {
   const { default: Gizmo } = await import('@src/components/gizmo/Gizmo')
-  return { default: Gizmo }
+  const { useViewControlMenuItems } = await import(
+    '@src/components/ViewControlMenu'
+  )
+  return {
+    default: function SceneGizmo(props: EngineSceneViewExtensionProps) {
+      const { fields, selectionRanges } = props
+      const { menuItems, gizmoType } = useViewControlMenuItems({
+        fields,
+        selectionRanges,
+        sketching: props.sketching,
+        modelingSend: props.modelingSend,
+      })
+      return (
+        <Gizmo
+          gizmoType={gizmoType}
+          sceneInfra={fields.sceneInfra}
+          menuItems={menuItems}
+        />
+      )
+    },
+  }
 })
 
 const ModelingDialogViewExtension = lazy(async () => ({
@@ -28,20 +48,24 @@ export function EngineSceneModelingDialogViewExtension(
   )
 }
 
-export function EngineSceneToolbarViewExtension() {
+export function EngineSceneToolbarViewExtension({
+  toolbar,
+}: Pick<EngineSceneViewExtensionProps, 'toolbar'>) {
   return (
     <div className="toolbar-container">
       <Suspense fallback={null}>
-        <Toolbar />
+        <Toolbar {...toolbar} />
       </Suspense>
     </div>
   )
 }
 
-export function EngineSceneGizmoViewExtension() {
+export function EngineSceneGizmoViewExtension(
+  props: EngineSceneViewExtensionProps
+) {
   return (
     <Suspense fallback={null}>
-      <Gizmo />
+      <Gizmo {...props} />
     </Suspense>
   )
 }
@@ -62,12 +86,9 @@ export function SketchBackgroundOpacityViewExtension({
 }
 
 export function SketchConstraintsToggleViewExtension({
-  modelingState,
+  showNonVisualConstraints,
   modelingSend,
 }: EngineSceneViewExtensionProps) {
-  const showNonVisualConstraints =
-    modelingState.context.showNonVisualConstraints
-
   return (
     <button
       type="button"

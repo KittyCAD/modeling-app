@@ -1,4 +1,3 @@
-import type { KclManager } from '@src/lang/KclManager'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import { deleteFromSelection } from '@src/lang/modifyAst/deleteFromSelection'
 import {
@@ -9,22 +8,18 @@ import {
 } from '@src/lang/modifyAst/gears'
 import { codeRefFromRange } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
-import { recast } from '@src/lang/wasm'
+import { assertParse, recast } from '@src/lang/wasm'
 import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'
-import {
-  enginelessExecutor,
-  getAstAndArtifactGraph,
-} from '@src/lib/testHelpers'
+import { enginelessExecutor } from '@src/lib/testHelpers'
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let kclManagerInThisFile: KclManager = null!
 let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
@@ -39,10 +34,9 @@ beforeEach(async () => {
     return
   }
 
-  const { instance, kclManager, engineCommandManager, rustContext } =
+  const { instance, engineCommandManager, rustContext } =
     await buildTheWorldAndNoEngineConnection()
   instanceInThisFile = instance
-  kclManagerInThisFile = kclManager
   engineCommandManagerInThisFile = engineCommandManager
   rustContextInThisFile = rustContext
 })
@@ -71,11 +65,7 @@ gear001 = gear::spur(
   pressureAngle = 14deg,
   gearHeight = 6,
 )`
-    const { ast, artifactGraph } = await getAstAndArtifactGraph(
-      code,
-      instanceInThisFile,
-      kclManagerInThisFile
-    )
+    const ast = assertParse(code, instanceInThisFile)
     const execState = await enginelessExecutor(ast, rustContextInThisFile)
     const callStart = code.indexOf('gear::spur(')
     const range = topLevelRange(callStart, code.length)
@@ -86,7 +76,7 @@ gear001 = gear::spur(
         artifact: { type: 'segment' } as never,
       },
       execState.variables,
-      artifactGraph,
+      execState.artifactGraph,
       instanceInThisFile
     )
     if (err(result)) throw result
@@ -97,11 +87,7 @@ gear001 = gear::spur(
 
   describe('Testing addHelicalGear', () => {
     it('should add a standalone helical gear call', async () => {
-      const { ast } = await getAstAndArtifactGraph(
-        settings,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
+      const ast = assertParse(settings, instanceInThisFile)
       const result = addHelicalGear({
         ast,
         nTeeth: await toKclValue('10'),
@@ -132,11 +118,7 @@ gear001 = gear::helical(
   helixAngle = 35deg,
   gearHeight = 7,
 )`
-      const { ast } = await getAstAndArtifactGraph(
-        code,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
+      const ast = assertParse(code, instanceInThisFile)
       const result = addHelicalGear({
         ast,
         nTeeth: await toKclValue('12'),
@@ -162,11 +144,7 @@ gear001 = gear::helical(
 
   describe('Testing addHerringboneGear', () => {
     it('should add a standalone herringbone gear call', async () => {
-      const { ast } = await getAstAndArtifactGraph(
-        settings,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
+      const ast = assertParse(settings, instanceInThisFile)
       const result = addHerringboneGear({
         ast,
         nTeeth: await toKclValue('10'),
@@ -197,11 +175,7 @@ gear001 = gear::herringbone(
   gearHeight = 5,
   helixAngle = 40deg,
 )`
-      const { ast } = await getAstAndArtifactGraph(
-        code,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
+      const ast = assertParse(code, instanceInThisFile)
       const result = addHerringboneGear({
         ast,
         nTeeth: await toKclValue('12'),
@@ -227,11 +201,7 @@ gear001 = gear::herringbone(
 
   describe('Testing addSpurGear', () => {
     it('should add a standalone spur gear call', async () => {
-      const { ast } = await getAstAndArtifactGraph(
-        settings,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
+      const ast = assertParse(settings, instanceInThisFile)
       const result = addSpurGear({
         ast,
         nTeeth: await toKclValue('21'),
@@ -259,11 +229,7 @@ gear001 = gear::spur(
   pressureAngle = 14deg,
   gearHeight = 6,
 )`
-      const { ast } = await getAstAndArtifactGraph(
-        code,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
+      const ast = assertParse(code, instanceInThisFile)
       const result = addSpurGear({
         ast,
         nTeeth: await toKclValue('24'),
@@ -287,11 +253,7 @@ gear001 = gear::spur(
 
   describe('Testing addRingGear', () => {
     it('should add a standalone ring gear call', async () => {
-      const { ast } = await getAstAndArtifactGraph(
-        settings,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
+      const ast = assertParse(settings, instanceInThisFile)
       const result = addRingGear({
         ast,
         nTeeth: await toKclValue('40'),
@@ -322,11 +284,7 @@ gear001 = gear::ring(
   helixAngle = -25deg,
   gearHeight = 5,
 )`
-      const { ast } = await getAstAndArtifactGraph(
-        code,
-        instanceInThisFile,
-        kclManagerInThisFile
-      )
+      const ast = assertParse(code, instanceInThisFile)
       const result = addRingGear({
         ast,
         nTeeth: await toKclValue('48'),

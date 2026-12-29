@@ -24,7 +24,6 @@ function createProjectSession(
   const libraryId = signal<string | undefined>(undefined)
   return {
     storageFor: vi.fn(),
-    retrySave: vi.fn(async () => undefined),
     deleteEntry: vi.fn(async () => undefined),
     applyStorageSnapshot: vi.fn(async () => {}),
     editorChanged: vi.fn(),
@@ -32,12 +31,6 @@ function createProjectSession(
     refreshProject: vi.fn(async () => undefined),
     openFile: vi.fn(async () => undefined),
     rename: vi.fn(async () => undefined),
-    textFileIO: {
-      read: vi.fn(async () => ''),
-      write: vi.fn(async () => {}),
-      watch: vi.fn(),
-      unwatch: vi.fn(),
-    },
     project,
     currentProjectLibraryId: libraryId,
     getProject: () => project.value,

@@ -1,4 +1,5 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { CodemodInteraction } from '@src/lang/modifyAst/modelingCodemod'
 import {
   createModelingCodemodActor,
   type ModelingCodemod,
@@ -7,7 +8,6 @@ import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingComm
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import type RustContext from '@src/lib/rustContext'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ModelingMachineEvent } from '@src/machines/modelingMachine'
 
 type Name = keyof typeof modelingCommandCodemods
 type Request<K extends Name = Name> = {
@@ -17,21 +17,18 @@ type Request<K extends Name = Name> = {
 const definitions: { [K in Name]: ModelingCodemod<ModelingCommandSchema[K]> } =
   modelingCommandCodemods
 
-/** The file route still queries actor.can() and sends command events directly.
- * Keep its busy state and failure handling until that route owns an Area.
- */
-export const legacyCodemodTransitions = Object.fromEntries(
-  Object.keys(definitions).map((name) => [name, 'Applying legacy codemod'])
-)
+export function isLegacyCodemod(type: string): type is Name {
+  return Object.hasOwn(definitions, type)
+}
 
-function isRequest(
+function isCodemodRequest(
   event: ModelingMachineEvent
 ): event is Extract<ModelingMachineEvent, { type: Name }> {
-  return Object.hasOwn(definitions, event.type)
+  return isLegacyCodemod(event.type)
 }
 
 interface Resources {
-  kclManager: KclManager
+  kclManager: CodemodInteraction
   rustContext: RustContext
   wasmInstance: ModuleType
 }
@@ -50,7 +47,7 @@ export function applyLegacyCodemod({
   input: Resources & { event: ModelingMachineEvent }
 }) {
   const { event, ...resources } = input
-  if (!isRequest(event))
+  if (!isCodemodRequest(event))
     return Promise.reject(new Error('Unknown modeling command.'))
   return run(event, resources)
 }

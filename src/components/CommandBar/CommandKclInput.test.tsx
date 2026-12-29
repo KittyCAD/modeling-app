@@ -1,3 +1,4 @@
+import type { KclExpressionInputContext } from '@src/components/CommandBar/CommandKclInput'
 import type { CommandKclArgument } from '@src/components/CommandBar/CommandKclInput'
 import type { CommandKclChange } from '@src/components/CommandBar/CommandKclInput'
 import { EditorView } from '@codemirror/view'
@@ -65,7 +66,7 @@ import { app } from '@src/lib/boot'
 import { getInVariableCase } from '@src/lib/utils'
 
 const dependencies = {
-  kclManager: app.singletons.kclManager,
+  kclManager: mocks.kclManager as unknown as KclExpressionInputContext,
   settings: app.settings,
   wasmPromise: app.wasmPromise,
 }

@@ -4,7 +4,7 @@ import { App } from '@src/lib/app'
 import { useApp } from '@src/lib/boot'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createTestAuth } from '@src/lib/kcl/testFixtures'
-import { layoutContributionsFacet } from '@src/lib/layout/registry/contract'
+import { executorCapabilityFacet } from '@src/lib/executors/registry/contract'
 import { ifcFeature } from '@src/lib/modelTree/registry'
 import { ifcPlugin, setFeatures } from '@src/lib/modelTree/testFeatures'
 import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
@@ -17,7 +17,7 @@ import { plugins } from 'plankton'
 import { assert, expect, it, vi } from 'vitest'
 import { waitFor } from 'xstate'
 
-vi.mock('@src/lib/boot', () => ({ useApp: vi.fn(), useSingletons: vi.fn() }))
+vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 
 it('keeps IFC opt-in and reconciles saved settings when access changes', async () => {
   const wasm = loadWasm()
@@ -51,7 +51,9 @@ it('keeps IFC opt-in and reconciles saved settings when access changes', async (
       const enabled = granted && app.settings.get().plugins[plugin.id].current
       expect(toggle.active.value).toBe(enabled)
       expect(
-        registry.get(layoutContributionsFacet).some((c) => c.id === plugin.id)
+        registry
+          .get(executorCapabilityFacet)
+          .some((c) => c.id === 'kcl.model-tree')
       ).toBe(enabled)
       expect(
         registry.get(workspaceAreasFacet).some((v) => v.id === 'kcl.model-tree')

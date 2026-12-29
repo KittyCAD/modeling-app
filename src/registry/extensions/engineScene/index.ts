@@ -1,10 +1,7 @@
-import { deferOperation } from '@src/lib/commands/operation'
-import { computed } from '@preact/signals-core'
-import type { Command } from '@src/lib/commandTypes'
 import {
-  MODE_MODELING_COMMAND_SCOPE,
-  provideCommand,
-} from '@src/registry/contracts/commands'
+  panelCommandIds,
+  panelCommands,
+} from '@src/lib/kcl/registry/panelCommands'
 import {
   defineEngineSceneStreamClassName,
   defineEngineSceneViewExtension,
@@ -12,20 +9,8 @@ import {
   engineSceneStreamClassNamesFacet,
   engineSceneViewExtensionsFacet,
 } from '@src/registry/contracts/engineScene'
-import {
-  type KeymapItem,
-  provideKeymapItem,
-} from '@src/registry/contracts/keymap'
-import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
-import {
-  nullableStatusBarItem,
-  statusBarLocalItemsFacet,
-} from '@src/lib/statusBar/registry/contract'
-import { factory as defineFactory, contribute, type Factory } from 'plankton'
-import { createElement, lazy, Suspense } from 'react'
+import { contribute, factory as defineFactory, type Factory } from 'plankton'
 import executionIndicator from './executionIndicator'
-import { measurementToolService } from './measurementToolService'
-import { physicalAnalysisService } from './physicalAnalysis/physicalAnalysisService'
 import {
   EngineSceneGizmoViewExtension,
   EngineSceneModelingDialogViewExtension,
@@ -34,142 +19,9 @@ import {
   SketchConstraintsToggleViewExtension,
 } from './viewExtensionControls'
 
-const ENGINE_SCENE_COMMAND_GROUP_ID = 'engineScene'
-const ENGINE_SCENE_KEYMAP_SOURCE = 'Engine scene'
-
-export const ENGINE_SCENE_COMMAND_IDS = Object.freeze({
-  openMeasureTool: 'zds.engineScene.openMeasureTool',
-  openPhysicalAnalysisTool: 'zds.engineScene.openPhysicalAnalysisTool',
-} as const)
-
-const openMeasureToolCommand: Command = {
-  scopes: [MODE_MODELING_COMMAND_SCOPE],
-  id: ENGINE_SCENE_COMMAND_IDS.openMeasureTool,
-  name: ENGINE_SCENE_COMMAND_IDS.openMeasureTool,
-  groupId: ENGINE_SCENE_COMMAND_GROUP_ID,
-  displayName: 'Open measure tool',
-  description: 'Open the measurement panel for the current modeling selection.',
-  icon: 'ruler',
-  needsReview: false,
-  operation: deferOperation(() => {
-    measurementToolService.open()
-    return true
-  }),
-}
-
-const openPhysicalAnalysisToolCommand: Command = {
-  scopes: [MODE_MODELING_COMMAND_SCOPE],
-  id: ENGINE_SCENE_COMMAND_IDS.openPhysicalAnalysisTool,
-  name: ENGINE_SCENE_COMMAND_IDS.openPhysicalAnalysisTool,
-  groupId: ENGINE_SCENE_COMMAND_GROUP_ID,
-  displayName: 'Open physical analysis tool',
-  description: 'Open the physical analysis panel for the whole modeling scene.',
-  icon: 'scales',
-  needsReview: false,
-  operation: deferOperation(() => {
-    physicalAnalysisService.open()
-    return true
-  }),
-}
-
-const openMeasureToolKeymapItem: KeymapItem = {
-  id: 'engine-scene.measure.open',
-  title: 'Open measure tool',
-  source: ENGINE_SCENE_KEYMAP_SOURCE,
-  when: [MODE_MODELING_COMMAND_SCOPE],
-  keystrokes: ['shift+m'],
-  command: ENGINE_SCENE_COMMAND_IDS.openMeasureTool,
-}
-
-const openPhysicalAnalysisToolKeymapItem: KeymapItem = {
-  id: 'engine-scene.physical-analysis.open',
-  title: 'Open physical analysis tool',
-  source: ENGINE_SCENE_KEYMAP_SOURCE,
-  when: [MODE_MODELING_COMMAND_SCOPE],
-  keystrokes: ['shift+p'],
-  command: ENGINE_SCENE_COMMAND_IDS.openPhysicalAnalysisTool,
-}
-
-// Registry extension entrypoints are imported eagerly while App is still
-// initializing. These status bar components can reach boot.ts, so keep them
-// behind lazy imports to avoid an App <-> boot cycle.
-const SelectionFilterControls = lazy(async () => {
-  const { SelectionFilterControls } = await import('./SelectionFilterControls')
-  return { default: SelectionFilterControls }
-})
-
-const UnitsMenu = lazy(async () => {
-  const { UnitsMenu } = await import('@src/components/UnitsMenu')
-  return { default: UnitsMenu }
-})
-
-const ExperimentalFeaturesMenu = lazy(async () => {
-  const { ExperimentalFeaturesMenu } = await import(
-    '@src/components/ExperimentalFeaturesMenu'
-  )
-  return { default: ExperimentalFeaturesMenu }
-})
-
-const SelectionStatusBarItem = lazy(async () => {
-  const { SelectionStatusBarItem } = await import(
-    '@src/components/SelectionStatusBarItem'
-  )
-  return { default: SelectionStatusBarItem }
-})
-
-const SelectionReferencesPopover = lazy(async () => {
-  const { SelectionReferencesPopover } = await import(
-    '@src/components/SelectionReferencesPopover'
-  )
-  return { default: SelectionReferencesPopover }
-})
-
-const MeasurementStatusBarItem = lazy(async () => {
-  const { MeasurementStatusBarItem } = await import('./MeasurementTool')
-  return { default: MeasurementStatusBarItem }
-})
-
-const PhysicalAnalysisStatusBarItem = lazy(async () => {
-  const { PhysicalAnalysisStatusBarItem } = await import(
-    './physicalAnalysis/PhysicalAnalysisTool'
-  )
-  return { default: PhysicalAnalysisStatusBarItem }
-})
-
-const EngineSceneUnitsMenu = () =>
-  createElement(Suspense, { fallback: null }, createElement(UnitsMenu))
-
-const EngineSceneExperimentalFeaturesMenu = () =>
-  createElement(
-    Suspense,
-    { fallback: null },
-    createElement(ExperimentalFeaturesMenu)
-  )
-
-const EngineSceneSelectionStatusBarItem = ({ label }: { label: string }) =>
-  createElement(
-    Suspense,
-    { fallback: null },
-    createElement(SelectionStatusBarItem, {
-      label,
-      popoverSections: [
-        {
-          id: 'selection-references',
-          component: SelectionReferencesPopover,
-        },
-      ],
-    })
-  )
-
-const EngineSceneSelectionFilterControls = () =>
-  createElement(
-    Suspense,
-    { fallback: null },
-    createElement(SelectionFilterControls)
-  )
-
+export const ENGINE_SCENE_COMMAND_IDS = panelCommandIds
 const isSketchSolveMode = (context: EngineSceneExtensionContext) =>
-  context.modelingState.matches('sketchSolveMode')
+  context.sketching
 
 const defaultStreamClassName = defineEngineSceneStreamClassName({
   id: 'engine-scene.stream-default',
@@ -217,144 +69,12 @@ const gizmoViewExtension = defineEngineSceneViewExtension({
   wrapperClassName: 'ml-auto',
 })
 
-const EngineSceneMeasurementStatusBarItem = () =>
-  createElement(
-    Suspense,
-    { fallback: null },
-    createElement(MeasurementStatusBarItem)
-  )
-
-const EngineScenePhysicalAnalysisStatusBarItem = () =>
-  createElement(
-    Suspense,
-    { fallback: null },
-    createElement(PhysicalAnalysisStatusBarItem)
-  )
-
-/**
- * Engine scene extension.
- *
- * Future home for the whole engine scene layout and modeling state machine
- * behavior. For now it contributes always-on local status bar items owned by
- * the scene and the default view chrome rendered around the engine stream.
- */
 const engineSceneExtension = defineFactory({
-  dependencies: {
-    projectSession: projectSessionObservations,
-  },
   key: 'engine-scene-extension',
-  create: ({ projectSession: projectSessionInputs }) => {
-    const session = computed(
-      () => projectSessionInputs.projectSession.current.value
-    )
-    const executionService = computed(
-      () => session.value?.executingEditor.value
-    )
-    const selectionStatusBarItem = computed(() => {
-      const selectionStatusLabel =
-        executionService.value?.selectionStatusLabel.value
-      return nullableStatusBarItem(
-        selectionStatusLabel !== undefined
-          ? {
-              id: 'selection',
-              component: () =>
-                createElement(EngineSceneSelectionStatusBarItem, {
-                  label: selectionStatusLabel,
-                }),
-              order: 10,
-              scopes: ['file'],
-            }
-          : null
-      )
-    })
-    const measurementStatusBarItem = computed(() =>
-      nullableStatusBarItem(
-        executionService.value
-          ? {
-              id: 'measure',
-              component: EngineSceneMeasurementStatusBarItem,
-              order: 9,
-              scopes: ['file'],
-            }
-          : null
-      )
-    )
-    const physicalAnalysisStatusBarItem = computed(() =>
-      nullableStatusBarItem(
-        executionService.value
-          ? {
-              id: 'physical-analysis',
-              component: EngineScenePhysicalAnalysisStatusBarItem,
-              order: 9.5,
-              scopes: ['file'],
-            }
-          : null
-      )
-    )
-    const selectionFilterStatusBarItem = computed(() =>
-      nullableStatusBarItem(
-        executionService.value
-          ? {
-              id: 'selection-filter',
-              component: EngineSceneSelectionFilterControls,
-              order: 11,
-              scopes: ['file'],
-            }
-          : null
-      )
-    )
-    const experimentalFeaturesStatusBarItem = computed(() =>
-      nullableStatusBarItem(
-        executionService.value?.showExperimentalFeaturesStatusBarItem.value
-          ? {
-              id: 'experimental-features',
-              component: EngineSceneExperimentalFeaturesMenu,
-              order: 30,
-              scopes: ['file'],
-            }
-          : null
-      )
-    )
-    const unitsStatusBarItem = computed(() =>
-      nullableStatusBarItem(
-        executionService.value
-          ? {
-              id: 'units',
-              component: EngineSceneUnitsMenu,
-              order: 20,
-              scopes: ['file'],
-            }
-          : null
-      )
-    )
-
+  create: () => {
     return {
       items: [
-        provideCommand(openMeasureToolCommand),
-        provideCommand(openPhysicalAnalysisToolCommand),
-        provideKeymapItem(openMeasureToolKeymapItem),
-        provideKeymapItem(openPhysicalAnalysisToolKeymapItem),
-        contribute(
-          statusBarLocalItemsFacet,
-          () => measurementStatusBarItem.value
-        ),
-        contribute(
-          statusBarLocalItemsFacet,
-          () => physicalAnalysisStatusBarItem.value
-        ),
-        contribute(
-          statusBarLocalItemsFacet,
-          () => selectionFilterStatusBarItem.value
-        ),
-        contribute(
-          statusBarLocalItemsFacet,
-          () => selectionStatusBarItem.value
-        ),
-        contribute(statusBarLocalItemsFacet, () => unitsStatusBarItem.value),
-        contribute(
-          statusBarLocalItemsFacet,
-          () => experimentalFeaturesStatusBarItem.value
-        ),
+        panelCommands,
         contribute(
           engineSceneStreamClassNamesFacet,
           () => defaultStreamClassName,

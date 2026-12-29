@@ -2,7 +2,7 @@ import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { describe, expect, it } from 'vitest'
 
 import env from '@src/env'
-import type { KclManager } from '@src/lang/KclManager'
+import type { EngineTestWorld } from '@src/test-setup/engineTestWorld'
 import { addFillet } from '@src/lang/modifyAst/edges'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
 import { getCodeRefsByArtifactId } from '@src/lang/std/artifactGraph'
@@ -20,7 +20,7 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 let instanceInThisFile: ModuleType = null!
-let kclManagerInThisFile: KclManager = null!
+let kclManagerInThisFile: EngineTestWorld['kclManager'] = null!
 let rustContextInThisFile: RustContext = null!
 
 const sketchBlockBooleanFilletFaceApi = `startX = 2

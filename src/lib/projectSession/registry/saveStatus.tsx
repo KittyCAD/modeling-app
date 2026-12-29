@@ -3,7 +3,6 @@ import {
   EditableCopyButton,
   getEditableCopyAction,
 } from '@src/lib/cloudProjects/EditableCopyButton'
-import { FileSaveStatus } from '@src/lib/projectSession/FileSaveStatus'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { commandSystemService } from '@src/registry/contracts/commands'
@@ -30,18 +29,18 @@ export default factory({
       const path = current?.project.value?.path
       if (!current || !path) return null
 
+      const availability = current.storageFor(path).writeAvailability.value
+      if (availability.writable) return null
       const onCopy = getEditableCopyAction(
         findHomeProjectByPath(entries.value, path),
         commands.current.value,
         actions.current.value
       )
       return (
-        <FileSaveStatus
-          project={current.project}
-          storageFor={current.storageFor}
-          retrySave={current.retrySave}
-          readOnlyAction={onCopy && <EditableCopyButton onClick={onCopy} />}
-        />
+        <div role="status">
+          {availability.reason}
+          {onCopy && <EditableCopyButton onClick={onCopy} />}
+        </div>
       )
     }
     return {

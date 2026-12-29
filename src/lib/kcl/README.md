@@ -144,7 +144,7 @@ Each [sketch tool](registry/sketchTools.ts) decides what to preview and when
 to commit an edit. For example, [Line](sketch/line.ts) commits one segment at
 a time. Canceling the next segment leaves the finished ones in the sketch.
 
-The [sketch controller](sketch/controller.ts) waits for the active tool to
+The [sketch session](sketch/session.ts) waits for the active tool to
 clear its draft before starting another tool. When you switch from Line to
 Center Circle, the next click sets the circle’s center.
 

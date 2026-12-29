@@ -33,9 +33,8 @@ export function machineDialogPicking(
     value: computed(() => {
       const model = owner.scene.selection.model.value
       return model
-        ? owner.modelingSnapshot.value.context.selectionRanges.graphSelections.flatMap(
-            (item) =>
-              item.entityRef ? [{ reference: item.entityRef, model }] : []
+        ? owner.actor.selection.value.graphSelections.flatMap((item) =>
+            item.entityRef ? [{ reference: item.entityRef, model }] : []
           )
         : []
     }),

@@ -1,6 +1,8 @@
+import { testPrograms } from '@src/lang/testHelpers/program'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
-import type { KclManager } from '@src/lang/KclManager'
+import type { InteractionInputs } from '@src/lib/kcl/modeling/inputs'
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
 import { artifactToEntityRef } from '@src/lang/queryAst'
 import { getCodeRefsByArtifactId } from '@src/lang/std/artifactGraph'
 import {
@@ -91,47 +93,59 @@ export async function enginelessExecutor(
   return await rustContext.executeMock(ast, settings, path, usePrevMemory)
 }
 
+type TestExecution = Pick<InteractionInputs, 'rustContext'> &
+  Pick<ModelingResults, 'path' | 'execState'>
 // Tests reuse one manager per file, and a timeout does not cancel its pending
 // helper, so the next test can enter while the previous execution still runs.
-const artifactExecutions = new WeakMap<KclManager, Promise<undefined>>()
+const artifactExecutions = new WeakMap<object, Promise<undefined>>()
 
-export async function getAstAndArtifactGraph(
-  code: string,
-  instance: ModuleType,
-  kclManager: KclManager
+/** Engine tests request an explicit native run, independent of the app execution scheduler. */
+export async function runTestAst(
+  kclManager: TestExecution,
+  ast: Node<Program>
 ) {
-  const ast = assertParse(code, instance)
   const previous = artifactExecutions.get(kclManager)
   const completion = Promise.withResolvers<undefined>()
   artifactExecutions.set(kclManager, completion.promise)
   try {
     await previous
-    await kclManager.flushPendingEditorExecution()
-    await kclManager.executeAst({ ast }).catch((error) => {
-      if (kclManager.isExecuting) {
-        kclManager.executeAstCleanUp()
-      }
-      return Promise.reject(error)
-    })
-    const {
-      artifactGraph,
-      execState: { operations },
-      variables,
-    } = kclManager
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    return { ast, artifactGraph, operations, variables }
+    const { rustContext } = kclManager
+    const state = await rustContext.execute(
+      ast,
+      jsAppSettings(rustContext.settingsActor),
+      kclManager.path
+    )
+    await rustContext.waitForAllEngineModelingCommands()
+    Object.assign(kclManager.execState, state)
+    const program = testPrograms.get(kclManager)
+    if (!program)
+      return Promise.reject(new Error('Expected a test interaction'))
+    program.ast.value = ast
+    return state
   } finally {
     completion.resolve(undefined)
-    if (artifactExecutions.get(kclManager) === completion.promise) {
+    if (artifactExecutions.get(kclManager) === completion.promise)
       artifactExecutions.delete(kclManager)
-    }
   }
+}
+
+export async function getAstAndArtifactGraph(
+  code: string,
+  instance: ModuleType,
+  kclManager: TestExecution
+) {
+  const ast = assertParse(code, instance)
+  const { artifactGraph, operations, variables } = await runTestAst(
+    kclManager,
+    ast
+  )
+  return { ast, artifactGraph, operations, variables }
 }
 
 export async function getAstAndSketchSelections(
   code: string,
   instance: ModuleType,
-  kclManager: KclManager,
+  kclManager: TestExecution,
   count: number | undefined = undefined
 ) {
   const { ast, artifactGraph } = await getAstAndArtifactGraph(

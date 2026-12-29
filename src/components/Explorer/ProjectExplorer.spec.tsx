@@ -1,4 +1,8 @@
-import { ProjectExplorer } from '@src/components/Explorer/ProjectExplorer'
+import { keymapService } from '@src/registry/contracts/keymap'
+import { projectExplorerRowContextMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
+import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
+import type { ComponentProps } from 'react'
+import { ProjectExplorerTree } from '@src/components/Explorer/ProjectExplorer'
 import {
   addPlaceHoldersForNewFileAndFolder,
   type FileExplorerEntry,
@@ -30,6 +34,31 @@ import {
   vi,
 } from 'vitest'
 
+function ProjectExplorer(
+  props: Omit<ComponentProps<typeof ProjectExplorerTree>, 'host'>
+) {
+  return (
+    <ProjectExplorerTree
+      {...props}
+      host={{
+        commands: app.commands,
+        fileOperations: app.fileOperations,
+        keymap: app.registry.optional(keymapService),
+        rowContextMenuItems: app.registry.observe(
+          projectExplorerRowContextMenuItemsFacet
+        ).value,
+        errors: [],
+        defaultUnit: DEFAULT_DEFAULT_LENGTH_UNIT,
+        isCurrent: () => true,
+        refresh: vi.fn(),
+        rename: vi.fn(),
+        open: vi.fn(),
+        remove: vi.fn(),
+        flush: async () => true,
+      }}
+    />
+  )
+}
 beforeAll(async () => {
   await moduleFsViaModuleImport({
     type: StorageName.NodeFS,

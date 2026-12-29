@@ -2,7 +2,8 @@ import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { KclManager } from '@src/lang/KclManager'
+import { createEmptyAst } from '@src/editor/plugins/ast'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { selectionMatchesReference } from '@src/lib/selections'
 import type { EnginePrimitiveSelection } from '@src/machines/modelingSharedTypes'
 
@@ -11,9 +12,12 @@ const mocks = vi.hoisted(() => ({
   selectionMatchesReference: vi.fn<typeof selectionMatchesReference>(),
   kclManager: {
     artifactGraph: new Map(),
-    engineCommandManager: {},
-    wasmInstancePromise: Promise.resolve({}),
-  } as unknown as KclManager,
+    get ast() {
+      return createEmptyAst()
+    },
+    engineCommandManager: { sendSceneCommand: vi.fn() },
+    wasmInstancePromise: Promise.resolve({} as ModuleType),
+  },
 }))
 
 vi.mock('@src/components/CustomIcon', () => ({

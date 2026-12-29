@@ -1,3 +1,4 @@
+import { setSelectionFilter } from '@src/lib/selectionFilterUtils'
 import type { EntityType } from '@kittycad/lib'
 import {
   getCodeRefsByArtifactId,
@@ -72,9 +73,8 @@ function replayCandidates(
 export function captureModelingSelection(
   owner: MachineModelingOwner
 ): RetainedSelection | undefined {
-  const state = owner.modelingSnapshot.peek()
-  if (!state.matches('idle')) return undefined
-  const { graphSelections, otherSelections } = state.context.selectionRanges
+  if (!owner.actor.idle.peek()) return undefined
+  const { graphSelections, otherSelections } = owner.actor.selection.peek()
   const sources = owner.scene.runtime.sources.peek()
   return {
     capture: sources && sourceCapture(sources),
@@ -98,10 +98,7 @@ export function restoreModelingSelection(
   owner: MachineModelingOwner,
   retained: RetainedSelection
 ) {
-  owner.model.setSelectionFilter(
-    [...retained.filter],
-    owner.modelingSnapshot.peek().context.wasmInstance
-  )
+  setSelectionFilter(owner.model, [...retained.filter])
   if (
     !retained.graphSelections.length &&
     !retained.axes.length &&

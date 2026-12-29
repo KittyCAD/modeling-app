@@ -1,12 +1,13 @@
+import { computed, type ReadonlySignal, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
-import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
-import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
-import { lazy, Suspense, type ComponentType } from 'react'
-import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { FeatureTreeAction } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
 import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import { type ComponentType, lazy, Suspense } from 'react'
 
 const FeatureTreeMenu = lazy(() =>
   import('@src/lib/kcl/featureTree/FeatureTreeMenu').then(
@@ -40,7 +41,8 @@ const FeatureTreeEditorView = lazy(() =>
 export function createFeatureTreeArea(
   openModeling: (instance: EditorAreaGroup) => void,
   modelingOpen: ReadonlySignal<boolean>,
-  modelingTarget: (instance: EditorAreaGroup) => EditorAreaGroup
+  modelingTarget: (instance: EditorAreaGroup) => EditorAreaGroup,
+  choose: (name: FeatureTreeAction) => void
 ) {
   const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof newSlot>>()
   function newSlot() {
@@ -83,7 +85,12 @@ export function createFeatureTreeArea(
             {activate && (
               <AreaMenu>
                 <Suspense fallback={null}>
-                  <FeatureTreeMenu activate={activate} />
+                  <FeatureTreeMenu
+                    choose={(name) => {
+                      activate()
+                      choose(name)
+                    }}
+                  />
                 </Suspense>
               </AreaMenu>
             )}

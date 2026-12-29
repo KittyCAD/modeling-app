@@ -381,11 +381,11 @@ function setUpMoveToolCallbacks({
         })),
       },
     },
-    kclManager: {
+    document: {
       fileSettings: {
         defaultLengthUnit: 'mm' as UnitLength,
       },
-      currentSketchCheckpointId: 99,
+      source: { currentSketchCheckpointId: 99 },
     },
   }
 

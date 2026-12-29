@@ -3,7 +3,6 @@ import type {
   SceneGraphDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import type { KclManager } from '@src/lang/KclManager'
 import { emptyOperationsByModule } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import { createSettings } from '@src/lib/settings/initialSettings'
@@ -274,7 +273,7 @@ export function createControlPointSplineApiObject({
 /**
  * Mock dependencies
  * Note: SceneInfra only needs setCallbacks, but we mock it for simplicity
- * RustContext and KclManager MUST be mocked as they have WASM bindings and complex dependencies
+ * Use mock native operations for isolated sketch workflows.
  */
 export function createMockSceneInfra(): SceneInfra {
   return {
@@ -306,12 +305,4 @@ export function createMockRustContext(): RustContext {
       })),
     },
   } as unknown as RustContext
-}
-
-export function createMockKclManager(): KclManager {
-  return {
-    fileSettings: {
-      defaultLengthUnit: 'Mm',
-    },
-  } as unknown as KclManager
 }

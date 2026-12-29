@@ -1,5 +1,5 @@
 import type { FeatureTreeActions } from '@src/lib/kcl/featureTree/actions'
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/controller'
+import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
 
 /** Scene picks obey the view's input guard. Edits use the originating session. */
 export function treeActions(

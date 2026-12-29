@@ -1,4 +1,5 @@
 import { Dialog, Popover } from '@headlessui/react'
+import { useSignals } from '@preact/signals-react/runtime'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
@@ -11,8 +12,9 @@ import { useApp } from '@src/lib/boot'
 import { useCommandPanel } from '@src/lib/commandBar/useCommandPanel'
 import type { Command, CommandArgument } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
-import useHotkeyWrapper from '@src/lib/hotkeyWrapper'
 import { interactions } from '@src/lib/interactionPerformance/definitions'
+import { useActiveDialog } from '@src/lib/navigation/routeInputs'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   commandScopeService,
   commandScopesFacet,
@@ -22,14 +24,12 @@ import {
 } from '@src/registry/contracts/commands'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useSignals } from '@preact/signals-react/runtime'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { useActiveDialog } from '@src/lib/navigation/routeInputs'
+import { useHotkeys } from 'react-hotkeys-hook'
 
 export const CommandBar = () => {
   useSignals()
   const dialog = useActiveDialog()
-  const { commands: cmd, project, registry } = useApp()
+  const { commands: cmd, registry } = useApp()
   const tab = registry.optional(workspaceTabsService)?.activeId.value
   const commandScopes = registry.optional(commandScopeService)
   const commandBarState = cmd.useState()
@@ -124,16 +124,12 @@ export const CommandBar = () => {
   }, [tab, dialog])
 
   // Hook up keyboard shortcuts
-  useHotkeyWrapper(
-    ['esc'],
-    () => cmd.send({ type: 'Close' }),
-    project?.executingEditor.value ?? undefined,
-    {
-      enabled: isCommandBarOpen,
-      enableOnFormTags: true,
-      enableOnContentEditable: true,
-    }
-  )
+  useHotkeys(['esc'], () => cmd.send({ type: 'Close' }), {
+    enabled: isCommandBarOpen,
+    preventDefault: true,
+    enableOnFormTags: true,
+    enableOnContentEditable: true,
+  })
 
   function stepBack() {
     const entries = (

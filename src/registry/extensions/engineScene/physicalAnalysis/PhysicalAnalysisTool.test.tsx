@@ -7,10 +7,6 @@ import {
 } from '@testing-library/react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-const useModelingContext = vi.hoisted(() => vi.fn())
-
-vi.mock('@src/hooks/useModelingContext', () => ({ useModelingContext }))
-
 // CopyTextButton reaches for the clipboard API, which happy-dom does not
 // provide; the wrapper is irrelevant to the engine wiring under test.
 vi.mock('@kittycad/ui-components', () => ({
@@ -35,14 +31,17 @@ vi.mock('@kittycad/ui-components', () => ({
   ),
 }))
 
-import { measurementToolService } from '../measurementToolService'
+import type { SceneToolsHost } from '../sceneToolsHost'
+import { createMeasurementToolService } from '../measurementToolService'
 import {
-  PhysicalAnalysisDraggablePanel,
-  PhysicalAnalysisTool,
-  PhysicalAnalysisStatusBarItem,
-} from './PhysicalAnalysisTool'
-import { physicalAnalysisService } from './physicalAnalysisService'
+  PhysicalAnalysisDraggablePanelView as PhysicalAnalysisDraggablePanel,
+  PhysicalAnalysisToolView as PhysicalAnalysisTool,
+  PhysicalAnalysisStatusBarItemView as PhysicalAnalysisStatusBarItem,
+} from './PhysicalAnalysisToolView'
+import { createPhysicalAnalysisService } from './physicalAnalysisService'
 
+const measurementToolService = createMeasurementToolService()
+const physicalAnalysisService = createPhysicalAnalysisService()
 type SceneCommand = { cmd: Record<string, unknown> }
 
 function modelingResponse(type: string, data: unknown) {
@@ -51,7 +50,7 @@ function modelingResponse(type: string, data: unknown) {
   }
 }
 
-function setupModelingContext(defaultLengthUnit: string | undefined) {
+function setupAnalysis(defaultLengthUnit: SceneToolsHost['unit']) {
   const sentCommands: Record<string, unknown>[] = []
   const sendSceneCommand = vi.fn((request: SceneCommand) => {
     const cmd = request.cmd
@@ -76,24 +75,25 @@ function setupModelingContext(defaultLengthUnit: string | undefined) {
     }
   })
 
-  useModelingContext.mockReturnValue({
-    state: {
-      matches: (value: string) => value === 'idle',
-      context: {
-        engineCommandManager: { sendSceneCommand },
-        kclManager: {
-          fileSettings: { defaultLengthUnit },
-          isExecutingSignal: { value: false },
-        },
-        store: {},
-      },
+  const host: SceneToolsHost = {
+    selections: { graphSelections: [], otherSelections: [] },
+    artifactGraph: new Map(),
+    idle: true,
+    executing: false,
+    unit: defaultLengthUnit,
+    executionKey: 'test',
+    sendModelingCommand: (cmd) => sendSceneCommand({ cmd }),
+    get container() {
+      return document.getElementById('stream')
     },
-  })
+    measurement: measurementToolService,
+    physicalAnalysis: physicalAnalysisService,
+  }
 
-  return { sentCommands, sendSceneCommand }
+  return { host, sentCommands, sendSceneCommand }
 }
 
-function setupDeferredModelingContext(defaultLengthUnit: string) {
+function setupDeferredAnalysis(defaultLengthUnit: SceneToolsHost['unit']) {
   let release: (() => void) | undefined
   const gate = new Promise<void>((resolve) => {
     release = resolve
@@ -117,21 +117,22 @@ function setupDeferredModelingContext(defaultLengthUnit: string) {
     })
   })
 
-  useModelingContext.mockReturnValue({
-    state: {
-      matches: (value: string) => value === 'idle',
-      context: {
-        engineCommandManager: { sendSceneCommand },
-        kclManager: {
-          fileSettings: { defaultLengthUnit },
-          isExecutingSignal: { value: false },
-        },
-        store: {},
-      },
+  const host: SceneToolsHost = {
+    selections: { graphSelections: [], otherSelections: [] },
+    artifactGraph: new Map(),
+    idle: true,
+    executing: false,
+    unit: defaultLengthUnit,
+    executionKey: 'test',
+    sendModelingCommand: (cmd) => sendSceneCommand({ cmd }),
+    get container() {
+      return document.getElementById('stream')
     },
-  })
+    measurement: measurementToolService,
+    physicalAnalysis: physicalAnalysisService,
+  }
 
-  return { release: () => release?.() }
+  return { host, release: () => release?.() }
 }
 
 describe('physical analysis tool', () => {
@@ -144,8 +145,8 @@ describe('physical analysis tool', () => {
   })
 
   it('seeds the unit dropdowns from the file length unit', async () => {
-    setupModelingContext('in')
-    render(<PhysicalAnalysisTool />)
+    const { host } = setupAnalysis('in')
+    render(<PhysicalAnalysisTool host={host} />)
 
     expect(screen.getByTestId('physical-analysis-length-unit')).toHaveValue(
       'in'
@@ -163,8 +164,8 @@ describe('physical analysis tool', () => {
   })
 
   it('analyzes the whole scene and renders every quantity', async () => {
-    const { sentCommands } = setupModelingContext('mm')
-    render(<PhysicalAnalysisTool />)
+    const { host, sentCommands } = setupAnalysis('mm')
+    render(<PhysicalAnalysisTool host={host} />)
 
     await waitFor(() => {
       expect(sentCommands).toHaveLength(4)
@@ -211,9 +212,9 @@ describe('physical analysis tool', () => {
   it('uses persisted units in preference to the file length unit', async () => {
     physicalAnalysisService.setPreference('volumeUnit', 'l')
     physicalAnalysisService.setPreference('massUnit', 'kg')
-    const { sentCommands } = setupModelingContext('mm')
+    const { host, sentCommands } = setupAnalysis('mm')
 
-    render(<PhysicalAnalysisTool />)
+    render(<PhysicalAnalysisTool host={host} />)
 
     await waitFor(() => {
       expect(sentCommands).toHaveLength(4)
@@ -231,8 +232,8 @@ describe('physical analysis tool', () => {
   })
 
   it('clears stale values and shows analyzing when a unit changes', async () => {
-    const first = setupDeferredModelingContext('mm')
-    const { rerender } = render(<PhysicalAnalysisTool />)
+    const first = setupDeferredAnalysis('mm')
+    const { rerender } = render(<PhysicalAnalysisTool host={first.host} />)
 
     expect(screen.getByText('Analyzing...')).toBeInTheDocument()
     first.release()
@@ -242,8 +243,8 @@ describe('physical analysis tool', () => {
     expect(screen.queryByText('Analyzing...')).not.toBeInTheDocument()
 
     // Swap the volume unit; the old numbers no longer match the controls.
-    const second = setupDeferredModelingContext('mm')
-    rerender(<PhysicalAnalysisTool />)
+    const second = setupDeferredAnalysis('mm')
+    rerender(<PhysicalAnalysisTool host={second.host} />)
     fireEvent.change(screen.getByTestId('physical-analysis-volume-unit'), {
       target: { value: 'l' },
     })
@@ -260,13 +261,12 @@ describe('physical analysis tool', () => {
   })
 
   it('surfaces an engine error instead of results', async () => {
-    setupModelingContext('mm')
-    const { state } = useModelingContext()
-    state.context.engineCommandManager.sendSceneCommand = vi.fn(() =>
+    const { host } = setupAnalysis('mm')
+    host.sendModelingCommand = vi.fn(() =>
       Promise.resolve([{ errors: [{ message: 'No solids in the scene' }] }])
     )
 
-    render(<PhysicalAnalysisTool />)
+    render(<PhysicalAnalysisTool host={host} />)
 
     await waitFor(() => {
       expect(screen.getByText('No solids in the scene')).toBeInTheDocument()
@@ -276,11 +276,15 @@ describe('physical analysis tool', () => {
   })
 
   it('only offsets the panel when the measurement panel is open', () => {
-    setupModelingContext('mm')
+    const { host } = setupAnalysis('mm')
     physicalAnalysisService.open()
     const containerRef = { current: document.createElement('div') }
     const { rerender } = render(
-      <PhysicalAnalysisDraggablePanel containerRef={containerRef} top={8} />
+      <PhysicalAnalysisDraggablePanel
+        host={host}
+        containerRef={containerRef}
+        top={8}
+      />
     )
 
     expect(screen.getByTestId('physical-analysis-draggable-panel')).toHaveStyle(
@@ -289,7 +293,11 @@ describe('physical analysis tool', () => {
 
     measurementToolService.open()
     rerender(
-      <PhysicalAnalysisDraggablePanel containerRef={containerRef} top={8} />
+      <PhysicalAnalysisDraggablePanel
+        host={host}
+        containerRef={containerRef}
+        top={8}
+      />
     )
 
     expect(screen.getByTestId('physical-analysis-draggable-panel')).toHaveStyle(
@@ -300,13 +308,13 @@ describe('physical analysis tool', () => {
   it.each(['mounted', 'replaced'])(
     'opens Physical analysis in the stream %s after the status control rendered',
     async (lifecycle) => {
-      setupModelingContext('mm')
+      const { host } = setupAnalysis('mm')
       physicalAnalysisService.close()
       const original = document.createElement('div')
       original.id = 'stream'
       if (lifecycle === 'replaced') document.body.append(original)
       onTestFinished(() => original.remove())
-      render(<PhysicalAnalysisStatusBarItem />)
+      render(<PhysicalAnalysisStatusBarItem host={host} />)
 
       original.remove()
       const stream = document.createElement('div')

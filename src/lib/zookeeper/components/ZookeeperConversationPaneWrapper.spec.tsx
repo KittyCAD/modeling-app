@@ -4,25 +4,25 @@ import {
   ZookeeperPane,
 } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
 import {
-  commandSystemService,
   type CommandSystemService,
+  commandSystemService,
 } from '@src/registry/contracts/commands'
 import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
   type HomeProjectActionsService,
   type HomeProjectEntryContribution,
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 let registry: Registry | undefined
 
 const mocks = vi.hoisted(() => ({
   browserSaveFile: vi.fn(async () => undefined),
-  contextModeling: { selectionRanges: [] },
+  selectionRanges: { graphSelections: [], otherSelections: [] },
   conversation: { exchanges: [] },
   markdown: vi.fn(() => '# Conversation'),
   kclVersion: '2.0',
@@ -96,20 +96,10 @@ vi.mock('@src/lib/zookeeper/components/ZookeeperConversationPane', () => ({
   },
 }))
 
-vi.mock('@src/hooks/useModelingContext', () => ({
-  useModelingContext: () => ({ context: mocks.contextModeling }),
-}))
-
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry,
-    projectSignal: {
-      value: {
-        executingEditor: {
-          value: { kclProgramVersionSignal: { value: mocks.kclVersion } },
-        },
-      },
-    },
+
     settings: {
       actor: { send: mocks.settingsSend },
       useSettings: () => mocks.settings,
@@ -141,6 +131,8 @@ function renderWrapper(onClose = vi.fn()) {
     ...render(
       <ZookeeperConversationPaneWrapper
         controller={controller}
+        selectionRanges={mocks.selectionRanges}
+        canMigrateKcl={mocks.kclVersion === '2.0'}
         layout={{
           id: 'zookeeper',
           label: 'Zookeeper',
@@ -197,7 +189,7 @@ describe('ZookeeperConversationPaneWrapper', () => {
 
     expect(mocks.paneProps).toMatchObject({
       controller,
-      selectionRanges: mocks.contextModeling.selectionRanges,
+      selectionRanges: mocks.selectionRanges,
       zookeeperMode: mocks.settings.app.zookeeperMode,
     })
 
