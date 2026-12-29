@@ -1336,7 +1336,7 @@ impl LanguageServer for Backend {
                     };
 
                     let docs = if docs.len() > 320 {
-                        let end = docs.find("\n\n").or_else(|| docs.find("\n\r\n")).unwrap_or(320);
+                        let end = docs.find("\n\n").or_else(|| docs.find("\n\r\n")).unwrap_or(docs.len());
                         &docs[..end]
                     } else {
                         &**docs
@@ -1377,7 +1377,7 @@ impl LanguageServer for Backend {
                 };
 
                 let docs = if docs.len() > 320 {
-                    let end = docs.find("\n\n").or_else(|| docs.find("\n\r\n")).unwrap_or(320);
+                    let end = docs.find("\n\n").or_else(|| docs.find("\n\r\n")).unwrap_or(docs.len());
                     &docs[..end]
                 } else {
                     &**docs
