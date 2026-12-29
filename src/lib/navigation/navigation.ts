@@ -79,7 +79,7 @@ export function createNavigation(
 ) {
   const presentation = signal<Presentation>()
   let pending: AbortController | undefined
-  let cancellable: AbortController | undefined
+  let cancellable: Entry | undefined
   let committed: Screen | undefined
   let committedScope: object | undefined
   let disposed = false
@@ -95,9 +95,8 @@ export function createNavigation(
     const controller = new AbortController()
     const { signal } = controller
     pending = controller
-    cancellable =
-      change === 'POP' || !presentation.peek() ? undefined : controller
     const previous = presentation.peek()
+    cancellable = change === 'POP' || !previous ? undefined : entry
     previous?.launch?.invalidate()
     let dialog: string | undefined
     let failure: Presentation['failure']
@@ -222,8 +221,8 @@ export function createNavigation(
     navigate,
     select,
     start: () => select(initial, 'REPLACE'),
-    cancelPending: () => {
-      if (pending && pending === cancellable) {
+    cancelPending: (matches?: (entry: Entry) => boolean) => {
+      if (pending && cancellable && (!matches || matches(cancellable))) {
         pending.abort()
         pending = undefined
         cancellable = undefined

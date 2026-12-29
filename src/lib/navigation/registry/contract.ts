@@ -2,6 +2,7 @@ import { inputs, observeService } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { contract, service } from 'plankton'
 import type { Entry, Navigate } from '@src/lib/navigation/entry'
+import type { Navigation } from '@src/lib/navigation/navigation'
 
 import type { ActiveWorkspace } from '@src/lib/workspaces/tabs'
 import type { Selection } from '@src/lib/navigation/selection'
@@ -12,8 +13,11 @@ export type RouterRegistryService = {
   isReady: ReadonlySignal<boolean>
   navigate: Navigate
   commit: (entry: Entry) => void
-  cancelPending: () => void
-  connect: (navigate: Navigate, cancelPending?: () => void) => () => void
+  cancelPending: Navigation['cancelPending']
+  connect: (
+    navigate: Navigate,
+    cancelPending?: Navigation['cancelPending']
+  ) => () => void
 }
 export type BrowserBoundary = {
   start: (

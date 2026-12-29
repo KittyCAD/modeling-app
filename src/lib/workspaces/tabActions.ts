@@ -15,6 +15,7 @@ import {
   workspaceIdForTab,
   recentProjectHref,
   workspaceTabHistory,
+  workspaceTabId,
   type RecentProject,
   type WorkspaceTab,
   type createWorkspaceTabs,
@@ -144,6 +145,11 @@ export function createTabActions(
         })
         if (!switched || !stillCurrent() || unsaved().length) return
       }
+      // The destination may still be loading while the outgoing tab is active.
+      router.cancelPending(({ state, key }) => {
+        const id = workspaceTabId(state, key)
+        return id !== undefined && ids.has(id)
+      })
       for (const id of ids) store.close(id)
     } finally {
       closing = false

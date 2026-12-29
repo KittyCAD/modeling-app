@@ -16,7 +16,7 @@ export function createNavigationService(
   const selection = signal(selectionFor(initial))
   const isReady = signal(false)
   let active: Navigate | undefined
-  let cancel: (() => void) | undefined
+  let cancel: RouterRegistryService['cancelPending'] | undefined
   function commit(entry: Entry) {
     selection.value = selectionFor(entry)
   }
@@ -32,8 +32,8 @@ export function createNavigationService(
         options?.onCommit?.()
       }
     },
-    cancelPending() {
-      cancel?.()
+    cancelPending(matches) {
+      cancel?.(matches)
     },
     connect(navigate, cancelPending) {
       cancel = cancelPending

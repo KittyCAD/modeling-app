@@ -276,6 +276,40 @@ it('cancels the pending selection when the user reselects the displayed tab', as
   tabs.dispose()
 })
 
+it('cancels a pending visit when its destination tab is closed', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const loader = vi.fn<NonNullable<Screen['loader']>>(() => pending.promise)
+  const { tabs, actions, slow, current, navigation, push } =
+    switchingTabs(loader)
+  const switching = actions.selectTab(slow)
+  expect(loader).toHaveBeenCalledOnce()
+  await actions.closeTab(slow.id)
+  expect(loader.mock.calls[0][0].signal.aborted).toBe(true)
+  pending.resolve(undefined)
+  await switching
+  expect(tabs.items.peek()).toEqual([current])
+  expect(navigation.presentation.peek()?.entry.pathname).toBe('/home')
+  expect(push).not.toHaveBeenCalled()
+  tabs.dispose()
+})
+
+it('keeps loading when another tab with the same address closes', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const { tabs, actions, slow, current, navigation } = switchingTabs(
+    () => pending.promise
+  )
+  tabs.visitHome(slow.href, 'home:duplicate')
+  tabs.visitHome(current.href, current.id)
+  const switching = actions.selectTab(slow)
+  await actions.closeTab('home:duplicate')
+  pending.resolve(undefined)
+  await switching
+  expect(navigation.presentation.peek()?.entry.state?.workspaceTabId).toBe(
+    slow.id
+  )
+  tabs.dispose()
+})
+
 it('retains the displayed tab when its neighbor cannot open during close', async () => {
   const { tabs, actions, current, navigation } = switchingTabs(() =>
     Promise.reject(new Error('Missing library'))
