@@ -5596,6 +5596,32 @@ third = values[2]
         assert_eq!(actual_instances, expected_instances);
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn mock_execution_pattern_circular_multiple_solids() {
+        let code = r#"
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+a = sketch(on = XY) {
+  circle(center = [3mm, 0mm], start = [4mm, 0mm])
+}
+b = sketch(on = XY) {
+  circle(center = [6mm, 0mm], start = [7mm, 0mm])
+}
+first = extrude(region(point = [3mm, 0mm], sketch = a), length = 1mm)
+second = extrude(region(point = [6mm, 0mm], sketch = b), length = 2mm)
+rack = patternCircular3d([first, second], instances = 3, axis = Z)
+"#;
+        let result = parse_execute(code).await.unwrap();
+        let first = result.variable("first").as_solid().unwrap().topology_id();
+        let second = result.variable("second").as_solid().unwrap().topology_id();
+        let rack = result.variable("rack").into_array();
+        assert_eq!(rack.len(), 6);
+        let sources = rack
+            .iter()
+            .map(|item| item.as_solid().unwrap().topology_id())
+            .collect::<Vec<_>>();
+        assert_eq!(sources, [first, first, first, second, second, second]);
+    }
+
     /// Regression test for https://github.com/KittyCAD/modeling-app/issues/13103
     /// i.e.
     /// If you do a pattern circular 3d in mock execution mode,

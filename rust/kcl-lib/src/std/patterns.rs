@@ -1126,18 +1126,16 @@ async fn execute_pattern_circular<T: GeometryTrait>(
     T::flush_batch(&args, exec_state, &geometry_set).await?;
     let starting: Vec<T> = geometry_set.into();
     if args.ctx.context_type == crate::execution::ContextType::Mock {
-        let seed = starting
-            .first()
-            .cloned()
-            .ok_or(KclError::new_internal(KclErrorDetails::new(
+        if starting.is_empty() {
+            return Err(KclError::new_internal(KclErrorDetails::new(
                 "Unexpected empty set".to_owned(),
                 vec![args.source_range],
-            )))?;
-        let mut mock_responses = starting;
+            )));
+        }
         let num_repetitions = match data.repetitions() {
             RepetitionsNeeded::More(n) => n,
             RepetitionsNeeded::None => {
-                return Ok(mock_responses);
+                return Ok(starting);
             }
             RepetitionsNeeded::Invalid => {
                 return Err(KclError::new_semantic(KclErrorDetails::new(
@@ -1146,12 +1144,16 @@ async fn execute_pattern_circular<T: GeometryTrait>(
                 )));
             }
         };
-        for _ in 0..num_repetitions {
-            let new_id = exec_state.next_uuid();
-            let mut new_geometry = seed.clone();
-            new_geometry.set_id(new_id);
-            new_geometry.set_artifact_id(new_id);
-            mock_responses.push(new_geometry);
+        let mut mock_responses = Vec::new();
+        for seed in starting {
+            mock_responses.push(seed.clone());
+            for _ in 0..num_repetitions {
+                let new_id = exec_state.next_uuid();
+                let mut new_geometry = seed.clone();
+                new_geometry.set_id(new_id);
+                new_geometry.set_artifact_id(new_id);
+                mock_responses.push(new_geometry);
+            }
         }
 
         return Ok(mock_responses);
