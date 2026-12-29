@@ -61,7 +61,8 @@ interface Connection {
 /** A turn keeps its opening and write lock through the final write. Only presentation callbacks detach on navigation. */
 export function createProjectConnections(
   locks: ProjectWriteLocks,
-  reasoningModes?: ReadonlySignal<Dependencies['reasoningModes']>
+  reasoningModes?: ReadonlySignal<Dependencies['reasoningModes']>,
+  notifications?: Dependencies['notifications']
 ) {
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
@@ -116,6 +117,7 @@ export function createProjectConnections(
         ...persistent,
         resumeConversationId: selections.get(opening),
         reasoningModes: reasoningModes?.peek(),
+        notifications,
         // The socket can outlive a Tab. Commands resolve the attached host on each request.
         clientCommands,
         ...followPresentation(binding),

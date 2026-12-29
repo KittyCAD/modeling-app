@@ -34,6 +34,7 @@ import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
 import { useApp } from '@src/lib/boot'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { ProjectDeleteDialog } from '@src/lib/homeProjects/ProjectDeleteDialog'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
@@ -170,7 +171,7 @@ function AppProjectCard({
   } | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
-  const projectDisplayName = getHomeProjectDisplayName(project)
+  const savedTitle = project.title || project.name
   const displayedProject =
     optimisticProjectName?.projectId === project.id
       ? {
@@ -191,14 +192,15 @@ function AppProjectCard({
       return
     }
     const newProjectName = new FormData(e.currentTarget).get('newProjectName')
+    const nextTitle =
+      project.source === 'local' && typeof newProjectName === 'string'
+        ? getProjectDisplayName({ name: project.name, title: newProjectName })
+        : newProjectName
 
-    if (
-      typeof newProjectName === 'string' &&
-      newProjectName !== projectDisplayName
-    ) {
+    if (typeof nextTitle === 'string' && nextTitle !== savedTitle) {
       setOptimisticProjectName({
         projectId: project.id,
-        name: newProjectName,
+        name: nextTitle,
         modified: Date.now(),
       })
     } else {
@@ -241,13 +243,13 @@ function AppProjectCard({
       }
       if (
         optimisticName.projectId !== project.id ||
-        optimisticName.name === projectDisplayName
+        optimisticName.name === savedTitle
       ) {
         return null
       }
       return optimisticName
     })
-  }, [project.id, projectDisplayName])
+  }, [project.id, savedTitle])
 
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
@@ -716,6 +718,12 @@ function AppProjectCard({
       renameForm={
         <ProjectCardRenameForm
           onSubmit={handleSave}
+          onInput={() => {
+            const input = inputRef.current
+            input?.setCustomValidity(
+              input.value.trim() ? '' : 'Enter a project name.'
+            )
+          }}
           className={
             list ? libraryListStyles.rename : 'flex items-center gap-2 p-2'
           }
