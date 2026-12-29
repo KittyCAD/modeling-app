@@ -1823,7 +1823,12 @@ class SessionController implements ZookeeperSessionController {
     this.lookupLoaded = false
     const initial =
       'projectHost' in this.deps ? this.deps.initialConversationId : undefined
-    this.savedConversationId = initial ?? undefined
+    // On Back the retained chat already owns the follow-up draft. History
+    // still validates that selection before the socket is allowed to connect.
+    const retained =
+      'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
+    this.savedConversationId =
+      (initial === undefined ? retained : initial) ?? undefined
     this.useHistorySelection = initial === undefined
     this.lastSavedConversationId =
       this.actor.getSnapshot().context.conversationId
@@ -1856,12 +1861,10 @@ class SessionController implements ZookeeperSessionController {
     ) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
-      const resume =
-        'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
       // Only a retained opening can supply a prior selection. A fresh reload
       // still honors the project's New Chat preference.
-      if (resume === null) finish(undefined)
-      else finish(resume && ids.includes(resume) ? resume : resumeId)
+      if (retained === null) finish(undefined)
+      else finish(retained && ids.includes(retained) ? retained : resumeId)
     }
     if (this.deps.background) {
       applyHistory(

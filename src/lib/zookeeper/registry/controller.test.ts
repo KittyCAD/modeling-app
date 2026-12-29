@@ -625,9 +625,10 @@ describe('Zookeeper session controller', () => {
       storeGet: Promise.resolve('latest'),
       savedHistory: ['chosen', 'latest'],
     })
-    const draining = Promise.withResolvers<void>()
+    const draining = Promise.withResolvers<undefined>()
     const dispose = controller.dispose.bind(controller)
-    vi.spyOn(controller, 'dispose').mockImplementationOnce(async () => {
+    const disposing = vi.spyOn(controller, 'dispose')
+    disposing.mockImplementationOnce(async () => {
       await draining.promise
       await dispose()
     })
@@ -639,11 +640,11 @@ describe('Zookeeper session controller', () => {
     )
     first.abort()
     await flushPromises()
-    expect(controller.dispose).toHaveBeenCalledOnce()
+    expect(disposing).toHaveBeenCalledOnce()
     const second = new AbortController()
     const connecting = attach('chosen', second)
     second.abort()
-    draining.resolve()
+    draining.resolve(undefined)
     expect(await connecting).toBeUndefined()
     const returned = await attach()
     await vi.waitFor(() =>
@@ -817,6 +818,25 @@ describe('Zookeeper session controller', () => {
     ).toEqual([expect.objectContaining({ conversationId: 'older' })])
     expect(controller.currentConversationId.peek()).toBe('older')
     expect(controller.conversationIds.peek()).toEqual(ids)
+  })
+
+  it('keeps follow-ups on the retained conversation while history loads on Back', async () => {
+    const history = Promise.withResolvers<string>()
+    const { controller, actor } = createHarness({
+      scoped: true,
+      actorState: 'await',
+      savedHistory: ['retained', 'latest'],
+      storeGet: history.promise,
+      resumeConversationId: 'retained',
+    })
+    history.resolve('latest')
+    expect(controller.currentConversationId.peek()).toBe('retained')
+    expect(hasStartedConversation(controller)).toBe(true)
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+    ).toEqual([])
+    await flushPromises()
+    expect(controller.currentConversationId.peek()).toBe('retained')
   })
 
   it('locks a requested conversation while reading history and leaves a fresh draft editable', async () => {

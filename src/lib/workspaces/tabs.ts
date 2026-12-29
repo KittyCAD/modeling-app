@@ -254,7 +254,7 @@ type ProjectMenuPosition = { tabId: string; left: number; top: number }
 export function createWorkspaceTabs(
   location?: () => Entry | undefined,
   definitions?: () => readonly WorkspaceCandidate[],
-  hasPendingEdits?: (opening: OpenProjectSession) => boolean
+  hasPendingWork?: (opening: OpenProjectSession) => boolean
 ) {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
@@ -294,7 +294,7 @@ export function createWorkspaceTabs(
   // Check at the point of replacement, including edits made during the load.
   function canReplacePreview(tab: WorkspaceTab) {
     if (tab.scope === 'global' || !isHomePreview(tab)) return false
-    if (!hasPendingEdits?.(tab.opening)) return true
+    if (!hasPendingWork?.(tab.opening)) return true
     return items
       .peek()
       .some(

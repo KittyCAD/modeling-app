@@ -756,6 +756,49 @@ it.each([
   }
 )
 
+it('opens the newer saved chat when a pending unassigned Home draft is superseded', async () => {
+  active.value = arrangement(home, 'design')
+  const homeLoad = Promise.withResolvers<undefined>()
+  const chatLoad = Promise.withResolvers<undefined>()
+  const visit = testNavigation(
+    [
+      { path: '/home', loader: () => homeLoad.promise },
+      { path: '/local/*', loader: () => chatLoad.promise },
+    ],
+    { initialEntries: ['/design'] }
+  )
+  const disconnect = router.connect(
+    visit.navigate,
+    visit.navigation.cancelPending
+  )
+  try {
+    const { result } = renderHook(useRecentChatNavigation)
+    const draft = result.current.openChat()
+    const saved = result.current.openChat(
+      {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      },
+      'holes'
+    )
+    homeLoad.resolve(undefined)
+    const openedDraft = await draft
+    chatLoad.resolve(undefined)
+    expect(await saved).toBe(true)
+    expect(openedDraft).toBe(false)
+    expect(sessions.homeChat.peek().focus).toBe(false)
+    expect(sessions.selection.peek()?.conversationId).toBe('holes')
+  } finally {
+    disconnect()
+    visit.dispose()
+    router.connect(navigate)
+  }
+})
+
 it('keeps an unassigned Home draft selected while a saved chat is loading', async () => {
   const pending = Promise.withResolvers<undefined>()
   const visit = testNavigation(
@@ -843,6 +886,8 @@ it.each([
   { workspace: 'Design', action: 'queued follow-up', destination: 'picker' },
   { workspace: 'Home', action: 'late connection', destination: 'saved' },
   { workspace: 'Design', action: 'replaced connection', destination: 'saved' },
+  { workspace: 'Home', action: 'resume', destination: 'draft' },
+  { workspace: 'Design', action: 'resume', destination: 'picker' },
 ])(
   'stays in $workspace after a $action while another project loads ($destination)',
   async ({ workspace, action, destination }) => {
@@ -892,6 +937,8 @@ it.each([
       if (action === 'new draft') {
         hasPendingWork.value = false
         act(() => result.current.newChat())
+      } else if (action === 'resume') {
+        hasPendingWork.value = true
       } else if (initial && action.endsWith('connection')) {
         const nextQueue = signal<typeof queue.value>([])
         controller.value = { ...initial, queue: nextQueue }

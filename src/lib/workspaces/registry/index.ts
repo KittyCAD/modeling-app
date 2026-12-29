@@ -31,6 +31,7 @@ import { observe, observeService } from '@src/registry/inputs'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
+import { projectConnectionsService } from '@src/lib/zookeeper/registry/contract'
 import {
   commandsFacet,
   GLOBAL_COMMAND_SCOPES,
@@ -232,6 +233,7 @@ export default [
       router: observeService(routerService),
       editors: observeService(editorsService),
       save: observeService(editorSaveService),
+      connections: observeService(projectConnectionsService),
       settings: observeService(settingsService),
       features: observeService(userFeaturesService),
     },
@@ -243,6 +245,7 @@ export default [
       router,
       editors,
       save,
+      connections,
       settings,
       features,
       areas,
@@ -260,6 +263,10 @@ export default [
         () => entry.value,
         () => definitions.value,
         (opening) => {
+          // A reply may start or resume while the next preview is loading.
+          const path = opening.project.peek().contents.path
+          if (connections.current.peek()?.forPath(path)?.hasPendingWork.peek())
+            return true
           const buffers = editors.current.peek()
           const saving = save.current.peek()
           if (!buffers || !saving) return false

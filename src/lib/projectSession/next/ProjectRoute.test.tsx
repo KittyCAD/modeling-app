@@ -14,6 +14,9 @@ import {
   testNavigation,
 } from '@src/test-setup/navigation'
 import { chatDestination } from '@src/lib/zookeeper/registry/chatNavigation'
+import { projectConnectionsService } from '@src/lib/zookeeper/registry/contract'
+import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
+import { ProjectWriteLocks } from '@src/lib/zookeeper/projectWriteLocks'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import {
   createComposerSessions,
@@ -4599,8 +4602,8 @@ describe('project screen', () => {
     ])
     router.dispose()
   })
-  it.for(['modeling', 'project'])(
-    'reveals the saved chat in a collapsed Design pane after leaving a Design draft (%s)',
+  it.for(['modeling', 'project', 'code'])(
+    'reveals the saved chat in a collapsed or closed Design pane after leaving a Design draft (%s)',
     async (layout, { onTestFinished }) => {
       const sessions = createComposerSessions()
       await services.replace(menuEntries, [
@@ -4618,11 +4621,12 @@ describe('project screen', () => {
         ),
       ])
       const path = '/projects/Bracket'
+      const file = layout === 'code' ? 'notes.md' : 'main.kcl'
       const session = openProject(
         'Bracket',
         layout === 'project'
           ? []
-          : [{ name: 'main.kcl', path: path + '/main.kcl', children: null }]
+          : [{ name: file, path: path + '/' + file, children: null }]
       )
       const projects = services.required(projectSessionService)
       const router = testNavigation(
@@ -4631,7 +4635,10 @@ describe('project screen', () => {
           initialEntries: [
             layout === 'project'
               ? '/local/%2Fprojects%2FBracket?workspace=project&scope=project'
-              : '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=modeling',
+              : '/local/%2Fprojects%2FBracket?file=' +
+                file +
+                '&workspace=' +
+                layout,
           ],
           loadProject: (_, input) =>
             loadRouteEditor(
@@ -4645,9 +4652,17 @@ describe('project screen', () => {
         <TestView service={services.required(routerService)} router={router} />
       )
       const tabs = services.required(workspaceTabsService)
-      fireEvent.click(
-        await screen.findByRole('button', { name: 'Collapse Zookeeper' })
-      )
+      const collapse = await screen.findByRole('button', {
+        name: 'Collapse Zookeeper',
+      })
+      if (layout === 'code') {
+        const arrangement = tabs.selection.peek()!.arrangement
+        const placement = leaves(arrangement.get()).find(
+          (area) => area.areaId === 'ttc'
+        )!
+        act(() => arrangement.set(removeArea(arrangement.get(), placement.id)))
+        expect(screen.queryByText('Project conversation')).toBeNull()
+      } else fireEvent.click(collapse)
       const original = tabs.activeId.peek()
       await act(() => tabs.openGlobal({ kind: 'designDraft' }))
       const { result } = renderHook(useRecentChatNavigation)
@@ -4801,6 +4816,49 @@ describe('project screen', () => {
     expect(router.entry.search).toContain('file=part.kcl')
     const pane = await screen.findByRole('region', { name: 'Modeling' })
     expect(within(pane).getByText('part.kcl')).toBeVisible()
+  })
+
+  it('keeps the original Home tab when Resume starts after the next preview was chosen', async ({
+    onTestFinished,
+  }) => {
+    const connections = createProjectConnections(new ProjectWriteLocks())
+    const busy = signal(false)
+    vi.spyOn(connections, 'forPath')
+    vi.mocked(connections.forPath, { partial: true }).mockImplementation(
+      (path) =>
+        path === '/projects/Bracket' ? { hasPendingWork: busy } : undefined
+    )
+    onTestFinished(() => connections.dispose())
+    await services.replace(menuEntries, [
+      provide(projectConnectionsService, connections),
+    ])
+    const projects = services.required(projectSessionService)
+    const tabs = services.required(workspaceTabsService)
+    const visit = (path: string, id: string) => {
+      const first = openProject(path, [])
+      tabs.visitProject(
+        {
+          scope: 'project',
+          project: { kind: 'local', path: '/projects/' + path },
+        },
+        first,
+        projects.retain,
+        'home.preview',
+        id
+      )
+      return first
+    }
+    const first = visit('Bracket', 'home')
+    const { state } = chatDestination(
+      tabs,
+      { kind: 'local', path: '/projects/Plate' },
+      true
+    )
+    if (!('workspaceTabId' in state)) throw new Error('Expected Home preview')
+    busy.value = true
+    visit('Plate', state.workspaceTabId)
+    expect(first.signal.aborted).toBe(false)
+    expect(tabs.items.peek()).toHaveLength(2)
   })
 
   it('preserves unsaved Home edits when the background reply finishes before autosave', async ({

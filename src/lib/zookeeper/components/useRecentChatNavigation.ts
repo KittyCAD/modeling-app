@@ -141,12 +141,14 @@ export function useRecentChatNavigation() {
       const draft = sessions.draftRequest.value
       const selectedHome = sessions.homeChat.value.revision !== homeRevision
       const source = outgoing?.value
-      const queued = source?.queue.value.length
-      if (!queued && !selectedHome && (!draft || draft === existingDraft))
+      const blocked =
+        source?.queue.value.length ||
+        (action.kind !== 'conversation' && source?.hasPendingWork.value)
+      if (!blocked && !selectedHome && (!draft || draft === existingDraft))
         return
       router.cancelPending((entry) => {
         if (entry.state !== state) return false
-        const reason = queued && chatBlocker(source)
+        const reason = blocked && chatBlocker(source)
         if (reason) explain(reason)
         return true
       })
@@ -206,8 +208,13 @@ export function useRecentChatNavigation() {
         tabs.selection.peek()?.workspace.id !== 'home.dashboard'
       ) {
         const href = PATHS.HOME + '?workspace=home.dashboard'
+        let opened = false
         const openHome = () =>
           router.navigate(href, {
+            onCommit: () => {
+              sessions.startHomeChat()
+              opened = true
+            },
             state: {
               ...workspaceTabHistory(homeTabId(tabs)),
               revealArea:
@@ -220,13 +227,13 @@ export function useRecentChatNavigation() {
           })
         if (preview) await returnToHomeChat(registry, openHome)
         else await openHome()
-      }
+        if (!opened) return false
+      } else sessions.startHomeChat()
       const error = reveal('home.composer')
       if (error) {
         reportRejection(error)
         return false
       }
-      sessions.startHomeChat()
       return true
     }
     const ref = project.localProjectPath
