@@ -813,6 +813,9 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
   }
 }
 
+const tagExpressionError =
+  'Use the code editor to preserve this tag expression.'
+
 /**
  * Gather up the argument values for the Chamfer command
  * to be used in the command bar edit flow.
@@ -864,6 +867,9 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
 
   const tagValue = operation.labeledArgs.tag?.value
   const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
+  if (tagValue && extractStringArgument(code, operation, 'tag') !== `$${tag}`) {
+    return { reason: tagExpressionError }
+  }
   const toleranceResult = await extractOptionalKclArgument(
     code,
     operation,
@@ -959,6 +965,9 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
 
   const tagValue = operation.labeledArgs.tag?.value
   const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
+  if (tagValue && extractStringArgument(code, operation, 'tag') !== `$${tag}`) {
+    return { reason: tagExpressionError }
+  }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
