@@ -34,7 +34,6 @@ export function viewSceneToolsHost(
       item.kind === 'engine-primitive' ? [item.selection] : []
     ),
   }
-  const sendModelingCommand = boundSceneCommands(context, scene, model)
   const executing = scene?.runtime.executing.value ?? false
   const idle =
     !!model &&
@@ -52,7 +51,7 @@ export function viewSceneToolsHost(
     executing,
     unit,
     executionKey: String(scene?.runtime.executionRevision.value ?? 0),
-    sendModelingCommand,
+    ...boundSceneCommands(context),
     container: scene?.element ?? null,
     measurement: context.measurement,
     physicalAnalysis: context.physicalAnalysis,

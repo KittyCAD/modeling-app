@@ -12,6 +12,8 @@ export interface SceneToolsHost {
   executing: boolean
   unit: UnitLength
   executionKey: string
+  /** Only hosts that can verify the displayed geometry can reuse measurements. */
+  isCurrentExecution?: () => boolean
   sendModelingCommand: (command: ModelingCmd) => Promise<unknown>
   container: HTMLElement | null
   measurement: ReturnType<typeof createMeasurementToolService>

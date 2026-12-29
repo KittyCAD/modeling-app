@@ -1,4 +1,5 @@
 import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
+import type { ActiveView } from '@src/lib/kcl/namedViews/activation'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
@@ -88,6 +89,7 @@ export interface ModelingViewContext {
   }
   viewExecution: Pick<KclViewExecution, 'state'>
   render: () => Promise<void>
+  activeNamedView: ReadonlySignal<ActiveView | null>
   cameraShortcuts: ReadonlySignal<CameraShortcutHints>
   attachCameraViewport: AttachCameraViewport
   wasm: Promise<ModuleType>

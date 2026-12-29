@@ -12,16 +12,22 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { statusBarIconClasses } from '@src/lib/statusBar/statusBarStyles'
 import Tooltip from '@src/components/Tooltip'
-import type { SceneToolsHost } from '../sceneToolsHost'
 import {
   getModelingData,
   getResponseErrorMessage,
 } from '@src/lib/engineConnection/utils'
 import { reportRejection } from '@src/lib/trap'
-import { uuidv4 } from '@src/lib/utils'
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { createPortal } from 'react-dom'
 import toast from 'react-hot-toast'
+import type { SceneToolsHost } from '../sceneToolsHost'
 import {
   formatDistance,
   formatPoint3d,
@@ -45,7 +51,6 @@ import {
 } from './physicalAnalysisUtils'
 
 const physicalAnalysisFailedMessage = 'Physical analysis failed'
-const densityCommitDebounceMs = 400
 const defaultPanelWidth = 400
 const defaultPanelHeight = 300
 const panelMargin = 8
@@ -61,6 +66,15 @@ interface PhysicalAnalysisResult {
   massUnit: UnitMass
   centerOfMass: Point3d
   centerOfMassUnit: UnitLength
+}
+
+interface MeasuredModel {
+  owner: SceneToolsHost['physicalAnalysis']
+  isCurrentExecution: () => boolean
+  fileLengthUnit: UnitLength
+  densityUnit: UnitDensity
+  materialDensity: number
+  result: PhysicalAnalysisResult
 }
 
 function getNumberField(data: unknown, key: string): number | null {
@@ -93,7 +107,7 @@ function getPoint3dField(data: unknown, key: string): Point3d | null {
 
 /**
  * An empty `entity_ids` tells the engine to use the default scene, so this
- * always reports on the whole model rather than the current selection.
+ * always reports on the visible model rather than the current selection.
  */
 async function requestPhysicalAnalysis({
   sendModelingCommand,
@@ -112,50 +126,40 @@ async function requestPhysicalAnalysis({
   densityUnit: UnitDensity
   materialDensity: number
 }): Promise<PhysicalAnalysisResult | Error> {
-  const [
-    volumeResponse,
-    surfaceAreaResponse,
-    centerOfMassResponse,
-    massResponse,
-  ] = await Promise.all([
-    sendModelingCommand({
+  // A rejected query does not cancel its sibling engine commands. Drain all
+  // four before a newer analysis can own the connection's measurement work.
+  const commands: ModelingCmd[] = [
+    {
       type: 'volume',
       entity_ids: [],
       output_unit: volumeUnit,
-    }),
-    sendModelingCommand({
+    },
+    {
       type: 'surface_area',
       entity_ids: [],
       output_unit: areaUnit,
-    }),
-    sendModelingCommand({
+    },
+    {
       type: 'center_of_mass',
       entity_ids: [],
       output_unit: lengthUnit,
-    }),
-    sendModelingCommand({
+    },
+    {
       type: 'mass',
       entity_ids: [],
       output_unit: massUnit,
       material_density: materialDensity,
       material_density_unit: densityUnit,
-    }),
-  ])
-
-  const results = [
-    getModelingData(volumeResponse, 'volume', physicalAnalysisFailedMessage),
-    getModelingData(
-      surfaceAreaResponse,
-      'surface_area',
-      physicalAnalysisFailedMessage
-    ),
-    getModelingData(
-      centerOfMassResponse,
-      'center_of_mass',
-      physicalAnalysisFailedMessage
-    ),
-    getModelingData(massResponse, 'mass', physicalAnalysisFailedMessage),
+    },
   ]
+  const responses = await Promise.allSettled(commands.map(sendModelingCommand))
+  const results = responses.map((response, index) =>
+    getModelingData(
+      response.status === 'fulfilled' ? response.value : response.reason,
+      commands[index].type,
+      physicalAnalysisFailedMessage
+    )
+  )
 
   for (const result of results) {
     if (result.type === 'error') {
@@ -303,18 +307,21 @@ const copyResultsButtonClassName =
   'm-0 w-full border-0 bg-transparent text-left hover:bg-chalkboard-20 focus:bg-chalkboard-20 focus:outline-none dark:hover:bg-chalkboard-90 dark:focus:bg-chalkboard-90'
 
 export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
-  useSignals()
   const physicalAnalysisService = host.physicalAnalysis
   const [status, setStatus] = useState<'idle' | 'analyzing'>('idle')
   const [result, setResult] = useState<PhysicalAnalysisResult | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const latestRequestKey = useRef<string | null>(null)
+  const analysisQueue = useRef<Promise<void>>(Promise.resolve())
+  const measuredModel = useRef<MeasuredModel | null>(null)
 
   const isIdle = host.idle
   const isExecuting = host.executing
-  const preferences = physicalAnalysisService.preferences.value
-
+  const isCurrentExecution = host.isCurrentExecution
   const fileLengthUnit = host.unit
+  const preferences = useSyncExternalStore(
+    (notify) => physicalAnalysisService.preferences.subscribe(notify),
+    () => physicalAnalysisService.preferences.peek()
+  )
 
   // A null preference means "follow the file", so untouched dropdowns re-seed
   // when the file's unit changes while explicit choices stay pinned.
@@ -332,97 +339,107 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
   const isDensityInputValid = isValidMaterialDensity(parsedDensityInput)
 
   useEffect(() => {
-    setDensityInput(String(materialDensity))
+    // Preserve a valid draft such as "1." while applying its numeric value.
+    // Unit changes and external preference updates still replace stale drafts.
+    setDensityInput((current) =>
+      Number.parseFloat(current) === materialDensity
+        ? current
+        : String(materialDensity)
+    )
   }, [materialDensity])
-
-  // Debounce so typing a density does not fire an engine request per keystroke.
-  useEffect(() => {
-    if (!isDensityInputValid || parsedDensityInput === materialDensity) {
-      return
-    }
-
-    const timeoutId = setTimeout(() => {
-      physicalAnalysisService.setPreference(
-        'materialDensity',
-        parsedDensityInput
-      )
-    }, densityCommitDebounceMs)
-
-    return () => clearTimeout(timeoutId)
-  }, [
-    isDensityInputValid,
-    parsedDensityInput,
-    materialDensity,
-    physicalAnalysisService,
-  ])
 
   const sendModelingCommand = host.sendModelingCommand
 
   useEffect(() => {
-    latestRequestKey.current = null
-    if (!isIdle) {
-      setResult(null)
-      return
-    }
-
-    // Any change to a unit, the density, or the model makes the numbers on
-    // screen stale, so drop them rather than showing values that no longer
-    // match the controls above them.
-    setResult(null)
     setErrorMessage(null)
-
-    if (isExecuting) {
-      // Wait for the new geometry before asking the engine to measure it.
+    if (!isIdle || isExecuting) {
+      measuredModel.current = null
+      setResult(null)
       setStatus('analyzing')
       return
     }
 
-    const requestKey = `${lengthUnit}:${areaUnit}:${volumeUnit}:${massUnit}:${densityUnit}:${materialDensity}:${uuidv4()}`
-    latestRequestKey.current = requestKey
-    setStatus('analyzing')
-
-    requestPhysicalAnalysis({
-      sendModelingCommand,
-      lengthUnit,
-      areaUnit,
-      volumeUnit,
-      massUnit,
-      densityUnit,
-      materialDensity,
-    })
-      .then((analysisResult) => {
-        if (latestRequestKey.current !== requestKey) {
-          return
-        }
-
-        if (analysisResult instanceof Error) {
-          setResult(null)
-          setErrorMessage(analysisResult.message)
-          return
-        }
-
-        setResult(analysisResult)
+    const measured = measuredModel.current
+    if (
+      measured &&
+      measured.owner === physicalAnalysisService &&
+      measured.isCurrentExecution() &&
+      measured.fileLengthUnit === fileLengthUnit &&
+      measured.densityUnit === densityUnit &&
+      measured.result.centerOfMassUnit === lengthUnit &&
+      measured.result.surfaceAreaUnit === areaUnit &&
+      measured.result.volumeUnit === volumeUnit &&
+      measured.result.massUnit === massUnit
+    ) {
+      // Uniform density changes only mass. Scale the original measurement,
+      // not the previous displayed value, to avoid cumulative rounding.
+      setResult({
+        ...measured.result,
+        mass:
+          measured.result.mass * (materialDensity / measured.materialDensity),
       })
-      .catch((error) => {
-        if (latestRequestKey.current === requestKey) {
-          setResult(null)
+      setStatus('idle')
+      return
+    }
+
+    // A different model or unit needs fresh engine measurements. Never retain
+    // measurements from an execution, import, file switch, or retired session.
+    measuredModel.current = null
+    setResult(null)
+    setStatus('analyzing')
+    let cancelled = false
+    const isCurrent = () => !cancelled && (isCurrentExecution?.() ?? true)
+
+    // Start immediately when idle. While an engine analysis is in flight,
+    // retain only the latest requested inputs instead of overlapping queries.
+    analysisQueue.current = analysisQueue.current.then(async () => {
+      if (!isCurrent()) return
+      try {
+        const analysisResult = await requestPhysicalAnalysis({
+          sendModelingCommand,
+          lengthUnit,
+          areaUnit,
+          volumeUnit,
+          massUnit,
+          densityUnit,
+          materialDensity,
+        })
+        if (!isCurrent()) return
+        if (analysisResult instanceof Error) {
+          setErrorMessage(analysisResult.message)
+        } else {
+          if (isCurrentExecution) {
+            measuredModel.current = {
+              owner: physicalAnalysisService,
+              isCurrentExecution,
+              fileLengthUnit,
+              densityUnit,
+              materialDensity,
+              result: analysisResult,
+            }
+          }
+          setResult(analysisResult)
+        }
+      } catch (error) {
+        if (isCurrent()) {
           setErrorMessage(
             getResponseErrorMessage(error, physicalAnalysisFailedMessage)
           )
         }
         reportRejection(error)
-      })
-      .finally(() => {
-        if (latestRequestKey.current === requestKey) {
-          setStatus('idle')
-        }
-      })
+      } finally {
+        if (isCurrent()) setStatus('idle')
+      }
+    })
     return () => {
-      latestRequestKey.current = null
+      cancelled = true
     }
   }, [
     areaUnit,
     densityUnit,
+    physicalAnalysisService,
+    fileLengthUnit,
+    isCurrentExecution,
     isExecuting,
     isIdle,
     lengthUnit,
@@ -491,7 +508,17 @@ export function PhysicalAnalysisToolView({ host }: { host: SceneToolsHost }) {
             min={0}
             className="w-full rounded-sm border border-chalkboard-30 bg-transparent p-1 text-xs dark:border-chalkboard-80"
             value={densityInput}
-            onChange={(event) => setDensityInput(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value
+              setDensityInput(value)
+              const density = Number.parseFloat(value)
+              if (isValidMaterialDensity(density)) {
+                physicalAnalysisService.setPreference(
+                  'materialDensity',
+                  density
+                )
+              }
+            }}
           />
         </label>
         <UnitSelect
@@ -646,7 +673,7 @@ export function PhysicalAnalysisDraggablePanelView({
         </div>
       }
     >
-      <PhysicalAnalysisToolView key={host.executionKey} host={host} />
+      <PhysicalAnalysisToolView host={host} />
     </Draggable>
   )
 }
