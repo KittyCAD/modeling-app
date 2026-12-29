@@ -119,9 +119,25 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
       {history.branchLabel && (
         <div className="flex shrink-0 items-center gap-2 border-b b-4 px-3 py-1.5 text-xs">
           <span className="text-2">Branch</span>
-          <span className="truncate font-medium" title={history.branchLabel}>
-            {history.branchLabel}
-          </span>
+          {source.switchBranch ? (
+            <ActionButton
+              Element="button"
+              variant="ghost"
+              size="sm"
+              className="min-w-0"
+              aria-label={`Switch branch, current branch ${history.branchLabel}`}
+              iconEnd={{ icon: 'caretDown' }}
+              onClick={source.switchBranch}
+            >
+              <span className="truncate" title={history.branchLabel}>
+                {history.branchLabel}
+              </span>
+            </ActionButton>
+          ) : (
+            <span className="truncate font-medium" title={history.branchLabel}>
+              {history.branchLabel}
+            </span>
+          )}
         </div>
       )}
       <div className="min-h-0 overflow-auto text-xs">

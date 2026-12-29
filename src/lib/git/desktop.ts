@@ -34,8 +34,7 @@ const gitRequired: RevisionPage = {
   },
 }
 
-/** Only the two read operations below cross the preload bridge. Never run a
- * shell, check out files, or fetch missing objects from a partial clone. */
+/** Never run repository hooks or fetch missing objects from a partial clone. */
 async function repository(path: string, input?: () => string | undefined) {
   if (typeof path !== 'string' || !isAbsolute(path))
     return Promise.reject(new Error('Expected an absolute project directory.'))
@@ -60,8 +59,8 @@ async function repository(path: string, input?: () => string | undefined) {
     baseDir: path,
     binary,
     strict: true,
-    config: ['core.fsmonitor=false'],
-    allowConfig: ['core.fsmonitor'],
+    config: ['core.fsmonitor=false', 'core.hooksPath=/dev/null'],
+    allowConfig: ['core.fsmonitor', 'core.hooksPath'],
     allowEnvironment: Object.keys(env),
     timeout: { block: 30_000, stdOut: false, stdErr: false },
     abort: controller.signal,
@@ -92,6 +91,74 @@ async function repository(path: string, input?: () => string | undefined) {
         })
       }
     })
+}
+
+async function localBranches(path: string) {
+  const git = await repository(path)
+  if (!git) return Promise.reject(new Error(gitRequired.emptyMessage))
+  if (!(await git.checkIsRepo()))
+    return Promise.reject(new Error('This project is not in a Git repository.'))
+  const root = await git.revparse(['--show-toplevel'])
+  const { all, current, detached } = await git.branchLocal()
+  return {
+    git,
+    root,
+    current: detached ? undefined : current,
+    names: detached ? all.filter((name) => name !== current) : all,
+  }
+}
+
+async function branches(path: string) {
+  const { root, current, names } = await localBranches(path)
+  return { root, current, names }
+}
+
+async function switchBranch(path: string, root: string, name: string) {
+  const { git, ...local } = await localBranches(path)
+  if (
+    root !== local.root ||
+    !local.names.includes(name) ||
+    name.startsWith('-')
+  )
+    return Promise.reject(new Error('Choose an existing local branch.'))
+  if (name === local.current) return
+
+  // Both status and checkout can run filters configured in the project.
+  const { all } = await git.listConfig('local')
+  if (
+    Object.keys(all).some((key) =>
+      /^filter\..+\.(clean|smudge|process)$/i.test(key)
+    )
+  )
+    return Promise.reject(
+      new Error(
+        'Switch branches outside ZDS for repositories with custom Git filters.'
+      )
+    )
+
+  // A checkout changes the entire working tree, even for a nested project.
+  const status = await git.status([
+    '--untracked-files=normal',
+    '--ignore-submodules=none',
+  ])
+  if (!status.isClean())
+    return Promise.reject(
+      new Error('Commit or stash your changes before switching branches.')
+    )
+  const type = await git
+    .catFile(['-t', 'refs/heads/' + name + ':./'])
+    .catch(() => '')
+  if (type.trim() !== 'tree')
+    return Promise.reject(
+      new Error('This project does not exist on that branch.')
+    )
+  await git.checkout([
+    '--no-guess',
+    '--no-overwrite-ignore',
+    '--no-recurse-submodules',
+    name,
+    '--',
+  ])
 }
 
 async function list(path: string, cursor?: string): Promise<RevisionPage> {
@@ -223,4 +290,4 @@ async function read(path: string, id: string) {
   return contents
 }
 
-export const gitVersions = { list, read }
+export const gitVersions = { list, read, branches, switchBranch }
