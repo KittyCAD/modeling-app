@@ -1800,13 +1800,14 @@ impl LanguageServer for Backend {
     async fn folding_range(&self, params: FoldingRangeParams) -> RpcResult<Option<Vec<FoldingRange>>> {
         let filename = params.text_document.uri.to_string();
 
-        // Get the ast.
-        let Some(ast) = self.ast_map.get(&filename) else {
+        // Whitespace edits can move a newline without changing the cached AST.
+        let (Some(code), Some(ast)) = (self.code_map.get(&filename), self.ast_map.get(&filename)) else {
             return Ok(None);
         };
 
-        // Get the folding ranges.
-        let folding_ranges = ast.ast.get_lsp_folding_ranges();
+        let folding_ranges = ast
+            .ast
+            .get_lsp_folding_ranges(std::str::from_utf8(&code).unwrap_or_default());
 
         if folding_ranges.is_empty() {
             return Ok(None);

@@ -3605,6 +3605,43 @@ async fn test_kcl_lsp_folding() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_kcl_lsp_folding_uses_source_header() {
+    use tower_lsp::lsp_types as lsp;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    let prefix = "// 猫\n";
+    let body = "\n  return x + 1\n}";
+    let pipe = "\n  |> abs()\n  |> sqrt()";
+    for (version, header, rest) in [
+        (1, "fn plus(x) {", body),
+        (2, "fn plus(x){", body),
+        (3, "n=pow(2,exp=3)", pipe),
+        // Move a space across the newline without moving the next call.
+        (4, "pow(2,exp=3) ", "\n |> abs()\n  |> sqrt()"),
+        (5, "pow(2,exp=3)", pipe),
+    ] {
+        let code = format!("{prefix}{header}{rest}");
+        let change = did_change_params(&code, version);
+        let uri = change.text_document.uri.clone();
+        server.did_change(change).await;
+
+        let folds = server
+            .folding_range(lsp::FoldingRangeParams {
+                text_document: lsp::TextDocumentIdentifier { uri },
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(folds.len(), 1);
+        assert_eq!(folds[0].start_line as usize, prefix.len() + header.len(), "{header}");
+        assert_eq!(folds[0].end_line as usize, code.len());
+        assert_eq!(folds[0].collapsed_text.as_deref(), Some(header));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn kcl_test_kcl_lsp_code_with_parse_error_and_ast_unchanged_but_has_diagnostics_reparse() {
     let server = kcl_lsp_server(false).await.unwrap();
 
