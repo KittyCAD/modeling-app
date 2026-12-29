@@ -1,17 +1,17 @@
-import type { ReadPluginSetting } from '@src/lib/personalPlugins/settings/schema'
-import { signal } from '@preact/signals-core'
-import type { ApprovedPlugin } from '@src/lib/personalPlugins/permissions'
+import {
+  reviewPlugin,
+  type ApprovedPlugin,
+} from '@src/lib/personalPlugins/permissions'
+import { computed, signal } from '@preact/signals-core'
+import type { PluginSource } from '@src/lib/personalPlugins/source'
 import {
   createPluginRuntime,
   type PluginRuntime,
 } from '@src/lib/personalPlugins/runtime'
+import type { ReadPluginSetting } from '@src/lib/personalPlugins/settings/schema'
 import { isErr } from '@src/lib/trap'
 
-/**
- * A session owns the commands for one running plugin. During reload, keep the
- * current runtime alive until Plankton accepts its replacement. A syntax error
- * or a rejected contribution should leave the existing commands usable.
- */
+/** Own one runtime generation at a time, retaining the previous instance when replacement fails. */
 export function createPluginSession(
   // Return an error only when the registry rejected the replacement before commit.
   publish: (runtime: PluginRuntime | undefined) => Promise<Error | undefined>,
@@ -19,9 +19,13 @@ export function createPluginSession(
   readSetting?: ReadPluginSetting
 ) {
   const status = signal('Stopped')
-  const running = signal(false)
+  const enabled = signal(false)
+  const published = signal<{ source: PluginSource; runtime: PluginRuntime }>()
+  let latest: PluginSource | undefined
+  let installed: PluginSource | undefined
   let runtime: PluginRuntime | undefined
   let candidate: PluginRuntime | undefined
+  let approval: { pluginId: string; grants: ReadonlySet<string> } | undefined
   let generation = 0
   let disposed = false
   let pending = Promise.resolve()
@@ -31,14 +35,33 @@ export function createPluginSession(
     })
     return pending
   }
-  // Starting QuickJS takes time. A later edit or stop invalidates this request
-  // even if it arrives while the new runtime is starting.
-  const start = (plugin: ApprovedPlugin) => {
+  const reload = (force = false) => {
+    const approved = approval
+    const target = latest
     const revision = ++generation
     return enqueue(async () => {
-      if (disposed || revision !== generation) return
+      if (
+        disposed ||
+        !enabled.peek() ||
+        !approved ||
+        !target ||
+        revision !== generation ||
+        (!force && installed?.source === target.source)
+      )
+        return
+      if (target.manifest.id !== approved.pluginId) {
+        status.value =
+          'Plugin ID changed. Review access and start a new preview.'
+        return
+      }
+      const review = reviewPlugin(target, approved.grants)
+      if (review.kind !== 'approved') {
+        status.value =
+          'Permission changes require approval. The previous instance remains active.'
+        return
+      }
       status.value = 'Starting...'
-      const next = await createPluginRuntime(plugin, notify, readSetting)
+      const next = await createPluginRuntime(review, notify, readSetting)
       if (isErr(next)) {
         status.value = next.message
         return
@@ -47,8 +70,6 @@ export function createPluginSession(
         next.dispose()
         return
       }
-      // The registry can expose the new callbacks before publish resolves. Keep
-      // both runtimes reachable so stop can revoke either set immediately.
       candidate = next
       let error: Error | undefined
       try {
@@ -56,7 +77,6 @@ export function createPluginSession(
       } catch (cause) {
         error = isErr(cause) ? cause : new Error(String(cause))
       }
-      // stop() may have revoked this candidate while the registry was busy.
       if (candidate !== next) return
       candidate = undefined
       if (error) {
@@ -66,18 +86,36 @@ export function createPluginSession(
       }
       runtime?.dispose()
       runtime = next
-      running.value = true
+      installed = target
+      if (enabled.peek() && !disposed)
+        published.value = { source: target, runtime: next }
       status.value = 'Running'
     })
   }
   return {
     status,
-    running,
-    start,
-    // Removing commands can wait behind another registry change. Dispose the
-    // runtimes first so a caller holding a command cannot run it in the meantime.
+    running: computed(() => !!published.value),
+    enabled,
+    published,
+    update: (source: PluginSource) => {
+      latest = source
+      return enabled.peek() ? reload() : Promise.resolve()
+    },
+    start: (approved: ApprovedPlugin) => {
+      const source = approved.source
+      if (disposed) return Promise.resolve()
+      latest = source
+      approval = {
+        pluginId: source.manifest.id,
+        grants: new Set(approved.permissions),
+      }
+      enabled.value = true
+      return reload(true)
+    },
     stop: () => {
-      running.value = false
+      enabled.value = false
+      published.value = undefined
+      approval = undefined
       generation++
       candidate?.dispose()
       candidate = undefined
@@ -90,6 +128,7 @@ export function createPluginSession(
         }
         runtime?.dispose()
         runtime = undefined
+        installed = undefined
         status.value = 'Stopped'
       })
     },

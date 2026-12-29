@@ -1,3 +1,4 @@
+import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
 import { signal } from '@preact/signals-core'
 import { runCommand } from '@src/lib/commands/operation'
 import { registryReplacements } from '@src/lib/registryReplacements/registry/coordination'
@@ -71,12 +72,29 @@ it('withdraws commands on sign-out and restores grants only for the original acc
     await vi.waitFor(() =>
       expect(registry.optional(personalPluginsService)?.ready.value).toBe(true)
     )
-    await vi.waitFor(() => expect(registry.get(commandsFacet)).toHaveLength(1))
-    const [retained] = registry.get(commandsFacet)
+    await vi.waitFor(() =>
+      expect(
+        registry
+          .get(commandsFacet)
+          .filter((item) => item.groupId.startsWith('personal.installed-'))
+      ).toHaveLength(1)
+    )
+    const offersPlugins = () =>
+      registry
+        .get(workspaceDefinitionsFacet)
+        .some((candidate) => candidate.workspace.id === 'personalPlugins')
+    expect(offersPlugins()).toBe(true)
+    const [retained] = registry
+      .get(commandsFacet)
+      .filter((item) => item.groupId.startsWith('personal.installed-'))
     const waiting = block()
     try {
       owner.value = undefined
-      expect(registry.get(commandsFacet)).toContain(retained)
+      expect(
+        registry
+          .get(commandsFacet)
+          .filter((item) => item.groupId.startsWith('personal.installed-'))
+      ).toContain(retained)
       expect(await runCommand(retained)).toBeInstanceOf(Error)
     } finally {
       release.resolve(undefined)
@@ -85,7 +103,12 @@ it('withdraws commands on sign-out and restores grants only for the original acc
     await vi.waitFor(() =>
       expect(registry.optional(personalPluginsService)).toBeUndefined()
     )
-    expect(registry.get(commandsFacet)).toHaveLength(0)
+    expect(
+      registry
+        .get(commandsFacet)
+        .filter((item) => item.groupId.startsWith('personal.installed-'))
+    ).toHaveLength(0)
+    expect(offersPlugins()).toBe(false)
     open('bob')
     await vi.waitFor(() =>
       expect(registry.optional(personalPluginsService)?.ready.value).toBe(true)
@@ -94,7 +117,13 @@ it('withdraws commands on sign-out and restores grants only for the original acc
       registry.required(personalPluginsService).entries.value
     ).toHaveLength(0)
     open('alice')
-    await vi.waitFor(() => expect(registry.get(commandsFacet)).toHaveLength(1))
+    await vi.waitFor(() =>
+      expect(
+        registry
+          .get(commandsFacet)
+          .filter((item) => item.groupId.startsWith('personal.installed-'))
+      ).toHaveLength(1)
+    )
   } finally {
     await registry.dispose()
     await rm(root, { recursive: true, force: true })

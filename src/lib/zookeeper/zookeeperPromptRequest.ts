@@ -1,3 +1,7 @@
+import {
+  matchesPluginSource,
+  pluginAuthoringContext,
+} from '@src/lib/personalPlugins/authoring'
 import type { ResolveSelectionReferences } from '@src/lib/kcl/modeling/document'
 import type {
   SourceRange as ApiSourceRange,
@@ -755,8 +759,9 @@ export async function constructZookeeperUserPromptRequest({
     currentKclFile?.relPath ||
     toWebSafePath(currentFile.entry.name)
 
+  const plugin = matchesPluginSource({ src: activeFile })
   const currentFilePrompt: SourceRangePrompt = {
-    prompt: 'This is the active file',
+    prompt: plugin ? pluginAuthoringContext : 'This is the active file',
     range: convertAppRangeToApiRange(
       [0, currentFile.content.length, 0],
       currentFile.content
@@ -768,6 +773,7 @@ export async function constructZookeeperUserPromptRequest({
     return {
       body: {
         prompt,
+        ...(plugin ? { source_ranges: [currentFilePrompt] } : {}),
         project_name:
           projectName !== '' && projectName !== 'browser'
             ? projectName
@@ -804,6 +810,8 @@ export async function constructZookeeperUserPromptRequest({
     ranges.push(...selectionPrompts)
   }
 
+  if (plugin && selectionReferencePrompt === null)
+    ranges.push(currentFilePrompt)
   if (selectionReferencePrompt !== null) {
     ranges.push({
       ...currentFilePrompt,

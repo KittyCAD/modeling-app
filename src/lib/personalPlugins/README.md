@@ -118,3 +118,17 @@ ZDS performs the operation. Keep application services and UI objects in ZDS.
 See [contribution authority](../../dev-docs/adr/0002-personal-contributions-and-authority.md)
 and [API versions](../../dev-docs/adr/0003-personal-plugin-versions.md) for
 the design decisions.
+
+## Develop a plugin
+
+Choose **New personal plugin** or **New personal plugin from Hello example** in a writable project. The Plugins Workspace places Project Files beside Code and Plugin Builder. Expand Zookeeper below them for help with the selected file. Opening a source file compiles it without running it.
+
+Edit the profile or requested permissions in the Builder. Both edit the same source buffer as Code, so undo works across the two Areas. Review access, start a preview and choose **Run** beside a contributed command. Two Builder placements share a preview for the same document.
+
+- Preview ends when you close the source.
+- Install a snapshot to keep the exact reviewed build across restarts.
+- Install for development to follow the linked editor while it is open. Closing it stops the installation until you reopen that source.
+
+**User > Plugin Authoring** controls automatic Workspace selection, preview reloads and whether a failed build leaves the previous preview running.
+
+Development follows the open buffer, including unsaved changes. After a restart, reopen the linked file to resume. The installation stores only the link and its approvals. Save source edits in the project to keep them.

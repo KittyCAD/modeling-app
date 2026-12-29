@@ -59,7 +59,9 @@ export interface PluginInstallation {
   description?: string
   version?: string
   enabled: boolean
-  source: { kind: 'snapshot'; reference: SnapshotReference }
+  source:
+    | { kind: 'snapshot'; reference: SnapshotReference }
+    | { kind: 'development'; path: string }
 }
 
 /** Grants belong to installation identities and are removed with their installation. */
@@ -178,6 +180,13 @@ export function parsePluginPreferences(
         isSnapshotReference(item.source.reference)
       )
         source = { kind: 'snapshot', reference: item.source.reference }
+      else if (
+        item.source.kind === 'development' &&
+        typeof item.source.path === 'string' &&
+        item.source.path.trim() &&
+        item.source.path.length <= 4096
+      )
+        source = { kind: 'development', path: item.source.path }
       else return new Error('Invalid plugin source reference.')
       installations.set(item.id, {
         grants: [],

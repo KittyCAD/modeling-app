@@ -117,7 +117,9 @@ export function InstalledPlugins({
                       </span>
                     )}
                     <span className="rounded bg-2 px-2 py-0.5 text-xs text-2">
-                      Snapshot
+                      {installation.source.kind === 'snapshot'
+                        ? 'Snapshot'
+                        : 'Development'}
                     </span>
                   </div>
                   {installation.description && (
@@ -131,6 +133,11 @@ export function InstalledPlugins({
                 <code className="break-all rounded border b-4 px-2 py-1">
                   {installation.pluginId}
                 </code>
+                <p className="min-w-0 break-all">
+                  {installation.source.kind === 'snapshot'
+                    ? 'Installed snapshot'
+                    : `Development source: ${installation.source.path}`}
+                </p>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-2/70 p-3">
                 <label className="flex items-center gap-2 text-sm">
@@ -223,9 +230,8 @@ export function InstalledPlugins({
               {entry.status === 'Running' && !entry.settingsPage.value && (
                 <p className="border-t b-4 pt-3 text-xs leading-5 text-2">
                   This version does not declare settings.
-                  {
-                    ' Snapshots keep the source from installation; install an updated copy to pick up new settings.'
-                  }
+                  {installation.source.kind === 'snapshot' &&
+                    ' Snapshots keep the source from installation; install an updated copy to pick up new settings.'}
                 </p>
               )}
             </div>

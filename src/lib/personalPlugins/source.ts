@@ -47,6 +47,7 @@ export interface PluginSource {
 // Bound the input before parsing. String length counts UTF-16 code units.
 export const MAX_PLUGIN_SOURCE_LENGTH = 128_000
 
+export { matchesPluginSource } from '@src/lib/personalPlugins/authoring'
 export function parsePluginManifest(source: string): PluginManifest | Error {
   if (source.length > MAX_PLUGIN_SOURCE_LENGTH)
     return new Error('Plugin source exceeds 128 KB.')

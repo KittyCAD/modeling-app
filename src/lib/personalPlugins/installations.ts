@@ -39,6 +39,10 @@ import {
 import { isErr, reportRejection } from '@src/lib/trap'
 
 type StopAction = 'disable' | 'revoke permissions' | 'uninstall'
+export type InstallationTarget =
+  | { kind: 'snapshot' }
+  | { kind: 'development'; path: string }
+
 export interface InstalledPlugin {
   failedAction: Signal<StopAction | undefined>
   installation: PluginInstallation
@@ -55,11 +59,17 @@ export interface InstalledPlugin {
 /** Retained installations outlive editor panes; runtime instances and resource access never persist. */
 export function createPluginInstallations({
   storage,
+  // A saved link identifies an editor. Only an open buffer can supply its code.
+  readSource = async () =>
+    Promise.reject(
+      new Error('Open the linked plugin file to resume development.')
+    ),
   publish,
   notify,
   getSettingsPage = () => undefined,
 }: {
   storage: PluginStorage
+  readSource?: (path: string) => Promise<string>
   publish: (
     id: InstallationId,
     runtime: PluginRuntime | undefined
@@ -79,6 +89,11 @@ export function createPluginInstallations({
 
   let unsubscribe: (() => void) | undefined
   let storeGeneration = 0
+  const background = new Set<Promise<void>>()
+  const buffers = new Map<
+    symbol,
+    { path: string; source: PluginSource | Error }
+  >()
   let disposed = false
   let pending = Promise.resolve<Error | undefined>(undefined)
   const enqueue = (work: () => Promise<Error | undefined>) => {
@@ -154,6 +169,11 @@ export function createPluginInstallations({
       epoch: 0,
     }
   }
+  const currentBuffer = (path: string | undefined) =>
+    path
+      ? [...buffers.values()].reverse().find((buffer) => buffer.path === path)
+          ?.source
+      : undefined
   const find = (id: string) =>
     entries.peek().find((entry) => entry.installation.id === id)
   const reconcile = async (
@@ -164,10 +184,18 @@ export function createPluginInstallations({
     const installation = entry.installation
     if (disposed || !storage || entry.suspended || !installation.enabled) return
     try {
+      const path =
+        installation.source.kind === 'development'
+          ? installation.source.path
+          : undefined
+      const buffer = currentBuffer(path)
       const compiled =
         supplied ??
+        buffer ??
         (await compilePlugin(
-          await storage.readSnapshot(installation.source.reference)
+          installation.source.kind === 'snapshot'
+            ? await storage.readSnapshot(installation.source.reference)
+            : await readSource(installation.source.path)
         ))
       if (disposed || entry.epoch !== epoch || entry.suspended) return
       if (isErr(compiled)) {
@@ -314,12 +342,20 @@ export function createPluginInstallations({
     error,
     busy,
     restore,
-    install: (source: PluginSource, approved: ReadonlySet<string>) =>
+    install: (
+      source: PluginSource,
+      target: InstallationTarget,
+      approved: ReadonlySet<string>
+    ) =>
       enqueue(async () => {
         const review = reviewPlugin(source, approved)
         if (review.kind !== 'approved')
           return new Error(
             'Approve the plugin permissions before installation.'
+          )
+        if (target.kind === 'development' && !target.path)
+          return new Error(
+            'Development installations require a saved source path.'
           )
         // Explicit reinstallation replaces one declared plugin, preserving its host-owned settings identity.
         // Older duplicate copies are retired together; their grants and settings are never merged.
@@ -330,8 +366,16 @@ export function createPluginInstallations({
         const replacedEntries = entries
           .peek()
           .filter((entry) => replacedIds.has(entry.installation.id))
-        const managed = await createManagedPluginSnapshot(source.source)
-        if (isErr(managed)) return managed
+        let managed: ManagedPluginSnapshot | undefined
+        let installedSource: PluginInstallation['source']
+        if (target.kind === 'snapshot') {
+          const copy = await createManagedPluginSnapshot(source.source)
+          if (isErr(copy)) return copy
+          managed = copy
+          installedSource = { kind: 'snapshot', reference: copy.reference }
+        } else {
+          installedSource = target
+        }
         const id = previous[0]?.id ?? newInstallationId()
         if (isErr(id)) return id
         const installation: PluginInstallation = {
@@ -346,7 +390,7 @@ export function createPluginInstallations({
             ? { description: source.manifest.description }
             : {}),
           enabled: true,
-          source: { kind: 'snapshot', reference: managed.reference },
+          source: installedSource,
         }
         const failed = await save(
           {
@@ -385,7 +429,12 @@ export function createPluginInstallations({
           .findIndex((item) => replacedEntries.includes(item))
         remaining.splice(position < 0 ? remaining.length : position, 0, entry)
         entries.value = remaining
-        await entry.session.start(review)
+        await reconcile(
+          entry,
+          target.kind === 'development'
+            ? (currentBuffer(target.path) ?? source)
+            : source
+        )
         return undefined
       }),
     setEnabled: (id: InstallationId, enabled: boolean) => {
@@ -471,35 +520,80 @@ export function createPluginInstallations({
           ],
         })
       }),
+    updateDevelopment: (
+      path: string,
+      source: PluginSource | Error,
+      owner: symbol
+    ) => {
+      buffers.delete(owner)
+      buffers.set(owner, { path, source })
+      for (const entry of entries.peek()) {
+        if (
+          entry.installation.source.kind === 'development' &&
+          entry.installation.source.path === path
+        ) {
+          const updating = reconcile(entry, source).catch(reportRejection)
+          background.add(updating)
+          void updating
+            .then(() => background.delete(updating))
+            .catch(reportRejection)
+        }
+      }
+    },
+    releaseDevelopment: (owner: symbol) => {
+      const buffer = buffers.get(owner)
+      buffers.delete(owner)
+      if (!buffer || currentBuffer(buffer.path)) return
+      for (const entry of entries.peek()) {
+        const source = entry.installation.source
+        if (source.kind !== 'development' || source.path !== buffer.path)
+          continue
+        entry.epoch++
+        entry.issue.value = 'Open the linked plugin file to resume development.'
+        void entry.session.stop().catch(reportRejection)
+      }
+    },
     dispose: async () => {
       disposed = true
       unsubscribe?.()
       unsubscribe = undefined
+      buffers.clear()
       for (const entry of entries.peek()) {
         suspend(entry)
       }
       await Promise.all(entries.peek().map((entry) => entry.session.dispose()))
       await pending
+      await Promise.all(background)
     },
     settled: async () => {
       let previous: Promise<Error | undefined>
       do {
         previous = pending
         await pending
+        await Promise.all(background)
         await Promise.all(
           entries.peek().map((entry) => entry.session.settled())
         )
-      } while (previous !== pending)
+      } while (previous !== pending || background.size > 0)
     },
   }
   const settings = {
+    settled: manager.settled,
     entries: computed(() =>
       entries.value.map((entry) => {
         const { id, pluginId, name, version, description, enabled, grants } =
           entry.installation
         const review = entry.review.value
         return {
-          installation: { id, pluginId, name, version, description, enabled },
+          installation: {
+            id,
+            pluginId,
+            name,
+            version,
+            description,
+            enabled,
+            source: entry.installation.source,
+          },
           grants,
           settingsPage: entry.settingsPage,
           settingsValues: entry.settingsValues,

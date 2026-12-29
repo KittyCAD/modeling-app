@@ -119,7 +119,7 @@ export async function installSnapshot(
   try {
     const error = await manager.restore()
     if (error) return error
-    return await manager.install(source, approved)
+    return await manager.install(source, { kind: 'snapshot' }, approved)
   } finally {
     await manager.dispose()
   }

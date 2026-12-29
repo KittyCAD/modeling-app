@@ -1,8 +1,15 @@
 import type { PluginAccess } from '@src/lib/personalPlugins/permissions'
+import type { ReadonlySignal } from '@preact/signals-core'
+
 /** The host binds a guest function to its owning runtime while reading a
  * contribution. Plain JSON cannot supply an instance of this class. */
 export class PluginCallback {
-  constructor(readonly invoke: () => Error | undefined) {}
+  constructor(
+    readonly invoke: () => Error | undefined,
+    readonly observedPermissions: ReadonlySignal<
+      readonly PluginPermission[] | undefined
+    >
+  ) {}
 }
 
 const v1Contracts = {
@@ -14,12 +21,14 @@ function isContributionKind(value: string): value is keyof typeof v1Contracts {
 }
 
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
+import { signal } from '@preact/signals-core'
 import {
   newQuickJSWASMModuleFromVariant,
   type QuickJSContext,
   type QuickJSHandle,
 } from 'quickjs-emscripten-core'
 import type { PluginSource } from '@src/lib/personalPlugins/source'
+import type { PluginPermission } from '@src/lib/personalPlugins/persistence'
 import { isErr } from '@src/lib/trap'
 import {
   readPluginSetting,
@@ -123,6 +132,7 @@ export async function createPluginRuntime(
   let deadline = 0
   let notifications = 0
   const contributions: GuestContribution[] = []
+  let callbackPermissions: Set<PluginPermission> | undefined
   const dispose = () => {
     if (disposed) return
     disposed = true
@@ -193,6 +203,7 @@ export async function createPluginRuntime(
         return context.newString(
           'Notifications are available only to active commands'
         )
+      callbackPermissions?.add('ui.notify')
       if (!allows('ui.notify'))
         return context.newString('Permission denied: ui.notify')
       if (context.typeof(message) !== 'string')
@@ -277,18 +288,36 @@ export async function createPluginRuntime(
     }
 
     function bindCallback(callback: number) {
+      const observed = signal<readonly PluginPermission[] | undefined>(
+        undefined
+      )
       const run = () => {
         if (disposed) return new Error('Plugin instance has stopped')
         notifications = 0
         deadline = Date.now() + 100
         const fn = context.getProp(bridge!, 'invoke')
         const argument = context.newNumber(callback)
-        const result = readResult(context.callFunction(fn, bridge!, argument))
-        argument.dispose()
-        fn.dispose()
-        return result
+        // Publish observations after guest execution, and keep nested host calls
+        // associated with the callback that made them.
+        const previous = callbackPermissions
+        const requested = new Set<PluginPermission>()
+        callbackPermissions = requested
+        try {
+          return readResult(context.callFunction(fn, bridge!, argument))
+        } finally {
+          callbackPermissions = previous
+          argument.dispose()
+          fn.dispose()
+          const prior = observed.peek()
+          if (
+            !disposed &&
+            (!prior || [...requested].some((p) => !prior.includes(p)))
+          ) {
+            observed.value = [...new Set([...(prior ?? []), ...requested])]
+          }
+        }
       }
-      return new PluginCallback(run)
+      return new PluginCallback(run, observed)
     }
   } catch (cause) {
     dispose()

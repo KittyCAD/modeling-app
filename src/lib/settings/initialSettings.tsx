@@ -804,6 +804,7 @@ export type SettingsType = CoreSettingsType & {
   app: CoreSettingsType['app'] & {
     libraries: Setting<ProjectLibrarySetting[]>
   }
+  pluginAuthoring: Record<string, Setting<boolean>>
   plugins: Record<string, Setting<boolean>>
 }
 
@@ -812,6 +813,7 @@ export function createSettings(
 ): SettingsType {
   const settings = createCoreSettings() as SettingsType
   settings.plugins = {}
+  settings.pluginAuthoring = {}
 
   // For now, core settings remain defined here and extension-provided settings
   // are merged into the same mutable settings object during app bootstrap.
