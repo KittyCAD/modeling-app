@@ -382,7 +382,7 @@ class SessionController implements ZookeeperSessionController {
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private autoResumeAfterDisconnect = false
-  private autoResumeAttemptedForTurn = false
+  private autoResumeForTurn: 'available' | 'attempted' | 'manual' = 'available'
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -1152,7 +1152,7 @@ class SessionController implements ZookeeperSessionController {
     this.continueCheckGeneration += 1
     this.continueCheckInFlight = false
     this.autoResumeAfterDisconnect = false
-    this.autoResumeAttemptedForTurn = false
+    this.autoResumeForTurn = 'available'
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     this.requestedResumeId = undefined
@@ -1461,7 +1461,7 @@ class SessionController implements ZookeeperSessionController {
     }
     this.markPendingTurn(snapshot, message)
     this.userStoppedTurn = false
-    this.autoResumeAttemptedForTurn = false
+    this.autoResumeForTurn = 'available'
     this.actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       prompt,
@@ -1622,7 +1622,7 @@ class SessionController implements ZookeeperSessionController {
       snapshot.context.abruptlyClosed &&
       this.promptRunning.peek() &&
       !this.userStoppedTurn &&
-      !this.autoResumeAttemptedForTurn &&
+      this.autoResumeForTurn === 'available' &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
       this.autoResumeAfterDisconnect = true
@@ -1864,6 +1864,22 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
+  private notifyResumeRequired() {
+    if (this.autoResumeForTurn !== 'attempted' || this.userStoppedTurn) return
+    this.autoResumeForTurn = 'manual'
+    const notifications = this.deps.notifications?.peek()
+    if (!notifications) return
+    const project = getProjectDisplayName(this.getProject())
+    const body = `Your request in ${project} was interrupted. Open the chat to resume.`
+    notifications.info(
+      `Zookeeper needs you to resume a request in ${project}.`,
+      {
+        toast: false,
+        push: { desktop: { title: 'Zookeeper', body } },
+      }
+    )
+  }
+
   private continueCheck(
     snapshot: ZookeeperSnapshot,
     resumeInterruptedTurn = false
@@ -1889,7 +1905,7 @@ class SessionController implements ZookeeperSessionController {
       !this.userStoppedTurn
     ) {
       this.autoResumeAfterDisconnect = false
-      this.autoResumeAttemptedForTurn = true
+      this.autoResumeForTurn = 'attempted'
       this.resumeInterruptedTurnPending = true
       this.isResumingInterruptedTurnSignal.value = true
     }
@@ -1914,6 +1930,7 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     if (!resumeInterruptedTurn && !this.resumeInterruptedTurnPending) {
+      this.notifyResumeRequired()
       return
     }
 
@@ -1973,6 +1990,7 @@ class SessionController implements ZookeeperSessionController {
         if (!isCurrentProject()) return
         this.resumeInterruptedTurnPending = false
         this.continueCheckInFlight = false
+        this.notifyResumeRequired()
         reportRejection(error)
       })
       .finally(() => {

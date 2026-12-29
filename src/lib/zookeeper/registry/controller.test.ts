@@ -1664,7 +1664,7 @@ describe('Zookeeper session controller', () => {
     projectFilesMocks.collect
       .mockRejectedValueOnce(new Error('could not collect files'))
       .mockResolvedValueOnce([])
-    const { actor, controller } = createHarness()
+    const { actor, controller, showNotification } = createHarness()
 
     actor.emit('ready', {
       awaitingResponse: true,
@@ -1681,6 +1681,7 @@ describe('Zookeeper session controller', () => {
 
     expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
     expect(controller.isResumingInterruptedTurn.value).toBe(false)
+    expect(showNotification).toHaveBeenCalledOnce()
 
     controller.resumeInterruptedTurn()
     await flushPromises()
@@ -1732,13 +1733,14 @@ describe('Zookeeper session controller', () => {
   it('keeps manual resume for a turn interrupted before this session', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
-    const { actor, controller } = createHarness()
+    const { actor, controller, showNotification } = createHarness()
     actor.emit('wait-for-continue-check', {
       conversation: interruptedConversation,
     })
 
     expect(projectFilesMocks.collect).not.toHaveBeenCalled()
     expect(controller.isResumingInterruptedTurn.value).toBe(false)
+    expect(showNotification).not.toHaveBeenCalled()
 
     controller.resumeInterruptedTurn()
     controller.resumeInterruptedTurn()
@@ -1759,10 +1761,10 @@ describe('Zookeeper session controller', () => {
     expect(controller.isResumingInterruptedTurn.value).toBe(false)
   })
 
-  it('automatically resumes an active turn after an unexpected disconnect', async () => {
+  it('resumes automatically once and notifies when a second disconnect needs manual resume', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
-    const { actor, controller } = createHarness()
+    const { actor, controller, showNotification } = createHarness()
 
     actor.emit('ready', {
       awaitingResponse: true,
@@ -1792,11 +1794,6 @@ describe('Zookeeper session controller', () => {
       }),
     ])
 
-    actor.emit('wait-for-continue-check', {
-      conversation: interruptedConversation,
-    })
-    expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
-
     actor.emit('ready', {
       awaitingResponse: true,
       conversation: interruptedConversation,
@@ -1805,10 +1802,22 @@ describe('Zookeeper session controller', () => {
       abruptlyClosed: true,
       conversation: interruptedConversation,
     })
+    expect(showNotification).not.toHaveBeenCalled()
+    actor.emit('wait-for-continue-check', {
+      conversation: interruptedConversation,
+    })
     actor.emit('wait-for-continue-check', {
       conversation: interruptedConversation,
     })
     expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+    const body =
+      'Your request in bracket was interrupted. Open the chat to resume.'
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith(
+      expect.any(String),
+      'info',
+      'Zookeeper needs you to resume a request in bracket.',
+      { toast: false, push: { desktop: { title: 'Zookeeper', body } } }
+    )
   })
 
   it.each([false, true])(
@@ -1938,7 +1947,7 @@ describe('Zookeeper session controller', () => {
   it('drops an automatic resume when the user stops during file collection', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
-    const { actor, controller } = createHarness()
+    const { actor, controller, showNotification } = createHarness()
 
     actor.emit('ready', {
       awaitingResponse: true,
@@ -1956,6 +1965,10 @@ describe('Zookeeper session controller', () => {
     controller.cancel()
     collectedFiles.resolve([])
     await flushPromises()
+    actor.emit('wait-for-continue-check', {
+      conversation: interruptedConversation,
+    })
+    expect(showNotification).not.toHaveBeenCalled()
 
     expect(
       sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
