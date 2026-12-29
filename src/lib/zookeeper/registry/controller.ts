@@ -1419,7 +1419,8 @@ class SessionController implements ZookeeperSessionController {
     // A reply can replace the selected file while its project is in the
     // background. Only a resume may follow the opening's new entrypoint.
     const project = this.deps.opening?.project.peek()
-    if (!project || hasFile(project, context.path)) return context
+    if (!project || hasFile(project, context.path))
+      return { ...context, code: this.detachedDraft(context.path) }
     const file = resolveProjectEntrypoint(project)
     if (!file) return
     return {
@@ -1427,13 +1428,13 @@ class SessionController implements ZookeeperSessionController {
       file,
       path: file.path,
       editor: undefined,
-      code: undefined,
+      code: this.detachedDraft(file.path),
       fileNames: {},
       isBinary: !file.path.toLowerCase().endsWith(FILE_EXT),
     }
   }
 
-  private async detachedContents(path: string) {
+  private detachedDraft(path: string) {
     if ('projectHost' in this.deps) {
       const documents = this.deps.projectHost.documents?.()
       const editor = documents?.editors.find(
@@ -1445,8 +1446,13 @@ class SessionController implements ZookeeperSessionController {
         if (state.dirty || state.saving) return editor.contents.peek()
       }
     }
+  }
+
+  private async detachedContents(path: string) {
     // A previous response may have changed a clean file in the background.
-    return readTextFile(this.deps.fileOperations, path)
+    return (
+      this.detachedDraft(path) ?? readTextFile(this.deps.fileOperations, path)
+    )
   }
 
   private collectFiles(
@@ -2108,8 +2114,22 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     const { live: zdsProject, project, file, path, editor } = context
-    const isCurrentProject = () =>
-      zdsProject
+    const lastReady = this.lastReadyProjectContext
+    const isCurrentProject = () => {
+      if ('projectHost' in this.deps) {
+        // A tab can reattach, rename its file or change its draft while the
+        // project walk is in flight. Never pair that walk with a stale editor.
+        const latest = this.resumeInputs()
+        return (
+          latest?.path === path &&
+          latest.shell === context.shell &&
+          // A quick return and departure can save edits back to disk.
+          (context.shell || lastReady === this.lastReadyProjectContext) &&
+          latest.isBinary === context.isBinary &&
+          latest.code === context.code
+        )
+      }
+      return zdsProject
         ? this.isProjectEpochCurrent(
             zdsProject,
             file.path,
@@ -2117,6 +2137,7 @@ class SessionController implements ZookeeperSessionController {
             context.code ?? ''
           )
         : this.getZdsProject() === undefined
+    }
     this.continueCheckInFlight = true
     const generation = ++this.continueCheckGeneration
     this.isResumingInterruptedTurnSignal.value = true
@@ -2166,15 +2187,13 @@ class SessionController implements ZookeeperSessionController {
       .finally(() => {
         if (this.continueCheckGeneration === generation) {
           this.continueCheckInFlight = false
-          this.isResumingInterruptedTurnSignal.value = false
           if (
             this.resumeInterruptedTurnPending &&
-            this.getReadyZdsProject() !== undefined
+            ('projectHost' in this.deps ||
+              this.getReadyZdsProject() !== undefined)
           ) {
-            queueMicrotask(() => {
-              this.continueCheck(this.actor.getSnapshot(), true)
-            })
-          }
+            this.continueCheck(this.actor.getSnapshot(), true)
+          } else this.isResumingInterruptedTurnSignal.value = false
         }
       })
   }

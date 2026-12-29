@@ -2397,6 +2397,24 @@ conversation_ids = ["${id}"]
       expected: 'width = 7',
     },
     { resume: 'offline cancel', dirty: false, saving: false, expected: '' },
+    {
+      resume: 'edit on return',
+      dirty: false,
+      saving: false,
+      expected: 'width = 2',
+    },
+    {
+      resume: 'edit and leave again',
+      dirty: false,
+      saving: false,
+      expected: 'width = 2',
+    },
+    {
+      resume: 'rename on return',
+      dirty: false,
+      saving: false,
+      expected: 'width = 2',
+    },
   ])(
     'retains a detached chat and resumes with the latest file ($resume, dirty $dirty, saving $saving)',
     async ({ resume, dirty, saving, expected }) => {
@@ -2404,7 +2422,7 @@ conversation_ids = ["${id}"]
       await base.controller.dispose()
       await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
       const name = resume === 'replacement' ? 'part.kcl' : 'main.kcl'
-      const file = {
+      let file = {
         name,
         path: projectPath + '/' + name,
         children: null,
@@ -2444,36 +2462,38 @@ conversation_ids = ["${id}"]
       const connections = createProjectConnections(new ProjectWriteLocks())
       onTestFinished(() => connections.dispose())
       const lifetime = new AbortController()
-      const controller = await connections.connect(
-        {
-          ...base.dependencies,
-          background: undefined,
-          initialConversationId: 'bracket',
-          opening,
-          refreshOpening: async () => {},
-          savedRevision: () => undefined,
-          projectHost: {
-            identity: () => opening,
-            project: () => base.project,
-            activeEditor: () => undefined,
-            activeFile: () => file,
-            activeSource: () => ({ file, code: editor.contents.value }),
-            documents: () => ({
-              editors: [editor],
-              saving: {
-                state: () => signal({ dirty, saving }),
-                lastFocusedEditor: signal(editor),
-                save: vi.fn(),
-                adopt: vi.fn(),
-                withSourceLock: (_, run) => run(),
-              },
-            }),
+      const attach = (view: AbortController) =>
+        connections.connect(
+          {
+            ...base.dependencies,
+            background: undefined,
+            initialConversationId: 'bracket',
+            opening,
+            refreshOpening: async () => {},
+            savedRevision: () => undefined,
+            projectHost: {
+              identity: () => opening,
+              project: () => base.project,
+              activeEditor: () => undefined,
+              activeFile: () => file,
+              activeSource: () => ({ file, code: editor.contents.value }),
+              documents: () => ({
+                editors: [editor],
+                saving: {
+                  state: () => signal({ dirty, saving }),
+                  lastFocusedEditor: signal(editor),
+                  save: vi.fn(),
+                  adopt: vi.fn(),
+                  withSourceLock: (_, run) => run(),
+                },
+              }),
+            },
           },
-        },
-        createZookeeperSessionController,
-        lifetime.signal,
-        () => projects.retain(opening)
-      )
+          createZookeeperSessionController,
+          view.signal,
+          () => projects.retain(opening)
+        )
+      const controller = await attach(lifetime)
       assert.isDefined(controller)
       const dispose = vi.spyOn(controller, 'dispose')
       const send = vi.spyOn(actor, 'send')
@@ -2550,6 +2570,39 @@ conversation_ids = ["${id}"]
           selectedFileContents: expected,
         })
       )
+      const returning = new AbortController()
+      const changeFile = resume === 'rename on return'
+      const leaveAgain = resume === 'edit and leave again'
+      const edit = resume === 'edit on return' || leaveAgain
+      if (edit || changeFile) {
+        projects.openProject(opening.project.peek(), { reuse: true })
+        expect(await attach(returning)).toBe(controller)
+        if (changeFile) {
+          const path = projectPath + '/mount.kcl'
+          projects.applyFileMutation(opening, {
+            type: 'renamed',
+            source: file.path,
+            destination: path,
+          })
+          file = { name: 'mount.kcl', path, children: null }
+          editor.src.value = path
+        } else {
+          editor.dispatch({
+            changes: {
+              from: 0,
+              to: editor.contents.peek().length,
+              insert: 'width = 8',
+            },
+          })
+          if (leaveAgain) {
+            base.readFile.mockResolvedValue(
+              new TextEncoder().encode(editor.contents.peek())
+            )
+            returning.abort()
+            projects.suspend()
+          }
+        }
+      }
       files.resolve([])
       await vi.waitUntil(
         () =>
@@ -2557,10 +2610,19 @@ conversation_ids = ["${id}"]
           actor.getSnapshot().context.awaitingResponse
       )
       expect(dispose).not.toHaveBeenCalled()
+      if (edit || changeFile) {
+        expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            selectedFilePath: file.path,
+            selectedFileContents: editor.contents.peek(),
+          })
+        )
+        returning.abort()
+      }
       expect(send).toHaveBeenCalledWith(
         expect.objectContaining({
           type: ZookeeperManagerStates.ContinueCheck,
-          activeFile: 'main.kcl',
+          activeFile: changeFile ? 'mount.kcl' : 'main.kcl',
         })
       )
       expect(socket.sentPayloads).toContain(
