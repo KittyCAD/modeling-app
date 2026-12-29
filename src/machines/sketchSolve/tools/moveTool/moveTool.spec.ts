@@ -4794,6 +4794,7 @@ describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
         selectedIds: [3, 6],
       })
       const edit = move.rustContext.editSegments
+      const preview = move.rustContext.previewSketchDrag
       const dragAt = (y: number) => ({
         intersectionPoint: {
           twoD: new Vector2(20, y),
@@ -4818,12 +4819,13 @@ describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
       // SceneInfra dispatches drag start and the first move at the same position.
       const firstMove = dragAt(12)
       move.onDragStart(firstMove)
-      edit.mockResolvedValueOnce({
+      preview.mockResolvedValueOnce({
         kclSource: { text: 'preview' },
         sceneGraphDelta: createSceneGraphDelta(linesAt(12)),
       })
       await move.onDrag(firstMove)
-      expect(edit.mock.lastCall?.[2]).toMatchObject(expectedLines(12))
+      expect(preview.mock.lastCall?.[1]).toMatchObject(expectedLines(12))
+      expect(edit).not.toHaveBeenCalled()
 
       const release = dragAt(releaseY)
       edit.mockResolvedValue({
@@ -4831,7 +4833,16 @@ describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
         sceneGraphDelta: createSceneGraphDelta(linesAt(releaseY)),
         checkpointId: 123,
       })
-      if (releaseY !== 12) await move.onDrag(release)
+      if (releaseY !== 12) {
+        preview.mockResolvedValueOnce({
+          kclSource: { text: 'preview' },
+          sceneGraphDelta: createSceneGraphDelta(linesAt(releaseY)),
+        })
+        await move.onDrag(release)
+        expect(preview.mock.lastCall?.[1]).toMatchObject(
+          expectedLines(releaseY)
+        )
+      }
       await move.onDragEnd(release)
       expect(edit.mock.lastCall?.[4]).toBe(true)
       expect(edit.mock.lastCall?.[2]).toMatchObject(expectedLines(releaseY))
@@ -4876,10 +4887,11 @@ describe('setUpOnDragAndSelectionClickCallbacks mouse-down target', () => {
       },
     })
 
-    expect(move.rustContext.editSegments).toHaveBeenCalledTimes(1)
-    expect(move.rustContext.editSegments.mock.lastCall?.[2]).toMatchObject([
-      { id: 2, ctor: { type: 'Point' } },
-    ])
+    expect(move.rustContext.previewSketchDrag).toHaveBeenCalledTimes(1)
+    expect(move.rustContext.previewSketchDrag.mock.lastCall?.[1]).toMatchObject(
+      [{ id: 2, ctor: { type: 'Point' } }]
+    )
+    expect(move.rustContext.editSegments).not.toHaveBeenCalled()
   })
 
   it.each([null, 4])(
