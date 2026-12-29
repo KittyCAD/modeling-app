@@ -37,6 +37,7 @@ async function startChat() {
     layout: area('model', 'file', 'kcl.modeling'),
   })
   const tab = signal('original')
+  const attached = signal(true)
   const loaded = signal(false)
   const action = {
     id: 'sketchToolbar',
@@ -75,7 +76,7 @@ async function startChat() {
       files: testFileOperations,
       projects,
       activeGroup: () => undefined,
-      isCurrent: () => true,
+      isCurrent: () => attached.value,
       isResponding: () => true,
       getApiToken: () => '',
       confirm: () => true,
@@ -106,6 +107,7 @@ async function startChat() {
     automation,
     startSketch,
     tab,
+    attached,
     loaded,
     action,
     arrangement,
@@ -114,6 +116,31 @@ async function startChat() {
     transport,
   }
 }
+
+it('keeps workspace commands on the original tab when its reply reconnects in another project', async () => {
+  const { attached, tab, transport, automation, startSketch, loaded, action } =
+    await startChat()
+  const inspect = vi.fn(async () => ({ active: 'modeling' }))
+  const request = () =>
+    automation?.execute?.(
+      { command_id: 'workspaces.inspect', arguments: {} },
+      inspect,
+      () => true
+    )
+  attached.value = false
+  transport.detach?.()
+  tab.value = 'another'
+  await transport.prepareTurn?.('first', 'chat')
+  expect(await request()).toBeInstanceOf(Error)
+  expect(inspect).not.toHaveBeenCalled()
+  tab.value = 'original'
+  attached.value = true
+  expect(await request()).toMatchObject({ active: 'modeling' })
+  expect(inspect).toHaveBeenCalledOnce()
+  loaded.value = true
+  expect(await startSketch()).toEqual({ completed: true })
+  expect(action.run).toHaveBeenCalledOnce()
+})
 
 it('starts a sketch as soon as the model loads without polling while it waits', async () => {
   const { startSketch, loaded, action } = await startChat()

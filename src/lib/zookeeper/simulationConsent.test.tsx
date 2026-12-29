@@ -170,6 +170,36 @@ it.each(['allow_once', 'always_allow', 'never'] as const)(
   }
 )
 
+it('accepts a new simulation request after returning without reviving an old choice', async () => {
+  const { turn, request, response, session, transport, put } = await setup()
+  const before = request()
+  const stale = turn.simulation.peek()
+  session.active = false
+  transport.detach?.()
+  expect(await response(before)).toMatchObject({ status: 'rejected' })
+  expect(await response(request())).toMatchObject({ status: 'rejected' })
+  session.active = true
+  const after = request()
+  stale?.choose('always_allow')
+  expect(put).not.toHaveBeenCalled()
+  expect(turn.simulation.peek()?.requestId).toBe(after)
+  turn.simulation.peek()?.choose('allow_once')
+  expect(await response(after)).toMatchObject({
+    result: { decision: 'allow_once' },
+  })
+})
+
+it('does not approve a choice still being checked when the user leaves and returns', async () => {
+  const { turn, request, response, session, transport } = await setup()
+  const id = request()
+  turn.simulation.peek()?.choose('allow_once')
+  session.active = false
+  transport.detach?.()
+  session.active = true
+  expect(await response(id)).toMatchObject({ status: 'rejected' })
+  expect(transport.savingResults?.peek()).toBe(false)
+})
+
 it('shows the server parameters only for the pending request', async () => {
   const { catalog, turn, projectId, request, response } = await setup()
   expect(catalog.commands).toContainEqual(

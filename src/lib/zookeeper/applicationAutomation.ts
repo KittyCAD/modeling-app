@@ -151,7 +151,7 @@ export function connectApplication(
   const { inputs, activity, files } = deps
   const accountId = deps.accountId.peek()
   const consent = createSimulationConsent(accountId, deps.getApiToken)
-  let origin: string | undefined
+  let origin = inputs.tabId()
   let conversation = ''
   const turn = signal<ActivityTurn>()
   let personal = false
@@ -439,7 +439,7 @@ export function connectApplication(
     ...transport,
     accountId: deps.accountId,
     savingResults: computed(() => results.value?.saving.value ?? false),
-    detach: consent.endTurn,
+    detach: () => consent.detach(),
     endTurn() {
       consent.endTurn()
       results.peek()?.discard()
@@ -449,13 +449,14 @@ export function connectApplication(
       // Replaying the same exchange can resume an approved simulation before
       // the first chunk or partway through a file. The socket is replaceable.
       const next = activity.turn(conversationId, requestId)
-      const current = results.peek()
+      const newTurn = turn.peek() !== next
+      const receiver = results.peek()
       if (
-        turn.peek() !== next ||
-        current?.projectId !== projectId ||
+        newTurn ||
+        receiver?.projectId !== projectId ||
         accountId !== deps.accountId.peek()
       ) {
-        current?.discard()
+        receiver?.discard()
         results.value =
           local &&
           projectId?.startsWith('local:') &&
@@ -468,7 +469,8 @@ export function connectApplication(
               })
             : undefined
       }
-      origin = inputs.tabId()
+      // A reconnect may run while another project's tab is selected.
+      if (newTurn && deps.isCurrent()) origin = inputs.tabId()
       conversation = conversationId
       turn.value = next
       consent.beginTurn(next, projectId)

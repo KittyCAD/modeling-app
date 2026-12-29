@@ -47,6 +47,13 @@ export function createSimulationConsent(
   }
   return {
     endTurn,
+    detach() {
+      if (!active) return
+      active.turn.simulation.peek()?.cancel()
+      // Invalidate choices still waiting on a preference write. A fresh
+      // request can be presented when the same turn is attached again.
+      active = { ...active }
+    },
     beginTurn(turn: ActivityTurn | undefined, projectId?: string) {
       endTurn()
       if (turn && projectId) active = { turn, projectId }
