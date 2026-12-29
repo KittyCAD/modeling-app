@@ -1,11 +1,18 @@
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
-import type { HideOperation } from '@src/lib/operations'
-import type { Artifact } from '@src/lang/wasm'
+import {
+  type HideOperation,
+  indexHideOperations,
+  onUnhide,
+} from '@src/lib/operations'
+import { type Artifact, assertParse, recast } from '@src/lang/wasm'
+import * as modelingWorkflows from '@src/lang/modelingWorkflows'
+import { enginelessExecutor } from '@src/lib/testHelpers'
+import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import {
   buildFeatureTreeBodies,
   buildFeatureTreeModel,
 } from '@src/lib/kcl/featureTree/model'
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 
 function parameter(name: string): Operation {
   return {
@@ -104,3 +111,59 @@ it('identifies and hides individual pattern copies without hiding their siblings
     ['copy-2', 'copy-2', 2, hide],
   ])
 })
+
+it.each([
+  [1, 'rack[2], rack[1]', 'hide([rack[1]])'],
+  [0, 'rack[2], rack[1]', 'hide([rack[2]])'],
+  [0, 'rack[1]', ''],
+] as const)(
+  'shows only pattern row %i from hide([%s])',
+  async (index, entries, expected) => {
+    const { instance, rustContext, kclManager } =
+      await buildTheWorldAndNoEngineConnection()
+    const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+base = sketch(on = XY) {
+  edge = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+profile = region(point = [0mm, 0mm], sketch = base)
+pin = extrude(profile, length = 8mm)
+rack = patternLinear3d(pin, instances = 3, distance = 14mm, axis = X, useOriginal = true)
+`
+    const ast = assertParse(code + `hide([${entries}])`, instance)
+    const { operations, artifactGraph } = await enginelessExecutor(
+      ast,
+      rustContext
+    )
+    const pattern = [...artifactGraph.values()].find(
+      (a) => a.type === 'pattern'
+    )
+    if (!pattern) throw new Error('Missing pattern')
+    const hidden = indexHideOperations(operations)
+    // Mock execution records the hidden IDs but leaves copyIds empty.
+    // The pattern lists its copies in the opposite order to this hide call.
+    const copyIds = [...hidden.keys()].reverse()
+    const row = buildFeatureTreeBodies(
+      new Map([[pattern.id, { ...pattern, copyIds }]]),
+      hidden
+    )[index]
+    if (!row.hideOperation) throw new Error('Missing hidden copy')
+    kclManager.ast = ast
+    const update = vi
+      .spyOn(modelingWorkflows, 'updateModelingState')
+      .mockResolvedValue()
+    onTestFinished(() => update.mockRestore())
+
+    const error = await onUnhide({
+      targetArtifact: row.artifact,
+      engineEntityId: row.engineEntityId,
+      hideOperation: row.hideOperation,
+      kclManager,
+    })
+    if (error) throw error
+
+    expect(update).toHaveBeenCalledOnce()
+    expect(recast(update.mock.calls[0][0], instance)).toBe(
+      recast(assertParse(code + expected, instance), instance)
+    )
+  }
+)
