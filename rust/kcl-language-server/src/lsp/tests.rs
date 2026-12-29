@@ -1281,6 +1281,40 @@ startSketchOn(XY)
     server.executor_ctx().await.clone().unwrap().close().await;
 }
 
+#[tokio::test]
+async fn function_hover_arguments_follow_kcl_version() {
+    use tower_lsp::lsp_types::*;
+
+    for (name, dimension) in [("fillet", "radius"), ("chamfer", "length")] {
+        let server = kcl_lsp_server(false).await.unwrap();
+        for (revision, version, legacy) in [(1, "2.0", true), (2, "3.0-preview", false), (3, "3.0", false)] {
+            let text = format!("@settings(kclVersion = \"{version}\")\n{name}(part, {dimension} = 3)");
+            let change = did_change_params(&text, revision);
+            let document = TextDocumentIdentifier::new(change.text_document.uri.clone());
+            server.did_change(change).await;
+            let hover = server
+                .hover(HoverParams {
+                    text_document_position_params: TextDocumentPositionParams::new(document, Position::new(1, 1)),
+                    work_done_progress_params: Default::default(),
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            let range = Range::new(Position::new(1, 0), Position::new(1, name.len() as u32));
+            assert_eq!(hover.range, Some(range));
+            let HoverContents::Markup(markup) = hover.contents else {
+                panic!("expected a Markdown hover");
+            };
+            let (signature, docs) = markup.value.split_once("\n```\n\n").unwrap();
+            assert!(!docs.is_empty());
+            assert!(signature.starts_with(&format!("```\n{name}(")));
+            for (arg, present) in [("legacyMethod", legacy), ("version", legacy), ("tangentChain", !legacy)] {
+                assert_eq!(signature.contains(arg), present, "{version}: {signature}");
+            }
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_hover_uses_utf16_columns() {
     use tower_lsp::lsp_types as lsp;
