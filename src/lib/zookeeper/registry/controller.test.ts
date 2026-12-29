@@ -600,6 +600,34 @@ describe('Zookeeper session controller', () => {
     expect(hasStartedConversation(controller)).toBe(false)
   })
 
+  it('keeps the catalog time on replay and dates live turns through completion', () => {
+    const { actor, controller } = createHarness()
+    const conversationId = 'chat'
+    const details = () =>
+      controller.conversationDetails.value.get(conversationId)
+    const request = { type: 'user', content: 'finish the bracket' } as const
+    const conversation = { exchanges: [{ request, ...reply('Done.') }] }
+    actor.emit('ready', { conversationId, conversation })
+    expect(details()?.summary).toBe(request.content)
+    expect(details()?.updatedAt).toBeUndefined()
+
+    vi.useFakeTimers()
+    vi.setSystemTime(1000)
+    actor.emit('ready', {
+      conversationId,
+      conversation: interruptedConversation,
+      awaitingResponse: true,
+    })
+    expect(details()?.updatedAt).toBe(1000)
+    vi.setSystemTime(2000)
+    actor.emit('ready', { conversationId, conversation })
+    expect(details()?.updatedAt).toBe(2000)
+
+    vi.setSystemTime(3000)
+    actor.emit('ready', { conversationId, conversation })
+    expect(details()?.updatedAt).toBe(2000)
+  })
+
   it('does not save a chat just because the server assigned an ID to a new draft', async () => {
     const { actor, controller, conversationStore } = createHarness({
       actorState: 'await',
