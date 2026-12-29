@@ -368,7 +368,7 @@ describe('RustContext module lifecycle', () => {
           await context.prepareForSketchInsertion()
           return operation === 'add'
             ? context.addSegment(0, 1, segment, undefined, {})
-            : context.chainSegment(0, 1, 2, segment, undefined, {})
+            : context.chainSegment(0, 1, 2, segment.position, undefined, {})
         })()
         const result = expect(call).rejects.toThrow(
           'Native sketch boundary reached'

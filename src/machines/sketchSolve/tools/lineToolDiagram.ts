@@ -14,7 +14,6 @@ import {
   isConstraint,
   isLineSegment,
   isPointSegment,
-  pointToCoords2d,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import {
   isSketchSolveErrorOutput,
@@ -424,7 +423,6 @@ export const machine = setup({
       }: {
         input: {
           lastPointId?: number
-          sceneGraphDelta?: SceneGraphDelta
           draftPointData: [number, number]
           rustContext: RustContext
           kclManager: KclManager
@@ -446,7 +444,6 @@ export const machine = setup({
       > => {
         const {
           lastPointId,
-          sceneGraphDelta,
           draftPointData,
           rustContext,
           kclManager,
@@ -460,40 +457,18 @@ export const machine = setup({
           }
         }
 
-        const graphPoint = sceneGraphDelta?.new_graph.objects[lastPointId]
-        if (!isPointSegment(graphPoint)) {
-          return {
-            error:
-              'lastPointId should resolve to a point segment when starting the next draft line.',
-          }
-        }
-
-        const [startX, startY] = pointToCoords2d(graphPoint)
-        const [endX, endY] = draftPointData
         const units = baseUnitToNumericSuffix(
           kclManager.fileSettings.defaultLengthUnit
         )
         const settings = jsAppSettings(rustContext.settingsActor)
 
         try {
-          const newLineCtor: SegmentCtor = {
-            type: 'Line',
-            start: {
-              x: { type: 'Var', value: startX, units },
-              y: { type: 'Var', value: startY, units },
-            },
-            end: {
-              x: { type: 'Var', value: endX, units },
-              y: { type: 'Var', value: endY, units },
-            },
-          }
-
           await rustContext.prepareForSketchInsertion()
           const chainResult = await rustContext.chainSegment(
             0,
             sketchId,
             lastPointId,
-            newLineCtor,
+            placedPoint(draftPointData, units, undefined),
             'line-segment',
             settings
           )
@@ -674,7 +649,6 @@ export const machine = setup({
           assertEvent(event, 'start next draft line')
           return {
             lastPointId: context.pendingSketchOutcome?.lastPointId,
-            sceneGraphDelta: context.pendingSketchOutcome?.sceneGraphDelta,
             draftPointData: event.data,
             rustContext: context.rustContext,
             kclManager: context.kclManager,

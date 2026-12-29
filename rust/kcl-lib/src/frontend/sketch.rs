@@ -122,7 +122,7 @@ pub trait SketchApi {
         version: Version,
         sketch: ObjectId,
         previous_segment_end_point_id: ObjectId,
-        segment: SegmentCtor,
+        end: Point2d<kcl_api::Expr>,
         label: Option<String>,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)>;
 

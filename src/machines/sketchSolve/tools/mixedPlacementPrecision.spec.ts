@@ -1,3 +1,4 @@
+import { machine as lineTool } from '@src/machines/sketchSolve/tools/lineToolDiagram'
 import { placedPoint } from '@src/lib/rustContext/sketchWriteSettings'
 import { isControlPointSplineSegment } from '@src/machines/sketchSolve/constraints/constraintUtils'
 import type defaultPrecision from '@rust/kcl-lib/src/frontend/coordinatePrecision.json'
@@ -46,6 +47,43 @@ async function newSketch() {
     sceneInfra: createMockSceneInfra(),
   }
 }
+
+it('keeps both ends of a snapped joint when continuing a line freehand', async () => {
+  const input = await newSketch()
+  const actor = createActor(lineTool, { input }).start()
+  onTestFinished(() => {
+    actor.stop()
+  })
+  actor.send({ type: 'add point', data: [0, 0] })
+  const first = await waitFor(actor, (state) => state.matches('ShowDraftLine'))
+  actor.send({
+    type: 'add point',
+    id: first.context.draftPointId,
+    data: [1.125, 2.375],
+    snapTarget: { type: 'grid' },
+  })
+  await waitFor(actor, (state) =>
+    state.matches('waiting to start next draft line')
+  )
+  actor.send({ type: 'start next draft line', data: [3, 4] })
+  const next = await waitFor(actor, (state) => state.matches('ShowDraftLine'))
+  actor.send({
+    type: 'add point',
+    id: next.context.draftPointId,
+    data: [3.246, 4],
+  })
+  await waitFor(actor, (state) =>
+    state.matches('waiting to start next draft line')
+  )
+  const { kclSource } = await input.rustContext.sketchExecuteMock(
+    0,
+    input.sketchId
+  )
+  expect(kclSource.text).toContain('coincident([line1.end, line2.start])')
+  expect(kclSource.text).toContain('end = [var 1.125mm, var 2.375mm]')
+  expect(kclSource.text).toContain('start = [var 1.125mm, var 2.375mm]')
+  expect(kclSource.text).toContain('end = [var 3.2mm, var 4mm]')
+})
 
 it.each(['center', 'rim'])(
   'keeps the snapped circle %s and rounds the freehand click in saved KCL',

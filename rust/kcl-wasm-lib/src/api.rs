@@ -1006,7 +1006,7 @@ impl Context {
         version_json: &str,
         sketch_json: &str,
         previous_segment_end_point_id_json: &str,
-        segment_json: &str,
+        end_json: &str,
         label: Option<String>,
         settings: &str,
         create_checkpoint: bool,
@@ -1019,8 +1019,8 @@ impl Context {
             serde_json::from_str(sketch_json).map_err(|e| format!("Could not deserialize ObjectId: {e}"))?;
         let previous_segment_end_point_id: kcl_api::ObjectId = serde_json::from_str(previous_segment_end_point_id_json)
             .map_err(|e| format!("Could not deserialize previous_segment_end_point_id: {e}"))?;
-        let segment: kcl_api::SegmentCtor =
-            serde_json::from_str(segment_json).map_err(|e| format!("Could not deserialize SegmentCtor: {e}"))?;
+        let end: kcl_api::Point2d<kcl_api::Expr> =
+            serde_json::from_str(end_json).map_err(|e| format!("Could not deserialize line endpoint: {e}"))?;
 
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
@@ -1028,7 +1028,7 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
-            .chain_segment(&ctx, version, sketch, previous_segment_end_point_id, segment, label)
+            .chain_segment(&ctx, version, sketch, previous_segment_end_point_id, end, label)
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
         let checkpoint_id = if create_checkpoint {

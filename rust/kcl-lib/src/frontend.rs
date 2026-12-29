@@ -1083,7 +1083,12 @@ impl SketchApi for FrontendState {
         // TODO: Check version.
         match segment {
             SegmentCtor::Point(ctor) => self.add_point(ctx, sketch, ctor).await,
-            SegmentCtor::Line(ctor) => self.add_line(ctx, sketch, ctor).await,
+            SegmentCtor::Line(ctor) => {
+                let start = self
+                    .coordinate_point(&ctor.start)
+                    .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
+                self.add_line(ctx, sketch, start, &ctor.end, ctor.construction).await
+            }
             SegmentCtor::Arc(ctor) => self.add_arc(ctx, sketch, ctor).await,
             SegmentCtor::Circle(ctor) => self.add_circle(ctx, sketch, ctor).await,
             SegmentCtor::ControlPointSpline(ctor) => self.add_control_point_spline(ctx, sketch, ctor).await,
@@ -1609,21 +1614,25 @@ impl SketchApi for FrontendState {
         version: Version,
         sketch: ObjectId,
         previous_segment_end_point_id: ObjectId,
-        segment: SegmentCtor,
+        end: Point2d<Expr>,
         _label: Option<String>,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
-        // TODO: Check version.
-
-        // First, add the segment (line) to get its start point ID
-        let SegmentCtor::Line(line_ctor) = segment else {
+        let Some(ObjectKind::Segment {
+            segment: Segment::Point(previous),
+        }) = self
+            .scene_graph
+            .objects
+            .get(previous_segment_end_point_id.0)
+            .map(|object| &object.kind)
+        else {
             return Err(KclErrorWithOutputs::no_outputs(KclError::refactor(format!(
-                "chain_segment currently only supports Line segments, got {}",
-                segment.human_friendly_kind_with_article(),
+                "Expected a point to continue the line from: {previous_segment_end_point_id:?}"
             ))));
         };
 
-        // Add the line segment first - this updates self.program and self.scene_graph
-        let (_first_src_delta, first_scene_delta) = self.add_line(ctx, sketch, line_ctor).await?;
+        // The shared point is already placed. A second rounding can move both ends of the joint.
+        let start = existing_point_vars(&previous.position);
+        let (_first_src_delta, first_scene_delta) = self.add_line(ctx, sketch, start, &end, None).await?;
 
         // Find the new line's start point ID from the updated scene graph
         // add_line updates self.scene_graph, so we can use that
@@ -2328,14 +2337,12 @@ impl FrontendState {
         &mut self,
         ctx: &ExecutorContext,
         sketch: ObjectId,
-        ctor: LineCtor,
+        start_ast: ast::Expr,
+        end: &Point2d<Expr>,
+        construction: Option<bool>,
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
-        // Create updated KCL source from args.
-        let start_ast = self
-            .coordinate_point(&ctor.start)
-            .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let end_ast = self
-            .coordinate_point(&ctor.end)
+            .coordinate_point(end)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let mut arguments = vec![
             ast::LabeledArg {
@@ -2348,7 +2355,7 @@ impl FrontendState {
             },
         ];
         // Add construction kwarg if construction is Some(true)
-        if ctor.construction == Some(true) {
+        if construction == Some(true) {
             arguments.push(ast::LabeledArg {
                 label: Some(ast::Identifier::new(CONSTRUCTION_PARAM)),
                 arg: ast::Expr::Literal(BoxNode::new(ast::Node::no_src(ast::Literal {
@@ -7122,21 +7129,39 @@ fn preserve_var_solution_literal_style(
     }
 }
 
-fn to_ast_point2d(point: &Point2d<Expr>, decimals: u8) -> anyhow::Result<ast::Expr> {
-    Ok(ast::Expr::ArrayExpression(BoxNode::new(ast::Node {
-        inner: ast::ArrayExpression {
-            elements: vec![to_source_expr(&point.x, decimals)?, to_source_expr(&point.y, decimals)?],
-            non_code_meta: Default::default(),
-            digest: None,
-        },
-        start: Default::default(),
-        end: Default::default(),
-        module_id: Default::default(),
-        node_path: None,
-        outer_attrs: Default::default(),
-        pre_comments: Default::default(),
-        comment_start: Default::default(),
+fn ast_point2d(x: ast::Expr, y: ast::Expr) -> ast::Expr {
+    ast::Expr::ArrayExpression(BoxNode::new(ast::Node::no_src(ast::ArrayExpression {
+        elements: vec![x, y],
+        non_code_meta: Default::default(),
+        digest: None,
     })))
+}
+
+fn to_ast_point2d(point: &Point2d<Expr>, decimals: u8) -> anyhow::Result<ast::Expr> {
+    Ok(ast_point2d(
+        to_source_expr(&point.x, decimals)?,
+        to_source_expr(&point.y, decimals)?,
+    ))
+}
+
+fn sketch_var(initial: ast::NumericLiteral) -> ast::Expr {
+    ast::Expr::SketchVar(BoxNode::new(ast::Node::no_src(ast::SketchVar {
+        initial: Some(BoxNode::new(ast::Node::no_src(initial))),
+        digest: None,
+    })))
+}
+
+fn existing_point_vars(point: &Point2d<Number>) -> ast::Expr {
+    let coordinate = |number: Number| {
+        let value = crate::fmt::normalize_negative_zero(number.value);
+        sketch_var(ast::NumericLiteral {
+            value,
+            suffix: number.units,
+            raw: format!("{value}{}", number.units),
+            digest: None,
+        })
+    };
+    ast_point2d(coordinate(point.x), coordinate(point.y))
 }
 
 fn to_ast_point2d_array(points: &[Point2d<Expr>], decimals: u8) -> anyhow::Result<ast::Expr> {
@@ -7188,28 +7213,10 @@ fn to_source_expr(expr: &Expr, decimals: u8) -> anyhow::Result<ast::Expr> {
             }),
             *decimals,
         ),
-        Expr::Var(number) => Ok(ast::Expr::SketchVar(BoxNode::new(ast::Node {
-            inner: ast::SketchVar {
-                initial: Some(BoxNode::new(ast::Node {
-                    inner: to_source_number_with_precision(*number, Some(usize::from(decimals)))?,
-                    start: Default::default(),
-                    end: Default::default(),
-                    module_id: Default::default(),
-                    node_path: None,
-                    outer_attrs: Default::default(),
-                    pre_comments: Default::default(),
-                    comment_start: Default::default(),
-                })),
-                digest: None,
-            },
-            start: Default::default(),
-            end: Default::default(),
-            module_id: Default::default(),
-            node_path: None,
-            outer_attrs: Default::default(),
-            pre_comments: Default::default(),
-            comment_start: Default::default(),
-        }))),
+        Expr::Var(number) => Ok(sketch_var(to_source_number_with_precision(
+            *number,
+            Some(usize::from(decimals)),
+        )?)),
         Expr::Variable(variable) => Ok(ast_name_expr(variable.clone())),
     }
 }

@@ -14,6 +14,7 @@ import type {
   ApiVersion,
   ConstraintLabelPositionEdit,
   ExistingSegmentCtor,
+  Expr,
   Number,
   SetProgramOutcome as RustSetProgramOutcome,
   SceneGraphDelta,
@@ -1200,12 +1201,12 @@ class RustContext {
     })
   }
 
-  /** Chain a segment to a previous segment by adding it and creating a coincident constraint. */
+  /** Start the next line at the previous endpoint and constrain the two points together. */
   async chainSegment(
     version: ApiVersion,
     sketch: ApiObjectId,
     previousSegmentEndPointId: ApiObjectId,
-    segment: SegmentCtor,
+    end: ApiPoint2d<Expr>,
     label: string | undefined,
     settings: DeepPartial<Configuration>,
     createCheckpoint = false
@@ -1220,7 +1221,7 @@ class RustContext {
           JSON.stringify(version),
           JSON.stringify(sketch),
           JSON.stringify(previousSegmentEndPointId),
-          JSON.stringify(segment),
+          JSON.stringify(end),
           label,
           JSON.stringify(settings),
           createCheckpoint
