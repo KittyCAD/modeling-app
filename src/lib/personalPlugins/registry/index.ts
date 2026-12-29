@@ -160,6 +160,10 @@ export const createPersonalPluginsExtension = (
         publicationRevision++
         return enqueue(
           async () => {
+            if (runtime) {
+              const missing = installations.checkRequirements(runtime.source)
+              if (missing) return missing
+            }
             if (!runtime) return replace(namespace, undefined)
             const items = prepareContributions(
               runtime,
@@ -224,6 +228,13 @@ export const createPersonalPluginsExtension = (
             executor: lease.executor,
             namespace,
           })
+          const stopWatching = effect(() => {
+            const preview = session.published.value
+            if (preview && installations.checkRequirements(preview.source))
+              untracked(() => {
+                void session.stop().catch(reportRejection)
+              })
+          })
           let lastCompletion: symbol | undefined
           let previousLink: string | undefined
           const unsubscribe = effect(() => {
@@ -258,6 +269,7 @@ export const createPersonalPluginsExtension = (
             })
           })
           onDispose(() => {
+            stopWatching()
             unsubscribe()
             releaseAutomatic()
             lease.release()

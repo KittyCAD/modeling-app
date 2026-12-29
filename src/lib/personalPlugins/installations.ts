@@ -8,6 +8,8 @@ import {
 } from '@src/lib/personalPlugins/persistence'
 import {
   computed,
+  effect,
+  untracked,
   signal,
   type Signal,
   type ReadonlySignal,
@@ -29,6 +31,11 @@ import {
   compilePlugin,
   type PluginSource,
 } from '@src/lib/personalPlugins/source'
+import {
+  installationError,
+  requirementsError,
+  sameContracts,
+} from '@src/lib/personalPlugins/capabilities'
 import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
 import type { SettingValue } from '@zoo/zds-plugin'
 import type { SettingsPage } from '@src/registry/contracts/settingsPages'
@@ -44,6 +51,7 @@ export type InstallationTarget =
   | { kind: 'development'; path: string }
 
 export interface InstalledPlugin {
+  waiting: Signal<boolean>
   failedAction: Signal<StopAction | undefined>
   installation: PluginInstallation
   session: PluginSession
@@ -149,6 +157,7 @@ export function createPluginInstallations({
     const issue = signal<string | undefined>(undefined)
     const failedAction = signal<StopAction | undefined>(undefined)
     return {
+      waiting: signal(false),
       failedAction,
       installation,
       session,
@@ -176,6 +185,16 @@ export function createPluginInstallations({
       : undefined
   const find = (id: string) =>
     entries.peek().find((entry) => entry.installation.id === id)
+  const providers = computed(() =>
+    entries.value.map((entry) => ({
+      installation: entry.installation,
+      running: entry.session.running.value && entry.installation.enabled,
+    }))
+  )
+  const checkRequirements = (source: PluginSource) =>
+    requirementsError(source.manifest, providers.value)
+  const checkInstall = (source: PluginSource) =>
+    installationError(source.manifest, providers.value)
   const reconcile = async (
     entry: InstalledPlugin,
     supplied?: PluginSource | Error
@@ -209,7 +228,20 @@ export function createPluginInstallations({
           'The source now declares a different plugin. Install it separately.'
         return
       }
+      if (!sameContracts(compiled.manifest, installation)) {
+        entry.issue.value =
+          'Capability declarations changed. Reinstall to review the new contracts.'
+        entry.review.value = undefined
+        return
+      }
       entry.review.value = undefined
+      const missing = checkRequirements(compiled)
+      if (missing) {
+        entry.issue.value = missing.message
+        entry.waiting.value = true
+        return
+      }
+      entry.waiting.value = false
       const review = reviewPlugin(compiled, new Set(installation.grants))
       entry.review.value = review.kind === 'requested' ? review : undefined
       if (review.kind !== 'approved') {
@@ -228,6 +260,35 @@ export function createPluginInstallations({
       }
     }
   }
+  // Published instances are the source of availability. Withdrawal stops downstream
+  // callbacks immediately. Recheck queued starts against the latest opening and grants.
+  const stopWatching = effect(() => {
+    const available = providers.value
+    for (const entry of entries.value) {
+      const waiting = entry.waiting.value
+      const published = entry.session.published.value
+      if (entry.suspended || (!waiting && !published)) continue
+      const missing = requirementsError(entry.installation, available)
+      untracked(() => {
+        if (missing && published) {
+          entry.epoch++
+          entry.issue.value = missing.message
+          entry.waiting.value = true
+          void entry.session.stop().catch(reportRejection)
+        } else if (waiting && !missing) {
+          entry.waiting.value = false
+          void enqueue(async () => {
+            if (
+              find(entry.installation.id) === entry &&
+              !entry.session.running.peek()
+            )
+              await reconcile(entry)
+            return undefined
+          }).catch(reportRejection)
+        }
+      })
+    }
+  })
   function suspend(entry: InstalledPlugin) {
     entry.review.value = undefined
     entry.suspended = true
@@ -338,6 +399,8 @@ export function createPluginInstallations({
 
   const manager = {
     entries,
+    checkInstall,
+    checkRequirements,
     ready,
     error,
     busy,
@@ -357,6 +420,8 @@ export function createPluginInstallations({
           return new Error(
             'Development installations require a saved source path.'
           )
+        const incompatible = checkInstall(source)
+        if (incompatible) return incompatible
         // Explicit reinstallation replaces one declared plugin, preserving its host-owned settings identity.
         // Older duplicate copies are retired together; their grants and settings are never merged.
         const previous = snapshot.preferences.installations.filter(
@@ -383,6 +448,15 @@ export function createPluginInstallations({
           grants: review.permissions,
           pluginId: source.manifest.id,
           name: source.manifest.name,
+          ...(source.manifest.interfaces
+            ? { interfaces: source.manifest.interfaces }
+            : {}),
+          ...(source.manifest.provides
+            ? { provides: source.manifest.provides }
+            : {}),
+          ...(source.manifest.requires
+            ? { requires: source.manifest.requires }
+            : {}),
           ...(source.manifest.version
             ? { version: source.manifest.version }
             : {}),
@@ -555,6 +629,7 @@ export function createPluginInstallations({
     },
     dispose: async () => {
       disposed = true
+      stopWatching()
       unsubscribe?.()
       unsubscribe = undefined
       buffers.clear()
@@ -593,6 +668,8 @@ export function createPluginInstallations({
             description,
             enabled,
             source: entry.installation.source,
+            provides: entry.installation.provides,
+            requires: entry.installation.requires,
           },
           grants,
           settingsPage: entry.settingsPage,

@@ -37,15 +37,21 @@ export function reviewBuild(
     const supported = source?.manifest.permissions.kind === 'supported'
     const permissionKey = JSON.stringify([
       source?.manifest.id,
+      source?.manifest.requires,
+      source?.manifest.provides,
+      source?.manifest.interfaces?.signature,
       [...permissions].sort(),
     ])
     const approved =
       permissions.length === 0 || approvedPermissions === permissionKey
-    const canPreview = !!source && supported && approved
+    const missing = source && installations.checkRequirements(source)
+    const conflict = source && installations.checkInstall(source)
+    const canPreview = !!source && supported && approved && !missing
     const canInstall =
-      canPreview && installations.ready.value && !installations.busy.value
-    const conflict = undefined
-    const missing = undefined
+      canPreview &&
+      !conflict &&
+      installations.ready.value &&
+      !installations.busy.value
     const installed = installations.entries.value.find(
       (entry) => entry.installation.pluginId === source?.manifest.id
     )

@@ -5,6 +5,11 @@ import {
   isPluginName,
 } from '@src/lib/personalPlugins/source'
 import {
+  extractInterfaces,
+  type TypedContracts,
+} from '@src/lib/personalPlugins/interfaces'
+import { readContracts } from '@src/lib/personalPlugins/capabilities'
+import {
   isReleaseVersion,
   MAX_PLUGIN_SOURCE_LENGTH,
 } from '@src/lib/personalPlugins/source'
@@ -74,7 +79,7 @@ export function isSnapshotReference(
 }
 
 /** Installation identity is host-assigned; source identity and activation preference carry no grants. */
-export interface PluginInstallation {
+export interface PluginInstallation extends TypedContracts {
   id: InstallationId
   pluginId: PluginId
   grants: readonly PluginPermission[]
@@ -211,8 +216,19 @@ export function parsePluginPreferences(
       )
         source = { kind: 'development', path: item.source.path }
       else return new Error('Invalid plugin source reference.')
+      const contracts = readContracts(item.plugin_id, item)
+      if (isErr(contracts)) return contracts
+      if (item.signature !== undefined) {
+        if (typeof item.signature !== 'string' || item.signature.length > 16000)
+          return new Error('Invalid saved plugin interface.')
+        const parsed = extractInterfaces(item.signature, contracts)
+        if (!parsed || isErr(parsed) || parsed.signature !== item.signature)
+          return new Error('Invalid saved plugin interface.')
+        contracts.interfaces = parsed
+      }
       installations.set(item.id, {
         grants: [],
+        ...contracts,
         id: item.id,
         pluginId: item.plugin_id,
         name: item.name,
@@ -280,7 +296,8 @@ export function serializePluginPreferences(
   return stringifyToml({
     version: preferences.version,
     installations: preferences.installations.map(
-      ({ grants: _grants, pluginId, ...item }) => ({
+      ({ grants: _grants, pluginId, interfaces, ...item }) => ({
+        ...(interfaces ? { signature: interfaces.signature } : {}),
         ...item,
         plugin_id: pluginId,
       })
