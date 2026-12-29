@@ -1,3 +1,4 @@
+import { readCommandContribution } from '@src/lib/personalPlugins/commandContribution'
 import { slot } from 'plankton'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { personalStorage } from '@src/lib/resources/registry/personal'
@@ -27,39 +28,19 @@ import { createPluginPublication } from '@src/lib/personalPlugins/registry/publi
 const commandAdapter: PersonalContributionAdapter = {
   contract: 'command@1',
   requiredPermissions: [],
-  prepare: (value, { namespace, invoke, hasCallback, manifest }) => {
-    if (
-      !value ||
-      typeof value !== 'object' ||
-      !('id' in value) ||
-      typeof value.id !== 'string' ||
-      !/^[a-z][a-z0-9-]{0,63}$/.test(value.id) ||
-      !('title' in value) ||
-      typeof value.title !== 'string' ||
-      !value.title.trim() ||
-      value.title.length > 120
-    ) {
-      return new Error('Commands require a short id and title.')
-    }
-    if (
-      !('run' in value) ||
-      !value.run ||
-      typeof value.run !== 'object' ||
-      !('callback' in value.run) ||
-      typeof value.run.callback !== 'number' ||
-      !hasCallback(value.run.callback)
-    )
-      return new Error('Expected a registered command callback')
-    const callback = value.run.callback
+  prepare: (value, { namespace, manifest }) => {
+    const command = readCommandContribution(value)
+    if (isErr(command)) return command
+    const { id, title, run } = command
     return provideCommand({
-      id: `${namespace}.${value.id}`,
-      name: `${namespace}.${value.id}`,
-      displayName: `${manifest.name}: ${value.title}`,
+      id: `${namespace}.${id}`,
+      name: `${namespace}.${id}`,
+      displayName: `${manifest.name}: ${title}`,
       icon: 'function',
       groupId: namespace,
       scopes: GLOBAL_COMMAND_SCOPES,
       needsReview: false,
-      operation: deferOperation(() => invoke(callback)),
+      operation: deferOperation(run),
     })
   },
 }

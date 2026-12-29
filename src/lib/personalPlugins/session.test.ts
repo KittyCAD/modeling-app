@@ -1,3 +1,4 @@
+import { firstCommand } from '@src/lib/personalPlugins/testCommand'
 import { contribute, factory, Facet, Registry } from 'plankton'
 import { createPluginPublication } from '@src/lib/personalPlugins/registry/publication'
 import { createPluginSession } from '@src/lib/personalPlugins/session'
@@ -37,15 +38,15 @@ describe('plugin development sessions', () => {
       await session.start(first, new Set(['ui.notify']))
       const previous = installed!
       await session.update(await source('second'))
-      expect(previous.invoke(0)).toBeInstanceOf(Error)
-      expect(installed!.invoke(0)).toBeUndefined()
+      expect(firstCommand(previous)()).toBeInstanceOf(Error)
+      expect(firstCommand(installed!)()).toBeUndefined()
       const broken = await source('broken')
       await session.update({
         ...broken,
         javascript: "throw new Error('bad build')",
       })
       expect(session.status.value).toContain('bad build')
-      expect(installed!.invoke(0)).toBeUndefined()
+      expect(firstCommand(installed!)()).toBeUndefined()
       expect(messages).toEqual(['second', 'second'])
       await session.stop()
       expect(installed).toBeUndefined()
@@ -95,7 +96,7 @@ describe('plugin development sessions', () => {
       )
       await vi.waitFor(() => expect(candidate).toBeDefined())
       const stopping = session.stop()
-      expect(candidate!.invoke(0)).toBeInstanceOf(Error)
+      expect(firstCommand(candidate!)()).toBeInstanceOf(Error)
       expect(messages).toEqual([])
       publication.resolve(undefined)
       await Promise.all([starting, stopping])
@@ -151,18 +152,18 @@ it.each(['acquisition', 'cleanup', 'startup'])(
       const [previous] = registry.get(commands)
       await session.update(await source('second'))
       const [current] = registry.get(commands)
-      expect(current.invoke(0)).toBeUndefined()
+      expect(firstCommand(current)()).toBeUndefined()
       if (phase === 'acquisition') {
         expect(messages).toEqual(['first'])
         expect(session.status.value).toContain('acquisition')
       } else {
         expect(messages).toEqual(['second'])
-        expect(previous.invoke(0)).toBeInstanceOf(Error)
+        expect(firstCommand(previous)()).toBeInstanceOf(Error)
         expect(log).toHaveBeenCalled()
       }
       await session.stop()
       expect(registry.get(commands)).toEqual([])
-      expect(current.invoke(0)).toBeInstanceOf(Error)
+      expect(firstCommand(current)()).toBeInstanceOf(Error)
     } finally {
       log.mockRestore()
       await session.dispose()

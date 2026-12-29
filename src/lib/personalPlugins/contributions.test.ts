@@ -1,3 +1,4 @@
+import { PluginCallback } from '@src/lib/personalPlugins/callback'
 import {
   type PersonalContributionAdapter,
   prepareContributions,
@@ -35,24 +36,21 @@ describe('personal contribution adapters', () => {
     const adapter: PersonalContributionAdapter = {
       contract: 'command@1' as const,
       requiredPermissions: [],
-      prepare: (value, { invoke }) => {
+      prepare: (value) => {
         if (
           !value ||
           typeof value !== 'object' ||
           !('label' in value) ||
           typeof value.label !== 'string' ||
           !('onSelect' in value) ||
-          !value.onSelect ||
-          typeof value.onSelect !== 'object' ||
-          !('callback' in value.onSelect) ||
-          typeof value.onSelect.callback !== 'number'
+          !(value.onSelect instanceof PluginCallback)
         )
           return new Error('Invalid example contribution')
         const label = value.label
-        const callback = value.onSelect.callback
+        const select = value.onSelect.invoke
         return contribute(entries, () => ({
           label,
-          select: () => invoke(callback),
+          select,
         }))
       },
     }
@@ -95,8 +93,6 @@ describe('personal contribution adapters', () => {
   it('rejects unknown contribution kinds and checks grants before invoking an adapter', () => {
     const runtime = {
       contributions: [{ kind: 'command', definition: {} }],
-      hasCallback: () => false,
-      invoke: () => undefined,
       dispose: () => {},
     }
     const manifest = {

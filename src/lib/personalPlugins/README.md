@@ -49,8 +49,9 @@ React components, DOM nodes, CodeMirror views, Signals, or application services
 cannot cross this boundary. Shared pure data types can later move into SDK
 modules and be imported by both the internal contract and its adapter.
 
-The guest's `contribute(kind, definition)` serializes data and replaces function
-values with callback references. Trusted core extensions register adapters in
+A plugin supplies functions alongside its contribution data. Each function
+belongs to the plugin instance that supplied it. A hand-written reference cannot
+stand in for a function. Trusted core extensions register adapters in
 `personalContributionAdaptersFacet`. Each adapter parses its own input, requires
 any relevant declared and granted permissions, and returns native Plankton
 extensions. Command IDs are namespaced by installation, independently of the

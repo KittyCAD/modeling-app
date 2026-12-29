@@ -1,3 +1,5 @@
+import { firstCommand } from '@src/lib/personalPlugins/testCommand'
+import { PluginCallback } from '@src/lib/personalPlugins/callback'
 import { createHash } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import hello from '@src/lib/personalPlugins/fixtures/v1/hello.zds.ts?raw'
@@ -38,15 +40,12 @@ it.each([true, false])(
           definition: {
             id: 'say-hello',
             title: 'Say hello',
-            run: { callback: expect.any(Number) },
+            run: expect.any(PluginCallback),
           },
         },
       ])
 
-      const { run } = runtime.contributions[0].definition as {
-        run: { callback: number }
-      }
-      const result = runtime.invoke(run.callback)
+      const result = firstCommand(runtime)()
       if (approved) {
         expect(result).toBeUndefined()
         expect(notify).toHaveBeenCalledExactlyOnceWith(

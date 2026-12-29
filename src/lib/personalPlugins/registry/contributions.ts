@@ -19,8 +19,6 @@ export interface PersonalContributionAdapter {
     context: {
       namespace: string
       manifest: PluginManifest
-      invoke: PluginRuntime['invoke']
-      hasCallback: PluginRuntime['hasCallback']
     }
   ) => Extension | Error
 }
@@ -60,8 +58,6 @@ export function prepareContributions(
     const item = adapter.prepare(contribution.definition, {
       namespace,
       manifest,
-      invoke: runtime.invoke,
-      hasCallback: runtime.hasCallback,
     })
     if (isErr(item)) return item
     items.push(item)

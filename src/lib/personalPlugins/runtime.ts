@@ -1,3 +1,4 @@
+import { PluginCallback } from '@src/lib/personalPlugins/callback'
 import variant from '@jitl/quickjs-singlefile-cjs-release-sync'
 import {
   newQuickJSWASMModuleFromVariant,
@@ -14,27 +15,32 @@ export interface GuestContribution {
 
 export interface PluginRuntime {
   contributions: readonly GuestContribution[]
-  hasCallback: (callback: number) => boolean
-  invoke: (callback: number) => Error | undefined
   dispose: () => void
 }
 
 const bootstrap = `
 ((publish, notify) => {
+  const stringify = JSON.stringify;
   const callbacks = Object.create(null);
   let callbackCount = 0;
   let activating = true;
   const zds = Object.freeze({
     contribute(kind, value) {
       if (!activating) throw new Error('Contribute only during activation');
-      const definition = JSON.stringify(value, (_key, item) => {
+      // Only this serializer can issue a marker. Check the containing object's
+      // identity because a plugin can guess the index of another handler.
+      let marker;
+      const message = stringify({ __proto__: null, kind, definition: value }, function (key, item) {
+        if (key === '$zdsCallback' && this !== marker)
+          throw new Error('Reserved plugin callback field');
         if (typeof item !== 'function') return item;
         if (callbackCount >= 128) throw new Error('Callback limit exceeded');
-        const callback = callbackCount++;
-        callbacks[callback] = item;
-        return { callback };
+        const index = callbackCount++;
+        callbacks[index] = item;
+        marker = { __proto__: null, $zdsCallback: index };
+        return marker;
       });
-      const error = publish(JSON.stringify({ kind, definition: JSON.parse(definition) }));
+      const error = publish(message);
       if (error) throw new Error(error);
     },
     ui: Object.freeze({ notify(message) {
@@ -62,10 +68,9 @@ const bootstrap = `
       const result = apply(activate, plugin, [zds]);
       activating = false;
       if (result && typeof result.then === 'function') throw new Error('Async activation is not supported yet');
-      return callbackCount;
     },
     invoke(index) {
-      const result = callbacks[index]();
+      const result = apply(callbacks[index], undefined, []);
       if (result && typeof result.then === 'function') throw new Error('Async commands are not supported yet');
     }
   };
@@ -124,7 +129,16 @@ export async function createPluginRuntime(
         return context.newString('Contribution is too large')
       let value: unknown
       try {
-        value = JSON.parse(json)
+        value = JSON.parse(json, (_key, item: unknown) => {
+          if (
+            item &&
+            typeof item === 'object' &&
+            '$zdsCallback' in item &&
+            typeof item.$zdsCallback === 'number'
+          )
+            return bindCallback(item.$zdsCallback)
+          return item
+        })
       } catch {
         return context.newString('Invalid contribution JSON')
       }
@@ -196,17 +210,16 @@ export async function createPluginRuntime(
       dispose()
       return error ?? new Error('Plugin activation failed')
     }
-    const callbackCount = context.getNumber(activation.value)
     activation.value.dispose()
-    const hasCallback = (callback: number) =>
-      Number.isInteger(callback) && callback >= 0 && callback < callbackCount
     active = true
     return {
       contributions,
-      hasCallback,
-      invoke: (callback) => {
+      dispose,
+    }
+
+    function bindCallback(callback: number) {
+      const run = () => {
         if (disposed) return new Error('Plugin instance has stopped')
-        if (!hasCallback(callback)) return new Error('Unknown plugin callback')
         notifications = 0
         deadline = Date.now() + 100
         const fn = context.getProp(bridge!, 'invoke')
@@ -215,8 +228,8 @@ export async function createPluginRuntime(
         argument.dispose()
         fn.dispose()
         return result
-      },
-      dispose,
+      }
+      return new PluginCallback(run)
     }
   } catch (cause) {
     dispose()

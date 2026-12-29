@@ -1,3 +1,4 @@
+import { firstCommand } from '@src/lib/personalPlugins/testCommand'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import {
   createPluginInstallations,
@@ -69,16 +70,16 @@ describe('retained plugin installations', () => {
     second.sources.set('/plugins/hello.zds.ts', helloPlugin('Replaced source'))
     requireSuccess(await second.manager.restore())
     expect(second.manager.entries.value[0].installation.id).toBe(id)
-    expect(second.runtimes.get(id)!.invoke(0)).toBeUndefined()
+    expect(firstCommand(second.runtimes.get(id)!)()).toBeUndefined()
     expect(second.messages).toEqual(['Hello!'])
     const previous = second.runtimes.get(id)!
     requireSuccess(await second.manager.setEnabled(id, false))
-    expect(previous.invoke(0)).toBeInstanceOf(Error)
+    expect(firstCommand(previous)()).toBeInstanceOf(Error)
     const third = harness(first.fixture)
     requireSuccess(await third.manager.restore())
     expect(third.runtimes.size).toBe(0)
     requireSuccess(await third.manager.setEnabled(id, true))
-    expect(third.runtimes.get(id)!.invoke(0)).toBeUndefined()
+    expect(firstCommand(third.runtimes.get(id)!)()).toBeUndefined()
     expect(third.messages).toEqual(['Hello!'])
   })
 
@@ -95,7 +96,7 @@ describe('retained plugin installations', () => {
     expect(second.runtimes.size).toBe(0)
     second.sources.set('/plugins/hello.zds.ts', helloPlugin('Recovered'))
     requireSuccess(await second.manager.retry(id))
-    second.runtimes.get(id)!.invoke(0)
+    firstCommand(second.runtimes.get(id)!)()
     expect(second.messages).toEqual(['Recovered'])
   })
 
@@ -110,7 +111,7 @@ describe('retained plugin installations', () => {
     expect(second.runtimes.size).toBe(0)
     expect(entry.status.value).toContain('approval required')
     requireSuccess(await second.manager.approve(id, entry.review.value!))
-    second.runtimes.get(id)!.invoke(0)
+    firstCommand(second.runtimes.get(id)!)()
     expect(second.messages).toEqual(['New permission'])
   })
 
@@ -127,7 +128,7 @@ describe('retained plugin installations', () => {
           : action === 'uninstall'
             ? h.manager.uninstall(id)
             : h.manager.revokePermissions(id)
-      expect(previous.invoke(0)).toBeInstanceOf(Error)
+      expect(firstCommand(previous)()).toBeInstanceOf(Error)
       expect(await stopping).toBeInstanceOf(Error)
       await h.manager.settled()
       expect(h.runtimes.has(id)).toBe(false)
@@ -152,7 +153,7 @@ describe('retained plugin installations', () => {
     const id = await install(first)
     const previous = first.runtimes.get(id)!
     const revoking = first.manager.revokePermissions(id)
-    expect(previous.invoke(0)).toBeInstanceOf(Error)
+    expect(firstCommand(previous)()).toBeInstanceOf(Error)
     requireSuccess(await revoking)
     const second = harness(first.fixture)
     requireSuccess(await second.manager.restore())
@@ -213,9 +214,9 @@ describe('retained plugin installations', () => {
       expect(h.manager.entries.value).toHaveLength(1)
       expect(h.manager.entries.value[0].installation.id).toBe(id)
       expect(h.manager.entries.value[0].installation.source.kind).toBe(mode)
-      expect(previous.invoke(0)).toBeInstanceOf(Error)
+      expect(firstCommand(previous)()).toBeInstanceOf(Error)
       expect(h.runtimes.size).toBe(1)
-      h.runtimes.get(id)!.invoke(0)
+      firstCommand(h.runtimes.get(id)!)()
     }
     expect(h.messages).toEqual(['development', 'snapshot', 'snapshot'])
     const next = harness(h.fixture)
@@ -239,7 +240,7 @@ describe('retained plugin installations', () => {
     expect(h.manager.entries.value).toHaveLength(1)
     expect(h.manager.entries.value[0].installation.source.kind).toBe('snapshot')
     expect(h.runtimes.get(id)).toBe(previous)
-    previous.invoke(0)
+    firstCommand(previous)()
     expect(h.messages).toEqual(['Hello!'])
   })
 
@@ -275,7 +276,7 @@ describe('retained plugin installations', () => {
     expect(h.manager.entries.value).toHaveLength(1)
     expect(h.runtimes.size).toBe(1)
     for (const runtime of previous)
-      expect(runtime.invoke(0)).toBeInstanceOf(Error)
+      expect(firstCommand(runtime)()).toBeInstanceOf(Error)
     const updated = requireSuccess(await h.fixture.storage.load()).preferences
     expect(updated.installations.map((item) => item.id)).toEqual([id])
     expect(updated.grants).toEqual([{ installationId: id, permissions: [] }])
@@ -301,8 +302,8 @@ describe('retained plugin installations', () => {
       owner
     )
     await h.manager.settled()
-    h.runtimes.get(development)!.invoke(0)
-    h.runtimes.get(snapshot)!.invoke(0)
+    firstCommand(h.runtimes.get(development)!)()
+    firstCommand(h.runtimes.get(snapshot)!)()
     expect(h.messages).toEqual(['Buffer edit', 'Snapshot'])
     const previous = h.runtimes.get(development)!
     h.manager.updateDevelopment(
@@ -364,7 +365,7 @@ describe('retained plugin installations', () => {
         saving.resolve(undefined)
       }
       requireSuccess(await installing)
-      h.runtimes.values().next().value!.invoke(0)
+      firstCommand(h.runtimes.values().next().value!)()
       expect(h.messages).toEqual([
         mode === 'snapshot' ? 'Clicked source' : 'Latest buffer',
       ])
@@ -403,7 +404,7 @@ describe('retained plugin installations', () => {
     expect(h.runtimes.get(id)).toBe(previous)
     h.fixture.beforeWrite(undefined)
     requireSuccess(await h.manager.retry(id))
-    h.runtimes.get(id)!.invoke(0)
+    firstCommand(h.runtimes.get(id)!)()
     expect(h.messages).toEqual(['Newer buffer'])
   })
 
@@ -419,7 +420,9 @@ describe('retained plugin installations', () => {
     requireSuccess(await second.manager.restore())
     const previous = second.runtimes.get(id)!
     requireSuccess(await first.manager.revokePermissions(id))
-    await vi.waitFor(() => expect(previous.invoke(0)).toBeInstanceOf(Error))
+    await vi.waitFor(() =>
+      expect(firstCommand(previous)()).toBeInstanceOf(Error)
+    )
     await second.manager.settled()
     expect(second.runtimes.has(id)).toBe(false)
     expect(second.manager.entries.value[0].granted.value).toEqual([])
