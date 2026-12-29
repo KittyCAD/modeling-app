@@ -61,9 +61,10 @@ background. Clicking one returns to that window or tab. For a different
 preview, pass `{ title, body }` instead of `true` for either platform. Only the
 original message enters Activity. The preview may appear on the lock screen.
 
-On the web, open Activity and click **Enable browser alerts** to grant
-permission. Change it later in the browser's site settings. Keep the tab
-open to receive alerts. Publishing a result never prompts for permission.
+On the web, open Activity's three-dot menu and select **Enable browser
+notifications** to grant permission. Change it later in the browser's site
+settings. Keep the tab open to receive alerts. Publishing a result never
+prompts for permission.
 
 ## Report progress
 

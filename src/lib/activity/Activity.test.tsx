@@ -4,7 +4,7 @@ import {
 } from '@src/registry/contracts/runtime'
 import { signal } from '@preact/signals-core'
 import { Registry, provide, slot } from 'plankton'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { it, expect, vi } from 'vitest'
 import toast from 'react-hot-toast'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
@@ -21,6 +21,7 @@ import {
   notificationHistoryService,
 } from '@src/lib/notifications/registry/contract'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { Launcher } from '@src/lib/workspaces/Launcher'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 
 it('records completed notifications while the Activity Area is absent and shares read state with the companion', async ({
@@ -81,7 +82,11 @@ it('enables browser alerts from Activity and only shows them in the background',
   using focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
   const history = createHistory()
   render(<Activity history={history} />)
-  render(<Activity history={history} />)
+  render(
+    <Launcher top side="end" value={{ label: 'Activity', icon: 'logs' }}>
+      <Activity history={history} />
+    </Launcher>
+  )
   const browser = { title: 'Zookeeper', body: 'Which edge?' }
   const notify = () =>
     notificationPresenter.show('id', 'info', 'Question', {
@@ -89,11 +94,17 @@ it('enables browser alerts from Activity and only shows them in the background',
       push: { browser },
     })
   notify()
-  expect(browserAlerts.requestPermission).not.toHaveBeenCalled()
   expect(browserAlerts).not.toHaveBeenCalled()
-  await act(async () => screen.getAllByText('Enable browser alerts')[0].click())
+  const menu = { name: 'Activity menu' }
+  const enable = { name: 'Enable browser notifications' }
+  act(() => screen.getByRole('button', { name: 'Activity' }).click())
+  const tray = within(screen.getByRole('dialog', { name: 'Activity' }))
+  expect(screen.queryByText(enable.name)).toBeNull()
+  await act(async () => tray.getByRole('button', menu).click())
+  expect(browserAlerts.requestPermission).not.toHaveBeenCalled()
+  await act(async () => tray.getByRole('menuitem', enable).click())
   expect(browserAlerts.requestPermission).toHaveBeenCalledOnce()
-  expect(screen.queryByText('Enable browser alerts')).toBeNull()
+  expect(screen.queryByRole('button', menu)).toBeNull()
   focused.mockReturnValueOnce(true)
   notify()
   expect(browserAlerts).not.toHaveBeenCalled()

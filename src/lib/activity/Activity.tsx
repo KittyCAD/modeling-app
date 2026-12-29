@@ -1,5 +1,7 @@
+import { Menu, Portal } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
-import { ActionButton } from '@src/components/ActionButton'
+import { useRef } from 'react'
+import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import {
   canRequestBrowserAlerts,
   requestBrowserAlerts,
@@ -11,6 +13,7 @@ import styles from './Activity.module.css'
 
 export function Activity({ history }: { history: NotificationFeed }) {
   useSignals()
+  const menu = useRef<HTMLDivElement>(null)
   const entries = history.entries.value
   return (
     <>
@@ -31,6 +34,22 @@ export function Activity({ history }: { history: NotificationFeed }) {
         >
           Clear
         </button>
+        {canRequestBrowserAlerts() && (
+          <Portal.Group as="div" ref={menu} target={menu}>
+            <HeaderMenu buttonLabel="Activity menu">
+              <Menu.Item>
+                <button
+                  type="button"
+                  className="menuButton"
+                  title="Show notification previews when this tab is in the background"
+                  onClick={() => void requestBrowserAlerts()}
+                >
+                  Enable browser notifications
+                </button>
+              </Menu.Item>
+            </HeaderMenu>
+          </Portal.Group>
+        )}
       </AreaMenu>
       <div className={styles.feed}>
         {history.temporary.value && (
@@ -81,19 +100,6 @@ export function Activity({ history }: { history: NotificationFeed }) {
           </button>
         ))}
       </div>
-      {canRequestBrowserAlerts() && (
-        <ActionButton
-          Element="button"
-          variant="ghost"
-          size="sm"
-          type="button"
-          className="m-1 shrink-0 self-center"
-          title="Show notification previews when this tab is in the background"
-          onClick={() => void requestBrowserAlerts()}
-        >
-          Enable browser alerts
-        </ActionButton>
-      )}
     </>
   )
 }
