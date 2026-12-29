@@ -5,8 +5,7 @@
   --it-muted: oklch(var(--_foreground-2));
   --it-line: color-mix(in srgb, var(--it-text) 14%, var(--it-bg));
   --it-control: color-mix(in srgb, var(--it-bg) 82%, var(--it-text) 6%);
-  --it-accent: #246b70;
-  --it-selected: color-mix(in srgb, var(--it-accent) 15%, var(--it-bg));
+  --it-selected: color-mix(in srgb, var(--primary) 15%, var(--it-bg));
   container: ifc / size;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -21,7 +20,6 @@
   color: var(--it-text);
 }
 .dark .ifc-tree {
-  --it-accent: #91cfc9;
   color-scheme: dark;
 }
 .ifc-tree *,
@@ -46,7 +44,7 @@
   cursor: default;
 }
 .ifc-tree :is(button, input, select):focus-visible {
-  outline: 2px solid var(--it-accent);
+  outline: 2px solid var(--primary);
   outline-offset: -1px;
 }
 .ifc-tree .it-icon {
@@ -176,7 +174,7 @@
   font: inherit;
 }
 .it-search:focus-within {
-  outline: 1px solid var(--it-accent);
+  outline: 1px solid var(--primary);
 }
 .ifc-tree .it-search input:focus-visible {
   outline: 0;
@@ -218,7 +216,7 @@
 }
 .it-row.it-selected {
   background: var(--it-selected);
-  box-shadow: inset 2px 0 var(--it-accent);
+  box-shadow: inset 2px 0 var(--primary);
 }
 .it-spacer,
 .ifc-tree .it-chevron {
@@ -263,7 +261,7 @@
 .it-glyph[data-kind="Pump"],
 .it-glyph[data-kind="Tank"],
 .it-selected .it-glyph {
-  color: var(--it-accent);
+  color: var(--link-text);
 }
 .it-glyph .it-icon {
   width: 16px;
@@ -319,7 +317,7 @@
 }
 .it-draft,
 .ifc-tree .it-discard {
-  color: var(--it-accent);
+  color: var(--link-text);
 }
 .ifc-tree .it-discard {
   margin-left: auto;
@@ -330,7 +328,7 @@
 }
 .it-class {
   font-size: 10px;
-  color: var(--it-accent);
+  color: var(--link-text);
 }
 .ifc-tree h2 {
   font-size: 21px;
@@ -457,7 +455,7 @@
 }
 .it-group-row.it-selected {
   background: var(--it-selected);
-  box-shadow: inset 2px 0 var(--it-accent);
+  box-shadow: inset 2px 0 var(--primary);
 }
 .ifc-tree[data-editing="false"] .it-columns {
   grid-template-columns: minmax(0, 1fr);
