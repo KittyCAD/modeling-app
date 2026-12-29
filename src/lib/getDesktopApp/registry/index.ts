@@ -1,65 +1,107 @@
-import { observations as cloudProjectsObservations } from '@src/lib/cloudProjects/registry/contract'
+import { useSignals } from '@preact/signals-react/runtime'
+import { contribute, factory } from 'plankton'
+import { createElement, useContext } from 'react'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { observations as cloud } from '@src/lib/cloudProjects/registry/contract'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
-import { isDesktop } from '@src/lib/isDesktop'
-import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
-import { projectExplorerProjectMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
-import { contribute, factory, type InputOf } from 'plankton'
 import {
+  DesktopAppButton,
   HomeGetDesktopApp,
   ProjectMenuGetDesktopApp,
   ProjectMenuOpenInDesktopApp,
 } from '@src/lib/getDesktopApp/GetDesktopApp'
+import { isDesktop } from '@src/lib/isDesktop'
+import {
+  ProjectHeaderSessionContext,
+  projectHeaderControls,
+} from '@src/lib/projectSession/next/headerContext'
+import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
+import {
+  cloudProjectId,
+  type Project,
+} from '@src/lib/projectSession/next/types'
+import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
+import { projectExplorerProjectMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
 
-const isWeb = () => !isDesktop()
-const getDesktopAppExtension = [
-  contribute(
-    homeSidebarItemsFacet,
-    () =>
-      ({
-        id: 'get-desktop-app.home-sidebar',
-        order: 100,
-        isVisible: isWeb,
-        Component: HomeGetDesktopApp,
-      }) satisfies InputOf<typeof homeSidebarItemsFacet>,
-    {
-      key: 'get-desktop-app.home-sidebar',
+export default factory({
+  dependencies: { cloud },
+  create: ({ cloud: { cloudStorageService } }) => {
+    if (isDesktop()) return { items: [] }
+
+    function canOpen(id: string | undefined, path: string, versionId?: string) {
+      return (
+        !!id &&
+        REGEXP_UUIDV4.test(id) &&
+        (!!versionId || cloudStorageService.current.value?.pathFor(id) === path)
+      )
     }
-  ),
-  contribute(
-    projectExplorerProjectMenuItemsFacet,
-    () =>
-      ({
-        id: 'get-desktop-app.project-menu',
-        order: 20,
-        placement: 'footer' as const,
-        isVisible: isWeb,
-        Component: ProjectMenuGetDesktopApp,
-      }) satisfies InputOf<typeof projectExplorerProjectMenuItemsFacet>,
-    {
-      key: 'get-desktop-app.project-menu',
+    function canOpenProject(project: Project) {
+      return canOpen(
+        cloudProjectId(project),
+        project.contents.path,
+        project.version?.versionId
+      )
     }
-  ),
-  factory({
-    dependencies: { cloud: cloudProjectsObservations },
-    create: ({ cloud: { cloudStorageService } }) => ({
+    function DesktopHeaderItem() {
+      useSignals()
+      const session = useContext(ProjectHeaderSessionContext)?.session
+      if (!session || session.signal.aborted) return null
+      const project = session.project.value
+      return createElement(DesktopAppButton, {
+        project: canOpenProject(project) ? project : undefined,
+      })
+    }
+
+    return {
       items: [
+        contribute(appHeaderEndItemsFacet, () => ({
+          id: 'project.desktop',
+          requires: projectHeaderControls,
+          workspacePlacement: 'end' as const,
+          order: 120,
+          Component: DesktopHeaderItem,
+        })),
+        contribute(projectMenuItemsFacet, () => ({
+          id: 'project.desktop.open',
+          group: 'navigation' as const,
+          order: 19,
+          isVisible: (session) => canOpenProject(session.project.value),
+          Component: ProjectMenuOpenInDesktopApp,
+        })),
+        contribute(projectMenuItemsFacet, () => ({
+          id: 'project.desktop.download',
+          group: 'navigation' as const,
+          order: 20,
+          Component: ProjectMenuGetDesktopApp,
+        })),
+        contribute(
+          homeSidebarItemsFacet,
+          () => ({
+            id: 'get-desktop-app.home-sidebar',
+            order: 100,
+            Component: HomeGetDesktopApp,
+          }),
+          { key: 'get-desktop-app.home-sidebar' }
+        ),
+        contribute(
+          projectExplorerProjectMenuItemsFacet,
+          () => ({
+            id: 'get-desktop-app.project-menu',
+            order: 20,
+            placement: 'footer' as const,
+            Component: ProjectMenuGetDesktopApp,
+          }),
+          { key: 'get-desktop-app.project-menu' }
+        ),
         contribute(projectExplorerProjectMenuItemsFacet, () => ({
           id: 'open-desktop-app.project-menu',
           order: 19,
           placement: 'footer' as const,
-          isVisible: ({ project, projectPath }) => {
-            const id = project.cloudProjectId
-            return (
-              isWeb() &&
-              !!id &&
-              REGEXP_UUIDV4.test(id) &&
-              cloudStorageService.current.value?.pathFor(id) === projectPath
-            )
-          },
+          isVisible: ({ project, projectPath }) =>
+            canOpen(project.cloudProjectId, projectPath),
           Component: ProjectMenuOpenInDesktopApp,
         })),
       ],
-    }),
-  }),
-]
-export default getDesktopAppExtension
+    }
+  },
+})
