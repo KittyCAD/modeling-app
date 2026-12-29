@@ -41,3 +41,10 @@ Open **Relations**, expand **Plant → Hall**, select **Feed pump** and choose *
 The sample that the receiving team reviewed used IFC4. They confirmed the hierarchy matched their reference. The reference file used IFC2x3. The exporter has always written IFC4, including its triangulated geometry.
 
 The receiving team maps IFC classes and properties into its plant design software and verifies the import. Opening a file in a viewer checks the exported model. It does not certify a particular downstream mapping. A request for an IFC2x3 writer would be separate work.
+
+## Check a download in BIMvision
+
+1. Open the [two beams example](../../src/lib/modelTree/fixtures/two-beams.kcl) in Studio and choose **Write IFC**. Open the downloaded file in BIMvision.
+2. Follow **Test project → Hall → Frame → Members**. Select each rail and check its own tag (`B1` or `B2`), `KclSourceId` (`left` or `right`) and `GlobalId`.
+3. Check that the rails are 40 mm long, with their centres 10 mm apart along X. The IFC length unit is the metre.
+4. Change the extrusion length to 60 mm in KCL and export again. Check the new length, unchanged spacing and the same two tags and GlobalIds.

@@ -2,6 +2,15 @@ import { type Item, indexModel, validateItems } from '@src/lib/modelTree/model'
 import { writeIfc } from '@src/lib/modelTree/writeIfc'
 import { describe, expect, it } from 'vitest'
 
+const mesh = {
+  points: [
+    [0, 0, 0],
+    [1, 0, 0],
+    [0, 1, 0],
+  ],
+  triangles: [[0, 1, 2]],
+}
+
 const items: Item[] = [
   { id: 'p', kind: 'Project', name: 'Plant', tag: 'P' },
   { id: 'b', parent: 'p', kind: 'Building', name: 'Hall', tag: 'H' },
@@ -44,19 +53,7 @@ describe('model hierarchy', () => {
     expect(() => writeIfc([], new Map())).toThrow(/exactly one Project/)
   })
   it('exports the part geometry, tag and inherited assembly path as IFC4', () => {
-    const geometry = new Map([
-      [
-        'solid-id',
-        {
-          points: [
-            [0, 0, 0],
-            [1, 0, 0],
-            [0, 1, 0],
-          ],
-          triangles: [[0, 1, 2]],
-        },
-      ],
-    ])
+    const geometry = new Map([['solid-id', mesh]])
     const output = writeIfc(items, geometry)
     expect(output).toContain("FILE_SCHEMA(('IFC4'))")
     expect(output).toContain('=IFCPUMP(')
@@ -71,14 +68,6 @@ describe('model hierarchy', () => {
 })
 
 it('exports pump and valve identity and typed property values without guessing from text', () => {
-  const mesh = {
-    points: [
-      [0, 0, 0],
-      [1, 0, 0],
-      [0, 1, 0],
-    ],
-    triangles: [[0, 1, 2]],
-  }
   const valve: Item = {
     id: 'isolation',
     kind: 'Valve',
@@ -103,4 +92,48 @@ it('exports pump and valve identity and typed property values without guessing f
   expect(output).toContain("'Open',$,IFCBOOLEAN(.F.)")
   expect(output).toContain("'Ratio',$,IFCREAL(0.25)")
   expect(output).toContain("'Code',$,IFCTEXT('007')")
+})
+
+it('keeps distinct GlobalIds for repeated pumps across a geometry change', () => {
+  const standby: Item = {
+    ...items[4],
+    id: 'standby',
+    name: 'Standby pump',
+    tag: 'M2',
+    body: 'second-solid',
+  }
+  const exportPumps = (height: number) =>
+    writeIfc(
+      [...items, standby],
+      new Map([
+        ['solid-id', mesh],
+        [
+          'second-solid',
+          {
+            ...mesh,
+            points: [
+              [0, 0, 0],
+              [1, 0, 0],
+              [0, height, 0],
+            ],
+          },
+        ],
+      ])
+    )
+  const pumpIds = (file: string) =>
+    new Map(
+      Array.from(
+        file.matchAll(/=IFCPUMP\('([^']{22})'.*?'(M[12])',/g),
+        ([, id, tag]) => [tag, id] as const
+      )
+    )
+  const before = exportPumps(1)
+  const after = exportPumps(2)
+  expect(after.match(/=IFCCARTESIANPOINTLIST3D.*/g)).not.toEqual(
+    before.match(/=IFCCARTESIANPOINTLIST3D.*/g)
+  )
+  const ids = pumpIds(before)
+  expect(ids.size).toBe(2)
+  expect(ids.get('M1')).not.toBe(ids.get('M2'))
+  expect(pumpIds(after)).toEqual(ids)
 })
