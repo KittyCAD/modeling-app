@@ -3,7 +3,6 @@ import { signal } from '@preact/signals-core'
 import { provide, plugins, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
-import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import {
   commandSystemService,
@@ -24,12 +23,12 @@ it('keeps slicer arguments bound to their original view until it closes', async 
     await openMachineTestView()
   const lifetime = new AbortController()
   const document = signal({
-    editor: createModelingEditor(owner.model),
+    editor: owner.editor,
     output: {
-      ast: owner.model.ast,
-      currentFileName: owner.model.currentFileName,
-      isExecutingSignal: owner.model.isExecutingSignal,
-      hasErrors: owner.model.hasErrors,
+      ast: owner.results.ast,
+      currentFileName: owner.results.currentFileName,
+      isExecutingSignal: owner.results.isExecutingSignal,
+      hasErrors: owner.results.hasErrors,
       export: vi.fn(),
     },
     signal: lifetime.signal,

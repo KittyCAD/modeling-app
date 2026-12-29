@@ -12,7 +12,6 @@ import type {
   ModelingBehavior,
   ModelingBehaviorContext,
 } from '@src/lib/kcl/modeling/behavior'
-import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { selectionFromCodeRanges } from '@src/lib/selections'
 import { lazy, Suspense } from 'react'
@@ -69,12 +68,12 @@ export function machinePresentation(
       })
     },
     selectSource: (ranges: readonly SourceRange[]) => {
-      const { model, actor } = owner
+      const { results, actor } = owner
       const { graphSelections } = selectionFromCodeRanges(
         ranges.map(([from, to]) => ({ from, to })),
-        model.ast,
-        model.artifactGraph,
-        model.artifactIndex
+        results.ast,
+        results.artifactGraph,
+        results.artifactIndex
       )
       actor.send({
         type: 'Set selection',
@@ -82,7 +81,7 @@ export function machinePresentation(
           selectionType: 'mirrorCodeMirrorSelections',
           selection: {
             graphSelections,
-            otherSelections: model.isShiftDown
+            otherSelections: owner.isShiftDown
               ? actor.selection.peek().otherSelections
               : [],
           },
@@ -91,7 +90,7 @@ export function machinePresentation(
     },
     ...(isPlaywright()
       ? {
-          playwrightModel: owner.model,
+          playwrightModel: playwrightModel(owner),
           playwrightRefreshSource: owner.refreshSource,
         }
       : {}),
@@ -114,7 +113,7 @@ export function machinePresentation(
       return (
         <BodiesContents
           host={{
-            kclManager: owner.model,
+            kclManager: owner.featureTree,
             actions: owner.tree,
             readOnly: context.editor.readOnly.value,
           }}
@@ -139,7 +138,7 @@ export function machinePresentation(
       return (
         <Suspense fallback={null}>
           <DebugContents
-            model={owner.model}
+            model={debugInputs(owner)}
             commands={owner.commands}
             selection={
               owner.actor.selection.value.graphSelections[0]?.codeRef?.range
@@ -169,19 +168,19 @@ export function machineBehavior(
       const owner = host.owner.value
       if (!owner) return
       return {
-        editor: createModelingEditor(owner.model),
+        editor: owner.editor,
         sketchToolbar: owner.sketchToolbar,
         sketchTool: () => owner.actor.activeTool.peek() ?? undefined,
         output: {
           get ast() {
-            return owner.model.ast
+            return owner.results.ast
           },
           get currentFileName() {
-            return owner.model.currentFileName
+            return owner.results.currentFileName
           },
-          hasErrors: owner.model.hasErrors,
-          isExecutingSignal: owner.model.isExecutingSignal,
-          export: (...args) => owner.model.rustContext.export(...args),
+          hasErrors: owner.results.hasErrors,
+          isExecutingSignal: owner.results.isExecutingSignal,
+          export: (...args) => owner.rust.export(...args),
         },
         signal: owner.signal,
         references: {
@@ -221,4 +220,80 @@ export function createMachineBehavior(
     createMachineModelingHost(() => context, deps),
     context
   )
+}
+
+/** The browser tests observe this view and intercept writes on its real source. */
+export function playwrightModel({
+  results,
+  fields,
+  source,
+  execution,
+  rust,
+}: MachineModelingOwner) {
+  return {
+    path: results.path,
+    get diagnostics() {
+      return results.diagnostics
+    },
+    get code() {
+      return results.code
+    },
+    get isExecuting() {
+      return results.isExecuting
+    },
+    get lastSuccessfulCode() {
+      return results.lastSuccessfulCode
+    },
+    get controller() {
+      return fields.controller
+    },
+    hasErrors: results.hasErrors,
+    engineCommandManager: fields.engineCommandManager,
+    sceneInfra: fields.sceneInfra,
+    rustContext: rust,
+    source,
+    flushPendingEditorExecution: execution.flush,
+  }
+}
+
+function debugInputs({
+  results,
+  fields,
+  source,
+  entities,
+  isShiftDown,
+}: MachineModelingOwner) {
+  return {
+    get ast() {
+      return results.ast
+    },
+    get artifactGraph() {
+      return results.artifactGraph
+    },
+    get artifactIndex() {
+      return results.artifactIndex
+    },
+    get errors() {
+      return results.errors
+    },
+    get execState() {
+      return results.execState
+    },
+    get operationsByModule() {
+      return results.operationsByModule
+    },
+    execStateSignal: results.execStateSignal,
+    isShiftDown,
+    engineCommandManager: fields.engineCommandManager,
+    wasmInstancePromise: fields.wasmInstancePromise,
+    sceneInfra: fields.sceneInfra,
+    sceneEntitiesManager: entities,
+    source: {
+      get highlightRange() {
+        return source.highlightRange
+      },
+      selectRange: source.selectRange.bind(source),
+      setHighlightRange: source.setHighlightRange.bind(source),
+    },
+  }
 }

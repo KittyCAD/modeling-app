@@ -7,7 +7,7 @@ import { expect, it } from 'vitest'
 it('rejects accidental empty programs but allows an explicit delete through shared history', async () => {
   const view = await openMachineTestView()
   try {
-    const { model } = view.owner
+    const { featureTree: model } = view.owner
     const before = model.code
     await updateModelingState(createEmptyAst(), EXECUTION_TYPE_REAL, model)
     expect(view.view.editor.contents.peek()).toBe(before)
@@ -26,7 +26,7 @@ it('rejects accidental empty programs but allows an explicit delete through shar
 it('does not overwrite a newer document when WASM resumes an AST rewrite', async () => {
   const view = await openMachineTestView()
   try {
-    const { model } = view.owner
+    const { featureTree: model } = view.owner
     const rewrite = updateModelingState(model.ast, EXECUTION_TYPE_REAL, model, {
       skipErrorsOnMockExecution: true,
     })
@@ -42,13 +42,13 @@ it('does not overwrite a newer document when WASM resumes an AST rewrite', async
 it('keeps the last successful program during an incomplete edit and clears diagnostics after repair', async () => {
   const view = await openMachineTestView()
   try {
-    const { model } = view.owner
+    const { results: model, source: editing } = view.owner
     const before = model.ast
     const source = model.code
-    model.source.updateCodeEditor(source + ' +')
+    editing.updateCodeEditor(source + ' +')
     expect(model.ast).toBe(before)
     expect(model.hasParseErrors()).toBe(true)
-    model.source.updateCodeEditor(source)
+    editing.updateCodeEditor(source)
     expect(model.hasParseErrors()).toBe(false)
   } finally {
     await view.dispose()

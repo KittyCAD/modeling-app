@@ -42,7 +42,7 @@ export function MachineModelingView({
       owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
     }
   })
-  const { model, fields, actor } = owner
+  const { results, fields, actor } = owner
   const container = useRef<HTMLDivElement>(null)
   const localToolbar = useSignal<ToolbarMode>('compact')
   const toolbar = placementToolbar ?? localToolbar
@@ -75,7 +75,7 @@ export function MachineModelingView({
           tool: actor.activeTool.value,
           otherSelections: actor.selection.value.otherSelections,
           sceneInfra: owner.scene.sceneInfra,
-          sceneEntitiesManager: model.sceneEntitiesManager,
+          sceneEntitiesManager: owner.entities,
           rustContext: owner.rust,
           variablesSignal: fields.variablesSignal,
           settings: context.settings,
@@ -100,7 +100,7 @@ export function MachineModelingView({
           <ModelingMachineToolbar
             {...owner.toolbar.value}
             isExecuting={
-              model.isExecutingSignal.value || context.sourceRunning.value
+              results.isExecutingSignal.value || context.sourceRunning.value
             }
             readOnly={readOnly}
             disableModelingForUnrenderedChanges={
@@ -108,7 +108,7 @@ export function MachineModelingView({
               shouldDisableModelingForUnrenderedChanges({
                 settings,
                 hasEditsSinceLastExecution:
-                  owner.model.hasEditsSinceLastExecutionSignal.value,
+                  owner.results.hasEditsSinceLastExecutionSignal.value,
               })
             }
             overallState={NetworkHealthState.Ok}
@@ -122,8 +122,8 @@ export function MachineModelingView({
                 preview || collapsible
                   ? {
                       selection: actor.selection.value,
-                      ast: model.ast,
-                      artifactGraph: model.artifactGraph,
+                      ast: results.ast,
+                      artifactGraph: results.artifactGraph,
                       expanded: toolbar.value === 'expanded',
                       toggle: () => {
                         toolbar.value =

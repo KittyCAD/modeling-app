@@ -45,7 +45,7 @@ it.each([
       const length = await getKclCommandValue(
         '7',
         await view.behavior.wasm,
-        view.owner.model.rustContext
+        view.owner.rust
       )
       const run = vi.spyOn(view.behavior.tools, 'run')
       if (change === 'replace before submission') {
@@ -146,7 +146,7 @@ it.each(['Fillet', 'Chamfer'])(
       const size = await getKclCommandValue(
         '1',
         await view.behavior.wasm,
-        view.owner.model.rustContext
+        view.owner.rust
       )
       const run = vi.spyOn(view.behavior.tools, 'run')
       const result = runCommand(command, {

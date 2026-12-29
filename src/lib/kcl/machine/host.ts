@@ -1,3 +1,7 @@
+import { createModelingEditor } from '@src/lib/kcl/modeling/document'
+import { deleteNamedView } from '@src/lib/kcl/namedViews/management'
+import { featureTreeInputs } from '@src/lib/kcl/featureTree/inputs'
+import { codeCommandInputs } from '@src/lib/kcl/modeling/source'
 import { selectionAfterCut } from '@src/lib/kcl/machine/selectionAfterCut'
 import {
   computed,
@@ -10,9 +14,9 @@ import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import { KCLError } from '@src/lang/errors'
 import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
 import { deleteOperation } from '@src/lang/modifyAst/deleteSelection'
-import { getSketchVariableNameFromNodePath } from '@src/lang/queryAst'
+import { bindSketchToolbar } from '@src/lib/kcl/sketch/toolbar'
 import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
-import { execStateFromRust, ROOT_MODULE_ID } from '@src/lang/wasm'
+import { execStateFromRust } from '@src/lang/wasm'
 import {
   type ModelingCommandSchema,
   modelingMachineCommandConfig,
@@ -77,7 +81,6 @@ import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
 import {
   buildToolbarConfig,
-  type ToolbarItemCallbackProps,
   toolbarModeNameToKeymapScope,
 } from '@src/lib/toolbar'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -92,10 +95,7 @@ import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { KeymapScope, KeymapTree } from '@src/registry/contracts/keymap'
 import { createAppCommands } from '@src/registry/extensions/commands/appCommands'
-import {
-  createToolbarCommands,
-  TOOLBAR_COMMAND_IDS,
-} from '@src/registry/extensions/commands/toolbarCommands'
+import { createToolbarCommands } from '@src/registry/extensions/commands/toolbarCommands'
 
 interface Dependencies {
   commands: CommandSystemService
@@ -162,8 +162,7 @@ export async function openMachineModelingOwner(
           return Promise.reject(
             new Error('Finish editing KCL before adding sketch geometry.')
           )
-        if (before !== context.editor.state.doc)
-          await model.flushPendingEditorExecution()
+        if (before !== context.editor.state.doc) await replay.flush()
       },
       {
         ...scene.runtime.nativeContextHost,
@@ -228,7 +227,7 @@ export async function openMachineModelingOwner(
           isInterrupted: false,
         })
     }
-    const executeCode: ExecuteCode = async (
+    const run: ExecuteCode = async (
       code = document.code.peek(),
       options = {}
     ) => {
@@ -243,13 +242,16 @@ export async function openMachineModelingOwner(
       }
       if (programFor(code)) await options.frameScene?.()
     }
+    let controller: ModelingController | undefined
     const replay = bindSketchReplay(
       document,
-      (): ModelingController | undefined => model.controller,
+      () => controller,
       rust,
       programFor,
       sketchExecuted
     )
+    const execution = { executeCode: run, sketchExecuted, flush: replay.flush }
+    const executeCode: ExecuteCode = (...args) => execution.executeCode(...args)
     const editing = bindModelingSource(
       document,
       replay.transactions,
@@ -258,29 +260,16 @@ export async function openMachineModelingOwner(
       results.diagnosticsSignal,
       () => context.view.codeView.peek()
     )
-    const model = Object.assign(results, {
-      controller: undefined as ModelingController | undefined,
-      project: deps.project,
-      wasmInstancePromise: context.wasm,
-      commandBar: commandsActor,
-      engineCommandManager: manager,
-      rustContext: rust,
-      sceneInfra: scene.sceneInfra,
-      sceneEntitiesManager: entities,
-      source: editing,
-      executeCode,
-      sketchExecuted,
-      flushPendingEditorExecution: replay.flush,
-      ...planeVisibility(rust, manager),
-      selectionFilter: signal(defaultSelectionFilter),
-      isShiftDown: false,
-    })
+    const planes = planeVisibility(rust, manager)
+    const selectionFilter = signal(defaultSelectionFilter)
+    let shiftDown = false
     const stopModifiers = trackSelectionModifiers((value) => {
-      model.isShiftDown = value
+      shiftDown = value
     })
     rollback.push(stopModifiers)
+    const { sceneInfra } = scene
     function syncUnits() {
-      model.sceneInfra.baseUnit =
+      sceneInfra.baseUnit =
         scene.runtime.fileSettings.peek().defaultLengthUnit ||
         DEFAULT_DEFAULT_LENGTH_UNIT
     }
@@ -329,16 +318,16 @@ export async function openMachineModelingOwner(
       commandBar: commandsActor,
       engineCommandManager: manager,
       get controller() {
-        return model.controller
+        return controller
       },
       sceneInfra: scene.sceneInfra,
-      selectionFilter: model.selectionFilter,
-      showPlanes: model.showPlanes,
-      hidePlanes: model.hidePlanes,
+      selectionFilter: selectionFilter,
+      showPlanes: planes.showPlanes,
+      hidePlanes: planes.hidePlanes,
     }
     const selectionEditor = {
       get isShiftDown() {
-        return model.isShiftDown
+        return shiftDown
       },
       get artifactGraph() {
         return results.artifactGraph
@@ -370,10 +359,10 @@ export async function openMachineModelingOwner(
         return results.fileSettings
       },
       get controller() {
-        return model.controller
+        return controller
       },
       get isShiftDown() {
-        return model.isShiftDown
+        return shiftDown
       },
       sceneEntitiesManager: entities,
       engineCommandManager: manager,
@@ -522,7 +511,7 @@ export async function openMachineModelingOwner(
     })
     const picking = bindMachinePicking({
       scene,
-      model,
+      model: fields,
       actor,
       dialogOpen: computed(() => !!activeDialog.value),
       readOnly: context.editor.readOnly,
@@ -530,7 +519,7 @@ export async function openMachineModelingOwner(
       isInputBlocked: () => closed,
     })
     rollback.push(picking.release, picking.stopInput)
-    model.controller = {
+    controller = {
       selection: actor.selection,
       idle: actor.idle,
       sketching: actor.sketching,
@@ -540,7 +529,7 @@ export async function openMachineModelingOwner(
       input: picking.send,
     }
     rollback.push(() => {
-      model.controller = undefined
+      controller = undefined
       actor.stop()
     })
     const stopCamera = actor.sketch.subscribe((sketch) => {
@@ -563,14 +552,14 @@ export async function openMachineModelingOwner(
     rollback.push(stopGrid)
     actor.start()
     // The scene executed before this session could observe the empty graph.
-    if (model.artifactGraph.size === 0)
+    if (results.artifactGraph.size === 0)
       actor.send({ type: 'Artifact graph emptied' })
     const stopEngine = bindEngineConnectionSubscriptions({
       context: {
         engineCommandManager: manager,
         selectionEditor: {
           get controller() {
-            return model.controller
+            return controller
           },
           get artifactGraph() {
             return results.artifactGraph
@@ -596,13 +585,53 @@ export async function openMachineModelingOwner(
       subscribeToPointQueries: picking.subscribeToPointQueries,
     })
     rollback.push(() => stopEngine?.())
+    const toolbarTarget = {
+      get controller() {
+        return controller
+      },
+      get ast() {
+        return results.ast
+      },
+      get artifactGraph() {
+        return results.artifactGraph
+      },
+      path: results.path,
+      wasmInstancePromise: context.wasm,
+      source: {
+        get editorView() {
+          return editing.editorView
+        },
+      },
+    }
+    const appTarget = {
+      get controller() {
+        return controller
+      },
+      sceneInfra: scene.sceneInfra,
+      hasEditsSinceLastExecutionSignal:
+        results.hasEditsSinceLastExecutionSignal,
+      executeCode,
+      source: {
+        get editorView() {
+          return editing.editorView
+        },
+        format: editing.format.bind(editing),
+        undo: editing.undo,
+        redo: editing.redo,
+      },
+      rustContext: rust,
+    }
     const commonCommands = computed(() => [
       ...createToolbarCommands(
-        () => model,
+        () => toolbarTarget,
         () => deps.userFeatures,
         context.sketchTools?.value
       ),
-      ...createAppCommands(() => model, undefined, picking.sketch.selectAll),
+      ...createAppCommands(
+        () => appTarget,
+        undefined,
+        picking.sketch.selectAll
+      ),
     ])
     const {
       Export: _export,
@@ -626,7 +655,7 @@ export async function openMachineModelingOwner(
       if (
         context.sourceRunning.value ||
         scene.runtime.executing.value ||
-        model.isExecutingSignal.value
+        results.isExecutingSignal.value
       )
         return 'Wait for the model to finish running.'
     }
@@ -674,8 +703,9 @@ export async function openMachineModelingOwner(
       !context.editor.readOnly.peek() &&
       !deps.projectLifetime?.aborted &&
       context.scene.peek() === scene
+    const codeCommands = codeCommandInputs(results, edit, editing)
     const expressionContext = () => ({
-      model,
+      model: fields,
       selectionRanges: actor.selection.peek(),
     })
     const projectNamedViews = createNamedViewsCommand(
@@ -684,7 +714,7 @@ export async function openMachineModelingOwner(
       isCurrentEditor
     )
     const toolbarCommands = computed(() => {
-      void model.kclProgramVersionSignal.value
+      void results.kclProgramVersionSignal.value
       // An open dialog can retain its command after a replacement model has published.
       const dialogModel = scene.selection.model.value
       const dialogSource = context.editor.src.value
@@ -702,19 +732,23 @@ export async function openMachineModelingOwner(
           },
         }),
         {
-          ...createParameterCommand(model, isCurrentEditor, expressionContext),
+          ...createParameterCommand(
+            codeCommands,
+            isCurrentEditor,
+            expressionContext
+          ),
           scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
         },
         {
           ...editParameterCommand(
-            { kclManager: model, wasmInstance: wasm, isCurrentEditor },
+            { kclManager: codeCommands, wasmInstance: wasm, isCurrentEditor },
             expressionContext
           ),
           scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
         },
         {
           ...createKclImportCommand({
-            kclManager: model,
+            kclManager: codeCommands,
             wasmInstance: wasm,
             getProject: deps.projectContents ?? (() => undefined),
             isCurrentEditor,
@@ -861,7 +895,7 @@ export async function openMachineModelingOwner(
           : sketchInteraction,
         actor.busy.value ||
           scene.runtime.executing.value ||
-          model.isExecutingSignal.value
+          results.isExecutingSignal.value
       )
     })
     rollback.push(stopInteraction)
@@ -903,166 +937,6 @@ export async function openMachineModelingOwner(
         false
       ),
     })
-    const sketchItems = toolbarConfig.sketchSolve.items.flatMap((item) =>
-      item === 'break' ? [] : 'array' in item ? item.array : [item]
-    )
-    const sketchButtons = new Map(
-      Object.entries(TOOLBAR_COMMAND_IDS.sketchSolve).map(
-        ([key, command]) =>
-          [key, sketchItems.find((item) => item.command === command)] as const
-      )
-    )
-    function findSketch(name: string) {
-      const sketches = [...model.artifactGraph.values()]
-        .filter((item) => item.type === 'sketchBlock')
-        .filter(
-          (item) =>
-            item.codeRef.range[2] === ROOT_MODULE_ID &&
-            (!name ||
-              getSketchVariableNameFromNodePath(
-                item.codeRef.pathToNode,
-                model.ast,
-                wasm
-              ) === name)
-        )
-      const [sketch] = sketches
-      if (!sketch) return new Error('No matching sketch in the active file.')
-      if (sketches.length !== 1)
-        return new Error('Specify which sketch to edit by name.')
-      if (sketch.visualEditingDisabled)
-        return new Error('This sketch can only be edited in code.')
-      return sketch
-    }
-
-    async function enterSketch(name: string) {
-      const sketch = findSketch(name)
-      if (sketch instanceof Error) return sketch
-      actor.send({ type: 'Edit sketch solve', data: { artifactId: sketch.id } })
-      try {
-        await actor.until(
-          (phase) => phase !== 'animating to existing sketch solve'
-        )
-      } catch {
-        return new Error('The Modeling view closed during sketch entry.')
-      }
-
-      if (
-        closed ||
-        context.editor.readOnly.peek() ||
-        !actor.sketching.peek() ||
-        actor.sketch.peek()?.sketchId !== sketch.sketchId
-      )
-        return new Error('Could not enter the requested sketch.')
-    }
-
-    // Use the view's filtered toolbar, including dropdown items. Its callbacks
-    // handle constraint selections, dimensioning and construction differently.
-    async function sketchToolbar(
-      tool: string,
-      name = '',
-      isCurrent: () => boolean = () => true
-    ): Promise<Error | undefined> {
-      const reason = modelingDisabledReason()
-      if (reason) return new Error(reason)
-      if (!isCurrent() || context.editor.readOnly.peek())
-        return new Error('This sketch is no longer editable.')
-
-      if (actor.pickingPlane.peek() && tool === 'cancel') {
-        actor.send({ type: 'Cancel' })
-        return
-      }
-      const editing = actor.sketching.peek()
-      if (!editing) {
-        const disabled = sketchDisabledReason()
-        if (disabled) return new Error(disabled)
-        if (tool === 'start' && !name) {
-          actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
-          return
-        }
-      } else if (name) {
-        const target = findSketch(name)
-        if (target instanceof Error) return target
-        if (target.sketchId !== actor.sketch.peek()?.sketchId)
-          return new Error('Finish the current sketch before editing another.')
-      }
-      if (tool === 'edit') return editing ? undefined : enterSketch(name)
-      if (tool === 'cancel' || tool === 'toolPicker') {
-        if (!editing) return new Error('Open a sketch first.')
-        actor.send(
-          tool === 'cancel' ? { type: 'Cancel' } : { type: 'pick hovered tool' }
-        )
-        return
-      }
-      const button = sketchButtons.get(tool)
-      if (
-        !button ||
-        (button.status !== 'available' && button.status !== 'experimental')
-      )
-        return new Error('That tool is unavailable in this sketch toolbar.')
-      if (!editing) {
-        if (tool === 'exit' || tool === 'construction')
-          return new Error('Open a sketch first.')
-        const error = await enterSketch(name)
-        if (error) return error
-      }
-
-      const sketch = actor.sketch.peek()
-      if (
-        !isCurrent() ||
-        modelingDisabledReason() ||
-        context.editor.readOnly.peek() ||
-        !actor.sketching.peek() ||
-        !sketch?.canEquipTool.peek() ||
-        scene.selection.dialogOpen.peek()
-      )
-        return new Error('The sketch is no longer available.')
-      if (
-        button.sketchSolveToolName &&
-        button.sketchSolveToolName === actor.activeTool.peek()
-      )
-        return
-      if (tool === 'construction' && !sketch.selectedIds.peek().length)
-        return new Error('Select sketch segments before toggling construction.')
-      const props: ToolbarItemCallbackProps = {
-        actions,
-        sketch: toolbar.peek().sketch,
-        isActive: false,
-        keepSelection: false,
-      }
-      if (button.disabled?.(props))
-        return new Error(
-          'This toolbar action is disabled for the current selection.'
-        )
-      button.onClick(props)
-      // The previous tool can still be disposing of its preview geometry.
-      // Don't acknowledge the switch until the next tool owns the canvas.
-      if (actor.sketch.peek()?.switchingTool.peek()) {
-        try {
-          const signal = AbortSignal.any([
-            lifetime.signal,
-            AbortSignal.timeout(5000),
-          ])
-          let stop: (() => void) | undefined
-          let abort: (() => void) | undefined
-          try {
-            await new Promise<void>((resolve, reject) => {
-              abort = () => reject(signal.reason)
-              signal.throwIfAborted()
-              signal.addEventListener('abort', abort, { once: true })
-              stop = effect(() => {
-                if (actor.activeTool.value === button.sketchSolveToolName)
-                  resolve()
-              })
-            })
-          } finally {
-            stop?.()
-            if (abort) signal.removeEventListener('abort', abort)
-          }
-        } catch {
-          return new Error('Could not activate the requested sketch tool.')
-        }
-      }
-    }
     let closing: Promise<void> | undefined
     const dispose = async () => {
       if (closed) return
@@ -1088,7 +962,7 @@ export async function openMachineModelingOwner(
         reportRejection(failure)
       }
       stopCamera()
-      model.controller = undefined
+      controller = undefined
       actor.stop()
       document.dispose()
       cleanupSketchSolveGroup(scene.sceneInfra)
@@ -1105,9 +979,9 @@ export async function openMachineModelingOwner(
     }
     const tree = treeActions(actor, picking.send, actor.send, (range) =>
       deleteOperation(
-        model,
+        geometry,
         range,
-        getArtifactFromRange(range, model.artifactGraph) ?? undefined
+        getArtifactFromRange(range, results.artifactGraph) ?? undefined
       )
     )
     const actions = toolbarActions(actor.send, tree.pickPlane)
@@ -1116,18 +990,31 @@ export async function openMachineModelingOwner(
         context.view.codeView.value?.plugin(codeCursor)?.offset.value
       const target =
         !context.sourceRunning.value &&
-        !model.isExecutingSignal.value &&
+        !results.isExecutingSignal.value &&
         actor.idle.value
-          ? sketchAtCursor(model.artifactGraph, cursor)
+          ? sketchAtCursor(results.artifactGraph, cursor)
           : undefined
       return toolbarInputs(
         actor,
-        model,
+        results,
         wasm,
         actions,
         cursor !== undefined,
         target
       )
+    })
+    const sketchToolbar = bindSketchToolbar({
+      toolbarConfig,
+      actor,
+      results,
+      wasm,
+      lifetime: lifetime.signal,
+      readOnly: context.editor.readOnly,
+      dialogOpen: scene.selection.dialogOpen,
+      actions,
+      readSketch: () => toolbar.peek().sketch,
+      modelingDisabledReason,
+      sketchDisabledReason,
     })
     published = true
     return {
@@ -1139,7 +1026,18 @@ export async function openMachineModelingOwner(
       toolbar,
       scene,
       refreshSource: deps.refreshSketchSource,
-      model,
+      results,
+      source: editing,
+      editor: createModelingEditor(results, fields),
+      execution,
+      entities,
+      project: deps.project,
+      get isShiftDown() {
+        return shiftDown
+      },
+      featureTree: featureTreeInputs(results, edit, fields, () => shiftDown),
+      deleteView: (artifact: Parameters<typeof deleteNamedView>[1]) =>
+        deleteNamedView(geometry, artifact),
       send: picking.send,
       pickingArgument: picking.argument,
       applyCodeSelection: picking.applyCodeSelection,

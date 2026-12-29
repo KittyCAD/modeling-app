@@ -16,20 +16,20 @@ export type ResolveSelectionReferences = (
 /** One stable editor per machine owner. Reads stay live across edits and executions. */
 export function createModelingEditor(
   model: Pick<
+    ModelingResults,
+    | 'kclProgramVersionSignal'
+    | 'path'
+    | 'code'
+    | 'codeSignal'
+    | 'ast'
+    | 'artifactGraph'
+    | 'execState'
+  >,
+  view: Pick<
     InteractionInputs,
     'engineCommandManager' | 'wasmInstancePromise'
   > &
-    ControllerTarget &
-    Pick<
-      ModelingResults,
-      | 'kclProgramVersionSignal'
-      | 'path'
-      | 'code'
-      | 'codeSignal'
-      | 'ast'
-      | 'artifactGraph'
-      | 'execState'
-    >
+    ControllerTarget
 ) {
   return {
     get kclVersion() {
@@ -54,24 +54,24 @@ export function createModelingEditor(
       return model.execState.filenames
     },
     get engineApiCallId() {
-      return model.engineCommandManager.apiCallId
+      return view.engineCommandManager.apiCallId
     },
     get currentSelections() {
-      return model.controller?.selection.value ?? null
+      return view.controller?.selection.value ?? null
     },
     async prepareSelectionReferences(): Promise<ResolveSelectionReferences> {
-      const wasmInstance = await model.wasmInstancePromise
+      const wasmInstance = await view.wasmInstancePromise
       return (input) =>
         getSelectionReferences({
           ...input,
           defaultPlaneSelections: [],
           kclManager: model,
-          engineCommandManager: model.engineCommandManager,
+          engineCommandManager: view.engineCommandManager,
           wasmInstance,
         })
     },
     clearModelSelection() {
-      model.controller?.send({
+      view.controller?.send({
         type: 'Set selection',
         data: { selection: {}, selectionType: 'singleCodeCursor' },
       })

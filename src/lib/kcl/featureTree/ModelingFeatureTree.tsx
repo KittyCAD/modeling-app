@@ -45,9 +45,9 @@ export function ModelingFeatureTree({
     | 'keymapTree'
     | 'keymapScopes'
   > & {
-    model: SystemDeps['kclManager'] &
+    featureTree: SystemDeps['kclManager'] &
       Pick<
-        MachineModelingOwner['model'],
+        MachineModelingOwner['featureTree'],
         'isShiftDown' | 'engineCommandManager'
       >
     commands: Pick<MachineModelingOwner['commands'], 'actor'>
@@ -63,7 +63,7 @@ export function ModelingFeatureTree({
   const platform = usePlatform()
   const state = execution.value
   const snapshot = state.displayed?.sources
-  const model = owner.model
+  const model = owner.featureTree
   const { tree } = owner
   const cursor = context.view.codeView.value?.plugin(codeCursor)?.offset.value
   const operations = state.operations

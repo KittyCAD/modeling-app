@@ -1,3 +1,5 @@
+import type { ModelingResults } from '@src/lib/kcl/execution/results'
+import type { ModelingEdit } from '@src/lang/modelingWorkflows'
 import {
   addLineHighlight,
   addLineHighlightEvent,
@@ -106,3 +108,41 @@ export function bindModelingSource(
 }
 
 export type ModelingSource = ReturnType<typeof bindModelingSource>
+
+/** Parameter and import commands edit source without access to the scene. */
+export function codeCommandInputs(
+  results: ModelingResults,
+  edit: Omit<ModelingEdit, 'code'>,
+  source: Pick<ModelingSource, 'format'>
+) {
+  return {
+    ...edit,
+    source: {
+      get editorState() {
+        return edit.source.editorState
+      },
+      updateCodeEditor: edit.source.updateCodeEditor,
+      selectRange: edit.source.selectRange,
+      format: source.format.bind(source),
+    },
+    path: results.path,
+    get code() {
+      return results.code
+    },
+    get ast() {
+      return results.ast
+    },
+    get execState() {
+      return results.execState
+    },
+    get variables() {
+      return results.variables
+    },
+    get fileSettings() {
+      return results.fileSettings
+    },
+    get isExecuting() {
+      return results.isExecuting
+    },
+  }
+}

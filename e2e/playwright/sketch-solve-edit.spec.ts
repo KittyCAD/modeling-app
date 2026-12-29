@@ -222,7 +222,7 @@ dragSketch = sketch(on = XY) {
             element.playwrightModeling?.behavior.presentation.value
               ?.playwrightModel
           if (!model) throw new Error('No active sketch model')
-          return model.currentSketchCheckpointId
+          return model.source.currentSketchCheckpointId
         })
       const midpoint = (
         a: Awaited<ReturnType<typeof handle>>,

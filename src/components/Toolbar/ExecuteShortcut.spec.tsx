@@ -72,7 +72,7 @@ function TestFeatureTree() {
     : undefined
   const props = {
     owner: {
-      model,
+      featureTree: model,
       scene,
 
       commands: app.commands,

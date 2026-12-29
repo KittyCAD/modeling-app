@@ -21,7 +21,10 @@ export function machineDialogPicking(
   const selection = (values: readonly SceneSelection[]) => ({
     graphSelections: values.map(({ reference }) => ({
       entityRef: reference,
-      ...resolveToCodeRef({ entityRef: reference }, owner.model.artifactGraph),
+      ...resolveToCodeRef(
+        { entityRef: reference },
+        owner.results.artifactGraph
+      ),
       engineTopologyFallback: engineTopologyFallbackFromReference(reference),
     })),
     otherSelections: [],
@@ -45,8 +48,8 @@ export function machineDialogPicking(
         !!filterDialogSelection(
           selection([{ model, reference }]),
           arg,
-          owner.model.ast,
-          owner.model.artifactGraph
+          owner.results.ast,
+          owner.results.artifactGraph
         ).graphSelections.length
       )
     },
@@ -60,8 +63,8 @@ export function machineDialogPicking(
       const next = filterDialogSelection(
         selection(arg.multiple ? values : values.slice(0, 1)),
         arg,
-        owner.model.ast,
-        owner.model.artifactGraph
+        owner.results.ast,
+        owner.results.artifactGraph
       )
       owner.applyCodeSelection(next)
     },

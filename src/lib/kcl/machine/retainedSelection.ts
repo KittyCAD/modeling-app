@@ -53,10 +53,10 @@ function replayCandidates(
   const starts = new Set<number>()
   for (const { artifactKey, start } of selections) {
     if (!artifactKey) continue
-    if (start === undefined) return owner.model.artifactGraph.keys()
+    if (start === undefined) return owner.results.artifactGraph.keys()
     starts.add(start)
   }
-  const index = owner.model.artifactIndex
+  const index = owner.results.artifactIndex
   const ids: string[] = []
   for (const start of starts) {
     // The search returns the first entry at the last offset strictly below its argument.
@@ -78,7 +78,7 @@ export function captureModelingSelection(
   const sources = owner.scene.runtime.sources.peek()
   return {
     capture: sources && sourceCapture(sources),
-    filter: owner.model.selectionFilter.peek(),
+    filter: owner.fields.selectionFilter.peek(),
     axes: otherSelections.filter((selection) => typeof selection === 'string'),
     defaultPlanes: otherSelections
       .filter(isDefaultPlaneSelection)
@@ -87,7 +87,7 @@ export function captureModelingSelection(
       codeRef,
       start: artifact && getFaceCodeRef(artifact)?.range[0],
       artifactKey: artifact
-        ? artifactKey(owner.model.artifactGraph, artifact.id)
+        ? artifactKey(owner.results.artifactGraph, artifact.id)
         : undefined,
     })),
   }
@@ -98,7 +98,7 @@ export function restoreModelingSelection(
   owner: MachineModelingOwner,
   retained: RetainedSelection
 ) {
-  setSelectionFilter(owner.model, [...retained.filter])
+  setSelectionFilter(owner.fields, [...retained.filter])
   if (
     !retained.graphSelections.length &&
     !retained.axes.length &&
@@ -107,7 +107,7 @@ export function restoreModelingSelection(
     return
   const sources = owner.scene.runtime.sources.peek()
   if (!sources || sourceCapture(sources) !== retained.capture) return
-  const graph = owner.model.artifactGraph
+  const graph = owner.results.artifactGraph
   const requested = new Set(
     retained.graphSelections.map(({ artifactKey }) => artifactKey)
   )

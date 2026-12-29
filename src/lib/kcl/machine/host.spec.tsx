@@ -387,7 +387,7 @@ profile = sketch(on = XY) {
   const view = await openMachineTestView('local', code)
   try {
     const { owner } = view
-    const sketch = [...owner.model.artifactGraph.values()].find(
+    const sketch = [...owner.results.artifactGraph.values()].find(
       (item) => item.type === 'sketchBlock'
     )
     assert(sketch)
@@ -396,7 +396,7 @@ profile = sketch(on = XY) {
       data: { artifactId: sketch.id },
     })
     await vi.waitFor(() => expect(owner.actor.sketching.peek()).toBe(true))
-    const full = vi.spyOn(owner.model, 'executeCode')
+    const full = vi.spyOn(owner.execution, 'executeCode')
     const checkpoint = vi.spyOn(owner.rust, 'hackSetProgram')
     const editor = view.view.editor
     const replace = (insert: string) =>
@@ -404,15 +404,15 @@ profile = sketch(on = XY) {
         changes: { from: 0, to: editor.state.doc.length, insert },
       })
     replace(code.slice(0, -1))
-    await owner.model.flushPendingEditorExecution()
+    await owner.execution.flush()
     expect(checkpoint).not.toHaveBeenCalled()
     const repaired = code.replace('10, 0', '20, 0')
     replace(repaired)
-    await owner.model.flushPendingEditorExecution()
+    await owner.execution.flush()
     expect(checkpoint).toHaveBeenCalledOnce()
     expect(full).not.toHaveBeenCalled()
     expect(editor.contents.peek()).toBe(repaired)
-    expect(owner.model.source.currentSketchCheckpointId).not.toBeNull()
+    expect(owner.source.currentSketchCheckpointId).not.toBeNull()
     expect(owner.actor.sketching.peek()).toBe(true)
   } finally {
     await view.dispose()
@@ -422,14 +422,14 @@ profile = sketch(on = XY) {
 it('retires the dialog and picking capabilities of a closed view', async () => {
   const view = await openMachineTestView()
   try {
-    const { model, actor } = view.owner
-    const controller = model.controller
+    const { fields: bindings, actor } = view.owner
+    const controller = bindings.controller
     const { fields, results } = view.owner.dialogTarget.getSnapshot().context
     expect(fields.controller).toBe(controller)
     expect(fields).not.toHaveProperty('source')
     expect(results).not.toHaveProperty('executeCode')
     await view.owner.dispose()
-    expect(model.controller).toBeUndefined()
+    expect(bindings.controller).toBeUndefined()
     expect(fields.controller).toBeUndefined()
     controller?.input({ type: 'Enter sketch' })
     expect(actor.phase.peek()).toBe('stopped')
@@ -442,11 +442,11 @@ it('shares machine edits with its document and rejects late writes after the own
   const first = await openMachineTestView()
   const second = await openMachineTestView()
   try {
-    expect(first.owner.model.execStateSignal).toBe(first.scene.runtime.state)
-    expect(second.owner.model.execStateSignal).not.toBe(
+    expect(first.owner.results.execStateSignal).toBe(first.scene.runtime.state)
+    expect(second.owner.results.execStateSignal).not.toBe(
       first.scene.runtime.state
     )
-    first.owner.model.source.updateCodeEditor(
+    first.owner.source.updateCodeEditor(
       '@settings(kclVersion = 3.0)\nanswer = 84',
       { shouldWriteToDisk: false }
     )
@@ -457,13 +457,13 @@ it('shares machine edits with its document and rejects late writes after the own
       'answer = 42'
     )
     expect(first.invalidated).not.toHaveBeenCalled()
-    first.owner.model.source.undo()
+    first.owner.source.undo()
     expect(first.view.context.executor.editor.contents.peek()).toContain(
       'answer = 42'
     )
     await first.owner.dispose()
     expect(first.scene.selection.pickingEnabled.peek()).toBe(true)
-    first.owner.model.source.updateCodeEditor('stale callback')
+    first.owner.source.updateCodeEditor('stale callback')
     expect(first.view.context.executor.editor.contents.peek()).toContain(
       'answer = 42'
     )
@@ -510,7 +510,7 @@ profile = sketch(on = XY) {
       expect(selection.items.peek()[0]?.kind).toBe('engine-primitive')
       await interactions.exit()
       expect(interactions.active.peek()?.id).toBe('kcl.modeling')
-      const sketch = [...view.owner.model.artifactGraph.values()].find(
+      const sketch = [...view.owner.results.artifactGraph.values()].find(
         (artifact) => artifact.type === 'sketchBlock'
       )
       assert(sketch)
@@ -557,8 +557,8 @@ profile = sketch(on = XY) {
       expect(interactions.active.peek()?.id).toBe('kcl.modeling')
       expect(view.owner.actor.phase.peek()).not.toBe('stopped')
       expect(view.owner.actor.idle.peek()).toBe(true)
-      view.owner.model.source.updateCodeEditor(
-        view.owner.model.code + '\nanswer = 84',
+      view.owner.source.updateCodeEditor(
+        view.owner.results.code + '\nanswer = 84',
         {
           shouldExecute: false,
           shouldWriteToDisk: false,
@@ -837,11 +837,11 @@ it.each(
         )
       }
       expect(view.view.editor.contents.peek()).toContain(`var 10${unit}`)
-      owner.model.source.undo()
+      owner.source.undo()
       await vi.waitFor(() =>
         expect(view.view.context.executor.editor.contents.peek()).toBe(before)
       )
-      owner.model.source.redo()
+      owner.source.redo()
       await vi.waitFor(() =>
         expect(view.view.context.executor.editor.contents.peek()).toContain(
           geometry + '('
@@ -868,7 +868,7 @@ it.each(['streamed', 'local'] as const)(
       await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
       const original = host.owner.peek()!
       const target = first.scene.selection.model.peek()
-      original.model.sketchExecuted(false)
+      original.execution.sketchExecuted(false)
       expect(first.native.failed.peek()).toBe(true)
       expect(first.scene.selection.model.peek()).toBeNull()
       expect(host.owner.peek()).toBe(original)
@@ -885,7 +885,7 @@ it.each(['streamed', 'local'] as const)(
         ).toBe(original.dialogTarget)
       )
       first.commandEnv.commands.send({ type: 'Close' })
-      original.model.sketchExecuted(true)
+      original.execution.sketchExecuted(true)
       expect(first.scene.selection.model.peek()).not.toBeNull()
       expect(first.scene.selection.model.peek()).not.toBe(target)
       expect(host.owner.peek()).toBe(original)
@@ -1020,8 +1020,12 @@ it('includes only reachable KCL imports when exporting an executor-owned project
     },
   })
   try {
-    view.owner.model.project = signal(createProjectForTest('/project'))
-    const bundle = await gatherKclProjectSource(view.owner.model)
+    const bundle = await gatherKclProjectSource({
+      project: signal(createProjectForTest('/project')),
+      path: view.owner.results.path,
+      code: view.owner.results.code,
+      rustContext: view.owner.rust,
+    })
     expect(bundle.entrypoint).toBe('main.kcl')
     expect(
       bundle.files.map(({ path, contents }) => [
@@ -1070,23 +1074,20 @@ it('uses updated project metadata on the next export without replacing the machi
     expect(vi.mocked(browserSaveFile).mock.lastCall?.[1]).toBe(
       'Renamed project.step'
     )
-    expect(owner.model.project.peek()?.title).toBe('Renamed project')
+    expect(owner.project.peek()?.title).toBe('Renamed project')
     owner.scene.machineInput.manager.started = true
     const execution = vi.spyOn(owner.rust, 'execute')
-    owner.model.source.updateCodeEditor(
-      '@settings(kclVersion = 3.0)\nanswer = 84',
-      {
-        shouldExecute: false,
-        shouldWriteToDisk: false,
-      }
-    )
-    await owner.model.executeCode()
+    owner.source.updateCodeEditor('@settings(kclVersion = 3.0)\nanswer = 84', {
+      shouldExecute: false,
+      shouldWriteToDisk: false,
+    })
+    await owner.execution.executeCode()
     expect(execution).not.toHaveBeenCalled()
     expect(view.native.state.peek().variables.answer).toMatchObject({
       value: 84,
     })
-    expect(owner.model.lastSuccessfulCode).toContain('answer = 84')
-    expect(owner.model).not.toHaveProperty('captureProjectThumbnail')
+    expect(owner.results.lastSuccessfulCode).toContain('answer = 84')
+    expect(owner.results).not.toHaveProperty('captureProjectThumbnail')
   } finally {
     await owner.dispose()
     await view.dispose()
@@ -1111,7 +1112,7 @@ it('keeps waiting for a sketch plane when a newer source replaces the model', as
       src: '/main.kcl',
       files: new Map([['/main.kcl', new TextEncoder().encode(code)]]),
     })
-    await vi.waitFor(() => expect(host.owner.peek()?.model.code).toBe(code))
+    await vi.waitFor(() => expect(host.owner.peek()?.results.code).toBe(code))
     const replacement = host.owner.peek()!
     expect(replacement).not.toBe(original)
     expect(replacement.actor.pickingPlane.peek()).toBe(true)
@@ -1140,8 +1141,8 @@ it('retires the old machine before external re-execution and creates a new owner
     assert(document)
     const previous = document.peek()
     assert(previous)
-    expect(previous.editor).not.toBe(old.model)
-    expect(previous.editor.code).toBe(old.model.code)
+    expect(previous.editor).not.toBe(old.results)
+    expect(previous.editor.code).toBe(old.results.code)
     expect(document.peek()?.editor).toBe(previous.editor)
     const code = '@settings(kclVersion = 3.0)\nanswer = 84'
     first.view.editor.dispatch({
@@ -1163,8 +1164,8 @@ it('retires the old machine before external re-execution and creates a new owner
     expect(previous.signal.aborted).toBe(true)
     expect(document.peek()?.editor).not.toBe(previous.editor)
     expect(document.peek()?.editor.code).toBe(code)
-    expect(host.owner.peek()!.model.code).toBe(code)
-    old.model.source.updateCodeEditor('late old edit')
+    expect(host.owner.peek()!.results.code).toBe(code)
+    old.source.updateCodeEditor('late old edit')
     expect(first.view.editor.contents.peek()).toBe(code)
     expect(second.owner.actor.phase.peek()).not.toBe('stopped')
     expect(second.view.editor.contents.peek()).toContain('answer = 42')
@@ -1454,14 +1455,13 @@ it('refreshes existing sketch origin colors when the scene theme changes without
       data: view.owner.rust.defaultPlanes!.xy,
     })
     await vi.waitFor(() => expect(view.owner.actor.sketching.peek()).toBe(true))
-    const origin =
-      view.owner.model.sceneEntitiesManager.sketchSolveGroup.getObjectByName(
-        SKETCH_SOLVE_ORIGIN_SPRITE
-      )
+    const origin = view.owner.entities.sketchSolveGroup.getObjectByName(
+      SKETCH_SOLVE_ORIGIN_SPRITE
+    )
     if (!(origin instanceof Sprite))
       throw new Error('Expected sketch origin sprite')
     const darkViewportTexture = origin.material.map
-    const execute = vi.spyOn(view.owner.model, 'executeCode')
+    const execute = vi.spyOn(view.owner.execution, 'executeCode')
     view.scene.sceneInfra.theme = Themes.Dark
     expect(origin.material.map).not.toBe(darkViewportTexture)
     expect(execute).not.toHaveBeenCalled()
@@ -1649,7 +1649,7 @@ profile = sketch(on = XY) {
         id: Symbol('Modeling'),
         context: view.view.context,
       })
-      const segments = [...view.owner.model.artifactGraph.values()].filter(
+      const segments = [...view.owner.results.artifactGraph.values()].filter(
         (artifact) => artifact.type === 'segment'
       )
       expect(segments).toHaveLength(2)
@@ -1880,7 +1880,7 @@ profile = sketch(on = XY) {
 }`
     )
     try {
-      const segment = [...view.owner.model.artifactGraph.values()].find(
+      const segment = [...view.owner.results.artifactGraph.values()].find(
         (artifact) => artifact.type === 'segment'
       )
       expect(segment?.type).toBe('segment')
@@ -1951,7 +1951,7 @@ it.each(['streamed', 'local'] as const)(
       await vi.waitFor(() =>
         expect(view.owner.actor.sketching.peek()).toBe(true)
       )
-      const oldEntities = view.owner.model.sceneEntitiesManager
+      const oldEntities = view.owner.entities
       const oldCamera = vi.spyOn(oldEntities, 'onCamChange')
       view.owner.actor.send({ type: 'Exit sketch' })
       await vi.waitFor(() => expect(view.owner.actor.idle.peek()).toBe(true))
@@ -1983,7 +1983,7 @@ it.each(['streamed', 'local'] as const)(
       await vi.waitFor(() => expect(next.actor.sketching.peek()).toBe(true))
       const rendered =
         view.scene.sceneInfra.scene.getObjectByName(SKETCH_SOLVE_GROUP)
-      expect(rendered).toBe(next.model.sceneEntitiesManager.sketchSolveGroup)
+      expect(rendered).toBe(next.entities.sketchSolveGroup)
       expect(rendered!.children.length).toBeGreaterThan(0)
       const normal = new Vector3(0, 0, 1).applyQuaternion(rendered!.quaternion)
       expect(Math.abs(normal.x)).toBeCloseTo(1)
@@ -2103,7 +2103,7 @@ profile = sketch(on = XY) {
   let replacement: typeof view.owner | undefined
   const response = Promise.withResolvers<WebSocketResponse>()
   try {
-    const segment = [...view.owner.model.artifactGraph.values()].find(
+    const segment = [...view.owner.results.artifactGraph.values()].find(
       (artifact) => artifact.type === 'segment'
     )
     if (!segment || segment.type !== 'segment')
@@ -2174,7 +2174,7 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
   const view = await openMachineTestView()
   const renderModel = vi.spyOn(view.view.context, 'render').mockResolvedValue()
   const legacyExecute = vi
-    .spyOn(view.owner.model, 'executeCode')
+    .spyOn(view.owner.execution, 'executeCode')
     .mockResolvedValue()
   view.view.editor.readOnly.value = true
   const keymap = view.commandEnv.keymap
@@ -2302,7 +2302,7 @@ sketch001 = sketch(on = XY) {
       const sketch = owner.actor.sketch.peek()?.getSnapshot()?.context
       expect(sketch?.activeTool).toBeDefined()
       expect(sketch?.draftEntities).toBeUndefined()
-      const target = [...owner.model.artifactGraph.values()].find(
+      const target = [...owner.results.artifactGraph.values()].find(
         (item) => item.type === 'sketchBlock' && item.standardPlane === 'xy'
       )
       assert(target?.type === 'sketchBlock')
@@ -2423,12 +2423,9 @@ it('keeps Home geometry selectable for Zookeeper while blocking direct modeling 
       expect.objectContaining({ entityId: 'native-edge' }),
     ])
     expect(presentation.selectionActions.value).toEqual({})
-    owner.model.source.updateCodeEditor(
-      '@settings(kclVersion = 3.0)\nanswer = 84',
-      {
-        shouldWriteToDisk: false,
-      }
-    )
+    owner.source.updateCodeEditor('@settings(kclVersion = 3.0)\nanswer = 84', {
+      shouldWriteToDisk: false,
+    })
     expect(view.editor.contents.peek()).toContain('answer = 84')
     view.preview.value = false
     expect(
@@ -2467,7 +2464,7 @@ it('keeps model export available in a read-only project without enabling editing
     ).toBe(owner.dialogTarget)
     await runCommand(command, { type: 'step', up: 'y', scale: 'mm' })
     await vi.waitFor(() => expect(exported).toHaveBeenCalled())
-    owner.model.source.updateCodeEditor('disallowed edit')
+    owner.source.updateCodeEditor('disallowed edit')
     expect(view.view.editor.contents.peek()).toContain('answer = 42')
   } finally {
     await host.dispose()
@@ -2590,10 +2587,10 @@ it('highlights scene hover ranges in the mounted Code editor without moving its 
     const offset = source.indexOf('radius')
     const hovered = () =>
       code.dom.querySelector('[data-testid="hover-highlight"]')
-    view.owner.model.source.setHighlightRange([[offset, offset + 6, 0]])
+    view.owner.source.setHighlightRange([[offset, offset + 6, 0]])
     expect(hovered()?.textContent).toBe('radius')
     expect(code.state.selection.main.head).toBe(0)
-    view.owner.model.source.setHighlightRange([])
+    view.owner.source.setHighlightRange([])
     expect(hovered()).toBeNull()
     view.owner.actor.send({
       type: 'Set selection',
@@ -2689,7 +2686,7 @@ profile = sketch(on = XY) {
     await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
     const initial = host.owner.peek()!
     const context = await view.native.nativeContextHost.create()
-    const sketch = [...initial.model.artifactGraph.values()].find(
+    const sketch = [...initial.results.artifactGraph.values()].find(
       (artifact) => artifact.type === 'sketchBlock'
     )
     assert(sketch)
@@ -2722,16 +2719,16 @@ it.each(['streamed', 'local'] as const)(
     try {
       owner.scene.machineInput.manager.started = true
       const run = async (value: string) => {
-        owner.model.source.updateCodeEditor(
+        owner.source.updateCodeEditor(
           '@settings(kclVersion = 3.0)\nanswer = ' + value,
           { shouldExecute: false, shouldWriteToDisk: false }
         )
-        await owner.model.executeCode()
+        await owner.execution.executeCode()
       }
       await run('missingValue')
       const failure = native.machineFailure.peek()
-      expect(owner.model.errors[0]?.msg).toContain('missingValue')
-      expect(failure?.error).toBe(owner.model.errors[0])
+      expect(owner.results.errors[0]?.msg).toContain('missingValue')
+      expect(failure?.error).toBe(owner.results.errors[0])
       assert(failure)
       expect(
         new TextDecoder().decode(

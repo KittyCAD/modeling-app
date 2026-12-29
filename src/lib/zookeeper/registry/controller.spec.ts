@@ -119,7 +119,7 @@ async function exerciseEdit(
   const { kclManager, wasmInstance } = await buildModelingMachineInput()
   kclManager.path = mainFile.path
   kclManager.source.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
-  const editor = Object.assign(createModelingEditor(kclManager), {
+  const editor = Object.assign(createModelingEditor(kclManager, kclManager), {
     wasmInstancePromise: kclManager.wasmInstancePromise,
     hasUnsavedLocalChanges: () => false,
     writingPromise: signal(null),

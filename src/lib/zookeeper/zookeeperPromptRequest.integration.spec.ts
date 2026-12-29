@@ -173,7 +173,7 @@ describe('Zookeeper prompt selections from modelingMachine', () => {
 
     await waitFor(actor, (state) => state.matches(ZookeeperManagerStates.Ready))
 
-    const editor = createModelingEditor(world.kclManager)
+    const editor = createModelingEditor(world.kclManager, world.kclManager)
     actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       projectForPromptOutput: project,

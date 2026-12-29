@@ -4,10 +4,7 @@ import {
   NamedViewCreate,
   NamedViewsContents,
 } from '@src/lib/kcl/namedViews/NamedViewsContents'
-import {
-  deleteNamedView,
-  namedViewManagement,
-} from '@src/lib/kcl/namedViews/management'
+import { namedViewManagement } from '@src/lib/kcl/namedViews/management'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
@@ -31,8 +28,19 @@ export function ModelingNamedViewsPanel({
   const snapshot = owner.scene.runtime.sources.value
   const commandState = owner.commands.useState()
   const management = namedViewManagement({
-    model: owner.model,
-    deleteView: (artifact) => deleteNamedView(owner.model, artifact),
+    model: {
+      rustContext: owner.rust,
+      get execState() {
+        return owner.results.execState
+      },
+      get ast() {
+        return owner.results.ast
+      },
+      get code() {
+        return owner.results.code
+      },
+    },
+    deleteView: owner.deleteView,
     commands: owner.commands,
     commandState,
     available: owner.commandDefinitions.value.some(
@@ -48,7 +56,7 @@ export function ModelingNamedViewsPanel({
       owner.scene.runtime.sources.peek() === snapshot &&
       !context.editor.readOnly.peek() &&
       !context.editor.signal.aborted &&
-      owner.model.code === context.editor.contents.peek(),
+      owner.results.code === context.editor.contents.peek(),
     focus: owner.commandSource.activate,
   })
   const disabled = !views.ready.value || Boolean(management?.busy)
