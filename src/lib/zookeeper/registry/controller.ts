@@ -144,8 +144,8 @@ export type ZookeeperSessionControllerDependencies =
       background?: never
       /** Omit to resume the selection or latest chat, use null for a new chat. */
       initialConversationId?: string | null
-      /** The prior presentation's selection, valid only while still in history. */
-      resumeConversationId?: string
+      /** A prior selection in this opening. Revalidate saved IDs and keep null for a draft. */
+      resumeConversationId?: string | null
       activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
@@ -205,6 +205,8 @@ export interface ZookeeperSessionController {
   readonly actor: ZookeeperManagerActor
   readonly conversationIds: ReadonlySignal<readonly string[]>
   readonly currentConversationId: ReadonlySignal<string | undefined>
+  /** While history loads, distinguish a selected draft (null) from no choice yet. */
+  readonly selectionDuringLookup?: string | null
   readonly quickPromptPreview: ReadonlySignal<QuickPromptPreview | undefined>
   readonly conversationDetails: ReadonlySignal<
     ReadonlyMap<string, ConversationDetails>
@@ -379,6 +381,10 @@ class SessionController implements ZookeeperSessionController {
   private lastSavedConversationId: string | undefined
   private lookupLoaded = false
   private useHistorySelection = true
+  get selectionDuringLookup() {
+    if (this.lookupLoaded || this.useHistorySelection) return
+    return this.savedConversationId ?? null
+  }
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
@@ -1846,7 +1852,8 @@ class SessionController implements ZookeeperSessionController {
         'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
       // Only a retained opening can supply a prior selection. A fresh reload
       // still honors the project's New Chat preference.
-      finish(resume && ids.includes(resume) ? resume : resumeId)
+      if (resume === null) finish(undefined)
+      else finish(resume && ids.includes(resume) ? resume : resumeId)
     }
     if (this.deps.background) {
       applyHistory(

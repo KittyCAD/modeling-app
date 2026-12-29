@@ -68,7 +68,7 @@ export function createProjectConnections(
 ) {
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
-  let selections = new WeakMap<object, string>()
+  let selections = new WeakMap<object, string | null>()
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -142,7 +142,9 @@ export function createProjectConnections(
         ) {
           const id = controller.currentConversationId.peek()
           const history = controller.conversationIds.peek()
-          if (id && history.includes(id)) selections.set(opening, id)
+          const pending = controller.selectionDuringLookup
+          if (pending !== undefined) selections.set(opening, pending)
+          else if (id && history.includes(id)) selections.set(opening, id)
           // Leave the previous selection intact during a pending history read.
           else if (
             id ||

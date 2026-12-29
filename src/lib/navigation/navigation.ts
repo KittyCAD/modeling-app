@@ -88,7 +88,9 @@ export function createNavigation(
     deferredRefresh = undefined
     if (refresh) void Promise.resolve(refresh()).catch(reportRejection)
   }
-  let cancellable: { entry: Entry; change: Change } | undefined
+  let cancellable:
+    | { entry: Entry; change: Change; refreshIf?: () => boolean }
+    | undefined
   let committed: Screen | undefined
   let committedScope: object | undefined
   let disposed = false
@@ -96,7 +98,7 @@ export function createNavigation(
     entry: Entry,
     change: Change,
     redirects = 0,
-    onCommit?: () => void
+    { onCommit, refreshIf }: NavigationOptions = {}
   ) {
     if (disposed) return
     entry = readBookmark(entry)
@@ -105,7 +107,8 @@ export function createNavigation(
     const { signal } = controller
     pending = controller
     const previous = presentation.peek()
-    cancellable = previous ? { entry, change } : undefined
+    const request = { entry, change, refreshIf }
+    cancellable = previous ? request : undefined
     previous?.launch?.invalidate()
     let dialog: string | undefined
     let failure: Presentation['failure']
@@ -198,6 +201,7 @@ export function createNavigation(
     if (signal.aborted) return
     pending = undefined
     cancellable = undefined
+    if (request.refreshIf && !request.refreshIf()) return
     if (failure && onCommit) {
       // The outgoing visit stays visible, so no error screen will be mounted.
       trap(
@@ -225,22 +229,31 @@ export function createNavigation(
   }
   function navigate(to: Destination | number, options?: NavigationOptions) {
     if (typeof to === 'number') return history.go(to)
+    const displayed = presentation.peek()?.entry
+    const destination = entryFor(to, displayed ?? initial, options?.state)
     if (options?.refreshIf) {
       if (!options.refreshIf()) return
-      if (pending) {
+      // Loading an editor can publish the same normalized URL again.
+      if (
+        cancellable?.refreshIf &&
+        pathOf(cancellable.entry) === pathOf(destination)
+      ) {
+        cancellable.refreshIf = options.refreshIf
+        return
+      }
+      if (pending && !cancellable?.refreshIf) {
         // Only refresh the outgoing address if the user stays on that visit.
         deferredRefresh = () => navigate(to, options)
         return
       }
     }
-    const displayed = presentation.peek()?.entry
     // Superseding a traversal also abandons the address the browser moved to.
     if (displayed && cancellable?.change === 'POP') history.restore(displayed)
     return select(
-      entryFor(to, displayed ?? initial, options?.state),
+      destination,
       options?.replace ? 'REPLACE' : 'PUSH',
       0,
-      options?.onCommit
+      options
     )
   }
   return {

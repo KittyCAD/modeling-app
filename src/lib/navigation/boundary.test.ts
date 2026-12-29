@@ -427,6 +427,73 @@ it('refreshes only the last replacement file if the user cancels the switch', as
   expect(push).not.toHaveBeenCalled()
 })
 
+it('replaces a slow fallback refresh when main.kcl appears after canceling a switch', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const fallback = Promise.withResolvers<undefined>()
+  const loader = vi.fn<NonNullable<Screen['loader']>>()
+  const { service, navigation, push } = mount('/home', [
+    { path: '/slow', loader: () => pending.promise },
+    { path: '/project/first', loader },
+  ])
+  await service.navigate('/project/first?file=a.kcl')
+  push.mockClear()
+  loader.mockClear().mockReturnValueOnce(fallback.promise)
+  const key = service.selection.peek().key
+  const switching = service.navigate('/slow')
+  const options = {
+    replace: true,
+    refreshIf: () => service.selection.peek().key === key,
+  }
+  await service.navigate('/project/first?file=b.kcl', options)
+  expect(loader).not.toHaveBeenCalled()
+  service.cancelPending()
+  expect(loader).toHaveBeenCalledOnce()
+  await service.navigate('/project/first?file=b.kcl', options)
+  expect(loader).toHaveBeenCalledOnce()
+  await service.navigate('/project/first?file=main.kcl', options)
+  pending.resolve(undefined)
+  fallback.resolve(undefined)
+  await switching
+  expect(loader.mock.calls[0][0].signal.aborted).toBe(true)
+  expect(navigation.presentation.peek()?.entry.search).toBe('?file=main.kcl')
+  expect(location.search).toBe('?file=main.kcl')
+  expect(push).not.toHaveBeenCalled()
+})
+
+it.each([false, true])(
+  'rechecks the latest file choice while sharing a pending read (reselected: %s)',
+  async (reselected) => {
+    const pending = Promise.withResolvers<undefined>()
+    const { service, navigation } = mount('/home', [
+      {
+        path: '/project/first',
+        loader: ({ url }) =>
+          url.searchParams.get('file') === 'b.kcl'
+            ? pending.promise
+            : undefined,
+      },
+    ])
+    await service.navigate('/project/first?file=a.kcl')
+    let replaced = true
+    const opening = service.navigate('/project/first?file=b.kcl', {
+      replace: true,
+      refreshIf: () => replaced,
+    })
+    replaced = false
+    if (reselected) {
+      await service.navigate('/project/first?file=b.kcl', {
+        replace: true,
+        refreshIf: () => true,
+      })
+    }
+    pending.resolve(undefined)
+    await opening
+    const expected = reselected ? '?file=b.kcl' : '?file=a.kcl'
+    expect(navigation.presentation.peek()?.entry.search).toBe(expected)
+    expect(location.search).toBe(expected)
+  }
+)
+
 it('keeps loading when another tab with the same address closes', async () => {
   const pending = Promise.withResolvers<undefined>()
   const { tabs, actions, slow, current, navigation } = switchingTabs(

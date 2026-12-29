@@ -681,6 +681,55 @@ describe('Zookeeper session controller', () => {
     }
   )
 
+  it.each([
+    { selected: null, expected: undefined },
+    { selected: 'older', expected: 'older' },
+    { selected: 'deleted', expected: 'latest' },
+  ])(
+    'remembers a choice made before history loads across a quick detach ($selected)',
+    async ({ selected, expected }) => {
+      const ids = ['previous', 'older', 'latest']
+      const { controller, dependencies, conversationStore } = createHarness({
+        scoped: true,
+        actorState: 'await',
+        savedHistory: ids,
+        initialConversationId: 'previous',
+        storeGet: Promise.resolve('latest'),
+      })
+      const attach = connectChat(controller, dependencies)
+      const first = new AbortController()
+      await attach('previous', first)
+      await vi.waitFor(() =>
+        expect(controller.currentConversationId.peek()).toBe('previous')
+      )
+      first.abort()
+      await flushPromises()
+      const loading = Promise.withResolvers<{
+        ids: string[]
+        resumeId: string | undefined
+      }>()
+      vi.mocked(conversationStore.readHistory).mockReturnValueOnce(
+        loading.promise
+      )
+      const brief = new AbortController()
+      await attach(undefined, brief)
+      await attach(selected, brief)
+      brief.abort()
+      await flushPromises()
+      loading.resolve({ ids, resumeId: 'latest' })
+      if (selected === null)
+        vi.mocked(conversationStore.readHistory).mockResolvedValueOnce({
+          ids,
+          resumeId: undefined,
+        })
+      const returned = await attach()
+      await vi.waitFor(() =>
+        expect(returned?.conversationIds.peek()).toEqual(ids)
+      )
+      expect(returned?.currentConversationId.peek()).toBe(expected)
+    }
+  )
+
   it('preserves a prompt queued after a chat switch starts but before the connection reattaches', async () => {
     const { controller, dependencies, actor } = createHarness({
       scoped: true,
