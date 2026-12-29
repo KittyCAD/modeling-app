@@ -180,6 +180,7 @@ test(
     })
     await homePage.openProject(projectName)
     await toolbar.openPane(DefaultLayoutPaneID.Files)
+    await page.getByRole('tree', { name: 'Files Explorer' }).waitFor()
     const mainFile = page.getByRole('treeitem', {
       name: 'main.kcl',
       exact: true,
