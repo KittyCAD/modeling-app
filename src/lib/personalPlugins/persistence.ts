@@ -190,6 +190,11 @@ export function parsePluginPreferences(
       else return new Error('Invalid plugin source reference.')
       const contracts = readContracts(item.plugin_id, item)
       if (isErr(contracts)) return contracts
+      if (item.exchange !== undefined) {
+        if (item.exchange !== 'call' && item.exchange !== 'serve')
+          return new Error('Invalid plugin service role.')
+        contracts.exchange = item.exchange
+      }
       if (item.signature !== undefined) {
         if (typeof item.signature !== 'string' || item.signature.length > 16000)
           return new Error('Invalid saved plugin interface.')
@@ -275,10 +280,12 @@ export function serializePluginPreferences(
         description,
         enabled,
         source,
+        exchange,
         interfaces,
         provides,
         requires,
       }) => ({
+        ...(exchange ? { exchange } : {}),
         ...(interfaces ? { signature: interfaces.signature } : {}),
         ...(provides ? { provides } : {}),
         ...(requires ? { requires } : {}),

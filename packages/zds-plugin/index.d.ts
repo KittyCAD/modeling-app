@@ -128,6 +128,21 @@ export interface Contributions {
 
 /** Register commands during activation. Wait until a command runs to show notifications. */
 export interface PluginAPI {
+  /** Register during activation or call from an installed command. */
+  services: <Contracts>() => {
+    provide<K extends keyof Contracts & CapabilityId>(
+      id: K,
+      methods: Contracts[K]
+    ): void
+    call<
+      K extends keyof Contracts & CapabilityId,
+      M extends keyof Contracts[K] & string,
+    >(
+      id: K,
+      method: M,
+      input: Contracts[K][M] extends (input: infer I) => unknown ? I : never
+    ): Contracts[K][M] extends (...args: never[]) => infer R ? R : never
+  }
   contribute: <K extends keyof Contributions>(
     kind: K,
     value: Contributions[K]

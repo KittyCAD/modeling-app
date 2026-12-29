@@ -1,3 +1,4 @@
+import { routeCall } from '@src/lib/personalPlugins/broker'
 import {
   effect,
   untracked,
@@ -149,7 +150,31 @@ export function createPluginInstallations({
       (runtime) => publish(installation.id, runtime),
       notify,
       (key, contributions) =>
-        readPluginSetting(contributions, key, settingsValues.peek())
+        readPluginSetting(contributions, key, settingsValues.peek()),
+      (request, origin) => {
+        const live = entries
+          .peek()
+          .filter((e) => !e.suspended && e.installation.enabled)
+        const caller = live
+          .find(
+            (e) =>
+              e.installation.id === installation.id &&
+              e.installation.grants.includes('plugin.call')
+          )
+          ?.session.published.peek()
+        if (disposed || !caller || caller.source !== origin)
+          return new Error('This plugin is no longer active.')
+        return routeCall(
+          caller.source.manifest,
+          request,
+          live.flatMap((e) => {
+            const current = e.session.published.peek()
+            return current && e.installation.grants.includes('plugin.serve')
+              ? [current]
+              : []
+          })
+        )
+      }
     )
     const issue = signal<string | undefined>(undefined)
     const failedAction = signal<StopAction | undefined>(undefined)
@@ -443,6 +468,9 @@ export function createPluginInstallations({
           ? { requires: source.manifest.requires }
           : {}),
         grants: review.permissions,
+        ...(source.manifest.exchange
+          ? { exchange: source.manifest.exchange }
+          : {}),
       }
       const failed = await save(
         {

@@ -1,6 +1,8 @@
 import type { PluginSource } from '@src/lib/personalPlugins/source'
 
 export const supportedPluginPermissions = [
+  'plugin.call',
+  'plugin.serve',
   'ui.notify',
   'document.read',
   'document.runAutomatically',
@@ -90,6 +92,16 @@ export const pluginPermissionLabels: Record<
   PluginPermission,
   { title: string; description: string }
 > = {
+  'plugin.call': {
+    title: 'Send data to other installed plugins',
+    description:
+      'Commands can share data, including this plugin’s settings, with the listed plugins. Those plugins can retain and share it.',
+  },
+  'plugin.serve': {
+    title: 'Answer requests from other plugins',
+    description:
+      'Any approved caller can send data to this plugin and receive its replies.',
+  },
   'ui.notify': {
     title: 'Show notifications',
     description: 'Display a message in ZDS when a user runs a plugin command.',

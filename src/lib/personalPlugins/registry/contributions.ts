@@ -94,6 +94,8 @@ export function prepareContributions(
 ): Extension[] | Error {
   const items: Extension[] = []
   for (const contribution of runtime.contributions) {
+    if (contribution.contract === 'service@1')
+      return new Error('Service handlers are private to the broker')
     const adapter = adapters[contribution.contract]
     if (!adapter)
       return new Error(`Missing adapter for ${contribution.contract}`)
