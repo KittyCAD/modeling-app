@@ -4,6 +4,7 @@ import Fuse from 'fuse.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AnyStateMachine, StateFrom } from 'xstate'
 
+import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type {
@@ -136,10 +137,12 @@ function CommandArgOptionInput({
         onChange={handleSelectOption}
         name="options"
       >
-        <div className="flex items-center mx-4 mt-4 mb-2">
+        <div
+          className={`${commandBarStyles.field} flex items-center mx-4 mt-4 mb-2`}
+        >
           <label
             htmlFor="option-input"
-            className="capitalize px-2 py-1 rounded-l bg-chalkboard-100 dark:bg-chalkboard-80 text-chalkboard-10 border-b border-b-chalkboard-100 dark:border-b-chalkboard-80"
+            className={`${commandBarStyles.fieldLabel} border-b border-transparent`}
             data-testid="cmd-bar-arg-name"
           >
             {argName}
@@ -152,7 +155,7 @@ function CommandArgOptionInput({
             onChange={(event) =>
               !event.target.disabled && setQuery(event.target.value)
             }
-            className="flex-grow px-2 py-1 border-b border-b-chalkboard-100 dark:border-b-chalkboard-80 !bg-transparent focus:outline-none"
+            className="flex-grow px-2 py-1 border-b border-transparent bg-transparent placeholder:text-2 focus:outline-none"
             onKeyDown={(event) => {
               if (event.metaKey && event.key === 'k')
                 commands.send({ type: 'Close' })
@@ -195,37 +198,29 @@ function CommandArgOptionInput({
                 }
                 value={option}
                 disabled={option.disabled}
-                className="flex items-center gap-2 px-4 py-1 first:mt-2 last:mb-2 ui-active:bg-primary/10 dark:ui-active:bg-chalkboard-90"
+                className={`${commandBarStyles.option} gap-2 py-1`}
               >
                 <div
                   className={`flex-grow ${
-                    (option.disabled &&
-                      'text-chalkboard-70 dark:text-chalkboard-50 cursor-not-allowed') ||
-                    ''
+                    (option.disabled && 'text-3 cursor-not-allowed') || ''
                   }`}
                 >
                   <p>{option.name}</p>
                   {option.description && (
-                    <p className="text-xs text-chalkboard-70 dark:text-chalkboard-50">
-                      {option.description}
-                    </p>
+                    <p className="text-xs text-2">{option.description}</p>
                   )}
                 </div>
                 {option.value === currentOption?.value && (
-                  <small className="text-chalkboard-70 dark:text-chalkboard-50">
-                    current
-                  </small>
+                  <small className="text-2">current</small>
                 )}
               </Combobox.Option>
             ))}
           </Combobox.Options>
         ) : (
-          <p className="px-4 pt-2 text-chalkboard-60 dark:text-chalkboard-50">
-            No results found
-          </p>
+          <p className="px-4 pt-2 text-2">No results found</p>
         )}
         {arg.description && (
-          <p className="mx-4 mb-4 mt-2 select-text text-sm leading-relaxed text-chalkboard-70 dark:text-chalkboard-40">
+          <p className="mx-4 mb-4 mt-2 select-text text-sm leading-relaxed text-2">
             {arg.description}
           </p>
         )}

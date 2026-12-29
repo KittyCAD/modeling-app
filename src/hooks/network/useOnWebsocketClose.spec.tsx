@@ -12,13 +12,14 @@ describe('useOnWebsocketClose', () => {
     test('should not run any callbacks', async () => {
       const callback = vi.fn(() => 1)
       const infiniteLoopCallback = vi.fn(() => 1)
-      const { engineCommandManager } =
+      const { engineCommandManager, kclManager } =
         await buildTheWorldAndNoEngineConnection(true)
       const { unmount } = renderHook(() =>
         useOnWebsocketClose({
           abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
+          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
           engineCommandManager,
         })
       )
@@ -29,7 +30,7 @@ describe('useOnWebsocketClose', () => {
     test('should attach and remove event listeners', async () => {
       const callback = vi.fn(() => 1)
       const infiniteLoopCallback = vi.fn(() => 1)
-      const { engineCommandManager } =
+      const { engineCommandManager, kclManager } =
         await buildTheWorldAndNoEngineConnection(true)
       const spyAdd = vi.spyOn(engineCommandManager, 'addEventListener')
       const spyRemove = vi.spyOn(engineCommandManager, 'removeEventListener')
@@ -38,6 +39,7 @@ describe('useOnWebsocketClose', () => {
           abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
+          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
           engineCommandManager,
         })
       )
@@ -48,13 +50,14 @@ describe('useOnWebsocketClose', () => {
     test('should call callback on close event', async () => {
       const callback = vi.fn(() => 1)
       const infiniteLoopCallback = vi.fn(() => 1)
-      const { engineCommandManager } =
+      const { engineCommandManager, kclManager } =
         await buildTheWorldAndNoEngineConnection(true)
       const { unmount } = renderHook(() =>
         useOnWebsocketClose({
           abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
+          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
           engineCommandManager,
         })
       )
@@ -70,13 +73,14 @@ describe('useOnWebsocketClose', () => {
       async (code) => {
         const callback = vi.fn()
         const infiniteLoopCallback = vi.fn()
-        const { engineCommandManager } =
+        const { engineCommandManager, kclManager } =
           await buildTheWorldAndNoEngineConnection(true)
         const { unmount } = renderHook(() =>
           useOnWebsocketClose({
             abnormalCloseRetries: { current: 0 },
             callback,
             infiniteDetectionLoopCallback: infiniteLoopCallback,
+            hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
             engineCommandManager,
           })
         )
@@ -95,13 +99,14 @@ describe('useOnWebsocketClose', () => {
     test('preserves normal closure recovery when no reconnect was requested', async () => {
       const callback = vi.fn()
       const infiniteLoopCallback = vi.fn()
-      const { engineCommandManager } =
+      const { engineCommandManager, kclManager } =
         await buildTheWorldAndNoEngineConnection(true)
       const { unmount } = renderHook(() =>
         useOnWebsocketClose({
           abnormalCloseRetries: { current: 0 },
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
+          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
           engineCommandManager,
         })
       )
@@ -119,13 +124,14 @@ describe('useOnWebsocketClose', () => {
       const abnormalCloseRetries = { current: 0 }
       const callback = vi.fn(() => 1)
       const infiniteLoopCallback = vi.fn(() => 1)
-      const { engineCommandManager } =
+      const { engineCommandManager, kclManager } =
         await buildTheWorldAndNoEngineConnection(true)
       const { rerender, unmount } = renderHook(() =>
         useOnWebsocketClose({
           abnormalCloseRetries,
           callback,
           infiniteDetectionLoopCallback: infiniteLoopCallback,
+          hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
           engineCommandManager,
         })
       )
@@ -159,7 +165,7 @@ describe('useOnWebsocketClose', () => {
         const callback = vi.fn(() => 1)
         const infiniteLoopCallback = vi.fn(() => 1)
         const terminalErrorCallback = vi.fn(() => 1)
-        const { engineCommandManager } =
+        const { engineCommandManager, kclManager } =
           await buildTheWorldAndNoEngineConnection(true)
         const { unmount } = renderHook(() =>
           useOnWebsocketClose({
@@ -167,6 +173,7 @@ describe('useOnWebsocketClose', () => {
             callback,
             infiniteDetectionLoopCallback: infiniteLoopCallback,
             terminalErrorCallback,
+            hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
             engineCommandManager,
           })
         )

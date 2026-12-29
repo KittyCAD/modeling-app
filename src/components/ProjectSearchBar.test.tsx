@@ -1,6 +1,6 @@
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
 import { act, renderHook } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import { describe, expect, test } from 'vitest'
 
 type Project = {
@@ -14,8 +14,10 @@ type Project = {
 
 function renderProjectSearch(projects: Project[] | undefined) {
   return renderHook(
-    ({ projects }: { projects: Project[] | undefined }) =>
-      useProjectSearch(projects),
+    ({ projects }: { projects: Project[] | undefined }) => {
+      const [query, setQuery] = useState('')
+      return { searchResults: useProjectSearch(projects, query), setQuery }
+    },
     { initialProps: { projects }, wrapper: StrictMode }
   )
 }

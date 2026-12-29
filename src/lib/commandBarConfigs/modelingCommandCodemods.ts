@@ -78,6 +78,7 @@ import {
   modelingStdLibCommandUsesExperimentalFeatures,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import type { StdLibModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandStdLibTypes'
+import type { KclCommandValue } from '@src/lib/commandTypes'
 import {
   withDefaultGdtFrameDefaults,
   getDistanceFrameDefaults,
@@ -225,6 +226,23 @@ const withArtifactGraph = <
     transform,
   }
 }
+
+const withPatternInstances =
+  <T extends { instances: KclCommandValue }>(
+    add: (args: T) => ModelingCodemodResult
+  ) =>
+  (args: T) => {
+    const value = args.instances.valueCalculated.trim()
+    const count = Number(value)
+    if (
+      value &&
+      Number.isFinite(count) &&
+      (!Number.isInteger(count) || count < 1)
+    ) {
+      return new Error('Instances must be a positive whole number.')
+    }
+    return add(args)
+  }
 
 // A sketch segment does not identify which solid edge the user intends.
 const withSolidEdgeSelections = <
@@ -379,11 +397,11 @@ export const modelingCommandCodemods = {
   'Mirror 3D': withArtifactGraphAndVariables('Mirror 3D', addMirror3D),
   'Pattern Circular 3D': withArtifactGraph(
     'Pattern Circular 3D',
-    addPatternCircular3D
+    withPatternInstances(addPatternCircular3D)
   ),
   'Pattern Linear 3D': withArtifactGraph(
     'Pattern Linear 3D',
-    addPatternLinear3D
+    withPatternInstances(addPatternLinear3D)
   ),
   'GDT Flatness': withGdtDefaults('GDT Flatness', addFlatnessGdt),
   'GDT Straightness': withSolidEdgeSelections(

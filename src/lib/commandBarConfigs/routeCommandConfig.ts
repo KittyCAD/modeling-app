@@ -1,12 +1,13 @@
-import type { Location, NavigateFunction } from 'react-router-dom'
+import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
+import { reportRejection } from '@src/lib/trap'
+import { openTelemetry } from '@src/lib/navigation/selection'
+import { openSettings } from '@src/lib/settings/navigation'
 
 import type { Command } from '@src/lib/commandTypes'
-import { PATHS, webSafeJoin } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 
 export function createRouteCommands(
-  navigate: NavigateFunction,
-  location: Location,
-  filePath: string,
+  router: RouterRegistryService,
   scopes: Command['scopes']
 ) {
   const RouteTelemetryCommand: Command = {
@@ -18,11 +19,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      const path = webSafeJoin([
-        location.pathname.includes(PATHS.FILE) ? filePath : PATHS.HOME,
-        PATHS.TELEMETRY,
-      ])
-      void navigate(path)
+      void Promise.resolve(openTelemetry(router)).catch(reportRejection)
     },
   }
 
@@ -35,7 +32,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      void navigate(PATHS.HOME)
+      void Promise.resolve(router.navigate(PATHS.HOME)).catch(reportRejection)
     },
   }
 
@@ -48,10 +45,7 @@ export function createRouteCommands(
     icon: 'settings',
     needsReview: false,
     onSubmit: (_data) => {
-      const path = location.pathname.includes(PATHS.FILE)
-        ? filePath + PATHS.SETTINGS + '?tab=project'
-        : PATHS.HOME + PATHS.SETTINGS
-      void navigate(path)
+      void Promise.resolve(openSettings(router)).catch(reportRejection)
     },
   }
 

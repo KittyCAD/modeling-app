@@ -1,0 +1,256 @@
+.area {
+  container: integrations / size;
+  @apply min-h-0 min-w-0 h-full w-full flex-1 overflow-auto text-sm text-default;
+  overflow-wrap: anywhere;
+}
+.content {
+  @apply mx-auto flex flex-col h-full max-w-2xl;
+  --inset: clamp(0.5rem, 3.75cqw, 1.5rem);
+}
+.detail {
+  @apply grid gap-3 overflow-auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 var(--inset) var(--inset);
+}
+.choices {
+  @apply flex items-stretch gap-1 rounded-lg bg-2 p-1 mb-3;
+  margin-inline: var(--inset);
+  margin-top: var(--inset);
+}
+.choice {
+  @apply inline-flex flex-1 items-center justify-center gap-1.5 m-0 px-1 py-1.5 rounded-md bg-transparent border-0 font-medium text-xs text-2 hover:bg-3/60 hover:text-default;
+}
+.choice[aria-pressed="true"] {
+  @apply bg-default text-default shadow-sm;
+}
+.diagram {
+  @apply grid text-center rounded-[10px] border b-4 bg-2 gap-y-2 items-center text-xs font-medium;
+  grid-template-columns: minmax(0, 1fr) 12% minmax(0, 1fr);
+  padding: clamp(0.625rem, 3.5cqh, 1.5rem) 2%;
+}
+.visual {
+  @apply grid place-items-center min-w-0;
+  height: clamp(4.5rem, 20cqw, 7rem);
+}
+.diagram > span:last-child {
+  grid-column: 3;
+}
+.bubble {
+  @apply relative mx-1 inline-block bg-3 text-default/90 rounded-xl border b-3/25 px-3 py-2 text-left font-normal leading-snug;
+  max-width: 9.5rem;
+}
+.bubble::after {
+  content: "";
+  @apply absolute bg-inherit border-b border-l border-inherit;
+  width: 0.55rem;
+  height: 0.55rem;
+  bottom: -0.3125rem;
+  left: 1rem;
+  transform: skew(-25deg) rotate(-35deg);
+}
+.arrow {
+  @apply relative border-t border-dashed border-primary;
+}
+.arrow::after {
+  content: "";
+  @apply absolute right-0 w-1.5 h-1.5 border-t border-r border-primary rotate-45;
+  top: -3.5px;
+}
+.part,
+.file {
+  @apply block h-full max-w-full;
+  max-height: clamp(4.5rem, 20cqw, 7rem);
+}
+.file {
+  height: 80%;
+}
+.typing,
+.completion {
+  @apply inline-flex items-center bg-default rounded-md border b-4 font-mono p-2 text-sm;
+}
+.typing span {
+  @apply border-r border-primary h-4 ml-0.5;
+}
+.completion {
+  @apply border-primary/60 bg-primary/10 gap-2;
+}
+.completion span {
+  @apply text-primary text-base;
+}
+.title {
+  @apply flex flex-wrap items-center justify-between gap-1 mt-1;
+}
+.title h3 {
+  @apply m-0 text-sm font-medium;
+}
+.steps {
+  @apply grid gap-1.5 min-w-0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.steps details {
+  @apply rounded-lg border b-4/70 bg-2/50 min-w-0;
+  scroll-margin-block: 0.5rem;
+}
+.steps summary {
+  @apply grid items-center gap-2.5 px-3 py-2.5 cursor-pointer select-none rounded-lg hover:bg-2;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.steps summary::-webkit-details-marker {
+  display: none;
+}
+.steps summary > span {
+  @apply inline-grid place-items-center w-5 h-5 rounded-full text-xs font-medium bg-3 text-2;
+}
+.steps summary svg {
+  @apply text-2;
+}
+.steps details[open] summary > span {
+  @apply bg-primary text-white;
+}
+.steps details[open] summary svg {
+  @apply rotate-180;
+}
+.instructions {
+  @apply grid gap-2 px-3 pb-3 text-xs leading-normal;
+  grid-template-columns: minmax(0, 1fr);
+}
+.instructions p {
+  @apply m-0 text-2;
+}
+.instructions a {
+  @apply justify-self-start;
+}
+.fields {
+  @apply m-0 grid gap-1 text-xs bg-default rounded-md p-2;
+}
+.fields > div {
+  @apply flex flex-wrap gap-x-2 gap-y-1;
+}
+.fields dt {
+  @apply text-2;
+  min-width: 4.5rem;
+}
+.fields dd {
+  @apply select-text m-0;
+}
+.snippet {
+  @apply rounded-md bg-default flex items-center justify-between gap-1 p-1 pl-2;
+}
+.snippet code {
+  @apply select-all font-mono text-xs;
+  overflow-wrap: anywhere;
+}
+.copy {
+  @apply m-0 inline-flex items-center shrink-0 gap-1 rounded border-0 px-2 py-1.5 bg-transparent text-xs text-2 hover:bg-3 hover:text-default;
+}
+.content :is(summary, button, a):focus-visible {
+  @apply outline outline-primary outline-offset-1;
+}
+@container integrations (width >= 29rem) {
+  .detail {
+    @apply gap-4;
+  }
+  .choices {
+    @apply mb-4;
+  }
+  .choice,
+  .instructions,
+  .bubble {
+    @apply text-sm;
+  }
+  .steps summary {
+    @apply py-3;
+  }
+  .instructions {
+    padding-left: 2.625rem;
+  }
+}
+@container integrations (width < 22rem) {
+  .choice svg,
+  .copy span {
+    @apply sr-only;
+  }
+  .bubble {
+    @apply px-2 py-1.5;
+  }
+}
+@container integrations (width < 18rem) {
+  .detail {
+    @apply gap-2;
+  }
+  .choices {
+    @apply mb-2;
+  }
+  .choice {
+    @apply py-1 px-0.5;
+  }
+  .choice span span {
+    display: none;
+  }
+  .choice:nth-child(2) {
+    flex: 1.5;
+  }
+  .diagram {
+    grid-template-columns: minmax(0, 1fr) 9% minmax(0, 1fr);
+    @apply gap-y-1;
+  }
+  .diagram > span {
+    @apply self-start;
+  }
+  .diagram .arrow {
+    @apply self-center;
+  }
+  .steps summary {
+    @apply gap-1.5 px-1.5 py-2 text-xs;
+  }
+  .instructions {
+    @apply px-2 pb-2;
+  }
+  .bubble {
+    @apply p-1.5 mx-0 rounded-lg text-center;
+  }
+  .typing,
+  .completion {
+    @apply text-xs p-1 gap-1;
+  }
+  .completion span {
+    display: none;
+  }
+  .title h3 {
+    @apply text-xs;
+  }
+}
+@container integrations (width < 14rem) {
+  .diagram .visual {
+    @apply h-auto;
+  }
+  .bubble {
+    @apply p-1;
+  }
+  .bubble::after {
+    display: none;
+  }
+}
+@container integrations (height < 18rem) {
+  .detail {
+    @apply pb-2 gap-2;
+  }
+  .choices {
+    @apply my-2;
+  }
+  .diagram {
+    @apply py-2;
+  }
+  .visual {
+    height: 4rem;
+  }
+  .part,
+  .file {
+    max-height: 4rem;
+  }
+}
+@container integrations (width < 11rem) or (height < 12rem) {
+  .diagram {
+    display: none;
+  }
+}

@@ -565,6 +565,9 @@ fn expected(what: &'static str) -> StrContext {
 fn program(i: &mut TokenSlice) -> ModalResult<Node<Program>> {
     let shebang = opt(shebang).parse_next(i)?;
     let mut out: Node<Program> = function_body.parse_next(i)?.into();
+    if let Some(header) = &shebang {
+        out.start = header.start;
+    }
     out.shebang = shebang;
 
     // Match original parser behaviour, for now.
@@ -2365,6 +2368,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
                             "Named attributes should appear before any declarations or expressions.\n\nBecause named attributes apply to the whole function or module, including code written before them, it can be confusing for readers to not have these attributes at the top of code blocks.",
                         ));
                     }
+                    end = attr.end;
                     inner_attrs.push(attr);
                 } else {
                     pending_attrs.push(attr);
@@ -2434,7 +2438,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
         end = end.max(end_ws);
     }
     end += 1;
-    Ok(Node::new(
+    let block = Node::new(
         Block {
             is_being_edited: false,
             static_context: Default::default(),
@@ -2446,7 +2450,18 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
         start.0,
         end,
         start.1,
-    ))
+    );
+    if let Ok(open) = peek(open_paren).parse_next(i)
+        && let Some(Expr::CallExpressionKw(call)) = block.get_expr_for_position(open.start.saturating_sub(1))
+        && call.end == open.start
+        && call.block.is_none()
+    {
+        let message = "KCL cannot chain calls. If the result is a function, assign it to a variable before calling it.";
+        let err = CompilationIssue::fatal(open.as_source_range(), message);
+        return Err(ErrMode::Cut(err.into()));
+    }
+
+    Ok(block)
 }
 
 fn import_items(i: &mut TokenSlice) -> ModalResult<NodeList<ImportItem>> {
@@ -2576,7 +2591,7 @@ fn is_char_ascii_digit(c: char) -> bool {
 }
 
 fn is_stdlib_import_path(path_str: &str) -> bool {
-    path_str.starts_with("std") && !path_str.ends_with(".kcl")
+    path_str == "std" || (path_str.starts_with("std::") && !path_str.ends_with(".kcl"))
 }
 
 fn to_stdlib_identifier_segments(path_str: &str) -> Vec<String> {
@@ -2677,22 +2692,13 @@ fn validate_path_string(path_string: String, var_name: bool, path_range: SourceR
         let segments: Vec<String> = to_stdlib_identifier_segments(&path_string);
 
         for s in &segments {
-            if s.chars().any(|c| !c.is_ascii_alphanumeric() && c != '_') || s.starts_with('_') {
+            if !s.starts_with(|c: char| c.is_ascii_alphabetic())
+                || s.chars().any(|c| !c.is_ascii_alphanumeric() && c != '_')
+            {
                 return Err(ErrMode::Cut(
                     CompilationIssue::fatal(path_range, "invalid path in import statement.").into(),
                 ));
             }
-        }
-
-        // For now we only support importing from singly-nested modules inside std.
-        if segments.len() > 2 {
-            return Err(ErrMode::Cut(
-                CompilationIssue::fatal(
-                    path_range,
-                    format!("Invalid import path for import from std: {path_string}."),
-                )
-                .into(),
-            ));
         }
 
         ImportPath::Std { path: segments }
@@ -6224,6 +6230,21 @@ mySk1 = startSketchOn(XY)
     }
 
     #[test]
+    fn test_chained_call_diagnostic() {
+        let message = "KCL cannot chain calls. If the result is a function, assign it to a variable before calling it.";
+        assert_single_fatal("x = ok(1)(2)", message, 9, 10);
+        assert_single_fatal("ok(1)(2)", message, 5, 6);
+        assert_single_fatal("x = ok(1)(2)\ny = 0", message, 9, 10);
+        assert_single_fatal("fn f() {\n    x = ok(1)(2)\n    return x\n}", message, 22, 23);
+        assert_single_fatal("fn f() {\n    a = 1\n    ok(a)(2)\n    return a\n}", message, 28, 29);
+        assert_single_fatal("fn f() { return ok(1)(2) }", message, 21, 22);
+        assert_err_contains("x = [ok(1)(2)]", "missing a comma");
+        assert_single_fatal("x = (ok(1))(2)", "Unexpected token: (", 11, 12);
+        assert_no_err("f = ok(1)\nx = f(2)");
+        assert_no_err("x = ok(1)\n(2)");
+    }
+
+    #[test]
     fn test_stray_token_in_sketch_block() {
         // A stray token after a statement in a sketch block used to be reported at `sketch(`.
         for version in ["2.0", "3.0"] {
@@ -6456,6 +6477,18 @@ height = [obj["a"] -1, 0]"#;
     #[test]
     fn test_annotation_settings() {
         crate::parsing::top_level_parse("@settings(units = mm)").unwrap();
+    }
+
+    #[test]
+    fn test_program_end_includes_final_settings_annotation() {
+        for source in [
+            "@settings(kclVersion = 3.0)",
+            "@settings(kclVersion = 3.0)\n",
+            "// π\n@settings(kclVersion = 3.0)",
+        ] {
+            let (program, _) = assert_no_err(source);
+            assert_eq!(program.end, source.len(), "{source:?}");
+        }
     }
 
     #[test]
@@ -7108,6 +7141,18 @@ e
     }
 
     #[test]
+    fn invalid_nested_std_import_paths() {
+        for path in [
+            "std::::lang",
+            "std::assembly::",
+            "std::a::_invalid::b",
+            "std::a::1bad::b",
+        ] {
+            assert_err_contains(&format!("import \"{path}\""), "invalid path in import statement");
+        }
+    }
+
+    #[test]
     fn creo_import_paths() {
         for path in ["part.prt", "part.prt.1", "parts/part.PRT.23"] {
             assert_no_err(&format!(r#"import "{path}" as part"#));
@@ -7149,6 +7194,8 @@ e
         assert_mod_name("import 'foo.kcl'", "foo");
         assert_mod_name("import 'foo.kcl' as bar", "bar");
         assert_mod_name("import 'main.kcl'", "main");
+        assert_mod_name("import 'std::assembly::lang'", "lang");
+        assert_mod_name("import 'std::a::b::c::d' as nested", "nested");
         assert_mod_name("import 'foo/main.kcl'", "foo");
         assert_mod_name("import 'foo\\bar\\main.kcl'", "bar");
     }

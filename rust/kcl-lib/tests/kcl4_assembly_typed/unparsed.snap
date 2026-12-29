@@ -1,0 +1,13 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_assembly_typed.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn passThrough(@definition: AssemblyDefinition): AssemblyDefinition {
+  return definition
+}
+
+empty = assembly() {
+}
+result = passThrough(empty)

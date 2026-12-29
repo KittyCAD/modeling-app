@@ -3,8 +3,6 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import usePlatform from '@src/hooks/usePlatform'
 import type { KclManager } from '@src/lang/KclManager'
-import { reportRejection } from '@src/lib/trap'
-import { refreshPage } from '@src/lib/utils'
 import type { CommandScope } from '@src/registry/contracts/commands'
 import {
   findKeymapItemForCommand,
@@ -14,6 +12,9 @@ import {
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { type HTMLProps, type MouseEventHandler } from 'react'
 
+export const headerHistoryControlsClassName =
+  'flex shrink-0 items-center border-l b-4 pl-2 ml-1'
+
 export function UndoRedoButtons({
   kclManager,
   keymap,
@@ -22,15 +23,46 @@ export function UndoRedoButtons({
 }: HTMLProps<HTMLDivElement> & {
   kclManager: Pick<
     KclManager,
-    | 'undo'
-    | 'redo'
-    | 'undoDepth'
-    | 'redoDepth'
-    | 'historyOperationInProgress'
-    | 'flushWriteToFile'
+    'undo' | 'redo' | 'undoDepth' | 'redoDepth' | 'historyOperationInProgress'
   >
   keymap?: Pick<KeymapService, 'getCurrentScopes' | 'keymap'>
   keymapScopes: readonly CommandScope[]
+}) {
+  useSignals()
+  return (
+    <UndoRedoControls
+      {...props}
+      keymap={keymap}
+      keymapScopes={keymapScopes}
+      undo={() => kclManager.undo()}
+      redo={() => kclManager.redo()}
+      undoDisabled={
+        kclManager.undoDepth.value === 0 ||
+        kclManager.historyOperationInProgress.value
+      }
+      redoDisabled={
+        kclManager.redoDepth.value === 0 ||
+        kclManager.historyOperationInProgress.value
+      }
+    />
+  )
+}
+
+export function UndoRedoControls({
+  undo,
+  redo,
+  undoDisabled,
+  redoDisabled,
+  keymap,
+  keymapScopes,
+  ...props
+}: HTMLProps<HTMLDivElement> & {
+  keymap?: Pick<KeymapService, 'getCurrentScopes' | 'keymap'>
+  keymapScopes: readonly CommandScope[]
+  undo: MouseEventHandler
+  redo: MouseEventHandler
+  undoDisabled: boolean
+  redoDisabled: boolean
 }) {
   useSignals()
   const platform = usePlatform()
@@ -59,12 +91,9 @@ export function UndoRedoButtons({
           'mod+z',
         ])}
         iconName="arrowTurnLeft"
-        onClick={() => kclManager.undo()}
+        onClick={undo}
         className="rounded-r-none"
-        disabled={
-          kclManager.undoDepth.value === 0 ||
-          kclManager.historyOperationInProgress.value
-        }
+        disabled={undoDisabled}
       />
       <UndoOrRedoButton
         label="Redo"
@@ -72,28 +101,9 @@ export function UndoRedoButtons({
           'mod+shift+z',
         ])}
         iconName="arrowTurnRight"
-        onClick={() => kclManager.redo()}
-        className="rounded-none"
-        disabled={
-          kclManager.redoDepth.value === 0 ||
-          kclManager.historyOperationInProgress.value
-        }
-      />
-      {/** TODO: Remove the refresh button when users don't need it so much. */}
-      <UndoOrRedoButton
-        label="Reload"
-        iconName="arrowRotateFullRight"
-        onClick={() => {
-          kclManager
-            .flushWriteToFile()
-            .then((saved) => {
-              if (!saved) return
-              refreshPage('Top app bar').catch(reportRejection)
-            })
-            .catch(reportRejection)
-        }}
+        onClick={redo}
         className="rounded-l-none"
-        disabled={false}
+        disabled={redoDisabled}
       />
     </div>
   )
@@ -102,7 +112,7 @@ export function UndoRedoButtons({
 interface UndoOrRedoButtonProps extends HTMLProps<HTMLButtonElement> {
   label: string
   onClick: MouseEventHandler
-  iconName: 'arrowTurnRight' | 'arrowTurnLeft' | 'arrowRotateFullRight'
+  iconName: 'arrowTurnRight' | 'arrowTurnLeft'
   keyboardShortcut?: string
   disabled: boolean
 }
@@ -120,6 +130,7 @@ function UndoOrRedoButton({
     <button
       {...rest}
       type="button"
+      aria-label={label}
       onClick={onClick}
       className={`p-0 m-0 border-transparent dark:border-transparent focus-visible:b-default disabled:bg-transparent dark:disabled:bg-transparent disabled:border-transparent dark:disabled:border-transparent disabled:text-4 ${className}`}
       disabled={disabled}
