@@ -14,6 +14,7 @@ vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
 }))
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import { createEmptyAst } from '@src/editor/plugins/ast'
+import type { CodeRef } from '@rust/kcl-lib/bindings/Artifact'
 import { observedReferences } from '@src/lib/kcl/machine/picking'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
@@ -348,6 +349,76 @@ it('counts composite solids as bodies in the selection status', async () => {
     expect(status).toHaveTextContent('2 bodies')
     await act(async () => selectSolids('first', 'missing'))
     expect(status).toHaveTextContent('2 paths')
+  } finally {
+    owner.release()
+    view.dispose()
+  }
+})
+
+it('counts an extrusion and its pattern copies as bodies in the selection status', async () => {
+  const view = modelingTestContext()
+  const { runtime, selection } = view.resource
+  const owner = selection.handoff()
+  const graph = runtime.state.value.artifactGraph
+  const codeRef: CodeRef = {
+    range: [0, 0, 0],
+    nodePath: { steps: [] },
+    pathToNode: [],
+  }
+  const solid = (id: string) => ({ type: 'solid3d', solid3d_id: id }) as const
+  try {
+    runtime.ast.value = createEmptyAst()
+    graph.set('profile', {
+      id: 'profile',
+      type: 'path',
+      subType: 'region',
+      planeId: 'XY',
+      segIds: [],
+      sweepId: 'tube',
+      trajectorySweepId: null,
+      consumed: true,
+      codeRef,
+    })
+    graph.set('tube', {
+      id: 'tube',
+      type: 'sweep',
+      subType: 'extrusion',
+      pathId: 'profile',
+      surfaceIds: [],
+      edgeIds: [],
+      trajectoryId: null,
+      method: 'new',
+      consumed: false,
+      codeRef,
+    })
+    graph.set('rack', {
+      id: 'rack',
+      type: 'pattern',
+      subType: 'linear',
+      sourceId: 'tube',
+      copyIds: ['first', 'second'],
+      copyFaceIds: ['face'],
+      copyEdgeIds: ['edge'],
+      codeRef,
+    })
+    render(<KclScene context={view.context} />)
+    const status = await screen.findByLabelText('Scene selection')
+    for (const [refs, label] of [
+      [[solid('profile')], '1 body'],
+      [[solid('tube')], '1 body'],
+      [[solid('first')], '1 body'],
+      [[solid('first'), solid('second')], '2 bodies'],
+      [[solid('profile'), solid('second')], '2 bodies'],
+      [[solid('first'), solid('missing')], '2 paths'],
+      [[solid('face')], '1 path'],
+      [[solid('edge')], '1 path'],
+      [[{ type: 'region', region_id: 'profile' }], '1 region'],
+      [[solid('first'), { type: 'face', face_id: 'face' }], '1 path, 1 face'],
+      [[], 'No selection'],
+    ] as const) {
+      await act(async () => owner.observe(refs, ['solid3d']))
+      expect.soft(status, JSON.stringify(refs)).toHaveTextContent(label)
+    }
   } finally {
     owner.release()
     view.dispose()
