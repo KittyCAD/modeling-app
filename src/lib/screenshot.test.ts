@@ -245,3 +245,29 @@ test.each(['streamed', 'local'] as const)(
     expect(lookup).not.toHaveBeenCalled()
   }
 )
+
+test('excludes the hidden row and column when cropping a viewport at 150% scale', () => {
+  vi.stubGlobal('innerWidth', 141)
+  vi.stubGlobal('innerHeight', 97)
+  const canvas = document.createElement('canvas')
+  canvas.width = 270
+  canvas.height = 180
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(-11, -5, 180, 120)
+  )
+  const drawImage = vi.spyOn(CanvasRenderingContext2D.prototype, 'drawImage')
+
+  captureViewportScreenshot({ canvas, video: document.createElement('video') })
+
+  expect(drawImage).toHaveBeenLastCalledWith(
+    expect.any(HTMLCanvasElement),
+    17,
+    8,
+    211,
+    145,
+    0,
+    0,
+    211,
+    145
+  )
+})

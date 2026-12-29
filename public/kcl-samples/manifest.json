@@ -868,7 +868,7 @@
     "pathFromProjectDirectoryToFirstFile": "hex-nut-with-chamfer/main.kcl",
     "multipleFiles": false,
     "title": "Hex Nut with Chamfered Ends",
-    "description": "This model generates a hexagonal nut with: a hex exterior defined by across-flats dimension, circular chamfers applied to both end faces, and central through-hole",
+    "description": "A hex nut sized across opposite corners, with two 45-degree chamfers and a through-hole",
     "files": [
       "main.kcl"
     ]

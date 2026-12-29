@@ -45,6 +45,11 @@ export function ProblemButton({
     clearTimeout(timer.current)
     setPreview(true)
   }
+  // A layout change can put the button under a stationary pointer.
+  const hover = () => {
+    clearTimeout(timer.current)
+    if (!preview) timer.current = setTimeout(show, 140)
+  }
   const hide = () => {
     clearTimeout(timer.current)
     setPreview(false)
@@ -116,7 +121,7 @@ export function ProblemButton({
         aria-expanded={action ? picker?.open : undefined}
         onFocus={show}
         onBlur={hide}
-        onMouseEnter={show}
+        onMouseMove={hover}
         onMouseLeave={leave}
         onClick={() => {
           if (action) {
