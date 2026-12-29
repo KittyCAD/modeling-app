@@ -1,7 +1,6 @@
 import type { Expr } from '@rust/kcl-lib/bindings/FrontendApi'
 import { toUtf16 } from '@src/lang/errors'
 import { evaluateExpression } from '@src/lang/executeAstMock'
-import { forceSuffix } from '@src/lang/util'
 import {
   type KclValueView,
   type SourceRange,
@@ -197,62 +196,24 @@ export function applyVectorToPoint2D(
   point: { x: Expr; y: Expr },
   vector: Vector2
 ): { x: Expr; y: Expr } {
-  const xValue = extractNumericValue(point.x)
-  const yValue = extractNumericValue(point.y)
+  const { x, y } = point
+  if (!hasNumericValue(x) || !hasNumericValue(y)) return point
 
-  if (!xValue || !yValue) {
-    // If we can't extract values, return original
-    return point
-  }
-
+  // A drag has its own precision, independent of how the point was placed.
   return {
-    x: {
-      type: 'Var',
-      value: xValue.value + vector.x,
-      units: forceSuffix(xValue.units),
-    },
-    y: {
-      type: 'Var',
-      value: yValue.value + vector.y,
-      units: forceSuffix(yValue.units),
-    },
+    x: { type: 'Var', value: x.value + vector.x, units: x.units },
+    y: { type: 'Var', value: y.value + vector.y, units: y.units },
   }
 }
 
-/**
- * Helper function to extract numeric value from an Expr.
- * Returns the value and units, or null if the Expr doesn't contain a numeric value.
- */
-function extractNumericValue(
-  expr: Expr
-): { value: number; units: string } | null {
-  if (expr.type === 'Number' || expr.type === 'Var') {
-    return {
-      value: expr.value,
-      units: expr.units,
-    }
-  }
-  return null
-}
-
-/**
- * Checks if an Expr has a numeric value (is a Number or Var type).
- * Returns true if the Expr contains a numeric value, false otherwise.
- * This is a type predicate that narrows the type for TypeScript.
- */
 export function hasNumericValue(
   expr: Expr
-): expr is Extract<Expr, { type: 'Number' | 'Var' }> {
-  return expr.type === 'Number' || expr.type === 'Var'
+): expr is Extract<Expr, { type: 'Number' | 'Var' | 'PlacedVar' }> {
+  return (
+    expr.type === 'Number' || expr.type === 'Var' || expr.type === 'PlacedVar'
+  )
 }
 
-/**
- * Extracts the numeric value from an Expr (Number or Var type).
- * Returns the value if the Expr is a Number or Var, otherwise returns the default value (0).
- */
 export function getNumericValue(expr: Expr, defaultValue = 0): number {
-  if (expr.type === 'Number' || expr.type === 'Var') {
-    return expr.value
-  }
-  return defaultValue
+  return hasNumericValue(expr) ? expr.value : defaultValue
 }

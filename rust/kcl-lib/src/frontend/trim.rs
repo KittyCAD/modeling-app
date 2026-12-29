@@ -3613,30 +3613,22 @@ pub async fn execute_trim_loop_with_context(
 /// - If the segment getting split is an arc, and there's a constraints applied to an arc's center, this should be applied to both arcs after they are split.
 fn segment_ctor_units(ctor: &SegmentCtor) -> NumericSuffix {
     match ctor {
-        SegmentCtor::Line(line_ctor) => match &line_ctor.start.x {
-            kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-            _ => NumericSuffix::Mm,
-        },
-        SegmentCtor::Arc(arc_ctor) => match &arc_ctor.start.x {
-            kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-            _ => NumericSuffix::Mm,
-        },
-        SegmentCtor::Circle(circle_ctor) => match &circle_ctor.start.x {
-            kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-            _ => NumericSuffix::Mm,
-        },
-        SegmentCtor::ControlPointSpline(spline_ctor) => spline_ctor
+        SegmentCtor::Line(line) => coordinate_units(&line.start.x),
+        SegmentCtor::Arc(arc) => coordinate_units(&arc.start.x),
+        SegmentCtor::Circle(circle) => coordinate_units(&circle.start.x),
+        SegmentCtor::ControlPointSpline(spline) => spline
             .points
             .first()
-            .and_then(|point| match &point.x {
-                kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => Some(v.units),
-                _ => None,
-            })
-            .unwrap_or(NumericSuffix::Mm),
-        SegmentCtor::Point(point_ctor) => match &point_ctor.position.x {
-            kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-            _ => NumericSuffix::Mm,
-        },
+            .map_or(NumericSuffix::Mm, |point| coordinate_units(&point.x)),
+        SegmentCtor::Point(point) => coordinate_units(&point.position.x),
+    }
+}
+
+fn coordinate_units(expr: &kcl_api::Expr) -> NumericSuffix {
+    match expr {
+        kcl_api::Expr::Var(number) | kcl_api::Expr::Number(number) => number.units,
+        kcl_api::Expr::PlacedVar { units, .. } => *units,
+        kcl_api::Expr::Variable(_) => NumericSuffix::Mm,
     }
 }
 
@@ -5697,10 +5689,7 @@ pub(crate) async fn execute_trim_operations_simple(
                     _ => return Err("Original object is not a segment".to_string()),
                 };
 
-                let units = match &circle_ctor.start.x {
-                    kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-                    _ => kcl_api::NumericSuffix::Mm,
-                };
+                let units = coordinate_units(&circle_ctor.start.x);
 
                 let coords_to_point_expr = |coords: Coords2d| kcl_api::Point2d {
                     x: kcl_api::Expr::Var(unit_to_number(coords.x, default_unit, units)),
@@ -6011,18 +6000,7 @@ pub(crate) async fn execute_trim_operations_simple(
                     }
                 };
 
-                // Extract units from the existing ctor
-                let units = match &original_ctor {
-                    SegmentCtor::Line(line_ctor) => match &line_ctor.start.x {
-                        kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-                        _ => kcl_api::NumericSuffix::Mm,
-                    },
-                    SegmentCtor::Arc(arc_ctor) => match &arc_ctor.start.x {
-                        kcl_api::Expr::Var(v) | kcl_api::Expr::Number(v) => v.units,
-                        _ => kcl_api::NumericSuffix::Mm,
-                    },
-                    _ => kcl_api::NumericSuffix::Mm,
-                };
+                let units = segment_ctor_units(&original_ctor);
 
                 // Helper to convert Coords2d (current trim unit) to Point2d in segment units.
                 // No rounding here; rounding happens at final conversion to output if needed.
