@@ -56,6 +56,8 @@ export function KclViewControls({
   const selected = resource.selection.displayed.value.length > 0
   const camera = host?.sceneInfra.camControls
   if (!host || !camera) return null
+  const shouldOpenContextMenu = (event: MouseEvent) =>
+    event.button === 2 && !camera.wasDragging
   const { showSketchGrid, snapToGrid } = settings.current.value.modeling
   const cameraMenuItems = createCameraViewMenuItems({
     camera,
@@ -109,7 +111,12 @@ export function KclViewControls({
         key={host.id}
         menuTargetElement={target}
         event="mouseup"
-        guard={(event) => event.button === 2 && !camera.wasDragging}
+        guard={shouldOpenContextMenu}
+        callback={(event) => {
+          if (camera.localCameraMode && shouldOpenContextMenu(event)) {
+            camera.domElement.focus({ preventScroll: true })
+          }
+        }}
         items={[...cameraMenuItems, ...items]}
       />
       <div className="absolute bottom-2 right-2 z-40">

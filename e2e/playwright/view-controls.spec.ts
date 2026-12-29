@@ -180,15 +180,14 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
     // Now find and select the correct
     // view from the context menu
     const gizmo = page.locator('[aria-label*=gizmo]')
+    const viewport = page.getByTestId('stream').locator('canvas[tabindex="0"]')
     await gizmo.click({ button: 'right' })
     const buttonToTest = page.getByRole('button', {
       name: testCase.testDescription,
     })
     await expect(buttonToTest).toBeVisible()
     await buttonToTest.click()
-    await expect(
-      page.getByTestId('stream').locator('canvas[tabindex="0"]')
-    ).toBeFocused()
+    await expect(viewport).toBeFocused()
 
     await expect
       .poll(() => scene.getCameraInfo())
@@ -205,5 +204,11 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
     await expect(gizmoPopoverButton).toBeVisible()
     await gizmoPopoverButton.click()
     await expect(buttonToTest).toBeVisible()
+
+    await page.getByRole('button', { name: 'Use cube gizmo' }).click()
+    await viewport.focus()
+    await gizmo.locator('canvas').click({ button: 'right' })
+    await buttonToTest.click()
+    await expect(viewport).toBeFocused()
   })
 })
