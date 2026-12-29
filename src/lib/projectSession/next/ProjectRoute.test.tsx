@@ -1,10 +1,11 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { diagnosticCount } from '@codemirror/lint'
 import { useMemo } from 'react'
 import { projectWorkspaceController } from '@src/lib/projectSession/next/projectWorkspaceController'
 import type { LoadInput } from '@src/lib/navigation/navigation'
 import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import type { Navigate } from '@src/lib/navigation/entry'
+import type { Entry, Navigate } from '@src/lib/navigation/entry'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { useNavigation } from '@src/lib/navigation/NavigationView'
 import {
@@ -76,6 +77,8 @@ import { Setting } from '@src/lib/settings/Setting'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
+import versionControl from '@src/lib/versionControl/registry'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import workspaces, { presets } from '@src/lib/workspaces/registry'
 import {
   navigationFacet,
@@ -2157,6 +2160,42 @@ describe('project screen', () => {
     }
   })
 
+  async function renderCloudVersion(versionId: string) {
+    await services.replace(menuEntries, [workspaces, versionControl])
+    const { contents, metadata } = createSession('Bracket').project.peek()
+    const session = services.required(projectSessionService).openProject({
+      contents,
+      metadata,
+      version: {
+        origin: { type: 'cloud', projectId: 'bracket' },
+        versionId,
+        label: versionId,
+        caseSensitive: true,
+        signal: new AbortController().signal,
+      },
+    })
+    await renderFilesPane(
+      session,
+      undefined,
+      `/project/bracket?version=${versionId}`
+    )
+  }
+
+  it('links the Aquarium badge to the published model', async () => {
+    await renderCloudVersion('aquarium')
+    const link = screen.getByRole('link', { name: '@aquarium' })
+    expect(link).toHaveAttribute('href', withSiteBaseURL('/aquarium/bracket'))
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+
+  it('reveals version history from the cloud revision badge', async () => {
+    await renderCloudVersion('v1')
+    fireEvent.click(screen.getByRole('button', { name: '@v1' }))
+    expect(
+      await screen.findByRole('region', { name: 'Version history' })
+    ).toBeVisible()
+  })
+
   it('disables sidebar file changes and still opens files in a view-only project', async () => {
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
@@ -2319,7 +2358,10 @@ describe('project screen', () => {
   function Home() {
     return <WorkspaceRoute inputs={inputs()} />
   }
-  function createFileRouter(session: OpenProjectSession, initialEntry: string) {
+  function createFileRouter(
+    session: OpenProjectSession,
+    initialEntry: string | Partial<Entry>
+  ) {
     return testNavigation(
       [
         {
@@ -3546,6 +3588,56 @@ describe('project screen', () => {
     router.dispose()
   })
 
+  it.for(['main.kcl', 'part.kcl'])(
+    'restores chat-only Home and keeps Forward after opening %s in Design',
+    async (name, { onTestFinished }) => {
+      await services.replace(menuEntries, [workspaces, modelingArea])
+      const session = openProject('Bracket', [
+        {
+          name: 'main.kcl',
+          path: '/projects/Bracket/main.kcl',
+          children: null,
+        },
+        {
+          name: 'part.kcl',
+          path: '/projects/Bracket/part.kcl',
+          children: null,
+        },
+      ])
+      const router = createFileRouter(session, {
+        pathname: '/local/%2Fprojects%2FBracket',
+        search: '?file=main.kcl&workspace=home.preview',
+        state: { newHomeProject: true },
+      })
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const { selection } = services.required(workspaceTabsService)
+      const picker = await screen.findByRole('button', {
+        name: 'Show workspaces',
+      })
+      const home = selection.peek()!
+      expect(screen.queryByRole('region', { name: 'Modeling' })).toBeNull()
+      fireEvent.click(picker)
+      fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
+      await waitFor(() =>
+        expect(selection.peek()?.workspace.id).toBe('modeling')
+      )
+      const design = selection.peek()!
+      await waitFor(() => expect(design.arrangement.canUndo()).toBe(true))
+      await act(async () => design.openFile?.('/projects/Bracket/' + name))
+      await act(async () => design.arrangement.undo())
+      expect(selection.peek()?.arrangement).toBe(home.arrangement)
+      expect(screen.queryByRole('region', { name: 'Modeling' })).toBeNull()
+      expect(router.entry.search).toContain('file=' + name)
+      await waitFor(() => expect(home.arrangement.canRedo()).toBe(true))
+      await act(async () => home.arrangement.redo())
+      expect(selection.peek()?.arrangement).toBe(design.arrangement)
+      expect(router.entry.search).toContain('file=' + name)
+    }
+  )
+
   it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     await installGlobalWorkspaces()
     await services.replace(menuEntries, [
@@ -3813,9 +3905,9 @@ describe('project screen', () => {
       const command = services
         .get(commandsFacet)
         .find((item) => item.id === match.item.command)
-      if (!command?.onSubmit) throw new Error('Missing command for ' + chord)
+      if (!command) throw new Error('Missing command for ' + chord)
       await act(async () => {
-        await command.onSubmit?.({})
+        await runCommand(command, {})
       })
     }
     const home = librarySearch(services)

@@ -44,7 +44,9 @@ export const ZookeeperAttachmentPreview = ({
     let active = true
     file
       .slice(0, PREVIEW_BYTES)
-      .text()
+      .arrayBuffer()
+      // Streaming leaves any partial UTF-8 character at the cutoff buffered.
+      .then((bytes) => new TextDecoder().decode(bytes, { stream: true }))
       .then((text) => {
         if (active) setLocalPreview({ file, text })
       })
