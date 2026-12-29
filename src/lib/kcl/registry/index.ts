@@ -196,7 +196,7 @@ export const kclEditorsExtension = factory({
       bind: bindGeometry,
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
-      getSettings: () => settingsInput.settingsService.required(),
+      getSettings: () => settingsInput.settingsService.current.value,
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       getToken: () => auth.authService.current.value?.token.value,
       nativeSettings,

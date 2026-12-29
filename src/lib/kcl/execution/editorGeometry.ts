@@ -32,7 +32,7 @@ export function createReadOnlyGeometry({
   bind: BindGeometry
   capability: KclExecutionCapability
   getExecutors: () => ExecutorsService
-  getSettings: () => SettingsRegistryService
+  getSettings: () => SettingsRegistryService | undefined
   getWasm: () => Promise<ModuleType> | undefined
   getToken: () => string | undefined
   nativeSettings: SceneExecutionSettings
@@ -49,17 +49,25 @@ export function createReadOnlyGeometry({
     }
     onDispose(lease.release)
     const { executor } = lease
-    const settings = getSettings()
     const revision = nativeSettings.revision(() => true)
-    const automatic = () =>
-      getAutomaticallyRenderEnabledFromSettings(settings.current.value, {
-        reactive: true,
-      })
+    const available = () => !!getSettings() && !!getWasm()
+    const readRevision = () => (available() ? revision.value : undefined)
+    const automatic = () => {
+      const settings = getSettings()
+      return (
+        !!settings &&
+        !!getWasm() &&
+        getAutomaticallyRenderEnabledFromSettings(settings.current.value, {
+          reactive: true,
+        })
+      )
+    }
     let viewExecution: KclViewExecution | undefined
     const session = createKclSession(
       async (size, signal, onDisconnect) => {
         const wasm = getWasm()
-        if (!wasm) {
+        const settings = getSettings()
+        if (!wasm || !settings) {
           return new Error('KCL runtime is unavailable')
         }
         const version = await readKclVersion(
@@ -90,8 +98,8 @@ export function createReadOnlyGeometry({
       executor,
       capability,
       geometry,
-      () => revision.value,
-      () => nativeSettings.configuration.peek()
+      readRevision,
+      () => (available() ? nativeSettings.configuration.peek() : undefined)
     )
     onDispose(viewExecution.dispose)
     onDispose(
@@ -100,7 +108,7 @@ export function createReadOnlyGeometry({
         capability,
         viewExecution,
         automatic,
-        () => revision.value
+        readRevision
       )
     )
     if (mode === 'live') {
@@ -110,7 +118,9 @@ export function createReadOnlyGeometry({
       let initialized = false
       onDispose(
         effect(() => {
-          void getWasm()
+          if (!available()) {
+            return
+          }
           void getToken()
           if (initialized) {
             untracked(() => {
@@ -130,6 +140,9 @@ export function createReadOnlyGeometry({
       let recovering = false
       onDispose(
         effect(() => {
+          if (!available()) {
+            return
+          }
           const state = view.state.value
           if (state.stale || state.running || state.error || !state.result) {
             return

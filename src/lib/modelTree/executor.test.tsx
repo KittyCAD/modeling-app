@@ -104,6 +104,17 @@ async function setup() {
   return { resource, registry, editors, editor, kcl, wasm, token }
 }
 
+it('stops live geometry before registry teardown removes its inputs', async () => {
+  const { registry, editors, editor, resource } = await setup()
+  requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  await vi.waitFor(() =>
+    expect(resource.runtime.execute).toHaveBeenCalledOnce()
+  )
+  await registry.dispose()
+  expect(resource.runtime.execute).toHaveBeenCalledOnce()
+  expect(resource.dispose).toHaveBeenCalledOnce()
+})
+
 it('settles an explicit request when the last tree closes but its executor survives', async () => {
   const { resource, registry, editors, editor } = await setup()
   requireSuccess(editors.setLanguage(editor.id, 'kcl'))
