@@ -17,7 +17,7 @@ export function chatBlocker(
   if (controller?.queue.peek().length)
     return 'Finish or remove queued messages before starting a new chat.'
   if (controller?.savingResults?.peek())
-    return 'Wait for Zookeeper to finish saving simulation results before switching chats.'
+    return 'Finish or cancel the simulation before switching chats.'
   if (savedChatProjectPath && savedChatProjectPath !== controller?.projectPath)
     return
   if (controller?.isClearingChat.peek())

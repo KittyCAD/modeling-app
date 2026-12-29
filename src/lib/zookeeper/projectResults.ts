@@ -167,6 +167,7 @@ export function createProjectResultReceiver({
 }: Inputs) {
   const root = opening.project.peek().contents.path
   const saving = signal(false)
+  let expected = 0
   let transfer: Transfer | undefined
   let busy = false
   let unsubscribe: (() => void) | undefined
@@ -176,7 +177,7 @@ export function createProjectResultReceiver({
     transfer = undefined
     unsubscribe?.()
     unsubscribe = undefined
-    saving.value = false
+    saving.value = expected > 0
   }
 
   function writable() {
@@ -272,6 +273,7 @@ export function createProjectResultReceiver({
       }
       // The local receiver requires the same active opening for all chunks,
       // including the intervals between completed files and the final report.
+      if (expected) expected--
       saving.value = true
       unsubscribe = projects.currentSession.subscribe((session) => {
         if (session !== opening) {
@@ -357,6 +359,18 @@ export function createProjectResultReceiver({
 
   return {
     saving,
+    expectResult() {
+      expected++
+      saving.value = true
+      return () => {
+        if (expected) expected--
+        saving.value = expected > 0 || !!transfer
+      }
+    },
+    cancelExpected() {
+      expected = 0
+      saving.value = !!transfer
+    },
     discard,
     async accept(
       requestId: string,

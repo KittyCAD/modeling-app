@@ -77,6 +77,7 @@ async function setup(
   let token = 'token'
   const conversationId = signal('current')
   const responding = signal(true)
+  const activity = createApplicationActivity()
   const transport = connectApplication(
     {
       connect: (deps) =>
@@ -92,7 +93,7 @@ async function setup(
       accountId: signal('account'),
       opening,
       files,
-      activity: createApplicationActivity(),
+      activity,
       activeGroup: () => undefined,
       isCurrent: () => true,
       conversationId: () => conversationId.value,
@@ -121,7 +122,8 @@ async function setup(
   async function submit(
     args: Record<string, unknown>,
     ws = socket,
-    requestId = `result-${crypto.randomUUID()}`
+    requestId = `result-${crypto.randomUUID()}`,
+    command = 'project.save_results'
   ) {
     const reply = Promise.withResolvers<string>()
     send.mockImplementationOnce(reply.resolve)
@@ -129,7 +131,7 @@ async function setup(
       transport.handleRequest(ws, {
         client_command_request: {
           request_id: requestId,
-          command_id: 'project.save_results',
+          command_id: command,
           catalog_revision: 1,
           arguments: args,
         },
@@ -144,6 +146,7 @@ async function setup(
     opening,
     catalog,
     transport,
+    turn: activity.turn('current', 'turn'),
     submit,
     chunk,
     socket,
@@ -404,8 +407,8 @@ it('rejects symlinked parents and never writes through them', async (ctx) => {
   expect((await readdir(root)).sort()).toEqual(['analysis', 'main.kcl'])
 })
 
-it('blocks leaving between result chunks and allows switching after the verified report', async (ctx) => {
-  const { transport, submit, chunk, root } = await setup(ctx)
+it('blocks leaving from approval through the last verified result chunk', async (ctx) => {
+  const { transport, submit, chunk, root, socket, turn } = await setup(ctx)
   const activity = {
     projectPath: root,
     queue: signal([]),
@@ -417,11 +420,23 @@ it('blocks leaving between result chunks and allows switching after the verified
   }
   const blocked = () => chatBlocker(activity, '/other')
   expect(blocked()).toBeUndefined()
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ permission: 'ask', version: 0 })
+  )
+  const approval = submit(
+    { project_id: projectId },
+    socket,
+    `consent-${crypto.randomUUID()}`,
+    'simulation.request_consent'
+  )
+  turn.simulation.peek()?.choose('allow_once')
+  expect(await approval).toMatchObject({ result: { decision: 'allow_once' } })
+  expect(blocked()).toMatch(/simulation/)
   const part = chunk('velocity.obj', 'ab')
   expect(await submit({ ...part, data: btoa('a') })).toMatchObject({
     status: 'succeeded',
   })
-  expect(blocked()).toMatch(/saving simulation results/)
+  expect(blocked()).toMatch(/simulation/)
   expect(await submit({ ...part, offset: 1, data: btoa('b') })).toMatchObject({
     status: 'succeeded',
   })

@@ -244,7 +244,16 @@ export function connectApplication(
           'The originating response or tab is no longer active. Discard this action.'
         )
       if (id === simulationConsentCommand.id) {
-        return consent.request(requestId ?? '', args, isCurrent)
+        const request = consent.request(requestId ?? '', args, isCurrent)
+        const receiver = results.peek()
+        if (!receiver || request instanceof Error) return request
+        // The server can spend minutes computing before the first chunk.
+        // Keep the local project selected while the decision is saved too.
+        const release = receiver.expectResult()
+        const response = await request
+        if (response instanceof Error || response.decision === 'never')
+          release()
+        return response
       }
       if (args.intent === 'standing' && !personal)
         return new ClientCommandError(
@@ -430,7 +439,10 @@ export function connectApplication(
     ...transport,
     accountId: deps.accountId,
     savingResults: computed(() => results.value?.saving.value ?? false),
-    endTurn: consent.endTurn,
+    endTurn() {
+      consent.endTurn()
+      results.peek()?.cancelExpected()
+    },
     // The transport can replace its socket while this turn is still saving.
     async prepareTurn(requestId, conversationId, projectId) {
       results.peek()?.discard()

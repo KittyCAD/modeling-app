@@ -252,7 +252,7 @@ export function ProjectZookeeperConnection({
         return
       }
       output.value = controller
-      const stopCloudPreview = preview.watchCloud(controller.hasPendingWork)
+      const stopPreview = preview.watchPreview(controller.hasPendingWork)
       const stopKey = effect(() => {
         if (!homePrompts) return
         const started = hasStartedConversation(controller)
@@ -262,7 +262,7 @@ export function ProjectZookeeperConnection({
       lifetime.signal.addEventListener(
         'abort',
         () => {
-          stopCloudPreview?.()
+          stopPreview?.()
           stopKey()
           if (!output.peek()) homePrompts?.setActiveKey(undefined)
         },

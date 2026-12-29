@@ -37,8 +37,8 @@ export function createHomeModelReveal(
     return turn?.enqueue
   }
 
-  function watchCloud(busy: ReadonlySignal<boolean>) {
-    if (opening.project.peek().storage?.type !== 'cloud') return
+  function watchPreview(busy: ReadonlySignal<boolean>) {
+    const cloud = opening.project.peek().storage?.type === 'cloud'
     const tabs = registry.optional(workspaceTabsService)
     const sources = registry.optional(projectSourcesService)
     if (!tabs || !sources) return
@@ -46,20 +46,26 @@ export function createHomeModelReveal(
       if (signal.aborted || busy.value) return
       const target = homeModelPreview(tabs, opening)
       if (!target?.canRestore()) return
-      void sources.revision.value
-      void opening.project.value
+      if (cloud) {
+        void sources.revision.value
+        void opening.project.value
+      } else if (turn?.current() || !target.path()) {
+        // A local reply can finish while this presentation is detached.
+        // Only recover a viewer still owned by the earlier presentation.
+        return
+      }
       // A cloud revision can arrive while the first entrypoint read is
       // pending. Serialize the retry behind it instead of dropping it.
       const timer = setTimeout(() => {
         if (signal.aborted || busy.peek() || !target.canRestore()) return
-        if (!turn?.current()) prepare('cloud-entry', busy)
+        if (!turn?.current()) prepare('restore-entry', busy)
         void turn?.restore()
       }, 100)
       return () => clearTimeout(timer)
     })
   }
 
-  return { prepare, watchCloud }
+  return { prepare, watchPreview }
 }
 
 function createTurn(

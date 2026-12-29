@@ -8,6 +8,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createWorkspaceCommands } from '@src/lib/workspaces/registry/clientCommands'
 import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
+import { chatBlocker } from '@src/lib/zookeeper/chatActivity'
 import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
 import { ActivityGroup } from '@src/lib/zookeeper/components/ApplicationActivity'
 import { SimulationSettings } from '@src/lib/zookeeper/components/SimulationSettings'
@@ -136,6 +137,34 @@ async function setup() {
     turn: activity.turn('chat', 'turn'),
   }
 }
+
+it.each(['allow_once', 'always_allow', 'never'] as const)(
+  'protects a local simulation before its first result until the turn ends (%s)',
+  async (decision) => {
+    const { turn, request, response, transport } = await setup()
+    const blocked = () =>
+      chatBlocker(
+        {
+          projectPath: '/manifold',
+          queue: signal([]),
+          hasPendingWork: signal(true),
+          currentConversationId: signal('chat'),
+          awaitingHistorySelection: false,
+          isClearingChat: signal(false),
+          savingResults: transport.savingResults,
+        },
+        '/other'
+      )
+    expect(blocked()).toBeUndefined()
+    const id = request()
+    turn.simulation.peek()?.choose(decision)
+    expect(await response(id)).toMatchObject({ result: { decision } })
+    if (decision === 'never') expect(blocked()).toBeUndefined()
+    else expect(blocked()).toMatch(/simulation/)
+    transport.endTurn?.()
+    expect(blocked()).toBeUndefined()
+  }
+)
 
 it('shows the server parameters only for the pending request', async () => {
   const { catalog, turn, projectId, request, response } = await setup()

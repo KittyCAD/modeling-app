@@ -2302,6 +2302,29 @@ conversation_ids = ["${id}"]
     }
   )
 
+  it('requires a new Resume click if a saved chat reopened without its file', async () => {
+    const { controller, actor, executingEditor, kclManager } = createHarness({
+      scoped: true,
+      initialConversationId: 'earlier',
+    })
+    actor.emit('wait-for-continue-check', {
+      conversationId: 'earlier',
+      conversation: interruptedConversation,
+    })
+    controller.resumeInterruptedTurn()
+    expect(controller.isResumingInterruptedTurn.peek()).toBe(false)
+    expect(controller.hasPendingWork.peek()).toBe(false)
+    executingEditor.value = kclManager
+    await flushPromises()
+    expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+    controller.resumeInterruptedTurn()
+    await vi.waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
+      ).toHaveLength(1)
+    )
+  })
+
   it('keeps manual resume for a turn interrupted before this session', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)

@@ -1140,6 +1140,15 @@ class SessionController implements ZookeeperSessionController {
     ) {
       return
     }
+    if (
+      'projectHost' in this.deps &&
+      !this.projectInputs(this.lastReadyProjectContext)
+    ) {
+      toast.error('Open a file in this project before resuming.', {
+        id: 'zookeeper-file-required',
+      })
+      return
+    }
     this.userStoppedTurn = false
     this.resumeInterruptedTurnPending = true
     this.isResumingInterruptedTurnSignal.value = true
@@ -2042,7 +2051,15 @@ class SessionController implements ZookeeperSessionController {
     }
 
     const context = this.projectInputs(this.lastReadyProjectContext)
-    if (!context) return
+    if (!context) {
+      // An interrupted turn may have lost its file while disconnected.
+      // Selecting a different file must not start a pending resume.
+      if ('projectHost' in this.deps) {
+        this.resumeInterruptedTurnPending = false
+        this.isResumingInterruptedTurnSignal.value = false
+      }
+      return
+    }
     const { live: zdsProject, project, file, path, editor } = context
     const isCurrentProject = () =>
       zdsProject

@@ -126,6 +126,8 @@ function fixture(workspace = newProjectHome, cloud = false) {
   }
   return {
     preview,
+    registry,
+    opening,
     editors,
     groups,
     readFile,
@@ -167,6 +169,45 @@ it('removes only the duplicate on completion', async () => {
   busy.value = false
   await vi.waitFor(() => expect(viewers()).toEqual(original))
 })
+
+it.each(['automatic', 'manually pinned'])(
+  'restores the local assembly on return and respects the %s preview',
+  async (mode) => {
+    const {
+      registry,
+      opening,
+      lifetime,
+      busy,
+      write,
+      viewers,
+      arrangement,
+      locked,
+    } = fixture(homePreview)
+    const original = viewers()
+    await write('body.kcl')
+    const part = viewers().find((item) => !original.includes(item))!
+    if (mode === 'manually pinned') {
+      const lock = arrangement.fileLocks.get(opening, part.id, part.areaId)!
+      arrangement.fileLocks.lock(part, opening, lock.view)
+    }
+    lifetime.abort()
+    busy.value = false
+    expect(locked()).toContain('/car/body.kcl')
+    vi.useFakeTimers()
+    const back = new AbortController()
+    const preview = createHomeModelReveal(registry, opening, back.signal)
+    const stop = preview.watchPreview(busy)
+    try {
+      await vi.runOnlyPendingTimersAsync()
+      if (mode === 'automatic') expect(viewers()).toEqual(original)
+      else expect(locked()).toContain('/car/body.kcl')
+    } finally {
+      stop?.()
+      back.abort()
+      vi.useRealTimers()
+    }
+  }
+)
 
 it('keeps the assembly next to a manually selected wheel', async () => {
   const { write, select, locked, current, busy } = fixture(homePreview)
@@ -216,7 +257,7 @@ it('opens Modeling to the right of chat when cloud geometry syncs after the turn
     true
   )
   main.value = ''
-  const stop = preview.watchCloud(busy)
+  const stop = preview.watchPreview(busy)
   try {
     busy.value = false
     await vi.waitFor(() => expect(viewers()).toHaveLength(0))
@@ -277,7 +318,7 @@ it('retries the cloud assembly after a part has already appeared', async () => {
   )
   vi.useFakeTimers()
   main.value = ''
-  const stop = preview.watchCloud(busy)
+  const stop = preview.watchPreview(busy)
   try {
     await write('body.kcl')
     busy.value = false
