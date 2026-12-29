@@ -566,22 +566,24 @@ describe('Zookeeper session controller', () => {
     )
   })
 
-  it('preserves a prompt queued after a chat switch starts but before the connection reattaches', async () => {
-    const { controller, dependencies, actor } = createHarness({
-      scoped: true,
-      actorContext: { conversationId: 'current', awaitingResponse: true },
-      storeGet: Promise.resolve('current'),
-      savedHistory: ['older', 'current'],
-    })
+  function connectChat(
+    controller: ZookeeperSessionController,
+    dependencies: LegacyZookeeperSessionControllerDependencies
+  ) {
+    let first = true
     const connections = createProjectConnections(new ProjectWriteLocks())
     onTestFinished(() => connections.dispose())
-    const attach = (initialConversationId?: string) =>
+    const attach = (
+      initialConversationId?: string | null,
+      lifetime = new AbortController(),
+      opening: object = dependencies.projectReference
+    ) =>
       connections.connect(
         {
           ...dependencies,
           background: undefined,
           projectHost: {
-            identity: () => dependencies.projectReference,
+            identity: () => opening,
             project: () => dependencies.projectReference,
             activeEditor: () => undefined,
             activeFile: () => undefined,
@@ -591,10 +593,102 @@ describe('Zookeeper session controller', () => {
           refreshOpening: async () => {},
           initialConversationId,
         },
-        () => controller,
-        new AbortController().signal,
+        (inputs) => {
+          if (first) {
+            first = false
+            return controller
+          }
+          return createZookeeperSessionController(inputs)
+        },
+        lifetime.signal,
         () => () => {}
       )
+    return attach
+  }
+
+  it('can open a saved chat after selecting a draft during a slow history read', async () => {
+    const history = Promise.withResolvers<string>()
+    const { controller, dependencies, actor } = createHarness({
+      scoped: true,
+      actorState: 'await',
+      storeGet: history.promise,
+      savedHistory: ['older', 'latest'],
+    })
+    const attach = connectChat(controller, dependencies)
+    await attach()
+    await attach(null)
+    history.resolve('latest')
+    expect(
+      dependencies.conversationStore.clearActiveConversation
+    ).toHaveBeenCalledWith(projectId)
+    await vi.waitFor(() =>
+      expect(controller.conversationIds.peek()).toEqual(['older', 'latest'])
+    )
+    expect(controller.currentConversationId.peek()).toBeUndefined()
+    await attach('older')
+    await vi.waitFor(() =>
+      expect(controller.currentConversationId.peek()).toBe('older')
+    )
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect).map(
+        (event) => event.conversationId
+      )
+    ).toEqual([undefined, 'older'])
+  })
+
+  it.each(['same opening', 'new opening', 'another draft'])(
+    'keeps the explicit saved chat after New Chat only for the same opening (%s)',
+    async (returning) => {
+      const { controller, dependencies } = createHarness({
+        scoped: true,
+        actorState: 'await',
+        savedHistory: ['older', 'latest'],
+      })
+      const attach = connectChat(controller, dependencies)
+      const lifetime = new AbortController()
+      await attach(undefined, lifetime)
+      await vi.waitFor(() =>
+        expect(controller.conversationIds.peek()).toHaveLength(2)
+      )
+      await attach('older', lifetime)
+      await vi.waitFor(() =>
+        expect(controller.isClearingChat.peek()).toBe(false)
+      )
+      expect(controller.currentConversationId.peek()).toBe('older')
+      if (returning === 'another draft') {
+        await attach(null, lifetime)
+        await vi.waitFor(() =>
+          expect(controller.isClearingChat.peek()).toBe(false)
+        )
+      }
+      lifetime.abort()
+      await flushPromises()
+      const actor = new TestActor()
+      actor.setSnapshot('await')
+      managerMocks.create.mockReturnValue(actor)
+      const next = await attach(
+        undefined,
+        new AbortController(),
+        returning === 'new opening' ? {} : dependencies.projectReference
+      )
+      await vi.waitFor(() =>
+        expect(next?.conversationIds.peek()).toEqual(['older', 'latest'])
+      )
+      expect(next).not.toBe(controller)
+      expect(next?.currentConversationId.peek()).toBe(
+        returning === 'same opening' ? 'older' : undefined
+      )
+    }
+  )
+
+  it('preserves a prompt queued after a chat switch starts but before the connection reattaches', async () => {
+    const { controller, dependencies, actor } = createHarness({
+      scoped: true,
+      actorContext: { conversationId: 'current', awaitingResponse: true },
+      storeGet: Promise.resolve('current'),
+      savedHistory: ['older', 'current'],
+    })
+    const attach = connectChat(controller, dependencies)
     await attach()
     const loading = Promise.withResolvers<undefined>()
     const opening = loading.promise.then(() => attach('older'))
@@ -1601,7 +1695,6 @@ describe('Zookeeper session controller', () => {
       actorState: 'await',
       scoped: true,
       savedHistory: ['earlier', 'missing'],
-      resumeConversationId: 'earlier',
     })
     await flushPromises()
     expect(controller.conversationIds.value).toEqual(['earlier', 'missing'])

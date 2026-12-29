@@ -1,4 +1,7 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, vi, onTestFinished } from 'vitest'
+import { createNavigationService } from '@src/lib/navigation/registry/service'
+import { testNavigation } from '@src/test-setup/navigation'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createWorkspaceTabs, historyForTab } from '@src/lib/workspaces/tabs'
 import {
@@ -41,7 +44,7 @@ function fixture() {
       {
         scope: 'project',
         project: { kind: 'local', path },
-        file: 'last.kcl',
+        file: workspace === 'project' ? undefined : 'last.kcl',
       },
       session,
       projects.retain,
@@ -82,6 +85,45 @@ it('retains the Home opening that owns the older saved chat after a background r
   expect(returning.state).toMatchObject({ workspaceTabId: 'home' })
   expect(open('/a', 'home.preview', 'home')).toBe(first)
 })
+
+it.each(['project', 'code', 'modeling'])(
+  'cancels the saved chat when its loading Design tab closes (%s)',
+  async (workspace) => {
+    const { tabs, open } = fixture()
+    onTestFinished(() => tabs.dispose())
+    open('/b', workspace, 'tab:b')
+    open('/a', 'modeling', 'tab:a')
+    const loading = Promise.withResolvers<undefined>()
+    const route = testNavigation(
+      [{ path: '/local/*', loader: () => loading.promise }],
+      { initialEntries: ['/home'] }
+    )
+    onTestFinished(() => route.dispose())
+    const router = createNavigationService()
+    onTestFinished(
+      router.connect(route.navigate, route.navigation.cancelPending)
+    )
+    const actions = createTabActions(
+      tabs,
+      () => router,
+      () => undefined,
+      () => undefined
+    )
+    const { href, state } = chatDestination(
+      tabs,
+      { kind: 'local', path: '/b' },
+      false
+    )
+    const select = vi.fn()
+    const opening = router.navigate(href, { state, onCommit: select })
+    await actions.closeTab('tab:b')
+    loading.resolve(undefined)
+    await opening
+    expect(select).not.toHaveBeenCalled()
+    expect(route.entry.pathname).toBe('/home')
+    expect(tabs.activeId.peek()).toBe('tab:a')
+  }
+)
 
 it('keeps one draft through repeated navigation and distinguishes an ordinary Design tab at the same URL', () => {
   const { tabs } = fixture()

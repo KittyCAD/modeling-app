@@ -378,6 +378,7 @@ class SessionController implements ZookeeperSessionController {
   private activeSubmission: { messageId: string } | undefined
   private lastSavedConversationId: string | undefined
   private lookupLoaded = false
+  private useHistorySelection = true
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
@@ -1128,17 +1129,34 @@ class SessionController implements ZookeeperSessionController {
   }
 
   startConversation() {
+    if (this.selectDuringLookup(undefined)) {
+      void this.clearActiveConversation()
+      return Promise.resolve()
+    }
     return this.switchConversation(undefined)
   }
 
+  private clearActiveConversation() {
+    const projectId = this.projectId
+    if (!projectId || projectId === uuidNIL) return
+    return this.trackPersistence(
+      this.deps.conversationStore.clearActiveConversation(projectId)
+    ).catch(reportRejection)
+  }
+
+  // A visit can select a draft or saved chat after the project mounts but
+  // before history arrives. Keep the read and override just its selection.
+  private selectDuringLookup(conversationId: string | undefined) {
+    if (this.lookupLoaded || !this.active || !('projectHost' in this.deps))
+      return false
+    this.useHistorySelection = false
+    this.savedConversationId = conversationId
+    this.currentConversationIdSignal.value = conversationId
+    return true
+  }
+
   openConversation(conversationId: string) {
-    // The project can mount before the visit commits its chat selection.
-    // Let the pending history read connect to that chat on the first attempt.
-    if (!this.lookupLoaded && this.active && 'projectHost' in this.deps) {
-      this.savedConversationId = conversationId
-      this.currentConversationIdSignal.value = conversationId
-      return Promise.resolve()
-    }
+    if (this.selectDuringLookup(conversationId)) return Promise.resolve()
     if (!this.conversationIdsSignal.peek().includes(conversationId)) {
       return Promise.resolve()
     }
@@ -1183,13 +1201,8 @@ class SessionController implements ZookeeperSessionController {
     this.lastSavedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
 
-    const projectId = this.projectId
     const clearSelection =
-      conversationId === undefined && projectId && projectId !== uuidNIL
-        ? this.trackPersistence(
-            this.deps.conversationStore.clearActiveConversation(projectId)
-          ).catch(reportRejection)
-        : undefined
+      conversationId === undefined ? this.clearActiveConversation() : undefined
 
     let startingFreshConversation = false
     const startFreshConversation = () => {
@@ -1797,6 +1810,7 @@ class SessionController implements ZookeeperSessionController {
     const initial =
       'projectHost' in this.deps ? this.deps.initialConversationId : undefined
     this.savedConversationId = initial ?? undefined
+    this.useHistorySelection = initial === undefined
     this.lastSavedConversationId =
       this.actor.getSnapshot().context.conversationId
 
@@ -1805,7 +1819,7 @@ class SessionController implements ZookeeperSessionController {
         return
       }
       this.lookupLoaded = true
-      if (initial === undefined) this.savedConversationId ??= conversationId
+      if (this.useHistorySelection) this.savedConversationId = conversationId
       if ('projectHost' in this.deps)
         this.currentConversationIdSignal.value =
           this.actor.getSnapshot().context.conversationId ??
@@ -1830,7 +1844,9 @@ class SessionController implements ZookeeperSessionController {
       this.conversationIdsSignal.value = ids
       const resume =
         'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
-      finish(resumeId && resume && ids.includes(resume) ? resume : resumeId)
+      // Only a retained opening can supply a prior selection. A fresh reload
+      // still honors the project's New Chat preference.
+      finish(resume && ids.includes(resume) ? resume : resumeId)
     }
     if (this.deps.background) {
       applyHistory(

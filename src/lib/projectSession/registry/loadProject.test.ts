@@ -236,6 +236,55 @@ describe('local directory loader', () => {
       expect(neighbor.signal.aborted).toBe(true)
     }
   )
+  it.each(['updated', 'retry', 'denied'])(
+    'handles a local file replaced during the return scan (%s)',
+    async (outcome) => {
+      onTestFinished(() => {
+        vi.mocked(getProjectContents).mockReset()
+      })
+      const { app, data, sessions, editors } = await setup()
+      const path = data.contents.path
+      data.contents.children = [
+        { name: 'part.kcl', path: path + '/part.kcl', children: null },
+      ]
+      const original = sessions.openProject(data)
+      const release = sessions.retain(original)
+      if (release instanceof Error) throw release
+      onTestFinished(release)
+      sessions.suspend()
+      const contents = {
+        ...data.contents,
+        children: [
+          { name: 'main.kcl', path: path + '/main.kcl', children: null },
+        ],
+      }
+      const error = new Error(
+        outcome === 'denied' ? 'EACCES' : 'ENOENT: part.kcl'
+      )
+      vi.mocked(getProjectContents).mockImplementationOnce(async () => {
+        if (outcome !== 'retry')
+          sessions.updateProject(original, { ...data, contents })
+        return Promise.reject(error)
+      })
+      if (outcome === 'retry')
+        vi.mocked(getProjectContents).mockResolvedValueOnce(contents)
+      const returning = openProject(app, {
+        source: { type: 'local', path },
+        target: { kind: 'entrypoint', preferredFile: 'part.kcl' },
+        signal: new AbortController().signal,
+      })
+      if (outcome === 'denied') {
+        await expect(returning).rejects.toBe(error)
+        return
+      }
+      await expect(returning).resolves.toBe(original)
+      expect(getProjectContents).toHaveBeenCalledTimes(
+        outcome === 'retry' ? 2 : 1
+      )
+      expect(editors.editors.peek()[0].src.peek()).toBe(path + '/main.kcl')
+    }
+  )
+
   it('preserves background edits when the last owner releases a project during the directory read', async () => {
     const { app, data, sessions } = await setup()
     const retained = sessions.openProject(data)

@@ -4,6 +4,7 @@ import {
   isDesignDraft,
   isHomePreview,
   historyForTab,
+  workspaceIdForTab,
   newWorkspaceTabHistory,
   projectWorkspaceHref,
   workspaceTabHistory,
@@ -76,15 +77,16 @@ export function chatDestination(
   options?: { preservePreview: boolean }
 ) {
   if (!home) {
-    const design = tabs.items
-      .peek()
-      .filter(
-        (tab) =>
-          tab.scope !== 'global' &&
-          matchesChatProject(tab.opening.project.peek(), project) &&
-          new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
-            'modeling'
+    const design = tabs.items.peek().filter((tab) => {
+      const workspace = workspaceIdForTab(tab)
+      return (
+        tab.scope !== 'global' &&
+        matchesChatProject(tab.opening.project.peek(), project) &&
+        (workspace === 'modeling' ||
+          workspace === 'project' ||
+          workspace === 'code')
       )
+    })
     const target =
       design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
     if (target) return { href: target.href, state: historyForTab(target) }

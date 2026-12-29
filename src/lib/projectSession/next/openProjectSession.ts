@@ -1,4 +1,5 @@
 import { batch } from '@preact/signals-core'
+import { isPathNotFoundError } from '@src/lib/desktop'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import { getProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
@@ -78,11 +79,17 @@ export async function openProjectSession(
     // resolving the entrypoint or a link, preserving edits made during the read.
     if (source.type === 'local' && projects.currentSession.peek() !== opening) {
       const previous = opening.project.peek().contents
-      const contents = await getProjectContents(
-        inputs.files,
-        previous.path,
-        signal
-      )
+      const scan = () => getProjectContents(inputs.files, previous.path, signal)
+      const contents = await scan().catch((error: unknown) => {
+        signal.throwIfAborted()
+        if (!isPathNotFoundError(error)) return Promise.reject(error)
+        // A reply can replace a file between readDirectory and stat.
+        // Prefer its published tree, otherwise repeat the interrupted scan once.
+        const latest = opening.project.peek().contents
+        if (latest !== previous || !ownsServices() || opening.signal.aborted)
+          return latest
+        return scan()
+      })
       signal.throwIfAborted()
       if (!ownsServices() || opening.signal.aborted) return 'superseded'
       const latest = opening.project.peek()
