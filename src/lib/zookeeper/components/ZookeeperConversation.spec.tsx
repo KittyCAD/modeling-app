@@ -248,6 +248,43 @@ describe('ZookeeperConversation', () => {
     expect(preview).toBeVisible()
   })
 
+  test('waits for another Send when a file is replaced while dictation finishes', async () => {
+    const audio = mockMicrophone()
+    try {
+      const { prompt, onProcess } = renderComposer([])
+      const original = new File(['old'], 'old.txt')
+      const replacement = new File(['new'], 'new.txt')
+      fireEvent.paste(prompt, { clipboardData: { files: [original] } })
+      fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+      await screen.findByText('Listening for dictation')
+
+      const send = screen.getByRole('button', { name: 'Send' })
+      fireEvent.click(send)
+      await screen.findByText('Finishing dictation')
+      fireEvent.click(screen.getByRole('button', { name: 'Remove old.txt' }))
+      fireEvent.paste(prompt, { clipboardData: { files: [replacement] } })
+      await act(async () => {
+        audio.recognition.onresult?.({
+          resultIndex: 0,
+          results: [{ isFinal: true, 0: { transcript: 'Trace this bracket' } }],
+        })
+        audio.recognition.onend?.()
+      })
+
+      expect(onProcess).not.toHaveBeenCalled()
+      expect(prompt).toHaveValue('Trace this bracket')
+      fireEvent.click(send)
+      expect(onProcess).toHaveBeenCalledOnce()
+      expect(onProcess).toHaveBeenCalledWith('Trace this bracket', undefined, [
+        expect.objectContaining({ name: replacement.name }),
+      ])
+    } finally {
+      discardDictation()
+      audio.restore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   test('leaving dictation keeps the original chat’s prompt and screenshot and ignores late transcripts', async () => {
     const audio = mockMicrophone()
     try {

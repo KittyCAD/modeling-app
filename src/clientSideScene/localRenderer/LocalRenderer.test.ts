@@ -2218,6 +2218,55 @@ describe('local GLB loading', () => {
     }
   })
 
+  it.each(['visible', 'worker', 'export'])(
+    'refreshes surviving solids when an earlier preview is %s at failure',
+    async (phase) => {
+      const worker = stubPreviewWorker()
+      const f = fixture()
+      try {
+        const send = f.manager.engineCommandManager.sendCommand
+        const first =
+          Promise.withResolvers<ReturnType<typeof nativeExportResponse>>()
+        send.mockResolvedValue(nativeExportResponse())
+        if (phase === 'export') send.mockReturnValueOnce(first.promise)
+        f.manager.isExecutingSignal.value = true
+        f.state.nextExecutionPreviewAt = 0
+        const early = f.state.captureExecutionPreview(previewCheckpoint)
+        expect(send).toHaveBeenCalledOnce()
+        if (phase !== 'export') await early
+        if (phase === 'visible') {
+          worker.onmessage?.(previewWorkerResult(worker))
+          expect(f.state.executionPreviewModel).not.toBeNull()
+        }
+        f.state.nextExecutionPreviewAt = performance.now() + 2000
+        await f.state.captureExecutionPreview(previewCheckpoint)
+        expect(send).toHaveBeenCalledOnce()
+        f.manager.execState.engineSceneGeneration = 1
+        f.done(false)
+        if (phase === 'export') {
+          first.resolve(nativeExportResponse())
+          await early
+        }
+        if (phase !== 'visible') worker.onmessage?.(previewWorkerResult(worker))
+        const partial = f.state.executionPreviewModel
+        await vi.waitFor(() =>
+          expect(worker.postMessage).toHaveBeenCalledTimes(2)
+        )
+        expect(send).toHaveBeenCalledTimes(2)
+        worker.onmessage?.(previewWorkerResult(worker))
+        expect(f.state.executionPreviewModel).not.toBeNull()
+        expect(f.state.executionPreviewModel).not.toBe(partial)
+        expect(send).toHaveBeenCalledTimes(2)
+        expect(f.manager.rustContext.export).not.toHaveBeenCalled()
+        expect(f.state.nativePreviewNotice?.textContent).toBe(
+          'Preview only · model update failed'
+        )
+      } finally {
+        f.renderer.dispose()
+      }
+    }
+  )
+
   it('captures surviving geometry for an early failure without requesting final GLTF', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()

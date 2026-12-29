@@ -699,7 +699,8 @@ export const ZookeeperConversationInput = (
       void final
         .then((success) => {
           sending.current = false
-          if (success) submit(draft.text())
+          if (success && draft.attachments() === attachments)
+            submit(draft.text())
         })
         .catch(reportRejection)
       return
