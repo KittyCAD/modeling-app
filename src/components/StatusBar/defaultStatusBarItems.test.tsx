@@ -1,6 +1,6 @@
 import { defaultGlobalStatusBarItems } from '@src/components/StatusBar/defaultStatusBarItems'
 import { isDesktop } from '@src/lib/isDesktop'
-import { getReleaseUrl } from '@src/routes/utils'
+import { getReleaseUrl } from '@src/lib/appVersion'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/isDesktop', () => ({

@@ -13,7 +13,7 @@ import type {
   AutoUpdateReady,
 } from '@src/lib/autoUpdate'
 import { isDesktop } from '@src/lib/isDesktop'
-import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
+import { APP_VERSION, getReleaseUrl } from '@src/lib/appVersion'
 
 export const defaultGlobalStatusBarItems = ({
   appVersion = APP_VERSION,

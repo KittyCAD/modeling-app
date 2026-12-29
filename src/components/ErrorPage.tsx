@@ -13,7 +13,7 @@ import { PATHS } from '@src/lib/navigation/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { refreshPage } from '@src/lib/utils'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import { APP_DOWNLOAD_PATH } from '@src/routes/utils'
+import { APP_DOWNLOAD_PATH } from '@src/lib/appVersion'
 
 const BROWSER_UPDATE_URL = 'https://browser-update.org/update-browser.html'
 const ITERATOR_TO_ARRAY_ERROR = '.toArray is not a function'

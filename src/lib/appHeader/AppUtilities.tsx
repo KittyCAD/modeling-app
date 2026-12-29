@@ -5,7 +5,7 @@ import {
   EnvironmentChip,
   EnvironmentDescription,
 } from '@src/components/environment/Environment'
-import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
+import { APP_VERSION, getReleaseUrl } from '@src/lib/appVersion'
 import { useSignals } from '@preact/signals-react/runtime'
 import { accountMenuItemClassName } from '@src/lib/appHeader/AccountDetailsContext'
 import { AutoUpdateDownloadStatus } from '@src/components/StatusBar/AutoUpdateDownloadStatus'
