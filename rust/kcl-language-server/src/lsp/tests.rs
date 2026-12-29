@@ -1353,7 +1353,14 @@ fn ground(): Plane {}
 fn count(p: number) {}
 fn unknown(p: UnknownType) {}
 fn function(p: fillet) {}
-fn variant(p: view::Projection::Perspective) {}"#;
+fn variant(p: view::Projection::Perspective) {}
+fn coordinates(p: [number; 3]) {}
+fn values(): [number] {}
+fn lengths(p: [[number(mm); 2]; 3]) {}
+fn orientations(): [view::Orientation; 2+] {}
+fn parts(p: [Solid]) {}
+fn unknowns(): [UnknownType] {}
+fn functions(p: [fillet]) {}"#;
     let open = did_open_params(code);
     let uri = open.text_document.uri.clone();
     server.did_open(open).await;
@@ -1366,6 +1373,17 @@ fn variant(p: view::Projection::Perspective) {}"#;
         (5, "UnknownType", None),
         (6, "fillet", None),
         (7, "view::Projection::Perspective", None),
+        (8, "number", Some("A number.")),
+        (8, "3", None),
+        (9, "number", Some("A number.")),
+        (10, "number(mm)", Some("A number.")),
+        (10, "2", None),
+        (10, "3", None),
+        (11, "view::Orientation", Some("A standard camera orientation")),
+        (11, "2+", None),
+        (12, "Solid", Some("A solid is a collection of extruded surfaces.")),
+        (13, "UnknownType", None),
+        (14, "fillet", None),
     ] {
         let start = code.lines().nth(line as usize).unwrap().find(name).unwrap() as u32;
         let end = start + name.len() as u32;
