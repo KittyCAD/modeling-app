@@ -987,6 +987,7 @@ async fn inner_pattern_circular_2d(
     let starting_sketches = sketch_set;
 
     if args.ctx.context_type == crate::execution::ContextType::Mock {
+        pattern_check_instances(instances, args.source_range)?;
         return Ok(starting_sketches);
     }
     let center = center.unwrap_or(POINT_ZERO_ZERO);
@@ -1402,6 +1403,31 @@ patterned = patternLinear2d({input}, instances = 2, distance = 20mm, axis = X)
         let result = ctx.run_mock(&program, &crate::execution::MockConfig::default()).await;
         ctx.close().await;
         result
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pattern_circular_2d_mock_requires_at_least_one_instance() {
+        let code = |instances| {
+            format!(
+                r#"@settings(kclVersion = "3.0")
+sk = sketch(on = XY) {{
+  c = circle(start = [6mm, 0mm], center = [5mm, 0mm])
+}}
+profile = region(segments = [sk.c])
+patterned = patternCircular2d(profile, instances = {instances})
+"#
+            )
+        };
+
+        let outcome = run_mock(&code(1)).await.unwrap();
+        assert_eq!(
+            outcome.variables.get("patterned").unwrap(),
+            outcome.variables.get("profile").unwrap()
+        );
+
+        let error = run_mock(&code(0)).await.unwrap_err();
+        assert!(matches!(error.error, KclError::Semantic { .. }));
+        assert_eq!(error.error.message(), MUST_HAVE_ONE_INSTANCE);
     }
 
     #[tokio::test(flavor = "multi_thread")]
