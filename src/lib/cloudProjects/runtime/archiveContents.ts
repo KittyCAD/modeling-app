@@ -19,18 +19,16 @@ export const PROJECT_ARCHIVE_LIMITS: ProjectArchiveLimits = {
   maxEntries: 10_000,
 }
 
-export function validateProjectSize(count: number, bytes: number) {
-  if (count > PROJECT_ARCHIVE_LIMITS.maxEntries)
-    return new Error('Project upload exceeds the file count limit.')
-  if (bytes > PROJECT_ARCHIVE_LIMITS.maxBytes)
-    return new Error('Project upload exceeds the size limit.')
-}
-
 export function validateProjectUpload(files: readonly ProjectArchiveFile[]) {
-  return validateProjectSize(
-    files.length,
-    files.reduce((sum, file) => sum + file.data.byteLength, 0)
-  )
+  if (files.length > PROJECT_ARCHIVE_LIMITS.maxEntries)
+    return new Error('Project upload exceeds the file count limit.')
+  let bytes = 0
+  for (const file of files) {
+    bytes += file.data.byteLength
+    if (bytes > PROJECT_ARCHIVE_LIMITS.maxBytes)
+      return new Error('Project upload exceeds the size limit.')
+  }
+  return undefined
 }
 
 export function isSafeProjectArchivePath(path: string) {

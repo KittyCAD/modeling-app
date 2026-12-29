@@ -140,7 +140,6 @@ export async function importDroppedFiles({
     lastProgress = now
     onProgress({ stage, done, total: files.length })
   }
-  // Inspect sizes before reading bytes or entering the project's save queue.
   progress('Checking', 0)
   const handles = await readFiles(
     files.length,
@@ -152,11 +151,7 @@ export async function importDroppedFiles({
   const relativePath = ({ directory, name }: DroppedFile) =>
     fsZds.relative(root, fsZds.join(directory, name)).replaceAll('\\', '/')
   const error = storage?.validateImport?.(
-    handles.flatMap((file, index) =>
-      file
-        ? [{ relativePath: relativePath(files[index]), size: file.size }]
-        : []
-    )
+    files.map((file) => ({ relativePath: relativePath(file) }))
   )
   if (error) return Promise.reject(error)
   const write = async (operations: FileOperationsRegistryService) => {

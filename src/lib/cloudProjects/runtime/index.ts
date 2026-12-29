@@ -36,8 +36,6 @@ import type {
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
-import { validateProjectSize } from '@src/lib/cloudProjects/runtime/archiveContents'
-import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { isOffline } from '@src/lib/networkStatus'
 
 const offlineError = () =>
@@ -1224,35 +1222,6 @@ export function createCloudProjectRuntime(
       )
         return
       return String(project.remote.revision)
-    },
-    validateImport: (
-      id: string,
-      files: readonly { relativePath: string; size: number }[]
-    ) => {
-      if (
-        files.some(
-          ({ relativePath }) =>
-            relativePath === CLOUD_DIRECTORIES_FILE ||
-            relativePath.startsWith(CLOUD_DIRECTORIES_FILE + '/')
-        )
-      )
-        return new Error(
-          `${CLOUD_DIRECTORIES_FILE} is reserved for project folders. Rename it before importing.`
-        )
-      const current = opened.get(id)?.remote.files ?? []
-      const bytes =
-        current.reduce((sum, file) => sum + file.byte_size, 0) +
-        files.reduce((sum, file) => sum + file.size, 0)
-      const error = validateProjectSize(current.length + files.length, bytes)
-      if (error) return error
-      const base = (config().baseUrl || withAPIBaseURL('')).replace(/\/+$/, '')
-      if (base !== 'https://api.dev.zoo.dev' && base !== 'https://api.zoo.dev')
-        return
-      // The hosted ingress limits the entire multipart request, including unchanged files.
-      if (bytes >= 100 * 1024 * 1024)
-        return new Error(
-          'The whole project exceeds the 100 MiB cloud upload limit. Import fewer files or use a directory library on desktop.'
-        )
     },
     isReadOnlyProject: (id: string) =>
       opened.get(id)?.remote.access?.can_edit === false,
