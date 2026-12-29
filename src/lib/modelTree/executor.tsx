@@ -52,7 +52,7 @@ export function createIfcExecutor(
     id: 'kcl.model-tree',
     matches: ({ languageId }) => languageId === 'kcl',
     revision: (executor) =>
-      documents.get(executor.editor)?.view.execution.value.result,
+      documents.get(executor.editor)?.view.currentResult.value,
     async execute(
       contents: string,
       { editor, signal, src }: ExecutorRunContext
@@ -126,17 +126,11 @@ export function createIfcExecutor(
       let last: KclViewExecutionState['result']
       cleanup.onDispose(
         effect(() => {
-          const state = view.execution.value
-          if (
-            state.running ||
-            state.stale ||
-            state.error ||
-            !state.result ||
-            state.result === last
-          ) {
+          const result = view.currentResult.value
+          if (!result || result === last) {
             return
           }
-          last = state.result
+          last = result
           untracked(() => void view.executor.run(capability))
         })
       )

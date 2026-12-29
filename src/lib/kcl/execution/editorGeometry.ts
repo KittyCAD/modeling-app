@@ -1,4 +1,4 @@
-import { effect, untracked } from '@preact/signals-core'
+import { computed, effect, untracked } from '@preact/signals-core'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { ExecutorsService } from '@src/lib/executors/registry/contract'
@@ -164,6 +164,16 @@ export function createReadOnlyGeometry({
     onDispose(attachRender(editor, render))
     return {
       execution: viewExecution.state,
+      currentResult: computed(() => {
+        const state = viewExecution.state.value
+        return !state.running &&
+          !state.stale &&
+          !state.error &&
+          state.result &&
+          geometry.runtimeFor(state.result)
+          ? state.result
+          : undefined
+      }),
       session,
       executor,
       runtimeFor: geometry.runtimeFor,

@@ -104,6 +104,36 @@ async function setup() {
   return { resource, registry, editors, editor, kcl, wasm, token }
 }
 
+it('invalidates the shared tree when a runtime refresh fails with unchanged KCL', async () => {
+  const { registry, editors, editor, resource } = await setup()
+  requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  const executor = registry.required(executorsService).executors.peek()[0]
+  const capability = registry
+    .get(executorCapabilityFacet)
+    .find((c) => c.id === 'kcl.model-tree')
+  assert.isDefined(capability)
+  const result = executor.result(capability)
+  await vi.waitFor(() => expect(result.peek().stale).toBe(false))
+  const previous = result.peek().data
+  expect(previous).toBeDefined()
+  vi.mocked(resource.runtime.execute).mockRejectedValueOnce(
+    new Error('Failed to execute KCL')
+  )
+  resource.runtime.executionRevision.value++
+  await vi.waitFor(() =>
+    expect(resource.runtime.execute).toHaveBeenCalledTimes(2)
+  )
+  expect(result.peek().stale).toBe(true)
+  expect(result.peek().running).toBe(false)
+  const capture = registry
+    .get(executorCapabilityFacet)
+    .find((c) => c.id === 'kcl.execution')
+  assert.isDefined(capture)
+  await executor.run(capture)
+  await vi.waitFor(() => expect(result.peek().stale).toBe(false))
+  expect(result.peek().data).not.toBe(previous)
+})
+
 it('stops live geometry before registry teardown removes its inputs', async () => {
   const { registry, editors, editor, resource } = await setup()
   requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
