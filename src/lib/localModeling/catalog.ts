@@ -24,6 +24,7 @@ type Argument = {
   name: string
   value: ValueKind
   evidence?: RegExp
+  rejectEvidence?: RegExp
 }
 
 type CommandDefinition = {
@@ -107,6 +108,17 @@ export function commandDefinition(
   command: LocalModelingCommand
 ): CommandDefinition {
   return localCommandCatalog[command]
+}
+
+export function eligibleArguments(
+  command: LocalModelingCommand,
+  input: string
+) {
+  return commandDefinition(command).arguments.filter(
+    (argument) =>
+      (!argument.evidence || argument.evidence.test(input)) &&
+      !argument.rejectEvidence?.test(input)
+  )
 }
 
 export function findRequestValue(
