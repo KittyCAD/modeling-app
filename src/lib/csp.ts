@@ -117,6 +117,7 @@ const readApiSubdomainForCsp = async (domain?: string) => {
 const buildCsp = (domain?: string, apiSubdomain?: string) => {
   const connectSources = uniqueSources([
     "'self'",
+    'zoo-mini-model:',
     'https://plausible.corp.zoo.dev',
     domain ? `https://api.${domain}` : undefined,
     domain ? `wss://api.${domain}` : undefined,
