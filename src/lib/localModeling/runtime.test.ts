@@ -66,6 +66,40 @@ test('uses the local model to propose a command, parameter, and scope', async ()
   ).toMatchObject({ required: ['argument', 'value', 'scope'] })
 })
 
+test.each([
+  ['Make the selected body blue', 'color'],
+  ['Set backface color of this body to blue', 'backfaceColor'],
+])('limits Appearance arguments for %s', async (request, argument) => {
+  window.electron = undefined
+  createChatCompletion
+    .mockResolvedValueOnce({
+      choices: [{ message: { content: '{"command":"Appearance"}' } }],
+    })
+    .mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              argument,
+              value: 'blue',
+              scope: 'selected',
+            }),
+          },
+        },
+      ],
+    })
+  const { prepareLocalModelingIntent } = await import(
+    '@src/lib/localModeling/runtime'
+  )
+
+  await prepareLocalModelingIntent(request)
+
+  expect(
+    createChatCompletion.mock.calls[1][0].response_format.json_schema.schema
+      .properties.argument.enum
+  ).toEqual([argument])
+})
+
 test('skips the parameter pass when the local model rejects an operation', async () => {
   window.electron = undefined
   createChatCompletion.mockResolvedValueOnce({

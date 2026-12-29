@@ -1,5 +1,6 @@
 import {
   commandDefinition,
+  eligibleArguments,
   localCommandCatalog,
   type LocalModelingCommand,
 } from '@src/lib/localModeling/catalog'
@@ -28,7 +29,7 @@ function commandSchema(input: string) {
 function parameterSchema(command: LocalModelingCommand, input: string) {
   const definition = commandDefinition(command)
   const extra =
-    command === 'Rotate'
+    definition.axisRelation === 'around'
       ? { axis: { type: 'string', enum: ['X', 'Y', 'Z'] } }
       : definition.namedTarget
         ? { targetName: { type: 'string' } }
@@ -38,7 +39,9 @@ function parameterSchema(command: LocalModelingCommand, input: string) {
     properties: {
       argument: {
         type: 'string',
-        enum: definition.arguments.map((argument) => argument.name),
+        enum: eligibleArguments(command, input).map(
+          (argument) => argument.name
+        ),
       },
       value: { type: 'string' },
       scope: {
@@ -148,12 +151,13 @@ export async function prepareLocalModelingIntent(
     }
     if (!parsedParameters || typeof parsedParameters !== 'object') return ''
     const proposal = parsedParameters as Record<string, unknown>
+    const definition = commandDefinition(command)
     const keys = [
       'argument',
       'value',
       'scope',
-      ...(command === 'Rotate' ? ['axis'] : []),
-      ...(commandDefinition(command).namedTarget ? ['targetName'] : []),
+      ...(definition.axisRelation === 'around' ? ['axis'] : []),
+      ...(definition.namedTarget ? ['targetName'] : []),
     ]
     if (
       Object.keys(proposal).length !== keys.length ||
@@ -165,13 +169,13 @@ export async function prepareLocalModelingIntent(
       parameters: {
         argument: proposal.argument,
         value: proposal.value,
-        ...(command === 'Rotate' ? { axis: proposal.axis } : {}),
+        ...(definition.axisRelation === 'around'
+          ? { axis: proposal.axis }
+          : {}),
       },
       target: {
         scope: proposal.scope,
-        ...(commandDefinition(command).namedTarget
-          ? { name: proposal.targetName }
-          : {}),
+        ...(definition.namedTarget ? { name: proposal.targetName } : {}),
       },
     })
   } finally {

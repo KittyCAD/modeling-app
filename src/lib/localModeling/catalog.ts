@@ -24,6 +24,7 @@ type Argument = {
   name: string
   value: ValueKind
   evidence?: RegExp
+  rejectEvidence?: RegExp
 }
 
 type CommandDefinition = {
@@ -32,11 +33,13 @@ type CommandDefinition = {
   parameterGuidance: string
   evidence: RegExp
   target: RegExp
+  rejectEvidence?: RegExp
   arguments: readonly Argument[]
   selection?: { name: string; label: string }
   applyingState?: string
   axisRelation?: 'along' | 'around'
   namedTarget?: true
+  unselectedEvidence?: RegExp
 }
 
 const body = /\b(this|selected|body|part|solid|object|it)\b/i
@@ -94,6 +97,7 @@ export const localCommandCatalog = {
         name: 'color',
         value: 'color',
         evidence: /\b(colou?r|paint|make|turn|set|change)\b/i,
+        rejectEvidence: /\b(backface|metalness|roughness|opacity)\b/i,
       },
       {
         name: 'backfaceColor',
@@ -106,6 +110,7 @@ export const localCommandCatalog = {
     ],
     selection: { name: 'objects', label: 'solids' },
     applyingState: 'Applying appearance',
+    unselectedEvidence: /\b(model|opacity|roughness|metalness|backface)\b/i,
   },
   Chamfer: {
     description: 'Bevel selected edges by a symmetric length.',
@@ -114,6 +119,7 @@ export const localCommandCatalog = {
       'Copy the explicit bevel length to value. Use argument "length" and scope "selected". Example: Bevel these edges by 2 mm -> {"argument":"length","value":"2 mm","scope":"selected"}.',
     evidence: /\b(chamfer|bevel)\b/i,
     target: edge,
+    rejectEvidence: /\b(angle|asymmetric|second)\b/i,
     arguments: [{ name: 'length', value: 'length' }],
     selection: { name: 'selection', label: 'edges' },
     applyingState: 'Applying chamfer',
@@ -123,7 +129,7 @@ export const localCommandCatalog = {
       'Create a parallel construction plane at a signed distance from a selected plane or face.',
     example: 'Offset this plane by -10 mm -> Offset plane, offset, -10 mm',
     parameterGuidance:
-      'Copy the signed offset length to value. Use argument "offset" and scope "selected". Example: Offset this plane by -10 mm -> {"argument":"offset","value":"-10 mm","scope":"selected"}.',
+      'Copy the signed offset length to value exactly, preserving its unit; never convert inches to millimeters. Use argument "offset" and scope "selected". Examples: Offset this plane by -10 mm -> {"argument":"offset","value":"-10 mm","scope":"selected"}; Offset the selected plane 0.25 in -> {"argument":"offset","value":"0.25 in","scope":"selected"}.',
     evidence: /\boffset\b/i,
     target: /\b(plane|face)\b/i,
     arguments: [{ name: 'offset', value: 'signedLength' }],
@@ -194,6 +200,17 @@ export function commandDefinition(
   command: LocalModelingCommand
 ): CommandDefinition {
   return localCommandCatalog[command]
+}
+
+export function eligibleArguments(
+  command: LocalModelingCommand,
+  input: string
+) {
+  return commandDefinition(command).arguments.filter(
+    (argument) =>
+      (!argument.evidence || argument.evidence.test(input)) &&
+      !argument.rejectEvidence?.test(input)
+  )
 }
 
 export function findRequestValue(

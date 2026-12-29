@@ -1,5 +1,6 @@
 import {
   commandDefinition,
+  eligibleArguments,
   findRequestValue,
   localCommandCatalog,
   namedTarget,
@@ -68,14 +69,17 @@ export function possibleLocalModelingCommands(
     Object.keys(localCommandCatalog) as LocalModelingCommand[]
   ).filter((command) => {
     const definition = commandDefinition(command)
-    if (!definition.evidence.test(input) || !definition.target.test(input))
+    if (
+      !definition.evidence.test(input) ||
+      !definition.target.test(input) ||
+      definition.rejectEvidence?.test(input)
+    )
       return false
     if (command === 'Appearance' && /\b(face|edge)\b/i.test(input)) return false
     if (definition.namedTarget && !namedTarget(input)) return false
     if (definition.axisRelation && !requestAxis(input, definition.axisRelation))
       return false
-    return definition.arguments.some((argument) => {
-      if (argument.evidence && !argument.evidence.test(input)) return false
+    return eligibleArguments(command, input).some((argument) => {
       return findRequestValue(input, argument.value) !== undefined
     })
   })
@@ -89,12 +93,11 @@ export function isLocalModelingCandidate(
 ): boolean {
   const command = possibleLocalModelingCommands(input)[0]
   if (command === 'unsupported') return false
+  const definition = commandDefinition(command)
   return (
     hasSelection ||
-    command === 'parameter.edit' ||
-    (command === 'Appearance' && /\bmodel\b/i.test(input)) ||
-    (command === 'Appearance' &&
-      /\b(opacity|roughness|metalness)\b/i.test(input))
+    definition.namedTarget ||
+    definition.unselectedEvidence?.test(input) === true
   )
 }
 
@@ -132,31 +135,21 @@ export function interpretLocalModelingResponse(
     return { status: 'unsupported', reason: unsupportedReason }
 
   const definition = commandDefinition(candidate)
-  const argument = definition.arguments.find(
+  const argument = eligibleArguments(candidate, input).find(
     (item) => item.name === parameters.argument
   )
-  if (!argument || (argument.evidence && !argument.evidence.test(input)))
-    return { status: 'unsupported', reason: unsupportedReason }
-  if (
-    candidate === 'Appearance' &&
-    argument.name === 'color' &&
-    /\b(backface|metalness|roughness|opacity)\b/i.test(input)
-  )
-    return { status: 'unsupported', reason: unsupportedReason }
-  if (candidate === 'Chamfer' && /\b(angle|asymmetric|second)\b/i.test(input))
-    return { status: 'unsupported', reason: unsupportedReason }
+  if (!argument) return { status: 'unsupported', reason: unsupportedReason }
 
   const expectedValue = findRequestValue(input, argument.value)
   const proposedValue = normalizeProposedValue(parameters.value, argument.value)
   if (!expectedValue || proposedValue !== expectedValue)
     return { status: 'unsupported', reason: unsupportedReason }
 
-  const expectedScope =
-    candidate === 'parameter.edit'
-      ? 'named'
-      : candidate === 'Appearance' && /\bmodel\b/i.test(input)
-        ? 'model'
-        : 'selected'
+  const expectedScope = definition.namedTarget
+    ? 'named'
+    : candidate === 'Appearance' && /\bmodel\b/i.test(input)
+      ? 'model'
+      : 'selected'
   const scopeIsSafe =
     target.scope === expectedScope ||
     (candidate === 'Appearance' &&
@@ -171,7 +164,7 @@ export function interpretLocalModelingResponse(
   const expectedParameterKeys = [
     'argument',
     'value',
-    ...(candidate === 'Rotate' ? ['axis'] : []),
+    ...(definition.axisRelation === 'around' ? ['axis'] : []),
   ]
   const expectedTargetKeys = [
     'scope',
@@ -182,9 +175,9 @@ export function interpretLocalModelingResponse(
     !expectedParameterKeys.every((key) => Object.hasOwn(parameters, key)) ||
     Object.keys(target).length !== expectedTargetKeys.length ||
     !expectedTargetKeys.every((key) => Object.hasOwn(target, key)) ||
-    (candidate === 'Translate' &&
+    (definition.axisRelation === 'along' &&
       parameters.argument !== axis?.toLowerCase()) ||
-    (candidate === 'Rotate' && parameters.axis !== axis) ||
+    (definition.axisRelation === 'around' && parameters.axis !== axis) ||
     (definition.namedTarget && target.name !== targetName)
   )
     return { status: 'unsupported', reason: unsupportedReason }
@@ -196,7 +189,7 @@ export function interpretLocalModelingResponse(
       argument: parameters.argument,
       expression: proposedValue,
       scope: expectedScope,
-      ...(candidate === 'Rotate' && axis ? { axis } : {}),
+      ...(definition.axisRelation === 'around' && axis ? { axis } : {}),
       ...(targetName ? { targetName } : {}),
     },
   }
