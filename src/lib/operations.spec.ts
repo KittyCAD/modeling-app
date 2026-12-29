@@ -819,6 +819,49 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
       expect(argDefaultValues.length?.valueText).toBe('10')
     })
 
+    it('keeps the length unit and symmetry when Rotate reformats the call', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const original = `@settings(kclVersion = "4.0-preview")
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 25mm, symmetric = true)`
+      const { operations, artifactGraph } = await enginelessExecutor(
+        assertParse(original, instance),
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'extrude'
+      )
+      if (!operation) {
+        throw new Error('Missing extrusion')
+      }
+
+      const cached = structuredClone(operation)
+      const code =
+        original.replace('25mm, symmetric', ' 25mm,\n  symmetric') +
+        '\nrotate(body, axis = X, angle = 45deg)'
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        ast: assertParse(code, instance),
+        artifactGraph,
+        rustContext,
+      })
+      if (isErr(edit)) {
+        throw edit
+      }
+      expect(edit).toMatchObject({
+        type: 'Find and select command',
+        data: {
+          name: 'Extrude',
+          argDefaultValues: { length: { valueText: '25mm' }, symmetric: true },
+        },
+      })
+      expect(operation).toEqual(cached)
+    })
+
     it('preserves draftAngle in the command defaults', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
       const code =
