@@ -220,6 +220,7 @@ fn substitute_sketch_var(
         KclValue::GdtAnnotation { .. } => Ok(value),
         KclValue::CameraView { .. } => Ok(value),
         KclValue::NamedView { .. } => Ok(value),
+        KclValue::AssemblyDefinition { .. } => Ok(value),
         KclValue::Sheet { .. } => Ok(value),
         KclValue::AnchorOrientation { .. } => Ok(value),
         KclValue::Block { .. } => Ok(value),

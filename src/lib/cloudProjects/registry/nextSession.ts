@@ -1,3 +1,4 @@
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import {
   EditableCopyButton,
   getEditableCopyAction,
@@ -36,9 +37,12 @@ import {
   type AppHeaderItemProps,
 } from '@src/lib/appHeader/registry/contract'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
+import { AquariumAction } from '@src/lib/cloudProjects/next/AquariumAction'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { selectedShell } from '@src/lib/navigation/selection'
+import { projectRoute } from '@src/lib/navigation/paths'
+import { AQUARIUM_VERSION } from '@src/lib/constants'
 import { isOffline } from '@src/lib/networkStatus'
 import { reportRejection } from '@src/lib/trap'
 
@@ -85,16 +89,41 @@ const extension = factory({
         return opening.project.value.storage?.type === 'cloud'
       return cloudProject.value
     }
-    function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
-      useSignals()
-      const header = useContext(ProjectHeaderSessionContext)
-      const project = header
-        ? header.session.project.value
-        : observed.projects.current.value?.currentProject.value
-      const id = project?.storage?.projectId
+    const className = getActionButtonClasses({ variant: 'accent', size: 'sm' })
+    const readOnlyAction = computed(() => {
+      const session = observed.projects.current.value?.currentSession.value
+      const project = session?.project.value
       const cloud = observed.cloud.current.value
-      if (!project || !id || !cloud) return null
-      if (!project.metadata.readWriteAccess) {
+      if (!project || !cloud) return null
+      const { version } = project
+      if (
+        version?.versionId === AQUARIUM_VERSION &&
+        version.origin.type === 'cloud'
+      ) {
+        const router = observed.router.current.value
+        if (!router) return null
+        return createElement(AquariumAction, {
+          key: project.contents.path,
+          className,
+          cloud,
+          projectId: version.origin.projectId,
+          onOpen: () => router.navigate(projectRoute(version.origin)),
+          onCopy: async () => {
+            const selection = router.selection.peek()
+            const { id } = await cloud.copyPublishedProject(project)
+            if (
+              observed.projects.current.peek()?.currentSession.peek() !==
+                session ||
+              router.selection.peek() !== selection
+            )
+              return
+            await router.navigate(
+              projectRoute({ type: 'cloud', projectId: id })
+            )
+          },
+        })
+      }
+      if (project.storage && !project.metadata.readWriteAccess) {
         const onClick = getEditableCopyAction(
           findHomeProjectByPath(observed.entries.value, project.contents.path),
           observed.commands.current.value,
@@ -103,10 +132,25 @@ const extension = factory({
         if (onClick)
           return createElement(EditableCopyButton, { onClick, className })
       }
+      return null
+    })
+    const placement = computed<'start' | 'end'>(() =>
+      readOnlyAction.value ? 'end' : 'start'
+    )
+    function CloudStatusHeaderItem(props: AppHeaderItemProps) {
+      useSignals()
+      const header = useContext(ProjectHeaderSessionContext)
+      const session = observed.projects.current.value?.currentSession.value
+      if (header && header.session !== session) return null
+      const action = readOnlyAction.value
+      if (action) return action
+      const id = session?.project.value.storage?.projectId
+      const cloud = observed.cloud.current.value
+      if (!id || !cloud) return null
       const editor = header?.activeEditor
       const status = cloud.saves.value.get(id)?.state
       const dirty =
-        project.metadata.readWriteAccess &&
+        session?.project.value.metadata.readWriteAccess &&
         editor?.src.value &&
         observed.saving.current.value?.state(editor).value.dirty
       return createElement(CloudProjectStatus, {
@@ -115,7 +159,7 @@ const extension = factory({
           void cloud.retry(id).catch(reportRejection)
         },
         offline: offline.value,
-        className,
+        className: props.className,
       })
     }
     return {
@@ -159,7 +203,7 @@ const extension = factory({
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
           requires: projectHeaderControls,
-          workspacePlacement: 'start' as const,
+          workspacePlacement: placement.value,
           order: 20,
           Component: CloudStatusHeaderItem,
         })),

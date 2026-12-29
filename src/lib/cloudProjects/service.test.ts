@@ -289,6 +289,24 @@ describe('memory cloud storage', () => {
     }
   )
 
+  it('keeps the save state on a local name collision', async () => {
+    const { storage } = setup()
+    const root = await storage.openProject('one')
+    const file = posix.join(root, 'main.kcl')
+    const other = posix.join(root, 'other.kcl')
+    await storage.operations.createFile(other, 'other')
+    const saved = storage.saves.value.get('one')
+    vi.mocked(api.updateRemoteProject).mockClear()
+
+    await expect(storage.operations.rename(file, other)).rejects.toMatchObject({
+      _tag: 'FileAlreadyExists',
+    })
+    expect(storage.saves.value.get('one')).toEqual(saved)
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+    expect(await readTextFile(storage.operations, file)).toBe('original')
+    expect(await readTextFile(storage.operations, other)).toBe('other')
+  })
+
   it('retains failed edits in memory and retries with the acknowledged revision', async () => {
     const { storage } = setup()
     const root = await storage.openProject('one')
@@ -300,7 +318,12 @@ describe('memory cloud storage', () => {
     ).rejects.toMatchObject({
       cause: expect.objectContaining({ message: 'Conflict' }),
     })
-    expect(storage.saves.value.get('one')?.state).toBe('failed')
+    const failed = storage.saves.value.get('one')
+    expect(failed?.state).toBe('failed')
+    await expect(
+      storage.operations.createFile(posix.join(root, 'main.kcl'), 'other')
+    ).rejects.toMatchObject({ _tag: 'FileAlreadyExists' })
+    expect(storage.saves.value.get('one')).toBe(failed)
     expect(
       await readTextFile(storage.operations, posix.join(root, 'main.kcl'))
     ).toBe('unsaved')

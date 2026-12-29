@@ -5,7 +5,7 @@ import { runtimeService } from '@src/registry/contracts/runtime'
 import { observeService } from '@src/registry/inputs'
 import { createHistory } from '@src/lib/notifications/history'
 import { createNotifications } from '@src/lib/notifications/notifications'
-import { toastPresenter } from '@src/lib/notifications/toastPresenter'
+import { notificationPresenter } from '@src/lib/notifications/notificationPresenter'
 import {
   notificationsService,
   notificationHistoryService,
@@ -48,7 +48,7 @@ export const notificationHistory = factory({
 export const notificationPublisher = factory({
   dependencies: { history: observeService(notificationHistoryService) },
   create: ({ history }) => {
-    const publisher = createNotifications(toastPresenter)
+    const publisher = createNotifications(notificationPresenter)
     return {
       items: [provide(notificationsService, publisher.notifications)],
       start: () =>
