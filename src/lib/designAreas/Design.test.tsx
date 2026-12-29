@@ -351,6 +351,17 @@ function projectAction(name: string) {
   return screen.getByRole('menuitem', { name })
 }
 
+it('opens project actions on right-click without selecting or opening the project', async () => {
+  render(
+    <TestNavigation>
+      <Projects />
+    </TestNavigation>
+  )
+  fireEvent.contextMenu(screen.getByRole('button', { name: /Bearing/ }))
+  expect(await screen.findByRole('menuitem', { name: 'Convert' })).toBeEnabled()
+  expect(tabStore.openProject).not.toHaveBeenCalled()
+})
+
 it('opens the selected project in its library from the actions menu', async () => {
   const user = userEvent.setup()
   render(
@@ -362,7 +373,12 @@ it('opens the selected project in its library from the actions menu', async () =
   await user.click(projectActionsMenu())
   expect(
     screen.getAllByRole('menuitem').map((item) => item.textContent)
-  ).toEqual(['Rename Project', 'Manage in Libraries...', 'Delete Project'])
+  ).toEqual([
+    'Convert',
+    'Rename Project',
+    'Manage in Libraries...',
+    'Delete Project',
+  ])
   await user.click(
     screen.getByRole('menuitem', { name: 'Manage in Libraries...' })
   )

@@ -9,7 +9,7 @@ import {
   PROJECT_ARCHIVE_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { useStepConversion } from '@src/lib/zookeeper/stepConversion'
+import { useStepConversionCommand } from '@src/lib/zookeeper/stepConversion'
 import { selectedShell } from '@src/lib/navigation/selection'
 import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
 import {
@@ -33,10 +33,58 @@ export function useProjectNativeMenu(
   session: OpenProjectSession,
   active: EditorAreaGroup | undefined
 ) {
-  const convertStep = useStepConversion(() => inputs.auth.peek())
   const isCurrent = () =>
     !session.signal.aborted &&
     inputs.projects.peek().currentSession.peek() === session
+  const convertStep = useStepConversionCommand(
+    inputs.commands.value,
+    () => inputs.auth.peek(),
+    () => {
+      if (!isCurrent()) return
+      if (!session.project.peek().metadata.readWriteAccess) {
+        toast.error(
+          'Make an editable copy of this project to convert STEP files.'
+        )
+        return
+      }
+      const chat = inputs.conversation.prompts.peek()?.forProject(session)
+      if (!chat) {
+        toast.error('Zookeeper is unavailable in this project.')
+        return
+      }
+      const tab = inputs.tabs.peek()?.activeId.peek()
+      return {
+        signal: session.signal,
+        isCurrent: () =>
+          isCurrent() &&
+          session.project.peek().metadata.readWriteAccess &&
+          inputs.tabs.peek()?.activeId.peek() === tab,
+        start: async (text, file) => {
+          const controller = inputs.conversation.connections
+            .peek()
+            ?.forPath(session.project.peek().contents.path)
+          if (!controller)
+            return Promise.reject(
+              new Error('Zookeeper is unavailable in this project.')
+            )
+          const problem = chat.reveal()
+          if (problem) return Promise.reject(problem)
+          const mode = inputs.settings.peek().current.peek().app.zookeeperMode
+          const homeMode =
+            inputs.tabs.peek()?.selection.peek()?.workspace.id ===
+            'home.preview'
+              ? inputs.conversation.homeReasoning.peek()
+              : undefined
+          await controller.startConversation({
+            text,
+            mode: homeMode ?? mode.project ?? mode.user,
+            attachments: [file],
+          })
+          return true
+        },
+      }
+    }
+  )
   useMenuListener(({ menuLabel }) => {
     if (!isCurrent()) return
     const native = inputs.projectMenu
@@ -101,48 +149,7 @@ export function useProjectNativeMenu(
         selectCommand(commands.actor, IMPORT_PROJECT_COMMAND),
       'File.Add file to project': () =>
         selectCommand(commands.actor, PROJECT_IMPORT_COMMAND),
-      'File.Convert': () => {
-        if (!session.project.peek().metadata.readWriteAccess) {
-          toast.error(
-            'Make an editable copy of this project to convert STEP files.'
-          )
-          return
-        }
-        const chat = inputs.conversation.prompts.peek()?.forProject(session)
-        if (!chat) {
-          toast.error('Zookeeper is unavailable in this project.')
-          return
-        }
-        const tab = inputs.tabs.peek()?.activeId.peek()
-        convertStep({
-          signal: session.signal,
-          isCurrent: () =>
-            isCurrent() && inputs.tabs.peek()?.activeId.peek() === tab,
-          start: async (text, file) => {
-            const controller = inputs.conversation.connections
-              .peek()
-              ?.forPath(session.project.peek().contents.path)
-            if (!controller)
-              return Promise.reject(
-                new Error('Zookeeper is unavailable in this project.')
-              )
-            const problem = chat.reveal()
-            if (problem) return Promise.reject(problem)
-            const mode = inputs.settings.peek().current.peek().app.zookeeperMode
-            const homeMode =
-              inputs.tabs.peek()?.selection.peek()?.workspace.id ===
-              'home.preview'
-                ? inputs.conversation.homeReasoning.peek()
-                : undefined
-            await controller.startConversation({
-              text,
-              mode: homeMode ?? mode.project ?? mode.user,
-              attachments: [file],
-            })
-            return true
-          },
-        })
-      },
+      'File.Convert': convertStep,
       'File.Export project archive': () =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND),
       'Help.Command Palette...': () => commands.send({ type: 'Open' }),
@@ -156,4 +163,5 @@ export function useProjectNativeMenu(
     }
     items[menuLabel]?.()
   })
+  return convertStep
 }

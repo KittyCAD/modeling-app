@@ -1,5 +1,10 @@
 import { payments } from '@kittycad/lib'
-import { isStepFile } from '@src/lib/fileExtensions'
+import type { Command } from '@src/lib/commandTypes'
+import {
+  GLOBAL_COMMAND_SCOPES,
+  type CommandSystemService,
+} from '@src/registry/contracts/commands'
+import { isStepFile, STEP_FILE_EXTENSIONS } from '@src/lib/fileExtensions'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
 import type { AuthRegistryService } from '@src/lib/auth/registry/contract'
 import { isErr, trap } from '@src/lib/trap'
@@ -7,7 +12,7 @@ import { Dialog } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
 import openWindow from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import { useRef, useState } from 'react'
+import { createContext, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { create, type InstanceProps } from 'react-modal-promise'
 
@@ -125,17 +130,57 @@ function rememberStepConversion(accountId: string) {
 // Match Zookeeper's execution_plan_enabled, including Enterprise Free.
 const stepPlans = new Set(['pro', 'team', 'enterprise', 'enterprise-free'])
 
+export const STEP_CONVERSION_COMMAND = {
+  groupId: 'application',
+  name: 'Convert',
+} as const
+
+type StepSource = {
+  name: string
+  read: () => Promise<Uint8Array>
+}
+
+export const StepConversionContext = createContext<
+  ((source: StepSource) => void) | undefined
+>(undefined)
+
 type Conversion = {
   signal?: AbortSignal
   isCurrent: () => boolean
   start: (text: string, file: File) => Promise<boolean>
 }
 
-export function useStepConversion(auth: () => AuthRegistryService | undefined) {
+function chooseWebStep() {
+  return new Promise<File | undefined>((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = STEP_FILE_EXTENSIONS.map((ext) => '.' + ext).join(',')
+    input.onchange = () => resolve(input.files?.[0])
+    input.oncancel = () => resolve(undefined)
+    input.click()
+  })
+}
+
+async function chooseDesktopStep(electron: NonNullable<Window['electron']>) {
+  const { canceled, filePaths } = await electron.open({
+    properties: ['openFile'],
+    filters: [{ name: 'STEP', extensions: [...STEP_FILE_EXTENSIONS] }],
+  })
+  if (canceled || !filePaths[0]) return
+  const path = filePaths[0]
+  return {
+    name: electron.path.basename(path),
+    read: () => electron.readFile(path),
+  }
+}
+
+export function useStepConverter(auth: () => AuthRegistryService | undefined) {
   const converting = useRef(false)
-  async function convert({ signal, isCurrent, start }: Conversion) {
+  async function convert(
+    { signal, isCurrent, start }: Conversion,
+    selected?: StepSource
+  ) {
     const electron = window.electron
-    if (!electron) return
     const accountId = auth()?.user.peek()?.id
     const token = auth()?.token.peek()
     if (!accountId || !token)
@@ -144,6 +189,12 @@ export function useStepConversion(auth: () => AuthRegistryService | undefined) {
       isCurrent() &&
       auth()?.user.peek()?.id === accountId &&
       auth()?.token.peek() === token
+    // Browsers need the original user gesture to open the picker.
+    let source: File | StepSource | undefined = selected
+    if (!source && !electron) {
+      source = await chooseWebStep()
+      if (!source || !isCurrentConversion()) return
+    }
     const client = createKCClient(token, undefined, {
       signal,
       cache: 'no-store',
@@ -158,15 +209,11 @@ export function useStepConversion(auth: () => AuthRegistryService | undefined) {
     if (plan === 'free') return suggestStepUpgrade()
     if (!plan || !stepPlans.has(plan))
       return Promise.reject(
-        new Error('Could not verify your plan. Try File > Convert again.')
+        new Error('Could not verify your plan. Try Convert again.')
       )
-    const { canceled, filePaths } = await electron.open({
-      properties: ['openFile'],
-      filters: [{ name: 'STEP', extensions: ['step', 'stp'] }],
-    })
-    if (canceled || !filePaths[0] || !isCurrentConversion()) return
-    const path = filePaths[0]
-    const name = electron.path.basename(path)
+    if (!source && electron) source = await chooseDesktopStep(electron)
+    if (!source || !isCurrentConversion()) return
+    const { name } = source
     if (!isStepFile(name))
       return Promise.reject(new Error('Choose a STEP or STP file.'))
     const choice = await confirmStepConversion(name, accountId)
@@ -175,22 +222,52 @@ export function useStepConversion(auth: () => AuthRegistryService | undefined) {
       (choice !== 'confirm' && choice !== 'remember')
     )
       return
-    const bytes = await electron.readFile(path)
+    const contents =
+      source instanceof File ? source : new Uint8Array(await source.read())
     if (!isCurrentConversion()) return
     const accepted = await start(
       'Reconstruct the attached STEP file as editable, parametric KCL. Preserve existing work.',
-      new File([new Uint8Array(bytes)], name, { type: 'model/step' })
+      new File([contents], name, { type: 'model/step' })
     )
     if (accepted && choice === 'remember') rememberStepConversion(accountId)
   }
 
-  return (target: Conversion) => {
+  return (current: Conversion, selected?: StepSource) => {
     if (converting.current) return
     converting.current = true
-    void convert(target)
+    void convert(current, selected)
       .finally(() => {
         converting.current = false
       })
       .catch(trap)
   }
+}
+
+export function useStepConversionCommand(
+  commands: Pick<CommandSystemService, 'send'>,
+  auth: () => AuthRegistryService | undefined,
+  target: () => Conversion | undefined
+) {
+  const convert = useStepConverter(auth)
+  function run(selected?: StepSource) {
+    const current = target()
+    if (current) convert(current, selected)
+  }
+  const latest = useRef(run)
+  latest.current = run
+  useEffect(() => {
+    const command: Command = {
+      ...STEP_CONVERSION_COMMAND,
+      description: 'Reconstruct a STEP file as editable KCL with Zookeeper.',
+      icon: 'file',
+      scopes: GLOBAL_COMMAND_SCOPES,
+      needsReview: false,
+      onSubmit: () => latest.current(),
+    }
+    const data = { commands: [command] }
+    commands.send({ type: 'Add commands', data })
+    return () => commands.send({ type: 'Remove commands', data })
+  }, [commands])
+
+  return run
 }

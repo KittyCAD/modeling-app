@@ -2,6 +2,7 @@ import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import usePlatform from '@src/hooks/usePlatform'
+import { STEP_CONVERSION_COMMAND } from '@src/lib/zookeeper/stepConversion'
 import { selectCommand } from '@src/lib/commandUtils'
 import {
   PROJECT_IMPORT_COMMAND,
@@ -122,6 +123,17 @@ export function ImportProjectMenuItem(props: CommandMenuProps) {
       {...props}
       command={PROJECT_IMPORT_COMMAND}
       label="Add file to project"
+      disabled={!props.session.project.value.metadata.readWriteAccess}
+    />
+  )
+}
+export function ConvertProjectMenuItem(props: CommandMenuProps) {
+  useSignals()
+  return (
+    <SessionCommandMenuItem
+      {...props}
+      command={STEP_CONVERSION_COMMAND}
+      label={STEP_CONVERSION_COMMAND.name}
       disabled={!props.session.project.value.metadata.readWriteAccess}
     />
   )

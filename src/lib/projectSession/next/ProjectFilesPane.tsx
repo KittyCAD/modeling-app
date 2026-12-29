@@ -20,7 +20,9 @@ import {
   listProjectFiles,
   visibleEntries,
 } from '@src/lib/projectSession/next/fileTree'
-import { use, useMemo, useRef } from 'react'
+import { use, useContext, useMemo, useRef } from 'react'
+import { isStepFile } from '@src/lib/fileExtensions'
+import { StepConversionContext } from '@src/lib/zookeeper/stepConversion'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
 import {
   ProjectExplorerTree,
@@ -444,6 +446,7 @@ export function ProjectFilesPane({
 }) {
   useSignals()
   const wasmInstance = use(wasm)
+  const convertStep = useContext(StepConversionContext)
   const snapshot = session.project.value
   const activeSrc = active?.editor.src.value
   const actions = useMemo(
@@ -596,6 +599,26 @@ export function ProjectFilesPane({
               fileOperations: files,
               rowContextMenuItems: [
                 ...rowItems.filter(({ id }) => id !== 'import-in-current-file'),
+                {
+                  id: 'workspace.convert-step',
+                  label: 'Convert',
+                  isVisible: ({ row }) =>
+                    !!convertStep &&
+                    !row.isFake &&
+                    !row.isFolder &&
+                    isStepFile(row.name),
+                  disabled: readOnly,
+                  disabledReason: readOnly
+                    ? 'This project is read-only.'
+                    : undefined,
+                  onSelect: ({ row }) => {
+                    if (!actions.isCurrent() || !actions.canWrite()) return
+                    convertStep?.({
+                      name: row.name,
+                      read: () => files.readFile(row.path),
+                    })
+                  },
+                },
                 ...(openFile && window.electron?.openInNewWindow
                   ? [
                       {

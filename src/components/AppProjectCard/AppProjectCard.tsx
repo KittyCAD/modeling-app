@@ -56,6 +56,7 @@ type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
   projectStatus?: ProjectStatus
   density?: 'default' | 'compact'
+  onConvert?: (project: HomeProjectEntry) => void
   onDuplicateToLibrary?: (project: HomeProjectEntry) => void
 }
 
@@ -90,6 +91,7 @@ function AppProjectCard({
   fileOperations,
   projectStatus,
   density = 'default',
+  onConvert,
   onDuplicateToLibrary,
   ...props
 }: AppProjectCardProps) {
@@ -608,6 +610,23 @@ function AppProjectCard({
           className="studio-menu"
           menuTargetElement={menuTargetElement}
           items={[
+            ...(onConvert
+              ? [
+                  <ContextMenuItem
+                    key="convert"
+                    icon="file"
+                    disabled={
+                      !!openDisabledReason || !!readOnlyProjectDescription
+                    }
+                    disabledReason={
+                      openDisabledReason ?? readOnlyProjectDescription
+                    }
+                    onClick={() => onConvert(project)}
+                  >
+                    Convert
+                  </ContextMenuItem>,
+                ]
+              : []),
             <ContextMenuItem
               key="duplicate"
               icon="clone"

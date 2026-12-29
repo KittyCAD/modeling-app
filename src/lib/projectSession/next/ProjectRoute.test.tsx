@@ -184,7 +184,7 @@ const registry = vi.hoisted(() => ({
   observe: vi.fn(),
 }))
 const commands = vi.hoisted(() => ({
-  send: vi.fn(),
+  send: vi.fn<CommandSystemService['send']>(),
 }))
 vi.mock('@src/lib/kcl/registry/scene', () => ({
   sceneFactory: factory({
@@ -743,14 +743,19 @@ describe('project screen', () => {
       ...project,
       metadata: { ...project.metadata, readWriteAccess },
     })
-    renderHook(() => useProjectNativeMenu(shell, session, undefined))
+    const { unmount, result } = renderHook(() =>
+      useProjectNativeMenu(shell, session, undefined)
+    )
     render(<ModalContainer enterTimeout={0} exitTimeout={0} />)
-    const convert = async (name = 'enterprise-free') => {
+    const plan = (name: string) => {
       vi.stubGlobal('fetch', async (url: string) => {
         if (new URL(url).pathname !== '/user/payment/subscriptions')
           throw new Error(`Unexpected request to ${url}`)
         return Response.json({ modeling_app: { name } })
       })
+    }
+    const convert = async (name = 'enterprise-free') => {
+      plan(name)
       await act(async () =>
         menuOn.mock.calls[0][0]({ menuLabel: 'File.Convert' })
       )
@@ -758,6 +763,9 @@ describe('project screen', () => {
     return {
       user,
       convert,
+      plan,
+      convertFile: result.current,
+      unmount,
       open,
       openExternal,
       readStep,
@@ -765,6 +773,76 @@ describe('project screen', () => {
       reveal,
     }
   }
+  it('offers Convert in Commands on web and sends one confirmed STEP to this project', async () => {
+    const { plan, user, unmount, startConversation, readStep } =
+      setupStepConversion()
+    vi.stubGlobal('electron', undefined)
+    const picked = vi
+      .spyOn(HTMLInputElement.prototype, 'click')
+      .mockImplementation(() => {})
+    const added = commands.send.mock.calls
+      .flatMap(([event]) =>
+        event.type === 'Add commands' ? event.data.commands : []
+      )
+      .filter((command) => command.name === 'Convert')
+    expect(added).toHaveLength(1)
+    const choose = async (index: number, tier: string) => {
+      plan(tier)
+      added[0].onSubmit()
+      const input = picked.mock.contexts[index]
+      if (!(input instanceof HTMLInputElement))
+        throw new Error('Missing file picker')
+      expect(input.type).toBe('file')
+      expect(input.accept).toBe('.step,.stp')
+      expect(input.multiple).toBe(false)
+      await act(async () => {
+        fireEvent.change(input, {
+          target: { files: [new File(['STEP data'], 'plate.STEP')] },
+        })
+      })
+    }
+    await choose(0, 'free')
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Upgrade to convert STEP files'
+    )
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await choose(1, 'pro')
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(startConversation).not.toHaveBeenCalled()
+    await choose(2, 'pro')
+    await user.click(await screen.findByRole('button', { name: 'Continue' }))
+    expect(readStep).not.toHaveBeenCalled()
+    expect(startConversation).toHaveBeenCalledOnce()
+    const file = startConversation.mock.calls[0][0]?.attachments[0]
+    expect(file?.name).toBe('plate.STEP')
+    expect(file?.type).toBe('model/step')
+    expect(await file?.text()).toBe('STEP data')
+    unmount()
+    expect(commands.send).toHaveBeenCalledWith({
+      type: 'Remove commands',
+      data: { commands: added },
+    })
+  })
+  it('skips the picker for a project STEP file and only reads it after confirmation', async () => {
+    const { user, convertFile, plan, open, startConversation } =
+      setupStepConversion()
+    const read = vi.fn(async () => new TextEncoder().encode('part data'))
+    plan('pro')
+    const file = { name: 'bracket.stp', read }
+    convertFile(file)
+    expect(await screen.findByRole('dialog')).toHaveTextContent(file.name)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(read).not.toHaveBeenCalled()
+    expect(startConversation).not.toHaveBeenCalled()
+    convertFile(file)
+    await user.click(await screen.findByRole('button', { name: 'Continue' }))
+    expect(open).not.toHaveBeenCalled()
+    expect(read).toHaveBeenCalledOnce()
+    expect(startConversation).toHaveBeenCalledOnce()
+    const attachment = startConversation.mock.calls[0][0]?.attachments[0]
+    expect(attachment?.name).toBe(file.name)
+    expect(await attachment?.text()).toBe('part data')
+  })
   it('stops File > Convert before the picker in a read-only project', async () => {
     const { convert, open, startConversation } = setupStepConversion(false)
     const error = vi.spyOn(toast, 'error').mockReturnValue('error')
