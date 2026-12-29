@@ -3,7 +3,11 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { StreamMessageReader, StreamMessageWriter } from 'vscode-jsonrpc/node'
 import jsonExtension from '@src/lib/json/registry'
-import { currentCompletions, startCompletion } from '@codemirror/autocomplete'
+import {
+  completionStatus,
+  currentCompletions,
+  startCompletion,
+} from '@codemirror/autocomplete'
 import { foldable } from '@codemirror/language'
 import { kclExtensions } from '@src/lib/kcl/lsp/extensions'
 import { diagnosticCount } from '@codemirror/lint'
@@ -244,6 +248,40 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
     await registry.dispose()
   }
 })
+
+it.each(['disconnect', 'rename to text'])(
+  'cancels pending completion on %s',
+  async (action) => {
+    const { registry, workers, editors } = await setup()
+    try {
+      const editor = requireSuccess(editors.openEditor('/one/main.kcl', 'ex'))
+      const group = requireSuccess(editors.createAreaGroup(editor))
+      const view = group.codeView.peek()!
+      const client = server()
+      workers[0].publish(client)
+      await vi.waitFor(() =>
+        expect(LSPPlugin.get(view)?.uri).toBe('file:///one/main.kcl')
+      )
+
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      view.dispatch({
+        changes: { from: 2, insert: 't' },
+        selection: { anchor: 3 },
+        userEvent: 'input.type',
+      })
+      expect(completionStatus(view.state)).toBe('pending')
+      if (action === 'disconnect') workers[0].publish(undefined)
+      else requireSuccess(editors.setSource(editor.id, '/one/main.txt'))
+
+      await vi.runOnlyPendingTimersAsync()
+      expect(client.messages('completion')).toHaveLength(0)
+      expect(view.state.doc.toString()).toBe('ext')
+    } finally {
+      vi.useRealTimers()
+      await registry.dispose()
+    }
+  }
+)
 
 it('shares analysis across Code surfaces and refreshes only the reported version', async () => {
   const { registry, workers, editors } = await setup()

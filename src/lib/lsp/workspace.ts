@@ -9,7 +9,7 @@ import {
   formatDocument,
   type WorkspaceFile,
 } from '@codemirror/lsp-client'
-import { acceptCompletion } from '@codemirror/autocomplete'
+import { acceptCompletion, closeCompletion } from '@codemirror/autocomplete'
 import { formatterFor } from '@src/lib/editors/format'
 import { ChangeSet, Prec, type Extension, type Text } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
@@ -84,6 +84,7 @@ class EditorWorkspace extends Workspace {
       })
     })
     return () => {
+      for (const view of views) closeCompletion(view)
       stop()
       diagnostics.value = []
       this.files = this.files.filter((candidate) => candidate !== file)
