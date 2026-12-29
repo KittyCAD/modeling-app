@@ -567,6 +567,53 @@ describe('operations.test.ts', () => {
     )
   }
 
+  it('reads linear pattern arguments from the current call after an appearance edit', async () => {
+    const world = await buildTheWorldAndNoEngineConnection()
+    const original = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 5mm)
+copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useOriginal = true)`
+    const { operations } = await enginelessExecutor(
+      assertParse(original, world.instance),
+      world.rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'patternLinear3d'
+    )
+    if (!operation) {
+      throw new Error('Missing pattern operation')
+    }
+
+    // Appending Appearance can reuse an operation whose byte offsets predate formatting.
+    const code =
+      original
+        .replace('copies =', '// pièces\ncopies =')
+        .replace('body, instances', 'body,\n  instances')
+        .replace('4, distance', '4,\n  distance') +
+      '\nappearance(copies[1], color = "#00ffff")'
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      ast: assertParse(code, world.instance),
+      artifactGraph: new Map(),
+      rustContext: world.rustContext,
+    })
+    if (isErr(edit)) {
+      throw edit
+    }
+    if (edit.type !== 'Find and select command') {
+      throw new Error('Expected edit command')
+    }
+    expect(edit.data.argDefaultValues).toMatchObject({
+      instances: { valueText: '4' },
+      distance: { valueText: '4cm / 2' },
+      axis: 'Y',
+      useOriginal: true,
+    })
+  })
+
   describe('tagged treatment edit flow', () => {
     it.each(['Fillet', 'Chamfer'] as const)(
       'edits a tagged %s with a downstream annotation',
@@ -1680,6 +1727,55 @@ ${operationName}(${targetLabel} = ${targetExpression}, tolerance = 0.1mm, datums
       expect(argDefaultValues.note).toBe('Note on XY')
       expect(argDefaultValues.framePlane).toBe('XZ')
     })
+
+    async function editGdtText(
+      name: string,
+      arg: string,
+      source: string,
+      value: string
+    ) {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code = `${name}(${arg} = ${source}, fontSize = 2mm)`
+      const operation = stdlib(name)
+      if (operation.type !== 'StdLibCall') {
+        throw new Error('Expected operation to be a StdLibCall')
+      }
+      operation.labeledArgs[arg] = {
+        value: { type: 'String', value },
+        sourceRange: rangeOfText(code, source),
+      }
+      return enterEditFlow({
+        operation,
+        code,
+        artifactGraph: new Map(),
+        rustContext,
+      })
+    }
+
+    it.each([
+      ['gdt::note', 'note', 'labelText', 'Label'],
+      ['gdt::note', 'note', '"X" + "Y"', 'XY'],
+      ['gdt::annotation', 'annotation', "'X' + 'Y'", 'XY'],
+      ['gdt::datum', 'name', 'D', 'Z'],
+    ])(
+      'directs %s edits with %s = %s to the code editor',
+      async (name, arg, source, value) => {
+        const result = await editGdtText(name, arg, source, value)
+        expect(result).toBeInstanceOf(Error)
+        expect(result).toMatchObject({
+          message: expect.stringContaining('code editor'),
+        })
+      }
+    )
+
+    it.each([`"part's size"`, `'3" datum'`, String.raw`'part\'s size'`])(
+      'opens a note with the literal %s',
+      async (source) => {
+        const note = source.slice(1, -1)
+        const result = await editGdtText('gdt::note', 'note', source, note)
+        expect(result).toMatchObject({ data: { argDefaultValues: { note } } })
+      }
+    )
   })
 
   describe('Clone edit flow', () => {
