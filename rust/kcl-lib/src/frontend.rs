@@ -10044,6 +10044,74 @@ s = sketch(on = XY) {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn test_drag_keeps_a_shared_sketch_var_through_a_function() {
+        let source = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+fn passthrough(@value) {
+  return value
+}
+s = sketch(on = XY) {
+  shared = var 1mm
+  direct = point(at = [shared, 0mm])
+  throughFunction = point(at = [passthrough(shared), 10mm])
+}
+"#;
+        let program = Program::parse_no_errs(source).unwrap();
+        let ctx = ExecutorContext::new_mock(None).await;
+        let mut frontend = FrontendState::new();
+        seed_frontend_with_mock(&mut frontend, &ctx, &program).await;
+        let sketch_object = find_first_sketch_object(&frontend.scene_graph).unwrap();
+        let sketch_id = sketch_object.id;
+        let sketch = expect_sketch(sketch_object);
+        let direct = sketch.segments[0];
+        let through_function = sketch.segments[1];
+        frontend
+            .edit_sketch(&ctx, ProjectId(0), FileId(0), Version(0), sketch_id)
+            .await
+            .unwrap();
+
+        for (dragged, target_x, target_y) in [(direct, 5.0, 0.0), (through_function, -4.0, 10.0)] {
+            let edit = ExistingSegmentCtor {
+                id: dragged,
+                ctor: SegmentCtor::Point(PointCtor {
+                    position: point_expr_mm(target_x, target_y),
+                }),
+            };
+            let source_before_preview = frontend.program.original_file_contents.clone();
+            let (preview_source, preview_delta) = frontend
+                .preview_point_drag(&ctx.cache, sketch_id, vec![edit.clone()], &[dragged], &[])
+                .await
+                .unwrap()
+                .expect("The shared sketch variable can be previewed");
+            assert_eq!(frontend.program.original_file_contents, source_before_preview);
+
+            let (committed_source, committed_delta) = frontend
+                .commit_point_drag(
+                    &ctx,
+                    sketch_id,
+                    vec![edit],
+                    EditSegmentsOptions {
+                        anchor_segment_ids: Some(vec![dragged]),
+                        drag_anchors: Vec::new(),
+                        constraint_label_edits: Vec::new(),
+                        commit_solved_initial_guesses: true,
+                    },
+                )
+                .await
+                .unwrap();
+
+            for graph in [&preview_delta.new_graph, &committed_delta.new_graph] {
+                assert_point_position_close(point_position(graph, direct), point_number_mm(target_x, 0.0));
+                assert_point_position_close(point_position(graph, through_function), point_number_mm(target_x, 10.0));
+            }
+            for text in [&preview_source.text, &committed_source.text] {
+                assert!(text.contains(&format!("shared = var {target_x}mm")), "{text}");
+                assert!(text.contains("passthrough(shared)"), "{text}");
+            }
+        }
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_edit_segments_with_anchor_ids_limits_drag_fixed_constraints() {
         let initial_source = "\
 sketch(on = XY) {
