@@ -30,6 +30,7 @@ import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
 import { observations as authInputs } from '@src/lib/auth/registry/contract'
 import { observations as executorInputs } from '@src/lib/executors/registry/contract'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
+import { activePalette } from '@src/lib/themes/registry/contract'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import { cameraCommands } from '@src/lib/kcl/registry/cameraCommands'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
@@ -44,6 +45,7 @@ export const sceneFactory = factory({
     auth: authInputs,
     executorsInput: executorInputs,
     settingsInput: settingsInputs,
+    palette: activePalette,
     wasmInput: wasmInputs,
     camera: cameraCommands,
     bindGeometry: kclGeometryExtension,
@@ -53,6 +55,7 @@ export const sceneFactory = factory({
     auth,
     executorsInput,
     settingsInput,
+    palette,
     wasmInput,
     camera,
     bindGeometry,
@@ -74,7 +77,8 @@ export const sceneFactory = factory({
       const { executor } = lease
       const settings = settingsInput.settingsService.required()
       const preferences = createScenePresentationPreferences(
-        () => settings.current.value
+        () => settings.current.value,
+        palette
       )
       onDispose(preferences.dispose)
       const choosePresentation = (): ScenePresentation =>

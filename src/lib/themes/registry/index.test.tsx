@@ -3,7 +3,11 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import { availableCategories } from '@src/lib/settings/preferences'
 import { Themes } from '@src/lib/theme'
 import themes from '@src/lib/themes/registry'
-import { colorPalettesFacet } from '@src/lib/themes/registry/contract'
+import {
+  colorPalettesFacet,
+  defaultPalette,
+  resolvePalette,
+} from '@src/lib/themes/registry/contract'
 import { builtInPalettes } from '@src/lib/themes/registry/palettes'
 import {
   type SettingsRegistryService,
@@ -16,7 +20,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createActor, createMachine } from 'xstate'
 
 const style = document.documentElement.style
-const key = '--_chalkboard-20'
+const key = '--theme-panel'
 const [blueprint, sandstone] = builtInPalettes
 
 afterEach(() => {
@@ -33,7 +37,46 @@ it('reserves Default and offers a duplicate ID only at its highest precedence', 
   ])
   const palettes = registry.get(colorPalettesFacet)
   expect(palettes.get(blueprint.id)).toBe(override)
-  expect(palettes.get('default')?.tones).toBeUndefined()
+  expect(palettes.get('default')).toBe(defaultPalette)
+})
+
+it('switches the entire workspace and restores the user mode after a dark palette', async () => {
+  await using registry = new Registry()
+  await registry.configure([themes])
+  const current = signal(createSettings(registry.get(settingsFacet)))
+  await registry.configure([
+    themes,
+    provide(settingsService, { current } as SettingsRegistryService),
+  ])
+  const { colorPalette, theme } = current.value.app
+  theme.user = Themes.Light
+  colorPalette.user = 'kimbie-dark'
+  expect(theme.current).toBe(Themes.Dark)
+  expect(theme.user).toBe(Themes.Light)
+  expect(style.getPropertyValue('--theme-panel')).toBe('#362712')
+  expect(style.getPropertyValue('--theme-editor')).toBe('#221a0f')
+  expect(style.getPropertyValue('--theme-number')).toBe('#f79a32')
+
+  colorPalette.user = 'pitch-black'
+  for (const role of ['panel', 'editor', 'canvas', 'frame']) {
+    expect(style.getPropertyValue(`--theme-${role}`)).toBe('#000000')
+  }
+  colorPalette.user = 'bubble-gum-pop'
+  expect(theme.current).toBe(Themes.Light)
+  expect(style.getPropertyValue('--theme-canvas')).toBe('#ffaed7')
+  theme.user = Themes.Dark
+  expect(style.getPropertyValue('--theme-canvas')).toBe('#92285b')
+
+  colorPalette.user = 'default'
+  expect(document.documentElement.dataset.colorPalette).toBeUndefined()
+  for (const key of [
+    '--theme-canvas',
+    '--theme-comment',
+    '--_primary',
+    '--_chalkboard-100',
+  ]) {
+    expect(style.getPropertyValue(key)).toBe('')
+  }
 })
 
 it('keeps the user palette independent of light/dark mode and restores prior styles', async () => {
@@ -55,14 +98,20 @@ it('keeps the user palette independent of light/dark mode and restores prior sty
     expect(fields('project')).not.toContain('colorPalette')
     expect(style.getPropertyValue(key)).toBe('95% 0 0')
     setting.user = blueprint.id
-    expect(style.getPropertyValue(key)).toBe(blueprint.tones[20])
+    expect(style.getPropertyValue(key)).toBe(
+      resolvePalette(blueprint, Themes.Light).colors?.panel
+    )
     expect(current.value.app.theme.current).toBe(Themes.System)
     current.value.app.theme.user = Themes.Dark
-    expect(style.getPropertyValue(key)).toBe(blueprint.tones[20])
+    expect(style.getPropertyValue(key)).toBe(
+      resolvePalette(blueprint, Themes.Dark).colors?.panel
+    )
     setting.user = undefined
     expect(style.getPropertyPriority(key)).toBe('important')
     setting.user = sandstone.id
-    expect(style.getPropertyValue(key)).toBe(sandstone.tones[20])
+    expect(style.getPropertyValue(key)).toBe(
+      resolvePalette(sandstone, Themes.Dark).colors?.panel
+    )
   } finally {
     await registry.dispose()
   }
@@ -130,14 +179,18 @@ it('updates the picker, Commands and interface when a selected contribution leav
   await act(install)
   expect(screen.getByRole('radio', { name: 'Ocean' })).toBeChecked()
   expect(selected()).toEqual([ocean.id])
-  expect(style.getPropertyValue(key)).toBe(ocean.tones[20])
+  expect(style.getPropertyValue(key)).toBe(
+    resolvePalette(ocean, Themes.Light).colors?.panel
+  )
   await act(() => registry.replace(plugin, []))
   expect(screen.queryByRole('radio', { name: 'Ocean' })).toBeNull()
   expect(style.getPropertyValue(key)).toBe('')
   expect(selected()).toEqual(['default'])
   expect(setting.user).toBe(ocean.id)
   await act(install)
-  expect(style.getPropertyValue(key)).toBe(ocean.tones[20])
+  expect(style.getPropertyValue(key)).toBe(
+    resolvePalette(ocean, Themes.Light).colors?.panel
+  )
   fireEvent.click(screen.getByRole('radio', { name: 'Sandstone' }))
   expect(updateValue).toHaveBeenCalledWith('sandstone')
   view.unmount()

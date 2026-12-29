@@ -4,6 +4,7 @@ import {
   getThemeColorForEngine,
   Themes,
 } from '@src/lib/theme'
+import { hexToRgba } from '@src/lib/utils'
 
 export type ViewportRendering =
   | 'default'
@@ -60,9 +61,13 @@ export function getSceneOverlayTheme(
 
 export function getViewportBackgroundColor(
   theme: Themes,
-  mode: ViewportRendering | PostEffectType
+  mode: ViewportRendering | PostEffectType,
+  canvasColor?: string
 ) {
-  return mode === 'retrocad' || mode === 'phosphor'
-    ? { r: 0, g: 0, b: 0, a: 1 }
-    : getThemeColorForEngine(theme)
+  if (mode === 'retrocad' || mode === 'phosphor')
+    return { r: 0, g: 0, b: 0, a: 1 }
+  return (
+    (canvasColor ? hexToRgba(canvasColor) : null) ??
+    getThemeColorForEngine(theme)
+  )
 }

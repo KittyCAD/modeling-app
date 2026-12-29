@@ -67,6 +67,7 @@ export function Viewer({
         <LocalWebGPUSceneView
           host={resource.localHost}
           theme={preferences.theme}
+          canvasColor={preferences.canvasColor}
           enableSSAO={preferences.enableSSAO}
           viewportRendering={preferences.viewportRendering}
           shouldHighlightEdges={preferences.highlightEdges}

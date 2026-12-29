@@ -1,3 +1,4 @@
+import { computed, type ReadonlySignal } from '@preact/signals-core'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
@@ -28,7 +29,7 @@ import type {
   SettingsLevel,
 } from '@src/lib/settings/settingsTypes'
 import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
-import { Themes } from '@src/lib/theme'
+import { type ResolvedTheme, Themes } from '@src/lib/theme'
 import { isEnumMember } from '@src/lib/types'
 import { capitaliseFC, isArray } from '@src/lib/utils'
 import { hexToRgba } from '@src/lib/utils'
@@ -76,11 +77,13 @@ function createCoreSettings() {
       theme: new Setting<Themes>({
         hideOnLevel: 'project',
         defaultValue: Themes.System,
-        description: 'The overall appearance of the app.',
+        description:
+          'Choose light, dark, or system mode. Fixed palettes keep their own mode.',
         validate: (v) => isEnumMember(v, Themes),
         commandConfig: {
           inputType: 'options',
-          defaultValueFromContext: (context) => context.app.theme.current,
+          defaultValueFromContext: ({ app }) =>
+            app.theme.user ?? app.theme.default,
           options: (cmdContext, settingsContext) =>
             Object.values(Themes).map((v) => ({
               name: v,
@@ -802,7 +805,9 @@ export type SettingsType = CoreSettingsType & {
   }
   textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }
   app: CoreSettingsType['app'] & {
-    colorPalette: Setting<string>
+    colorPalette: Setting<string> & {
+      readonly mode?: ReadonlySignal<ResolvedTheme | undefined>
+    }
     libraries: Setting<ProjectLibrarySetting[]>
   }
   plugins: Record<string, Setting<boolean>>
@@ -828,6 +833,14 @@ export function createSettings(
       }
     }
   )
+
+  const { theme, colorPalette } = settings.app
+  const mode = colorPalette?.mode
+  if (mode) {
+    // Apply a palette's mode without changing the preference saved to TOML.
+    const preference = theme.currentSignal
+    theme.currentSignal = computed(() => mode.value ?? preference.value)
+  }
 
   return settings
 }

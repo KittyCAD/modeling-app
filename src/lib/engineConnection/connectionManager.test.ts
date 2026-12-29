@@ -1,4 +1,5 @@
 import { encode } from '@msgpack/msgpack'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
 const reportClientError = vi.hoisted(() => vi.fn())
 
 vi.mock('@src/lib/clientErrors', async (importOriginal) => {
@@ -51,10 +52,12 @@ class ReconnectTestWebSocket extends EventTarget {
 
 function createConnectionManager(
   settings = createSettings(),
-  onModelingVisibility?: (id: string, hidden: boolean) => void
+  onModelingVisibility?: (id: string, hidden: boolean) => void,
+  canvasColor?: ReadonlySignal<string | undefined>
 ) {
   return new ConnectionManager({
     onModelingVisibility,
+    canvasColor,
     settingsActor: {
       getSnapshot: () => ({ context: settings }),
     } as unknown as SettingsActorType,
@@ -901,6 +904,35 @@ describe('ConnectionManager', () => {
       }
     }
   )
+
+  it('uses the selected canvas on a live stream while preserving black post effects', async () => {
+    const settings = createSettings()
+    const canvasColor = signal<string | undefined>('#221a0f')
+    const manager = createConnectionManager(settings, undefined, canvasColor)
+    addConnectedState(manager)
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue(null)
+    const background = async () => {
+      send.mockClear()
+      await manager.setTheme(Themes.Dark)
+      const command = send.mock.calls[0][0]
+      if (
+        command.type === 'modeling_cmd_req' &&
+        command.cmd.type === 'set_background_color'
+      )
+        return command.cmd.color
+    }
+    expect(await background()).toEqual({
+      r: 34 / 255,
+      g: 26 / 255,
+      b: 15 / 255,
+      a: 1,
+    })
+    settings.modeling.viewportRendering.user = 'phosphor'
+    expect(await background()).toEqual({ r: 0, g: 0, b: 0, a: 1 })
+    settings.modeling.viewportRendering.user = 'default'
+    canvasColor.value = undefined
+    expect(await background()).toEqual(getThemeColorForEngine(Themes.Dark))
+  })
 
   it('skips rendering updates only for the current geometry-only connection', async () => {
     const manager = createConnectionManager()

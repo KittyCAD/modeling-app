@@ -22,12 +22,14 @@ export interface SceneCameraPreferences {
 /** `theme` updates `SceneInfra.theme`; the streamed connection also receives the effective `viewportRendering` mode. */
 export interface SceneAppearancePreferences {
   theme: ResolvedTheme
+  canvasColor?: string
   viewportRendering: PostEffectType
 }
 
 /** Props read by `KclScene` when it renders `LocalWebGPUSceneView`. */
 export interface LocalRendererPreferences {
   theme: ResolvedTheme
+  canvasColor?: string
   enableSSAO: boolean
   viewportRendering: ViewportRendering
   backfaceColor: string
@@ -37,6 +39,8 @@ export interface LocalRendererPreferences {
 
 /** `KclSession` observes `camera`/`appearance`; `KclScene` observes `localRenderer`. Shared inputs such as theme can update both consumers. */
 export interface ScenePresentationPreferences {
+  /** The engine transport can outlive a presentation during a file change. */
+  canvasColor?: ReadonlySignal<string | undefined>
   camera: ReadonlySignal<SceneCameraPreferences>
   appearance: ReadonlySignal<SceneAppearancePreferences>
   localRenderer: ReadonlySignal<LocalRendererPreferences>
@@ -44,16 +48,24 @@ export interface ScenePresentationPreferences {
   idleTimeout: ReadonlySignal<number | undefined>
 }
 
-/** Resolve user/project values and OS theme for presentation consumers. The KCL registry releases the OS listener through `dispose` when its executor closes. */
+export interface ScenePalette {
+  mode: ResolvedTheme
+  colors?: { canvas: string }
+}
+
+/** The app shares one resolved palette. Standalone scenes listen to OS changes themselves. */
 export function createScenePresentationPreferences(
-  getSettings: () => SettingsType
+  getSettings: () => SettingsType,
+  palette?: ReadonlySignal<ScenePalette>
 ) {
   const systemTheme = signal(getSystemTheme())
   const onSystemThemeChange = () => {
     systemTheme.value = getSystemTheme()
   }
-  darkModeMatcher?.addEventListener('change', onSystemThemeChange)
+  if (!palette) darkModeMatcher?.addEventListener('change', onSystemThemeChange)
+  const canvasColor = computed(() => palette?.value.colors?.canvas)
   const theme = computed(() => {
+    if (palette) return palette.value.mode
     const choice = getSettings().app.theme.currentSignal.value
     return choice === Themes.System ? systemTheme.value : choice
   })
@@ -74,12 +86,14 @@ export function createScenePresentationPreferences(
   })
   const appearance = computed<SceneAppearancePreferences>(() => ({
     theme: theme.value,
+    canvasColor: canvasColor.value,
     viewportRendering: viewportRendering.value,
   }))
   const localRenderer = computed<LocalRendererPreferences>(() => {
     const { modeling } = getSettings()
     return {
       theme: theme.value,
+      canvasColor: canvasColor.value,
       enableSSAO: modeling.enableSSAO.currentSignal.value,
       viewportRendering: modeling.viewportRendering.currentSignal.value,
       backfaceColor: modeling.backfaceColor.currentSignal.value,
@@ -88,6 +102,7 @@ export function createScenePresentationPreferences(
     }
   })
   return {
+    canvasColor,
     camera,
     appearance,
     localRenderer,
@@ -97,7 +112,9 @@ export function createScenePresentationPreferences(
     idleTimeout: computed(
       () => getSettings().app.streamIdleMode.currentSignal.value
     ),
-    dispose: () =>
-      darkModeMatcher?.removeEventListener('change', onSystemThemeChange),
+    dispose: () => {
+      if (!palette)
+        darkModeMatcher?.removeEventListener('change', onSystemThemeChange)
+    },
   }
 }

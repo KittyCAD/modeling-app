@@ -261,6 +261,7 @@ type GpuResources = {
 /** What LocalWebGPUScene last passed in, through the constructor or a setter. */
 type RendererSettings = {
   theme: ResolvedTheme
+  canvasColor?: string
   enableSSAO: boolean
   viewportRendering: ViewportRendering
   shouldHighlightEdges: boolean
@@ -286,6 +287,7 @@ type CameraFraming =
 
 export interface LocalRendererProps {
   theme: ResolvedTheme
+  canvasColor?: string
   enableSSAO: boolean
   viewportRendering: ViewportRendering
   shouldHighlightEdges: boolean
@@ -414,6 +416,7 @@ export class LocalRenderer {
       host.sceneInfra.camControls.zoomInteractionRevision
     this.settings = {
       theme: props.theme,
+      canvasColor: props.canvasColor,
       enableSSAO: props.enableSSAO,
       viewportRendering: props.viewportRendering,
       shouldHighlightEdges: props.shouldHighlightEdges,
@@ -940,7 +943,8 @@ export class LocalRenderer {
 
   private get backgroundColor() {
     return this.settings.viewportRendering === 'default'
-      ? getThemeBackgroundColor(this.settings.theme)
+      ? (this.settings.canvasColor ??
+          getThemeBackgroundColor(this.settings.theme))
       : 'rgb(0, 0, 0)'
   }
 
@@ -1015,9 +1019,14 @@ export class LocalRenderer {
     )
   }
 
-  setTheme(theme: ResolvedTheme) {
-    if (this.settings.theme === theme) return
+  setTheme(theme: ResolvedTheme, canvasColor?: string) {
+    if (
+      this.settings.theme === theme &&
+      this.settings.canvasColor === canvasColor
+    )
+      return
     this.settings.theme = theme
+    this.settings.canvasColor = canvasColor
     this.applyTheme()
     this.invalidateBaseRender()
   }

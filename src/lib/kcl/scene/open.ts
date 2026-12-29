@@ -173,7 +173,10 @@ export async function openKclScene({
     const open = async (
       lifetime: AbortSignal
     ): Promise<SceneTransportLease | Error> => {
-      const manager = new ConnectionManager({ settingsActor: settings.actor })
+      const manager = new ConnectionManager({
+        settingsActor: settings.actor,
+        canvasColor: preferences.canvasColor,
+      })
       const connection = await connectScene({
         manager,
         token: token ?? '',

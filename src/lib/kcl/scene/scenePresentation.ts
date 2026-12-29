@@ -129,7 +129,11 @@ function createStreamedPresentation({
     localHost: undefined,
     video,
     applyAppearance: async (next, previous) => {
-      if (previous?.theme !== next.theme) await manager.setTheme(next.theme)
+      if (
+        previous?.theme !== next.theme ||
+        previous?.canvasColor !== next.canvasColor
+      )
+        await manager.setTheme(next.theme)
       if (previous?.viewportRendering !== next.viewportRendering)
         manager.setViewportRendering(next.viewportRendering)
     },

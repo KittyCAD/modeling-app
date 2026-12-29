@@ -30,13 +30,17 @@ function useModelingHeader(resource: KclSceneResource | undefined) {
   let backgroundColor: string | undefined
   let forceDark = false
   if (appearance) {
-    const { theme, viewportRendering } = appearance
+    const { theme, viewportRendering, canvasColor } = appearance
     if (streamed) {
       forceDark = getViewportTheme(theme, viewportRendering) !== theme
-      const { r, g, b } = getViewportBackgroundColor(theme, viewportRendering)
+      const { r, g, b } = getViewportBackgroundColor(
+        theme,
+        viewportRendering,
+        canvasColor
+      )
       backgroundColor = `rgb(${r * 255}, ${g * 255}, ${b * 255})`
     } else {
-      backgroundColor = getThemeBackgroundColor(theme)
+      backgroundColor = canvasColor ?? getThemeBackgroundColor(theme)
     }
   }
   useLayoutEffect(() => {

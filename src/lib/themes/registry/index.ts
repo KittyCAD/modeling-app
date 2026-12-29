@@ -4,15 +4,13 @@ import { Setting } from '@src/lib/settings/Setting'
 import { ColorPaletteInput } from '@src/lib/themes/ColorPaletteInput'
 import { applyPalette } from '@src/lib/themes/palette'
 import {
+  activePalette,
   colorPalettesFacet,
   defaultPalette,
 } from '@src/lib/themes/registry/contract'
 import { builtInPalettes } from '@src/lib/themes/registry/palettes'
-import {
-  settingsFacet,
-  settingsService,
-} from '@src/registry/contracts/settings'
-import { observe, observeService } from '@src/registry/inputs'
+import { settingsFacet } from '@src/registry/contracts/settings'
+import { observe } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
 
 function paletteId(value: unknown) {
@@ -22,21 +20,16 @@ function paletteId(value: unknown) {
 const themes = factory({
   dependencies: {
     palettes: observe(colorPalettesFacet),
-    settings: observeService(settingsService),
+    active: activePalette,
   },
-  create({ palettes, settings }) {
+  create({ palettes, active }) {
     const resolve = (id: string) => palettes.value.get(id) ?? defaultPalette
-    const selected = computed(() => {
-      const id =
-        settings.current.value?.current.value.app.colorPalette?.currentSignal
-          .value
-      return id ? resolve(id) : defaultPalette
-    })
     const colorPalette: ExtensionSettingDefinition = {
-      createSetting: () =>
-        new Setting<string>({
+      createSetting() {
+        const setting = new Setting<string>({
           title: 'Color palette',
-          description: 'Choose interface colors for both light and dark mode.',
+          description:
+            'Choose colors for the workspace, 3D background and code editor.',
           defaultValue: defaultPalette.id,
           hideOnLevel: 'project',
           validate: (id) => paletteId(id) !== undefined,
@@ -54,7 +47,11 @@ const themes = factory({
               }))
             },
           },
-        }),
+        })
+        return Object.assign(setting, {
+          mode: computed(() => resolve(setting.currentSignal.value).mode),
+        })
+      },
       userToml: {
         sectionKey: 'app',
         tomlKey: 'color_palette',
@@ -67,7 +64,7 @@ const themes = factory({
       start() {
         if (typeof document === 'undefined') return
         return effect(() =>
-          applyPalette(document.documentElement.style, selected.value)
+          applyPalette(document.documentElement, active.value)
         )
       },
     }

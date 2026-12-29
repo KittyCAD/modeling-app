@@ -1,9 +1,13 @@
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
+import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { emptyExecState } from '@src/lang/wasm'
 import { createKclRuntime } from '@src/lib/kcl/execution/runtime'
 import { openKclScene } from '@src/lib/kcl/scene/open'
-import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
+import {
+  createScenePresentationPreferences,
+  type ScenePalette,
+} from '@src/lib/kcl/scene/presentationPreferences'
 import {
   connectScene,
   type SceneConnection,
@@ -82,7 +86,7 @@ beforeEach(() => {
   owned.cameras.length = 0
   owned.infra.length = 0
 })
-function setup() {
+function setup(palette?: ReadonlySignal<ScenePalette>) {
   const connection = {
     presentation: 'streamed',
     id: 'test-connection',
@@ -99,7 +103,8 @@ function setup() {
   vi.mocked(createKclRuntime).mockResolvedValue(model)
   const settings = createTestSettings()
   const preferences = createScenePresentationPreferences(
-    () => settings.current.value
+    () => settings.current.value,
+    palette
   )
   return {
     connection,
@@ -285,7 +290,8 @@ it('releases a connection if native startup completes after cancellation', async
 })
 
 it('applies only changed camera and stream preferences, preserving the camera on renderer changes', async () => {
-  const { options, preferences } = setup()
+  const palette = signal<ScenePalette>({ mode: Themes.Dark })
+  const { options, preferences } = setup(palette)
   const scene = await openKclScene({ ...options, presentation: 'streamed' })
   if (scene instanceof Error) return expect.fail(scene.message)
   const camera = owned.cameras[0]
@@ -310,6 +316,13 @@ it('applies only changed camera and stream preferences, preserving the camera on
     expect(camera.initTouchControls).toHaveBeenCalledOnce()
     expect(manager.setTheme).toHaveBeenCalledOnce()
     expect(manager.setViewportRendering).toHaveBeenCalledOnce()
+    palette.value = { mode: Themes.Dark, colors: { canvas: '#221a0f' } }
+    expect(preferences.localRenderer.value.theme).toBe(Themes.Dark)
+    expect(preferences.localRenderer.value.canvasColor).toBe('#221a0f')
+    await scene.applySettings()
+    expect(manager.setTheme).toHaveBeenCalledTimes(2)
+    expect(manager.setViewportRendering).toHaveBeenCalledOnce()
+    expect(camera.setCameraProjection).toHaveBeenCalledTimes(2)
   } finally {
     await scene.dispose()
     preferences.dispose()

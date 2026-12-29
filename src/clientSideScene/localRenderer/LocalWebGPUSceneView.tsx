@@ -34,6 +34,7 @@ export const LocalWebGPUSceneView = ({
 }) => {
   const {
     theme,
+    canvasColor,
     enableSSAO,
     viewportRendering,
     shouldHighlightEdges,
@@ -128,8 +129,8 @@ export const LocalWebGPUSceneView = ({
   }, [cancelThumbnail, handleModelLoadSettled, host])
 
   useEffect(() => {
-    rendererRef.current?.setTheme(theme)
-  }, [theme])
+    rendererRef.current?.setTheme(theme, canvasColor)
+  }, [theme, canvasColor])
 
   useEffect(() => {
     rendererRef.current?.setPickingEnabled(pickingEnabled)

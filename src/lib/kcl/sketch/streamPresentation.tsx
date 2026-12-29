@@ -20,7 +20,7 @@ export const streamedSketchPresentation: ModelingInteractionViewDefinition = {
     return {
       Component: function SketchStreamPresentation() {
         useSignals()
-        const theme = scene.preferences.appearance.value.theme
+        const { theme, canvasColor } = scene.preferences.appearance.value
         return (
           <>
             {createPortal(
@@ -29,7 +29,8 @@ export const streamedSketchPresentation: ModelingInteractionViewDefinition = {
                 data-testid="sketch-stream-dimming"
                 className="pointer-events-none absolute inset-0 z-[1]"
                 style={{
-                  backgroundColor: getThemeBackgroundColor(theme),
+                  backgroundColor:
+                    canvasColor ?? getThemeBackgroundColor(theme),
                   opacity: dimming.value,
                 }}
               />,

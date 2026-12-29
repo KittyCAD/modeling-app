@@ -11,6 +11,7 @@ import {
   decode as msgpackDecode,
   encode as msgpackEncode,
 } from '@msgpack/msgpack'
+import type { ReadonlySignal } from '@preact/signals-core'
 import { isPreviewFile } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import type { useModelingContext } from '@src/hooks/useModelingContext'
@@ -151,6 +152,7 @@ const GRAPHICS_ONLY_COMMANDS: ReadonlySet<ModelingCmdReq['cmd']['type']> =
 
 export type ConnectionSystemDeps = {
   settingsActor: SettingsActorType
+  canvasColor?: ReadonlySignal<string | undefined>
   onModelingVisibility?: (objectId: string, hidden: boolean) => void
 }
 
@@ -772,7 +774,11 @@ export class ConnectionManager extends EventTarget {
     if (!ownsUpdate()) return
 
     const mode = this.settings.viewportRendering
-    const backgroundColor = getViewportBackgroundColor(theme, mode)
+    const backgroundColor = getViewportBackgroundColor(
+      theme,
+      mode,
+      this.systemDeps.canvasColor?.peek()
+    )
 
     // Set the stream background color
     // This takes RGBA values from 0-1

@@ -90,7 +90,12 @@
   --_border-5: var(--_chalkboard-90);
 }
 
-.dark .workspaceDropdown {
+:root[data-color-palette],
+:root[data-color-palette] .dark {
+  --link-text: var(--theme-accent);
+}
+
+:root:not([data-color-palette]) .dark .workspaceDropdown {
   --_surface-default: 26% 0 var(--primary-hue);
   --_surface-2: var(--_chalkboard-90);
   --_surface-3: 35.5% 0 var(--primary-hue);

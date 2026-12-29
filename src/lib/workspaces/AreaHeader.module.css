@@ -10,7 +10,8 @@
   min-block-size: 0;
 }
 
-:global(.dark) :is(.area, .tile[data-rail-id], .tile[role="toolbar"]) {
+:global(:root:not([data-color-palette]) .dark)
+  :is(.area, .tile[data-rail-id], .tile[role="toolbar"]) {
   --_surface-2: 26% 0 var(--primary-hue);
   --_surface-3: 32.5% 0 var(--primary-hue);
   --_foreground-2: var(--_chalkboard-50);
@@ -206,16 +207,16 @@
 .canvas,
 .activeTab,
 .canvasColor {
-  --canvas: #e4e5e6;
+  --canvas: var(--theme-frame, #e4e5e6);
   background: var(--canvas);
 }
 :global(.dark) :is(.canvas, .activeTab, .canvasColor) {
-  --canvas: #222325;
+  --canvas: var(--theme-frame, #222325);
 }
 .canvas {
   overflow: clip;
-  --cell: #edeef0;
-  --edge: #d6d7d9;
+  --cell: var(--theme-panel, #edeef0);
+  --edge: var(--theme-border, #d6d7d9);
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -223,7 +224,7 @@
   min-height: 0;
   padding: var(--gutter);
 }
-:global(.dark) .canvas {
+:global(:root:not([data-color-palette]) .dark) .canvas {
   --_surface-default: 21.8% 0 var(--primary-hue);
   --cell: oklch(var(--_surface-default));
   --edge: #303133;
@@ -300,6 +301,10 @@
 }
 :global(.dark) .tile:not(header, .area) {
   outline-color: rgb(255 255 255 / 5%);
+}
+:global(:root[data-color-palette]) .tile {
+  outline: 1px solid var(--theme-border);
+  outline-offset: -1px;
 }
 .canvas [data-drag-source] {
   opacity: 0.5;
