@@ -22,26 +22,15 @@ export function matchesChatProject(project: Project, ref: ChatProject) {
     : project.contents.path === ref.path
 }
 
-export function homeTabId(
-  tabs: Tabs,
-  project?: ChatProject,
-  preservePreview = false
-) {
+export function homeTabId(tabs: Tabs, preservePreview = false) {
+  // The opening owns the selected conversation and the file to resume on Back.
+  if (preservePreview) return 'home:' + crypto.randomUUID()
   const homes = tabs.items
     .peek()
     .filter(
       (tab) =>
         (tab.scope === 'global' && !isDesignDraft(tab)) || isHomePreview(tab)
     )
-  const matching = homes.find(
-    (tab) =>
-      project &&
-      tab.scope !== 'global' &&
-      matchesChatProject(tab.opening.project.peek(), project)
-  )
-  if (matching) return matching.id
-  // The opening owns the selected conversation and the file to resume on Back.
-  if (preservePreview) return 'home:' + crypto.randomUUID()
   return (
     homes.find((tab) => tab.id === tabs.activeId.peek())?.id ??
     homes.find((tab) => isHomePreview(tab) || tab.href === '/home')?.id ??
@@ -80,30 +69,32 @@ export function chatDestination(
     { scope: 'project', project },
     home ? 'home.preview' : 'modeling'
   )
-  if (!home) {
-    const design = tabs.items.peek().filter((tab) => {
-      const workspace = workspaceIdForTab(tab)
-      return (
-        tab.scope !== 'global' &&
-        matchesChatProject(tab.opening.project.peek(), project) &&
-        (workspace === 'modeling' ||
-          workspace === 'project' ||
-          workspace === 'code')
-      )
-    })
-    const target =
-      design.find((tab) => tab.id === tabs.activeId.peek()) ?? design[0]
-    if (target && target.scope !== 'global') {
-      // Reuse the tab, but let a project-only view discover the file needed
-      // to send a follow-up.
-      if (!target.file) return { href, state: workspaceTabHistory(target.id) }
-      return { href: target.href, state: historyForTab(target) }
-    }
+  const matching = tabs.items.peek().filter((tab) => {
+    if (
+      tab.scope === 'global' ||
+      !matchesChatProject(tab.opening.project.peek(), project)
+    )
+      return false
+    if (home) return isHomePreview(tab)
+    const workspace = workspaceIdForTab(tab)
+    return (
+      workspace === 'modeling' ||
+      workspace === 'project' ||
+      workspace === 'code'
+    )
+  })
+  const target =
+    matching.find((tab) => tab.id === tabs.activeId.peek()) ?? matching[0]
+  if (target && target.scope !== 'global') {
+    // Keep the selected file. A project-only view still needs to discover
+    // an entrypoint to send a follow-up.
+    if (!target.file) return { href, state: workspaceTabHistory(target.id) }
+    return { href: target.href, state: historyForTab(target) }
   }
   return {
     href,
     state: home
-      ? workspaceTabHistory(homeTabId(tabs, project, options?.preservePreview))
+      ? workspaceTabHistory(homeTabId(tabs, options?.preservePreview))
       : newWorkspaceTabHistory,
   }
 }

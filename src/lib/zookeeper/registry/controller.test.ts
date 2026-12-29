@@ -621,7 +621,9 @@ describe('Zookeeper session controller', () => {
     })
     const attach = connectChat(controller, dependencies)
     await attach()
+    expect(controller.awaitingHistorySelection).toBe(true)
     await attach(null)
+    expect(controller.awaitingHistorySelection).toBe(false)
     history.resolve('latest')
     expect(
       dependencies.conversationStore.clearActiveConversation

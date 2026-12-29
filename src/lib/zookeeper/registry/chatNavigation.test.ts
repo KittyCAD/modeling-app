@@ -82,7 +82,13 @@ it('retains the Home opening that owns the older saved chat after a background r
   finish()
   expect(first.signal.aborted).toBe(false)
   const returning = chatDestination(tabs, { kind: 'local', path: '/a' }, true)
-  expect(returning.state).toMatchObject({ workspaceTabId: 'home' })
+  expect(returning.href).toBe(
+    '/local/%2Fa?file=last.kcl&workspace=home.preview'
+  )
+  expect(returning.state).toMatchObject({
+    workspaceTabId: 'home',
+    resumeTabFile: true,
+  })
   expect(open('/a', 'home.preview', 'home')).toBe(first)
 })
 

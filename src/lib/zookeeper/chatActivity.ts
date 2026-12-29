@@ -3,6 +3,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 export interface ChatActivity {
   projectPath: string
   currentConversationId: ReadonlySignal<string | undefined>
+  readonly awaitingHistorySelection: boolean
   queue: ReadonlySignal<readonly unknown[]>
   hasPendingWork: ReadonlySignal<boolean>
 }

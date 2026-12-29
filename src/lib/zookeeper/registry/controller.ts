@@ -205,6 +205,7 @@ export interface ZookeeperSessionController {
   readonly actor: ZookeeperManagerActor
   readonly conversationIds: ReadonlySignal<readonly string[]>
   readonly currentConversationId: ReadonlySignal<string | undefined>
+  readonly awaitingHistorySelection: boolean
   /** While history loads, distinguish a selected draft (null) from no choice yet. */
   readonly selectionDuringLookup?: string | null
   readonly quickPromptPreview: ReadonlySignal<QuickPromptPreview | undefined>
@@ -381,6 +382,9 @@ class SessionController implements ZookeeperSessionController {
   private lastSavedConversationId: string | undefined
   private lookupLoaded = false
   private useHistorySelection = true
+  get awaitingHistorySelection() {
+    return !this.lookupLoaded && this.useHistorySelection
+  }
   get selectionDuringLookup() {
     if (this.lookupLoaded || this.useHistorySelection) return
     return this.savedConversationId ?? null

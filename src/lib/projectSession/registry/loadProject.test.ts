@@ -876,7 +876,14 @@ describe('cloud project loader', () => {
     }
   )
 
-  it.each(['Recent', 'tab', 'close neighbor', 'Back', 'Back in Home'])(
+  it.each([
+    'Recent',
+    'tab',
+    'close neighbor',
+    'Back',
+    'Back in Home',
+    'Recent in Home',
+  ])(
     'returns to a saved chat via %s after its reply replaces the remembered file',
     async (via) => {
       const {
@@ -889,7 +896,7 @@ describe('cloud project loader', () => {
       onTestFinished(() => registry.dispose())
       const tabs = registry.required(workspaceTabsService)
       const project: ChatProject = { kind: 'cloud', id: 'api-id' }
-      const home = via === 'Back in Home'
+      const home = via.endsWith('in Home')
       const workspace = home ? 'home.preview' : 'modeling'
       const first = projects.openProject({
         contents: data.contents,
@@ -942,9 +949,10 @@ describe('cloud project loader', () => {
         .required(routerService)
         .connect(router.navigate, router.navigation.cancelPending)
       onTestFinished(disconnect)
-      const { href, state } = home
-        ? { href: remembered.href, state: { workspaceTabId: tabId } }
-        : chatDestination(tabs, project, false)
+      const { href, state } =
+        via === 'Back in Home'
+          ? { href: remembered.href, state: { workspaceTabId: tabId } }
+          : chatDestination(tabs, project, home)
       if (via === 'tab') {
         const tab = tabs.items.peek().find((item) => item.id === tabId)!
         await tabs.selectTab(tab)
@@ -952,7 +960,7 @@ describe('cloud project loader', () => {
         const other = tabs.activeId.peek()
         await tabs.closeTab()
         expect(tabs.items.peek().some((item) => item.id === other)).toBe(false)
-      } else if (via === 'Back' || home) {
+      } else if (via.startsWith('Back')) {
         const restored = restoreVisit(
           visitFor(entryFor(href, router.entry, state))
         )

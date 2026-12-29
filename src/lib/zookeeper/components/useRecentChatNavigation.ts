@@ -131,7 +131,7 @@ export function useRecentChatNavigation() {
               alsoReveal: 'ttc',
             }),
           }
-        : destination.state
+        : { ...destination.state }
     let opened = false
     // The outgoing composer stays interactive while the project loads. A
     // later New Chat or queued follow-up takes precedence over this visit.
@@ -243,10 +243,7 @@ export function useRecentChatNavigation() {
     if (blocked) return explain(blocked)
     return openProject(ref, action, {
       destinationBlocker,
-      outgoing:
-        action.kind === 'conversation' && source?.projectPath !== path
-          ? source
-          : undefined,
+      outgoing: source?.projectPath !== path ? source : undefined,
     })
   }
   function open(
@@ -311,6 +308,7 @@ export function useRecentChatNavigation() {
     if (chat) {
       const project = chat.project.peek()
       if (
+        chat.controller.peek()?.awaitingHistorySelection ||
         sessions?.activeKey.peek() !== conversationKey(project.contents.path)
       ) {
         if (preview) prepareHomeChatTransition(registry, 'welcome')

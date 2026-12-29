@@ -13,6 +13,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ChatActivity } from '@src/lib/zookeeper/chatActivity'
+import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { AreaPresentationContext } from '@src/lib/workspaces/AreaPresentationContext'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
@@ -426,7 +427,11 @@ function ProjectHeader() {
   return <NewChatButton onClick={newChat} />
 }
 
-function gearChat(cloud = false, readWriteAccess = true) {
+function gearChat(
+  cloud = false,
+  readWriteAccess = true,
+  awaitingHistorySelection = false
+) {
   const path = '/Gear'
   const project = {
     metadata: { title: 'Gear', readWriteAccess },
@@ -443,7 +448,10 @@ function gearChat(cloud = false, readWriteAccess = true) {
             projectPath: path,
             queue,
             hasPendingWork,
-            currentConversationId: signal('previous'),
+            awaitingHistorySelection,
+            currentConversationId: signal(
+              awaitingHistorySelection ? undefined : 'previous'
+            ),
           }
         : undefined
     ),
@@ -451,6 +459,28 @@ function gearChat(cloud = false, readWriteAccess = true) {
   vi.mocked(useChatProject).mockReturnValue(chat)
   return { path, queue, hasPendingWork }
 }
+
+it.each([true, false])(
+  'explicitly selects New Chat when history has not chosen a conversation (Home preview: %s)',
+  (preview) => {
+    const { path, queue } = gearChat(false, true, true)
+    queue.value = []
+    sessions.setActiveKey(conversationKey(path))
+    const { result } = renderHook(useRecentChatNavigation, {
+      wrapper: ({ children }) => (
+        <AreaPresentationContext.Provider
+          value={{ config: preview ? { conversation: 'home' } : undefined }}
+        >
+          {children}
+        </AreaPresentationContext.Provider>
+      ),
+    })
+    expect(result.current.activeKey).toBe(conversationKey(path))
+    act(() => result.current.newChat())
+    expect(sessions.takeSelection(sessions.selection.peek())).toBeNull()
+    expect(sessions.draftRequest.peek()?.projectPath).toBe(path)
+  }
+)
 
 it('offers a saved new-project prompt from a view-only project without a controller', () => {
   gearChat(true, false)
@@ -769,16 +799,18 @@ it('leaves no conversation request for a later tab visit after reselecting the o
 })
 
 it.each([
-  { workspace: 'Home', action: 'queued follow-up' },
-  { workspace: 'Design', action: 'queued follow-up' },
-  { workspace: 'Home', action: 'new draft' },
-  { workspace: 'Design', action: 'new draft' },
+  { workspace: 'Home', action: 'queued follow-up', destination: 'saved' },
+  { workspace: 'Design', action: 'queued follow-up', destination: 'saved' },
+  { workspace: 'Home', action: 'new draft', destination: 'saved' },
+  { workspace: 'Design', action: 'new draft', destination: 'saved' },
+  { workspace: 'Home', action: 'queued follow-up', destination: 'draft' },
+  { workspace: 'Design', action: 'queued follow-up', destination: 'picker' },
 ])(
-  'stays in $workspace after a $action while another project loads',
-  async ({ workspace, action }) => {
+  'stays in $workspace after a $action while another project loads ($destination)',
+  async ({ workspace, action, destination }) => {
     const { path, queue, hasPendingWork } = gearChat()
     queue.value = []
-    hasPendingWork.value = true
+    hasPendingWork.value = destination === 'saved'
     const pending = Promise.withResolvers<undefined>()
     const load = vi.fn(() => pending.promise)
     const visit = testNavigation([{ path: '/local/*', loader: load }], {
@@ -801,17 +833,21 @@ it.each([
           </AreaPresentationContext.Provider>
         ),
       })
-      const opening = result.current.openChat(
-        {
-          id: 'plate',
-          name: 'Plate',
-          source: 'local',
-          status: 'local',
-          localProjectPath: '/Plate',
-          readWriteAccess: true,
-        },
-        'holes'
-      )
+      const plate: HomeProjectEntry = {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      }
+      const opening =
+        destination === 'picker'
+          ? result.current.open(plate)
+          : result.current.openChat(
+              plate,
+              destination === 'draft' ? undefined : 'holes'
+            )
       expect(load).toHaveBeenCalledOnce()
       if (action === 'new draft') {
         hasPendingWork.value = false
@@ -876,6 +912,7 @@ it('only opens the running chat when the destination project is busy', () => {
   const project = { localProjectPath: '/Plate' }
   forPath.mockReturnValue({
     projectPath: project.localProjectPath,
+    awaitingHistorySelection: false,
     currentConversationId: signal('holes'),
     hasPendingWork: signal(true),
     queue: signal([]),
