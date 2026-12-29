@@ -4,7 +4,7 @@ import {
   isProjectLibrarySettings,
   type ProjectLibrarySetting,
 } from '@src/lib/projectLibraries'
-import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { createActor } from 'xstate'
 import { authMachine } from '@src/machines/authMachine'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -34,7 +34,7 @@ import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
-import { homeProjectSettledLibraryIdsFacet } from '@src/registry/contracts/homeProjects'
+import { settledProjectLibraryIdsFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
 import {
   projectLibrariesService,
@@ -43,7 +43,7 @@ import {
 } from '@src/lib/projectLibraries/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 import { createFileOperationsExtension } from '@src/registry/extensions/fileOperations'
-import homeProjects from '@src/registry/extensions/homeProjects'
+import homeProjects from '@src/lib/homeProjects/registry'
 
 vi.mock('@src/lib/desktop', async (original) => ({
   ...(await original<object>()),
@@ -138,7 +138,7 @@ async function setup() {
       homeProjects,
     ])
     await waitFor(() =>
-      expect(registry.get(homeProjectSettledLibraryIdsFacet)).toHaveLength(
+      expect(registry.get(settledProjectLibraryIdsFacet)).toHaveLength(
         libraries.length
       )
     )
@@ -247,7 +247,7 @@ it('switches Home and command listings with the account and discards signed-out 
   const { start, add, user, isLoggedIn, readdir, disk } = await setup()
   const settled = () =>
     waitFor(() =>
-      expect(registry.get(homeProjectSettledLibraryIdsFacet)).toHaveLength(1)
+      expect(registry.get(settledProjectLibraryIdsFacet)).toHaveLength(1)
     )
   const discover = () =>
     fireEvent.click(screen.getByRole('button', { name: 'Find Projects' }))
@@ -363,7 +363,7 @@ it('updates both library memberships when a nested project is discovered, rename
       !operations.deleteProject
     )
       throw new Error('Missing directory operations')
-    const entries = () => registry.get(homeProjectEntriesFacet)
+    const entries = () => registry.get(projectCatalogEntriesFacet)
     await operations.discover.run({
       library,
       signal: new AbortController().signal,

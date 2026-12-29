@@ -1,11 +1,9 @@
 import { useCallback, useMemo, useId, useEffect, useState } from 'react'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type {
   ProjectCardDragProps,
   ProjectLibraryDragController,
@@ -18,7 +16,7 @@ interface HomeProjectCardDragData {
 }
 function writeHomeProjectCardDragData(
   dataTransfer: DataTransfer,
-  project: HomeProjectEntry
+  project: ProjectCatalogEntry
 ) {
   dataTransfer.clearData()
   dataTransfer.effectAllowed = 'copy'
@@ -28,7 +26,7 @@ function writeHomeProjectCardDragData(
       projectId: project.id,
     } satisfies HomeProjectCardDragData)
   )
-  dataTransfer.setData('text/plain', getHomeProjectDisplayName(project))
+  dataTransfer.setData('text/plain', getCatalogProjectDisplayName(project))
 }
 function readHomeProjectCardDragData(
   dataTransfer: DataTransfer
@@ -49,12 +47,15 @@ function readHomeProjectCardDragData(
   }
 }
 interface UseProjectLibraryDragOptions {
-  projects: HomeProjectEntry[]
+  projects: ProjectCatalogEntry[]
   projectActions: Pick<
     HomeProjectActionsService,
     'canDuplicateToLibrary' | 'getDuplicateToLibraryTargets'
   >
-  onDuplicateToLibrary: (project: HomeProjectEntry, libraryId: string) => void
+  onDuplicateToLibrary: (
+    project: ProjectCatalogEntry,
+    libraryId: string
+  ) => void
   onImportToLibrary: (transfer: DataTransfer, libraryId: string) => void
   canImportToLibrary: (library: ProjectLibrary) => boolean
 }
@@ -81,7 +82,7 @@ export function useProjectLibraryDrag({
     setDragOverLibraryId(undefined)
   }, [dragPreviewId])
   const canDuplicateProjectToLibrary = useCallback(
-    (project: HomeProjectEntry | undefined, library: ProjectLibrary) =>
+    (project: ProjectCatalogEntry | undefined, library: ProjectLibrary) =>
       Boolean(
         project &&
           projectActions
@@ -96,7 +97,7 @@ export function useProjectLibraryDrag({
     [canDuplicateProjectToLibrary, draggedProject]
   )
   const getProjectCardDragProps = useCallback(
-    (project: HomeProjectEntry): ProjectCardDragProps => {
+    (project: ProjectCatalogEntry): ProjectCardDragProps => {
       if (!projectActions.canDuplicateToLibrary(project)) {
         return {
           draggable: false,
@@ -109,7 +110,7 @@ export function useProjectLibraryDrag({
             event.preventDefault()
             return
           }
-          const projectDisplayName = getHomeProjectDisplayName(project)
+          const projectDisplayName = getCatalogProjectDisplayName(project)
           writeHomeProjectCardDragData(event.dataTransfer, project)
           setDragPreview(event.dataTransfer, {
             id: dragPreviewId,

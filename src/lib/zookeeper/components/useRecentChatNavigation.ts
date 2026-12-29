@@ -40,7 +40,7 @@ import {
   type ChatProject,
 } from '@src/lib/zookeeper/registry/chatNavigation'
 import { routerService } from '@src/lib/navigation/registry/contract'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 type ChatRequest =
   | { kind: 'picker' }
@@ -149,7 +149,7 @@ export function useRecentChatNavigation() {
       .some((tab) => isDesignDraft(tab) && tab.id === tabs.activeId.peek())
   }
   async function navigate(
-    project: HomeProjectEntry | undefined,
+    project: ProjectCatalogEntry | undefined,
     action: ChatRequest
   ) {
     if (!tabs || !router || !sessions) return false
@@ -207,7 +207,7 @@ export function useRecentChatNavigation() {
     return openProject(ref, action)
   }
   function open(
-    project?: HomeProjectEntry,
+    project?: ProjectCatalogEntry,
     action: ChatRequest = { kind: 'picker' }
   ) {
     return navigate(project, action).catch((error) => {
@@ -289,7 +289,7 @@ export function useRecentChatNavigation() {
   return {
     homeConversation: preview,
     open,
-    openChat: (project?: HomeProjectEntry, conversationId?: string) =>
+    openChat: (project?: ProjectCatalogEntry, conversationId?: string) =>
       open(
         project,
         conversationId

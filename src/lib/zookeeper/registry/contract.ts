@@ -11,7 +11,7 @@ import type { createProjectConnections } from '@src/lib/zookeeper/registry/proje
 import type { ProjectAddress } from '@src/lib/projectSession/address'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
 import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import { contract, Facet, service } from 'plankton'
@@ -42,14 +42,14 @@ export interface ZookeeperHomeService {
     loadMore(): Promise<Error | undefined>
   }
   conversationsFor(
-    project: HomeProjectEntry
+    project: ProjectCatalogEntry
   ): readonly ProjectConversationSummary[]
   cancelConversation(
-    project: HomeProjectEntry,
+    project: ProjectCatalogEntry,
     conversationId: string
   ): Error | undefined
   runConversationAction(
-    project: HomeProjectEntry,
+    project: ProjectCatalogEntry,
     conversationId: string,
     getEditor: () => ZookeeperSessionEditor,
     action: ConversationAction

@@ -2,14 +2,14 @@ import { effect } from '@preact/signals-core'
 import { expect, it, vi } from 'vitest'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createProjectConversationOverviews } from '@src/lib/zookeeper/registry/projectConversations'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 it('discards queued and late reads from the previous account even at the same path', async () => {
   const overviews = createProjectConversationOverviews()
   const stop = overviews.observe()
   const late = Promise.withResolvers<string>()
   const read = vi.fn(() => late.promise)
-  const project = (id: string): HomeProjectEntry => ({
+  const project = (id: string): ProjectCatalogEntry => ({
     id,
     name: id,
     source: 'remote',
@@ -61,7 +61,7 @@ function personalCache(initial?: string) {
 
 async function discover(
   directory: ReturnType<typeof personalCache>,
-  projects: HomeProjectEntry[]
+  projects: ProjectCatalogEntry[]
 ) {
   const overviews = createProjectConversationOverviews()
   const dispose = effect(() =>
@@ -102,7 +102,7 @@ function cloudProject(id: string, revision: string, ids: string[] = []) {
 [zookeeper."zoo.dev"]
 conversation_ids = ${JSON.stringify(ids)}`,
     })),
-  } satisfies HomeProjectEntry
+  } satisfies ProjectCatalogEntry
 }
 
 it('restores chats and empty lists across sessions and reads only new or changed projects', async () => {

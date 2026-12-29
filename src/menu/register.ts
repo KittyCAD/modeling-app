@@ -1,7 +1,7 @@
 import { selectCommand } from '@src/lib/commandUtils'
 import type { KclManager } from '@src/lang/KclManager'
 import { AxisNames, EXPORT_PROJECT_ARCHIVE_COMMAND } from '@src/lib/constants'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
 import {
   openSettingsFromMenu,
@@ -9,7 +9,7 @@ import {
 } from '@src/lib/settings/menu'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import type { Project } from '@src/lib/project'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
 import { activeFocusIsInput } from '@src/lib/utils'
@@ -27,7 +27,7 @@ export function modelingMenuCallbackMostActions({
   currentProject,
   kclManager,
   settingsActor,
-  getHomeProjectEntries,
+  getProjectCatalogEntries,
 }: {
   settings: SettingsType
   router: RouterRegistryService
@@ -36,7 +36,7 @@ export function modelingMenuCallbackMostActions({
   currentProject?: Project
   kclManager: KclManager
   settingsActor: SettingsActorType
-  getHomeProjectEntries: () => readonly HomeProjectEntry[]
+  getProjectCatalogEntries: () => readonly ProjectCatalogEntry[]
 }) {
   // Menu listeners
   const cb = (data: WebContentSendPayload) => {
@@ -56,8 +56,8 @@ export function modelingMenuCallbackMostActions({
       if (!currentProject) {
         return
       }
-      const project = findHomeProjectByPath(
-        getHomeProjectEntries(),
+      const project = findCatalogProjectByPath(
+        getProjectCatalogEntries(),
         currentProject.path
       )
       selectCommand(commandBarActor, {
@@ -72,7 +72,10 @@ export function modelingMenuCallbackMostActions({
       })
     } else if (data.menuLabel === 'Edit.Rename project') {
       const project = currentProject
-        ? findHomeProjectByPath(getHomeProjectEntries(), currentProject.path)
+        ? findCatalogProjectByPath(
+            getProjectCatalogEntries(),
+            currentProject.path
+          )
         : undefined
       selectCommand(commandBarActor, {
         groupId: 'projects',

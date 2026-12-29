@@ -42,7 +42,7 @@ import {
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/lib/navigation/registry/contract'
-import homeProjects from '@src/registry/extensions/homeProjects'
+import homeProjects from '@src/lib/homeProjects/registry'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 
 let registry: Registry

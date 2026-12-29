@@ -2,12 +2,10 @@ import {
   EditableCopyButton,
   getEditableCopyAction,
 } from '@src/lib/cloudProjects/EditableCopyButton'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
 import { commandSystemService } from '@src/registry/contracts/commands'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { factory, contribute } from 'plankton'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
@@ -49,7 +47,7 @@ const extension = factory({
   key: 'cloud-projects.next-session',
   dependencies: {
     observed: inputs({
-      entries: observe(homeProjectEntriesFacet),
+      entries: observe(projectCatalogEntriesFacet),
       actions: observeService(homeProjectActionsService),
       commands: observeService(commandSystemService),
       projects: observeService(projectSessionService),
@@ -128,7 +126,10 @@ const extension = factory({
       if (!id) return null
       if (!project.metadata.readWriteAccess) {
         const onClick = getEditableCopyAction(
-          findHomeProjectByPath(observed.entries.value, project.contents.path),
+          findCatalogProjectByPath(
+            observed.entries.value,
+            project.contents.path
+          ),
           observed.commands.current.value,
           observed.actions.current.value
         )

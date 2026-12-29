@@ -16,11 +16,11 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import Projects from '@src/lib/designAreas/Design'
 import {
-  type HomeProjectEntry,
-  homeProjectEntriesFacet,
-  homeProjectSettledLibraryIdsFacet,
-  homeProjectActionsService,
-} from '@src/registry/contracts/homeProjects'
+  type ProjectCatalogEntry,
+  projectCatalogEntriesFacet,
+  settledProjectLibraryIdsFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import {
   projectLibraryRealizationsService,
@@ -37,7 +37,7 @@ vi.mock('@src/hooks/useProjectStatus', () => ({
   useProjectStatuses: () => new Map(),
 }))
 vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
-  default: ({ project }: { project: HomeProjectEntry }) => (
+  default: ({ project }: { project: ProjectCatalogEntry }) => (
     <span>{project.name}</span>
   ),
 }))
@@ -64,12 +64,12 @@ const refresh = vi.fn()
 const pending = signal(0)
 
 const actions = {
-  canOpen: vi.fn((_project: HomeProjectEntry) => true),
-  canDuplicateToLibrary: vi.fn((_project: HomeProjectEntry) => true),
-  canRename: vi.fn((project: HomeProjectEntry) => project.readWriteAccess),
-  rename: vi.fn(async (_project: HomeProjectEntry, _name: string) => {}),
-  canDelete: vi.fn((_project: HomeProjectEntry) => true),
-  delete: vi.fn(async (_project: HomeProjectEntry) => {}),
+  canOpen: vi.fn((_project: ProjectCatalogEntry) => true),
+  canDuplicateToLibrary: vi.fn((_project: ProjectCatalogEntry) => true),
+  canRename: vi.fn((project: ProjectCatalogEntry) => project.readWriteAccess),
+  rename: vi.fn(async (_project: ProjectCatalogEntry, _name: string) => {}),
+  canDelete: vi.fn((_project: ProjectCatalogEntry) => true),
+  delete: vi.fn(async (_project: ProjectCatalogEntry) => {}),
   watchRemoteThumbnail: vi.fn(),
   pendingActions: signal(new Map<string, string>()),
 }
@@ -98,7 +98,7 @@ const types = new Map([
     },
   ],
 ])
-const entries: HomeProjectEntry[] = [
+const entries: ProjectCatalogEntry[] = [
   {
     id: 'a',
     name: 'Bearing',
@@ -142,11 +142,11 @@ vi.mock('@src/lib/boot', () => ({
         value:
           facet === workspaceDefinitionsFacet
             ? destinations
-            : facet === homeProjectEntriesFacet
+            : facet === projectCatalogEntriesFacet
               ? entries
               : facet === projectLibraryTypesFacet
                 ? types
-                : facet === homeProjectSettledLibraryIdsFacet
+                : facet === settledProjectLibraryIdsFacet
                   ? ['default-project-directory', 'personal']
                   : [],
       }),

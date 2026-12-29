@@ -1,11 +1,9 @@
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { describe, expect, it, vi } from 'vitest'
 
-const project: HomeProjectEntry = {
+const project: ProjectCatalogEntry = {
   id: 'project',
   name: 'Project',
   source: 'remote',

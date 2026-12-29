@@ -13,7 +13,7 @@ describe('native File menu project duplication', () => {
     const callback = modelingMenuCallbackMostActions({
       currentProject: { path, name: 'bracket', title: 'Bracket' },
       commandBarActor: { send },
-      getHomeProjectEntries: () => [{ id, projectPath: path }],
+      getProjectCatalogEntries: () => [{ id, projectPath: path }],
       projectOperations: { duplicateProject },
       projectSession: { openFile: vi.fn() },
     } as unknown as Parameters<typeof modelingMenuCallbackMostActions>[0])
@@ -36,7 +36,7 @@ describe('native File menu project duplication', () => {
     const callback = modelingMenuCallbackMostActions({
       currentProject: { path: '/projects/bracket', name: 'bracket' },
       commandBarActor: { send },
-      getHomeProjectEntries: () => [],
+      getProjectCatalogEntries: () => [],
     } as unknown as Parameters<typeof modelingMenuCallbackMostActions>[0])
 
     callback({ menuLabel: 'File.Duplicate project' })
@@ -59,7 +59,7 @@ test('native Rename selects the cloud project without overriding its title', () 
     currentProject,
     commandBarActor: { send },
     settingsActor: { getSnapshot: () => ({ context: { currentProject } }) },
-    getHomeProjectEntries: () => [
+    getProjectCatalogEntries: () => [
       {
         id: 'local:/projects/cloud-id',
         localProjectPath: '/projects/cloud-id',

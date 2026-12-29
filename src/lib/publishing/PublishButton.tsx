@@ -10,10 +10,8 @@ import {
   type PublishControlProps,
 } from '@src/lib/publishing/PublishControl'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import {
   MARKDOWN_EDITOR_FOCUSED_KEYMAP_SCOPE,
@@ -55,7 +53,7 @@ export interface PublishButtonProps
     | 'canRename'
     | 'rename'
   >
-  homeEntries: readonly HomeProjectEntry[]
+  homeEntries: readonly ProjectCatalogEntry[]
   keymap?: Pick<KeymapService, 'focusScope'>
   markdownEditor?: MarkdownEditorService
 }

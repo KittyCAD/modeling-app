@@ -16,10 +16,8 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { markdownEditorService } from '@src/registry/contracts/markdownEditor'
 import { projectSession } from '@src/registry/contracts/projectSession'
@@ -43,7 +41,7 @@ const publishHeader = factory({
     cloud: observeService(cloudStorageService),
     files: observeService(fileOperationsService),
     homeActions: observeService(homeProjectActionsService),
-    homeEntries: observe(homeProjectEntriesFacet),
+    homeEntries: observe(projectCatalogEntriesFacet),
     keymap: observeService(keymapService),
     markdown: observeService(markdownEditorService),
     tabs: observeService(workspaceTabsService),

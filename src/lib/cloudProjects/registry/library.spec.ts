@@ -3,7 +3,7 @@ import { shellAddress } from '@src/lib/navigation/selection'
 import {
   homeProjectActionsService,
   type HomeProjectActionsService,
-} from '@src/registry/contracts/homeProjects'
+} from '@src/lib/homeProjects/registry/contract'
 import {
   clearSessionExpiredNotice,
   sessionExpiredNotice,
@@ -23,7 +23,7 @@ import {
   cloudStorageService,
   type CloudStorageService,
 } from '@src/lib/cloudProjects/registry/contract'
-import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import {
   getProjectLibraryOperation,
   projectLibraryTypesFacet,
@@ -633,7 +633,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   const factoryLibrary = libraries().find(
     (library) => library.id === 'cloud-library-factory'
   )!
-  const entries = registry.get(homeProjectEntriesFacet)
+  const entries = registry.get(projectCatalogEntriesFacet)
   expect(entries).toEqual([
     expect.objectContaining({
       remoteProjectId: 'model',
@@ -704,7 +704,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   }
   const projectOnHome = () =>
     registry!
-      .get(homeProjectEntriesFacet)
+      .get(projectCatalogEntriesFacet)
       .find(({ remoteProjectId }) => remoteProjectId === selection.project)
   expect(destinationIds().toSorted()).toEqual([
     'dataset',

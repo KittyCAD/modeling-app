@@ -67,8 +67,11 @@ import { getProjectIdFromProjectTomlContents } from '@src/lib/projectTomlMetadat
 import {
   observations as homeProjectObservations,
   type HomeProjectActionsService,
-  type HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+} from '@src/lib/homeProjects/registry/contract'
+import {
+  observations as catalogObservations,
+  type ProjectCatalogEntry,
+} from '@src/lib/projectLibraries/registry/catalog'
 import { reportRejection } from '@src/lib/trap'
 import { createConversationCatalog } from '@src/lib/zookeeper/conversationCatalog'
 import { createConversationReplays } from '@src/lib/zookeeper/conversationReplay'
@@ -149,7 +152,7 @@ function ProjectSwitchThumbnail({
   project,
   fileOperations,
 }: {
-  project: HomeProjectEntry
+  project: ProjectCatalogEntry
   fileOperations: FileOperationsRegistryService
 }) {
   const url = useProjectThumbnailUrl(
@@ -177,7 +180,7 @@ type ZookeeperRuntimeServices = {
   auth: ReadonlySignal<AuthRegistryService | undefined>
   billing: ReadonlySignal<BillingRegistryService | undefined>
   fileOperations: ReadonlySignal<FileOperationsRegistryService | undefined>
-  libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
+  libraryProjects?: ReadonlySignal<readonly ProjectCatalogEntry[]>
   projectSession: ReadonlySignal<ProjectSessionService | undefined>
   settings: ReadonlySignal<SettingsRegistryService | undefined>
   projectOperations: ReadonlySignal<ProjectOperationsService | undefined>
@@ -623,7 +626,10 @@ export function createZookeeperRuntime(
     return true
   }
 
-  function cancelConversation(entry: HomeProjectEntry, conversationId: string) {
+  function cancelConversation(
+    entry: ProjectCatalogEntry,
+    conversationId: string
+  ) {
     const path = conversationProjectPath(entry)
     if (!path) return new Error('This conversation is not available.')
     if (cancelPreparingQuickPrompt(conversationKey(path, conversationId)))
@@ -639,7 +645,7 @@ export function createZookeeperRuntime(
   }
 
   async function runConversationAction(
-    entry: HomeProjectEntry,
+    entry: ProjectCatalogEntry,
     conversationId: string,
     kclManager: ZookeeperSessionEditor,
     action: ConversationAction,
@@ -906,6 +912,7 @@ const conversationDirectory = defineFactory({
     notifications: observeService(notificationsService),
 
     billing: billingObservations,
+    projectCatalog: catalogObservations,
     homeProjects: homeProjectObservations,
     fileOperations: fileOperationsObservations,
     projectSession: projectSessionObservations,
@@ -923,6 +930,7 @@ const conversationDirectory = defineFactory({
     visibility,
     notifications,
     billing: billingInputs,
+    projectCatalog,
     homeProjects: homeProjectInputs,
     fileOperations: fileOperationsInputs,
     projectSession: projectSessionInputs,
@@ -938,7 +946,7 @@ const conversationDirectory = defineFactory({
           .filter(({ type }) => type === DIRECTORY_PROJECT_LIBRARY_TYPE)
           .map(({ id }) => id)
       )
-      return homeProjectInputs.homeProjectEntriesFacet.value.filter(
+      return projectCatalog.projectCatalogEntriesFacet.value.filter(
         (project) =>
           Boolean(project.localProjectPath) &&
           project.libraryIds?.some((id) => directoryLibraryIds.has(id))
@@ -1142,7 +1150,7 @@ const conversationDirectory = defineFactory({
               personal.environment === environment.value
                 ? personal.directory
                 : undefined,
-            projects: homeProjectInputs.homeProjectEntriesFacet.value,
+            projects: projectCatalog.projectCatalogEntriesFacet.value,
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,
             account: accountId.value,
@@ -1236,13 +1244,13 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       <ZookeeperPaneOutlet {...props} runtime={runtime} />
     )
     const projectSwitch = signal<{
-      project: HomeProjectEntry
+      project: ProjectCatalogEntry
       conversationId?: string
     }>()
     let openingRequest: symbol | undefined
     let drawerNavigationId: string | undefined
     async function openWorkspaceProject(
-      project: HomeProjectEntry,
+      project: ProjectCatalogEntry,
       conversationId?: string
     ) {
       const path = conversationProjectPath(project)
@@ -1272,7 +1280,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       )
     }
     async function openLegacyProject(
-      project: HomeProjectEntry,
+      project: ProjectCatalogEntry,
       conversationId?: string
     ) {
       const path = conversationProjectPath(project)

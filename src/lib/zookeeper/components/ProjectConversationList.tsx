@@ -1,11 +1,9 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -20,12 +18,12 @@ import { ConversationSummaryRow } from '@src/lib/zookeeper/components/Conversati
 
 export interface RailConversation extends ProjectConversationSummary {
   key: string
-  project: HomeProjectEntry
+  project: ProjectCatalogEntry
   projectPath: string
 }
 
 export interface ProjectConversationRow {
-  project: HomeProjectEntry
+  project: ProjectCatalogEntry
   path: string
   active: boolean
   pendingQuestion?: RailConversation
@@ -79,7 +77,7 @@ function ProjectRow({
 }) {
   useSignals()
   const { project, path, pendingQuestion } = row
-  const title = getHomeProjectDisplayName(project)
+  const title = getCatalogProjectDisplayName(project)
   const hasConversations = row.conversations.length > 0
   const emphasizeNewChat = !hasConversations && !(row.active && paneOpen)
   const newChatLabel = `New chat in ${title}`

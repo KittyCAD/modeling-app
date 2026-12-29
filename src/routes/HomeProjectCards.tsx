@@ -11,10 +11,8 @@ import {
   type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type {
-  HomeProjectActionsService,
-  HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/lib/projectLibraries/registry/contract'
 import { type HTMLProps, useRef, useEffect } from 'react'
@@ -33,7 +31,9 @@ export type ProjectLibraryDropTargetProps = Pick<
 > & { 'data-project-drag-target'?: boolean }
 
 export interface ProjectLibraryDragController {
-  getProjectCardDragProps: (project: HomeProjectEntry) => ProjectCardDragProps
+  getProjectCardDragProps: (
+    project: ProjectCatalogEntry
+  ) => ProjectCardDragProps
   getLibraryDropTargetProps: (
     library: ProjectLibrary
   ) => ProjectLibraryDropTargetProps
@@ -43,12 +43,12 @@ export interface ProjectLibraryDragController {
 interface ProjectLibraryPreviewRowProps {
   selectLibrary?: (id?: string) => void
   library: ProjectLibrary
-  projects: HomeProjectEntry[]
+  projects: ProjectCatalogEntry[]
   query: string
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-  onDuplicateToLibrary: (project: HomeProjectEntry) => void
+  onDuplicateToLibrary: (project: ProjectCatalogEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
 }
@@ -212,11 +212,11 @@ export function ProjectLibraryPreviewRow({
 
 interface ProjectCardListProps {
   focusProjectId?: string
-  projects: HomeProjectEntry[]
+  projects: ProjectCatalogEntry[]
   projectStatuses: Map<string, ProjectStatus>
   projectActions: HomeProjectActionsService
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
-  onDuplicateToLibrary: (project: HomeProjectEntry) => void
+  onDuplicateToLibrary: (project: ProjectCatalogEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   density?: 'default' | 'compact'
   className?: string

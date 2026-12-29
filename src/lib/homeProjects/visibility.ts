@@ -5,9 +5,9 @@ import {
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
 import {
-  type HomeProjectEntry,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+  type ProjectCatalogEntry,
+  projectCatalogEntriesFacet,
+} from '@src/lib/projectLibraries/registry/catalog'
 import {
   type ProjectLibraryTypeContribution,
   projectLibraryTypesFacet,
@@ -26,12 +26,25 @@ export function homeLibraries(
 }
 
 export function projectsInLibraries(
-  projects: readonly HomeProjectEntry[],
+  projects: readonly ProjectCatalogEntry[],
   ids: ReadonlySet<string>
 ) {
   return projects.filter((project) =>
     project.libraryIds?.some((id) => ids.has(id))
   )
+}
+
+/** Build the overview rows in one pass, sharing entries across overlapping libraries. */
+export function projectsByLibrary(projects: readonly ProjectCatalogEntry[]) {
+  const rows = new Map<string, ProjectCatalogEntry[]>()
+  for (const project of projects) {
+    for (const id of project.libraryIds ?? []) {
+      const row = rows.get(id)
+      if (row) row.push(project)
+      else rows.set(id, [project])
+    }
+  }
+  return rows
 }
 
 export function visibleHomeLibraries(registry: Registry) {
@@ -52,7 +65,7 @@ export function visibleHomeProjects(registry: Registry) {
     libraries,
     ids,
     projects: projectsInLibraries(
-      registry.observe(homeProjectEntriesFacet).value,
+      registry.observe(projectCatalogEntriesFacet).value,
       ids
     ),
   }

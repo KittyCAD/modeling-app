@@ -3,7 +3,7 @@ import {
   parseResourceName,
   type ResourceDirectory,
 } from '@src/lib/resources/directory'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
 import {
   firstPromptKey,
   type DraftRequest,
@@ -15,7 +15,7 @@ import {
   conversationProjectPath,
   type ProjectConversationSummary,
 } from '@src/lib/zookeeper/registry/projectConversations'
-import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 
 export const chatViews = ['Recent', 'By project'] as const
 type ChatView = (typeof chatViews)[number]
@@ -65,7 +65,7 @@ export function createChatViewPreference(
 
 export interface RecentChat {
   key: string
-  project?: HomeProjectEntry
+  project?: ProjectCatalogEntry
   projectName: string
   id?: string
   label: string
@@ -75,15 +75,15 @@ export interface RecentChat {
 }
 
 export function chatRows(
-  projects: readonly HomeProjectEntry[],
+  projects: readonly ProjectCatalogEntry[],
   summaries: (
-    project: HomeProjectEntry
+    project: ProjectCatalogEntry
   ) => readonly ProjectConversationSummary[],
   drafts: readonly FirstPrompt[],
   requested?: DraftRequest
 ) {
   const rows = new Map<string, RecentChat>()
-  const byPath = new Map<string, HomeProjectEntry>()
+  const byPath = new Map<string, ProjectCatalogEntry>()
   for (const project of projects) {
     const path = conversationProjectPath(project)
     if (!path) continue
@@ -95,7 +95,7 @@ export function chatRows(
         ...chat,
         key: conversationKey(path, chat.id),
         project,
-        projectName: getHomeProjectDisplayName(project),
+        projectName: getCatalogProjectDisplayName(project),
       })
     }
   }
@@ -106,7 +106,9 @@ export function chatRows(
     rows.set(key, {
       key,
       project,
-      projectName: project ? getHomeProjectDisplayName(project) : 'New project',
+      projectName: project
+        ? getCatalogProjectDisplayName(project)
+        : 'New project',
       label: draft ? (summarizePrompt(draft.text) ?? 'Attachment') : 'New chat',
       status: 'idle',
       updatedAt: draft?.updatedAt ?? 0,

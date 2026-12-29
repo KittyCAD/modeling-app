@@ -6,13 +6,11 @@ import {
   cloneOpenedProjectToCloudLibrary,
   updateProjectTitleForPublication,
 } from '@src/lib/cloudProjects/cloneOpenedProjectToCloudLibrary'
-import type {
-  HomeProjectEntry,
-  HomeProjectDuplicateToLibraryTarget,
-} from '@src/registry/contracts/homeProjects'
+import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
+import type { HomeProjectDuplicateToLibraryTarget } from '@src/lib/homeProjects/registry/contract'
 import { expect, test, vi } from 'vitest'
 
-const source: HomeProjectEntry = Object.freeze({
+const source: ProjectCatalogEntry = Object.freeze({
   id: 'local:example',
   source: 'local',
   status: 'local',

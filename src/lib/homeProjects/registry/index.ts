@@ -2,13 +2,13 @@ import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
 import { observations as openings } from '@src/lib/projectSession/next/contract'
 import { collectProjectFilesForClone } from '@src/lib/projectSession/projectFiles'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
-import { factory as defineFactory, provide, contribute } from 'plankton'
+import { factory as defineFactory, provide } from 'plankton'
 import { computed } from '@preact/signals-core'
 import {
-  findHomeProjectByPath,
-  getHomeProjectDisplayName,
-  homeProjectDisplayNameExists,
-} from '@src/lib/homeProjects'
+  findCatalogProjectByPath,
+  getCatalogProjectDisplayName,
+  catalogProjectDisplayNameExists,
+} from '@src/lib/projectLibraries/catalog'
 import { separateProjectsSharingProjectId } from '@src/lib/projectIdentity'
 import {
   type ProjectLibrary,
@@ -17,81 +17,26 @@ import {
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import {
-  observations as homeProjectsObservations,
+  observations as catalogObservations,
+  type ProjectCatalogEntry,
+} from '@src/lib/projectLibraries/registry/catalog'
+import {
   type HomeProjectActionsService,
-  type HomeProjectEntry,
-  type HomeProjectEntryContribution,
   type HomeProjectDuplicateToLibraryTarget,
   homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
+} from '@src/lib/homeProjects/registry/contract'
 import {
   observations as projectLibrariesObservations,
   getProjectLibraryOperation,
-  type ProjectLibraryRealization,
   type ProjectLibraryTypeOperations,
 } from '@src/lib/projectLibraries/registry/contract'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
 import toast from 'react-hot-toast'
-import { NIL as uuidNIL } from 'uuid'
-function duplicateProjectIdPathsByLocalPath(
-  realizations: readonly ProjectLibraryRealization[]
-) {
-  const projectPathsById = new Map<string, Set<string>>()
-  for (const realization of realizations) {
-    if (!realization.projectId || realization.projectId === uuidNIL) {
-      continue
-    }
-    const projectPaths =
-      projectPathsById.get(realization.projectId) ?? new Set()
-    projectPaths.add(realization.localProjectPath)
-    projectPathsById.set(realization.projectId, projectPaths)
-  }
-  const duplicatePathsByLocalPath = new Map<string, string[]>()
-  for (const projectPathSet of projectPathsById.values()) {
-    if (projectPathSet.size < 2) {
-      continue
-    }
-    const projectPaths = Array.from(projectPathSet)
-    for (const projectPath of projectPaths) {
-      duplicatePathsByLocalPath.set(
-        projectPath,
-        projectPaths.filter((candidatePath) => candidatePath !== projectPath)
-      )
-    }
-  }
-  return duplicatePathsByLocalPath
-}
-export function deriveHomeProjectEntryContributions({
-  realizations,
-}: {
-  realizations: readonly ProjectLibraryRealization[]
-}): HomeProjectEntryContribution[] {
-  const duplicatePaths = duplicateProjectIdPathsByLocalPath(realizations)
-  return realizations.map((project) => ({
-    duplicateProjectIdPaths: duplicatePaths.get(project.localProjectPath),
-    id: `local:${project.localProjectPath}`,
-    source: 'local',
-    status: 'local',
-    libraryIds: project.libraryIds,
-    name: project.name,
-    title: project.title,
-    localProjectPath: project.localProjectPath,
-    localProjectName: project.localProjectName,
-    defaultFile: project.defaultFile,
-    modified: project.modified,
-    kclFileCount: project.kclFileCount,
-    directoryCount: project.directoryCount,
-    readWriteAccess: project.readWriteAccess,
-    thumbnail: project.thumbnail,
-    deleteRemoteOnDelete: false,
-  }))
-}
 const homeProjectActions = defineFactory({
   dependencies: {
     settings: settingsObservations,
     projectLibraries: projectLibrariesObservations,
-    homeProjects: homeProjectsObservations,
+    catalog: catalogObservations,
     openings,
     projectSession: projectSessionObservations,
     fileOperations: fileOperationsObservations,
@@ -100,7 +45,7 @@ const homeProjectActions = defineFactory({
   create: ({
     settings: settingsInputs,
     projectLibraries: projectLibrariesInputs,
-    homeProjects: homeProjectsInputs,
+    catalog,
     openings: openingInputs,
     projectSession: projectSessionInputs,
     fileOperations: fileOperationsInputs,
@@ -116,7 +61,7 @@ const homeProjectActions = defineFactory({
     const getProjectOperation = <
       OperationName extends keyof ProjectLibraryTypeOperations,
     >(
-      project: HomeProjectEntry,
+      project: ProjectCatalogEntry,
       operationName: OperationName
     ):
       | {
@@ -148,7 +93,7 @@ const homeProjectActions = defineFactory({
       }
       return undefined
     }
-    const getProjectLibraries = (project: HomeProjectEntry) => {
+    const getProjectLibraries = (project: ProjectCatalogEntry) => {
       const projectLibraryIds = new Set(project.libraryIds ?? [])
       if (projectLibraryIds.size === 0) {
         return []
@@ -167,7 +112,7 @@ const homeProjectActions = defineFactory({
         : []
     }
     const getDuplicateToLibraryTargets = (
-      project: HomeProjectEntry
+      project: ProjectCatalogEntry
     ): HomeProjectDuplicateToLibraryTarget[] => {
       const libraryTypes = projectLibrariesInputs.projectLibraryTypesFacet.value
       const libraries = getConfiguredProjectLibraries()
@@ -217,7 +162,7 @@ const homeProjectActions = defineFactory({
       return targets
     }
     const getDuplicateToLibraryTarget = (
-      project: HomeProjectEntry,
+      project: ProjectCatalogEntry,
       targetLibraryId: string
     ) =>
       getDuplicateToLibraryTargets(project).find(
@@ -225,7 +170,7 @@ const homeProjectActions = defineFactory({
       )
     const serviceImpl: Omit<HomeProjectActionsService, 'pendingActions'> = {
       watchRemoteThumbnail: (id) =>
-        homeProjectsInputs.homeProjectEntriesFacet.value
+        catalog.projectCatalogEntriesFacet.value
           .find((entry) => entry.remoteProjectId === id && entry.watchThumbnail)
           ?.watchThumbnail?.(),
       canOpen: (project) =>
@@ -293,8 +238,8 @@ const homeProjectActions = defineFactory({
           return
         }
         if (
-          homeProjectDisplayNameExists({
-            entries: homeProjectsInputs.homeProjectEntriesFacet.value,
+          catalogProjectDisplayNameExists({
+            entries: catalog.projectCatalogEntriesFacet.value,
             requestedName,
             projectId: project.id,
           })
@@ -306,7 +251,10 @@ const homeProjectActions = defineFactory({
         const opening = projects?.currentSession.peek()
         const ownsOpening =
           opening &&
-          findHomeProjectByPath([project], opening.project.peek().contents.path)
+          findCatalogProjectByPath(
+            [project],
+            opening.project.peek().contents.path
+          )
         await renameProject.operation.run({
           library: renameProject.library,
           project,
@@ -324,7 +272,7 @@ const homeProjectActions = defineFactory({
           await session.refreshProject()
         if (options?.notify !== false) {
           toast.success(
-            `Successfully renamed "${getHomeProjectDisplayName(project)}" to "${requestedName}"`
+            `Successfully renamed "${getCatalogProjectDisplayName(project)}" to "${requestedName}"`
           )
         }
       },
@@ -338,7 +286,7 @@ const homeProjectActions = defineFactory({
           project,
         })
         toast.success(
-          `Successfully deleted "${getHomeProjectDisplayName(project)}"`
+          `Successfully deleted "${getCatalogProjectDisplayName(project)}"`
         )
       },
       getDuplicateToLibraryTargets,
@@ -349,7 +297,10 @@ const homeProjectActions = defineFactory({
         }
         const openProject =
           projectSessionInputs.projectSession.current.value?.project.peek()
-        if (openProject && findHomeProjectByPath([project], openProject.path)) {
+        if (
+          openProject &&
+          findCatalogProjectByPath([project], openProject.path)
+        ) {
           const editor = openProject.executingEditor.peek()
           if (editor && !(await editor.flushWriteToFile())) {
             return Promise.reject(
@@ -401,7 +352,7 @@ const homeProjectActions = defineFactory({
           requestedProjectTitle: options?.title,
         })
         toast.success(
-          `Created a duplicate of "${getHomeProjectDisplayName(project)}" in "${target.library.title}".`
+          `Created a duplicate of "${getCatalogProjectDisplayName(project)}" in "${target.library.title}".`
         )
         return result?.defaultFile
           ? {
@@ -447,31 +398,4 @@ const homeProjectActions = defineFactory({
   },
 })
 
-/**
- * Sole Home entry producer for project cards. External extensions contribute
- * local realizations, and cloudSync publishes explicit relationships through
- * its singleton service. Home derives view models from those domain models.
- */
-const homeProjectEntryViewModels = defineFactory({
-  dependencies: {
-    projectLibraries: projectLibrariesObservations,
-  },
-  key: 'home-projects.view-models',
-  create: ({ projectLibraries: projectLibrariesInputs }) => {
-    const realizations = projectLibrariesInputs.projectLibraryRealizationsFacet
-    const entries = computed(() =>
-      deriveHomeProjectEntryContributions({
-        realizations: realizations.value,
-      })
-    )
-    return {
-      items: [
-        contribute(homeProjectEntriesFacet, () => entries.value, {
-          key: 'home-projects.view-models',
-        }),
-      ],
-    }
-  },
-})
-const homeProjectsExtension = [homeProjectActions, homeProjectEntryViewModels]
-export default homeProjectsExtension
+export default homeProjectActions

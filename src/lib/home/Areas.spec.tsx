@@ -1,4 +1,4 @@
-import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 import {
   testNavigation,
@@ -29,7 +29,7 @@ it('opens in tile view and keeps the same cards and search when switching views'
         homeSection: { title: 'Test libraries' },
         libraries: [library],
       })),
-      contribute(homeProjectEntriesFacet, () => ({
+      contribute(projectCatalogEntriesFacet, () => ({
         libraryId: library.id,
         name: 'Bracket',
         source: 'remote' as const,

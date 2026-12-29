@@ -20,8 +20,11 @@ presentation.
 ## Local discovery
 
 The directory provider reads [known local projects](../knownProjects/knownProjects.ts)
-and publishes them through `projectLibraryRealizationsFacet`. Home derives its
-cards from those rows. The command bar queries the same rows through
+and contributes to the same [catalog](registry/catalog.ts) as Cloud Projects.
+Overlapping directory libraries share one entry per normalized folder path.
+Separate folders with a matching project ID stay distinct for copy warnings.
+Home, menus and chat read `projectCatalogEntriesFacet` directly. The command
+bar queries the local entries through
 `projectLibraries.localProjects`, scoped to writable destinations in the active
 directory. Relative paths distinguish nested projects with the same folder name.
 Entering Home, searching and opening a picker never list
