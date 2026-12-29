@@ -366,6 +366,7 @@ pub const TEST_NAMES: &[&str] = &[
     "std-solid-shell-5",
     "std-solid-shell-6",
     "std-solid-shell-7",
+    "std-solid-shell-8",
     "std-solid-patternLinear3d-0",
     "std-solid-patternLinear3d-1",
     "std-solid-patternLinear3d-2",
