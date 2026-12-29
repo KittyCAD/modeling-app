@@ -1,5 +1,8 @@
 import type { IElectronAPI } from '@root/interface'
-import type { VersionHistoryContribution } from '@src/lib/versionControl/registry/contract'
+import {
+  type VersionHistoryContribution,
+  VersionUnavailableError,
+} from '@src/lib/versionControl/registry/contract'
 import { versionHistoryProvider } from '@src/lib/versionControl/registry/provider'
 import { createVersionMount } from '@src/lib/versionControl/versionMount'
 import { factory } from 'plankton'
@@ -36,6 +39,12 @@ function gitHistory(
             signal,
             lifetime,
             (memory, root) => {
+              if ('unsupportedLfsFile' in files)
+                return Promise.reject(
+                  new VersionUnavailableError(
+                    `Cannot open this version because ${files.unsupportedLfsFile} uses Git LFS.`
+                  )
+                )
               const entries = files.map(({ relativePath, data }) => ({
                 path: memory.join(root, relativePath),
                 data,

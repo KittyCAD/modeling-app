@@ -16,7 +16,7 @@ it('offers installation instructions when Git is missing from PATH', async () =>
   )
 })
 
-it('reads only committed regular files under the project, including binary blobs', async () => {
+async function setup() {
   const repo = await mkdtemp(join(tmpdir(), 'zoo-git-'))
   onTestFinished(() => rm(repo, { recursive: true, force: true }))
   const project = join(repo, 'my project')
@@ -27,10 +27,22 @@ it('reads only committed regular files under the project, including binary blobs
       ['-c', 'user.name=Zoo', '-c', 'user.email=test@example.com', ...args],
       { cwd: repo, encoding: 'utf8' }
     ).trim()
+  return { repo, project, git }
+}
+
+it('distinguishes a missing repository from a broken one', async () => {
+  const { repo, project, git } = await setup()
   const outside = await gitVersions.list(project)
   expect(outside.items).toEqual([])
   expect(outside.emptyLink).toBeUndefined()
   expect(outside.branchLabel).toBeUndefined()
+  git('init', '--quiet')
+  await writeFile(join(repo, '.git', 'config'), '[broken\n')
+  await expect(gitVersions.list(project)).rejects.toMatchObject({ code: 128 })
+})
+
+it('reads only committed regular files under the project, including binary blobs', async () => {
+  const { repo, project, git } = await setup()
   git('init', '--quiet', '--initial-branch=parts/bracket')
   expect(await gitVersions.list(project)).toMatchObject({
     items: [],
@@ -51,6 +63,7 @@ it('reads only committed regular files under the project, including binary blobs
     'my project/link'
   )
   git('commit', '--no-gpg-sign', '-m', 'Add gear')
+  git('config', 'i18n.logOutputEncoding', 'UTF-16LE')
   const { items, branchLabel } = await gitVersions.list(project)
   expect(branchLabel).toBe('parts/bracket')
   expect(items).toMatchObject([{ title: 'Add gear', current: true }])

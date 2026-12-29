@@ -6,6 +6,8 @@ import type { RevisionPage } from '@src/lib/versionControl/registry/contract'
 
 const run = promisify(execFile)
 const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+const lfsPointer =
+  /^version https:\/\/git-lfs\.github\.com\/spec\/v1\r?\n(?:ext-[^\n]+\n)*oid sha256:[0-9a-f]{64}\r?\nsize \d+\r?\n?$/
 const pageSize = 30
 const maxFiles = 10_000
 const maxBytes = 128 * 1024 * 1024
@@ -37,6 +39,8 @@ async function git(path: string, args: string[], input?: string) {
       cwd: dirname(process.execPath),
       env: {
         ...process.env,
+        // Keep repository discovery diagnostics independent of the user's locale.
+        LC_ALL: 'C',
         GIT_DIR: undefined,
         GIT_WORK_TREE: undefined,
         GIT_COMMON_DIR: undefined,
@@ -84,13 +88,13 @@ async function list(path: string, cursor?: string): Promise<RevisionPage> {
         .trim()
     } catch (error) {
       const code = error instanceof Error && 'code' in error && error.code
+      const stderr =
+        error instanceof Error && 'stderr' in error ? String(error.stderr) : ''
       // macOS can have a Git launcher even when the command line tools are missing.
       const missingTools =
         process.platform === 'darwin' &&
-        error instanceof Error &&
-        'stderr' in error &&
         /^(xcode-select:|xcrun: error: invalid active developer path)/m.test(
-          String(error.stderr)
+          stderr
         )
       if (code === 'ENOENT' || missingTools)
         return {
@@ -103,18 +107,19 @@ async function list(path: string, cursor?: string): Promise<RevisionPage> {
               (installPages[process.platform] ?? ''),
           },
         }
-      if (code === 128)
+      if (code === 128 && stderr.startsWith('fatal: not a git repository ('))
         return {
           items: [],
           emptyMessage: 'Could not find a Git repository for this project.',
         }
-      if (code === 1)
+      if (code === 1 && branchLabel && !stderr)
         return { items: [], branchLabel, emptyMessage: 'No Git commits yet.' }
       return Promise.reject(error)
     }
   }
   const log = await git(path, [
     'log',
+    '--encoding=UTF-8',
     '--no-show-signature',
     '--no-patch',
     '--no-notes',
@@ -192,6 +197,8 @@ async function read(path: string, id: string) {
     const end = start + size
     if (data.toString('ascii', offset, start) !== header || data[end] !== 10)
       return Promise.reject(new Error('Incomplete Git snapshot.'))
+    if (size <= 1024 && lfsPointer.test(data.toString('utf8', start, end)))
+      return { unsupportedLfsFile: relativePath }
     contents.push({
       relativePath,
       data: new Uint8Array(data.subarray(start, end)),

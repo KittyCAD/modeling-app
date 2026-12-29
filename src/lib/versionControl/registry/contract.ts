@@ -17,6 +17,9 @@ export interface RevisionPage {
   emptyLink?: { label: string; href: string }
 }
 
+/** A provider can explain why a version cannot be opened to the user. */
+export class VersionUnavailableError extends Error {}
+
 export interface ProjectSnapshot {
   path: string
   label: string

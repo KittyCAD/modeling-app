@@ -23,6 +23,12 @@ test(
       git('add', 'bracket')
       git('commit', '--no-gpg-sign', '-m', 'Original bracket')
       commit = git('rev-parse', 'HEAD')
+      await writeFile(
+        join(root, 'gear.step'),
+        `version https://git-lfs.github.com/spec/v1\noid sha256:${'a'.repeat(64)}\nsize 1000\n`
+      )
+      git('add', 'bracket')
+      git('commit', '--no-gpg-sign', '-m', 'Add LFS gear')
       await writeFile(join(dir, 'other.txt'), 'unrelated')
       git('add', 'other.txt')
       git('commit', '--no-gpg-sign', '-m', 'Unrelated change')
@@ -35,7 +41,9 @@ test(
     await picker.fill('Version history')
     await page.getByRole('option', { name: 'Version history' }).click()
     const history = page.getByTestId('area-versionControl.history')
-    await expect(history.getByRole('link')).toHaveCount(1)
+    await expect(history.getByRole('link')).toHaveCount(2)
+    await history.getByRole('link', { name: /Add LFS gear/ }).click()
+    await expect(page.getByText(/gear\.step uses Git LFS/)).toBeVisible()
     await history.getByRole('link', { name: /Original bracket/ }).click()
 
     await fileTree.openPane()

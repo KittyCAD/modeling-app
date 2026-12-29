@@ -27,6 +27,7 @@ export function createMemoryFileSystem(
   ) => void
 } {
   const entries = new Map<string, MemoryEntry>()
+  const childrenByParent = new Map<string, Set<string>>()
   let inode = 0
   const error = (code: string, path: string) =>
     Object.assign(new Error(`${code}: ${path}`), { code })
@@ -47,11 +48,24 @@ export function createMemoryFileSystem(
   })
   const descendantPrefix = (path: string) =>
     path.endsWith(paths.sep) ? path : `${path}${paths.sep}`
-  const children = (path: string) =>
-    [...entries.keys()].filter(
-      (candidate) =>
-        candidate !== key(path) && paths.dirname(candidate) === key(path)
-    )
+  const children = (path: string) => [
+    ...(childrenByParent.get(key(path)) ?? []),
+  ]
+  const setEntry = (path: string, entry: MemoryEntry) => {
+    entries.set(path, entry)
+    const parent = paths.dirname(path)
+    if (parent === path) return
+    const siblings = childrenByParent.get(parent) ?? new Set<string>()
+    siblings.add(path)
+    childrenByParent.set(parent, siblings)
+  }
+  const deleteEntry = (path: string) => {
+    if (!entries.delete(path)) return
+    const parent = paths.dirname(path)
+    const siblings = childrenByParent.get(parent)
+    siblings?.delete(path)
+    if (!siblings?.size) childrenByParent.delete(parent)
+  }
   const mkdir = async (
     path: string,
     options?: { recursive?: boolean }
@@ -70,7 +84,7 @@ export function createMemoryFileSystem(
     }
     if (parent !== path && get(parent).data)
       return Promise.reject(error('ENOTDIR', parent))
-    entries.set(path, makeEntry())
+    setEntry(path, makeEntry())
   }
   async function readFile(
     path: string,
@@ -98,7 +112,7 @@ export function createMemoryFileSystem(
       return Promise.reject(error('EISDIR', path))
     if (get(paths.dirname(path)).data)
       return Promise.reject(error('ENOTDIR', paths.dirname(path)))
-    entries.set(path, makeEntry(bytes, entries.get(path)))
+    setEntry(path, makeEntry(bytes, entries.get(path)))
   }
   const rm = async (
     path: string,
@@ -112,8 +126,8 @@ export function createMemoryFileSystem(
     )
     if (descendants.length && !options?.recursive)
       return Promise.reject(error('ENOTEMPTY', path))
-    for (const descendant of descendants) entries.delete(descendant)
-    entries.delete(path)
+    for (const descendant of descendants) deleteEntry(descendant)
+    deleteEntry(path)
   }
   const cp = async (
     source: string,
@@ -186,8 +200,8 @@ export function createMemoryFileSystem(
         }
       }
       for (const path of entries.keys())
-        if (path === root || path.startsWith(prefix)) entries.delete(path)
-      for (const [path, entry] of next) entries.set(path, entry)
+        if (path === root || path.startsWith(prefix)) deleteEntry(path)
+      for (const [path, entry] of next) setEntry(path, entry)
     },
     readFile,
     writeFile,
@@ -219,10 +233,10 @@ export function createMemoryFileSystem(
       const moved = [...entries].filter(
         ([path]) => path === source || path.startsWith(prefix)
       )
-      entries.delete(destination)
-      for (const [path] of moved) entries.delete(path)
+      deleteEntry(destination)
+      for (const [path] of moved) deleteEntry(path)
       for (const [path, value] of moved)
-        entries.set(
+        setEntry(
           path === source
             ? destination
             : paths.join(destination, paths.relative(source, path)),
