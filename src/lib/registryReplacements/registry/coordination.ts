@@ -1,10 +1,10 @@
 import { createReplacementQueue } from '@src/lib/registryReplacements/queue'
 import { factory, provide, service } from 'plankton'
 
-/** Observers can wait for registry changes without gaining permission to schedule them. */
-export const registryUpdates = service<{ settled: () => Promise<void> }>(
-  'registry.updates'
-)
+// App schedules changes outside a factory. Give it the same queue that
+// Plankton injects into feature gates and account-scoped plugin hosts.
+export const registryUpdates =
+  service<ReturnType<typeof createReplacementQueue>>('registry.updates')
 
 // Plankton shares this dependency across owners in the same registry.
 export const registryReplacements = factory({
@@ -12,7 +12,7 @@ export const registryReplacements = factory({
     const { enqueue, settled } = createReplacementQueue()
     return {
       exports: enqueue,
-      items: [provide(registryUpdates, { settled })],
+      items: [provide(registryUpdates, { enqueue, settled })],
     }
   },
 })

@@ -1,3 +1,7 @@
+import {
+  registryReplacements,
+  registryUpdates,
+} from '@src/lib/registryReplacements/registry/coordination'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { routerService } from '@src/lib/navigation/registry/contract'
@@ -226,7 +230,10 @@ export class App implements AppSubsystems {
     this.settings = subsystems.settings
     this.layout = subsystems.layout
     this.registry = subsystems.registry
-    this.registryWork = subsystems.registryReady ?? Promise.resolve()
+    this.replacements = this.registry.required(registryUpdates)
+    const startup = subsystems.registryReady
+    if (startup)
+      void this.replacements.enqueue(() => startup).catch(reportRejection)
     if (import.meta.env.VITE_INTERACTION_PERFORMANCE === '1') {
       this.interactionPerformance = this.registry.required(
         interactionPerformanceService
@@ -267,6 +274,7 @@ export class App implements AppSubsystems {
   }: AppRegistryOptions = {}) {
     const appRegistry = new Registry()
     const registryReady = appRegistry.configure([
+      registryReplacements,
       activeWasmSlot,
       createSlot([...registryOverrides], appRegistryOverridesSlot.key),
       defineFactory({
@@ -717,20 +725,19 @@ export class App implements AppSubsystems {
       kclManager,
     }
   }
-  private registryWork: Promise<void> = Promise.resolve()
+  private readonly replacements
 
-  /** Wait until graph changes triggered by earlier graph changes also finish. */
+  /** Include changes that plugins schedule while an earlier replacement settles. */
   get registryReady(): Promise<void> {
-    const current = this.registryWork
-    return current.then(() =>
-      current === this.registryWork ? undefined : this.registryReady
-    )
+    return this.replacements.settled()
   }
+
   private queueRegistry(update: () => Promise<void>): void {
-    const next = this.registryWork.then(async () => {
-      if (!this.hasStoppedSubsystems) await update()
-    })
-    this.registryWork = next.catch(reportRejection)
+    void this.replacements
+      .enqueue(async () => {
+        if (!this.hasStoppedSubsystems) await update()
+      })
+      .catch(reportRejection)
   }
   private shutdown?: Promise<void>
 
