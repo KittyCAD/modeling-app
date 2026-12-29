@@ -628,6 +628,18 @@ export function PhysicalAnalysisDraggablePanelView({
       }}
       onContextMenu={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
+      onPointerLeave={(event) => {
+        // A native resize can stop at the size limit before the pointer does.
+        // Capturing on press would prevent Firefox from starting the resize.
+        const panel = event.currentTarget
+        if (
+          event.buttons === 1 &&
+          event.target === panel &&
+          panel.matches(':active')
+        ) {
+          panel.setPointerCapture(event.pointerId)
+        }
+      }}
       onMouseDown={(event) => {
         event.stopPropagation()
         // Draggable switches to fixed positioning on a handle press.

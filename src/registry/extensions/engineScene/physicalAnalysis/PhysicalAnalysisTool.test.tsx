@@ -22,6 +22,7 @@ vi.mock('@kittycad/ui-components', () => ({
     Handle,
     className,
     onMouseDown,
+    onPointerLeave,
     style,
     'data-testid': testId,
   }: {
@@ -29,6 +30,7 @@ vi.mock('@kittycad/ui-components', () => ({
     Handle: React.ReactNode
     className?: string
     onMouseDown?: React.MouseEventHandler<HTMLDivElement>
+    onPointerLeave?: React.PointerEventHandler<HTMLDivElement>
     style?: React.CSSProperties
     'data-testid'?: string
   }) => (
@@ -38,6 +40,7 @@ vi.mock('@kittycad/ui-components', () => ({
       className={className}
       data-testid={testId}
       onMouseDown={onMouseDown}
+      onPointerLeave={onPointerLeave}
     >
       {Handle}
       {children}
@@ -309,6 +312,25 @@ describe('physical analysis tool', () => {
 
     expect(panel).toHaveStyle(moved)
     expect(panel.className).toBe(draggedPlacement)
+  })
+
+  it('keeps a resize release off the canvas when the pointer passes the panel edge', () => {
+    setupModelingContext('mm')
+    physicalAnalysisService.open()
+    const containerRef = { current: document.createElement('div') }
+    render(
+      <PhysicalAnalysisDraggablePanel containerRef={containerRef} top={8} />
+    )
+    const panel = screen.getByTestId('physical-analysis-draggable-panel')
+    const capture = vi.fn()
+    panel.setPointerCapture = capture
+    const active = vi.spyOn(panel, 'matches').mockReturnValue(false)
+    fireEvent.pointerOut(panel, { buttons: 1, pointerId: 7 })
+    active.mockReturnValue(true)
+    fireEvent.pointerOut(panel, { buttons: 0, pointerId: 7 })
+    expect(capture).not.toHaveBeenCalled()
+    fireEvent.pointerOut(panel, { buttons: 1, pointerId: 7 })
+    expect(capture).toHaveBeenCalledExactlyOnceWith(7)
   })
 
   it.each(['mounted', 'replaced'])(
