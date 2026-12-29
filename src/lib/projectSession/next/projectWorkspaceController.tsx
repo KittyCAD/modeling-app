@@ -4,6 +4,11 @@ import {
 } from '@src/lib/projectSession/next/headerContext'
 import { computed, effect } from '@preact/signals-core'
 import { Spinner } from '@src/components/Spinner'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { AQUARIUM_VERSION } from '@src/lib/constants'
+import type { Project } from '@src/lib/projectSession/next/types'
+import { statusBarTextClasses } from '@src/lib/statusBar/statusBarStyles'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import { createEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -23,6 +28,26 @@ function LoadingProject() {
       <span>Loading Design Studio...</span>
     </div>
   )
+}
+
+function viewOnlyStatus({ version }: Project): StatusBarItemType {
+  return {
+    id: 'read-only',
+    arrangement: { label: 'View-only', icon: 'lockClosed' },
+    component: () => (
+      <span className={`${statusBarTextClasses} text-default`}>
+        <CustomIcon name="lockClosed" className="size-5" aria-hidden />
+        <span>View-only</span>
+        {version && (
+          <span
+            className={`ml-1 rounded px-1.5 py-0.5 text-[11px] leading-4 ${version.versionId === AQUARIUM_VERSION ? 'status-mint' : 'status-slate'}`}
+          >
+            @{version.label}
+          </span>
+        )}
+      </span>
+    ),
+  }
 }
 
 export function projectWorkspaceController(
@@ -64,6 +89,7 @@ export function projectWorkspaceController(
       }
     },
     read() {
+      const current = session?.project.value
       const selected = project?.selection.value
       const active = activeView.value
       const modeling = modelingStatusBarItems(model.value, 'project')
@@ -99,16 +125,8 @@ export function projectWorkspaceController(
               : undefined,
           scopes: session ? ['project'] : [],
           trailing:
-            session && !session.project.value.metadata.readWriteAccess
-              ? [
-                  {
-                    id: 'read-only',
-                    element: 'text',
-                    icon: 'lockClosed',
-                    label: 'View-only',
-                    className: 'text-default',
-                  },
-                ]
+            current && !current.metadata.readWriteAccess
+              ? [viewOnlyStatus(current)]
               : [],
           start: modeling.start,
           end: modeling.end,

@@ -14,6 +14,7 @@ import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { HeaderTooltip } from '@src/lib/appHeader/HeaderTooltip'
 import { AQUARIUM_VERSION } from '@src/lib/constants'
 import { Link } from '@src/lib/navigation/NavigationView'
 import { reportRejection } from '@src/lib/trap'
@@ -84,6 +85,12 @@ export function WorkspaceTabs() {
             ? tab.opening.project.value.version
             : undefined
           const label = version ? `@${version.label} ${title}` : title
+          const iconClass =
+            version?.versionId === AQUARIUM_VERSION
+              ? 'size-[18px] status-mint !bg-transparent'
+              : selected
+                ? 'size-4 text-primary'
+                : 'size-4 text-2'
           const showProjectMenu = (left: number, top: number) => {
             const request = { tabId: tab.id, left, top }
             store.setProjectMenu(request)
@@ -187,25 +194,16 @@ export function WorkspaceTabs() {
                 }}
                 to={tab.href}
                 aria-current={selected ? 'page' : undefined}
-                title={label}
+                title={version ? undefined : label}
                 className={`flex touch-pan-y select-none h-full min-w-0 items-center gap-1.5 rounded pl-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary ${titleIsWorkspace ? 'shrink-0' : 'pr-2'}`}
               >
                 <CustomIcon
                   name={
-                    tab.scope === 'global' || isHomePreview(tab)
-                      ? 'layout'
-                      : 'folder'
+                    version ? 'lockClosed' : projectTab ? 'folder' : 'layout'
                   }
                   aria-hidden
-                  className={`h-4 w-4 shrink-0 ${selected ? 'text-primary' : 'text-2'}`}
+                  className={`shrink-0 ${iconClass}`}
                 />
-                {version && (
-                  <span
-                    className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium leading-4 ${version.versionId === AQUARIUM_VERSION ? 'status-mint' : 'status-slate'}`}
-                  >
-                    @{version.label}
-                  </span>
-                )}
                 {!titleIsWorkspace && (
                   <span
                     data-testid={
@@ -217,6 +215,9 @@ export function WorkspaceTabs() {
                   >
                     {title}
                   </span>
+                )}
+                {version && (
+                  <HeaderTooltip>{`${title} · @${version.label}`}</HeaderTooltip>
                 )}
               </Link>
               {selection && workspace && (
