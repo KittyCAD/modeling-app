@@ -15,7 +15,9 @@ shell(
 ): [Solid]
 ```
 
-
+To open a named extrusion cap, declare `tagEnd = $lid` on the extrusion
+and pass `faces = [lid]` to `shell`. To keep all faces closed, use
+[hollow](/docs/kcl-std/functions/std-solid-hollow).
 
 ### Arguments
 
@@ -293,6 +295,37 @@ openBox = shell(box, faces = [END], thickness = 0.5mm)
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-solid-shell7.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
+```kcl
+@settings(kclVersion = 3.0)
+
+boxProfile = sketch(on = XY) {
+  edge1 = line(start = [0mm, 0mm], end = [6mm, 0mm])
+  edge2 = line(start = [6mm, 0mm], end = [6mm, 4mm])
+  edge3 = line(start = [6mm, 4mm], end = [0mm, 4mm])
+  edge4 = line(start = [0mm, 4mm], end = [0mm, 0mm])
+}
+
+base = region(segments = [boxProfile.edge1, boxProfile.edge2])
+// Declare the cap tag with $ and refer to it by name in shell.
+box = extrude(base, length = 4mm, tagEnd = $lid)
+openBox = shell(box, faces = [lid], thickness = 0.5mm)
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the shell function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-solid-shell8_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-solid-shell8.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"

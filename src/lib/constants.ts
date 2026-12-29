@@ -255,12 +255,6 @@ export const SIDEBAR_BUTTON_SUFFIX = '-pane-button'
 export const ZOO_STUDIO_PROTOCOL = 'zoo-studio'
 
 /**
- * A query parameter that triggers a modal
- * to "open in desktop app" when present in the URL
- */
-export const ASK_TO_OPEN_QUERY_PARAM = 'ask-open-desktop'
-
-/**
  * When no annotation is in the KCL file to specify the defaults, we use these
  * default units.
  */
@@ -312,6 +306,7 @@ export const CMD_GROUP_QUERY_PARAM = 'groupId'
 export const POOL_QUERY_PARAM = 'pool'
 /** A query parameter containing the project ID to open inside the app. */
 export const PROJECT_ID_QUERY_PARAM = 'project-id'
+export const AQUARIUM_VERSION = 'aquarium'
 /** A query parameter to create a file
  * @deprecated: supporting old share links with this. For new command URLs, use "cmd"
  */

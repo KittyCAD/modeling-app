@@ -292,7 +292,8 @@ export function setProjectTitleInProjectTomlContents(
 export function prepareProjectTomlForDuplication(
   contents: string,
   title: string,
-  projectId: string
+  projectId: string,
+  defaultFile?: string
 ) {
   const table = parseProjectToml(contents)
   if (!table) {
@@ -300,6 +301,7 @@ export function prepareProjectTomlForDuplication(
   }
 
   table.title = title
+  if (defaultFile) table.default_file = normalizeProjectTomlPath(defaultFile)
   delete table.cloud
 
   if (!isTomlTable(table.settings)) {
