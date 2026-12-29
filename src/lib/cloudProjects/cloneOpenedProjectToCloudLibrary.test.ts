@@ -7,7 +7,7 @@ import {
   updateProjectTitleForPublication,
 } from '@src/lib/cloudProjects/cloneOpenedProjectToCloudLibrary'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
-import type { HomeProjectDuplicateToLibraryTarget } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCopyTarget } from '@src/lib/projectLibraries/registry/projectOperations'
 import { expect, test, vi } from 'vitest'
 
 const source: ProjectCatalogEntry = Object.freeze({
@@ -19,7 +19,7 @@ const source: ProjectCatalogEntry = Object.freeze({
   localProjectPath: '/projects/example',
   readWriteAccess: true,
 })
-const cloudTarget: HomeProjectDuplicateToLibraryTarget = {
+const cloudTarget: ProjectCopyTarget = {
   library: {
     id: 'personal-cloud',
     title: 'Personal Cloud',

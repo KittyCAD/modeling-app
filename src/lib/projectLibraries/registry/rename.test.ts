@@ -7,7 +7,7 @@ import {
 } from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
 import { type ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 import {
   type ProjectSessionService,
@@ -17,7 +17,7 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/registry/contracts/settings'
-import homeProjectsExtension from '@src/lib/homeProjects/registry'
+import projectLibrariesRegistryService from '@src/lib/projectLibraries/registry/service'
 import { contribute, type InputOf, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
@@ -73,7 +73,7 @@ describe('renaming the open project', () => {
         },
       } satisfies InputOf<typeof projectLibraryTypesFacet>
       await registry.configure([
-        homeProjectsExtension,
+        projectLibrariesRegistryService(async () => {}),
         [
           contribute(
             projectLibraryTypesFacet,
@@ -97,7 +97,7 @@ describe('renaming the open project', () => {
       ])
       try {
         const renamed = registry
-          .required(homeProjectActionsService)
+          .required(projectLibrariesService)
           .rename(project, 'New title', {
             notify: false,
           })

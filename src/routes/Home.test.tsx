@@ -3,7 +3,7 @@ import { signal } from '@preact/signals-core'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import { ProjectLibraryPreviewRow } from '@src/routes/HomeProjectCards'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -36,23 +36,18 @@ const libraryWithDescription = {
 
 const projectActions = {
   pendingActions: signal(new Map()),
-  watchRemoteThumbnail: vi.fn(() => vi.fn()),
   canOpen: vi.fn(() => false),
-  canDuplicate: vi.fn(() => false),
   canRename: vi.fn(() => false),
   canDelete: vi.fn(() => false),
   canDuplicateToLibrary: vi.fn(() => false),
-  canReviewDuplicateRealizations: vi.fn(() => false),
   canSeparateProjectCopies: vi.fn(() => false),
   open: vi.fn(async () => undefined),
-  duplicate: vi.fn(async () => undefined),
   rename: vi.fn(async () => undefined),
   delete: vi.fn(async () => undefined),
   getDuplicateToLibraryTargets: vi.fn(() => []),
   duplicateToLibrary: vi.fn(async () => undefined),
-  deleteDuplicateRealizations: vi.fn(async () => undefined),
   separateProjectCopies: vi.fn(async () => undefined),
-} satisfies HomeProjectActionsService
+} satisfies LibraryProjectOperations
 
 function renderHomeHeader({
   library = cloudLibrary,

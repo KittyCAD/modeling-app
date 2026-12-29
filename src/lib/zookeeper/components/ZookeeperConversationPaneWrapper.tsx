@@ -22,7 +22,7 @@ import {
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { commandSystemService } from '@src/registry/contracts/commands'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 
 export function ZookeeperConversationPaneWrapper(
@@ -65,7 +65,7 @@ export function ZookeeperConversationPaneWrapper(
         readOnlyProjectPath
       ),
       registry.optional(commandSystemService),
-      registry.optional(homeProjectActionsService)
+      registry.optional(projectLibrariesService)
     )
     return <ZookeeperPane renderFrame={renderFrame} onCopy={onCopy} />
   }

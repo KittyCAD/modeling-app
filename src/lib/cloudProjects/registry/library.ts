@@ -279,7 +279,7 @@ export default defineFactory({
           projectSettingsPath: project.project_toml_path
             ? fsZds.join(cloud().root, project.id, project.project_toml_path)
             : undefined,
-          watchThumbnail: () => cloud().watchThumbnail(project.id),
+          watchThumbnail: cloud().watchThumbnail,
           changeLibrary: canMoveCloudProject(project, destinations)
             ? () => openChangeLibrary(project.id)
             : undefined,
@@ -434,21 +434,6 @@ export default defineFactory({
           run: async ({ project }) => {
             if (project.remoteProjectId)
               await cloud().deleteProject(project.remoteProjectId)
-          },
-        },
-        duplicateProject: {
-          run: async ({ project }) => {
-            if (!project.remoteProjectId) return undefined
-            const title = `${getCatalogProjectDisplayName(project)}-copy`
-            const created = await cloud().duplicateProject(
-              project.remoteProjectId,
-              title
-            )
-            return {
-              name: created.id,
-              title,
-              message: `Successfully duplicated "${getCatalogProjectDisplayName(project)}"`,
-            }
           },
         },
         cloneProjectFrom: {

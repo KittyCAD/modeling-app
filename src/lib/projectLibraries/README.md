@@ -46,6 +46,23 @@ imports, duplicates and clones add addresses. Deleting a project removes its
 address. Only selecting an opened local workspace records a visit, so a future
 Recent projects view can use the same records independently of library settings.
 
+## Acting on a catalog entry
+
+Cards, commands, menus and chat use the same `projectLibrariesService`.
+Its [project operations](projectOperations.ts) resolve the first available
+provider in configured library order. The service tracks pending work by
+entry ID. Changing a provider affects subsequent actions while an existing
+operation retains its progress until it finishes.
+
+- The directory provider delegates creation, title writes and deletion to
+  [Project Operations](../projectSession/projectOperations.ts), which owns
+  storage and the known-project index. The provider invalidates its listing.
+- Cloud Projects owns remote writes and thumbnail subscriptions. Views subscribe
+  through the entry while a thumbnail is visible.
+- Copying uses the source and destination providers even within a single
+  library. Project Libraries flushes the active editor before collecting files.
+  Separating folders with a shared local project ID is a directory operation.
+
 ## How Home assembles the list
 
 [`projectLibrariesFromSettings`](index.ts) combines configured libraries with

@@ -35,7 +35,6 @@ export {
   type CreateProjectLibraryTarget,
 } from '@src/lib/homeProjects/createProject'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import type { ProjectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
@@ -55,16 +54,7 @@ export type ProjectsCommandSchema = {
   }
 }
 
-type HomeProjectCommandAction =
-  | 'open'
-  | 'rename'
-  | 'delete'
-  | 'duplicateToLibrary'
-
-interface HomeProjectCommandTarget {
-  actions: HomeProjectActionsService
-  project: ProjectCatalogEntry
-}
+type ProjectCommandAction = 'open' | 'rename' | 'delete' | 'duplicateToLibrary'
 
 export function createProjectCommands({
   projectOperations,
@@ -78,7 +68,6 @@ export function createProjectCommands({
   getCreateProjectLibraryTargets,
   navigateToProject,
   workspaceNavigation,
-  getHomeProjectActions,
   getProjectCatalogEntries,
 }: {
   projectOperations: Pick<
@@ -97,7 +86,6 @@ export function createProjectCommands({
   workspaceNavigation?: () =>
     | ((href: string) => void | Promise<void>)
     | undefined
-  getHomeProjectActions?: () => HomeProjectActionsService | undefined
   getProjectCatalogEntries?: () => readonly ProjectCatalogEntry[] | undefined
 }) {
   const defaultProjectFolderNameSnapshot = () =>
@@ -105,10 +93,9 @@ export function createProjectCommands({
 
   const currentProjectDirectoryNameSnapshot = () =>
     getCurrentProjectDirectoryName?.()
-  const homeProjectActionsSnapshot = () => getHomeProjectActions?.()
   const projectCatalogEntriesSnapshot = () => getProjectCatalogEntries?.()
 
-  const isCurrentHomeProject = (project: ProjectCatalogEntry) => {
+  const isCurrentProject = (project: ProjectCatalogEntry) => {
     const currentProjectPath = getCurrentProjectPath?.()
     if (currentProjectPath) {
       return Boolean(findCatalogProjectByPath([project], currentProjectPath))
@@ -122,77 +109,58 @@ export function createProjectCommands({
     )
   }
 
-  const canUseHomeProjectAction = (
-    actions: HomeProjectActionsService,
-    action: HomeProjectCommandAction,
+  const canUseProject = (
+    action: ProjectCommandAction,
     project: ProjectCatalogEntry
   ) => {
     switch (action) {
       case 'open':
         return !!homeProjectOpenTarget(
           project,
-          actions,
+          projectLibraries,
           workspaceNavigation?.()
         )
       case 'rename':
-        return actions.canRename(project)
+        return projectLibraries.canRename(project)
       case 'delete':
-        return actions.canDelete(project)
+        return projectLibraries.canDelete(project)
       case 'duplicateToLibrary':
-        return actions.canDuplicateToLibrary(project)
+        return projectLibraries.canDuplicateToLibrary(project)
     }
   }
 
-  const homeProjectCommandTargets = (
-    action: HomeProjectCommandAction
-  ): HomeProjectCommandTarget[] | undefined => {
-    const actions = homeProjectActionsSnapshot()
-    const entries = projectCatalogEntriesSnapshot()
-    if (!actions || !entries) {
-      return undefined
-    }
-
-    return entries
-      .filter((project) => canUseHomeProjectAction(actions, action, project))
-      .map((project) => ({ actions, project }))
-  }
-
-  const selectedHomeProjectTarget = (
-    value: unknown,
-    action: HomeProjectCommandAction
-  ) => {
-    if (typeof value !== 'string') {
-      return undefined
-    }
-
-    return homeProjectCommandTargets(action)?.find(
-      ({ project }) => project.id === value
+  const selectedProject = (value: unknown, action: ProjectCommandAction) => {
+    const project = projectCatalogEntriesSnapshot()?.find(
+      (entry) => entry.id === value
     )
+    return project && canUseProject(action, project) ? project : undefined
   }
 
-  const homeProjectOptions = (
-    action: HomeProjectCommandAction
+  const catalogOptions = (
+    action: ProjectCommandAction
   ): CommandArgumentOption<string>[] | undefined => {
     const libraries = getProjectLibraries?.() ?? []
-    return homeProjectCommandTargets(action)?.map(({ project }) => ({
-      name: getCatalogProjectDisplayName(project),
-      description:
-        libraries
-          .filter((library) => project.libraryIds?.includes(library.id))
-          .map((library) => library.title)
-          .join(', ') || undefined,
-      value: project.id,
-      isCurrent: isCurrentHomeProject(project),
-    }))
+    return projectCatalogEntriesSnapshot()
+      ?.filter((project) => canUseProject(action, project))
+      .map((project) => ({
+        name: getCatalogProjectDisplayName(project),
+        description:
+          libraries
+            .filter((library) => project.libraryIds?.includes(library.id))
+            .map((library) => library.title)
+            .join(', ') || undefined,
+        value: project.id,
+        isCurrent: isCurrentProject(project),
+      }))
   }
 
-  const projectOptions = (action: HomeProjectCommandAction) => {
+  const projectOptions = (action: ProjectCommandAction) => {
     if (action === 'duplicateToLibrary') {
-      return homeProjectOptions(action) ?? []
+      return catalogOptions(action) ?? []
     }
 
     return (
-      homeProjectOptions(action) ??
+      catalogOptions(action) ??
       getProjectDirectoryOptions(projectLibraries.localProjects, {
         defaultValue: currentProjectDirectoryNameSnapshot(),
       })
@@ -201,11 +169,11 @@ export function createProjectCommands({
 
   const projectDisplayNameFromCommandValue = (
     value: unknown,
-    action: HomeProjectCommandAction
+    action: ProjectCommandAction
   ) => {
-    const target = selectedHomeProjectTarget(value, action)
+    const target = selectedProject(value, action)
     if (target) {
-      return getCatalogProjectDisplayName(target.project)
+      return getCatalogProjectDisplayName(target)
     }
 
     return getProjectOptionNameFromDirectoryName({
@@ -215,16 +183,15 @@ export function createProjectCommands({
   }
 
   const duplicateToLibraryTargets = (projectId: unknown) => {
-    const target = selectedHomeProjectTarget(projectId, 'duplicateToLibrary')
+    const target = selectedProject(projectId, 'duplicateToLibrary')
     if (!target) {
       return []
     }
 
-    return target.actions
-      .getDuplicateToLibraryTargets(target.project)
+    return projectLibraries
+      .getDuplicateToLibraryTargets(target)
       .map((duplicateTarget) => ({
-        actions: target.actions,
-        project: target.project,
+        project: target,
         duplicateTarget,
       }))
   }
@@ -302,21 +269,17 @@ export function createProjectCommands({
     needsReview: false,
     operation: deferOperation((record) => {
       if (record) {
-        const targets = homeProjectCommandTargets('open')
-        if (targets) {
-          // A stale library id is not a directory name.
-          const target = targets.find(
-            ({ project }) => project.id === record.name
-          )
+        if (getProjectCatalogEntries) {
+          const target = selectedProject(record.name, 'open')
           if (!target) return
           const destination = homeProjectOpenTarget(
-            target.project,
-            target.actions,
+            target,
+            projectLibraries,
             workspaceNavigation?.()
           )
           if (!destination) return
           if (destination.kind === 'workspace') return destination.open()
-          return target.actions.open(target.project).then((result) => {
+          return projectLibraries.open(target).then((result) => {
             if (result?.defaultFile) {
               return navigateToProject(result.address)
             }
@@ -408,10 +371,10 @@ export function createProjectCommands({
         return
       }
 
-      return target.actions
+      return projectLibraries
         .duplicateToLibrary(target.project, target.duplicateTarget.library.id)
         .then((result) => {
-          if (isCurrentHomeProject(target.project) && result?.defaultFile) {
+          if (isCurrentProject(target.project) && result?.defaultFile) {
             return navigateToProject(result.address)
           }
         })
@@ -475,11 +438,14 @@ export function createProjectCommands({
     needsReview: true,
     operation: deferOperation((record) => {
       if (record) {
-        const target = selectedHomeProjectTarget(record.name, 'delete')
+        const target = selectedProject(record.name, 'delete')
         if (target) {
-          return target.actions.delete(target.project)
+          return projectLibraries.delete(target)
         }
 
+        if (getProjectCatalogEntries) {
+          return new Error('This project is no longer available to delete.')
+        }
         projectOperations
           .deleteProject(
             fsZds.join(projectLibraries.projectDirectoryPath, record.name)
@@ -489,7 +455,7 @@ export function createProjectCommands({
       }
     }),
     reviewMessage: ({ argumentsToSubmit }) => {
-      const target = selectedHomeProjectTarget(argumentsToSubmit.name, 'delete')
+      const target = selectedProject(argumentsToSubmit.name, 'delete')
       const projectDisplayName = projectDisplayNameFromCommandValue(
         argumentsToSubmit.name,
         'delete'
@@ -498,10 +464,7 @@ export function createProjectCommands({
       return CommandBarOverwriteWarning({
         heading: 'Are you sure you want to delete?',
         message: target
-          ? getHomeProjectDeleteWarningMessage(
-              target.project,
-              projectDisplayName
-            )
+          ? getHomeProjectDeleteWarningMessage(target, projectDisplayName)
           : `This will permanently delete the project "${projectDisplayName}" and all its contents.`,
       })
     },
@@ -524,11 +487,11 @@ export function createProjectCommands({
     needsReview: true,
     operation: deferOperation((record) => {
       if (record) {
-        const target = selectedHomeProjectTarget(record.oldName, 'rename')
+        const target = selectedProject(record.oldName, 'rename')
         if (target) {
-          return target.actions.rename(target.project, record.newName)
+          return projectLibraries.rename(target, record.newName)
         }
-        if (getHomeProjectActions && getProjectCatalogEntries) {
+        if (getProjectCatalogEntries) {
           return new Error('This project is no longer available to rename.')
         }
 
@@ -566,12 +529,12 @@ export function createProjectCommands({
           if (!requestedName?.trim()) {
             return 'Enter a project name.'
           }
-          const target = selectedHomeProjectTarget(projectName, 'rename')
+          const target = selectedProject(projectName, 'rename')
           const titleExists = target
             ? catalogProjectDisplayNameExists({
                 entries: projectCatalogEntriesSnapshot(),
                 requestedName,
-                projectId: target.project.id,
+                projectId: target.id,
               })
             : projectLibraries.localProjects.some(
                 (project) =>
@@ -587,12 +550,9 @@ export function createProjectCommands({
           const projectDirectoryName = context.argumentsToSubmit.oldName as
             | string
             | undefined
-          const target = selectedHomeProjectTarget(
-            projectDirectoryName,
-            'rename'
-          )
+          const target = selectedProject(projectDirectoryName, 'rename')
           if (target) {
-            return getCatalogProjectDisplayName(target.project)
+            return getCatalogProjectDisplayName(target)
           }
 
           const folder = projectLibraries.localProjects.find(

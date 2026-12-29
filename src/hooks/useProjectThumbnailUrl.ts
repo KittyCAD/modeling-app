@@ -5,7 +5,6 @@ import {
 import fsZds from '@src/lib/fs-zds'
 import { projectThumbnailRevision } from '@src/lib/projectThumbnailRevision'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import type { ProjectCatalogThumbnail } from '@src/lib/projectLibraries/registry/catalog'
 import { useEffect, useState } from 'react'
 
@@ -15,7 +14,7 @@ export function useProjectThumbnailUrl(
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>,
   remote?: {
     id: string
-    watch: HomeProjectActionsService['watchRemoteThumbnail']
+    watch?: (id: string) => () => void
   }
 ) {
   const remoteId = remote?.id

@@ -53,7 +53,6 @@ import {
   fileOperationsService,
   projectOperationsService,
 } from '@src/registry/contracts/fileOperations'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import {
   type InteractionPerformanceService,
@@ -561,8 +560,6 @@ export class App implements AppSubsystems {
               this.registry.optional(workspaceTabsService)
                 ? this.registry.optional(routerService)?.navigate
                 : undefined,
-            getHomeProjectActions: () =>
-              this.registry.required(homeProjectActionsService),
             getProjectCatalogEntries: () =>
               this.registry.get(projectCatalogEntriesFacet),
           }).map(provideCommand),

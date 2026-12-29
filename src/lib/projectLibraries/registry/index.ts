@@ -2,7 +2,7 @@ import { getRelativePathIfContained } from '@src/lib/paths'
 import { rememberVisits } from '@src/lib/projectLibraries/registry/visits'
 import { knownProjects } from '@src/lib/knownProjects/registry'
 import { computed, effect, signal } from '@preact/signals-core'
-import { writeProjectTitleToProjectToml } from '@src/lib/desktop'
+import { separateProjectsSharingProjectId } from '@src/lib/projectIdentity'
 import {
   ExpectedFileOperationError,
   type FileOperationRisk,
@@ -10,7 +10,6 @@ import {
 } from '@src/lib/fileSystem/operationErrors'
 import fsZds from '@src/lib/fs-zds'
 import { getCatalogProjectDisplayName } from '@src/lib/projectLibraries/catalog'
-import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   DIRECTORY_PROJECT_LIBRARY_TYPE,
@@ -23,10 +22,7 @@ import {
   readKnownProjects,
   readProjectsFromProjectDirectory,
 } from '@src/lib/projectLibraries/directoryScanner'
-import {
-  cloneProjectIntoLocalDirectory,
-  createProjectInLocalDirectory,
-} from '@src/lib/projectLibraries/operations'
+import { cloneProjectIntoLocalDirectory } from '@src/lib/projectLibraries/operations'
 import { localCatalogEntries } from '@src/lib/projectLibraries/localCatalog'
 import {
   invalidateProjectLibraryRealizations,
@@ -447,10 +443,6 @@ function withReportedDirectoryProjectOperations(
       operation: 'create project',
       risk: 'write',
     }),
-    duplicateProject: report(operations.duplicateProject, {
-      operation: 'duplicate project',
-      risk: 'write',
-    }),
     renameProject: report(operations.renameProject, {
       operation: 'rename project',
       risk: 'write',
@@ -549,21 +541,15 @@ const directoryProjectLibraryType: Factory = defineFactory({
           initialKclFile,
           initialProject,
         }) => {
-          const known = currentProjects.peek()
-          const wasmInstancePromise = getWasmPromise()
-          if (wasmInstancePromise instanceof Error) {
-            return Promise.reject(wasmInstancePromise)
-          }
-          const project = await createProjectInLocalDirectory({
-            fileOperations: fileOperations(),
-            projectDirectoryPath: library.path,
-            requestedProjectName,
-            requestedProjectTitle,
-            wasmInstancePromise,
-            initialKclFile,
-            initialProject,
-          })
-          await known.remember([project.path]).catch(reportRejection)
+          const project = await fileOperationsInputs.projectOperationsService
+            .required()
+            .createProject({
+              directory: library.path,
+              name: requestedProjectName,
+              title: requestedProjectTitle,
+              initialKclFile,
+              initialProject,
+            })
           refreshPaths([project.path])
           return { ...project, address: { type: 'local', path: project.path } }
         },
@@ -583,32 +569,23 @@ const directoryProjectLibraryType: Factory = defineFactory({
           }
         },
       },
-      duplicateProject: {
-        run: async ({ library, project }) => {
-          if (!project.localProjectName || !project.localProjectPath) {
-            return undefined
-          }
-          const known = currentProjects.peek()
-          const wasmInstancePromise = getWasmPromise()
-          if (wasmInstancePromise instanceof Error) {
-            return Promise.reject(wasmInstancePromise)
-          }
-          const result = await duplicateProjectInDirectory({
+      separateProjectCopies: {
+        run: async ({ project, keepProjectPath }) => {
+          if (
+            !project.localProjectPath ||
+            !project.readWriteAccess ||
+            !project.duplicateProjectIdPaths?.length
+          )
+            return
+          await separateProjectsSharingProjectId({
             fileOperations: fileOperations(),
-            source: {
-              directoryName: project.localProjectName,
-              displayName: getCatalogProjectDisplayName(project),
-              path: project.localProjectPath,
-            },
-            projectDirectoryPath: library.path,
-            requestedProjectTitle: getCatalogProjectDisplayName(project),
-            wasmInstance: await wasmInstancePromise,
+            projectPaths: [
+              project.localProjectPath,
+              ...project.duplicateProjectIdPaths,
+            ],
+            keepProjectPath,
           })
-          await known
-            .remember([fsZds.join(library.path, result.name)])
-            .catch(reportRejection)
-          refreshPaths([fsZds.join(library.path, result.name)])
-          return result
+          invalidateProjectLibraryRealizations()
         },
       },
       renameProject: {
@@ -616,11 +593,9 @@ const directoryProjectLibraryType: Factory = defineFactory({
           if (!project.localProjectPath || !project.readWriteAccess) {
             return
           }
-          await writeProjectTitleToProjectToml(
-            fileOperations(),
-            project.localProjectPath,
-            requestedName
-          )
+          await fileOperationsInputs.projectOperationsService
+            .required()
+            .renameProject(project.localProjectPath, requestedName)
           refreshPaths([project.localProjectPath])
         },
       },
@@ -629,9 +604,9 @@ const directoryProjectLibraryType: Factory = defineFactory({
           if (!project.localProjectPath || !project.readWriteAccess) {
             return
           }
-          const known = currentProjects.peek()
-          await fileOperations().remove(project.localProjectPath)
-          await known.forget(project.localProjectPath).catch(reportRejection)
+          await fileOperationsInputs.projectOperationsService
+            .required()
+            .deleteProject(project.localProjectPath)
           refreshPaths([project.localProjectPath])
         },
       },

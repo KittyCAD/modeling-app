@@ -7,7 +7,7 @@ import {
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { HomeProjectDuplicateToLibraryTarget } from '@src/lib/homeProjects/registry/contract'
+import type { ProjectCopyTarget } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { PublishCurrentProjectArgs } from '@src/lib/publishing/publication'
 import { loadWasm } from '@src/unitTestUtils'
@@ -43,7 +43,7 @@ function setup(local = false) {
     localProjectPath: path,
     readWriteAccess: true,
   }
-  const cloudTarget: HomeProjectDuplicateToLibraryTarget = {
+  const cloudTarget: ProjectCopyTarget = {
     library: {
       id: 'cloud',
       title: 'Personal Cloud',

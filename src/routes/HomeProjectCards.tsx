@@ -11,7 +11,7 @@ import {
   type ProjectLibrary,
 } from '@src/lib/projectLibraries'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import type { LibraryProjectOperations } from '@src/lib/projectLibraries/registry/projectOperations'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import type { ProjectLibraryTypeContribution } from '@src/lib/projectLibraries/registry/contract'
@@ -46,7 +46,7 @@ interface ProjectLibraryPreviewRowProps {
   projects: ProjectCatalogEntry[]
   query: string
   projectStatuses: Map<string, ProjectStatus>
-  projectActions: HomeProjectActionsService
+  projectActions: LibraryProjectOperations
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
   onDuplicateToLibrary: (project: ProjectCatalogEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
@@ -214,7 +214,7 @@ interface ProjectCardListProps {
   focusProjectId?: string
   projects: ProjectCatalogEntry[]
   projectStatuses: Map<string, ProjectStatus>
-  projectActions: HomeProjectActionsService
+  projectActions: LibraryProjectOperations
   fileOperations: Pick<FileOperationsRegistryService, 'stat' | 'readFile'>
   onDuplicateToLibrary: (project: ProjectCatalogEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController

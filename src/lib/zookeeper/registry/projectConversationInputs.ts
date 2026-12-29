@@ -8,7 +8,7 @@ import { billingService } from '@src/lib/billing/registry/contract'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { getEditableCopyAction } from '@src/lib/cloudProjects/EditableCopyButton'
 import { findCatalogProjectByPath } from '@src/lib/projectLibraries/catalog'
-import { homeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import { projectCatalogEntriesFacet } from '@src/lib/projectLibraries/registry/catalog'
 import type { Registry } from 'plankton'
 import { computed } from '@preact/signals-core'
@@ -42,7 +42,7 @@ export function projectConversationInputs(registry: Registry) {
           path
         ),
         registry.optional(commandSystemService),
-        registry.optional(homeProjectActionsService)
+        registry.optional(projectLibrariesService)
       ),
     billing: computed(() => registry.optional(billingService)),
     projectOperations: computed(() =>
