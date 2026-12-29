@@ -25,6 +25,9 @@ import {
 import { factory, contribute, provide } from 'plankton'
 import { createPluginPublication } from '@src/lib/personalPlugins/registry/publication'
 
+// Registering a command adds a palette entry. It grants no access to ZDS.
+// Use the installation namespace for lookup because titles and local IDs
+// come from plugin authors. QuickJS checks each privileged call separately.
 const commandAdapter: PersonalContributionAdapter = {
   contract: 'command@1',
   requiredPermissions: [],
@@ -45,6 +48,8 @@ const commandAdapter: PersonalContributionAdapter = {
   },
 }
 
+// Create one host per account. Sessions share its registry slot and adapters,
+// while each plugin runs in a separate VM.
 export const createPersonalPluginsExtension = (storage: PluginStorage) =>
   factory({
     dependencies: { enqueue: registryReplacements },
@@ -58,6 +63,8 @@ export const createPersonalPluginsExtension = (storage: PluginStorage) =>
         source?: PluginSource,
         grants?: ReadonlySet<string>
       ) => {
+        // Resolve adapters inside the same queue as account and feature changes.
+        // A feature that provided an adapter may have disappeared while we waited.
         return enqueue(
           async () => {
             const items =
@@ -81,7 +88,8 @@ export const createPersonalPluginsExtension = (storage: PluginStorage) =>
       }
       const installations = createPluginInstallations({
         storage: async () => storage,
-        // Only a bound Editor can supply development code. Never follow a stored path at startup.
+        // A stored path could point at an unrelated file. Wait for an open
+        // editor to supply a build instead of reading that path at startup.
         readSource: async () =>
           Promise.reject(
             new Error('Open the linked plugin file to resume development.')
@@ -125,6 +133,7 @@ export const accountPlugins = factory({
           const owner = current.value
           let stale = false
           void enqueue(async () => {
+            // A sign-out or a second account switch can overtake this request.
             if (stale || current.peek() !== owner) return
             await scope.replace(
               active,

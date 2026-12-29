@@ -11,7 +11,7 @@ import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
 export const supportedPluginPermissions = ['ui.notify'] as const
 export type PluginPermission = (typeof supportedPluginPermissions)[number]
 
-/** Installation identity is host-assigned; source identity and activation preference carry no grants. */
+/** ZDS assigns id. The author chooses pluginId and can reuse someone else's value. */
 export interface PluginInstallation {
   id: string
   pluginId: string
@@ -34,6 +34,8 @@ export interface PluginPreferences {
   }[]
 }
 
+// The token is the exact preferences text read from storage. A missing file
+// has a null token so two first-time saves can detect a competing creation.
 export interface PluginPreferencesSnapshot {
   preferences: PluginPreferences
   token: string | null
@@ -55,7 +57,11 @@ export interface ManagedPluginSnapshot {
   readonly bytes: Uint8Array<ArrayBuffer>
 }
 
+// A stored reference becomes part of a filename. Accept only a digest here
+// so a malformed record cannot supply a relative path.
 const snapshotReference = /^[a-f0-9]{64}$/
+// Preserve a leading byte order mark and reject invalid UTF-8. Substituting
+// characters could change the code that runs after a restart.
 const snapshotDecoder = new TextDecoder('utf-8', {
   fatal: true,
   ignoreBOM: true,
@@ -72,6 +78,8 @@ export async function createManagedPluginSnapshot(
   const bytes = new TextEncoder().encode(source)
   if (source.length > MAX_PLUGIN_SOURCE_LENGTH)
     return new Error('Plugin source exceeds 128 KB.')
+  // TextEncoder replaces unpaired surrogates. Check the round trip before
+  // saving a copy that might differ from the source the user reviewed.
   if (snapshotDecoder.decode(bytes) !== source)
     return new Error('Plugin source cannot be saved as UTF-8 without changes.')
   return { reference: await snapshotDigest(bytes), bytes }
@@ -166,6 +174,8 @@ export function parsePluginPreferences(
         source,
       })
     }
+    // Resolve grants only after collecting all installation IDs. Reject duplicate
+    // and orphaned rows so there is exactly one interpretation of each approval.
     const grants: PluginPreferences['grants'][number][] = []
     const granted = new Set<string>()
     for (const grant of value.grants) {
@@ -208,7 +218,7 @@ export function serializePluginPreferences(
   })
 }
 
-/** The user's configuration filesystem owns this document; no project settings participate. */
+/** Store each account's grants alongside its snapshots, outside project files. */
 export function createFilePluginStorage(
   operations: Pick<
     FileOperationsRegistryService,
@@ -272,6 +282,8 @@ export function createFilePluginStorage(
           maxBytes: 4 * MAX_PLUGIN_SOURCE_LENGTH,
         })
       )
+      // Verify the bytes before compilation. This detects a changed copy as long
+      // as the account's stored reference is intact. It cannot identify an author.
       if ((await snapshotDigest(bytes)) !== reference)
         return Promise.reject(
           new Error(
@@ -283,6 +295,7 @@ export function createFilePluginStorage(
     subscribe: (changed) => {
       if (typeof BroadcastChannel === 'undefined') return () => {}
       const channel = new BroadcastChannel(channelName)
+      // Treat messages as a reason to reload. Never accept grants from a message.
       channel.onmessage = (event: MessageEvent<unknown>) => {
         if (isRecord(event.data) && event.data.sender !== sender) changed()
       }
@@ -304,6 +317,8 @@ export function createFilePluginStorage(
             ? emptyPluginPreferences()
             : parsePluginPreferences(current)
         if (isErr(previous)) return previous
+        // An update may keep an existing reference or introduce the source supplied
+        // with this save. A leftover file in the directory is insufficient approval.
         const oldReferences = referencedSnapshots(previous)
         const nextReferences = referencedSnapshots(checked)
         if (
@@ -350,13 +365,16 @@ export function createFilePluginStorage(
             channel?.close()
           }
         }
+        // Several installations can share a copy. Remove it only after publishing
+        // preferences that no longer refer to it.
         for (const reference of oldReferences) {
           if (nextReferences.has(reference)) continue
           await removeFile(snapshotPath(reference))
         }
         return { preferences: checked, token }
       }
-      // Same-origin windows serialize the compare/write pair; the token also detects external edits.
+      // Web Locks keep cooperating windows from passing the same token check.
+      // Without a lock, a writer can still race us between the check and replace.
       return globalThis.navigator?.locks
         ? navigator.locks.request(`zds.personalPlugins:${scope}`, write)
         : write()

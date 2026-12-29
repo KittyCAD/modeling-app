@@ -1,5 +1,7 @@
-/** Enqueue the read and preparation of the next children with the replacement.
- * That way each owner sees the last committed graph when it takes its turn. */
+/**
+ * Plankton accepts one replacement at a time. Queue the work that reads the
+ * current registry too, so each change starts from the last committed state.
+ */
 export function createReplacementQueue() {
   let pending = Promise.resolve()
 
@@ -8,6 +10,8 @@ export function createReplacementQueue() {
     owner?: { signal: AbortSignal; cancelled: T }
   ): Promise<T> {
     if (owner?.signal.aborted) return Promise.resolve(owner.cancelled)
+    // Separate the caller's result from the queue. A rejection must reach the
+    // caller without preventing the next owner from taking its turn.
     const result = Promise.withResolvers<T>()
     const cancel = () => {
       if (owner) result.resolve(owner.cancelled)

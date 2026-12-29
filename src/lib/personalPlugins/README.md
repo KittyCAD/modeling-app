@@ -1,161 +1,110 @@
 # Personal plugins
 
-Sign in and enable **Personal Plugins** under **Settings > Plugins**. Installations, grants and plugin preferences belong to that account and environment. Turning the feature off stops running code and preserves the approved snapshots. Opening a project never grants permission to run its code.
+A personal plugin can add a command to ZDS. Treat its source as untrusted,
+even when the user wrote it, installed it before, or recognizes its name.
+The author can choose a command title and request access. ZDS decides which
+operations the command can perform.
 
-A snapshot saves the exact source approved at installation. Editing the original file leaves the installed plugin unchanged. In **Settings > Plugins**, you can disable an installed plugin, revoke its grants, or uninstall it.
+Sign in and enable **Personal Plugins** in **Settings > Plugins** to manage
+installed plugins. Each account has its own installations and grants in each
+environment. Opening a project gives its files no permission to run.
 
-## Source and SDK
+## Follow one command
 
-Both `.zds.js` and `.zds.ts` default-export one object with literal
-`metadata` and an `activate` method.
+The [Hello plugin](examples/hello.zds.ts) registers a command that displays a
+notification. Registering the command and displaying the notification require
+different checks.
 
-```js
-export default {
-  metadata: {
-    id: 'my-plugin',
-    name: 'My plugin',
-    apiVersion: 1,
-    permissions: [],
-  },
-  activate(zds) {},
-}
-```
+1. [Read the request](metadata.ts). ZDS reads literal metadata from the syntax
+   tree. Importing the module to ask which permissions it needs would let it run
+   code before review. The [compiler](source.ts) keeps the original source and
+   the parsed request together. The plugin cannot gain access by changing its
+   metadata at runtime.
+2. [Record approval](installations.ts). The author requests `ui.notify`. ZDS
+   checks that it supports the request and the user approved it. ZDS assigns
+   the installation an ID and saves grants under that ID. Anyone can copy the
+   author's plugin ID.
+3. [Activate the plugin](runtime.ts). QuickJS runs the module in a separate
+   WebAssembly instance. The plugin can register commands during activation.
+   It cannot display a notification then, even with approval.
+4. [Register the command](registry/index.ts). ZDS checks the title, local ID
+   and handler before adding the command to the palette. The function stays
+   in QuickJS. ZDS receives a [callback](callback.ts) bound to that instance.
+   ZDS rejects a hand-written callback reference, even if the author
+   guesses the index of an existing function.
+5. [Run the command](runtime.ts). When the user chooses **Hello plugin: Say
+   hello**, the handler calls `zds.ui.notify`. Before displaying text, ZDS
+   checks that the instance is still active and that both the declaration
+   and the installation grant include `ui.notify`.
 
-ZDS reads the object before running the module. Write permission names as
-literal strings in the array. Add an optional `description` of up to 2,000
-characters to introduce the plugin during permission review.
-TypeScript authors can check the object with `satisfies Plugin` from the SDK.
+## What survives a restart?
 
-`@zoo/zds-plugin` is a types-only workspace package. Authors use `import type`
-to get contribution shapes and the activation API; compilation removes those
-imports. External editors can install `packages/zds-plugin` from a local checkout
-until the SDK is published.
+A snapshot keeps the approved source in the account's Resources directory.
+[Storage](persistence.ts) saves its SHA-256 digest in `personal-plugins.toml`
+and checks the copy before compiling it again. Editing the original file leaves
+the snapshot unchanged. The digest detects a changed copy while the reference
+is intact. It cannot identify the author or protect against someone who can
+rewrite both files.
 
-Sucrase strips TypeScript and emits a CommonJS module evaluated inside QuickJS.
-There is no host `require`: runtime imports fail activation. No npm installation,
-build scripts, native modules, or remote modules execute on the author's behalf.
+A development installation can run edited code with its existing grants.
+ZDS waits for an open editor to supply a build. A stored path alone cannot
+trigger a file read at startup. A different plugin ID requires a separate
+installation. A request for more access pauses the update. The previous
+instance can keep running with its existing grants during review.
 
-## Contribution boundary
+Reinstalling a plugin with the same declared ID keeps the first installation's
+ID, enables it and replaces its grants with the new approval. ZDS removes any
+duplicate installations without combining their grants.
 
-Public SDK types describe guest values. Internal contribution types containing
-React components, DOM nodes, CodeMirror views, Signals, or application services
-cannot cross this boundary. Shared pure data types can later move into SDK
-modules and be imported by both the internal contract and its adapter.
-
-A plugin supplies functions alongside its contribution data. Each function
-belongs to the plugin instance that supplied it. A hand-written reference cannot
-stand in for a function. Trusted core extensions register adapters in
-`personalContributionAdaptersFacet`. Each adapter parses its own input, requires
-any relevant declared and granted permissions, and returns native Plankton
-extensions. Command IDs are namespaced by installation, independently of the
-self-declared manifest ID. Adapters must not perform effects while preparing
-contributions; acquisition failures must retain the previous installation.
-
-The `command` adapter is implemented. The intended additional adapters are:
-
-| Contribution point | Trusted host responsibility |
+| Action in Settings | Effect after a successful save |
 | --- | --- |
-| Modeling tools | Bind a view/execution target and mediate reviewed modeling operations. |
-| Layout areas | Register a namespaced `areaType` backed by a host-rendered surface. |
-| Executors | Supply explicitly authorized snapshots, propagate cancellation, and discard stale results. |
-| Editor views | Own the native view and render a guest-provided declarative UI description. |
+| Disable | Stops the plugin and keeps its grants for later use. |
+| Revoke permissions | Removes the grants. Code that needs them requires approval again. |
+| Uninstall | Removes the installation and its grants. |
 
-Core features should contribute these adapters themselves. The personal plugin loader
-should not grow a switch over every application feature. SDK contribution maps
-can grow alongside their checked adapters. TypeScript declaration merging helps
-authoring but grants no runtime authority. Async callbacks, callback arguments and
-results, declarative UI, and protocol versions for additional contribution points
-still need implementation before these adapters can be delivered.
+All three actions stop the current instance immediately. A caller holding an
+old command can no longer run it, even while ZDS removes the palette entry.
+If saving fails, retry before restarting. Reloading or restarting can restore
+the previous saved decision.
 
-## Permissions and isolation
+An invalid preferences document blocks restoration for that account. ZDS leaves
+the document in place. A missing or damaged snapshot affects just that
+installation. It stays visible in Settings so the user can retry or remove it.
 
-The [contribution and authority decision](../../dev-docs/adr/0002-personal-contributions-and-authority.md)
-records the boundary between registering features and receiving permission to
-access data or perform privileged operations.
+Other windows use change notifications to reload the account's saved decisions.
+An external editor sends no notification. Use **Reload installed plugins**
+after an external change. If ZDS reports that another window saved first,
+reload before retrying the change.
 
-Each runtime generation has a separate QuickJS Wasm module, an 8 MiB guest heap
-limit, a stack limit, and a 100 ms execution deadline per activation or command.
-The host bounds contribution size/count and notification size/count. Guest code
-has no browser, network, filesystem, Electron, or Node APIs. Module loading does
-not expose the application's preload bridge. Compiler and runtime assets ship
-with ZDS; they are not fetched from a plugin-specified URL.
+## Limits of the sandbox
 
-The sole implemented privileged operation is `ui.notify`. Both declaration and
-explicit installation grant are checked at the host call. Activation cannot show
-notifications. Changed source can inherit the same grants during development;
-new permissions pause reload for approval. Stop revokes access immediately,
-including commands retained by an old caller. Installation grants persist by
-installation identity. Disabling retains these
-grants. Revocation stops the instance immediately and removes its persistent grant;
-uninstall removes both the installation and its grants.
+ZDS gives QuickJS no browser, Node, Electron, filesystem or network APIs.
+The [SDK](../../../packages/zds-plugin/API-V1.md) supplies types for authors.
+Compilation removes type imports. Authors must bundle private libraries into
+the source file because QuickJS has no host module loader.
 
-The string permission set is deliberately limited to this operation. Before
-adding project or network access, introduce capability-specific parsed requests
-and grants with host-resolved project/path/origin scopes. A bare `project.read`
-boolean is insufficient. Keep contributions and authority separate: registering a
-tool must not implicitly grant project edits or arbitrary command dispatch.
-Permission denial, revocation, request timing, user defaults, and optional grants
-belong to a host broker. Network access must use that broker, check redirect
-destinations, exclude application credentials, and separately restrict local
-network destinations. Project-read plus network grants permit disclosure to the
-approved destination and must be explained together in approval UI.
+QuickJS runs on the renderer thread. Each instance has an 8 MiB guest heap
+limit and a 256 KiB stack limit. ZDS sets a 100 ms interrupt deadline for
+startup and for each command. The deadline covers guest execution. ZDS also
+spends time compiling source and processing messages. Several plugins can
+still slow down the application.
 
-These limits and tests are not a security audit. QuickJS currently executes on
-the renderer thread; a worker-owned runtime and aggregate resource budgets need
-evaluation before wider distribution.
+## Writing a plugin
 
-## Installation and distribution
+Use a single `.zds.js` or `.zds.ts` file. Default-export an object with literal
+`metadata` and a synchronous `activate` function. In TypeScript, use
+`import type { Plugin } from '@zoo/zds-plugin'` and check the object with
+`satisfies Plugin`. The [example](examples/hello.zds.ts) shows both.
 
-Installation records, startup activation preferences, and permission grants are
-separate state. They are persisted as separate collections in a versioned,
-account-scoped `personal-plugins.toml` in Resources. Projects can share source files but never supply grants.
+## Adding a capability
 
-A first installation gets a host-generated UUID, independently of its manifest
-ID. Explicitly reinstalling that manifest ID replaces the installation in place,
-enables it, and replaces grants with the permissions just
-approved. Snapshot and development are mutually exclusive installation modes.
-Reinstallation also consolidates copies created by earlier builds: the first
-installation keeps its identity; other copies and their grants are removed
-without merging. Existing copies are not changed merely
-by opening the application. A snapshot copies the exact reviewed source into the same account directory as the installation record. The registry stores
-the source's SHA-256 reference and the installation's grants. ZDS verifies the
-copy against its reference before running it. A development installation stores
-its selected source path. Restart compiles the
-appropriate source and checks the API version, declared plugin ID, supported
-permissions, and retained grants before activation. Development source declaring
-a different plugin ID must be installed separately and receives no old grants.
-Missing, invalid, or incompatible sources remain listed with their error for retry
-or removal. One failed source does not block other installed plugins.
+Keep registration separate from access. A future command that edits a project
+would need a grant scoped to that project. Switching projects must never
+redirect an existing approval to a different project.
 
-An inactive installation retains its grants; enabling does not approve additional
-permissions. A changed permission declaration pauses reload for explicit approval.
-Disabled installations remain disabled after restart.
-Closing the application disposes runtimes without changing activation preferences.
-
-The complete persisted document is parsed before use. Unsupported schemas,
-malformed state, duplicate installation IDs, and orphaned or unsupported grants
-fail closed and are never silently replaced with empty preferences. Writes detect
-stale store snapshots; same-origin windows use Web Locks to serialize the
-compare/write pair when available. Same-origin windows receive change notifications
-and revoke their old instances before restoring the updated preferences. External
-tools do not participate in that lock or notification channel; use Reload after
-editing the file externally.
-A failed disable, revocation, or uninstall write leaves the current instance stopped
-and reports the persistence failure. Reload the list before retrying a stale write.
-
-This slice does not implement hosted releases, cryptographic artifact digests,
-signatures, publisher identity, or installation from Projects.
-
-Future distributed installations must pin an immutable artifact/revision and
-digest, separately from the Projects container ID and the author's version label.
-Bundled or discovered source never inherits another user's grants and must not
-run merely because a project opened. Published update approval and rollback must
-operate on exact artifacts rather than following a mutable project revision.
-
-## Verification
-
-`npm run test:unit -- src/lib/personalPlugins` exercises the real QuickJS runtime,
-permission denial, absent host globals, CPU/heap limits, reload failure, persisted
-snapshot/development lifetimes, grant revocation, missing sources, stale writes,
-and command restoration after a simulated app restart. No KCL Wasm build
-is required by these tests.
+A trusted feature provides an [adapter](registry/contributions.ts) that parses
+the plugin's data and builds a Plankton extension. Check access again where
+ZDS performs the operation. Keep application services and UI objects in ZDS.
+See [contribution authority](../../dev-docs/adr/0002-personal-contributions-and-authority.md)
+and [API versions](../../dev-docs/adr/0003-personal-plugin-versions.md) for
+the design decisions.

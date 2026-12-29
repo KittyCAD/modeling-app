@@ -9,12 +9,17 @@ import {
 
 export type PluginManifest = PluginMetadata
 
+// Keep the reviewed manifest, original text and generated code together.
+// Installation saves the text. QuickJS runs the generated code. Permission
+// checks use the parsed manifest even if the plugin mutates its own exports.
 export interface PluginSource {
   manifest: PluginManifest
   source: string
   javascript: string
 }
 
+// Parsing and compilation run in ZDS, outside QuickJS's memory budget.
+// Bound the input before parsing. String length counts UTF-16 code units.
 export const MAX_PLUGIN_SOURCE_LENGTH = 128_000
 
 export function parsePluginManifest(source: string): PluginManifest | Error {
@@ -34,6 +39,8 @@ export function isReleaseVersion(value: unknown): value is string {
   )
 }
 
+// Keep unfamiliar permission names visible for review. Installation rejects
+// unsupported requests. Silently dropping them would hide what the author asked for.
 export function readManifestFields(value: unknown): PluginManifest | Error {
   if (isErr(value)) return value
   if (!isRecord(value)) return new Error('Expected a plugin metadata object.')

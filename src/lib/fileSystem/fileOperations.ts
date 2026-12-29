@@ -155,7 +155,11 @@ export interface FileOperationsService {
     restore: boolean
   ) => Effect.Effect<void, FileSystemError>
   readonly remove: (path: string) => Effect.Effect<void, FileSystemError>
-  /** Rename preserves distinct entries by default. Explicit overwrite uses the backing rename under both path locks. */
+  /**
+   * A normal rename protects an existing destination. A caller publishing a
+   * staged file can request overwrite so both paths stay locked while the
+   * filesystem replaces the previous copy.
+   */
   readonly rename: (
     source: string,
     destination: string,

@@ -10,7 +10,11 @@ import type { PluginManifest } from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
 import { type Extension, Facet } from 'plankton'
 
-/** Trusted core features own parsing and adaptation of each public contribution point. */
+/**
+ * A trusted ZDS feature translates a guest value into a Plankton extension.
+ * Keep preparation free of side effects. A later contribution can still
+ * invalidate the whole batch before the registry sees it.
+ */
 export interface PersonalContributionAdapter {
   contract: `${string}@${number}`
   requiredPermissions: readonly string[]
@@ -38,10 +42,12 @@ export function prepareContributions(
   const items: Extension[] = []
   for (const contribution of runtime.contributions) {
     const kind = contribution.kind
+    // The guest chooses this key. Ignore inherited names such as constructor.
     if (!Object.hasOwn(v1Contracts, kind))
       return new Error(`Unknown API v1 contribution: ${kind}`)
     const contract = v1Contracts[kind as keyof typeof v1Contracts]
     const matches = adapters.filter((adapter) => adapter.contract === contract)
+    // Two matching adapters would make permission checks depend on load order.
     if (matches.length !== 1)
       return new Error(`Expected one adapter for ${contract}`)
     const adapter = matches[0]

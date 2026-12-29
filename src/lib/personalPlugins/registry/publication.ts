@@ -14,7 +14,8 @@ export function createPluginPublication(
   )
   const published = scope.observe(index)
 
-  // The registry queue covers this read as well as the replacement below.
+  // All installations share one slot. Read the current map inside the queue
+  // so two simultaneous updates cannot overwrite each other's commands.
   async function replace(
     namespace: string,
     items: readonly Extension[] | undefined
@@ -28,8 +29,9 @@ export function createPluginPublication(
         ...next.values(),
       ])
     } catch (cause) {
-      // Plankton can reject after committing, during observer notification,
-      // cleanup, or startup. Only a rejected candidate is safe to dispose.
+      // Plankton can commit the new commands and then report a cleanup or
+      // startup error. If the registry holds this exact map, returning an
+      // error would tell the session to dispose callbacks that are in use.
       if (published.value !== next)
         return isErr(cause) ? cause : new Error(String(cause))
       console.error(

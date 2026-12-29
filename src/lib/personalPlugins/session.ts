@@ -6,7 +6,11 @@ import {
 } from '@src/lib/personalPlugins/runtime'
 import { isErr } from '@src/lib/trap'
 
-/** Own one runtime generation at a time, retaining the previous instance when replacement fails. */
+/**
+ * A session owns the commands for one running plugin. During reload, keep the
+ * current runtime alive until Plankton accepts its replacement. A syntax error
+ * or a rejected contribution should leave the existing commands usable.
+ */
 export function createPluginSession(
   // Return an error only when the registry rejected the replacement before commit.
   publish: (
@@ -33,6 +37,8 @@ export function createPluginSession(
     })
     return pending
   }
+  // Starting QuickJS takes time. A later edit or stop invalidates this request
+  // even if it arrives while the new runtime is starting.
   const reload = (force = false) => {
     const approved = approval
     const target = latest
@@ -71,6 +77,8 @@ export function createPluginSession(
         next.dispose()
         return
       }
+      // The registry can expose the new callbacks before publish resolves. Keep
+      // both runtimes reachable so stop can revoke either set immediately.
       candidate = next
       let error: Error | undefined
       try {
@@ -107,6 +115,8 @@ export function createPluginSession(
       enabled.value = true
       return reload(true)
     },
+    // Removing commands can wait behind another registry change. Dispose the
+    // runtimes first so a caller holding a command cannot run it in the meantime.
     stop: () => {
       running.value = false
       enabled.value = false

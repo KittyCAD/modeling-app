@@ -1,5 +1,8 @@
 import { PluginCallback } from '@src/lib/personalPlugins/callback'
 
+// A plugin can bypass the TypeScript SDK. Copy just the fields the command
+// palette accepts and require a callback that the host bound to this runtime.
+// The host supplies the command's namespace and scope.
 export function readCommandContribution(value: unknown) {
   if (
     !value ||

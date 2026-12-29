@@ -11,6 +11,8 @@ import { isPluginPermission } from '@src/lib/personalPlugins/persistence'
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
+// Show the list only while an account owns the service. Signing out removes
+// the old account's controls even when Settings stays open.
 export function InstalledPluginsSection({ registry }: { registry: Registry }) {
   useSignals()
   const resolution = registry.observe(personalPluginsService).value
@@ -91,6 +93,8 @@ export function InstalledPlugins({
         const failedAction = entry.failedAction.value
         const review = entry.review.value
         const running = entry.session.running.value && !entry.issue.value
+        // Show the extra permissions this build requests. Pass the reviewed build
+        // back on approval so a newer edit cannot silently replace it.
         const pending =
           review?.manifest.permissions.filter(
             (permission) =>

@@ -27,10 +27,15 @@ import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
 import { isErr, reportRejection } from '@src/lib/trap'
 
 type StopAction = 'disable' | 'revoke permissions' | 'uninstall'
+// A snapshot keeps the reviewed text. A development link follows edits, so
+// each new build must still match the plugin ID and fit the saved grants.
 export type InstallationTarget =
   | { kind: 'snapshot' }
   | { kind: 'development'; path: string }
 
+// Settings needs to distinguish what the account saved from what can run now.
+// For example, a failed disable write leaves the saved record enabled while
+// the session stays stopped. failedAction lets the user retry that write.
 export interface InstalledPlugin {
   failedAction: Signal<StopAction | undefined>
   installation: PluginInstallation
@@ -43,7 +48,7 @@ export interface InstalledPlugin {
   epoch: number
 }
 
-/** Retained installations outlive editor panes; runtime instances and resource access never persist. */
+/** Manage one account's installations. Rebuild sessions from saved decisions on each restore. */
 export function createPluginInstallations({
   storage,
   readSource,
@@ -78,6 +83,9 @@ export function createPluginInstallations({
   >()
   let disposed = false
   let pending = Promise.resolve<Error | undefined>(undefined)
+  // Two Settings actions can change different rows in the same file. Start
+  // each change from the last successful save. The storage token also catches
+  // changes made by another window since this host last read the file.
   const enqueue = (work: () => Promise<Error | undefined>) => {
     const next = pending.then(async () => {
       if (disposed) return new Error('Plugin installations are closed.')
@@ -154,6 +162,9 @@ export function createPluginInstallations({
       : undefined
   const find = (id: string) =>
     entries.peek().find((entry) => entry.installation.id === id)
+  // A saved installation can outlive its source. Keep it visible if loading
+  // fails so the user can retry or remove it. A newer edit or a stop increments
+  // the epoch while we wait. Discard the old result before it can start code.
   const reconcile = async (
     entry: InstalledPlugin,
     supplied?: PluginSource | Error
@@ -188,6 +199,8 @@ export function createPluginInstallations({
           'The source now declares a different plugin. Install it separately.'
         return
       }
+      // Keep this build in case it needs more access. The previous build may
+      // still be running with its own grants while the user decides.
       entry.review.value = compiled
       const granted = new Set(
         snapshot.preferences.grants.find(
@@ -218,8 +231,8 @@ export function createPluginInstallations({
     entry.epoch++
   }
 
-  // Stop callbacks synchronously. If persistence fails, retry the same change
-  // without ever restoring the old grants from the saved configuration.
+  // Stop callbacks before waiting for a write. If it fails, leave this session
+  // stopped. A reload or restart can still read the old grants from disk.
   function stopAndSave(id: string, action: StopAction) {
     const active = find(id)
     if (active) {
@@ -281,6 +294,8 @@ export function createPluginInstallations({
       entries.value = []
       store = await storage()
       if (disposed) return undefined
+      // Another window may have revoked a grant. Stop now, even if an earlier
+      // load is still waiting on storage. Its result must not restart the plugin.
       unsubscribe = store.subscribe?.(() => {
         storeGeneration++
         for (const entry of entries.peek()) {
@@ -323,8 +338,9 @@ export function createPluginInstallations({
           return new Error(
             'Development installations require a saved source path.'
           )
-        // Explicit reinstallation replaces one declared plugin, preserving its host-assigned identity.
-        // Older duplicate copies are retired together; their grants are never merged.
+        // An author can copy another plugin's ID. Use it to find what an
+        // explicit reinstall replaces. Keep the first installation's command
+        // namespace and replace all old grants with the new approval.
         const previous = snapshot.preferences.installations.filter(
           (item) => item.pluginId === source.manifest.id
         )
@@ -426,6 +442,9 @@ export function createPluginInstallations({
         return undefined
       })
     },
+    // The file can change while the prompt is open or while the write is in
+    // progress. Check the reviewed object on both sides of the save so this
+    // action cannot start a different build.
     approve: (id: string, reviewed: PluginSource) =>
       enqueue(async () => {
         const entry = find(id)
@@ -465,6 +484,8 @@ export function createPluginInstallations({
       source: PluginSource | Error,
       owner: symbol
     ) => {
+      // Two editors can show the same path. Keep the last update first in the
+      // reverse search and let each editor release only its own buffer.
       buffers.delete(owner)
       buffers.set(owner, { path, source })
       for (const entry of entries.peek()) {
@@ -495,6 +516,8 @@ export function createPluginInstallations({
       await pending
       await Promise.all(background)
     },
+    // A restore can start sessions and a storage notification can queue another
+    // restore. Wait until this account's work stops growing.
     settled: async () => {
       let previous: Promise<Error | undefined>
       do {
