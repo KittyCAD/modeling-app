@@ -1,4 +1,4 @@
-import { projectsByLibrary } from '@src/lib/homeProjects/visibility'
+import { projectsByLibrary } from '@src/lib/home/projectVisibility'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import { expect, test } from 'vitest'
 

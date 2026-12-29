@@ -37,7 +37,7 @@ import {
   projectCatalogEntriesFacet,
   settledProjectLibraryIdsFacet,
 } from '@src/lib/projectLibraries/registry/catalog'
-import { visibleHomeLibraries } from '@src/lib/homeProjects/visibility'
+import { visibleHomeLibraries } from '@src/lib/home/projectVisibility'
 import {
   projectLibrariesService,
   projectLibraryTypesFacet,

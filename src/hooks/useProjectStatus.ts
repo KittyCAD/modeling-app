@@ -61,7 +61,7 @@ export function useProjectStatus(
  */
 export function useProjectStatuses(
   cloud: Pick<CloudStorageService, 'getProjectStatuses'>,
-  homeProjects: readonly RemoteProjectReference[] | undefined,
+  projects: readonly RemoteProjectReference[] | undefined,
   token?: string
 ): Map<string, ProjectStatus> {
   const [remoteProjects, setRemoteProjects] = useState<
@@ -70,13 +70,13 @@ export function useProjectStatuses(
 
   const remoteProjectIdsKey = useMemo(
     () =>
-      homeProjects
+      projects
         ?.flatMap((project) =>
           project.remoteProjectId ? [project.remoteProjectId] : []
         )
         .toSorted()
         .join(',') ?? '',
-    [homeProjects]
+    [projects]
   )
   useEffect(() => {
     if (!token || !remoteProjectIdsKey) {

@@ -78,7 +78,7 @@ beforeEach(async () => {
 })
 afterEach(() => registry.dispose())
 
-vi.mock('@src/lib/homeProjects/visibility', () => ({
+vi.mock('@src/lib/home/projectVisibility', () => ({
   visibleHomeLibraries: () => ({ ids: new Set(['personal']) }),
 }))
 vi.mock('@src/lib/boot', () => ({

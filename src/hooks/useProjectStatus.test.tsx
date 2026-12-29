@@ -85,15 +85,15 @@ describe('useProjectStatuses', () => {
   })
 
   test.each([
-    { homeProjects: [], token: 'token-123' },
-    { homeProjects: [{}], token: 'token-123' },
+    { projects: [], token: 'token-123' },
+    { projects: [{}], token: 'token-123' },
     {
-      homeProjects: [{ remoteProjectId: 'project-pending' }],
+      projects: [{ remoteProjectId: 'project-pending' }],
       token: undefined,
     },
   ])('skips fetching without authentication or a remote project', (args) => {
     const { result } = renderHook(() =>
-      useProjectStatuses(cloud, args.homeProjects, args.token)
+      useProjectStatuses(cloud, args.projects, args.token)
     )
 
     expect(result.current.size).toBe(0)
@@ -133,11 +133,10 @@ describe('useProjectStatuses', () => {
       )
 
     const { result, rerender } = renderHook(
-      ({ homeProjects }) =>
-        useProjectStatuses(cloud, homeProjects, 'token-123'),
+      ({ projects }) => useProjectStatuses(cloud, projects, 'token-123'),
       {
         initialProps: {
-          homeProjects: [{ remoteProjectId: 'project-a' }],
+          projects: [{ remoteProjectId: 'project-a' }],
         },
       }
     )
@@ -149,7 +148,7 @@ describe('useProjectStatuses', () => {
     )
 
     rerender({
-      homeProjects: [
+      projects: [
         { remoteProjectId: 'project-a' },
         { remoteProjectId: 'project-b' },
       ],
@@ -162,7 +161,7 @@ describe('useProjectStatuses', () => {
     )
     expect(fetchMock).toHaveBeenCalledTimes(2)
 
-    rerender({ homeProjects: [] })
+    rerender({ projects: [] })
     await waitFor(() => expect(result.current.size).toBe(0))
   })
 })

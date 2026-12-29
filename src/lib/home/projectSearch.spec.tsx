@@ -2,7 +2,7 @@ import { runCommand } from '@src/lib/commands/operation'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
-import { useProjectSearchFocus } from '@src/lib/homeProjects/useProjectSearchFocus'
+import { useProjectSearchFocus } from '@src/lib/home/useProjectSearchFocus'
 import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
 import {
   createKeymapItemsFromContributions,
