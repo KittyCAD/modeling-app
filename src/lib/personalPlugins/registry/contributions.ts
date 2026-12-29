@@ -1,20 +1,75 @@
-import { deferOperation } from '@src/lib/commands/operation'
-import {
-  GLOBAL_COMMAND_SCOPES,
-  provideCommand,
-} from '@src/registry/contracts/commands'
-import {
-  PluginCallback,
-  type GuestContribution,
-  type PluginRuntime,
-} from '@src/lib/personalPlugins/runtime'
-import type { PluginPermission } from '@src/lib/personalPlugins/permissions'
-import { isErr } from '@src/lib/trap'
-import type { Extension } from 'plankton'
+import type { Contributions, ContributionVersions } from '@zoo/zds-plugin'
 
-// A plugin can bypass the TypeScript SDK. Copy just the fields the command
-// palette accepts and require a callback that the host bound to this runtime.
-// The host supplies the command's namespace and scope.
+/** Adding a contribution to the SDK requires choosing its major here and in the SDK. */
+const v1Contracts = {
+  command: 'command@1',
+  settings: 'settings@1',
+} satisfies { [K in keyof Contributions]: `${K}@${ContributionVersions[K]}` }
+
+import type {
+  PluginRuntime,
+  GuestContribution,
+} from '@src/lib/personalPlugins/runtime'
+import type { PluginManifest } from '@src/lib/personalPlugins/source'
+import { isErr } from '@src/lib/trap'
+import { type Extension } from 'plankton'
+
+export type PersonalContributionOwner =
+  | { kind: 'preview' }
+  | { kind: 'personal'; installationId: string }
+
+/** Trusted core features own parsing and adaptation of each public contribution point. */
+export interface PersonalContributionAdapter {
+  contract: (typeof v1Contracts)[keyof typeof v1Contracts]
+  requiredPermissions: readonly string[]
+  prepare: (
+    definition: unknown,
+    context: {
+      namespace: string
+      manifest: PluginManifest
+      owner: PersonalContributionOwner
+      contributions: readonly GuestContribution[]
+    }
+  ) => Extension | Error
+}
+
+export function prepareContributions(
+  runtime: PluginRuntime,
+  namespace: string,
+  adapters: readonly PersonalContributionAdapter[],
+  owner: PersonalContributionOwner = { kind: 'preview' }
+): Extension[] | Error {
+  const items: Extension[] = []
+  for (const contribution of runtime.contributions) {
+    const kind = contribution.kind
+    const contract = v1Contracts[kind]
+    const matches = adapters.filter((adapter) => adapter.contract === contract)
+    if (matches.length !== 1)
+      return new Error(`Expected one adapter for ${contract}`)
+    const adapter = matches[0]
+    if (
+      adapter.requiredPermissions.some(
+        (permission) => !runtime.allows(permission)
+      )
+    ) {
+      return new Error(
+        `Permission denied for contribution: ${contribution.kind}`
+      )
+    }
+    const item = adapter.prepare(contribution.definition, {
+      namespace,
+      manifest: runtime.source.manifest,
+      owner,
+      contributions: runtime.contributions,
+    })
+    if (isErr(item)) return item
+    items.push(item)
+  }
+  return items
+}
+
+import { PluginCallback } from '@src/lib/personalPlugins/runtime'
+
 export function readCommandContribution(value: unknown) {
   if (
     !value ||
@@ -32,72 +87,4 @@ export function readCommandContribution(value: unknown) {
   if (!('run' in value) || !(value.run instanceof PluginCallback))
     return new Error('The command’s run property must be a function.')
   return { id: value.id, title: value.title, run: value.run.invoke }
-}
-
-/**
- * A trusted ZDS feature translates a guest value into a Plankton extension.
- * Keep preparation free of side effects. A later contribution can still
- * invalidate the whole batch before the registry sees it.
- */
-export interface PersonalContributionAdapter {
-  requiredPermissions: readonly PluginPermission[]
-  prepare: (
-    definition: unknown,
-    context: {
-      namespace: string
-      pluginName: string
-    }
-  ) => Extension | Error
-}
-
-// Registering a command adds a palette entry. It grants no access to ZDS.
-// Use the installation namespace for lookup because titles and local IDs
-// come from plugin authors. QuickJS checks each privileged call separately.
-const commandAdapter: PersonalContributionAdapter = {
-  requiredPermissions: [],
-  prepare: (value, { namespace, pluginName }) => {
-    const command = readCommandContribution(value)
-    if (isErr(command)) return command
-    const { id, title, run } = command
-    return provideCommand({
-      id: `${namespace}.${id}`,
-      name: `${namespace}.${id}`,
-      displayName: `${pluginName}: ${title}`,
-      icon: 'function',
-      groupId: namespace,
-      scopes: GLOBAL_COMMAND_SCOPES,
-      needsReview: false,
-      operation: deferOperation(run),
-    })
-  },
-}
-
-export function prepareContributions(
-  runtime: PluginRuntime,
-  namespace: string,
-  adapters: Partial<
-    Record<GuestContribution['contract'], PersonalContributionAdapter>
-  > = { 'command@1': commandAdapter }
-): Extension[] | Error {
-  const items: Extension[] = []
-  for (const contribution of runtime.contributions) {
-    const adapter = adapters[contribution.contract]
-    if (!adapter)
-      return new Error(`Missing adapter for ${contribution.contract}`)
-    if (
-      adapter.requiredPermissions.some(
-        (permission) => !runtime.allows(permission)
-      )
-    )
-      return new Error(
-        `Permission denied for contribution: ${contribution.contract}`
-      )
-    const item = adapter.prepare(contribution.definition, {
-      namespace,
-      pluginName: runtime.pluginName,
-    })
-    if (isErr(item)) return item
-    items.push(item)
-  }
-  return items
 }

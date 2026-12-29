@@ -1,4 +1,12 @@
 import {
+  reviewPlugin,
+  type PendingApproval,
+} from '@src/lib/personalPlugins/permissions'
+import {
+  newInstallationId,
+  type InstallationId,
+} from '@src/lib/personalPlugins/persistence'
+import {
   computed,
   signal,
   type Signal,
@@ -7,8 +15,6 @@ import {
 import {
   createManagedPluginSnapshot,
   emptyPluginPreferences,
-  newInstallationId,
-  type InstallationId,
   type ManagedPluginSnapshot,
   type PluginInstallation,
   type PluginPreferences,
@@ -24,32 +30,34 @@ import {
   type PluginSource,
 } from '@src/lib/personalPlugins/source'
 import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
-import { isErr, reportRejection } from '@src/lib/trap'
+import type { SettingValue } from '@zoo/zds-plugin'
+import type { SettingsPage } from '@src/registry/contracts/settingsPages'
 import {
-  reviewPlugin,
-  type PendingApproval,
-} from '@src/lib/personalPlugins/permissions'
+  acceptsSettingValue,
+  readPluginSetting,
+} from '@src/lib/personalPlugins/settings/schema'
+import { isErr, reportRejection } from '@src/lib/trap'
 
 type StopAction = 'disable' | 'revoke permissions' | 'uninstall'
-// Settings needs to distinguish what the account saved from what can run now.
-// For example, a failed disable write leaves the saved record enabled while
-// the session stays stopped. failedAction lets the user retry that write.
-interface InstalledPlugin {
+export interface InstalledPlugin {
   failedAction: Signal<StopAction | undefined>
   installation: PluginInstallation
   session: PluginSession
   review: Signal<PendingApproval | undefined>
   issue: Signal<string | undefined>
   status: ReadonlySignal<string>
+  settingsPage: ReadonlySignal<SettingsPage | undefined>
+  settingsValues: ReadonlySignal<Readonly<Record<string, SettingValue>>>
   suspended: boolean
   epoch: number
 }
 
-/** Manage one account's installations. Rebuild sessions from saved decisions on each restore. */
+/** Retained installations outlive editor panes; runtime instances and resource access never persist. */
 export function createPluginInstallations({
   storage,
   publish,
   notify,
+  getSettingsPage = () => undefined,
 }: {
   storage: PluginStorage
   publish: (
@@ -57,8 +65,10 @@ export function createPluginInstallations({
     runtime: PluginRuntime | undefined
   ) => Promise<Error | undefined>
   notify: (message: string) => void
+  getSettingsPage?: (id: string) => SettingsPage | undefined
 }) {
   const entries = signal<readonly InstalledPlugin[]>([])
+  const values = signal<PluginPreferences['settings']>([])
   const ready = signal(false)
   const error = signal<Error | undefined>(undefined)
   const busy = signal(false)
@@ -71,9 +81,6 @@ export function createPluginInstallations({
   let storeGeneration = 0
   let disposed = false
   let pending = Promise.resolve<Error | undefined>(undefined)
-  // Two Settings actions can change different rows in the same file. Start
-  // each change from the last successful save. The storage token also catches
-  // changes made by another window since this host last read the file.
   const enqueue = (work: () => Promise<Error | undefined>) => {
     const next = pending.then(async () => {
       if (disposed) return new Error('Plugin installations are closed.')
@@ -101,6 +108,7 @@ export function createPluginInstallations({
     const saved = await storage.save(preferences, snapshot.token, source)
     if (isErr(saved)) return saved
     snapshot = saved
+    values.value = saved.preferences.settings
     for (const entry of entries.peek()) {
       const installation = saved.preferences.installations.find(
         (item) => item.id === entry.installation.id
@@ -113,7 +121,15 @@ export function createPluginInstallations({
   const makeEntry = (installation: PluginInstallation): InstalledPlugin => {
     const session = createPluginSession(
       (runtime) => publish(installation.id, runtime),
-      notify
+      notify,
+      (key, contributions) =>
+        readPluginSetting(
+          contributions,
+          key,
+          snapshot.preferences.settings.find(
+            (item) => item.installationId === installation.id
+          )?.values
+        )
     )
     const issue = signal<string | undefined>(undefined)
     const failedAction = signal<StopAction | undefined>(undefined)
@@ -127,20 +143,26 @@ export function createPluginInstallations({
           ? `Stopped. Could not ${failedAction.value}. Retry to save this change before restarting ZDS.`
           : (issue.value ?? session.status.value)
       ),
+      settingsPage: computed(() => getSettingsPage(installation.id)),
+      settingsValues: computed(
+        () =>
+          values.value.find((item) => item.installationId === installation.id)
+            ?.values ?? {}
+      ),
       review: signal<PendingApproval | undefined>(undefined),
       suspended: !installation.enabled,
       epoch: 0,
     }
   }
-  const find = (id: InstallationId) =>
+  const find = (id: string) =>
     entries.peek().find((entry) => entry.installation.id === id)
-  // A saved installation can outlive its source. Keep it visible if loading
-  // fails so the user can retry or remove it. Stopping the installation increments
-  // the epoch so a late read cannot start code.
-  const reconcile = async (entry: InstalledPlugin, supplied?: PluginSource) => {
+  const reconcile = async (
+    entry: InstalledPlugin,
+    supplied?: PluginSource | Error
+  ) => {
     const epoch = ++entry.epoch
     const installation = entry.installation
-    if (disposed || entry.suspended || !installation.enabled) return
+    if (disposed || !storage || entry.suspended || !installation.enabled) return
     try {
       const compiled =
         supplied ??
@@ -159,6 +181,7 @@ export function createPluginInstallations({
           'The source now declares a different plugin. Install it separately.'
         return
       }
+      entry.review.value = undefined
       const review = reviewPlugin(compiled, new Set(installation.grants))
       entry.review.value = review.kind === 'requested' ? review : undefined
       if (review.kind !== 'approved') {
@@ -183,9 +206,9 @@ export function createPluginInstallations({
     entry.epoch++
   }
 
-  // Stop callbacks before waiting for a write. If it fails, leave this session
-  // stopped. A reload or restart can still read the old grants from disk.
-  function stopAndSave(id: InstallationId, action: StopAction) {
+  // Stop callbacks synchronously. If persistence fails, retry the same change
+  // without ever restoring the old grants from the saved configuration.
+  function stopAndSave(id: string, action: StopAction) {
     const active = find(id)
     if (active) {
       suspend(active)
@@ -210,6 +233,10 @@ export function createPluginInstallations({
             })
       const failed = await save({
         ...preferences,
+        settings:
+          action === 'uninstall'
+            ? preferences.settings.filter((item) => item.installationId !== id)
+            : preferences.settings,
         installations,
       }).catch((cause: unknown) =>
         isErr(cause) ? cause : new Error(String(cause))
@@ -241,8 +268,6 @@ export function createPluginInstallations({
       await Promise.all(entries.peek().map((entry) => entry.session.dispose()))
       entries.value = []
       if (disposed) return undefined
-      // Another window may have revoked a grant. Stop now, even if an earlier
-      // load is still waiting on storage. Its result must not restart the plugin.
       unsubscribe = storage.subscribe?.(() => {
         storeGeneration++
         for (const entry of entries.peek()) {
@@ -255,78 +280,12 @@ export function createPluginInstallations({
       if (isErr(loaded)) return loaded
       if (disposed || generation !== storeGeneration) return undefined
       snapshot = loaded
+      values.value = loaded.preferences.settings
       entries.value = loaded.preferences.installations.map(makeEntry)
       ready.value = true
       for (const entry of entries.peek()) await reconcile(entry)
       return undefined
     })
-  const install = (source: PluginSource, approved: ReadonlySet<string>) =>
-    enqueue(async () => {
-      const review = reviewPlugin(source, approved)
-      if (review.kind !== 'approved')
-        return new Error('Approve the plugin permissions before installation.')
-      // An author can copy another plugin's ID. Use it to find what an
-      // explicit reinstall replaces. Keep the first installation's command
-      // namespace and replace all old grants with the new approval.
-      const previous = snapshot.preferences.installations.filter(
-        (item) => item.pluginId === source.manifest.id
-      )
-      const replacedIds = new Set(previous.map((item) => item.id))
-      const replacedEntries = entries
-        .peek()
-        .filter((entry) => replacedIds.has(entry.installation.id))
-      const managed = await createManagedPluginSnapshot(source.source)
-      if (isErr(managed)) return managed
-      const id = previous[0]?.id ?? newInstallationId()
-      if (isErr(id)) return id
-      const installation: PluginInstallation = {
-        id,
-        pluginId: source.manifest.id,
-        name: source.manifest.name,
-        ...(source.manifest.version
-          ? { version: source.manifest.version }
-          : {}),
-        ...(source.manifest.description
-          ? { description: source.manifest.description }
-          : {}),
-        enabled: true,
-        source: { kind: 'snapshot', reference: managed.reference },
-        grants: review.permissions,
-      }
-      const failed = await save(
-        {
-          ...snapshot.preferences,
-          installations: previous.length
-            ? snapshot.preferences.installations.flatMap((item) =>
-                item.id === installation.id
-                  ? [installation]
-                  : replacedIds.has(item.id)
-                    ? []
-                    : [item]
-              )
-            : [...snapshot.preferences.installations, installation],
-        },
-        managed
-      )
-      if (failed || disposed) return failed
-      for (const entry of replacedEntries) {
-        suspend(entry)
-      }
-      await Promise.all(replacedEntries.map((entry) => entry.session.dispose()))
-      if (disposed) return undefined
-      const entry = makeEntry(installation)
-      const remaining = entries
-        .peek()
-        .filter((item) => !replacedEntries.includes(item))
-      const position = entries
-        .peek()
-        .findIndex((item) => replacedEntries.includes(item))
-      remaining.splice(position < 0 ? remaining.length : position, 0, entry)
-      entries.value = remaining
-      await entry.session.start(review)
-      return undefined
-    })
-
   // Approval belongs to the exact build shown in Settings. A stale button
   // cannot authorize a replacement that happens to have the same ID.
   function approve(entry: InstalledPlugin, review: PendingApproval) {
@@ -349,29 +308,86 @@ export function createPluginInstallations({
     })
   }
 
-  const settings: InstalledPluginSettings = {
-    entries: computed(() =>
-      entries.value.map((entry) => {
-        const { id, pluginId, name, version, description, enabled, grants } =
-          entry.installation
-        const review = entry.review.value
-        return {
-          installation: { id, pluginId, name, version, description, enabled },
-          grants,
-          running: entry.session.running.value && !entry.issue.value,
-          status: entry.status.value,
-          failedAction: entry.failedAction.value,
-          review: review && {
-            missing: review.missing,
-            approve: () => approve(entry, review),
-          },
-        }
-      })
-    ),
+  const manager = {
+    entries,
     ready,
-    busy,
     error,
+    busy,
     restore,
+    install: (source: PluginSource, approved: ReadonlySet<string>) =>
+      enqueue(async () => {
+        const review = reviewPlugin(source, approved)
+        if (review.kind !== 'approved')
+          return new Error(
+            'Approve the plugin permissions before installation.'
+          )
+        // Explicit reinstallation replaces one declared plugin, preserving its host-owned settings identity.
+        // Older duplicate copies are retired together; their grants and settings are never merged.
+        const previous = snapshot.preferences.installations.filter(
+          (item) => item.pluginId === source.manifest.id
+        )
+        const replacedIds = new Set<string>(previous.map((item) => item.id))
+        const replacedEntries = entries
+          .peek()
+          .filter((entry) => replacedIds.has(entry.installation.id))
+        const managed = await createManagedPluginSnapshot(source.source)
+        if (isErr(managed)) return managed
+        const id = previous[0]?.id ?? newInstallationId()
+        if (isErr(id)) return id
+        const installation: PluginInstallation = {
+          id,
+          grants: review.permissions,
+          pluginId: source.manifest.id,
+          name: source.manifest.name,
+          ...(source.manifest.version
+            ? { version: source.manifest.version }
+            : {}),
+          ...(source.manifest.description
+            ? { description: source.manifest.description }
+            : {}),
+          enabled: true,
+          source: { kind: 'snapshot', reference: managed.reference },
+        }
+        const failed = await save(
+          {
+            ...snapshot.preferences,
+            installations: previous.length
+              ? snapshot.preferences.installations.flatMap((item) =>
+                  item.id === installation.id
+                    ? [installation]
+                    : replacedIds.has(item.id)
+                      ? []
+                      : [item]
+                )
+              : [...snapshot.preferences.installations, installation],
+            settings: snapshot.preferences.settings.filter(
+              (item) =>
+                !replacedIds.has(item.installationId) ||
+                item.installationId === installation.id
+            ),
+          },
+          managed
+        )
+        if (failed || disposed) return failed
+        for (const entry of replacedEntries) {
+          suspend(entry)
+        }
+        await Promise.all(
+          replacedEntries.map((entry) => entry.session.dispose())
+        )
+        if (disposed) return undefined
+        const entry = makeEntry(installation)
+        const remaining = entries
+          .peek()
+          .filter((item) => !replacedEntries.includes(item))
+        const position = entries
+          .peek()
+          .findIndex((item) => replacedEntries.includes(item))
+        remaining.splice(position < 0 ? remaining.length : position, 0, entry)
+        entries.value = remaining
+        await entry.session.start(review)
+        return undefined
+      }),
     setEnabled: (id: InstallationId, enabled: boolean) => {
       if (!enabled) return stopAndSave(id, 'disable')
       return enqueue(async () => {
@@ -403,12 +419,58 @@ export function createPluginInstallations({
     revokePermissions: (id: InstallationId) =>
       stopAndSave(id, 'revoke permissions'),
     uninstall: (id: InstallationId) => stopAndSave(id, 'uninstall'),
-  }
-
-  return {
-    settings,
-    install,
-    restore,
+    setSetting: (id: string, key: string, value: SettingValue) =>
+      enqueue(async () => {
+        const entry = find(id)
+        const page = entry?.settingsPage.peek()
+        if (
+          !entry ||
+          entry.suspended ||
+          !page ||
+          !Object.hasOwn(page.fields, key)
+        )
+          return new Error('This setting is not active for the installation.')
+        if (!acceptsSettingValue(page.fields[key], value))
+          return new Error('The value does not match the declared setting.')
+        const previous =
+          snapshot.preferences.settings.find(
+            (item) => item.installationId === id
+          )?.values ?? {}
+        return save({
+          ...snapshot.preferences,
+          settings: [
+            ...snapshot.preferences.settings.filter(
+              (item) => item.installationId !== id
+            ),
+            { installationId: id, values: { ...previous, [key]: value } },
+          ],
+        })
+      }),
+    resetSetting: (id: string, key?: string) =>
+      enqueue(async () => {
+        if (!find(id)) return new Error('Plugin installation was removed.')
+        const previous =
+          snapshot.preferences.settings.find(
+            (item) => item.installationId === id
+          )?.values ?? {}
+        const remaining =
+          key === undefined
+            ? {}
+            : Object.fromEntries(
+                Object.entries(previous).filter(([name]) => name !== key)
+              )
+        return save({
+          ...snapshot.preferences,
+          settings: [
+            ...snapshot.preferences.settings.filter(
+              (item) => item.installationId !== id
+            ),
+            ...(Object.keys(remaining).length
+              ? [{ installationId: id, values: remaining }]
+              : []),
+          ],
+        })
+      }),
     dispose: async () => {
       disposed = true
       unsubscribe?.()
@@ -419,8 +481,6 @@ export function createPluginInstallations({
       await Promise.all(entries.peek().map((entry) => entry.session.dispose()))
       await pending
     },
-    // A restore can start sessions and a storage notification can queue another
-    // restore. Wait until this account's work stops growing.
     settled: async () => {
       let previous: Promise<Error | undefined>
       do {
@@ -432,41 +492,40 @@ export function createPluginInstallations({
       } while (previous !== pending)
     },
   }
+  const settings = {
+    entries: computed(() =>
+      entries.value.map((entry) => {
+        const { id, pluginId, name, version, description, enabled, grants } =
+          entry.installation
+        const review = entry.review.value
+        return {
+          installation: { id, pluginId, name, version, description, enabled },
+          grants,
+          settingsPage: entry.settingsPage,
+          settingsValues: entry.settingsValues,
+          running: entry.session.running.value && !entry.issue.value,
+          status: entry.status.value,
+          failedAction: entry.failedAction.value,
+          review: review && {
+            missing: review.missing,
+            approve: () => approve(entry, review),
+          },
+        }
+      })
+    ),
+    ready,
+    busy,
+    error,
+    restore,
+    setEnabled: manager.setEnabled,
+    retry: manager.retry,
+    revokePermissions: manager.revokePermissions,
+    uninstall: manager.uninstall,
+    setSetting: manager.setSetting,
+    resetSetting: manager.resetSetting,
+  }
+  return { ...manager, settings }
 }
 
 export type PluginInstallations = ReturnType<typeof createPluginInstallations>
-
-type InstallationChange = Promise<Error | undefined>
-
-// Settings observes installation decisions, never the VM or the source text.
-// An approval action is available only for a supported, still-pending request.
-export interface InstalledPluginSettings {
-  entries: ReadonlySignal<
-    readonly {
-      installation: Readonly<
-        Pick<
-          PluginInstallation,
-          'id' | 'pluginId' | 'name' | 'version' | 'description' | 'enabled'
-        >
-      >
-      grants: PluginInstallation['grants']
-      running: boolean
-      status: string
-      failedAction: StopAction | undefined
-      review:
-        | {
-            missing: PluginInstallation['grants']
-            approve: () => InstallationChange
-          }
-        | undefined
-    }[]
-  >
-  ready: ReadonlySignal<boolean>
-  busy: ReadonlySignal<boolean>
-  error: ReadonlySignal<Error | undefined>
-  restore: () => InstallationChange
-  setEnabled: (id: InstallationId, enabled: boolean) => InstallationChange
-  retry: (id: InstallationId) => InstallationChange
-  revokePermissions: (id: InstallationId) => InstallationChange
-  uninstall: (id: InstallationId) => InstallationChange
-}
+export type InstalledPluginSettings = PluginInstallations['settings']

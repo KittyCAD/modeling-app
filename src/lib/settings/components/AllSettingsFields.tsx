@@ -32,7 +32,7 @@ import { reportRejection } from '@src/lib/trap'
 import { capitaliseFC, toSync } from '@src/lib/utils'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
-import type { ComponentType, ForwardedRef } from 'react'
+import type { ComponentType, ForwardedRef, ReactNode } from 'react'
 import { forwardRef, useState } from 'react'
 import { useSettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import {
@@ -41,6 +41,7 @@ import {
 } from '@src/lib/settings/components/SettingsSectionsList'
 
 interface AllSettingsFieldsProps {
+  personalPlugins?: ReactNode
   level: SettingsLevel | undefined
   projectPath: string | undefined
   projectReadOnly?: boolean
@@ -50,6 +51,7 @@ interface AllSettingsFieldsProps {
 export const AllSettingsFields = forwardRef(
   (
     {
+      personalPlugins,
       level: activeLevel,
       projectPath,
       projectReadOnly,
@@ -75,12 +77,16 @@ export const AllSettingsFields = forwardRef(
     const categories = [
       ...visibleCategories.map(({ name }) => name),
       ...(level === 'user' ? ['zookeeper'] : []),
+      ...(personalPlugins ? ['personalPlugins'] : []),
       'resets',
       'about',
     ]
     const target =
       section.target === 'workspaces' ? 'category-layout' : section.target
     const selected =
+      (personalPlugins && target?.startsWith('personal.installed-')
+        ? 'personalPlugins'
+        : undefined) ??
       (level === 'user' &&
       zookeeperPreferences.some((item) => item.name === target)
         ? 'zookeeper'
@@ -156,6 +162,7 @@ export const AllSettingsFields = forwardRef(
                   ? 'About Design Studio'
                   : categoryLabel(selected)}
               </h2>
+              {selected === 'personalPlugins' && personalPlugins}
               {visitedInstructions && (
                 <div className={styles.subsection} hidden={!showInstructions}>
                   {showInstructions && accountId && (

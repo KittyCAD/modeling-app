@@ -37,6 +37,18 @@ different checks.
    checks that the instance is still active and that both the declaration
    and the installation grant include `ui.notify`.
 
+## User settings
+
+Search Settings for **Greeting** to change what the Hello command displays.
+A plugin declares fields and defaults. ZDS renders the controls and stores
+overrides under the installation ID. A plugin can read only its own declared
+keys. A checkbox in a plugin's settings cannot grant it permission to do
+anything.
+
+Disabling a plugin hides its page and keeps its overrides. If an update changes
+a field's type, ZDS uses the default until the value fits the schema again or
+the user resets it.
+
 ## What survives a restart?
 
 A snapshot keeps the approved source in the account's Resources directory.
@@ -58,7 +70,7 @@ duplicate installations without combining their grants.
 | --- | --- |
 | Disable | Stops the plugin and keeps its grants for later use. |
 | Revoke permissions | Removes the grants. Code that needs them requires approval again. |
-| Uninstall | Removes the installation and its grants. |
+| Uninstall | Removes the installation, settings and grants. |
 
 All three actions stop the current instance immediately. A caller holding an
 old command can no longer run it, even while ZDS removes the palette entry.

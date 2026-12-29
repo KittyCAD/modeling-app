@@ -250,3 +250,47 @@ it.each([
   expect(router.entry.search).toBe('?settings=user')
   expect(router.entry.hash).toBe('#' + id)
 })
+
+it('opens a personal plugin field in User settings without losing unrelated query parameters', async () => {
+  registry = new Registry()
+  const pageId = 'personal.installed-example.settings'
+  router = testNavigation(
+    [
+      {
+        path: '*',
+        element: (
+          <SettingsNavigation>
+            <SettingsSearchBar
+              hasOpenProject
+              pluginPages={[
+                {
+                  id: pageId,
+                  title: 'Example plugin',
+                  owner: { kind: 'personal', installationId: 'example' },
+                  fields: {
+                    greeting: {
+                      title: 'Welcome message',
+                      type: 'string',
+                      default: 'Hello',
+                    },
+                  },
+                },
+              ]}
+            />
+          </SettingsNavigation>
+        ),
+      },
+    ],
+    { initialEntries: ['/home?pool=existing&settings=plugins'] }
+  )
+  render(<TestView router={router} />)
+  const user = userEvent.setup()
+  await user.type(screen.getByRole('combobox'), 'Welcome message')
+  await user.click(
+    await screen.findByRole('option', { name: /welcome message/i })
+  )
+  const query = new URLSearchParams(router.entry.search)
+  expect(query.get('pool')).toBe('existing')
+  expect(query.get('settings')).toBe('user')
+  expect(router.entry.hash).toBe(`#${pageId}.greeting`)
+})
