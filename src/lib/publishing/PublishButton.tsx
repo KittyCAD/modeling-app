@@ -10,9 +10,7 @@ import {
   type PublishControlProps,
 } from '@src/lib/publishing/PublishControl'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type {
-  HomeProjectActionsService,
-} from '@src/lib/homeProjects/registry/contract'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type { KeymapService } from '@src/registry/contracts/keymap'
 import {

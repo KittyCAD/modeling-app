@@ -10,9 +10,7 @@ import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { createPublicationWorkflow } from '@src/lib/publishing/workflow'
 import { isErr } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type {
-  HomeProjectActionsService,
-} from '@src/lib/homeProjects/registry/contract'
+import type { HomeProjectActionsService } from '@src/lib/homeProjects/registry/contract'
 import type { ProjectCatalogEntry } from '@src/lib/projectLibraries/registry/catalog'
 import type {
   Navigate,
