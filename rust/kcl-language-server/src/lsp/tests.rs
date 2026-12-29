@@ -1342,6 +1342,60 @@ async fn test_kcl_lsp_hover_keeps_long_single_paragraph() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_kcl_lsp_hover_type_annotations() {
+    use tower_lsp::lsp_types as lsp;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    let code = r#"@settings(kclVersion = 3.0)
+fn part(p: Solid) {}
+fn orient(p: view::Orientation) {}
+fn ground(): Plane {}
+fn count(p: number) {}
+fn unknown(p: UnknownType) {}
+fn function(p: fillet) {}
+fn variant(p: view::Projection::Perspective) {}"#;
+    let open = did_open_params(code);
+    let uri = open.text_document.uri.clone();
+    server.did_open(open).await;
+
+    for (line, name, docs) in [
+        (1, "Solid", Some("A solid is a collection of extruded surfaces.")),
+        (2, "view::Orientation", Some("A standard camera orientation")),
+        (3, "Plane", Some("An abstract plane.")),
+        (4, "number", Some("A number.")),
+        (5, "UnknownType", None),
+        (6, "fillet", None),
+        (7, "view::Projection::Perspective", None),
+    ] {
+        let start = code.lines().nth(line as usize).unwrap().find(name).unwrap() as u32;
+        let end = start + name.len() as u32;
+        let range = lsp::Range::new(lsp::Position::new(line, start), lsp::Position::new(line, end));
+        for column in start - 1..=end + 1 {
+            let hover = server
+                .hover(lsp::HoverParams {
+                    text_document_position_params: lsp::TextDocumentPositionParams {
+                        text_document: lsp::TextDocumentIdentifier { uri: uri.clone() },
+                        position: lsp::Position::new(line, column),
+                    },
+                    work_done_progress_params: Default::default(),
+                })
+                .await
+                .unwrap();
+            let Some(docs) = docs.filter(|_| (start..=end).contains(&column)) else {
+                assert!(hover.is_none(), "{name} at column {column}");
+                continue;
+            };
+            let hover = hover.unwrap_or_else(|| panic!("missing hover for {name} at column {column}"));
+            assert_eq!(hover.range, Some(range));
+            let lsp::HoverContents::Markup(contents) = hover.contents else {
+                panic!("expected type documentation for {name}");
+            };
+            assert!(contents.value.contains(docs), "{}", contents.value);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_on_hover_shebang() {
     let server = kcl_lsp_server(false).await.unwrap();
 
