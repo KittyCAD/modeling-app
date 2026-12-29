@@ -1,8 +1,8 @@
-import { effect, untracked } from '@preact/signals-core'
+import { effect } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
-import type { Editor } from '@src/lib/editors/registry/contract'
+import { acquireAutomaticExecution } from '@src/lib/executors/automatic'
 import { executionContext } from '@src/lib/executors/context'
 import {
   defineExecutorCapability,
@@ -11,13 +11,13 @@ import {
 } from '@src/lib/executors/registry/contract'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
-import type { AcquireEditorGeometry } from '@src/lib/kcl/registry/contract'
+import type { LiveEditorGeometry } from '@src/lib/kcl/registry/contract'
 import { readKclModel } from '@src/lib/modelTree/kcl'
 import { ModelTreeSurface } from '@src/lib/modelTree/ModelTreeSurface'
 import { exportSolidGeometry } from '@src/lib/modelTree/solidGeometry'
 import { isErr } from '@src/lib/trap'
 
-type View = Exclude<ReturnType<AcquireEditorGeometry>, Error>
+type View = Exclude<ReturnType<LiveEditorGeometry['acquire']>, Error>
 
 // An explicit executor request can also come from outside a mounted Area.
 async function evaluation(view: View, signal: AbortSignal) {
@@ -40,31 +40,26 @@ async function evaluation(view: View, signal: AbortSignal) {
 }
 
 export function createIfcExecutor(
-  acquire: AcquireEditorGeometry | undefined,
+  geometry: LiveEditorGeometry | undefined,
   getExecutors: () => ExecutorsService
 ) {
-  const documents = new WeakMap<
-    Editor,
-    { view: View; copies: number; signal: AbortSignal; dispose: () => void }
-  >()
   const unavailable = () => new Error('KCL execution is unavailable.')
   const capability = defineExecutorCapability({
     id: 'kcl.model-tree',
     matches: ({ languageId }) => languageId === 'kcl',
-    revision: (executor) =>
-      documents.get(executor.editor)?.view.currentResult.value,
+    revision: geometry?.revision,
     async execute(
       contents: string,
       { editor, signal, src }: ExecutorRunContext
     ) {
-      if (!acquire) {
+      if (!geometry) {
         return unavailable()
       }
       const temporary = createEditorCleanup()
       try {
-        const doc = documents.get(editor)
+        const doc = geometry.current(editor)
         const lifetime = doc ? AbortSignal.any([signal, doc.signal]) : signal
-        const view = doc?.view ?? acquire(editor, temporary.onDispose, 'live')
+        const view = doc?.view ?? geometry.acquire(editor, temporary.onDispose)
         if (isErr(view)) {
           return view
         }
@@ -81,6 +76,7 @@ export function createIfcExecutor(
         if (
           !model ||
           state.stale ||
+          view.currentResult.peek() !== model ||
           editor.contents.peek() !== contents ||
           (editor.src.peek() ?? '') !== src
         ) {
@@ -99,57 +95,31 @@ export function createIfcExecutor(
   const bindExecution = executionContext(capability, getExecutors)
   const area = defineEditorArea((host) => {
     const { editor, onDispose } = host
-    if (!acquire) {
+    if (!geometry) {
       return unavailable()
     }
     const execution = bindExecution(host)
     if (isErr(execution)) {
       return execution
     }
-    let doc = documents.get(editor)
-    if (!doc) {
-      const cleanup = createEditorCleanup()
-      const view = acquire(editor, cleanup.onDispose, 'live')
-      if (isErr(view)) {
-        cleanup.dispose()
-        return view
-      }
-      const lifetime = new AbortController()
-      cleanup.onDispose(() => lifetime.abort(new Error('Model Tree closed.')))
-      doc = {
-        view,
-        copies: 0,
-        signal: lifetime.signal,
-        dispose: cleanup.dispose,
-      }
-      documents.set(editor, doc)
-      let last: KclViewExecutionState['result']
-      cleanup.onDispose(
-        effect(() => {
-          const result = view.currentResult.value
-          if (!result || result === last) {
-            return
-          }
-          last = result
-          untracked(() => void view.executor.run(capability))
-        })
-      )
+    const view = geometry.acquire(editor, onDispose)
+    if (isErr(view)) {
+      return view
     }
-    const owner = doc
-    owner.copies++
-    onDispose(() => {
-      if (--owner.copies === 0) {
-        documents.delete(editor)
-        owner.dispose()
-      }
-    })
-    return { ...owner.view, result: execution.result }
+    onDispose(
+      acquireAutomaticExecution(
+        view.executor,
+        capability,
+        () => !!view.currentResult.value
+      )
+    )
+    return { ...view, result: execution.result }
   })({
     id: capability.id,
     label: 'Model Tree',
     icon: 'fileExplorer',
     priority: -100,
-    enabled: () => !!acquire,
+    enabled: () => !!geometry,
     matches: capability.matches,
     Component: function TreeWorkspace({ context, editor }) {
       useSignals()

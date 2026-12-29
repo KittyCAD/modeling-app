@@ -4,7 +4,7 @@ import type { ExecState, Program } from '@src/lang/wasm'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { Executor } from '@src/lib/executors/registry/contract'
-import type { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
+import type { createLiveEditorGeometry } from '@src/lib/kcl/execution/editorGeometry'
 import type { KclGeometryService } from '@src/lib/kcl/execution/inspectGeometry'
 import type {
   ModelingBehaviorFactory,
@@ -31,11 +31,9 @@ import { inputs, observe, observeService } from '@src/registry/inputs'
 import { contract, Facet, service } from 'plankton'
 import type { ComponentType } from 'react'
 
-export type AcquireEditorGeometry = ReturnType<typeof createReadOnlyGeometry>
+export type LiveEditorGeometry = ReturnType<typeof createLiveEditorGeometry>
 export const { kclGeometryService, editorGeometryService } = contract({
-  editorGeometryService: service<{ acquire: AcquireEditorGeometry }>(
-    'kcl.editor-geometry'
-  ),
+  editorGeometryService: service<LiveEditorGeometry>('kcl.editor-geometry'),
   kclGeometryService: service<KclGeometryService>('kcl.geometry'),
 })
 

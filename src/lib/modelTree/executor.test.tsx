@@ -3,6 +3,7 @@ import {
   type AuthRegistryService,
   authService,
 } from '@src/lib/auth/registry/contract'
+import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
@@ -14,6 +15,7 @@ import {
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension from '@src/lib/kcl/registry'
+import { editorGeometryService } from '@src/lib/kcl/registry/contract'
 import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
 import { openKclGeometryExecution, openKclScene } from '@src/lib/kcl/scene/open'
 import {
@@ -103,6 +105,24 @@ async function setup() {
   const editor = requireSuccess(editors.createEditor('answer = 42'))
   return { resource, registry, editors, editor, kcl, wasm, token }
 }
+
+it('shares live geometry across consumers until the final lease is released', async () => {
+  const { registry, editors, editor, resource } = await setup()
+  requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
+  const tree = requireSuccess(editors.createAreaGroup(editor, 'kcl.model-tree'))
+  const cleanup = createEditorCleanup()
+  const geometry = registry.required(editorGeometryService)
+  const other = geometry.acquire(editor, cleanup.onDispose)
+  expect(other).toBe(geometry.current(editor)?.view)
+  await vi.waitFor(() =>
+    expect(resource.runtime.execute).toHaveBeenCalledOnce()
+  )
+  editors.closeAreaGroup(tree.id)
+  expect(resource.dispose).not.toHaveBeenCalled()
+  cleanup.dispose()
+  expect(geometry.current(editor)).toBeUndefined()
+  expect(resource.dispose).toHaveBeenCalledOnce()
+})
 
 it('invalidates the shared tree when a runtime refresh fails with unchanged KCL', async () => {
   const { registry, editors, editor, resource } = await setup()

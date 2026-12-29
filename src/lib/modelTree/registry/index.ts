@@ -23,9 +23,7 @@ const modelTreeExecutor = factory({
   },
   create: ({ geometry, executors }) => {
     const tree = computed(() =>
-      createIfcExecutor(geometry.current.value?.acquire, () =>
-        executors.required()
-      )
+      createIfcExecutor(geometry.current.value, () => executors.required())
     )
     return {
       items: [

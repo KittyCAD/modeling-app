@@ -1,7 +1,17 @@
-import { computed, effect, untracked } from '@preact/signals-core'
+import {
+  computed,
+  effect,
+  type Signal,
+  signal,
+  untracked,
+} from '@preact/signals-core'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
+import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import type { ExecutorsService } from '@src/lib/executors/registry/contract'
+import type {
+  Executor,
+  ExecutorsService,
+} from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
 import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
@@ -179,5 +189,70 @@ export function createReadOnlyGeometry({
       runtimeFor: geometry.runtimeFor,
       render,
     }
+  }
+}
+
+export function createLiveEditorGeometry(
+  acquire: ReturnType<typeof createReadOnlyGeometry>,
+  capability: KclExecutionCapability
+) {
+  type View = Exclude<ReturnType<typeof acquire>, Error>
+  type Lease = {
+    view: View
+    signal: AbortSignal
+    release: () => void
+    consumers: number
+  }
+  const editors = new WeakMap<Editor, Signal<Lease | undefined>>()
+  function slot(editor: Editor) {
+    let entry = editors.get(editor)
+    if (!entry) {
+      entry = signal<Lease>()
+      editors.set(editor, entry)
+    }
+    return entry
+  }
+  return {
+    revision: (executor: Executor) => {
+      const current = slot(executor.editor).value
+      return current
+        ? current.view.currentResult.value
+        : executor.input(capability).value?.revision
+    },
+    current(editor: Editor): Pick<Lease, 'view' | 'signal'> | undefined {
+      return slot(editor).peek()
+    },
+    acquire(editor: Editor, onDispose: Parameters<typeof acquire>[1]) {
+      const entry = slot(editor)
+      let lease = entry.peek()
+      if (!lease) {
+        const cleanup = createEditorCleanup()
+        const view = acquire(editor, cleanup.onDispose, 'live')
+        if (isErr(view)) {
+          cleanup.dispose()
+          return view
+        }
+        const lifetime = new AbortController()
+        cleanup.onDispose(() =>
+          lifetime.abort(new Error('Live KCL geometry closed.'))
+        )
+        lease = {
+          view,
+          signal: lifetime.signal,
+          consumers: 0,
+          release: cleanup.dispose,
+        }
+        entry.value = lease
+      }
+      const owner = lease
+      owner.consumers++
+      onDispose(() => {
+        if (--owner.consumers === 0) {
+          entry.value = undefined
+          owner.release()
+        }
+      })
+      return owner.view
+    },
   }
 }

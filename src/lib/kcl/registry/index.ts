@@ -1,6 +1,9 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
-import { createReadOnlyGeometry } from '@src/lib/kcl/execution/editorGeometry'
+import {
+  createLiveEditorGeometry,
+  createReadOnlyGeometry,
+} from '@src/lib/kcl/execution/editorGeometry'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { sceneFactory } from '@src/lib/kcl/registry/scene'
 import {
@@ -561,7 +564,10 @@ export const kclEditorsExtension = factory({
       dispose: handoffs.dispose,
       items: [
         provide(modelingViewContextsService, contexts),
-        provide(editorGeometryService, { acquire: acquireGeometry }),
+        provide(
+          editorGeometryService,
+          createLiveEditorGeometry(acquireGeometry, execution.capability)
+        ),
         contribute(diagnosticSources, () => ({
           kind: 'execution' as const,
           read: (group) =>
