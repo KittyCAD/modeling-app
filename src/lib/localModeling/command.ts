@@ -1,5 +1,6 @@
 import {
   commandDefinition,
+  eligibleArguments,
   findRequestValue,
   localCommandCatalog,
   namedTarget,
@@ -74,8 +75,7 @@ export function possibleLocalModelingCommands(
     if (definition.namedTarget && !namedTarget(input)) return false
     if (definition.axisRelation && !requestAxis(input, definition.axisRelation))
       return false
-    return definition.arguments.some((argument) => {
-      if (argument.evidence && !argument.evidence.test(input)) return false
+    return eligibleArguments(command, input).some((argument) => {
       return findRequestValue(input, argument.value) !== undefined
     })
   })
@@ -131,11 +131,10 @@ export function interpretLocalModelingResponse(
     return { status: 'unsupported', reason: unsupportedReason }
 
   const definition = commandDefinition(candidate)
-  const argument = definition.arguments.find(
+  const argument = eligibleArguments(candidate, input).find(
     (item) => item.name === parameters.argument
   )
-  if (!argument || (argument.evidence && !argument.evidence.test(input)))
-    return { status: 'unsupported', reason: unsupportedReason }
+  if (!argument) return { status: 'unsupported', reason: unsupportedReason }
   const expectedValue = findRequestValue(input, argument.value)
   const proposedValue = normalizeProposedValue(parameters.value, argument.value)
   if (!expectedValue || proposedValue !== expectedValue)

@@ -1,5 +1,6 @@
 import {
   commandDefinition,
+  eligibleArguments,
   localCommandCatalog,
   type LocalModelingCommand,
 } from '@src/lib/localModeling/catalog'
@@ -38,7 +39,9 @@ function parameterSchema(command: LocalModelingCommand, input: string) {
     properties: {
       argument: {
         type: 'string',
-        enum: definition.arguments.map((argument) => argument.name),
+        enum: eligibleArguments(command, input).map(
+          (argument) => argument.name
+        ),
       },
       value: { type: 'string' },
       scope: {
