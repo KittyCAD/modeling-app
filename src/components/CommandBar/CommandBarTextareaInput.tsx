@@ -77,6 +77,10 @@ function CommandBarTextareaInput({
             typeof defaultValue === 'string' ? defaultValue : undefined
           }
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) {
+              event.stopPropagation()
+              return
+            }
             if (event.key === 'Backspace' && event.metaKey) {
               stepBack()
             } else if (
