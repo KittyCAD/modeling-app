@@ -112,6 +112,82 @@ it('lets a required autosave policy override the disabled user preference after 
     false
   )
 })
+it.each([
+  'exit',
+  'undo',
+  'another buffer',
+  'closed buffer',
+  'locked',
+  'adopted',
+  'rename elsewhere',
+  'refresh during write',
+])(
+  'saves restored text after a pending write without overwriting a newer edit (%s)',
+  async (action) => {
+    required.value = true
+    const editor = open()
+    const unrelated =
+      action === 'rename elsewhere' ? open('/project/other.kcl') : undefined
+    const saving = registry.required(editorSaveService)
+    const pending = Promise.withResolvers<undefined>()
+    writeFile.mockReturnValueOnce(pending.promise)
+    change(editor, 'sketch')
+    await vi.advanceTimersByTimeAsync(1500)
+
+    if (action === 'undo') editor.undo()
+    else change(editor, 'original')
+    expect(saving.state(editor).peek()).toMatchObject({
+      dirty: false,
+      saving: true,
+    })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(writeFile).toHaveBeenCalledTimes(1)
+    if (action === 'refresh during write') saving.adopt(editor, 'remote')
+    pending.resolve(undefined)
+    await vi.advanceTimersByTimeAsync(100)
+
+    if (action === 'locked' || action === 'adopted') {
+      const hold = Promise.withResolvers<undefined>()
+      const mutation = saving.withSourceLock(
+        ['/project/main.kcl'],
+        () => hold.promise
+      )
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(writeFile).toHaveBeenCalledTimes(1)
+      if (action === 'adopted') saving.adopt(editor, 'remote')
+      hold.resolve(undefined)
+      await mutation
+    }
+    if (unrelated)
+      registry
+        .required(editorsService)
+        .setSource(unrelated.id, '/project/renamed.kcl')
+    const peer = action.endsWith('buffer')
+    if (peer) {
+      const other = open()
+      change(other, 'newer')
+      const write = Promise.withResolvers<undefined>()
+      writeFile.mockReturnValueOnce(write.promise)
+      const next = saving.save(other)
+      await vi.advanceTimersByTimeAsync(50)
+      if (action === 'closed buffer')
+        registry.required(editorsService).closeEditor(other.id)
+      write.resolve(undefined)
+      await next
+    }
+    await vi.advanceTimersByTimeAsync(3000)
+    if (action === 'adopted' || action === 'refresh during write') {
+      expect(writeFile).toHaveBeenCalledTimes(1)
+      return
+    }
+    expect(writeFile).toHaveBeenCalledTimes(2)
+    expect(writeFile).toHaveBeenLastCalledWith(
+      '/project/main.kcl',
+      peer ? 'newer' : 'original'
+    )
+    expect(saving.state(editor).peek().dirty).toBe(peer)
+  }
+)
 it('shares one autosave across views and cancels it when the document closes', async () => {
   required.value = true
   const editors = registry.required(editorsService)

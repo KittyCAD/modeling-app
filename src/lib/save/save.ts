@@ -16,6 +16,17 @@ interface SourceSaveQueue {
   mutation?: Promise<unknown>
 }
 
+type BufferState = ReturnType<EditorSave['state']>
+const followUps = new WeakMap<
+  BufferState,
+  () => { revision: number; mutation?: Promise<unknown> } | undefined
+>()
+
+/** An edit made during a save can only follow it while this buffer still owns the change. */
+export function checkFollowUp(state: BufferState) {
+  return followUps.get(state)?.()
+}
+
 /** A document baseline survives capability reconfiguration; attached entries own subscriptions. */
 export function createEditorSave(
   getSaveHandlers: () => readonly EditorOnSave[],
@@ -37,7 +48,19 @@ export function createEditorSave(
       saving: pending.value > 0,
       error: error.value,
     }))
-    return { saved, document, pending, error, state }
+    const revision = signal(0)
+    followUps.set(state, () => {
+      const src = editor.src.peek()
+      if (!src) return
+      for (const other of attached) {
+        if (other === editor || other.src.peek() !== src) continue
+        const peer = entryFor(other).state.value
+        if (peer.dirty || peer.saving || !other.state.doc.eq(editor.state.doc))
+          return
+      }
+      return { revision: revision.value, mutation: saves.get(src)?.mutation }
+    })
+    return { saved, document, pending, error, state, revision }
   }
   function entryFor(editor: Editor) {
     let entry = entries.get(editor)
@@ -50,6 +73,11 @@ export function createEditorSave(
   const focus = (editor: Editor) => {
     if (attached.has(editor)) lastFocusedEditor.value = editor
   }
+  // Intervening saves or adoptions supersede a deferred buffer, even if their editor closes.
+  const advance = (src: string) => {
+    for (const candidate of attached)
+      if (candidate.src.peek() === src) entryFor(candidate).revision.value++
+  }
   const service: EditorSave = {
     lastFocusedEditor,
     adopt: (editor, contents) => {
@@ -60,6 +88,7 @@ export function createEditorSave(
       const queue = src ? saves.get(src) : undefined
       if (queue) queue.adoption++
       batch(() => {
+        if (src) advance(src)
         entry.saved.value = Text.of(contents.split(/\r\n?|\n/))
         entry.error.value = undefined
       })
@@ -77,6 +106,7 @@ export function createEditorSave(
       if (editor.binary)
         return Promise.resolve(new Error('Binary files are read-only.'))
       const src = editor.src.peek()
+      if (src) advance(src)
       if (!src && nameEditor)
         return nameEditor(editor).then((result) => {
           if (isErr(result)) return fail(result)

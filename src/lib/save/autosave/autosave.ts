@@ -6,6 +6,7 @@ import type {
   EditorResourceHost,
 } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
+import { checkFollowUp } from '@src/lib/save/save'
 import { reportRejection, trap } from '@src/lib/trap'
 
 /** Debounce the backing document, so every mode and multiple views share one timer. */
@@ -29,12 +30,26 @@ export function attachAutosave(
     Boolean(editor.src.peek()) &&
     !editor.readOnly.peek() &&
     autosaveEnabled.peek()
-  const schedule = () => {
+  const state = saving.state(editor)
+  let reverted: number | undefined
+  const schedule = (current?: () => boolean) => {
     cancel()
-    if (!eligible() || !saving.state(editor).peek().dirty) return
+    if (!eligible() || !state.peek().dirty) return
     timer = setTimeout(() => {
       timer = undefined
-      if (!eligible() || !saving.state(editor).peek().dirty) return
+      if (!eligible() || !state.peek().dirty) return
+      if (current) {
+        const src = checkFollowUp(state)
+        if (!current() || !src) return
+        if (src.mutation) {
+          void src.mutation
+            .then(() => {
+              if (current()) schedule(current)
+            })
+            .catch(reportRejection)
+          return
+        }
+      }
       void saving
         .save(editor)
         .then((error) => {
@@ -45,7 +60,13 @@ export function attachAutosave(
   }
   onDispose(
     editor.subscribe((update) => {
-      if (commitsDocument(update)) schedule()
+      if (!commitsDocument(update)) return
+      const { saving, dirty } = state.peek()
+      reverted =
+        saving && !dirty && eligible()
+          ? untracked(() => checkFollowUp(state)?.revision)
+          : undefined
+      schedule()
     })
   )
   onDispose(
@@ -53,7 +74,29 @@ export function attachAutosave(
       void editor.src.value
       void editor.readOnly.value
       void autosaveEnabled.value
+      reverted = undefined
       untracked(schedule)
+    })
+  )
+  // An Undo matching the old baseline may only become dirty when the save finishes.
+  onDispose(
+    effect(() => {
+      const { saving, dirty, error } = state.value
+      if (saving || reverted === undefined) return
+      const revision = reverted
+      reverted = undefined
+      if (
+        timer ||
+        error ||
+        !dirty ||
+        checkFollowUp(state)?.revision !== revision
+      )
+        return
+      let current = true
+      untracked(() => schedule(() => current))
+      return () => {
+        current = false
+      }
     })
   )
   onDispose(() => {
