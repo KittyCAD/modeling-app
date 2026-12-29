@@ -92,7 +92,8 @@ export interface KclSceneResource {
   frameModel: () => Promise<void>
   /** Compare the manager's live connection with the one this resource opened. */
   isConnected: () => boolean
-  /** Retry video playback when `KclScene` reattaches this resource's DOM. */
+  /** Pause camera and overlay frames without releasing the evaluated model. */
+  suspend: () => void
   resume: () => void
   /** Apply changed camera/appearance values; execution declarations and local React props have separate consumers. */
   applySettings: () => Promise<void>
@@ -355,6 +356,7 @@ export async function openKclScene({
       return view
     }
     viewport = view
+    let suspended = false
     sceneInfra.animate()
     return {
       element,
@@ -420,7 +422,19 @@ export async function openKclScene({
       applySettings: view.applySettings,
       frameModel: view.frameModel,
       isConnected: connectionWatch.isConnected,
-      resume: view.resume,
+      suspend: () => {
+        if (disposed || suspended) return
+        suspended = true
+        sceneInfra.stop()
+      },
+      resume: () => {
+        if (disposed) return
+        if (suspended) {
+          suspended = false
+          sceneInfra.animate()
+        }
+        view.resume()
+      },
       dispose,
     }
   } catch (cause) {

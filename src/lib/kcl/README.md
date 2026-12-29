@@ -47,6 +47,11 @@ executor; explicitly shutting down an executor also closes its views' sessions.
 Startup and execution have deadlines. If resources finish opening after
 cancellation, they are released rather than attached to a closed view.
 
+A project tab keeps its current local scene and engine connection while hidden.
+Returning to the tab remounts the WebGPU viewport against the evaluated model.
+Closing the tab or changing its file releases the scene even when the editor
+retains unsaved text. Streamed views still hand off their connection on detach.
+
 The native queue lets execution and export finish before disposal frees their
 memory. Replies have a separate delivery path because a queued native operation
 may be waiting for a reply. That path also drains before native memory is freed.

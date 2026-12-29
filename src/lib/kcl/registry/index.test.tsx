@@ -41,10 +41,13 @@ import {
 } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import {
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
+  workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
@@ -160,10 +163,25 @@ afterEach(() => vi.restoreAllMocks())
 
 async function modelingRegistry(
   settingsProvider: ReturnType<typeof createTestSettings>,
-  wasm = new Promise<ModuleType>(() => {})
+  wasm = new Promise<ModuleType>(() => {}),
+  tabs?: ReturnType<typeof createWorkspaceTabs>
 ) {
   const registry = new Registry()
   await registry.configure([
+    tabs
+      ? provide(
+          workspaceTabsService,
+          Object.assign(
+            tabs,
+            createTabActions(
+              tabs,
+              () => undefined,
+              () => undefined,
+              () => undefined
+            )
+          )
+        )
+      : [],
     testCommands,
     testKeymap,
     userFeaturesExtension,
@@ -178,6 +196,104 @@ async function modelingRegistry(
   ])
   return registry
 }
+
+it('resumes local tab A after B executes without running A again', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  const scenes: KclSceneResource[] = []
+  vi.mocked(openKclScene)
+    .mockClear()
+    .mockImplementation(async (options) => {
+      const scene = createTestKclScene(options.presentation, {
+        preferences: options.preferences,
+      })
+      scenes.push(scene)
+      return scene
+    })
+  const settings = createTestSettings()
+  settings.current.peek().modeling.useLocalRenderer.user = true
+  const tabs = createWorkspaceTabs()
+  const registry = await modelingRegistry(settings, undefined, tabs)
+  const projects = createProjectSessionService(testFileOperations)
+  const editors = registry.required(editorsService)
+  function project(path: string, value: number) {
+    const opening = projects.openProject({
+      contents: { name: path, path, children: [] },
+      metadata: { title: path, readWriteAccess: true },
+    })
+    const editor = requireSuccess(
+      editors.createEditor(`@settings(kclVersion = 3.0)\nanswer = ${value}`)
+    )
+    requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+    const active = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
+    )
+    return () => {
+      tabs.visitProject(
+        {
+          scope: 'project',
+          project: { kind: 'local', path },
+          file: 'main.kcl',
+        },
+        opening,
+        projects.retain
+      )
+      const id = tabs.activeId.peek()
+      if (!id) throw new Error('Missing project tab')
+      tabs.bindPresentation(id, active, editors)
+      return (
+        <WorkspaceHost
+          layout={area('model', 'file', 'kcl.modeling')}
+          context={{
+            scope: 'project',
+            opening,
+            editors,
+            active,
+            sceneLifetime: tabs.sceneLifetime,
+          }}
+          areas={registry.get(workspaceAreasFacet)}
+          update={() => {}}
+        />
+      )
+    }
+  }
+  const a = project('/A', 1)
+  const mounted = render(a())
+  const firstTab = tabs.activeId.peek()
+  if (!firstTab) throw new Error('Missing first tab')
+  try {
+    await vi.waitFor(() =>
+      expect(scenes[0]?.runtime.execute).toHaveBeenCalledOnce()
+    )
+    projects.suspend()
+    const b = project('/B', 2)
+    mounted.rerender(b())
+    await vi.waitFor(() =>
+      expect(scenes[1]?.runtime.execute).toHaveBeenCalledOnce()
+    )
+    expect(scenes[0].suspend).toHaveBeenCalledOnce()
+    expect(scenes[0].dispose).not.toHaveBeenCalled()
+    expect(scenes[0].element).not.toBeInTheDocument()
+    mounted.rerender(a())
+    await vi.waitFor(() => expect(scenes[0].element).toBeInTheDocument())
+    for (const [options] of vi.mocked(openKclScene).mock.calls) {
+      expect(options.presentation).toBe('local')
+      expect(options.connectionPolicy).toBeUndefined()
+    }
+    expect(scenes[0].resume).toHaveBeenCalledTimes(2)
+    expect(scenes).toHaveLength(2)
+    expect(scenes[0].runtime.execute).toHaveBeenCalledOnce()
+    mounted.rerender(b())
+    tabs.close(firstTab)
+    await vi.waitFor(() => expect(scenes[0].dispose).toHaveBeenCalledOnce())
+    expect(scenes[1].dispose).not.toHaveBeenCalled()
+  } finally {
+    mounted.unmount()
+    tabs.dispose()
+    projects.closeProject()
+    await registry.dispose()
+  }
+})
 
 it.each([false, true])(
   'runs two visible Modeling Areas without competing for one connection (local rendering: %s)',
