@@ -1916,8 +1916,15 @@ impl LanguageServer for Backend {
             return Ok(vec![]);
         };
 
-        let pos_start = position_to_char_index(params.range.start, current_code);
-        let pos_end = position_to_char_index(params.range.end, current_code);
+        let byte_offset = |pos: Position| {
+            let line = RopeSlice::from(current_code.lines().nth(pos.line as usize)?);
+            let index = line.try_utf16_cu_to_char(pos.character as usize).ok()?;
+            let start = position_to_char_index(Position::new(pos.line, 0), current_code);
+            (line.char_to_utf16_cu(index) == pos.character as usize).then(|| start + line.char_to_byte(index))
+        };
+        let (Some(pos_start), Some(pos_end)) = (byte_offset(params.range.start), byte_offset(params.range.end)) else {
+            return Ok(vec![]);
+        };
 
         // Get the colors from the ast.
         let Ok(Some(presentation)) = ast.ast.color_presentation(&params.color, pos_start, pos_end) else {

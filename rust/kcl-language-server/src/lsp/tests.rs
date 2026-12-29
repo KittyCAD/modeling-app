@@ -4692,6 +4692,60 @@ sketch001 = startSketchOn(XY)
     );
 }
 
+#[tokio::test]
+async fn test_kcl_lsp_color_presentation_uses_document_color_ranges() {
+    use tower_lsp::lsp_types::*;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    let open = did_open_params("palette = [\"猫猫猫\", \"#ff0000\"]\r\nmore = [\"#0000ff\", \"🚆\", \"#00ff00\"]");
+    let document = TextDocumentIdentifier::new(open.text_document.uri.clone());
+    server.did_open(open).await;
+
+    let colors = server
+        .document_color(DocumentColorParams {
+            text_document: document.clone(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(colors.len(), 3);
+
+    let present = async |range| {
+        server
+            .color_presentation(ColorPresentationParams {
+                text_document: document.clone(),
+                range,
+                color: Color {
+                    red: 1.0,
+                    green: 0.0,
+                    blue: 1.0,
+                    alpha: 1.0,
+                },
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            })
+            .await
+            .unwrap()
+    };
+    for color in colors {
+        let range = color.range;
+        let result = present(range).await;
+        assert_eq!(result.len(), 1, "{range:?}");
+        assert_eq!(result[0].label, "#ff00ff");
+
+        let Range { start, end } = range;
+        for invalid in [
+            Range::new(Position::new(start.line, start.character - 1), end),
+            Range::new(start, Position::new(end.line, end.character - 1)),
+            Range::new(start, Position::new(end.line, u32::MAX)),
+            Range::new(Position::new(u32::MAX, 0), end),
+        ] {
+            assert!(present(invalid).await.is_empty(), "{invalid:?}");
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_diagnostic_compilation_warnings() {
     let server = kcl_lsp_server(false).await.unwrap();
