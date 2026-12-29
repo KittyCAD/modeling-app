@@ -182,7 +182,9 @@ function summary(id: string, label: string) {
   } as const
 }
 
-it('opens saved chats from the sidebar without an active project', () => {
+function renderHistory(
+  conversationsFor: ZookeeperHomeService['conversationsFor']
+) {
   registry.required.mockReturnValue({})
   registry.observe.mockReturnValue(signal([historyProject]))
   const openProject = vi.fn(async () => {})
@@ -192,12 +194,41 @@ it('opens saved chats from the sidebar without an active project', () => {
       activeId={signal(undefined)}
       currentProject={signal(undefined)}
       projectModificationTimes={signal(new Map())}
-      home={drawerHome(() => [summary('saved', 'Saved prompt')])}
+      home={drawerHome(conversationsFor)}
       open={signal(false)}
       openProject={openProject}
       selectedKey={signal(undefined)}
     />
   )
+  return openProject
+}
+
+it('collapses on outside blur when More disappears without a mouseleave', async () => {
+  renderHistory(() => [
+    summary('one', 'First'),
+    summary('two', 'Second'),
+    summary('three', 'Third'),
+    {
+      ...summary('four', 'Fourth'),
+      status: 'question',
+      question: 'Which face?',
+    },
+  ])
+  fireEvent.focus(screen.getByRole('button', { name: 'Open History' }))
+  const more = screen.getByRole('button', { name: /More conversations/ })
+  fireEvent.mouseEnter(more)
+  fireEvent.click(more)
+  const fourth = screen.getByRole('button', { name: /History: Fourth/ })
+  expect(fourth).toHaveFocus()
+  expect(screen.getByRole('dialog')).toBeVisible()
+
+  act(() => fourth.blur())
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.queryByText('New chat')).toBeNull()
+})
+
+it('opens saved chats from the sidebar without an active project', () => {
+  const openProject = renderHistory(() => [summary('saved', 'Saved prompt')])
   expect(
     screen.getByRole('button', { name: 'Hide project chats' })
   ).toBeVisible()

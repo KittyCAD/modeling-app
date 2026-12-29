@@ -114,8 +114,9 @@ function AppProjectCard({
   }, [])
 
   const { navigate, entry } = useNavigation()
-  useHotkeys('esc', () => setIsEditing(false))
-  const [isEditing, setIsEditing] = useState(false)
+  const [initialRenameValue, setInitialRenameValue] = useState<string>()
+  const isEditing = initialRenameValue !== undefined
+  useHotkeys('esc', () => setInitialRenameValue(undefined))
   const [isOpening, setIsOpening] = useState(false)
   const tabs = app.registry.optional(workspaceTabsService)
   const activeTab = tabs?.items.value.find(
@@ -186,6 +187,10 @@ function AppProjectCard({
   function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (isBusy) return
+    setInitialRenameValue(undefined)
+    if (inputRef.current?.value === initialRenameValue) {
+      return
+    }
     const newProjectName = new FormData(e.currentTarget).get('newProjectName')
     const nextTitle =
       project.source === 'local' && typeof newProjectName === 'string'
@@ -202,7 +207,6 @@ function AppProjectCard({
       setOptimisticProjectName(null)
     }
 
-    setIsEditing(false)
     projectActions.rename(project, String(newProjectName)).catch((error) => {
       setOptimisticProjectName(null)
       trap(error)
@@ -641,7 +645,7 @@ function AppProjectCard({
                 'This project cannot be renamed from this library.'
               }
               data-testid="project-card-context-rename"
-              onClick={() => setIsEditing(true)}
+              onClick={() => setInitialRenameValue(projectName)}
             >
               Rename project
             </ContextMenuItem>,
@@ -725,7 +729,7 @@ function AppProjectCard({
           }
           onClick={(e) => e.stopPropagation()}
           projectName={projectName}
-          onDismiss={() => setIsEditing(false)}
+          onDismiss={() => setInitialRenameValue(undefined)}
           ref={inputRef}
         />
       }

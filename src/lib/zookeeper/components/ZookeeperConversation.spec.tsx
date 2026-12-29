@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { activateZoodleRuntimeExtension } from '@src/lib/zoodle/registry/runtime'
 import { OUT_OF_CREDITS_BILLING_GUIDANCE } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import type { Command } from '@src/lib/commandTypes'
@@ -248,6 +249,43 @@ describe('ZookeeperConversation', () => {
     expect(preview).toBeVisible()
   })
 
+  test('waits for another Send when a file is replaced while dictation finishes', async () => {
+    const audio = mockMicrophone()
+    try {
+      const { prompt, onProcess } = renderComposer([])
+      const original = new File(['old'], 'old.txt')
+      const replacement = new File(['new'], 'new.txt')
+      fireEvent.paste(prompt, { clipboardData: { files: [original] } })
+      fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+      await screen.findByText('Listening for dictation')
+
+      const send = screen.getByRole('button', { name: 'Send' })
+      fireEvent.click(send)
+      await screen.findByText('Finishing dictation')
+      fireEvent.click(screen.getByRole('button', { name: 'Remove old.txt' }))
+      fireEvent.paste(prompt, { clipboardData: { files: [replacement] } })
+      await act(async () => {
+        audio.recognition.onresult?.({
+          resultIndex: 0,
+          results: [{ isFinal: true, 0: { transcript: 'Trace this bracket' } }],
+        })
+        audio.recognition.onend?.()
+      })
+
+      expect(onProcess).not.toHaveBeenCalled()
+      expect(prompt).toHaveValue('Trace this bracket')
+      fireEvent.click(send)
+      expect(onProcess).toHaveBeenCalledOnce()
+      expect(onProcess).toHaveBeenCalledWith('Trace this bracket', undefined, [
+        expect.objectContaining({ name: replacement.name }),
+      ])
+    } finally {
+      discardDictation()
+      audio.restore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   test('leaving dictation keeps the original chat’s prompt and screenshot and ignores late transcripts', async () => {
     const audio = mockMicrophone()
     try {
@@ -305,6 +343,61 @@ describe('ZookeeperConversation', () => {
     expect(announcement).toHaveAttribute('aria-hidden', 'true')
     expect(prompt).toHaveValue('Use aluminum.')
     expect(onProcess).not.toHaveBeenCalled()
+  })
+
+  test('offers billing once for a completed simulation upgrade, never from chat text', () => {
+    const { update } = renderComposer([])
+    const answer =
+      'Compare the outlet flows. [Manage plan](https://zoo.dev/account?updatePlan=true)'
+    const activity = {
+      kind: 'tool',
+      call_id: 'a',
+      name: 'show_simulation_upgrade',
+      status: 'completed',
+      ok: true,
+    }
+    const end = { end_of_stream: { whole_response: answer } }
+    const show = (responses: Conversation['exchanges'][number]['responses']) =>
+      update({
+        conversation: {
+          exchanges: [
+            {
+              request: { type: 'user', content: 'Does the water flow evenly?' },
+              responses,
+              deltasAggregated: answer,
+            },
+          ],
+        },
+      })
+    const upgrade = () =>
+      screen.queryByRole('button', { name: 'Upgrade to Pro' })
+    show([end])
+    expect(upgrade()).toBeNull()
+    show([{ activity }])
+    expect(upgrade()).toBeNull()
+    show([{ activity }, { error: { detail: 'Interrupted' } }])
+    expect(upgrade()).toBeNull()
+    for (const change of [
+      { ok: false },
+      { status: 'started' },
+      { name: 'inspect' },
+    ]) {
+      show([{ activity: { ...activity, ...change } }, end])
+      expect(upgrade()).toBeNull()
+    }
+    show([{ activity }, { activity }, end])
+    expect(screen.getByRole('link', { name: 'Manage plan' })).toBeVisible()
+    expect(screen.getByText('Simulations on Pro and up')).toBeVisible()
+    expect(screen.getByText('Example heatmap')).toBeVisible()
+    const button = screen.getByRole('button', { name: 'Upgrade to Pro' })
+    expect(button).toAppearBefore(
+      screen.getByRole('button', { name: 'Copy to clipboard' })
+    )
+    fireEvent.click(button)
+    expect(openGlobal).toHaveBeenCalledExactlyOnceWith(
+      'account',
+      'account.billing'
+    )
   })
 
   test('the live feed remains available as an alternative to the simulation announcement', () => {
@@ -398,7 +491,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'workspaces',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: arrange,
+          operation: deferOperation(arrange),
         },
       ])
       expect(prompt).toHaveFocus()
@@ -441,7 +534,7 @@ describe('ZookeeperConversation', () => {
           groupId: 'projects',
           scopes: GLOBAL_COMMAND_SCOPES,
           needsReview: false,
-          onSubmit: () => creation.promise,
+          operation: deferOperation(() => creation.promise),
         },
       ])
       fireEvent.change(prompt, { target: { value: 'create project' } })

@@ -22,7 +22,6 @@ import toast from 'react-hot-toast'
 import { HotkeysProvider } from 'react-hotkeys-hook'
 import ModalContainer from 'react-modal-promise'
 
-/** Start the full application only after the browser handoff is resolved. */
 export function launchApp(root: Root) {
   if (window.electron || import.meta.env.VERCEL_ENV === 'preview') {
     const preloadMini = () => {

@@ -62,6 +62,7 @@ import {
 import { getAllowedExternalURL } from '@src/lib/externalUrls'
 import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
 import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
+import { showDesktopNotification } from '@src/lib/notifications/desktopNotification'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -174,14 +175,18 @@ console.log('Parsed CLI args', args)
 
 // Set Electron's profile paths before app.ready. Chromium session/cache state is
 // initialized lazily, so doing this late lets different builds share app storage.
-const appProfilePath = path.join(
-  app.getPath('appData'),
-  getAppFolderNameFromBuild({
-    packageName: packageJSON.name,
-    packageVersion: packageJSON.version,
-    platform: os.platform(),
-  })
-)
+const appFolderName = getAppFolderNameFromBuild({
+  packageName: packageJSON.name,
+  packageVersion: packageJSON.version,
+  platform: os.platform(),
+})
+if (process.platform === 'win32') {
+  // Packaged debug builds use the release shortcut ID with a separate profile.
+  app.setAppUserModelId(
+    app.isPackaged ? appFolderName.replace(/-local$/, '') : process.execPath
+  )
+}
+const appProfilePath = path.join(app.getPath('appData'), appFolderName)
 fs.mkdirSync(appProfilePath, { recursive: true })
 app.setPath('userData', appProfilePath)
 app.setPath('sessionData', appProfilePath)
@@ -736,6 +741,16 @@ ipcMain.handle('machine-api.set-state', (_event, signal: MachineApiSignal) => {
   setMachineApiState(signal)
   return getMachineApiState() === 'on'
 })
+
+ipcMain.handle(
+  'app.showDesktopNotification',
+  (event, notification: unknown) => {
+    showDesktopNotification(
+      BrowserWindow.fromWebContents(event.sender),
+      notification
+    )
+  }
+)
 
 ipcMain.handle('app.resizeWindow', (event, data) => {
   const targetWindow = BrowserWindow.fromWebContents(event.sender)
