@@ -78,9 +78,10 @@ export function isDesignDraft(tab: WorkspaceTab) {
 function homeTab(
   id: string,
   href: string,
-  label = 'Home'
+  label = 'Home',
+  initialQuery = ''
 ): Extract<WorkspaceTab, { scope: 'global' }> {
-  return { id, href, label, scope: globalScope.id, query: signal('') }
+  return { id, href, label, scope: globalScope.id, query: signal(initialQuery) }
 }
 
 export type RecentProject = Pick<
@@ -142,6 +143,12 @@ export function workspaceHistory(
 ) {
   return {
     ...workspaceTabHistory(id),
+    ...workspacePreference(workspace, preferred),
+  }
+}
+
+function workspacePreference(workspace: string | null, preferred?: string) {
+  return {
     automaticWorkspace: preferred === workspace ? undefined : workspace,
     preferredWorkspace: preferred,
   }
@@ -153,6 +160,20 @@ export function historyForTab(tab: WorkspaceTab) {
   return isDesignDraft(tab) ? { ...history, designDraft: true } : history
 }
 export const newWorkspaceTabHistory = { newWorkspaceTab: true } as const
+export const newHomeTab = {
+  to: PATHS.HOME + '?workspace=home.dashboard',
+  state: { newWorkspaceTab: 'home' },
+} as const
+
+/** Copy the destination, never a pending prompt or the original tab's identity. */
+export function cloneTabHistory(tab: WorkspaceTab) {
+  if (tab.scope === 'global')
+    return { ...newHomeTab.state, initialQuery: tab.query.peek() }
+  return {
+    newWorkspaceTab: isHomePreview(tab) ? 'home' : 'independent',
+    ...workspacePreference(workspaceIdForTab(tab), tab.preferred),
+  }
+}
 
 export function newProjectTabId(key: string = crypto.randomUUID()) {
   return 'project-tab:' + key
@@ -167,15 +188,11 @@ export function workspaceTabId(state: unknown, locationKey: string) {
   ) {
     return state.workspaceTabId
   }
-  if (
-    state &&
-    typeof state === 'object' &&
-    'newWorkspaceTab' in state &&
-    (state.newWorkspaceTab === true || state.newWorkspaceTab === 'independent')
-  ) {
+  if (state && typeof state === 'object' && 'newWorkspaceTab' in state) {
+    if (state.newWorkspaceTab === 'home') return `home:${locationKey}`
     if (state.newWorkspaceTab === 'independent')
       return `independent-tab:${locationKey}`
-    return newProjectTabId(locationKey)
+    if (state.newWorkspaceTab === true) return newProjectTabId(locationKey)
   }
 }
 
@@ -247,8 +264,6 @@ export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
   return tab && tab.scope !== 'global' ? tab.opening.project.value : undefined
 }
 
-type ProjectMenuPosition = { tabId: string; left: number; top: number }
-
 export function createWorkspaceTabs(
   location?: () => Entry | undefined,
   definitions?: () => readonly WorkspaceCandidate[]
@@ -256,7 +271,6 @@ export function createWorkspaceTabs(
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
-  const projectMenu = signal<ProjectMenuPosition>()
   // Resolving a route can create an Arrangement. Publish it before any Facet
   // reads the selection, since combining contributions must be side-effect free.
   const selection = signal<ActiveWorkspace>()
@@ -287,7 +301,6 @@ export function createWorkspaceTabs(
   const stopFollowing = new Map<string, () => void>()
   const releases = new Map<string, () => void>()
   function activate(tab: WorkspaceTab) {
-    if (projectMenu.peek()?.tabId !== tab.id) projectMenu.value = undefined
     const previous = items.peek()
     batch(() => {
       items.value = previous.some(({ id }) => id === tab.id)
@@ -298,7 +311,6 @@ export function createWorkspaceTabs(
   }
 
   function close(id: string, replacing = false) {
-    if (projectMenu.peek()?.tabId === id) projectMenu.value = undefined
     if (replacing) {
       layouts.get(id)?.delete('home.starting')
       for (const layout of layouts.get(id)?.values() ?? [])
@@ -340,10 +352,6 @@ export function createWorkspaceTabs(
 
   return {
     items,
-    projectMenu,
-    setProjectMenu(request?: ProjectMenuPosition) {
-      projectMenu.value = request
-    },
     reorder(id: string, index: number) {
       const next = items.peek().slice()
       const from = next.findIndex((tab) => tab.id === id)
@@ -513,19 +521,14 @@ export function createWorkspaceTabs(
       }
       return current
     },
-    visitEmpty() {
-      lastHomeEntry = undefined
-      if (!activeId.peek() && items.peek()[0] === initialHome)
-        close(initialHome.id)
-      activeId.value = undefined
-    },
     visitHome(
       href: string,
       requestedId?: string,
       locationKey?: string,
       label = 'Home',
       designDraft = false,
-      resource?: GlobalResource
+      resource?: GlobalResource,
+      initialQuery?: string
     ) {
       // Closing can clear the selection before the next route mounts. Ignore
       // the outgoing entry until navigation advances, including between two
@@ -575,7 +578,7 @@ export function createWorkspaceTabs(
       const destination =
         previous?.scope === 'global'
           ? { ...previous, href, label, designDraft, resource }
-          : { ...homeTab(id, href, label), designDraft, resource }
+          : { ...homeTab(id, href, label, initialQuery), designDraft, resource }
       // A reload can land on a second Home's history entry. Adopt its ID
       // before publishing the initial strip.
       if (!activeId.peek() && items.peek()[0] === initialHome)

@@ -12,4 +12,6 @@ it('contributes the logo and Home link without project services', () => {
   render(<TestView router={router} />)
   fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
   expect(router.entry.pathname).toBe(PATHS.HOME)
+  expect(router.entry.search).toBe('?workspace=home.dashboard')
+  expect(router.entry.state).toMatchObject({ newWorkspaceTab: 'home' })
 })
