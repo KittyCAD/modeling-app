@@ -925,6 +925,12 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(FunctionBody, StdFnPr
             |e, a| Box::pin(crate::std::anchors::edge_direction(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::anchors::edgeDirection"),
         ),
+        ("assembly", "assembly") => {
+            return Ok((
+                FunctionBody::MachineOnly(ResumableKind::Assembly),
+                StdFnProps::default("std::assembly::assembly"),
+            ));
+        }
         ("assembly", "part") => (
             |e, a| Box::pin(crate::std::assembly::create_part(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::assembly::part"),
@@ -970,6 +976,10 @@ pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
         ("anchors", "AnchorOrientation") => (
             PrimitiveType::AnchorOrientation,
             StdFnProps::default("std::anchors::AnchorOrientation"),
+        ),
+        ("assembly", "AssemblyDefinition") => (
+            PrimitiveType::AssemblyDefinition,
+            StdFnProps::default("std::assembly::AssemblyDefinition"),
         ),
         ("assembly", "Part") => (PrimitiveType::Part, StdFnProps::default("std::assembly::Part")),
         ("assembly::lang", "PartInstance") => (

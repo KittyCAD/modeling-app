@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { globalWorkspaceController } from '@src/lib/workspaces/GlobalWorkspaceView'
 import { launchFacet } from '@src/lib/navigation/registry/launch'
 import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
@@ -310,7 +311,7 @@ export default [
             scopes: GLOBAL_COMMAND_SCOPES,
             needsReview: false,
             disabled: action !== 'newTab' && !tabs.items.value.length,
-            onSubmit: () => actions[action](),
+            operation: deferOperation(() => actions[action]()),
           }
         })
         // Browsers reserve these chords for their own tabs and windows.
@@ -391,10 +392,10 @@ export default [
                     : action === 'redo'
                       ? !current.canRedo()
                       : current.arranging.value,
-                onSubmit: () => {
+                operation: deferOperation(() => {
                   if (action === 'arrange') current.begin()
                   else current[action]()
-                },
+                }),
               }
             })
           ),

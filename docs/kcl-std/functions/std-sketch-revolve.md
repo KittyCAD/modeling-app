@@ -28,6 +28,13 @@ than using the extent of the sketch linearly translated through a third
 dimension.
 
 Revolve occurs around a local sketch axis rather than a global axis.
+On the standard `XZ` plane, sketch Y points along world Z. Use `axis = Y`
+to revolve around world Z. Passing `axis = Z` gives a zero vector because
+a 2D axis ignores the Z component.
+
+For an offset axis, use a coplanar line with `construction = false` or give
+the origin and direction in sketch coordinates. Reversing the direction
+reverses the sweep of a partial turn.
 
 You can provide more than one sketch to revolve, and they will all be
 revolved around the same axis.
@@ -586,6 +593,37 @@ revolve001 = revolve(region001, angle = 36deg, axis = sketch001.line5)
   ar
   environment-image="/moon_1k.hdr"
   poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve16.png"
+  shadow-intensity="1"
+  camera-controls
+  touch-action="pan-y"
+>
+</model-viewer>
+
+```kcl
+@settings(kclVersion = 3.0)
+
+profile = sketch(on = XZ) {
+  rim = circle(start = [12mm, 0mm], center = [10mm, 0mm])
+}
+disk = region(segments = [profile.rim])
+
+// On XZ, axis = Y turns around world Z. Offset that axis by 2 mm along X.
+offsetAxis = {
+  origin = [2mm, 0mm],
+  direction = [0, 1]
+}
+halfRing = revolve(disk, axis = offsetAxis, angle = 180deg)
+
+```
+
+
+<model-viewer
+  class="kcl-example"
+  alt="Example showing a rendered KCL program that uses the revolve function"
+  src="/kcl-test-outputs/models/serial_test_example_fn_std-sketch-revolve17_output.glb"
+  ar
+  environment-image="/moon_1k.hdr"
+  poster="/kcl-test-outputs/serial_test_example_fn_std-sketch-revolve17.png"
   shadow-intensity="1"
   camera-controls
   touch-action="pan-y"
