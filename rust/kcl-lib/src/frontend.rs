@@ -10043,6 +10043,41 @@ s = sketch(on = XY) {
         assert_point_position_close(point_position(&delta.new_graph, end), point_number_mm(10.0, 7.0));
     }
 
+    async fn preview_and_commit_point_drag(
+        frontend: &mut FrontendState,
+        ctx: &ExecutorContext,
+        sketch_id: ObjectId,
+        dragged: ObjectId,
+        position: Point2d<Expr>,
+    ) -> [(SourceDelta, SceneGraphDelta); 2] {
+        let edit = ExistingSegmentCtor {
+            id: dragged,
+            ctor: SegmentCtor::Point(PointCtor { position }),
+        };
+        let source_before_preview = frontend.program.original_file_contents.clone();
+        let preview = frontend
+            .preview_point_drag(&ctx.cache, sketch_id, vec![edit.clone()], &[dragged], &[])
+            .await
+            .unwrap()
+            .expect("The drag can be previewed");
+        assert_eq!(frontend.program.original_file_contents, source_before_preview);
+        let commit = frontend
+            .commit_point_drag(
+                ctx,
+                sketch_id,
+                vec![edit],
+                EditSegmentsOptions {
+                    anchor_segment_ids: Some(vec![dragged]),
+                    drag_anchors: Vec::new(),
+                    constraint_label_edits: Vec::new(),
+                    commit_solved_initial_guesses: true,
+                },
+            )
+            .await
+            .unwrap();
+        [preview, commit]
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn test_drag_keeps_a_shared_sketch_var_through_a_function() {
         let source = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
@@ -10070,45 +10105,73 @@ s = sketch(on = XY) {
             .unwrap();
 
         for (dragged, target_x, target_y) in [(direct, 5.0, 0.0), (through_function, -4.0, 10.0)] {
-            let edit = ExistingSegmentCtor {
-                id: dragged,
-                ctor: SegmentCtor::Point(PointCtor {
-                    position: point_expr_mm(target_x, target_y),
-                }),
-            };
-            let source_before_preview = frontend.program.original_file_contents.clone();
-            let (preview_source, preview_delta) = frontend
-                .preview_point_drag(&ctx.cache, sketch_id, vec![edit.clone()], &[dragged], &[])
-                .await
-                .unwrap()
-                .expect("The shared sketch variable can be previewed");
-            assert_eq!(frontend.program.original_file_contents, source_before_preview);
-
-            let (committed_source, committed_delta) = frontend
-                .commit_point_drag(
-                    &ctx,
-                    sketch_id,
-                    vec![edit],
-                    EditSegmentsOptions {
-                        anchor_segment_ids: Some(vec![dragged]),
-                        drag_anchors: Vec::new(),
-                        constraint_label_edits: Vec::new(),
-                        commit_solved_initial_guesses: true,
-                    },
-                )
-                .await
-                .unwrap();
-
-            for graph in [&preview_delta.new_graph, &committed_delta.new_graph] {
+            let target = point_expr_mm(target_x, target_y);
+            for (source, delta) in preview_and_commit_point_drag(&mut frontend, &ctx, sketch_id, dragged, target).await
+            {
+                let graph = &delta.new_graph;
                 assert_point_position_close(point_position(graph, direct), point_number_mm(target_x, 0.0));
                 assert_point_position_close(point_position(graph, through_function), point_number_mm(target_x, 10.0));
-            }
-            for text in [&preview_source.text, &committed_source.text] {
+                let text = source.text;
                 assert!(text.contains(&format!("shared = var {target_x}mm")), "{text}");
                 assert!(text.contains("passthrough(shared)"), "{text}");
             }
         }
         ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_drag_preserves_calls_that_create_separate_vars_from_one_literal() {
+        let external = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+fn x() {
+  return var 0mm
+}
+s = sketch(on = XY) {
+  a = point(at = [x(), var 0mm])
+  b = point(at = [x(), var 10mm])
+}
+"#;
+        let local = r#"@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+s = sketch(on = XY) {
+  fn x() {
+    return var 0mm
+  }
+  a = point(at = [x(), var 0mm])
+  b = point(at = [x(), var 10mm])
+}
+"#;
+        for source in [local, external] {
+            let program = Program::parse_no_errs(source).unwrap();
+            let ctx = ExecutorContext::new_mock(None).await;
+            let mut frontend = FrontendState::new();
+            seed_frontend_with_mock(&mut frontend, &ctx, &program).await;
+            let sketch = find_first_sketch_object(&frontend.scene_graph).unwrap();
+            let sketch_id = sketch.id;
+            let [a, b] = expect_sketch(sketch).segments[..] else {
+                panic!("Expected two points");
+            };
+            frontend
+                .edit_sketch(&ctx, ProjectId(0), FileId(0), Version(0), sketch_id)
+                .await
+                .unwrap();
+
+            // The two calls can only share one initial literal. The y coordinates remain editable.
+            for (dragged, target, a_y, b_y) in [
+                (a, point_expr_mm(5.0, 3.0), 3.0, 10.0),
+                (b, point_expr_mm(-4.0, 8.0), 3.0, 8.0),
+            ] {
+                for (source, delta) in
+                    preview_and_commit_point_drag(&mut frontend, &ctx, sketch_id, dragged, target).await
+                {
+                    assert_point_position_close(point_position(&delta.new_graph, a), point_number_mm(0.0, a_y));
+                    assert_point_position_close(point_position(&delta.new_graph, b), point_number_mm(0.0, b_y));
+                    let text = source.text;
+                    assert!(text.contains("return var 0mm"), "{text}");
+                    assert!(text.contains(&format!("a = point(at = [x(), var {a_y}mm])")), "{text}");
+                    assert!(text.contains(&format!("b = point(at = [x(), var {b_y}mm])")), "{text}");
+                }
+            }
+            ctx.close().await;
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
