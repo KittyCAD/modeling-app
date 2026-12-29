@@ -3851,7 +3851,7 @@ export async function enterEditFlow({
 
   if (
     operation.type === 'StdLibCall' &&
-    operation.name === 'extrude' &&
+    ['extrude', 'translate', 'rotate', 'scale'].includes(operation.name) &&
     ast &&
     isTopLevelModule(operation.sourceRange)
   ) {
@@ -3865,13 +3865,15 @@ export async function enterEditFlow({
       call.node.type !== 'CallExpressionKw' ||
       call.node.callee.name.name !== operation.name
     ) {
-      return new Error('Could not find the extrusion to edit')
+      return new Error('Could not find the operation to edit')
     }
     operation = { ...operation, labeledArgs: { ...operation.labeledArgs } }
     for (const { label, arg } of call.node.arguments) {
-      if (label && operation.labeledArgs[label.name]) {
-        operation.labeledArgs[label.name] = {
-          ...operation.labeledArgs[label.name],
+      const key =
+        label?.name ?? (arg.type === 'Name' ? arg.name.name : undefined)
+      if (key && operation.labeledArgs[key]) {
+        operation.labeledArgs[key] = {
+          ...operation.labeledArgs[key],
           sourceRange: [arg.start, arg.end, arg.moduleId],
         }
       }
