@@ -107,9 +107,9 @@ export function useRecentChatNavigation() {
         registry,
         conversationId || prompt ? 'chat' : 'welcome'
       )
-    sessions.select(project, conversationId)
-    const request = sessions.selection.peek()
     if (prompt) {
+      sessions.select(project)
+      const request = sessions.selection.peek()
       const source = tabs.selection.peek()?.arrangement.get()
       const handoff = registry.required(zookeeperQuickPromptService)
       const sent = await handoff.openWithDraft(destination, prompt)
@@ -134,10 +134,16 @@ export function useRecentChatNavigation() {
             }),
           }
         : destination.state
-    await router.navigate(destination.href, { state })
-    if (sessions.selection.peek() !== request) return false
-    reveal('ttc')
-    return true
+    let opened = false
+    await router.navigate(destination.href, {
+      state,
+      onCommit: () => {
+        sessions.select(project, conversationId)
+        reveal('ttc')
+        opened = true
+      },
+    })
+    return opened
   }
   async function openDesignDraft() {
     if (!tabs?.canNavigate.peek() || !sessions || !auth.isLoggedIn.peek())

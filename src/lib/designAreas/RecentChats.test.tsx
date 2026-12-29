@@ -7,6 +7,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react'
@@ -43,6 +44,8 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
+import type { Navigate } from '@src/lib/navigation/entry'
+import { testNavigation } from '@src/test-setup/navigation'
 import {
   homeComposerPrompts,
   createComposerSessions,
@@ -79,7 +82,7 @@ const selection = computed(() => ({
   workspace: active.value.definition,
   arrangement: active.value,
 }))
-const navigate = vi.fn()
+const navigate = vi.fn<Navigate>()
 const forPath = vi.fn<(path: string) => ChatActivity | undefined>()
 const router = createNavigationService()
 router.connect(navigate)
@@ -130,7 +133,7 @@ beforeEach(() => {
   history.discovering.value = false
   sessions.reset()
   forPath.mockReset()
-  navigate.mockReset()
+  navigate.mockReset().mockImplementation((_, options) => options?.onCommit?.())
   active.value = arrangement(home)
   tabs.value = []
 })
@@ -717,6 +720,48 @@ it.each([
     expect(hasPendingWork.peek()).toBe(true)
   }
 )
+
+it('leaves no conversation request for a later tab visit after reselecting the original tab', async () => {
+  const { queue } = gearChat()
+  queue.value = []
+  store.visitHome('/home', 'home')
+  const pending = Promise.withResolvers<undefined>()
+  const visit = testNavigation(
+    [{ path: '/local/*', loader: () => pending.promise }],
+    {
+      initialEntries: ['/home'],
+    }
+  )
+  const disconnect = router.connect(
+    visit.navigate,
+    visit.navigation.cancelPending
+  )
+  try {
+    const { result } = renderHook(useRecentChatNavigation)
+    const opening = result.current.openChat(
+      {
+        id: 'plate',
+        name: 'Plate',
+        source: 'local',
+        status: 'local',
+        localProjectPath: '/Plate',
+        readWriteAccess: true,
+      },
+      'older'
+    )
+    await actions.selectTab(tabs.peek()[0])
+    pending.resolve(undefined)
+    expect(await opening).toBe(false)
+    expect(sessions.selection.peek()).toBeUndefined()
+    await router.navigate('/local/%2FPlate')
+    expect(sessions.takeSelection(sessions.selection.peek())).toBeUndefined()
+  } finally {
+    disconnect()
+    visit.dispose()
+    router.connect(navigate)
+    store.visitEmpty()
+  }
+})
 
 it('only opens the running chat when the destination project is busy', () => {
   const project = { localProjectPath: '/Plate' }
