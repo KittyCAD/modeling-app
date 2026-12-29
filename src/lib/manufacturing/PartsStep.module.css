@@ -232,7 +232,7 @@
     @apply grid-cols-1;
   }
 
-  .specifications label {
+  .specifications label:has(select, textarea) {
     grid-column: auto;
   }
 }
