@@ -198,7 +198,12 @@ impl SketchSolveInput {
         Ok(())
     }
 
-    pub(super) fn without_drag_constraints(&self, state: &SketchBlockState, solved: &[f64]) -> Self {
+    pub(super) fn without_drag_constraints(
+        &self,
+        state: &SketchBlockState,
+        solved: &[f64],
+        sketch_range: SourceRange,
+    ) -> Self {
         let mut prepared = self.clone();
         // Priority-one constraints here belong to the gesture that just committed.
         // Required cursor constraints reference synthetic variables from that gesture.
@@ -221,15 +226,33 @@ impl SketchSolveInput {
             .zip(solved)
             .map(|((id, _), value)| (*id, *value))
             .collect();
-        prepared.variable_sources = state
+        // Each call to a function returning `var` creates a new solver variable
+        // at the same literal. Passing one existing variable around does not.
+        let sources = state
             .sketch_vars
             .iter()
-            .zip(&self.initial_guesses)
-            .filter_map(|(value, (id, _))| {
+            .zip(&prepared.initial_guesses)
+            .filter_map(|(value, &(id, solved))| {
                 let var = value.as_sketch_var()?;
-                Some((*id, var.meta.first()?.source_range, var.node_path.clone()))
-            })
-            .collect();
+                Some((id, solved, var.meta.first()?.source_range, &var.node_path))
+            });
+        let mut source_counts = HashMap::new();
+        for (_, _, range, _) in sources.clone() {
+            *source_counts.entry(range).or_insert(0usize) += 1;
+        }
+        for (id, solved, range, path) in sources {
+            // Commit re-executes only the sketch. A drag can write a literal
+            // only if it belongs to this sketch and seeds just one variable.
+            if sketch_range.contains_range(&range) && source_counts.get(&range) == Some(&1) {
+                prepared.variable_sources.push((id, range, path.clone()));
+            } else {
+                // Keep indirect drags from moving a value we cannot write back.
+                let fixed = ezpz::Constraint::Fixed(id, solved);
+                prepared
+                    .constraints
+                    .push(ezpz::ConstraintRequest::highest_priority(fixed));
+            }
+        }
         prepared
     }
 

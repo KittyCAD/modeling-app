@@ -2669,7 +2669,8 @@ impl Node<CallExpressionKw> {
             }
         };
         if solve_outcome.converged && exec_state.global.preview_sketch == Some(sketch_id) {
-            let mut prepared = solver_input.without_drag_constraints(&sketch_block_state, &solve_outcome.final_values);
+            let mut prepared =
+                solver_input.without_drag_constraints(&sketch_block_state, &solve_outcome.final_values, range);
             prepared.map_point_variables(&sketch_block_state.needed_by_engine, range)?;
             exec_state.global.prepared_sketch_input = Some(prepared);
         }
