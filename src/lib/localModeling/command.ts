@@ -1,18 +1,15 @@
 import {
-  parseSimpleEditCandidate,
-  validateSimpleEditResponse,
-  type SimpleEditCommand,
-} from '@src/lib/localModeling/simpleEdits'
+  commandDefinition,
+  findRequestValue,
+  localCommandCatalog,
+  namedTarget,
+  normalizeProposedValue,
+  requestAxis,
+  type LocalModelingCommand,
+} from '@src/lib/localModeling/catalog'
 import { findOneColor, findOneLength } from '@src/lib/localModeling/values'
 
-type OriginalLocalModelingCommand =
-  | 'Fillet'
-  | 'Shell'
-  | 'Extrude'
-  | 'Appearance'
-export type LocalModelingCommand =
-  | OriginalLocalModelingCommand
-  | SimpleEditCommand
+export type { LocalModelingCommand } from '@src/lib/localModeling/catalog'
 
 export async function preloadLocalModelingCommand(): Promise<void> {
   const { preloadLocalModelingModel } = await import(
@@ -23,22 +20,7 @@ export async function preloadLocalModelingCommand(): Promise<void> {
 
 export type LocalModelingSuggestion = {
   command: LocalModelingCommand
-  argument:
-    | 'radius'
-    | 'thickness'
-    | 'length'
-    | 'color'
-    | 'offset'
-    | 'x'
-    | 'y'
-    | 'z'
-    | 'angle'
-    | 'factor'
-    | 'backfaceColor'
-    | 'metalness'
-    | 'roughness'
-    | 'opacity'
-    | 'value'
+  argument: string
   expression: string
   scope: 'selected' | 'model' | 'named'
   axis?: 'X' | 'Y' | 'Z'
@@ -52,142 +34,67 @@ export type LocalModelingResult =
 
 const unsupportedReason =
   'Describe one supported modeling edit with its target and explicit value.'
-
-const commandArguments = {
-  Fillet: 'radius',
-  Shell: 'thickness',
-  Extrude: 'length',
-  Appearance: 'color',
-} as const
-
-const otherActionPattern =
-  /\b(delete|duplicate|copy|hide|show|rename|save|generate)\b|\band\s+(?:create|remove)\b/i
 const unsafeRequestPattern =
-  /\b(?:do not|don't|dont|not|never|without|except|then|also|plus)\b/i
+  /\?|^\s*(?:what|how|why|when|where|can|could|should)\b|\b(?:do not|don't|dont|not|never|without|except|then|also|plus|more|less|again|previous|before)\b/i
+const otherActionPattern =
+  /\b(?:delete|duplicate|copy|hide|show|rename|save|generate|drill|hole|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|mesh|slot|bolt|sphere|cylinder|circle|groove|draw|measure|measured|measurement|dialog)\b|\band\s+(?:make|set|change|round|fillet|chamfer|bevel|extrude|move|translate|rotate|scale|offset|paint|colou?r|create|delete|remove)\b/i
 
 export function extractExplicitColor(input: string): string | undefined {
-  if (!input.trim() || input.length > 160) return undefined
-  if (
-    /\?|^\s*(what|how|why|when|where|can|could|should)\b/i.test(input) ||
-    /\b(fillet|shell|extrude|hollow|round|bevel|chamfer|drill|hole|move|translate|rotate|scale|offset|loft|revolve|sweep|mirror|pattern|union|subtract|boolean|render|export|texture|roughness|metalness|opacity|face|edge|coating|thickness|radius|walls?)\b/i.test(
-      input
-    ) ||
-    otherActionPattern.test(input)
-  )
-    return undefined
-  return findOneColor(input)
+  return possibleLocalModelingCommands(input).includes('Appearance')
+    ? findOneColor(input)
+    : undefined
 }
 
 export function extractExplicitDimension(input: string): string | undefined {
-  if (!input.trim() || input.length > 160) return undefined
-  if (
-    /\?|^\s*(what|how|why|when|where|can|could|should)\b/i.test(input) ||
-    /\b(more|less|larger|smaller|longer|shorter|thicker|thinner|rounder|taller|again|previous|before|bevel|chamfer|drill|hole|move|translate|rotate|scale|color|colour|paint|offset|plane|loft|revolve|sweep|mirror|pattern|array|union|subtract|boolean|render|export|texture|sphere|slot|bolt|roughness|mesh|red|blue|green|black|white|yellow|cut|circle|groove|dialog|inset|thicken|draw|measure|measured|measurement)\b/i.test(
-      input
-    ) ||
-    otherActionPattern.test(input)
+  return possibleLocalModelingCommands(input).some(
+    (command) => command !== 'Appearance' && command !== 'unsupported'
   )
-    return undefined
-  if (
-    ['fillet', 'shell', 'extrude'].filter((name) =>
-      new RegExp(`\\b${name}\\b`, 'i').test(input)
-    ).length > 1
-  )
-    return undefined
-  return findOneLength(input)
-}
-
-function hasCommandEvidence(
-  input: string,
-  command: OriginalLocalModelingCommand
-): boolean {
-  switch (command) {
-    case 'Fillet':
-      return (
-        /\b(edges?|corners?|rims?|boundar(?:y|ies))\b/i.test(input) &&
-        /\b(fillets?|round(?:ed)?|smooth|soften|radius|curve)\b/i.test(input)
-      )
-    case 'Shell':
-      return (
-        /\b(hollow|shell|walls|wall thickness)\b/i.test(input) &&
-        /\b(this|selected|body|part|face|solid|enclosure)\b/i.test(input)
-      )
-    case 'Extrude':
-      return (
-        /\b(sketch(?:ed)?|profiles?|regions?|areas?)\b/i.test(input) &&
-        /\b(extrud(?:e|ed|ing)|extrusion|pull|push|extend|raise|project|depth|height|solid)\b/i.test(
-          input
-        )
-      )
-    case 'Appearance':
-      return (
-        /\b(color|colour|paint|make|set|change|turn)\b/i.test(input) &&
-        /\b(this|selected|model|body|part|solid|object|shape|it)\b/i.test(input)
-      )
-  }
-}
-
-function matchingCommands(input: string): OriginalLocalModelingCommand[] {
-  if (extractExplicitColor(input))
-    return hasCommandEvidence(input, 'Appearance') ? ['Appearance'] : []
-  if (extractExplicitDimension(input))
-    return (['Fillet', 'Shell', 'Extrude'] as const).filter((command) =>
-      hasCommandEvidence(input, command)
-    )
-  return []
+    ? findOneLength(input)
+    : undefined
 }
 
 export function possibleLocalModelingCommands(
   input: string
 ): (LocalModelingCommand | 'unsupported')[] {
-  const command =
-    parseSimpleEditCandidate(input)?.suggestion.command ??
-    matchingCommands(input)[0]
-  switch (command) {
-    case 'Fillet':
-    case 'Chamfer':
-      return ['Fillet', 'Chamfer', 'unsupported']
-    case 'Shell':
-    case 'Translate':
-      return ['Shell', 'Translate', 'unsupported']
-    case 'Extrude':
-      return ['Extrude', 'unsupported']
-    case 'Appearance':
-      return ['Appearance', 'unsupported']
-    case 'Offset plane':
-      return ['Offset plane', 'unsupported']
-    case 'Rotate':
-      return ['Rotate', 'unsupported']
-    case 'Scale':
-      return ['Scale', 'unsupported']
-    case 'parameter.edit':
-      return ['parameter.edit', 'unsupported']
-    default:
-      return ['unsupported']
-  }
+  if (
+    !input.trim() ||
+    input.length > 160 ||
+    unsafeRequestPattern.test(input) ||
+    otherActionPattern.test(input)
+  )
+    return ['unsupported']
+
+  const matches = (
+    Object.keys(localCommandCatalog) as LocalModelingCommand[]
+  ).filter((command) => {
+    const definition = commandDefinition(command)
+    if (!definition.evidence.test(input) || !definition.target.test(input))
+      return false
+    if (command === 'Appearance' && /\b(face|edge)\b/i.test(input)) return false
+    if (definition.namedTarget && !namedTarget(input)) return false
+    if (definition.axisRelation && !requestAxis(input, definition.axisRelation))
+      return false
+    return definition.arguments.some((argument) => {
+      if (argument.evidence && !argument.evidence.test(input)) return false
+      return findRequestValue(input, argument.value) !== undefined
+    })
+  })
+  if (matches.length !== 1) return ['unsupported']
+  return [...matches, 'unsupported']
 }
 
 export function isLocalModelingCandidate(
   input: string,
   hasSelection: boolean
 ): boolean {
-  const simple = parseSimpleEditCandidate(input)
-  if (simple)
-    return (
-      !simple.requiresSelection ||
-      hasSelection ||
-      simple.suggestion.command === 'Appearance'
-    )
-  if (unsafeRequestPattern.test(input)) return false
-  const dimension = extractExplicitDimension(input)
-  const color = extractExplicitColor(input)
-  const matches = matchingCommands(input)
-  if (matches.length !== 1) return false
+  const command = possibleLocalModelingCommands(input)[0]
+  if (command === 'unsupported') return false
   return (
-    (hasSelection && dimension !== undefined && matches[0] !== 'Appearance') ||
-    (color !== undefined &&
-      matches[0] === 'Appearance' &&
-      (hasSelection || /\bmodel\b/i.test(input)))
+    hasSelection ||
+    command === 'parameter.edit' ||
+    (command === 'Appearance' && /\bmodel\b/i.test(input)) ||
+    (command === 'Appearance' &&
+      /\b(opacity|roughness|metalness)\b/i.test(input))
   )
 }
 
@@ -195,73 +102,102 @@ export function interpretLocalModelingResponse(
   input: string,
   responseText: string
 ): LocalModelingResult {
-  const simple = parseSimpleEditCandidate(input)
-  const dimension = extractExplicitDimension(input)
-  const color = extractExplicitColor(input)
-  if (
-    !simple &&
-    ((!dimension && !color) ||
-      unsafeRequestPattern.test(input) ||
-      matchingCommands(input).length !== 1)
-  )
-    return { status: 'unsupported', reason: unsupportedReason }
   let parsed: unknown
   try {
     parsed = JSON.parse(responseText)
   } catch {
     return { status: 'unsupported', reason: unsupportedReason }
   }
-  if (simple) {
-    const suggestion = validateSimpleEditResponse(simple, parsed)
-    return suggestion
-      ? { status: 'suggested', suggestion }
-      : { status: 'unsupported', reason: unsupportedReason }
-  }
-  if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    !('command' in parsed) ||
-    typeof parsed.command !== 'string' ||
-    !('argument' in parsed) ||
-    typeof parsed.argument !== 'string' ||
-    !('value' in parsed) ||
-    typeof parsed.value !== 'string' ||
-    !('scope' in parsed) ||
-    (parsed.scope !== 'selected' && parsed.scope !== 'model') ||
-    Object.keys(parsed).length !== 4 ||
-    !Object.hasOwn(commandArguments, parsed.command)
-  ) {
+  if (!parsed || typeof parsed !== 'object')
     return { status: 'unsupported', reason: unsupportedReason }
-  }
-  const command = parsed.command as OriginalLocalModelingCommand
-  const expression = command === 'Appearance' ? color : dimension
-  const proposedValue =
-    command === 'Appearance'
-      ? extractExplicitColor(parsed.value)
-      : extractExplicitDimension(parsed.value)
-  const scope =
-    command === 'Appearance' && /\bmodel\b/i.test(input) ? 'model' : 'selected'
-  const scopeIsSafe =
-    parsed.scope === scope ||
-    (command === 'Appearance' &&
-      scope === 'selected' &&
-      parsed.scope === 'model')
+  const proposal = parsed as Record<string, unknown>
   if (
-    !expression ||
-    proposedValue !== expression ||
-    parsed.argument !== commandArguments[command] ||
-    !scopeIsSafe
+    Object.keys(proposal).length !== 3 ||
+    !proposal.parameters ||
+    typeof proposal.parameters !== 'object' ||
+    !proposal.target ||
+    typeof proposal.target !== 'object'
   )
     return { status: 'unsupported', reason: unsupportedReason }
-  if (matchingCommands(input)[0] !== command)
+  const parameters = proposal.parameters as Record<string, unknown>
+  const target = proposal.target as Record<string, unknown>
+  const candidate = possibleLocalModelingCommands(input)[0]
+  if (
+    candidate === 'unsupported' ||
+    proposal.command !== candidate ||
+    typeof parameters.argument !== 'string' ||
+    typeof parameters.value !== 'string' ||
+    typeof target.scope !== 'string'
+  )
     return { status: 'unsupported', reason: unsupportedReason }
+
+  const definition = commandDefinition(candidate)
+  const argument = definition.arguments.find(
+    (item) => item.name === parameters.argument
+  )
+  if (!argument || (argument.evidence && !argument.evidence.test(input)))
+    return { status: 'unsupported', reason: unsupportedReason }
+  if (
+    candidate === 'Appearance' &&
+    argument.name === 'color' &&
+    /\b(backface|metalness|roughness|opacity)\b/i.test(input)
+  )
+    return { status: 'unsupported', reason: unsupportedReason }
+  if (candidate === 'Chamfer' && /\b(angle|asymmetric|second)\b/i.test(input))
+    return { status: 'unsupported', reason: unsupportedReason }
+
+  const expectedValue = findRequestValue(input, argument.value)
+  const proposedValue = normalizeProposedValue(parameters.value, argument.value)
+  if (!expectedValue || proposedValue !== expectedValue)
+    return { status: 'unsupported', reason: unsupportedReason }
+
+  const expectedScope =
+    candidate === 'parameter.edit'
+      ? 'named'
+      : candidate === 'Appearance' && /\bmodel\b/i.test(input)
+        ? 'model'
+        : 'selected'
+  const scopeIsSafe =
+    target.scope === expectedScope ||
+    (candidate === 'Appearance' &&
+      expectedScope === 'selected' &&
+      target.scope === 'model')
+  if (!scopeIsSafe) return { status: 'unsupported', reason: unsupportedReason }
+
+  const axis = definition.axisRelation
+    ? requestAxis(input, definition.axisRelation)
+    : undefined
+  const targetName = definition.namedTarget ? namedTarget(input) : undefined
+  const expectedParameterKeys = [
+    'argument',
+    'value',
+    ...(candidate === 'Rotate' ? ['axis'] : []),
+  ]
+  const expectedTargetKeys = [
+    'scope',
+    ...(definition.namedTarget ? ['name'] : []),
+  ]
+  if (
+    Object.keys(parameters).length !== expectedParameterKeys.length ||
+    !expectedParameterKeys.every((key) => Object.hasOwn(parameters, key)) ||
+    Object.keys(target).length !== expectedTargetKeys.length ||
+    !expectedTargetKeys.every((key) => Object.hasOwn(target, key)) ||
+    (candidate === 'Translate' &&
+      parameters.argument !== axis?.toLowerCase()) ||
+    (candidate === 'Rotate' && parameters.axis !== axis) ||
+    (definition.namedTarget && target.name !== targetName)
+  )
+    return { status: 'unsupported', reason: unsupportedReason }
+
   return {
     status: 'suggested',
     suggestion: {
-      command,
-      argument: commandArguments[command],
+      command: candidate,
+      argument: parameters.argument,
       expression: proposedValue,
-      scope,
+      scope: expectedScope,
+      ...(candidate === 'Rotate' && axis ? { axis } : {}),
+      ...(targetName ? { targetName } : {}),
     },
   }
 }
@@ -271,12 +207,7 @@ export async function suggestLocalModelingCommand(
   signal?: AbortSignal,
   onProgress?: (percent: number | undefined) => void
 ): Promise<LocalModelingResult> {
-  if (
-    !parseSimpleEditCandidate(input) &&
-    ((!extractExplicitDimension(input) && !extractExplicitColor(input)) ||
-      unsafeRequestPattern.test(input) ||
-      matchingCommands(input).length !== 1)
-  )
+  if (possibleLocalModelingCommands(input)[0] === 'unsupported')
     return { status: 'unsupported', reason: unsupportedReason }
   try {
     const { prepareLocalModelingIntent } = await import(

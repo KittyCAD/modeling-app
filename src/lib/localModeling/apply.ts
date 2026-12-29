@@ -19,24 +19,13 @@ import type { Command } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import { editNumericParameter } from '@src/lib/kcl/modeling/editNumericParameter'
+import { commandDefinition } from '@src/lib/localModeling/catalog'
 import type { LocalModelingSuggestion } from '@src/lib/localModeling/command'
 import { enterEditFlow, indexHideOperations } from '@src/lib/operations'
 import { isErr } from '@src/lib/trap'
 import { getActorNextEvents } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { waitFor } from 'xstate'
-
-const selectionArguments = {
-  Fillet: { name: 'selection', label: 'edges' },
-  Shell: { name: 'faces', label: 'faces' },
-  Extrude: { name: 'sketches', label: 'profiles' },
-  Appearance: { name: 'objects', label: 'solids' },
-  Chamfer: { name: 'selection', label: 'edges' },
-  'Offset plane': { name: 'plane', label: 'planes or faces' },
-  Translate: { name: 'objects', label: 'solids' },
-  Rotate: { name: 'objects', label: 'solids' },
-  Scale: { name: 'objects', label: 'solids' },
-} as const
 
 const engineDefaultPlainSolidAppearance = {
   color: '#E6E6E6',
@@ -154,18 +143,6 @@ function getWholeModelSelection(
   }
 }
 
-const applyingStates = {
-  Fillet: 'Applying fillet',
-  Shell: 'Applying shell',
-  Extrude: 'Applying extrude',
-  Appearance: 'Applying appearance',
-  Chamfer: 'Applying chamfer',
-  'Offset plane': 'Applying offset plane',
-  Translate: 'Applying translate',
-  Rotate: 'Applying rotate',
-  Scale: 'Applying scale',
-} as const
-
 async function applyNamedParameterEdit(
   suggestion: LocalModelingSuggestion,
   signal: AbortSignal | undefined,
@@ -261,7 +238,14 @@ export async function applyLocalModelingSuggestion(
     }
   }
 
-  const selectionArgument = selectionArguments[suggestion.command]
+  const definition = commandDefinition(suggestion.command)
+  const selectionArgument = definition.selection
+  if (!selectionArgument) {
+    return {
+      status: 'unavailable',
+      reason: 'That command has no selectable modeling target.',
+    }
+  }
   const arg = command.args?.[selectionArgument.name]
   if (arg?.inputType !== 'selection') {
     return {
@@ -431,8 +415,11 @@ export async function applyLocalModelingSuggestion(
       }
     }
 
-    const applyingState = applyingStates[suggestion.command]
-    if (command.machineActor.getSnapshot().matches(applyingState)) {
+    const applyingState = definition.applyingState
+    if (
+      applyingState &&
+      command.machineActor.getSnapshot().matches(applyingState)
+    ) {
       await waitFor(command.machineActor, (state) => state.matches('idle'), {
         signal,
         timeout: 120_000,

@@ -35,8 +35,8 @@ vi.mock('@src/lib/boot', () => ({
     singletons: { kclManager: { wasmInstancePromise: new Promise(() => {}) } },
   },
 }))
-vi.mock('@src/lib/localModeling/command', () => ({
-  preloadLocalModelingCommand: preloadMini,
+vi.mock('@src/lib/localModeling/model', () => ({
+  preloadLocalModelingModel: preloadMini,
 }))
 vi.mock('@src/lib/commandBarConfigs/applicationCommandConfig', () => ({
   createApplicationCommands: vi.fn(),

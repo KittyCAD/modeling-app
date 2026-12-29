@@ -18,7 +18,12 @@ const response = (
   argument: string,
   value: string,
   scope: 'selected' | 'model' = 'selected'
-) => JSON.stringify({ command, argument, value, scope })
+) =>
+  JSON.stringify({
+    command,
+    parameters: { argument, value },
+    target: { scope },
+  })
 
 describe('local modeling command guard', () => {
   it.each([
@@ -54,7 +59,6 @@ describe('local modeling command guard', () => {
     'Round these edges by 2mm and 3mm',
     'Round these edges by 2mm more',
     'Round these edges by 2',
-    'Chamfer this edge by 2mm',
     'Draw a 2mm radius arc along this edge',
     'I want the 2mm radius of this edge measured',
     'What is a 2mm fillet?',
