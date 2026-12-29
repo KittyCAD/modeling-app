@@ -327,7 +327,15 @@ export interface ArtifactVisibilityReader {
 export interface FeatureTreeReader extends ArtifactVisibilityReader {
   getOperationCount(): number
   getRoots(): FeatureTreeRow[]
-  getChildren(nodeId: FeatureTreeNodeId): FeatureTreeRow[]
+  getChildren(
+    nodeId: FeatureTreeNodeId,
+    offset?: number,
+    count?: number
+  ): FeatureTreeRow[]
+  getParameterRuns(
+    nodeId: FeatureTreeNodeId,
+    definitions: Uint32Array
+  ): { start: number; offset: number; count: number; grouped: boolean }[]
   getOperation(nodeId: FeatureTreeNodeId): Operation | null
 }
 

@@ -41,6 +41,7 @@ export function countedExecution(count: number) {
     },
     featureTree: {
       getOperationCount: () => count,
+      getParameterRuns: vi.fn(() => []),
       getRoots: vi.fn(() => []),
       getChildren: vi.fn(() => []),
       getOperation: vi.fn(() => null),

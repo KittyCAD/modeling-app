@@ -37,6 +37,7 @@ it('selects from metadata and gets edit arguments only from the displayed execut
     }
     const featureTree = {
       getOperationCount: vi.fn(),
+      getParameterRuns: vi.fn(),
       isHidden: vi.fn(),
       getHideOperation: vi.fn(),
       getRoots: vi.fn((): FeatureTreeRow[] => [
