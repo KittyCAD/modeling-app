@@ -236,9 +236,18 @@ impl Backend {
     }
 
     pub fn get_doc_params(&self, params: &CopilotLspCompletionParams) -> Result<DocParams> {
-        let pos = params.doc.position;
+        let mut pos = params.doc.position;
         let uri = params.doc.uri.to_string();
         let rope = ropey::Rope::from_str(&params.doc.source);
+        let line = rope
+            .get_line(pos.line as usize)
+            .ok_or_else(|| Error::invalid_params("Cursor line is outside the document"))?;
+        let mut line_len = line.len_chars();
+        if pos.line as usize + 1 < rope.len_lines() {
+            let crlf = line_len >= 2 && line.get_char(line_len - 2) == Some('\r');
+            line_len -= if crlf { 2 } else { 1 };
+        }
+        pos.character = (pos.character as usize).min(line_len) as u32;
         let offset = crate::lsp::util::position_to_offset(pos.into(), &rope).unwrap_or_default();
 
         Ok(DocParams {

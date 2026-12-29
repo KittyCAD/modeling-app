@@ -2755,6 +2755,52 @@ async fn test_kcl_lsp_diagnostic_has_lints() {
     }
 }
 
+#[test]
+fn test_copilot_doc_params_bounds() {
+    use crate::lsp::copilot::Backend;
+    use crate::lsp::copilot::types::CopilotDocParams;
+    use crate::lsp::copilot::types::CopilotLspCompletionParams;
+    use crate::lsp::copilot::types::CopilotPosition;
+
+    let (service, _) = tower_lsp::LspService::new(|client| {
+        let fs = crate::fs::new_file_system_handle(crate::fs::FileManager::new());
+        Backend::new(client, fs, kittycad::Client::new("unused"), false)
+    });
+    let context = |source: &str, line, character| {
+        service.inner().get_doc_params(&CopilotLspCompletionParams {
+            doc: CopilotDocParams {
+                source: source.into(),
+                position: CopilotPosition { line, character },
+                ..Default::default()
+            },
+        })
+    };
+
+    for (source, line, character, prefix, suffix, line_before) in [
+        ("a\nbc", 1, 3, "a\nbc", "", "bc"),
+        ("a\nbc", 0, 3, "a", "\nbc", "a"),
+        ("a\r\nbc", 0, 2, "a", "\r\nbc", "a"),
+        ("a\nbc", 0, 1, "a", "\nbc", "a"),
+        ("a\nbc", 1, 2, "a\nbc", "", "bc"),
+        ("", 0, 0, "", "", ""),
+        ("", 0, 1, "", "", ""),
+        ("a\n", 1, 0, "a\n", "", ""),
+        ("a\n", 1, u32::MAX, "a\n", "", ""),
+        ("a\né🦀x", 1, 2, "a\né🦀", "x", "é🦀"),
+        ("é🦀\r\nx", 0, 4, "é🦀", "\r\nx", "é🦀"),
+    ] {
+        let doc = context(source, line, character).unwrap();
+        assert_eq!(doc.pos.line, line);
+        assert_eq!(doc.pos.character as usize, line_before.chars().count());
+        assert_eq!(doc.prefix, prefix);
+        assert_eq!(doc.suffix, suffix);
+        assert_eq!(doc.line_before, line_before);
+    }
+
+    let err = context("a\nbc", 2, 0).unwrap_err();
+    assert_eq!(err.code, tower_lsp::jsonrpc::ErrorCode::InvalidParams);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_copilot_lsp_set_editor_info() {
     let server = copilot_lsp_server().await.unwrap();
