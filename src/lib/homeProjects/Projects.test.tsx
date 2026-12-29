@@ -37,7 +37,7 @@ import {
 import {
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({

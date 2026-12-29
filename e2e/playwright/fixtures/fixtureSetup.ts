@@ -785,8 +785,11 @@ const fixturesBasedOnProcessEnvPlatform = {
       if (!tronApp) await selectBrowserProjectLibrary(page)
       // The global canvas mounts before its lazy Areas. Let projectsLoaded
       // wait for the composer or library instead of sampling them mid-mount.
-      if (await homeWorkspace(page).isVisible())
-        await new HomePageFixture(page).projectsLoaded()
+      if (await homeWorkspace(page).isVisible()) {
+        const home = new HomePageFixture(page)
+        await home.projectsLoaded()
+        await home.findLocalProjects()
+      }
       return { dir }
     })
   },

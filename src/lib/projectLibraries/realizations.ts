@@ -6,7 +6,7 @@ import fsZds from '@src/lib/fs-zds'
 import type { DirectoryProjectSummary } from '@src/lib/projectLibraries/directoryScanner'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
-import type { ProjectLibraryRealizationContribution } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibraryRealizationContribution } from '@src/lib/projectLibraries/registry/contract'
 
 /**
  * Converts one concrete project folder into a local realization. Local project

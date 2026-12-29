@@ -26,7 +26,7 @@ import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
 import { selectedTab } from '@src/lib/workspaces/tabs'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
-import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
+import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 
 import {
   factoryService,

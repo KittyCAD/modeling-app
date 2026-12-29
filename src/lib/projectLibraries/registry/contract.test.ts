@@ -29,7 +29,7 @@ import {
   getHomeProjectEntriesForLibrary,
   getProjectLibraryOperation,
   resolveProjectLibrarySettingDefaults,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import { describe, expect, test } from 'vitest'
 
 describe('project library settings', () => {

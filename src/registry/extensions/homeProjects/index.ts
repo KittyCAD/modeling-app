@@ -30,7 +30,7 @@ import {
   getProjectLibraryOperation,
   type ProjectLibraryRealization,
   type ProjectLibraryTypeOperations,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'

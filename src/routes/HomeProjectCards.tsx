@@ -16,7 +16,7 @@ import type {
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
 import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
-import type { ProjectLibraryTypeContribution } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibraryTypeContribution } from '@src/lib/projectLibraries/registry/contract'
 import { type HTMLProps, useRef, useEffect } from 'react'
 import { Link } from '@src/lib/navigation/NavigationView'
 

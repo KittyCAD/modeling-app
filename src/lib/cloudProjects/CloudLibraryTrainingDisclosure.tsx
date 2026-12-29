@@ -1,7 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { billingService } from '@src/registry/contracts/billing'
-import type { ProjectLibraryHomeDetailProps } from '@src/registry/contracts/projectLibraries'
+import type { ProjectLibraryHomeDetailProps } from '@src/lib/projectLibraries/registry/contract'
 
 const CLOUD_TRAINING_POLICY_URL =
   'https://zoo.dev/terms-and-conditions#7-customer-materials-and-data'

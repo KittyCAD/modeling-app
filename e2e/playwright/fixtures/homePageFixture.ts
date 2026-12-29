@@ -215,6 +215,17 @@ export class HomePageFixture {
       .waitFor({ state: 'visible' })
   }
 
+  /** Projects seeded through the filesystem require an explicit discovery. */
+  findLocalProjects = async () => {
+    const find = this.page.getByRole('button', {
+      name: 'Find Projects',
+      exact: true,
+    })
+    await find.click()
+    await expect(find).toBeEnabled()
+    await this.projectsLoaded()
+  }
+
   createAndGoToProject = async (projectTitle = 'untitled') => {
     await this.projectsLoaded()
     await this.projectButtonNew.click()

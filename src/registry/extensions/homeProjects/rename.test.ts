@@ -10,7 +10,7 @@ import {
   type HomeProjectEntry,
   homeProjectActionsService,
 } from '@src/registry/contracts/homeProjects'
-import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
+import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 import {
   type ProjectSessionService,
   projectSession,

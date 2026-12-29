@@ -1,7 +1,7 @@
 import { PATHS } from '@src/lib/navigation/paths'
 import { createProjectLibraries } from '@src/lib/projectLibraries/service'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
-import { projectLibrariesService } from '@src/registry/contracts/projectLibraries'
+import { projectLibrariesService } from '@src/lib/projectLibraries/registry/contract'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
@@ -27,7 +27,7 @@ export default defineFactory({
         projectLibrariesService,
         createProjectLibraries({
           getProject: () =>
-            projectSessionInputs.projectSession.required().getProject(),
+            projectSessionInputs.projectSession.current.value?.getProject(),
           getLibraries: () =>
             settingsInputs.settingsService.required().get().app.libraries
               .current,

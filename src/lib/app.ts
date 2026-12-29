@@ -67,7 +67,7 @@ import {
   getProjectLibraryCreateProjectOperation,
   projectLibrariesService,
   projectLibraryTypesFacet,
-} from '@src/registry/contracts/projectLibraries'
+} from '@src/lib/projectLibraries/registry/contract'
 import {
   type ProjectSessionService,
   projectSession,

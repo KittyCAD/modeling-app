@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { posix } from 'node:path'
 import type { EnvironmentConfiguration } from '@src/lib/constants'
@@ -419,16 +420,26 @@ describe('desktop utilities', () => {
       expect(diskCode).toBe(importedCode)
     })
 
-    it('only enumerates the library root when browsing projects with nested files', async () => {
+    it('lists known projects without enumerating the library or any nested directories', async () => {
       const readDirectory = vi.fn(testFileOperations.readDirectory)
       const operations = createProjectOperations({
         operations: { ...testFileOperations, readDirectory },
+        known: signal({
+          inDirectory: async () => [
+            {
+              address: {
+                type: 'local' as const,
+                path: '/test/projects/valid-project',
+              },
+            },
+          ],
+          remember: vi.fn(),
+          forget: vi.fn(),
+        }),
         wasm: () => Promise.reject(new Error('Browsing must not require WASM')),
       })
       const projects = await operations.listProjects('/test/projects')
-      expect(readDirectory.mock.calls.map(([path]) => path)).toEqual([
-        '/test/projects',
-      ])
+      expect(readDirectory).not.toHaveBeenCalled()
       expect(projects.map((project) => project.name)).toContain('valid-project')
     })
 

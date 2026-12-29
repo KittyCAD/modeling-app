@@ -44,7 +44,7 @@ import {
   selectedProject,
   selectedTab,
 } from '@src/lib/workspaces/tabs'
-import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
+import { projectLibraryTypesFacet } from '@src/lib/projectLibraries/registry/contract'
 import { selectedJob } from '@src/lib/manufacturing/navigation'
 import { Fragment, useEffect, useState } from 'react'
 import { validate } from 'uuid'

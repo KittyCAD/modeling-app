@@ -257,8 +257,10 @@ test(
     await expect(page.getByTestId('project-title')).toHaveText(
       externalCreatedProjectName
     )
-    externalCreatedProjectName += '1'
     await refresh.click()
+    await expect(projectLinks).toHaveCount(0)
+    externalCreatedProjectName += '1'
+    await homePage.findLocalProjects()
     await expect(projectLinks).toContainText(externalCreatedProjectName)
 
     await fs.rm(path.join(targetDir, externalCreatedProjectName), {
