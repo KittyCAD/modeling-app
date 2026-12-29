@@ -108,6 +108,29 @@ single = clone(extraRow[0])[0]`
   }
 )
 
+it.each([
+  ['patternLinear3d', 'distance = 10mm'],
+  ['patternCircular3d', 'center = [0, 0, 0]'],
+])(
+  'limits %s instances to a u32 but allows a larger BOM total',
+  (pattern, options) => {
+    const assembly = (instances: number) =>
+      report(`@settings(kclVersion = 3.0)
+import "plate.kcl"
+import "tab.kcl"
+row = ${pattern}(plate, instances = ${instances}, axis = X, ${options})`)
+
+    expect(assembly(4_294_967_295)).toEqual({
+      quantities: { 'plate.kcl': 4_294_967_295, 'tab.kcl': 1 },
+      total: 4_294_967_296,
+    })
+    expect(assembly(4_294_967_296)).toEqual({
+      quantities: { 'plate.kcl': null, 'tab.kcl': 1 },
+      total: null,
+    })
+  }
+)
+
 it('excludes a module used only for dimensions', () => {
   expect(
     report(
