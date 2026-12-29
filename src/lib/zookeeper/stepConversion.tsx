@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { payments } from '@kittycad/lib'
 import type { Command } from '@src/lib/commandTypes'
 import {
@@ -262,7 +263,7 @@ export function useStepConversionCommand(
       icon: 'file',
       scopes: GLOBAL_COMMAND_SCOPES,
       needsReview: false,
-      onSubmit: () => latest.current(),
+      operation: deferOperation(() => latest.current()),
     }
     const data = { commands: [command] }
     commands.send({ type: 'Add commands', data })

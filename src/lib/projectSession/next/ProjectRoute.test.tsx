@@ -788,7 +788,7 @@ describe('project screen', () => {
     expect(added).toHaveLength(1)
     const choose = async (index: number, tier: string) => {
       plan(tier)
-      added[0].onSubmit()
+      await runCommand(added[0])
       const input = picked.mock.contexts[index]
       if (!(input instanceof HTMLInputElement))
         throw new Error('Missing file picker')
