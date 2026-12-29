@@ -2719,12 +2719,17 @@ impl From<&ImportStatement> for Vec<CompletionItem> {
             }
             // TODO can't do completion for glob imports without static name resolution
             ImportSelector::Glob(_) => vec![],
-            ImportSelector::None { .. } => vec![CompletionItem {
-                label: import.module_name().unwrap(),
-                kind: Some(CompletionItemKind::MODULE),
-                detail: Some(format!("from '{}'", import.path)),
-                ..CompletionItem::default()
-            }],
+            ImportSelector::None { .. } => {
+                let Some(label) = import.module_name() else {
+                    return vec![];
+                };
+                vec![CompletionItem {
+                    label,
+                    kind: Some(CompletionItemKind::MODULE),
+                    detail: Some(format!("from '{}'", import.path)),
+                    ..CompletionItem::default()
+                }]
+            }
         }
     }
 }

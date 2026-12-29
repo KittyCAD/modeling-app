@@ -668,236 +668,6 @@ impl GeometryTrait for ImportedGeometry {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::execution::KclValueView;
-    use crate::execution::types::NumericType;
-    use crate::execution::types::PrimitiveType;
-
-    async fn assert_imported_pattern_executes(code: &str) {
-        let current_file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join("inputs")
-            .join("main.kcl");
-        let program = crate::Program::parse_no_errs(code).unwrap();
-        let ctx = crate::test_server::new_context(true, Some(current_file), true, program.language_version().unwrap())
-            .await
-            .unwrap();
-        let result = ctx.run_with_caching(program).await.unwrap();
-
-        let KclValueView::HomArray { value } = result.variables.get("patterned").unwrap() else {
-            panic!("Expected the imported geometry pattern to return an array");
-        };
-        assert_eq!(value.len(), 3);
-        assert!(
-            value
-                .iter()
-                .all(|value| matches!(value, KclValueView::ImportedGeometry(_)))
-        );
-        let ids = value
-            .iter()
-            .map(|value| match value {
-                KclValueView::ImportedGeometry(geometry) => geometry.id,
-                _ => unreachable!(),
-            })
-            .collect::<std::collections::HashSet<_>>();
-        assert_eq!(ids.len(), 3);
-
-        ctx.close().await;
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn imported_geometry_pattern_linear_3d() {
-        assert_imported_pattern_executes(
-            r#"import "cube.step" as cube
-
-patterned = patternLinear3d(cube, instances = 3, distance = 20, axis = X)
-"#,
-        )
-        .await;
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn imported_geometry_pattern_circular_3d() {
-        assert_imported_pattern_executes(
-            r#"import "cube.step" as cube
-
-patterned = patternCircular3d(cube, instances = 3, axis = Z, center = [20, 0, 0])
-"#,
-        )
-        .await;
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn imported_geometry_pattern_transform() {
-        assert_imported_pattern_executes(
-            r#"import "cube.step" as cube
-
-fn shift(@i) {
-  return { translate = [20 * i, 0, 0] }
-}
-
-patterned = patternTransform(cube, instances = 3, transform = shift)
-"#,
-        )
-        .await;
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn test_array_to_point3d() {
-        let ctx = ExecutorContext::new_mock(None).await;
-        let mut exec_state = ExecState::new(&ctx);
-        let input = KclValue::HomArray {
-            value: vec![
-                KclValue::Number {
-                    value: 1.1,
-                    meta: Default::default(),
-                    ty: NumericType::mm(),
-                },
-                KclValue::Number {
-                    value: 2.2,
-                    meta: Default::default(),
-                    ty: NumericType::mm(),
-                },
-                KclValue::Number {
-                    value: 3.3,
-                    meta: Default::default(),
-                    ty: NumericType::mm(),
-                },
-            ],
-            ty: RuntimeType::Primitive(PrimitiveType::Number(NumericType::mm())),
-        };
-        let expected = [
-            TyF64::new(1.1, NumericType::mm()),
-            TyF64::new(2.2, NumericType::mm()),
-            TyF64::new(3.3, NumericType::mm()),
-        ];
-        let actual = array_to_point3d(&input, Vec::new(), &mut exec_state);
-        assert_eq!(actual.unwrap(), expected);
-        ctx.close().await;
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn test_tuple_to_point3d() {
-        let ctx = ExecutorContext::new_mock(None).await;
-        let mut exec_state = ExecState::new(&ctx);
-        let input = KclValue::Tuple {
-            value: vec![
-                KclValue::Number {
-                    value: 1.1,
-                    meta: Default::default(),
-                    ty: NumericType::mm(),
-                },
-                KclValue::Number {
-                    value: 2.2,
-                    meta: Default::default(),
-                    ty: NumericType::mm(),
-                },
-                KclValue::Number {
-                    value: 3.3,
-                    meta: Default::default(),
-                    ty: NumericType::mm(),
-                },
-            ],
-            meta: Default::default(),
-        };
-        let expected = [
-            TyF64::new(1.1, NumericType::mm()),
-            TyF64::new(2.2, NumericType::mm()),
-            TyF64::new(3.3, NumericType::mm()),
-        ];
-        let actual = array_to_point3d(&input, Vec::new(), &mut exec_state);
-        assert_eq!(actual.unwrap(), expected);
-        ctx.close().await;
-    }
-
-    fn pattern_linear_2d_code(kcl_version: &str, input: &str) -> String {
-        format!(
-            r#"@settings(kclVersion = {kcl_version}, defaultLengthUnit = mm, experimentalFeatures = allow)
-
-profile = sketch(on = XY) {{
-  circle1 = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
-}}
-patterned = patternLinear2d({input}, instances = 2, distance = 20mm, axis = X)
-"#
-        )
-    }
-
-    async fn run_mock(code: &str) -> Result<crate::ExecOutcome, crate::KclErrorWithOutputs> {
-        let program = crate::Program::parse_no_errs(code).unwrap();
-        let ctx = ExecutorContext::new_mock(None).await;
-        let result = ctx.run_mock(&program, &crate::execution::MockConfig::default()).await;
-        ctx.close().await;
-        result
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn pattern_linear_2d_with_sketch_warns_before_v3() {
-        for version in ["1.0", "2.0"] {
-            let code = pattern_linear_2d_code(version, "profile");
-            let outcome = run_mock(&code).await.unwrap();
-            let warnings = outcome
-                .issues
-                .iter()
-                .filter(|issue| issue.message == PATTERN_LINEAR_2D_REGIONS_ONLY)
-                .collect::<Vec<_>>();
-
-            assert_eq!(
-                warnings.len(),
-                1,
-                "unexpected issues for KCL {version}: {:#?}",
-                outcome.issues
-            );
-            assert_eq!(warnings[0].severity, Severity::Warning);
-        }
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn pattern_linear_2d_with_sketch_is_an_error_in_v3() {
-        let code = pattern_linear_2d_code(r#""3.0-preview""#, "profile");
-        let error = run_mock(&code).await.unwrap_err();
-
-        assert!(matches!(error.error, KclError::Semantic { .. }));
-        assert_eq!(error.error.message(), PATTERN_LINEAR_2D_REGIONS_ONLY);
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn pattern_linear_2d_with_region_is_allowed_in_v3() {
-        let code = pattern_linear_2d_code(r#""3.0-preview""#, "region(segments = [profile.circle1])");
-        let outcome = run_mock(&code).await.unwrap();
-
-        assert!(
-            outcome
-                .issues
-                .iter()
-                .all(|issue| issue.message != PATTERN_LINEAR_2D_REGIONS_ONLY),
-            "unexpected regions-only issue: {:#?}",
-            outcome.issues
-        );
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn pattern_linear_2d_with_sketch_v1_profile_is_allowed() {
-        let code = r#"@settings(kclVersion = 2.0, defaultLengthUnit = mm, experimentalFeatures = allow)
-
-patterned = startSketchOn(XY)
-  |> rectangle(width = 4mm, height = 3mm, center = [0mm, 0mm])
-  |> patternLinear2d(instances = 10, distance = 10mm, axis = [1, 0])
-"#;
-        let outcome = run_mock(code).await.unwrap();
-
-        assert!(
-            outcome
-                .issues
-                .iter()
-                .all(|issue| issue.message != PATTERN_LINEAR_2D_REGIONS_ONLY),
-            "unexpected regions-only issue: {:#?}",
-            outcome.issues
-        );
-    }
-}
-
 /// A linear pattern on a 2D sketch.
 pub async fn pattern_linear_2d(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let sketches_source_range = args
@@ -1468,4 +1238,234 @@ async fn pattern_circular<T: GeometryTrait>(
         geometries.push(new_geometry);
     }
     Ok(geometries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::execution::KclValueView;
+    use crate::execution::types::NumericType;
+    use crate::execution::types::PrimitiveType;
+
+    async fn assert_imported_pattern_executes(code: &str) {
+        let current_file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("inputs")
+            .join("main.kcl");
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let ctx = crate::test_server::new_context(true, Some(current_file), true, program.language_version().unwrap())
+            .await
+            .unwrap();
+        let result = ctx.run_with_caching(program).await.unwrap();
+
+        let KclValueView::HomArray { value } = result.variables.get("patterned").unwrap() else {
+            panic!("Expected the imported geometry pattern to return an array");
+        };
+        assert_eq!(value.len(), 3);
+        assert!(
+            value
+                .iter()
+                .all(|value| matches!(value, KclValueView::ImportedGeometry(_)))
+        );
+        let ids = value
+            .iter()
+            .map(|value| match value {
+                KclValueView::ImportedGeometry(geometry) => geometry.id,
+                _ => unreachable!(),
+            })
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(ids.len(), 3);
+
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn imported_geometry_pattern_linear_3d() {
+        assert_imported_pattern_executes(
+            r#"import "cube.step" as cube
+
+patterned = patternLinear3d(cube, instances = 3, distance = 20, axis = X)
+"#,
+        )
+        .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn imported_geometry_pattern_circular_3d() {
+        assert_imported_pattern_executes(
+            r#"import "cube.step" as cube
+
+patterned = patternCircular3d(cube, instances = 3, axis = Z, center = [20, 0, 0])
+"#,
+        )
+        .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn imported_geometry_pattern_transform() {
+        assert_imported_pattern_executes(
+            r#"import "cube.step" as cube
+
+fn shift(@i) {
+  return { translate = [20 * i, 0, 0] }
+}
+
+patterned = patternTransform(cube, instances = 3, transform = shift)
+"#,
+        )
+        .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_array_to_point3d() {
+        let ctx = ExecutorContext::new_mock(None).await;
+        let mut exec_state = ExecState::new(&ctx);
+        let input = KclValue::HomArray {
+            value: vec![
+                KclValue::Number {
+                    value: 1.1,
+                    meta: Default::default(),
+                    ty: NumericType::mm(),
+                },
+                KclValue::Number {
+                    value: 2.2,
+                    meta: Default::default(),
+                    ty: NumericType::mm(),
+                },
+                KclValue::Number {
+                    value: 3.3,
+                    meta: Default::default(),
+                    ty: NumericType::mm(),
+                },
+            ],
+            ty: RuntimeType::Primitive(PrimitiveType::Number(NumericType::mm())),
+        };
+        let expected = [
+            TyF64::new(1.1, NumericType::mm()),
+            TyF64::new(2.2, NumericType::mm()),
+            TyF64::new(3.3, NumericType::mm()),
+        ];
+        let actual = array_to_point3d(&input, Vec::new(), &mut exec_state);
+        assert_eq!(actual.unwrap(), expected);
+        ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_tuple_to_point3d() {
+        let ctx = ExecutorContext::new_mock(None).await;
+        let mut exec_state = ExecState::new(&ctx);
+        let input = KclValue::Tuple {
+            value: vec![
+                KclValue::Number {
+                    value: 1.1,
+                    meta: Default::default(),
+                    ty: NumericType::mm(),
+                },
+                KclValue::Number {
+                    value: 2.2,
+                    meta: Default::default(),
+                    ty: NumericType::mm(),
+                },
+                KclValue::Number {
+                    value: 3.3,
+                    meta: Default::default(),
+                    ty: NumericType::mm(),
+                },
+            ],
+            meta: Default::default(),
+        };
+        let expected = [
+            TyF64::new(1.1, NumericType::mm()),
+            TyF64::new(2.2, NumericType::mm()),
+            TyF64::new(3.3, NumericType::mm()),
+        ];
+        let actual = array_to_point3d(&input, Vec::new(), &mut exec_state);
+        assert_eq!(actual.unwrap(), expected);
+        ctx.close().await;
+    }
+
+    fn pattern_linear_2d_code(kcl_version: &str, input: &str) -> String {
+        format!(
+            r#"@settings(kclVersion = {kcl_version}, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+profile = sketch(on = XY) {{
+  circle1 = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+}}
+patterned = patternLinear2d({input}, instances = 2, distance = 20mm, axis = X)
+"#
+        )
+    }
+
+    async fn run_mock(code: &str) -> Result<crate::ExecOutcome, crate::KclErrorWithOutputs> {
+        let program = crate::Program::parse_no_errs(code).unwrap();
+        let ctx = ExecutorContext::new_mock(None).await;
+        let result = ctx.run_mock(&program, &crate::execution::MockConfig::default()).await;
+        ctx.close().await;
+        result
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pattern_linear_2d_with_sketch_warns_before_v3() {
+        for version in ["1.0", "2.0"] {
+            let code = pattern_linear_2d_code(version, "profile");
+            let outcome = run_mock(&code).await.unwrap();
+            let warnings = outcome
+                .issues
+                .iter()
+                .filter(|issue| issue.message == PATTERN_LINEAR_2D_REGIONS_ONLY)
+                .collect::<Vec<_>>();
+
+            assert_eq!(
+                warnings.len(),
+                1,
+                "unexpected issues for KCL {version}: {:#?}",
+                outcome.issues
+            );
+            assert_eq!(warnings[0].severity, Severity::Warning);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pattern_linear_2d_with_sketch_is_an_error_in_v3() {
+        let code = pattern_linear_2d_code(r#""3.0-preview""#, "profile");
+        let error = run_mock(&code).await.unwrap_err();
+
+        assert!(matches!(error.error, KclError::Semantic { .. }));
+        assert_eq!(error.error.message(), PATTERN_LINEAR_2D_REGIONS_ONLY);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pattern_linear_2d_with_region_is_allowed_in_v3() {
+        let code = pattern_linear_2d_code(r#""3.0-preview""#, "region(segments = [profile.circle1])");
+        let outcome = run_mock(&code).await.unwrap();
+
+        assert!(
+            outcome
+                .issues
+                .iter()
+                .all(|issue| issue.message != PATTERN_LINEAR_2D_REGIONS_ONLY),
+            "unexpected regions-only issue: {:#?}",
+            outcome.issues
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pattern_linear_2d_with_sketch_v1_profile_is_allowed() {
+        let code = r#"@settings(kclVersion = 2.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+patterned = startSketchOn(XY)
+  |> rectangle(width = 4mm, height = 3mm, center = [0mm, 0mm])
+  |> patternLinear2d(instances = 10, distance = 10mm, axis = [1, 0])
+"#;
+        let outcome = run_mock(code).await.unwrap();
+
+        assert!(
+            outcome
+                .issues
+                .iter()
+                .all(|issue| issue.message != PATTERN_LINEAR_2D_REGIONS_ONLY),
+            "unexpected regions-only issue: {:#?}",
+            outcome.issues
+        );
+    }
 }

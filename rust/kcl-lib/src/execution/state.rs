@@ -45,6 +45,7 @@ use crate::execution::ProgramLookup;
 use crate::execution::SketchVarId;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
+use crate::execution::block::BlockLanguage;
 use crate::execution::cad_op::Operation;
 use crate::execution::gdt_transforms::GdtEdgeOwners;
 use crate::execution::gdt_transforms::GdtTransforms;
@@ -353,7 +354,7 @@ pub(super) enum EngineRestriction {
     #[default]
     None,
     Stdlib,
-    Block(&'static str),
+    Block(BlockLanguage),
 }
 
 #[derive(Debug, Clone)]
@@ -382,8 +383,8 @@ pub(super) struct ModuleState {
     pub being_declared: Option<String>,
     /// Present if we're currently executing inside a sketch block.
     pub sketch_block: Option<SketchBlockState>,
-    /// Diagnostic for engine communication while executing a restricted block.
-    pub engine_restriction: Option<&'static str>,
+    /// Keep outer restrictions active when different block languages nest.
+    pub active_blocks: Vec<BlockLanguage>,
     /// Tracks if KCL being executed is currently inside a stdlib function or not.
     /// This matters because e.g. we shouldn't emit artifacts from declarations declared inside a stdlib function.
     pub inside_stdlib: bool,
@@ -1069,13 +1070,17 @@ impl ExecState {
             .map(|anchor| &anchor.target)
     }
 
+    pub(super) fn in_assembly(&self) -> bool {
+        self.mod_local.active_blocks.contains(&BlockLanguage::Assembly)
+    }
+
     pub(super) fn engine_restriction(&self) -> EngineRestriction {
         // The module path changes for initialization and stays with the caller
         // when it invokes a standard library function.
         if matches!(self.mod_local.path, ModulePath::Std { .. }) {
             EngineRestriction::Stdlib
-        } else if let Some(message) = self.mod_local.engine_restriction {
-            EngineRestriction::Block(message)
+        } else if let Some(&language) = self.mod_local.active_blocks.last() {
+            EngineRestriction::Block(language)
         } else {
             EngineRestriction::None
         }
@@ -1995,7 +2000,7 @@ impl ModuleState {
             pipe_value: Default::default(),
             being_declared: Default::default(),
             sketch_block: Default::default(),
-            engine_restriction: None,
+            active_blocks: Vec::new(),
             stdlib_entry_source_range: Default::default(),
             module_exports: Default::default(),
             not_yet_added: Default::default(),
