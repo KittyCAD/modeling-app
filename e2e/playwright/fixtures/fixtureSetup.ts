@@ -31,6 +31,7 @@ import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { SignInPageFixture } from '@e2e/playwright/fixtures/signInPageFixture'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 
+import { configureBillingFixture } from '@e2e/playwright/lib/billingFixture'
 import { installEngineCassette } from '@e2e/playwright/lib/engine-cassette'
 import { matchNativeWebSocketCloseBehavior } from '@e2e/playwright/lib/webSocketClose'
 import {
@@ -43,7 +44,7 @@ import {
   PLAYWRIGHT_TEST_SCOPE_KEY,
   waitForAuth,
   setup,
-  homeComposerPrompt,
+  homeWorkspace,
   stopSettingsWrites,
   waitForAppLoad,
   waitForAuthentication,
@@ -134,6 +135,7 @@ export class AuthenticatedApp {
     userFeatures: readonly Feature[] = [],
     mockApiRoutes = true
   ) {
+    await configureBillingFixture(this.context, mockApiRoutes)
     await setup(this.context, this.page, this.testInfo, userFeatures, {
       mockApiRoutes,
     })
@@ -434,6 +436,7 @@ export class ElectronZoo {
       }
     }
 
+    await configureBillingFixture(this.context, mockApiRoutes)
     // Electron reuses its context; prior tests may have mocked the engine socket.
     await this.context.routeWebSocket('**/ws/modeling/commands**', (socket) => {
       socket.connectToServer()
@@ -779,14 +782,9 @@ const fixturesBasedOnProcessEnvPlatform = {
       await page.reload()
       await waitForAppLoad(page)
       if (!tronApp) await selectBrowserProjectLibrary(page)
-      const overview = page.getByRole('heading', {
-        name: 'Project Libraries',
-        exact: true,
-      })
-      if (
-        (await homeComposerPrompt(page).isVisible()) ||
-        (await overview.isVisible())
-      )
+      // The global canvas mounts before its lazy Areas. Let projectsLoaded
+      // wait for the composer or library instead of sampling them mid-mount.
+      if (await homeWorkspace(page).isVisible())
         await new HomePageFixture(page).projectsLoaded()
       return { dir }
     })

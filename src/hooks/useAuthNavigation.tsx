@@ -20,7 +20,7 @@ export function useAuthNavigation() {
       external &&
       (entry.signingIn ? !isMobile() || entry.allowMobile : entry.immediate)
     ) {
-      window.location.href = entry.signInUrl
+      entry.leaveForSignIn()
     } else if (!entry.signingIn) {
       void entry.signIn()
     }

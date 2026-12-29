@@ -1,20 +1,19 @@
 import { libraryHref } from '@src/lib/projectLibraries/navigation'
-import { projectOrigin } from '@src/lib/projectSession/next/types'
 import { computed } from '@preact/signals-core'
+import toast from 'react-hot-toast'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
 import { openNewTab, transitionTab } from '@src/lib/workspaces/tabTransition'
 import { libraryView } from '@src/lib/workspaces/presets'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { reportRejection } from '@src/lib/trap'
 import {
   historyForTab,
-  isReusableProjectTab,
+  findOpenProjectTab,
   isDesignDraft,
   workspaceIdForTab,
   recentProjectHref,
-  recentProjectRef,
   workspaceTabHistory,
   type RecentProject,
   type WorkspaceTab,
@@ -63,6 +62,35 @@ export function createTabActions(
           return state?.dirty || state?.saving
         }) ?? []
       for (const editor of unsaved()) {
+        const explainFailure = (error: Error) => {
+          reportRejection(error)
+          const opening = editors?.openingFor(editor)
+          if (!opening) return
+          // Only the visible project has save feedback in the toolbar.
+          const items = store.items.peek()
+          const active = items.find((tab) => tab.id === store.activeId.peek())
+          if (active && active.scope !== 'global' && active.opening === opening)
+            return
+          const tab = targets.find(
+            (item) => item.scope !== 'global' && item.opening === opening
+          )
+          if (!tab) return
+          const title = opening.project.peek().metadata.title
+          const duplicate = items.some(
+            (item) =>
+              item.scope !== 'global' &&
+              item.opening !== opening &&
+              item.opening.project.peek().metadata.title.normalize() ===
+                title.normalize()
+          )
+          const label = duplicate
+            ? `tab ${items.indexOf(tab) + 1} (“${title}”)`
+            : `“${title}”`
+          toast.error(
+            `Couldn’t close ${label}. If saving still fails, choose Retry in that tab.`,
+            { id: `background-tab-save:${tab.id}` }
+          )
+        }
         const source = editor.src.peek()
         if (save && source && save.state(editor).peek().saving) {
           // Undo can match the last completed save while an older edit is still writing.
@@ -70,7 +98,7 @@ export function createTabActions(
           if (!stillCurrent()) return
           const error = waiting ?? save.state(editor).peek().error
           if (error instanceof Error) {
-            reportRejection(error)
+            explainFailure(error)
             return
           }
         }
@@ -78,7 +106,7 @@ export function createTabActions(
         const error = await save.save(editor)
         if (!stillCurrent()) return
         if (error instanceof Error) {
-          reportRejection(error)
+          explainFailure(error)
           return
         }
       }
@@ -138,18 +166,7 @@ export function createTabActions(
   // Opening can resume any working Tab. Selection must also preserve the
   // requested Workspace, even when another Tab already owns the opening.
   function activateOpenProject(entry: RecentProject, workspace?: string) {
-    const destination = recentProjectRef(entry)
-    if (!destination) return
-    const open = store.items.peek().find((tab) => {
-      if (tab.scope === 'global' || !isReusableProjectTab(tab)) return false
-      if (workspace && workspaceIdForTab(tab) !== workspace) return false
-      const project = tab.opening.project.peek()
-      if (project.version) return false
-      const origin = projectOrigin(project)
-      return destination.kind === 'local'
-        ? origin.type === 'local' && origin.path === destination.path
-        : origin.type === 'cloud' && origin.projectId === destination.id
-    })
+    const open = findOpenProjectTab(store.items.peek(), entry, workspace)
     if (open) return selectTab(open)
   }
 

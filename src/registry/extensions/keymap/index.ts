@@ -1,5 +1,4 @@
 import { observeService } from '@src/registry/inputs'
-import { commandLauncherService } from '@src/lib/commands/launcher'
 import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
 import { computed, signal } from '@preact/signals-core'
@@ -71,7 +70,6 @@ const keymapExtension: Factory = defineFactory({
     keymap: keymapObservations,
     commands: commandsObservations,
     router: observeService(routerService),
-    launcher: observeService(commandLauncherService),
     editors: editorsObservations,
   },
   key: 'keymap-extension',
@@ -79,7 +77,6 @@ const keymapExtension: Factory = defineFactory({
     fileOperations: fileOperationsInputs,
     keymap: keymapInputs,
     commands: commandsInputs,
-    launcher,
     router,
     editors: editorsInputs,
   }) => {
@@ -106,12 +103,10 @@ const keymapExtension: Factory = defineFactory({
         'zds.commandPalette.open',
         {
           scopes: GLOBAL_COMMAND_SCOPES,
-          run: () => {
-            if (launcher.current.value?.open()) return
+          run: () =>
             commandsInputs.commandSystemService.current.value?.send({
               type: 'Open',
-            })
-          },
+            }),
         },
       ],
       [
@@ -633,9 +628,16 @@ function shouldIgnoreKeyboardEvent(
   if (/^f(?:[1-9]|1\d|2[0-4])$/.test(normalizeEventKey(event))) {
     return false
   }
+  const target = event.composedPath()[0] ?? event.target
   return (
-    isEventFromFormControl(event.composedPath()[0] ?? event.target) ||
-    isEventFromContentEditableTarget(event.composedPath()[0] ?? event.target)
+    isEventFromFormControl(target) ||
+    isEventFromContentEditableTarget(target) ||
+    (event.key === 'Escape' &&
+      !event.shiftKey &&
+      target instanceof Element &&
+      target.closest(
+        '[data-current-mode="sketchSolve"] :is(button[aria-expanded="true"][aria-controls], [popover="manual"])'
+      ) !== null)
   )
 }
 function isEventFromCodeEditor(target: EventTarget | null) {

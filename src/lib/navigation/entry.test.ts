@@ -3,7 +3,7 @@ import { commandLaunch } from '@src/lib/commandBar/registry/launch'
 import { fileLaunch } from '@src/lib/projectSession/registry/launch'
 import { projectLaunch } from '@src/lib/cloudProjects/registry/launch'
 import { promptLaunch } from '@src/lib/zookeeper/registry/launch'
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { authEntry } from '@src/lib/auth/navigation'
 import {
   desktopLaunchPath,
@@ -11,7 +11,7 @@ import {
   getDesktopHandoffUrl,
 } from '@src/lib/navigation/desktop'
 import { readLaunch } from '@src/lib/navigation/launch'
-import { readBookmark } from '@src/lib/routePaths'
+import { readBookmark } from '@src/lib/navigation/paths'
 
 const origin = 'https://app.zoo.dev'
 const project =
@@ -121,5 +121,52 @@ it('preserves a library named settings underneath a legacy dialog', () => {
   ).toEqual({
     pathname: '/home',
     search: '?library=settings&settings=user',
+  })
+})
+
+describe('search parameters at browser startup', () => {
+  function search(href: string, desktop: boolean) {
+    return entryAddress(new URL(href), desktop).search
+  }
+  it('should read search params from normal browser router URLs', () => {
+    expect(
+      search('https://zoo.dev/?project-id=abc&ask-open-desktop=true', false)
+    ).toEqual('?project-id=abc&ask-open-desktop=true')
+  })
+
+  it('should read search params from hash router root URLs', () => {
+    expect(search('http://localhost:3000/#/?project-id=abc', true)).toEqual(
+      '?project-id=abc'
+    )
+  })
+
+  it('should read search params from hash router root URLs without a slash', () => {
+    expect(
+      search(
+        'file:///Applications/Zoo%20Design%20Studio.app/index.html#?project-id=abc',
+        true
+      )
+    ).toEqual('?project-id=abc')
+  })
+
+  it('should read search params from hash router route URLs', () => {
+    expect(
+      search(
+        'file:///Applications/Zoo%20Design%20Studio.app/index.html#/home?project-id=abc',
+        true
+      )
+    ).toEqual('?project-id=abc')
+  })
+
+  it('should ignore nested hash fragments after hash router search params', () => {
+    expect(
+      search('http://localhost:3000/#/home?project-id=abc#section', true)
+    ).toEqual('?project-id=abc')
+  })
+
+  it('should fall back to document search when a hash router URL has no route search', () => {
+    expect(search('http://localhost:3000/?debug=true#/home', true)).toEqual(
+      '?debug=true'
+    )
   })
 })

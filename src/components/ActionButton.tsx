@@ -11,7 +11,7 @@ import {
   type ActionButtonSize,
 } from '@src/components/actionButtonStyles'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 
 interface BaseActionButtonProps {
   variant?: ActionButtonVariant

@@ -26,7 +26,11 @@ import {
   editorAutosavePoliciesFacet,
 } from '@src/lib/save/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { createElement } from 'react'
+import { createElement, useContext } from 'react'
+import {
+  ProjectHeaderSessionContext,
+  projectHeaderControls,
+} from '@src/lib/projectSession/next/headerContext'
 import {
   appHeaderEndItemsFacet,
   type AppHeaderItemProps,
@@ -83,7 +87,10 @@ const extension = factory({
     }
     function CloudStatusHeaderItem({ className }: AppHeaderItemProps) {
       useSignals()
-      const project = observed.projects.current.value?.currentProject.value
+      const header = useContext(ProjectHeaderSessionContext)
+      const project = header
+        ? header.session.project.value
+        : observed.projects.current.value?.currentProject.value
       const id = project?.storage?.projectId
       const cloud = observed.cloud.current.value
       if (!project || !id || !cloud) return null
@@ -145,7 +152,7 @@ const extension = factory({
       items: [
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'cloud-projects.status',
-          requiresProject: true,
+          requires: projectHeaderControls,
           workspacePlacement: 'start' as const,
           order: 20,
           Component: CloudStatusHeaderItem,

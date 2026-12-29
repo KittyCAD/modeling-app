@@ -41,7 +41,7 @@ let didReadFromDiskCacheForEnvironment = false
 
 const SignIn = () => {
   const { auth, fileOperations, settings } = useApp()
-  const { signInUrl, restartDeviceFlow } = useAuthEntry()
+  const { signInUrl, restartDeviceFlow, leaveForSignIn } = useAuthEntry()
   const [userCode, setUserCode] = useState('')
   const [verificationUri, setVerificationUri] = useState('')
   const signInAttemptRef = useRef(0)
@@ -456,7 +456,20 @@ const SignIn = () => {
                   </p>
                 </div>
                 <Link
-                  onClick={openExternalBrowserIfDesktop(signInUrl)}
+                  onClick={(event) => {
+                    if (isDesktop())
+                      return openExternalBrowserIfDesktop(signInUrl)(event)
+                    if (
+                      event.button !== 0 ||
+                      event.ctrlKey ||
+                      event.metaKey ||
+                      event.altKey ||
+                      event.shiftKey
+                    )
+                      return
+                    event.preventDefault()
+                    leaveForSignIn()
+                  }}
                   to={signInUrl}
                   className={
                     'w-fit m-0 mt-8 hidden md:flex gap-4 items-center px-3 py-1 ' +

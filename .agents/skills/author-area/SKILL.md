@@ -1,6 +1,6 @@
 ---
 name: author-area
-description: Build, adapt, or review a Zoo Design Studio Workspace Area type, including scope, Plankton registration, responsive body design, and instance lifetime. Use for individual Areas, including design polish. Shared shell changes and Workspace preset selection are separate tasks.
+description: Build, adapt, or review a Zoo Design Studio Workspace Area type, including scope, Area capabilities, Plankton registration, responsive body design, and instance lifetime. Use for individual Areas, including design polish. Shared shell changes and Workspace preset selection are separate tasks.
 ---
 
 # Author a Workspace Area
@@ -30,6 +30,14 @@ Keep the same Area type when the underlying task is shared. Verify each supporte
 - Verify discovery through the Area picker before considering a default placement. Keep preset edits and shared host changes separate unless requested. If a type is missing, check installation, scope, classification, and availability in [areaChoices](../../../src/lib/workspaces/matching.ts).
 - Keep buffers, undo, and saves with the Editor. Keep presentation state local to each copy. A File Area that needs a distinct bound surface per copy can set `independentSurface`. Check the Code contribution before opting in.
 - Capture the binding before async work. Cancel or ignore stale results. Release observers and presentation resources on React cleanup or the binding's `onDispose`. A disappearing Area must leave its project and shared buffer intact.
+
+## Decide which tasks the Area can handle
+
+When another feature needs to find a suitable Area, follow [Offer an Area capability](../../../docs/app/authoring-areas.md#offer-an-area-capability). Identify the request, its owner and the scopes that can handle it. Declare support on the Area type so callers can discover it before mounting a copy. Check availability for the supplied resources and permissions. Let the Workspace choose the placement.
+
+For file problems, decide separately whether the feature reports diagnostics and whether its Area can help resolve them. Contribute reports through `diagnosticSources`. Supply `fixer.text`, `fixer.binary`, or both for **Fix in**. Showing a badge requires no fixer. For another task, such as [comparing project revisions](../../../docs/app/architecture.md#how-project-revision-comparison-could-work), use the resources that task needs. A Project Area can work without a selected file.
+
+Test the preferred Area, a fallback and no eligible Area. Change the binding while work is pending and verify that a late result cannot affect the new target.
 
 ## Design the body
 

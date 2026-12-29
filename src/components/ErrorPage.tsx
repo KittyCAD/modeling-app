@@ -9,7 +9,7 @@ import { autoUpdateReadySignal } from '@src/lib/autoUpdate'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { isDesktop } from '@src/lib/isDesktop'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { refreshPage } from '@src/lib/utils'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -155,16 +155,14 @@ export const ErrorPage = ({ error }: { error: unknown }) => {
             </>
           ) : (
             <>
-              {isDesktop() && (
-                <ActionButton
-                  Element="link"
-                  to={PATHS.INDEX}
-                  iconStart={{ icon: 'arrowShortLeft' }}
-                  data-testid="unexpected-error-home"
-                >
-                  Go Home
-                </ActionButton>
-              )}
+              <ActionButton
+                Element="link"
+                to={isDesktop() ? PATHS.INDEX : PATHS.HOME}
+                iconStart={{ icon: 'arrowShortLeft' }}
+                data-testid="unexpected-error-home"
+              >
+                Go Home
+              </ActionButton>
               <ActionButton
                 Element="button"
                 iconStart={{ icon: 'arrowRotateFullRight' }}

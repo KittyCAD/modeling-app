@@ -6,22 +6,29 @@ import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import * as fsp from 'fs/promises'
 import path, { join } from 'path'
 
-async function launchImportCommand(page: Page) {
-  // Electron keeps the library query inside the hash. Simulate a cold launch
-  // without dispatching a separate hash navigation to the running app.
-  const renderer = new URL(page.url())
-  const url = new URL(renderer.hash.slice(1), 'https://zoo.dev')
-  url.searchParams.set('create-file', '')
-  url.searchParams.set('name', 'test')
-  url.searchParams.set('units', 'mm')
-  url.searchParams.set('code', btoa('extrusionDistance = 12'))
-  url.searchParams.set('ask-open-desktop', '')
-  renderer.hash = url.pathname + url.search
-  await page.evaluate(
-    (href) => history.replaceState(null, '', href),
-    renderer.href
-  )
+async function launchWithQuery(page: Page, params: Record<string, string>) {
+  // Electron keeps its route in the hash. Reload so only startup reads it.
+  await page.evaluate((params) => {
+    const renderer = new URL(location.href)
+    const route = window.electron
+      ? new URL(renderer.hash.slice(1), renderer)
+      : renderer
+    for (const [key, value] of Object.entries(params))
+      route.searchParams.set(key, value)
+    if (window.electron) renderer.hash = route.pathname + route.search
+    history.replaceState(null, '', renderer.href)
+  }, params)
   await page.reload()
+}
+
+function launchImportCommand(page: Page) {
+  return launchWithQuery(page, {
+    'create-file': '',
+    name: 'test',
+    units: 'mm',
+    code: btoa('extrusionDistance = 12'),
+    'ask-open-desktop': '',
+  })
 }
 
 test(
@@ -100,7 +107,7 @@ test(
 )
 
 test.describe('Command bar tests', { tag: '@desktop' }, () => {
-  test('Mod+K from the code editor can change a setting through the composer', async ({
+  test('Mod+K from the code editor can change a setting through the command palette', async ({
     page,
     editor,
   }) => {
@@ -111,12 +118,12 @@ test.describe('Command bar tests', { tag: '@desktop' }, () => {
     await expect(editor.codeContent).toBeFocused()
     await page.keyboard.press('ControlOrMeta+k')
 
-    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
-    await expect(prompt).toBeFocused()
-    await prompt.fill('theme')
-    const themeOption = page
-      .getByRole('listbox', { name: 'Command completions' })
-      .getByRole('option', { name: /theme/i })
+    const search = page.getByPlaceholder('Search commands')
+    await expect(search).toBeFocused()
+    await search.fill('theme')
+    const themeOption = page.getByRole('option', {
+      name: 'Settings · app · theme',
+    })
     await expect(themeOption).toBeVisible()
     await themeOption.click()
     const themeInput = page.getByPlaceholder('dark')
@@ -458,7 +465,7 @@ export exported = 2`,
     homePage,
     cmdBar,
   }) => {
-    await page.goto(`${page.url()}/?cmd=app.theme&groupId=settings`)
+    await launchWithQuery(page, { cmd: 'app.theme', groupId: 'settings' })
     await homePage.expectState({
       projectCards: [],
       sortBy: 'last-modified-desc',
@@ -480,7 +487,7 @@ export exported = 2`,
     'Command palette can be opened via query parameter - web',
     { tag: '@web' },
     async ({ page, cmdBar }) => {
-      await page.goto(`${page.url()}/?cmd=app.theme&groupId=settings`)
+      await launchWithQuery(page, { cmd: 'app.theme', groupId: 'settings' })
       await expect(page).toHaveURL(
         (url) =>
           !url.searchParams.has('cmd') && !url.searchParams.has('groupId'),

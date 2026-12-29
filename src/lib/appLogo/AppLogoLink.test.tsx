@@ -1,6 +1,6 @@
 import { testNavigation, TestView } from '@src/test-setup/navigation'
 import { AppLogoLink } from '@src/lib/appLogo/AppLogoLink'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 

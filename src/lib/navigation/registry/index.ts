@@ -7,7 +7,8 @@ import {
   type BrowserBoundary,
 } from '@src/lib/navigation/registry/contract'
 import { urlPersistenceFacet } from '@src/lib/navigation/registry/persistence'
-import { observe } from '@src/registry/inputs'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { observe, observeService } from '@src/registry/inputs'
 
 // Check the assembled extensions before the browser mounts and on plugin changes.
 const checkUrlKeys = factory({
@@ -24,7 +25,8 @@ export default [
   ...(import.meta.env.DEV ? [checkUrlKeys] : []),
   factory({
     key: 'navigation.browser',
-    create: () => {
+    dependencies: { tabs: observeService(workspaceTabsService) },
+    create: ({ tabs }) => {
       const service = createNavigationService()
       const mounted = signal<BrowserBoundary>()
       return {
@@ -42,7 +44,13 @@ export default [
         start: () =>
           effect(() => {
             const boundary = mounted.value
-            if (boundary) return untracked(() => boundary.start(service))
+            if (boundary)
+              return untracked(() =>
+                boundary.start(
+                  service,
+                  () => tabs.current.value?.selection.value
+                )
+              )
           }),
       }
     },

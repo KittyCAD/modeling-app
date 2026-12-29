@@ -16,7 +16,6 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { downloadKclSample } from '@src/lib/kclSamples'
 import { PERSONAL_CLOUD_PROJECT_LIBRARY_ID } from '@src/lib/projectLibraries'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
-import { DEFAULT_WEB_PROJECT_NAME } from '@src/lib/routeLoaders'
 import { err } from '@src/lib/trap'
 import { useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
@@ -30,6 +29,8 @@ export type CreateFileSchemaMethodOptional = Omit<
 > & {
   method?: 'newProject' | 'existingProject'
 }
+
+const DEFAULT_WEB_PROJECT_NAME = 'demo-project'
 
 async function createFreshWebLayoutProject(app: App) {
   await app.projectLibraries.refreshProjects()

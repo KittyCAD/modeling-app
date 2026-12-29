@@ -1,4 +1,4 @@
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { createProjectLibraries } from '@src/lib/projectLibraries/service'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import { projectLibrariesService } from '@src/registry/contracts/projectLibraries'

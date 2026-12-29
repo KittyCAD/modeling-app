@@ -87,6 +87,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 
 const MAX_INLINE_PASTE_LENGTH = 5_000
@@ -574,6 +575,7 @@ export const ZookeeperConversationInput = (
     text: value,
     attachments,
   } = useDraftSnapshot(props.prompt.draft)
+  const missingPaste = useSyncExternalStore(draft.subscribe, draft.missingPaste)
   const setValue = draft.setText
   const setAttachments = draft.setAttachments
   const [dictating, setDictating] = useState(false)
@@ -698,7 +700,8 @@ export const ZookeeperConversationInput = (
       void final
         .then((success) => {
           sending.current = false
-          if (success) submit(draft.text())
+          if (success && draft.attachments() === attachments)
+            submit(draft.text())
         })
         .catch(reportRejection)
       return
@@ -756,7 +759,7 @@ export const ZookeeperConversationInput = (
     existingNames: string[]
   ): string => {
     if (!existingNames.includes(name)) return name
-    const dotIndex = name.lastIndexOf('.')
+    const dotIndex = fileNameHasExtension(name) ? name.lastIndexOf('.') : -1
     const base = dotIndex !== -1 ? name.slice(0, dotIndex) : name
     const ext = dotIndex !== -1 ? name.slice(dotIndex) : ''
     let i = 1
@@ -1074,6 +1077,25 @@ export const ZookeeperConversationInput = (
             onPaste={handlePaste}
             className="w-full shrink-0 resize-none overflow-auto border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
           ></textarea>
+          {missingPaste ? (
+            <div role="alert" className="flex items-center gap-2 text-xs">
+              <span>
+                Pasted text was not restored. Paste it again before sending.
+              </span>
+              <button
+                type="button"
+                className="underline"
+                aria-label="Dismiss pasted text warning"
+                onClick={draft.dismissMissingPaste}
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : attachments.some((item) => item.isPastedText) ? (
+            <p className="text-xs text-2">
+              Reloading removes pasted text attachments.
+            </p>
+          ) : null}
           {attachments.length > 0 && (
             <div
               className={`${styles.attachments} flex max-h-32 flex-wrap gap-1 overflow-y-auto py-1`}
@@ -1095,7 +1117,11 @@ export const ZookeeperConversationInput = (
                   </ZookeeperAttachment>
                   <button
                     type="button"
-                    onClick={() => onRemoveAttachment(index)}
+                    onClick={(event) => {
+                      onRemoveAttachment(index)
+                      // Keep keyboard users in the draft without opening a touch keyboard.
+                      if (event.detail === 0) refDiv.current?.focus()
+                    }}
                     className="group absolute right-0 top-0 m-0 flex h-6 w-6 items-center justify-center rounded-sm border-none bg-transparent p-0 hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-appForeground"
                     aria-label={
                       isImageMimetype(file.type)

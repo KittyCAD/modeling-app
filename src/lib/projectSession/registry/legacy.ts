@@ -10,7 +10,7 @@ import { getProjectInfo, writeProjectThumbnailFile } from '@src/lib/desktop'
 import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
 import { openProjectFile } from '@src/lib/navigation/selection'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { observations as routerObservations } from '@src/lib/navigation/registry/contract'
 import { observations as settingsObservations } from '@src/registry/contracts/settings'
 
@@ -260,8 +260,7 @@ export const projectSessionExtension = defineFactory({
         await openProjectFile(
           router,
           addressForProjectDirectory(root),
-          file ?? undefined,
-          options.subRoute
+          file ?? undefined
         )
       },
       rename: async (source, destination) => {

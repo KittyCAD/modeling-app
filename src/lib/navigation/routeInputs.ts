@@ -3,7 +3,7 @@ import {
   buildDialogReturnUrl,
   PATHS,
   projectRoute,
-} from '@src/lib/routePaths'
+} from '@src/lib/navigation/paths'
 import { reportRejection } from '@src/lib/trap'
 import { shellAddress } from '@src/lib/navigation/selection'
 import type { LaunchInstruction } from '@src/lib/navigation/registry/launch'
@@ -22,12 +22,16 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 
 export function useAuthEntry() {
-  const { entry, navigate } = useNavigation()
+  const { entry, navigate, externalLink } = useNavigation()
   return useMemo(() => {
     const auth = authEntry(entry, window.location.origin)
+    const link = externalLink(generateSignInUrl(auth.callback))
     return {
       ...auth,
-      signInUrl: generateSignInUrl(auth.callback),
+      signInUrl: link.href,
+      leaveForSignIn: () => {
+        window.location.href = link.depart()
+      },
       finish: () => navigate(auth.returnTo, { replace: true }),
       signIn: (restart = false) => {
         const params = new URLSearchParams({ callbackUrl: auth.callback })
@@ -40,7 +44,7 @@ export function useAuthEntry() {
         })
       },
     }
-  }, [entry, navigate])
+  }, [entry, navigate, externalLink])
 }
 
 export function useDesktopHandoff() {

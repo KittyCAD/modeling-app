@@ -4,7 +4,7 @@ import { openTelemetry } from '@src/lib/navigation/selection'
 import { openSettings } from '@src/lib/settings/navigation'
 
 import type { Command } from '@src/lib/commandTypes'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 
 export function createRouteCommands(
   router: RouterRegistryService,

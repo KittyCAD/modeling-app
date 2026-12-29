@@ -10,11 +10,11 @@ The element found at the top (yay descriptive names!) of our interfaces. It is u
 
 ## Status Bar
 
-The element found at the bottom of our interfaces. It is used to get information about where you are and what you're doing in the application at the moment.
+The row below the Tabs that shows the current Workspace context and its controls.
 
 ### Project status bar
 
-Information shared across the project's editor views, such as application updates and the current environment.
+The status bar in a [Tab](#tab) with an open project. When a file is selected, it shows that file’s [diagnostics](#diagnostic), even when an Area is locked to a different file.
 
 ### Modeling view status bar
 
@@ -88,7 +88,13 @@ A tree of [Splits](#splits) and [Area placements](#area-placement) that describe
 
 ## Areas
 
-An Area displays one part of the interface, such as Project Files or the Code Editor. Its scope determines which context it uses. When the user switches files in the same project, Project Files keeps its project and the [Editor-bound Area](#editor-bound-area) follows the new file.
+An Area displays one part of the interface, such as Project Files or [Text Editor](#code-editor). Its scope determines which context it uses. When the user switches files in the same project, Project Files keeps its project and unlocked [Editor-bound Areas](#editor-bound-area) follow the new file.
+
+## Area capability
+
+A task an [Area](#areas) type offers to handle when its requirements are met. For example, Text Editor can help fix a problem in an editable file even when the Workspace has no Text Editor [placement](#area-placement).
+
+**Related:** An [Editor capability](#editor-capability) belongs to the document. An Area capability describes what a user can do through an Area.
 
 ## Area placement
 
@@ -132,9 +138,11 @@ An Area showing the operations used in the CAD assembly. You can think of it as 
 
 ## Code Editor
 
-An Area housing a code editor for our underlying language for CAD, called [KCL](https://zoo.dev/docs/kcl-book/intro.html). From here you can edit the model directly, and often use features that we are still developing "point & click" workflows for within the Scene.
+The [Editor-bound Area](#editor-bound-area) where users edit source text, including [KCL](https://zoo.dev/docs/kcl-book/intro.html) and SVG. It can select the location of a [diagnostic](#diagnostic) for editing.
 
-**Related:** [Editor](#editor) names the live buffer object in the tabbed editor system; [Editor-bound Area](#editor-bound-area) names a component that displays it. The Code Area supplies that system's CodeMirror interface. These concepts distinguish the buffer and its display from the Code Editor Area. The [Editors pane](#editors-pane) groups these editors into tabs.
+**Also called:** Text Editor in the Area picker and [Fix in](#fix-in) menu.
+
+**Related:** The [Editor](#editor) holds the working text. The [Editors pane](#editors-pane) groups presentations into tabs.
 
 ## Zookeeper
 
@@ -174,11 +182,13 @@ A visual purpose, such as primary text or a secondary surface, whose color is re
 
 ## Editor
 
-A live text buffer managed by the editors service. An editor has a stable identity, optional source path, working contents, and undo history. Multiple Editor Area groups can display it with independent selections. It survives changes to the component displaying it and closes with its project or an explicit close action. Multiple editors can refer to the same file while retaining independent contents.
+The working document shared by [Areas](#areas) that display it. An Editor holds text and its undo history or read-only binary data, such as a PNG image.
+
+An Editor can have a file path or remain [unnamed](#unnamed-buffer). It keeps its identity across changes of view and closes with its project or by explicit request. Separate Editors can refer to the same file and retain independent contents.
 
 **Also called:** open editor; editor instance.
 
-**Related:** a file can supply its initial contents; a text buffer holds its working contents; an [Editor-bound Area](#editor-bound-area) displays it. The [Code Editor](#code-editor) entry describes a UI Area.
+**Related:** Multiple [Editor Area groups](#editor-area-group) can display the same document with independent selections. [Text Editor](#code-editor) is one such view.
 
 **Search anchors:** `Editor`, `EditorsService` in the [editors contract](lib/editors/registry/contract.ts).
 
@@ -213,11 +223,23 @@ An [Area](#areas) that displays an [Editor](#editor). Code and Modeling can disp
 
 ## Editor capability
 
-A contribution that acquires document behavior for matching editors. Capabilities provide behavior such as persistence or collaboration independently of how the document is displayed. Applicability can depend on the source path, contents, language classification, or a wildcard.
+Behavior that applies to a matching [Editor](#editor) independently of how the document is displayed. Saving a document is one example.
 
 **Related:** [Editor](#editor) receives the behavior; [Editor language classification](#editor-language-classification) helps determine applicability; [Editor-bound Area](#editor-bound-area) determines the component displaying the buffer.
 
-**Search anchors:** `EditorCapability`, `editorCapabilityValueSpec` in the [editors contract](lib/editors/registry/contract.ts); `EditorMatcher` and `matchesEditor` in [matching.ts](lib/editors/matching.ts).
+**Search anchors:** `EditorCapability`, `editorCapabilityFacet` in the [editors contract](lib/editors/registry/contract.ts); `EditorMatcher` and `matchesEditor` in [matching.ts](lib/editors/matching.ts).
+
+## Diagnostic
+
+An error, warning or informational message about a file. It can identify a range of source text, point into an imported file or apply to the whole file.
+
+**Related:** [Fix in](#fix-in) lets the user choose where to address a diagnostic.
+
+## Fix in
+
+The menu for choosing an [Area](#areas) that can help resolve a file's [diagnostics](#diagnostic). A choice can take the user to the affected text or prepare a request for help in [Zookeeper](#zookeeper).
+
+**Related:** Offering to resolve diagnostics is an [Area capability](#area-capability). An Area can show a diagnostic even when it cannot help resolve it.
 
 ## Result freshness
 

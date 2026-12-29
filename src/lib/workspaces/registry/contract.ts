@@ -1,3 +1,4 @@
+import type { ProblemFixer } from '@src/lib/editorProblems/registry/contract'
 import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
@@ -41,6 +42,7 @@ export type AreaContribution =
   | {
       scope: 'project'
       zookeeper?: AreaAutomation
+      fixer?: ProblemFixer
       id: string
       label: string
       icon: CustomIconName

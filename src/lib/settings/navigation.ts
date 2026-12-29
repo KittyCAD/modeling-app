@@ -1,4 +1,4 @@
-import { dialogs, buildDialogUrl, PATHS } from '@src/lib/routePaths'
+import { dialogs, buildDialogUrl, PATHS } from '@src/lib/navigation/paths'
 import type { EntryField } from '@src/lib/navigation/registry/persistence'
 import { selectionEntry, shellAddress } from '@src/lib/navigation/selection'
 import * as Schema from 'effect/Schema'

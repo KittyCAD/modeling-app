@@ -5,7 +5,7 @@ import {
   VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM,
 } from '@src/lib/constants'
 import type { Address } from '@src/lib/navigation/desktop'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 
 export function generateSignInUrl(callbackUrl: string) {

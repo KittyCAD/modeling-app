@@ -9,7 +9,7 @@ import {
 import { type FactoryDraft, partsOf } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import { jobNavigation } from '@src/lib/manufacturing/navigation'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { reportRejection } from '@src/lib/trap'
 import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'

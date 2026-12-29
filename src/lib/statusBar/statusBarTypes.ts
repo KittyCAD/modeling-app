@@ -1,3 +1,4 @@
+import type { StatusContext } from '@src/lib/workspaces/WorkspaceStatus'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { TooltipProps } from '@src/components/Tooltip'
 
@@ -35,6 +36,6 @@ export type StatusBarItemType = {
         }
     ))
   | {
-      component: React.FC
+      component: React.FC<{ workspace?: StatusContext }>
     }
 )

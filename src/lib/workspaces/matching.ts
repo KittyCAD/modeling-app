@@ -32,6 +32,7 @@ export interface WorkspaceCandidate {
 
 const globalOrder = [
   'home.dashboard',
+  'home.library',
   'design',
   'manufacture',
   'api',

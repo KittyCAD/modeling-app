@@ -1,3 +1,6 @@
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { EditorState } from '@codemirror/state'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import {
   recentChatsArea,
@@ -215,6 +218,7 @@ function createController(
   const controller = {
     hasPendingWork,
     currentConversationId: signal(undefined),
+    conversationIds: signal([]),
     dispose,
     projectPath,
     rebindEditor,
@@ -729,6 +733,82 @@ it.each([true, false])(
   }
 )
 
+it.each([false, true])(
+  'remembers the chosen saved chat after releasing a project connection (busy: %s)',
+  async (busy) => {
+    await using registry = new Registry()
+    await registry.configure([zookeeperRuntimeRegistryItem])
+    const sessions = registry.required(projectConnectionsService)
+    const opening = {}
+    const path = '/bracket'
+    const chat = createController(path)
+    const selected = signal<string | undefined>('chosen')
+    const history = signal(['chosen', 'latest'])
+    const start = vi.fn((_: ZookeeperSessionControllerDependencies) => ({
+      ...chat.controller,
+      currentConversationId: selected,
+      conversationIds: history,
+    }))
+    async function visit(
+      identity: object,
+      initialConversationId?: string | null
+    ) {
+      const lifetime = new AbortController()
+      await sessions.connect(
+        {
+          projectReference: { path },
+          projectHost: { identity: () => identity },
+          initialConversationId,
+        } as Extract<
+          ZookeeperSessionControllerDependencies,
+          { projectHost: unknown }
+        >,
+        start,
+        lifetime.signal,
+        () => () => {}
+      )
+      return lifetime
+    }
+    chat.hasPendingWork.value = busy
+    const first = await visit(opening)
+    first.abort()
+    if (busy) {
+      await Promise.resolve()
+      expect(chat.dispose).not.toHaveBeenCalled()
+      chat.hasPendingWork.value = false
+    }
+    await vi.waitFor(() => expect(chat.dispose).toHaveBeenCalledOnce())
+    const returned = await visit(opening)
+    expect(start.mock.lastCall?.[0]).toMatchObject({
+      resumeConversationId: 'chosen',
+    })
+    // A brief visit can end before the history read completes.
+    selected.value = undefined
+    history.value = []
+    returned.abort()
+    await Promise.resolve()
+    const again = await visit(opening)
+    expect(start.mock.lastCall?.[0]).toMatchObject({
+      resumeConversationId: 'chosen',
+    })
+    selected.value = 'chosen'
+    history.value = ['chosen', 'latest']
+    again.abort()
+    await Promise.resolve()
+    const reopened = await visit({})
+    expect(start.mock.lastCall?.[0]).not.toMatchObject({
+      resumeConversationId: 'chosen',
+    })
+    reopened.abort()
+    await Promise.resolve()
+    sessions.clear()
+    await visit(opening)
+    expect(start.mock.lastCall?.[0]).not.toMatchObject({
+      resumeConversationId: 'chosen',
+    })
+  }
+)
+
 it('lists a new project in Recent Chats while its turn continues away from the tab', async () => {
   await using registry = new Registry()
   await registry.configure([zookeeperRuntimeRegistryItem, recentChatsArea])
@@ -1023,9 +1103,69 @@ it('reveals the current chat locally and waits for the destination controller wh
   }
 })
 
-it('reads saved chat metadata for other projects when the shell opens directly', async () => {
+it.each([5, 50])(
+  'defers all %i cloud manifests until a chat list opens and shares reads across views',
+  async (count) => {
+    const { services } = createServices()
+    const gate = Promise.withResolvers<string>()
+    const read = vi.fn((_id: string) => gate.promise)
+    const projects = Array.from({ length: count }, (_, index) => {
+      const id = String(index)
+      return {
+        id,
+        name: id,
+        source: 'remote' as const,
+        status: 'cloud-only' as const,
+        readWriteAccess: true,
+        projectPath: '/cloud/' + id,
+        remoteProjectId: id,
+        readProjectSettings: async () => ({ contents: await read(id) }),
+      }
+    })
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ items: [], next_page: null }))
+    try {
+      await using registry = new Registry()
+      await registry.configure([
+        zookeeperRuntimeRegistryItem,
+        homeComposerHandoff,
+        recentChatsArea,
+        provide(authService, {
+          ...services.auth.value,
+          user: signal({ id: 'account' }),
+        } as AuthRegistryService),
+        provide(fileOperationsService, services.fileOperations.value),
+        contribute(homeProjectEntriesFacet, () => projects),
+      ])
+      const history = registry.required(zookeeperHomeService).history!
+      expect(read).not.toHaveBeenCalled()
+      const close = history.observeProjects()
+      const closeSecond = history.observeProjects()
+      expect(read).toHaveBeenCalledTimes(4)
+      close()
+      closeSecond()
+      gate.resolve('title = "Cloud"')
+      await vi.waitFor(() => expect(history.discovering.value).toBe(false))
+      expect(read).toHaveBeenCalledTimes(4)
+      const stop = history.observeProjects()
+      await vi.waitFor(() => expect(history.discovering.value).toBe(false))
+      expect(read.mock.calls.map(([id]) => id)).toEqual(
+        projects.map(({ id }) => id)
+      )
+      stop()
+      const closeCached = history.observeProjects()
+      expect(read).toHaveBeenCalledTimes(count)
+      closeCached()
+    } finally {
+      fetch.mockRestore()
+    }
+  }
+)
+
+it('reads saved chat metadata for other projects when the drawer requests it in a directly opened shell', async () => {
   const { services } = createServices()
-  const readProjectSettings = vi.fn(async () => '')
+  const readProjectSettings = vi.fn(async () => ({ contents: '' }))
   const registry = new Registry()
   const fetch = vi
     .spyOn(globalThis, 'fetch')
@@ -1049,7 +1189,12 @@ it('reads saved chat metadata for other projects when the shell opens directly',
         { ...second, readProjectSettings },
       ]),
     ])
+    expect(readProjectSettings).not.toHaveBeenCalled()
+    const stop = registry
+      .required(zookeeperHomeService)
+      .history!.observeProjects()
     expect(readProjectSettings).toHaveBeenCalledOnce()
+    stop()
   } finally {
     await registry.dispose()
     fetch.mockRestore()
@@ -2020,4 +2165,76 @@ it('reveals project chat, protects an unsent first draft and reports declined se
   expect(stale.ask('Help')).toBeInstanceOf(Error)
   expect(sendOrQueue).toHaveBeenCalledTimes(2)
   close()
+})
+
+it('appends the selected file problems to the attached project draft without sending', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  await using registry = new Registry()
+  const { open, prompts, sessions, controller, project, sendOrQueue } =
+    await homePromptFixture(registry)
+  const opening = open()
+  const path = project.path + '/main.kcl'
+  const detach = prompts.attach(controller, opening, () => path)
+  const key = firstPromptKey(project.path)
+  sessions.setActiveKey(key)
+  const draft = registry.required(composerDraftService).current.peek().get(key)
+  draft.setText('Keep the dimensions')
+  const area = registry
+    .get(workspaceAreasFacet)
+    .find((item) => item.id === 'ttc')
+  if (area?.scope !== 'project' || !area.fixer?.text)
+    throw new Error('Missing project fixer')
+  const group = {
+    editor: {
+      src: signal(path),
+      state: EditorState.create({ doc: 'abc\nbad' }),
+    },
+  } as EditorAreaGroup
+  const request = {
+    opening,
+    group,
+    signal: opening.signal,
+    problems: [
+      { severity: 'error' as const, from: 4, to: 7, message: 'Invalid size' },
+      { severity: 'warning' as const, from: 1, to: 2, message: 'Unused' },
+    ],
+  }
+  expect(area.fixer.text.available?.(opening, group)).toBe(true)
+  expect(area.fixer.text.fix(request)).toBeUndefined()
+  expect(draft.text()).toBe(
+    'Keep the dimensions\n\nPlease fix these problems in main.kcl.\n- error at 2:1 - Invalid size\n- warning at 1:2 - Unused'
+  )
+  expect(
+    area.fixer.text.fix({
+      ...request,
+      problems: [
+        {
+          ...request.problems[0],
+          origin: {
+            path: project.path + '/parts/broken.kcl',
+            doc: EditorState.create({ doc: 'a\nb\ninvalid' }).doc,
+            from: 5,
+            to: 7,
+          },
+        },
+      ],
+    })
+  ).toBeUndefined()
+  expect(draft.text()).toContain('error at parts/broken.kcl:3:2 - Invalid size')
+  expect(area.fixer.actionLabel).toBe('Ask Zookeeper')
+  expect(area.fixer.binary?.available?.(opening)).toBe(true)
+  const before = draft.text()
+  const image = {
+    path: project.path + '/parts/broken.png',
+    message: 'PNG is incomplete.',
+    severity: 'error' as const,
+  }
+  expect(area.fixer.binary?.fix(opening, image)).toBeUndefined()
+  expect(draft.text()).toBe(
+    before +
+      '\n\nPlease investigate why parts/broken.png could not be decoded and suggest how to recover it. Preserve the original file.\n- error - PNG is incomplete.'
+  )
+  detach()
+  expect(area.fixer.text.fix(request)).toBeInstanceOf(Error)
+  expect(sendOrQueue).not.toHaveBeenCalled()
 })

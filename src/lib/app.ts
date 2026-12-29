@@ -1,5 +1,5 @@
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { routerService } from '@src/lib/navigation/registry/contract'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { computed, effect, type Signal, signal } from '@preact/signals-core'

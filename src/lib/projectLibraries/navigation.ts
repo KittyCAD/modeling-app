@@ -1,5 +1,5 @@
 import { libraryView } from '@src/lib/workspaces/presets'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { globalNavigation } from '@src/lib/workspaces/globalNavigation'
 import type { Selection } from '@src/lib/navigation/selection'
 

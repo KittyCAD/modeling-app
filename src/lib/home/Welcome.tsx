@@ -10,6 +10,7 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
 import { keymapService } from '@src/registry/contracts/keymap'
 import { useMemo } from 'react'
+import HomeInvitation from '@src/lib/home/HomeInvitation'
 import { useHomeLibraries } from '@src/lib/home/useHomeLibraries'
 import { librarySearch } from '@src/lib/home/librarySearch'
 export default function Welcome() {
@@ -36,6 +37,9 @@ export default function Welcome() {
         className="flex min-h-full flex-col justify-between gap-6"
       >
         <ul className="flex flex-col gap-1">
+          <li className="contents">
+            <HomeInvitation />
+          </li>
           <li className="contents">
             <ActionButton
               variant="primary"

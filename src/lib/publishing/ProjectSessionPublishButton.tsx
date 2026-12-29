@@ -3,7 +3,7 @@ import { useIsOffline } from '@src/hooks/network/useIsOffline'
 import { useProjectStatus } from '@src/hooks/useProjectStatus'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type {
   OpenProjectSession,
   ProjectSessionService,

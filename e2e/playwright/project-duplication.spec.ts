@@ -1,5 +1,5 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import {
   installPausedClock,
   navigateToAppRoute,

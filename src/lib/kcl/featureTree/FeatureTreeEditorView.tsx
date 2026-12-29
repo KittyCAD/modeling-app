@@ -42,18 +42,17 @@ export function FeatureTreeEditorView({
       className="min-h-0 min-w-0 flex-1 overflow-auto p-3"
     >
       {parse && <ParseFailureNotice {...parse} />}
-      {state?.error && !parse && (
-        <p role="status" className="mb-2 text-sm">
-          {state.error.message}
-        </p>
-      )}
       {state?.running && (
         <p role="status" className="mb-2 text-sm">
           Updating feature tree…
         </p>
       )}
       {operations && (
-        <FeatureTreeRows operations={operations} code={state.code} />
+        <FeatureTreeRows
+          program={state.program}
+          operations={operations}
+          code={state.code}
+        />
       )}
       {!context.modelingOpen.value && (
         <button

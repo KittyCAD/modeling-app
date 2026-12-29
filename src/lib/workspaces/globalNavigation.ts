@@ -24,7 +24,7 @@ export function globalNavigation(
 export function resolveGlobalResource(
   params: URLSearchParams,
   readers: readonly Navigation[],
-  fallback: string,
+  fallback: () => string | undefined,
   available: (workspace: string) => boolean
 ): GlobalResource | undefined {
   const matches = readers.flatMap((reader) => {
@@ -43,7 +43,7 @@ export function resolveGlobalResource(
     kind: 'unavailable',
     id: null,
     label: 'Unavailable resource',
-    defaultWorkspace: fallback,
+    defaultWorkspace: fallback() ?? resource.defaultWorkspace,
     problem,
   }
 }

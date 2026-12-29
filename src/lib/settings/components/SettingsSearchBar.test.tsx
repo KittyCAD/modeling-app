@@ -1,3 +1,4 @@
+import { projectScope } from '@src/lib/projectSession/registry/projectScope'
 import {
   testNavigation,
   TestView,
@@ -5,6 +6,7 @@ import {
 } from '@src/test-setup/navigation'
 import { SettingsNavigation } from '@src/lib/settings/SettingsNavigation'
 import { signal } from '@preact/signals-core'
+import { AllKeybindingsFields } from '@src/lib/settings/components/AllKeybindingsFields'
 import { PluginsList } from '@src/lib/settings/components/PluginList'
 import { SettingsSearchBar } from '@src/lib/settings/components/SettingsSearchBar'
 import { createSettings } from '@src/lib/settings/initialSettings'
@@ -12,6 +14,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Registry } from 'plankton'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { provideKeymapItem } from '@src/registry/contracts/keymap'
 import { settingsFacet } from '@src/registry/contracts/settings'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -45,20 +48,53 @@ afterEach(async () => {
   await registry?.dispose()
 })
 
-it.each([
-  ['/local/:id', '/local/legacy'],
-  ['/local/:path', '/local/%2Fprojects%2Fpart'],
-  ['/project/:id', '/project/cloud-id'],
-])(
+it('lets Settings search take focus while a shortcut edit is pending', async () => {
+  registry = new Registry()
+  await registry.configure([
+    provideKeymapItem({
+      id: 'arc',
+      command: 'arc',
+      title: 'Arc',
+      source: 'Test',
+      keystrokes: ['a'],
+      when: ['code-editor-not-focused'],
+    }),
+  ])
+  router = testNavigation([
+    {
+      path: '*',
+      element: (
+        <SettingsNavigation>
+          <SettingsSearchBar hasOpenProject />
+          <AllKeybindingsFields />
+        </SettingsNavigation>
+      ),
+    },
+  ])
+  render(<TestView router={router} />)
+  const user = userEvent.setup()
+  const key = screen.getByRole('button', { name: 'A' })
+  await user.click(key)
+  await user.keyboard('v')
+  const search = screen.getByRole('combobox', { name: 'Search settings' })
+  await user.type(search, 'line')
+  expect(search).toHaveValue('line')
+  expect(key).toHaveTextContent(/^V$/)
+  await user.click(
+    screen.getByRole('button', { name: 'Cancel keybinding edit' })
+  )
+  expect(key).toHaveTextContent(/^A$/)
+})
+
+it.each(['/local/legacy', '/local/%2Fprojects%2Fpart', '/project/cloud-id'])(
   'keeps project options and editor state when searching settings under %s',
-  async (route, base) => {
+  async (base) => {
     registry = new Registry()
-    const load = vi.fn(() => null)
+    const load = vi.fn()
     router = testNavigation(
       [
         {
-          path: route,
-          loader: load,
+          scope: projectScope,
           element: (
             <>
               <input aria-label="Editor draft" defaultValue="saved code" />
@@ -75,6 +111,7 @@ it.each([
         },
       ],
       {
+        loadProject: load,
         initialEntries: [`${base}?pool=existing&tag=one&tag=two&settings=user`],
       }
     )

@@ -1,3 +1,4 @@
+import type { ProblemFixer } from '@src/lib/editorProblems/registry/contract'
 import type { AreaConfig } from '@src/lib/workspaces/layout'
 import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { CustomIconName } from '@src/components/CustomIcon'
@@ -131,10 +132,9 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  fixer?: ProblemFixer
   /** Rendered when no compatible project or file is bound. */
   Unbound?: ComponentType
-  /** A compact action that stays available when the primary Area collapses. */
-  Indicator?: ComponentType<{ instance: EditorAreaGroup; reveal: () => void }>
   zookeeper?: AreaAutomation
   enabled?: () => boolean
   focusPriority?: number

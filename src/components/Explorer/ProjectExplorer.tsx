@@ -48,11 +48,12 @@ import {
   desktopSafePathSplit,
   fileNameHasExtension,
   getParentAbsolutePath,
+  getVersionedCreoExtensionWithPeriod,
   joinOSPaths,
   normalizeFilesystemPathForComparison,
-  PATHS,
   parentPathRelativeToApplicationDirectory,
 } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import type { MaybePressOrBlur } from '@src/lib/types'
@@ -1218,6 +1219,12 @@ export function ProjectExplorerTree({
             setIsRenaming(false)
             setFakeRow(null)
             if (!event) {
+              // Wait for the input to unmount so blur won't submit the edit.
+              queueMicrotask(() => {
+                if (document.activeElement === document.body) {
+                  fileExplorerContainer.current?.focus()
+                }
+              })
               return
             }
             const requestedName = String(
@@ -1333,12 +1340,15 @@ export function ProjectExplorerTree({
                 )
               }
             } else {
-              // Respect a user-typed extension otherwise assume the file is KCL.
+              // Keep the original extension when the user omits it.
               const fileName =
                 fileNameHasExtension(requestedName) ||
                 requestedName.startsWith('.')
                   ? requestedName
-                  : requestedName + FILE_EXT
+                  : requestedName +
+                    (getVersionedCreoExtensionWithPeriod(name) ||
+                      fsZds.extname(name) ||
+                      FILE_EXT)
               const requestedAbsoluteFilePathWithExtension = joinOSPaths(
                 getParentAbsolutePath(row.path),
                 name

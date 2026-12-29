@@ -1,20 +1,70 @@
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import type { createGlobalWorkspace } from '@src/lib/workspaces/globalWorkspace'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useLayoutEffect } from 'react'
+import { ScopeLabel } from '@src/lib/statusBar/StatusBar'
+import { selectedResource } from '@src/lib/workspaces/tabs'
+import type { WorkspaceShellInputs } from '@src/lib/workspaces/registry/shellInputs'
+import type { WorkspaceController } from '@src/lib/workspaces/registry/tabScopes'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import { PATHS } from '@src/lib/routePaths'
+import { PATHS } from '@src/lib/navigation/paths'
 import { Link } from '@src/lib/navigation/NavigationView'
 
-export function GlobalWorkspace({
+export function globalWorkspaceController(
+  controller: ReturnType<typeof createGlobalWorkspace>,
+  inputs: WorkspaceShellInputs
+): WorkspaceController {
+  return {
+    connect: controller.connect,
+    read() {
+      const screen = controller.screen.value
+      const view = screen?.kind === 'workspace' ? screen : undefined
+      const resource = selectedResource(controller.tabs)
+      return {
+        header: {
+          selection: view?.selection,
+          workspace:
+            view?.tabId && view.arrangement
+              ? {
+                  tabId: view.tabId,
+                  arrangement: view.arrangement,
+                  areas: controller.areas.value,
+                  companions: controller.companions.value,
+                }
+              : undefined,
+          scopes: view ? ['global'] : [],
+          leading: view
+            ? [
+                {
+                  id: 'global-context',
+                  arrangement: {
+                    label: resource?.label ?? 'Global',
+                    icon: 'globe',
+                  },
+                  component: () => <ScopeLabel resource={resource?.label} />,
+                },
+              ]
+            : [],
+        },
+        // Home and projects must share one selection signal to animate between them.
+        content: (
+          <GlobalWorkspace controller={controller} tabs={inputs.tabs.value} />
+        ),
+      }
+    },
+  }
+}
+
+function GlobalWorkspace({
   controller,
+  tabs,
 }: {
   controller: ReturnType<typeof createGlobalWorkspace>
+  tabs: WorkspaceShellInputs['tabs']['value']
 }) {
   useSignals()
-  useLayoutEffect(() => controller.connect(), [controller])
   const screen = controller.screen.value
   if (!screen) return <p role="status">No compatible Workspace is available.</p>
+  if (screen.kind === 'loading') return <p role="status">Loading workspace…</p>
   if (screen.kind === 'empty')
     return (
       <main className="grid flex-1 place-items-center">
@@ -54,8 +104,8 @@ export function GlobalWorkspace({
           scope: 'global',
         }}
         areas={controller.areas.value}
-        tabs={controller.tabs.value}
-        selection={controller.tabs.value.selection}
+        tabs={tabs}
+        selection={tabs?.selection}
         companions={controller.companions.value}
         arrangement={arrangement}
         layout={layout}

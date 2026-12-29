@@ -48,6 +48,7 @@ export function StatusBar({
           render={(item, side) => (
             <StatusBarItem
               {...item}
+              workspace={workspace}
               position={side === 'start' ? 'left' : 'right'}
             />
           )}
@@ -114,6 +115,7 @@ export function StatusBarFrame({
 
 function StatusBarItem(
   props: StatusBarItemType & {
+    workspace?: StatusContext
     position: 'left' | 'middle' | 'right'
   }
 ) {
@@ -122,7 +124,7 @@ function StatusBarItem(
 
   // If the consumer used `component`, just render that
   if ('component' in props) {
-    return props.component({})
+    return props.component({ workspace: props.workspace })
   }
 
   switch (props.element) {

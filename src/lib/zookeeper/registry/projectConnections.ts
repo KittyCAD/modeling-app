@@ -17,7 +17,7 @@ type Dependencies = Extract<
   ZookeeperSessionControllerDependencies,
   { projectHost: unknown }
 >
-type Binding = Pick<Dependencies, 'projectHost'> & {
+type Binding = Pick<Dependencies, 'projectHost' | 'prepareModelReveal'> & {
   activeGroup?: () => EditorAreaGroup | undefined
 }
 type Inputs = Dependencies &
@@ -34,6 +34,8 @@ function followPresentation(
 ): Binding {
   const host = () => binding.value?.projectHost
   return {
+    prepareModelReveal: (id, busy) =>
+      binding.peek()?.prepareModelReveal?.(id, busy),
     projectHost: {
       isDetached: () => !host() || !host()?.identity(),
       documents: () => host()?.documents?.(),
@@ -59,10 +61,12 @@ interface Connection {
 /** A turn keeps its opening and write lock through the final write. Only presentation callbacks detach on navigation. */
 export function createProjectConnections(
   locks: ProjectWriteLocks,
-  reasoningModes?: ReadonlySignal<Dependencies['reasoningModes']>
+  reasoningModes?: ReadonlySignal<Dependencies['reasoningModes']>,
+  notifications?: Dependencies['notifications']
 ) {
   const entries = signal(new Map<string, Connection>())
   const draining = new Map<string, Promise<void>>()
+  let selections = new WeakMap<object, string>()
   let disposed = false
   let generation = 0
   function close(path: string) {
@@ -75,6 +79,7 @@ export function createProjectConnections(
   }
   function clear() {
     generation++
+    selections = new WeakMap()
     for (const path of entries.peek().keys()) close(path)
   }
   function start(
@@ -82,9 +87,19 @@ export function createProjectConnections(
     create: typeof createZookeeperSessionController,
     retain: () => (() => void) | Error
   ) {
-    const { projectHost, activeGroup, connectCommands, ...persistent } = deps
+    const {
+      projectHost,
+      activeGroup,
+      prepareModelReveal,
+      connectCommands,
+      ...persistent
+    } = deps
     const { path, cloudProjectId } = persistent.projectReference
-    const binding = signal<Binding | undefined>({ projectHost, activeGroup })
+    const binding = signal<Binding | undefined>({
+      projectHost,
+      activeGroup,
+      prepareModelReveal,
+    })
     const opening = projectHost.identity()
     if (!opening) return new Error('The project opening has closed')
     const lease = locks.acquire(path)
@@ -100,7 +115,9 @@ export function createProjectConnections(
       clientCommands = connectCommands?.(() => binding.value)
       controller = create({
         ...persistent,
+        resumeConversationId: selections.get(opening),
         reasoningModes: reasoningModes?.peek(),
+        notifications,
         // The socket can outlive a Tab. Commands resolve the attached host on each request.
         clientCommands,
         ...followPresentation(binding),
@@ -120,8 +137,19 @@ export function createProjectConnections(
           !binding.peek() &&
           !controller.hasPendingWork.peek() &&
           entries.peek().get(path)?.controller === controller
-        )
+        ) {
+          const id = controller.currentConversationId.peek()
+          const history = controller.conversationIds.peek()
+          if (id && history.includes(id)) selections.set(opening, id)
+          // Leave the previous selection intact during a pending history read.
+          else if (
+            id ||
+            history.length ||
+            persistent.initialConversationId !== undefined
+          )
+            selections.delete(opening)
           close(path)
+        }
       })
     })
     const entry: Connection = {
@@ -192,6 +220,7 @@ export function createProjectConnections(
       const binding = {
         projectHost: deps.projectHost,
         activeGroup: deps.activeGroup,
+        prepareModelReveal: deps.prepareModelReveal,
       }
       entry.binding.value = binding
       lifetime.addEventListener(

@@ -1,5 +1,5 @@
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { projectRoute } from '@src/lib/routePaths'
+import { projectRoute } from '@src/lib/navigation/paths'
 import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
@@ -546,6 +546,9 @@ export function createProjectCommands({
         validation: async ({ context, data }) => {
           const projectName = context.argumentsToSubmit.oldName
           const requestedName = data.newName
+          if (!requestedName?.trim()) {
+            return 'Enter a project name.'
+          }
           const target = selectedHomeProjectTarget(projectName, 'rename')
           const titleExists = target
             ? homeProjectDisplayNameExists({

@@ -60,7 +60,6 @@ legFilletRadius = legRadius * 0.9
 legBody = fillet(
   legExtrudedBody,
   radius = legFilletRadius,
-  tangentChain = false,
   edges = [
     {
       sideFaces = [legRegion.tags.circle1, legCapStart]
@@ -110,7 +109,6 @@ hide(earProfile)
 earBody = extrude(earRegion, length = earHeight, tagEnd = $earCapEnd)
   |> fillet(
        radius = earFilletRadius,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [earRegion.tags.circle1, earCapEnd]
@@ -152,7 +150,6 @@ hide(tailProfile)
 tailBody = extrude(tailRegion, length = -tailLength, tagStart = $tailCapStart)
   |> fillet(
        radius = tailFilletRadius,
-       tangentChain = false,
        edges = [
          {
            sideFaces = [tailRegion.tags.circle1, tailCapStart]

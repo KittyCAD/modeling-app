@@ -1,10 +1,11 @@
-import { PATHS } from '@src/lib/paths'
+import { PATHS } from '@src/lib/navigation/paths'
 import {
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   type ProjectLibrarySetting,
 } from '@src/lib/projectLibraries'
 import { ProjectLibrariesSettingInput } from '@src/lib/projectLibraries/settings/ProjectLibrariesSettingInput'
 import type { SettingComponentProps } from '@src/lib/settings/settingsTypes'
+import { libraryView } from '@src/lib/workspaces/presets'
 import { useMemo } from 'react'
 import { Link } from '@src/lib/navigation/NavigationView'
 
@@ -36,7 +37,10 @@ export function ProjectLibrariesSetting({
           ])
         }
       />
-      <Link to={PATHS.HOME} className="text-sm text-2 underline">
+      <Link
+        to={PATHS.HOME + '?workspace=' + libraryView.id}
+        className="text-sm text-2 underline"
+      >
         Manage other libraries on Home.
       </Link>
     </div>
