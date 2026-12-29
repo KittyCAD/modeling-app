@@ -1345,11 +1345,14 @@ impl LanguageServer for Backend {
                         return Ok(None);
                     };
 
-                    let sig = if let Some(detail) = &label_details.detail {
-                        detail.clone()
-                    } else {
-                        String::new()
-                    };
+                    let sig = self
+                        .stdlib_signatures_for_position(&ast, pos)
+                        .signature(&name)
+                        .and_then(|help| help.signatures.into_iter().next())
+                        .and_then(|sig| sig.label.strip_prefix(name.as_str()).map(str::to_owned))
+                        .filter(|detail| detail.starts_with('('))
+                        .or_else(|| label_details.detail.clone())
+                        .unwrap_or_default();
 
                     (sig, docs)
                 };
