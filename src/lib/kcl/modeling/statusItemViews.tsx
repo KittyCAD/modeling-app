@@ -10,6 +10,7 @@ import { SelectionStatusBarItem } from '@src/components/SelectionStatusBarItem'
 import { UnitsMenuView } from '@src/components/UnitsMenuView'
 import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import { viewSceneToolsHost } from '@src/lib/kcl/modeling/sceneToolsHost'
+import { getPatternArtifactForCopyId } from '@src/lang/std/artifactGraph'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { setViewFileUnits } from '@src/lib/kcl/modeling/viewCommands'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -62,18 +63,25 @@ export function SelectionItem({ context }: { context: ModelingViewContext }) {
   const count = active.items.value.length
   const sketch = active.items.value.some((item) => item.kind === 'sketch')
   const ast = scene?.runtime.ast.value
-  const allCompositeSolids =
+  const allBodies =
     count > 0 &&
-    active.items.value.every(
-      (item) =>
-        item.kind === 'model' &&
-        item.value.reference.type === 'solid3d' &&
-        host.artifactGraph.get(item.value.reference.solid3d_id)?.type ===
-          'compositeSolid'
-    )
+    active.items.value.every((item) => {
+      if (item.kind !== 'model' || item.value.reference.type !== 'solid3d')
+        return false
+      const id = item.value.reference.solid3d_id
+      const type = host.artifactGraph.get(id)?.type
+      return (
+        type === 'compositeSolid' ||
+        type === 'path' ||
+        type === 'sweep' ||
+        getPatternArtifactForCopyId(id, host.artifactGraph)?.copyIds.includes(
+          id
+        )
+      )
+    })
   const label = sketch
     ? `${count} sketch ${count === 1 ? 'entity' : 'entities'} selected`
-    : allCompositeSolids
+    : allBodies
       ? `${count} ${count === 1 ? 'body' : 'bodies'}`
       : ast
         ? getSelectionTypeDisplayText(ast, host.selections, host.artifactGraph)
