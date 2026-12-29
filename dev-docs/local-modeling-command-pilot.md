@@ -2,11 +2,17 @@
 
 This draft tests a local Qwen2.5-0.5B model in Studio's Zookeeper panel. It is
 separate from the [KCL-writing pilot](https://github.com/KittyCAD/modeling-app/pull/15475).
+It expands the [four-command core](https://github.com/KittyCAD/modeling-app/pull/17199),
+which is stacked on [model delivery](https://github.com/KittyCAD/modeling-app/pull/17198).
 The request guard narrows eligible native commands from the explicit target and
 value type. The model selects a command from that set and proposes its argument,
 value, and target scope. Studio checks the proposal, resolves the current
 selection, and runs the existing modeling command. The native command updates
 KCL and provides undo. The mini model does not write KCL or choose geometry IDs.
+Each command's model guidance, argument types, target evidence, and selection
+requirements live in one catalog. Shared validation covers common commands;
+Appearance and named KCL parameter edits retain small adapters for their
+distinct native edit flows.
 
 ## Supported work in this draft
 
@@ -116,12 +122,13 @@ or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed Chromium binary.
 
 On one M4 Pro, the expanded synthetic development set produced 52/52 accepted
 supported proposals and 0/31 unsupported suggestions. A second set with new
-phrasing for the added commands produced 25/26 accepted supported proposals and
-0/24 unsupported suggestions. The missed request was `Offset the selected
-construction plane 0.25 in`: the model proposed `0.25 mm`, so the exact-value
-guard rejected it and left the KCL unchanged. Warm model-call latency was about
-1.6 s p50 / 3.2 s p95 on the development set, with 486 / 29 local input/output
-tokens at p50. These are synthetic prompts, not a production accuracy estimate.
+phrasing for the added commands produced 26/26 accepted supported proposals and
+0/24 unsupported suggestions. Constraining the argument schema to catalog
+evidence prevented a plain blue request from becoming a backface edit, and
+explicit unit guidance kept an inch-valued plane offset in inches. Warm
+model-call latency was 1.82 s p50 / 3.54 s p95 on the development set, with
+573 / 37 local input/output tokens at p50. These are synthetic prompts, not a
+production accuracy estimate.
 Removing the guard in an earlier four-command probe caused 36/45 unsupported
 requests to produce a command suggestion, which is why the guarded path remains
 in this draft. See the
