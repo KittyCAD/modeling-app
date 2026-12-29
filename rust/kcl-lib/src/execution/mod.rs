@@ -2284,13 +2284,9 @@ impl ExecutorContext {
     async fn send_execution_boundary(&self, cmd: ModelingCmd) -> Result<(), KclError> {
         // A separate, empty queue keeps these commands outside all modeling batches.
         // Their IDs must not consume or collide with the model's stable artifact IDs.
+        let batch = self.engine_batch.fresh();
         self.engine
-            .send_modeling_cmd(
-                &self.engine_batch.fresh(),
-                uuid::Uuid::new_v4(),
-                SourceRange::synthetic(),
-                &cmd,
-            )
+            .send_modeling_cmd(&batch, uuid::Uuid::new_v4(), SourceRange::synthetic(), &cmd)
             .await
             .map(|_| ())
     }

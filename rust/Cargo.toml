@@ -34,7 +34,7 @@ kittycad = { version = "0.8.0", default-features = false, features = [
   "js",
   "requests",
 ] }
-kittycad-modeling-cmds = { version = "0.2.267", features = [
+kittycad-modeling-cmds = { version = "0.2.274", features = [
   "ts-rs",
   "websocket",
 ] }

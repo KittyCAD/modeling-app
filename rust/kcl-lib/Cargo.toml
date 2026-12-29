@@ -153,7 +153,7 @@ miette = { version = "7.6.0", features = ["fancy"] }
 pretty_assertions = "1.4.1"
 proptest = { workspace = true }
 tempfile = "3.27"
-tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "time"] }
+tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "time", "test-util"] }
 twenty-twenty = "0.8.4"
 walkdir = "2.5.0"
 

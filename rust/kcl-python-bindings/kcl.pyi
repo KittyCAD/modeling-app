@@ -41,6 +41,7 @@ __all__ = [
     "InputFormat3d",
     "InventorImportOptions",
     "KclErrorInfo",
+    "KclExecution",
     "KclSession",
     "NamedView",
     "NxImportOptions",
@@ -101,6 +102,8 @@ __all__ = [
     "parse",
     "parse_code",
     "relevant_file_extensions",
+    "start_kcl_session",
+    "start_kcl_session_code",
 ]
 
 @typing.final
@@ -529,6 +532,27 @@ class KclErrorInfo:
     def text(self) -> builtins.str: ...
 
 @typing.final
+class KclExecution:
+    r"""
+    A submitted KCL execution. Await result() once to take ownership of its session.
+    """
+    async def __aenter__(self) -> KclExecution: ...
+    async def __aexit__(self, exc_type: typing.Optional[typing.Any], exc_value: typing.Optional[typing.Any], traceback: typing.Optional[typing.Any]) -> None: ...
+    async def cancel(self) -> None:
+        r"""
+        Cancel execution and discard any session still owned by this handle.
+        """
+    async def result(self) -> KclSession:
+        r"""
+        Wait for execution and take ownership of the finished session.
+        """
+    async def preview_export(self, max_bytes: builtins.int) -> bytes:
+        r"""
+        Request a 3DM snapshot during execution. Cancelling this wait leaves KCL running.
+        max_bytes caps the uncompressed archive. The result can be a Zstandard frame.
+        """
+
+@typing.final
 class KclSession:
     r"""
     Created after executing a KCL project.
@@ -584,10 +608,16 @@ class KclSession:
         Get 3D files containing this model.
         It is NOT safe to concurrently call methods on this object. Only call one of measure, export, etc at a time.
         """
+    async def preview_export(self, max_bytes: builtins.int) -> bytes:
+        r"""
+        Export the visible bodies on this session as a 3DM preview.
+        `max_bytes` limits the uncompressed archive size. The returned bytes may be a
+        Zstandard frame, identified by the leading bytes `28 B5 2F FD` (hex).
+        """
     async def export_sldprt(self) -> builtins.list[RawFile]:
         r"""
         Export the executed KCL project to a native SolidWorks part.
-        SolidWorks export must be enabled for the authenticated account or organization.
+        SolidWorks export requires remote KCL execution and must be enabled for the account or organization.
         """
 
 @typing.final
@@ -1654,7 +1684,7 @@ async def mock_execute_code(code: builtins.str) -> zooExecOutcome:
     Mock execute the kcl code.
     """
 
-async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None) -> KclSession:
+async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None, progressive_preview: tuple[int, typing.Callable[[], bool], typing.Callable[[bytes | None, str | None], None]] | None = None) -> KclSession:
     r"""
     Execute this KCL project.
     Return an executed KCL project with its connection still available.
@@ -1663,9 +1693,19 @@ async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geom
     `token` and `base_url` override the client environment settings for this session.
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
+    
+    `progressive_preview` is `(max_bytes, claim, publish)`. While the engine interprets KCL,
+    the bindings pass preview requests over the session's existing WebSocket.
+    `max_bytes` caps the uncompressed 3DM size in bytes. Return `True` from `claim()` to request
+    a snapshot when the engine reaches an eligible batch boundary.
+    `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
+    without interrupting execution. A Zstandard frame starts with the bytes `28 B5 2F FD` (hex).
+    Both callbacks run synchronously on a Rust runtime thread with Python attached. Use
+    `loop.call_soon_threadsafe` to hand work to an asyncio event loop. Callback errors are reported through
+    `sys.unraisablehook`.
     """
 
-async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ..., geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None) -> KclSession:
+async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ..., geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None, progressive_preview: tuple[int, typing.Callable[[], bool], typing.Callable[[bytes | None, str | None], None]] | None = None) -> KclSession:
     r"""
     Execute this KCL source code string.
     Return an executed KCL project with its connection still available.
@@ -1674,6 +1714,16 @@ async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ...,
     `token` and `base_url` override the client environment settings for this session.
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
+    
+    `progressive_preview` is `(max_bytes, claim, publish)`. While the engine interprets KCL,
+    the bindings pass preview requests over the session's existing WebSocket.
+    `max_bytes` caps the uncompressed 3DM size in bytes. Return `True` from `claim()` to request
+    a snapshot when the engine reaches an eligible batch boundary.
+    `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
+    without interrupting execution. A Zstandard frame starts with the bytes `28 B5 2F FD` (hex).
+    Both callbacks run synchronously on a Rust runtime thread with Python attached. Use
+    `loop.call_soon_threadsafe` to hand work to an asyncio event loop. Callback errors are reported through
+    `sys.unraisablehook`.
     """
 
 async def parse(path: builtins.str) -> builtins.bool:
@@ -1689,6 +1739,16 @@ def parse_code(code: builtins.str) -> builtins.bool:
 def relevant_file_extensions() -> builtins.list[builtins.str]:
     r"""
     Get the allowed relevant file extensions (imports + kcl).
+    """
+
+async def start_kcl_session(path: builtins.str, *, geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None) -> KclExecution:
+    r"""
+    Submit a KCL project to the engine and return an execution handle.
+    """
+
+async def start_kcl_session_code(code: builtins.str, *, geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None) -> KclExecution:
+    r"""
+    Submit a KCL project to the engine and return an execution handle.
     """
 
 
