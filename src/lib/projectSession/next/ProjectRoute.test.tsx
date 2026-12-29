@@ -75,6 +75,8 @@ import { Setting } from '@src/lib/settings/Setting'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
+import versionControl from '@src/lib/versionControl/registry'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import workspaces, { presets } from '@src/lib/workspaces/registry'
 import {
   navigationFacet,
@@ -2154,6 +2156,42 @@ describe('project screen', () => {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
+  })
+
+  async function renderCloudVersion(versionId: string) {
+    await services.replace(menuEntries, [workspaces, versionControl])
+    const { contents, metadata } = createSession('Bracket').project.peek()
+    const session = services.required(projectSessionService).openProject({
+      contents,
+      metadata,
+      version: {
+        origin: { type: 'cloud', projectId: 'bracket' },
+        versionId,
+        label: versionId,
+        caseSensitive: true,
+        signal: new AbortController().signal,
+      },
+    })
+    await renderFilesPane(
+      session,
+      undefined,
+      `/project/bracket?version=${versionId}`
+    )
+  }
+
+  it('links the Aquarium badge to the published model', async () => {
+    await renderCloudVersion('aquarium')
+    const link = screen.getByRole('link', { name: '@aquarium' })
+    expect(link).toHaveAttribute('href', withSiteBaseURL('/aquarium/bracket'))
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+
+  it('reveals version history from the cloud revision badge', async () => {
+    await renderCloudVersion('v1')
+    fireEvent.click(screen.getByRole('button', { name: '@v1' }))
+    expect(
+      await screen.findByRole('region', { name: 'Version history' })
+    ).toBeVisible()
   })
 
   it('disables sidebar file changes and still opens files in a view-only project', async () => {

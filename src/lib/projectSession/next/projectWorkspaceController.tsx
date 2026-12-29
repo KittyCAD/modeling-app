@@ -6,6 +6,8 @@ import { computed, effect } from '@preact/signals-core'
 import { Spinner } from '@src/components/Spinner'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { AQUARIUM_VERSION } from '@src/lib/constants'
+import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { statusBarTextClasses } from '@src/lib/statusBar/statusBarStyles'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
@@ -30,7 +32,54 @@ function LoadingProject() {
   )
 }
 
-function viewOnlyStatus({ version }: Project): StatusBarItemType {
+function versionBadge({ version }: Project, inputs: WorkspaceShellInputs) {
+  if (!version) return null
+  const label = `@${version.label}`
+  const badge = 'ml-1 rounded px-1.5 py-0.5 text-[11px] leading-4'
+  const plain = <span className={`${badge} status-slate`}>{label}</span>
+  if (version.origin.type !== 'cloud') return plain
+
+  const action =
+    'cursor-pointer hover:underline underline-offset-2 focus-visible:outline focus-visible:outline-primary'
+  if (version.versionId === AQUARIUM_VERSION) {
+    return (
+      <a
+        className={`${badge} status-mint ${action}`}
+        href={withSiteBaseURL(
+          `/aquarium/${encodeURIComponent(version.origin.projectId)}`
+        )}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={openExternalBrowserIfDesktop()}
+        title="Open on Aquarium"
+      >
+        {label}
+      </a>
+    )
+  }
+
+  const history = inputs.areas.value.find(
+    (area) => area.id === 'versionControl.history'
+  )
+  const visibility = inputs.visibility.value
+  if (!history || !visibility?.active.value) return plain
+  return (
+    <button
+      type="button"
+      className={`${badge} status-slate ${action} m-0 border-0`}
+      onClick={() => visibility.setOpen(history, true)}
+      title="Show version history"
+    >
+      {label}
+    </button>
+  )
+}
+
+function viewOnlyStatus(
+  project: Project,
+  inputs: WorkspaceShellInputs
+): StatusBarItemType {
+  const badge = versionBadge(project, inputs)
   return {
     id: 'read-only',
     arrangement: { label: 'View-only', icon: 'lockClosed' },
@@ -38,13 +87,7 @@ function viewOnlyStatus({ version }: Project): StatusBarItemType {
       <span className={`${statusBarTextClasses} text-default`}>
         <CustomIcon name="lockClosed" className="size-5" aria-hidden />
         <span>View-only</span>
-        {version && (
-          <span
-            className={`ml-1 rounded px-1.5 py-0.5 text-[11px] leading-4 ${version.versionId === AQUARIUM_VERSION ? 'status-mint' : 'status-slate'}`}
-          >
-            @{version.label}
-          </span>
-        )}
+        {badge}
       </span>
     ),
   }
@@ -126,7 +169,7 @@ export function projectWorkspaceController(
           scopes: session ? ['project'] : [],
           trailing:
             current && !current.metadata.readWriteAccess
-              ? [viewOnlyStatus(current)]
+              ? [viewOnlyStatus(current, inputs)]
               : [],
           start: modeling.start,
           end: modeling.end,
