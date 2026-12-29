@@ -57,15 +57,15 @@ export function KclViewControls({
   const camera = host?.sceneInfra.camControls
   if (!host || !camera) return null
   const { showSketchGrid, snapToGrid } = settings.current.value.modeling
+  const cameraMenuItems = createCameraViewMenuItems({
+    camera,
+    shortcuts,
+    reset: host.reset,
+    center: () => camera.centerOnSelection(),
+    disabled,
+    centerDisabled: disabled || !selected,
+  })
   const items = [
-    ...createCameraViewMenuItems({
-      camera,
-      shortcuts,
-      reset: host.reset,
-      center: () => camera.centerOnSelection(),
-      disabled,
-      centerDisabled: disabled || !selected,
-    }),
     ...(inspectionOnly
       ? []
       : [
@@ -110,7 +110,7 @@ export function KclViewControls({
         menuTargetElement={target}
         event="mouseup"
         guard={(event) => event.button === 2 && !camera.wasDragging}
-        items={items}
+        items={[...cameraMenuItems, ...items]}
       />
       <div className="absolute bottom-2 right-2 z-40">
         <Suspense fallback={null}>
@@ -119,6 +119,7 @@ export function KclViewControls({
             sceneInfra={host.sceneInfra}
             gizmoType={host.gizmoType.value}
             theme={host.theme.value}
+            cameraMenuItems={cameraMenuItems}
             menuItems={items}
             disabled={disabled}
           />

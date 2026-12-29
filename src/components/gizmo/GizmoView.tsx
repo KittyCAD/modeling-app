@@ -10,22 +10,26 @@ export function GizmoView({
   sceneInfra,
   gizmoType,
   theme,
+  cameraMenuItems = [],
   menuItems,
   disabled = false,
 }: {
   sceneInfra: Pick<SceneInfra, 'camControls'>
   gizmoType: 'axis' | 'cube'
   theme: ResolvedTheme
+  cameraMenuItems?: ReactElement[]
   menuItems: ReactElement[]
   disabled?: boolean
 }) {
+  const items = [...cameraMenuItems, ...menuItems]
+  const camera = sceneInfra.camControls
   return (
     <div className="relative">
       {gizmoType === 'axis' ? (
         <AxisGizmoView
           sceneInfra={sceneInfra}
           disabled={disabled}
-          menuItems={menuItems}
+          menuItems={items}
         />
       ) : (
         <CubeGizmoView
@@ -34,12 +38,24 @@ export function GizmoView({
           disableOrbit={disabled}
         />
       )}
-      <GizmoDropdown items={menuItems} />
+      <GizmoDropdown
+        items={items}
+        cameraMenuItems={cameraMenuItems}
+        canvas={camera.localCameraMode ? camera.domElement : undefined}
+      />
     </div>
   )
 }
 
-function GizmoDropdown({ items }: { items: React.ReactElement[] }) {
+function GizmoDropdown({
+  items,
+  cameraMenuItems,
+  canvas,
+}: {
+  items: ReactElement[]
+  cameraMenuItems: ReactElement[]
+  canvas?: HTMLCanvasElement
+}) {
   return (
     <Popover className="absolute top-0 right-0 pointer-events-auto">
       {(popover) => (
@@ -62,7 +78,15 @@ function GizmoDropdown({ items }: { items: React.ReactElement[] }) {
                 <li
                   key={index}
                   className="contents"
-                  onClick={() => popover.close()}
+                  onClick={(event) => {
+                    const focusCanvas =
+                      event.detail > 0 &&
+                      cameraMenuItems.includes(item) &&
+                      canvas?.isConnected &&
+                      event.target instanceof Element &&
+                      event.target.closest('button:not(:disabled)')
+                    popover.close(focusCanvas ? canvas : undefined)
+                  }}
                 >
                   {item}
                 </li>
