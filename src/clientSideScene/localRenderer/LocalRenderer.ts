@@ -2553,11 +2553,9 @@ export class LocalRenderer {
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       this.nativeFinalModelVersion = version
-      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
-      if (!isCurrent()) return
       const model = gltf.scene
-      // Read the annotations, find their anchors in that lookup, lay them out
-      // and build the meshes. Awaited so the project thumbnail includes them.
+      // Finish laying out the callouts before the opening camera fit and
+      // the project thumbnail so both include the new annotation meshes.
       await gpu?.mbdRenderer.update(
         this.host.artifacts(),
         this.host.defaultView()
@@ -2574,6 +2572,8 @@ export class LocalRenderer {
         this.invalidateBaseRender()
       }
       // A newer execution settles its own load.
+      if (!isCurrent()) return
+      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (isCurrent()) {
         this.settle(framed)
       }
