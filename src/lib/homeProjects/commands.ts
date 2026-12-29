@@ -546,6 +546,9 @@ export function createProjectCommands({
         validation: async ({ context, data }) => {
           const projectName = context.argumentsToSubmit.oldName
           const requestedName = data.newName
+          if (!requestedName?.trim()) {
+            return 'Enter a project name.'
+          }
           const target = selectedHomeProjectTarget(projectName, 'rename')
           const titleExists = target
             ? homeProjectDisplayNameExists({

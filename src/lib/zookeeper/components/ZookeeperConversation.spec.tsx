@@ -3093,6 +3093,38 @@ describe('ZookeeperConversation', () => {
       ).not.toBeInTheDocument()
     })
 
+    test.each([
+      { activation: 'keyboard', detail: 0 },
+      { activation: 'pointer', detail: 1 },
+    ])(
+      'restores prompt focus only for keyboard removal ($activation)',
+      async ({ detail }) => {
+        const onProcess = vi.fn()
+        renderConversation(onProcess)
+        const prompt = screen.getByTestId<HTMLTextAreaElement>(
+          'ml-ephant-conversation-input'
+        )
+        fireEvent.change(prompt, { target: { value: 'Set the width here' } })
+        prompt.setSelectionRange(14, 18)
+        fireEvent.paste(prompt, {
+          clipboardData: { files: [createMockFile('width.txt', 'text/plain')] },
+        })
+
+        const remove = await screen.findByRole('button', {
+          name: 'Remove width.txt',
+        })
+        remove.focus()
+        fireEvent.click(remove, { detail })
+
+        expect(remove).not.toBeInTheDocument()
+        if (detail === 0) expect(prompt).toHaveFocus()
+        else expect(prompt).not.toHaveFocus()
+        expect(prompt).toHaveValue('Set the width here')
+        expect([prompt.selectionStart, prompt.selectionEnd]).toEqual([14, 18])
+        expect(onProcess).not.toHaveBeenCalled()
+      }
+    )
+
     test('sends dropped and picked attachments with their original filenames', async () => {
       const handleProcess = vi.fn()
       const { container } = renderConversation(handleProcess)
@@ -3226,6 +3258,18 @@ describe('ZookeeperConversation', () => {
       // Should still only have one instance
       const attachments = screen.getAllByText('duplicate.pdf')
       expect(attachments).toHaveLength(1)
+    })
+
+    test('numbers duplicate dotfiles after the full name', async () => {
+      renderConversation()
+      const files = [1, 2].map((size) =>
+        createMockFile('.notes', 'text/plain', size)
+      )
+      fireEvent.drop(screen.getByTestId('ml-ephant-conversation-input'), {
+        dataTransfer: { files, types: ['Files'] },
+      })
+
+      expect(await screen.findByText('.notes-1')).toBeInTheDocument()
     })
 
     test('accepts multiple files at once', async () => {
