@@ -32,7 +32,7 @@ owns tab selection.
 
 For files that follow the signed-in user across projects on this device, use
 the resources extension's [`personalStorage` Factory](../../../src/lib/resources/registry/personal.ts).
-Check the [popup dismissal example](../../../docs/app/architecture.md#save-files-per-user)
+Check the [resources guide](../../../src/lib/resources/README.md)
 before adding a `localStorage` key or building file paths. Verify that switching
 accounts or environments keeps each user's data separate.
 

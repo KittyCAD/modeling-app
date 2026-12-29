@@ -132,36 +132,7 @@ const reportTheme = factory({
 
 ## Save files per user
 
-Use the resources extension's [`personalStorage` Factory](../../src/lib/resources/registry/personal.ts) for data that belongs to the signed-in user on this device and should survive project changes. Each feature gets its own directory for each account and environment. For example, dismissing a popup in staging won’t dismiss it in production.
-
-The [announcements extension](../../src/lib/announcements/registry/index.ts) uses this pattern to remember dismissals across restarts.
-
-```ts
-import { computed, effect } from '@preact/signals-core'
-import { factory, provide } from 'plankton'
-import { createDismissals } from '@src/lib/announcements/dismissals'
-import { announcementDismissals } from '@src/lib/announcements/registry/contract'
-import { personalStorage } from '@src/lib/resources/registry/personal'
-
-export default factory({
-  dependencies: { collection: personalStorage },
-  create({ collection }) {
-    const resources = collection('announcements')
-    const current = computed(() => {
-      const scope = resources.value
-      return scope && createDismissals(scope)
-    })
-    return {
-      items: [provide(announcementDismissals, current)],
-      start: () => effect(() => current.value?.start()),
-    }
-  },
-})
-```
-
-Choose a stable namespace for your feature. `collection('announcements')` returns a Signal whose value is `undefined` until the account, environment and file provider are available. When any of them changes, the computed value follows the new scope. An operation already in progress keeps the directory it started with.
-
-The [dismissal logic](../../src/lib/announcements/dismissals.ts) uses [`parseResourceName`](../../src/lib/resources/directory.ts) to validate each `<announcement ID>.dismissed` filename. Dismissing a popup creates that file with `directory.create`. On the next launch, `directory.read` checks whether it exists. The feature uses `localStorage` only to migrate older dismissals.
+Use the [resources extension](../../src/lib/resources/README.md) to save files for the signed-in user across projects on this device. The [announcements extension](../../src/lib/announcements/registry/index.ts) uses `personalStorage` to remember which popups the user dismissed.
 
 ## Send notifications
 
