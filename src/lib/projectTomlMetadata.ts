@@ -197,6 +197,7 @@ export function setProjectIdInProjectTomlContents(
 
 interface ConversationMetadata {
   table: TomlTable
+  startFresh?: boolean
   conversationIds: string[]
   canMigrateLegacyConversation: boolean
 }
@@ -237,6 +238,7 @@ function readConversationMetadata(
   return {
     table,
     conversationIds,
+    startFresh: environment.start_new_chat === true,
     // Keep an empty list so another device cannot restore the cleared legacy mapping.
     canMigrateLegacyConversation:
       environment.conversation_ids === undefined &&
@@ -247,11 +249,11 @@ function readConversationMetadata(
 export function setZookeeperConversationInProjectTomlContents(
   contents: string,
   environmentName: string,
-  conversationId: string
+  conversationId: string | null
 ): string | Error {
   const current = readConversationMetadata(contents, environmentName)
   if (isErr(current)) return current
-  if (!REGEXP_UUIDV4.test(conversationId)) {
+  if (conversationId !== null && !REGEXP_UUIDV4.test(conversationId)) {
     return new Error('Invalid Zookeeper conversation ID')
   }
   const { table, conversationIds } = current
@@ -263,8 +265,18 @@ export function setZookeeperConversationInProjectTomlContents(
     zookeeper[environmentName] = {}
   }
   const environment = zookeeper[environmentName]
-  if (conversationIds.includes(conversationId)) return contents
-  environment.conversation_ids = [...conversationIds, conversationId]
+  if (conversationId === null) {
+    if (current.startFresh) {
+      return contents
+    }
+    environment.start_new_chat = true
+  } else {
+    if (conversationIds.includes(conversationId)) {
+      return contents
+    }
+    delete environment.start_new_chat
+    environment.conversation_ids = [...conversationIds, conversationId]
+  }
   return stringifyProjectToml(table)
 }
 
@@ -275,6 +287,7 @@ export function getZookeeperConversationMetadataFromProjectTomlContents(
   const metadata = readConversationMetadata(contents, environmentName)
   if (isErr(metadata)) return metadata
   return {
+    startFresh: metadata.startFresh,
     conversationIds: metadata.conversationIds,
     canMigrateLegacyConversation: metadata.canMigrateLegacyConversation,
   }
