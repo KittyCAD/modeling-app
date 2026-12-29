@@ -22,7 +22,12 @@ function fixture() {
     writeFile: vi.fn(),
   })
   const tabs = createWorkspaceTabs()
-  function open(path: string, workspace: string, tab: string) {
+  function open(
+    path: string,
+    workspace: string,
+    tab: string,
+    file = 'last.kcl'
+  ) {
     const session = projects.openProject(
       {
         contents: {
@@ -44,7 +49,7 @@ function fixture() {
       {
         scope: 'project',
         project: { kind: 'local', path },
-        file: workspace === 'project' ? undefined : 'last.kcl',
+        file: workspace === 'project' ? undefined : file,
       },
       session,
       projects.retain,
@@ -128,6 +133,35 @@ it.each(['project', 'code', 'modeling', 'interface', 'manufacture'])(
     expect(select).not.toHaveBeenCalled()
     expect(route.entry.pathname).toBe('/home')
     expect(tabs.activeId.peek()).toBe('tab:a')
+  }
+)
+
+it.each(['modeling', 'code'])(
+  'returns to the originating %s tab when two tabs show different files',
+  (workspace) => {
+    const { tabs, open } = fixture()
+    onTestFinished(() => tabs.dispose())
+    open(
+      '/a',
+      workspace === 'modeling' ? 'code' : 'modeling',
+      'tab:a',
+      'main.kcl'
+    )
+    open('/a', workspace, 'independent-tab:part', 'part.kcl')
+    open('/b', 'modeling', 'tab:b')
+    const destination = chatDestination(
+      tabs,
+      { kind: 'local', path: '/a' },
+      false,
+      {
+        preservePreview: false,
+        originTabId: 'independent-tab:part',
+      }
+    )
+    expect(destination).toMatchObject({
+      href: '/local/%2Fa?file=part.kcl&workspace=' + workspace,
+      state: { workspaceTabId: 'independent-tab:part', resumeTabFile: true },
+    })
   }
 )
 

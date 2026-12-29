@@ -221,6 +221,7 @@ export interface ZookeeperSessionController {
   /** An explicit choice before history loads, or null for a fresh draft. */
   readonly unsavedSelection?: string | null
   readonly savingResults?: ReadonlySignal<boolean>
+  readonly originTabId?: string
   readonly quickPromptPreview: ReadonlySignal<QuickPromptPreview | undefined>
   readonly conversationDetails: ReadonlySignal<
     ReadonlyMap<string, ConversationDetails>
@@ -458,6 +459,11 @@ class SessionController implements ZookeeperSessionController {
 
   get activity() {
     return 'projectHost' in this.deps ? this.deps.activity : undefined
+  }
+
+  get originTabId() {
+    if ('projectHost' in this.deps)
+      return this.deps.clientCommands?.originTabId?.()
   }
 
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
@@ -1210,6 +1216,7 @@ class SessionController implements ZookeeperSessionController {
     this.useHistorySelection = false
     this.savedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
+    if (this.retryLookup.peek()) this.reconnect()
     return true
   }
 
@@ -1948,12 +1955,37 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
+    const readHistory = () => {
+      void this.trackPersistence(
+        this.deps.conversationStore.readHistory(projectId).then(
+          ({ ids, resumeId }) => applyHistory(ids, resumeId),
+          (error: unknown) => {
+            if (!this.active || this.lookupLoaded) return
+            reportRejection(error)
+            // A failed read can mean a different project now owns this path.
+            if (this.savedConversationId) this.retryLookup.value = readHistory
+            else finish(undefined)
+          }
+        )
+      )
+    }
+
     const applyHistory = (
       ids: readonly string[],
       resumeId: string | undefined
     ) => {
       if (!this.active || this.lookupLoaded) return
       this.conversationIdsSignal.value = ids
+      // Like openConversation after loading, require the requested chat to
+      // belong to this project. Keep its draft keyed to the choice on retry.
+      if (
+        !this.useHistorySelection &&
+        this.savedConversationId &&
+        !ids.includes(this.savedConversationId)
+      ) {
+        this.retryLookup.value = readHistory
+        return
+      }
       // Only a retained opening can supply a prior selection. A fresh reload
       // still honors the project's New Chat preference.
       const id = retained && ids.includes(retained) ? retained : resumeId
@@ -2000,16 +2032,7 @@ class SessionController implements ZookeeperSessionController {
       )
       return
     }
-    void this.trackPersistence(
-      this.deps.conversationStore.readHistory(projectId).then(
-        ({ ids, resumeId }) => applyHistory(ids, resumeId),
-        (error: unknown) => {
-          if (!this.active || this.lookupLoaded) return
-          reportRejection(error)
-          finish(undefined)
-        }
-      )
-    )
+    readHistory()
   }
 
   private tryConnectWhenIdle(snapshot: ZookeeperSnapshot) {
@@ -2162,6 +2185,12 @@ class SessionController implements ZookeeperSessionController {
         this.resumeInterruptedTurnPending = false
         this.actor.send({
           type: ZookeeperManagerStates.ContinueCheck,
+          canContinue: () => {
+            if (isCurrentProject()) return true
+            // The manager will return to WaitForContinueCheck without sending.
+            this.resumeInterruptedTurnPending = true
+            return false
+          },
           projectName: project.name,
           projectId: project.cloudProjectId
             ? `cloud:${project.cloudProjectId}`

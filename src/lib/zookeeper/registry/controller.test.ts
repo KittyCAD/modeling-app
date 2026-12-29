@@ -34,6 +34,7 @@ import {
   encodeReplayMessage,
 } from '@src/lib/zookeeper/testUtils'
 import { createActor } from 'xstate'
+import { decode } from '@msgpack/msgpack'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 import {
@@ -883,6 +884,44 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(0)
   })
 
+  it.each(['missing', 'identity mismatch', 'initial missing'])(
+    'keeps an unverified saved chat disconnected until history confirms the selection (%s)',
+    async (issue) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const history = Promise.withResolvers<string>()
+      const { controller, actor, conversationStore } = createHarness({
+        actorState: 'await',
+        scoped: true,
+        storeGet: history.promise,
+        initialConversationId:
+          issue === 'initial missing' ? 'older' : undefined,
+      })
+      if (issue !== 'initial missing')
+        await controller.openConversation('older')
+      if (issue === 'identity mismatch')
+        history.reject(
+          new Error('Project identity changed or project.toml is invalid')
+        )
+      else history.resolve('newest')
+      await flushPromises()
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+      ).toEqual([])
+      expect(controller.conversationLookupFailed.peek()).toBe(true)
+      expect(controller.currentConversationId.peek()).toBe('older')
+      vi.mocked(conversationStore.readHistory).mockResolvedValueOnce({
+        ids: ['older', 'newest'],
+        resumeId: 'newest',
+      })
+      controller.reconnect()
+      await flushPromises()
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+      ).toEqual([expect.objectContaining({ conversationId: 'older' })])
+      expect(controller.conversationLookupFailed.peek()).toBe(false)
+    }
+  )
+
   it('connects only to the saved chat selected while project history loads', async () => {
     const history = Promise.withResolvers<string>()
     const ids = ['older', 'remembered', 'newest']
@@ -928,6 +967,7 @@ describe('Zookeeper session controller', () => {
       actorState: 'await',
       scoped: true,
       initialConversationId: 'requested',
+      savedHistory: ['requested', 'other'],
       storeGet: history.promise,
     })
     const fresh = createHarness({
@@ -1020,6 +1060,7 @@ describe('Zookeeper session controller', () => {
         actorState: 'await',
         scoped: true,
         initialConversationId: selected,
+        savedHistory: ['earlier', 'latest'],
         storeGet: Promise.resolve('latest'),
       })
       await waitFor(() =>
@@ -2336,6 +2377,7 @@ conversation_ids = ["${id}"]
     const { controller, actor, executingEditor, kclManager } = createHarness({
       scoped: true,
       initialConversationId: 'earlier',
+      savedHistory: ['earlier'],
     })
     actor.emit('wait-for-continue-check', {
       conversationId: 'earlier',
@@ -2415,10 +2457,22 @@ conversation_ids = ["${id}"]
       saving: false,
       expected: 'width = 2',
     },
+    {
+      resume: 'edit while encoding',
+      dirty: false,
+      saving: false,
+      expected: 'width = 2',
+    },
+    {
+      resume: 'rename while encoding',
+      dirty: false,
+      saving: false,
+      expected: 'width = 2',
+    },
   ])(
     'retains a detached chat and resumes with the latest file ($resume, dirty $dirty, saving $saving)',
     async ({ resume, dirty, saving, expected }) => {
-      const base = createHarness()
+      const base = createHarness({ savedHistory: ['bracket'] })
       await base.controller.dispose()
       await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
       const name = resume === 'replacement' ? 'part.kcl' : 'main.kcl'
@@ -2511,7 +2565,10 @@ conversation_ids = ["${id}"]
         socket.receive({ conversation_id: { conversation_id: 'bracket' } })
         return socket
       }
-      const files = Promise.withResolvers<[]>()
+      const files =
+        Promise.withResolvers<
+          { type: 'other'; relPath: string; data: Blob }[]
+        >()
       projectFilesMocks.collect.mockReturnValue(files.promise)
       let socket = await connect(resume === 'manual')
       if (resume === 'manual') {
@@ -2571,9 +2628,19 @@ conversation_ids = ["${id}"]
         })
       )
       const returning = new AbortController()
-      const changeFile = resume === 'rename on return'
+      const encoding = resume.endsWith('while encoding')
+      const bytes = Promise.withResolvers<ArrayBuffer>()
+      if (encoding) {
+        const data = new Blob(['width = 2'])
+        const read = vi
+          .spyOn(data, 'arrayBuffer')
+          .mockReturnValue(bytes.promise)
+        files.resolve([{ type: 'other', relPath: file.name, data }])
+        await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+      }
+      const changeFile = resume.startsWith('rename')
       const leaveAgain = resume === 'edit and leave again'
-      const edit = resume === 'edit on return' || leaveAgain
+      const edit = resume.startsWith('edit')
       if (edit || changeFile) {
         projects.openProject(opening.project.peek(), { reuse: true })
         expect(await attach(returning)).toBe(controller)
@@ -2603,13 +2670,46 @@ conversation_ids = ["${id}"]
           }
         }
       }
-      files.resolve([])
+      if (encoding) {
+        projectFilesMocks.collect.mockImplementation(
+          async ({
+            selectedFileContents,
+          }: {
+            selectedFileContents: string
+          }) => [
+            {
+              type: 'other',
+              relPath: file.name,
+              data: new Blob([selectedFileContents]),
+            },
+          ]
+        )
+        bytes.resolve(new TextEncoder().encode('width = 2').buffer)
+      } else files.resolve([])
       await vi.waitUntil(
         () =>
           dispose.mock.calls.length ||
           actor.getSnapshot().context.awaitingResponse
       )
       expect(dispose).not.toHaveBeenCalled()
+      if (encoding) {
+        const sent: unknown = socket.sentPayloads.at(-1)
+        assert.instanceOf(sent, Uint8Array)
+        expect(decode(sent)).toMatchObject({
+          active_file: file.name,
+          current_files: {
+            [file.name]: Array.from(
+              new TextEncoder().encode(editor.contents.peek())
+            ),
+          },
+        })
+        expect(
+          socket.sentPayloads.filter(
+            (entry) =>
+              entry === JSON.stringify({ type: 'system', command: 'continue' })
+          )
+        ).toHaveLength(1)
+      }
       if (edit || changeFile) {
         expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
           expect.objectContaining({

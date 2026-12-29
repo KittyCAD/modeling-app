@@ -28,6 +28,10 @@ export function createNavigationService(
       if (active)
         return typeof to === 'number' ? active(to) : active(to, options)
       if (typeof to !== 'number') {
+        if (options?.canCommit && !options.canCommit()) {
+          options.onCancel?.()
+          return
+        }
         commit(entryFor(to, selectionEntry(selection.peek()), options?.state))
         options?.onCommit?.()
       }

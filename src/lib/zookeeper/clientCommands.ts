@@ -48,6 +48,7 @@ export interface ApplicationAutomation {
 export interface ClientCommandTransport {
   readonly accountId?: ReadonlySignal<string | undefined>
   readonly savingResults?: ReadonlySignal<boolean>
+  originTabId?(): string | undefined
   snapshot?(): Record<string, unknown> | undefined
   beginTurn?(): void
   /** Release presentation-bound requests without ending a retained turn. */

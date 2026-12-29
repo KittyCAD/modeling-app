@@ -43,6 +43,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { cloneElement } from 'react'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { createTabActions } from '@src/lib/workspaces/tabActions'
 import { createNavigationService } from '@src/lib/navigation/registry/service'
 import type { Navigate } from '@src/lib/navigation/entry'
@@ -1104,8 +1105,8 @@ it.each([
   }
 )
 
-it.each(['queued', 'running'])(
-  'keeps a prompt %s during a delayed switch within its project',
+it.each(['queued', 'running', 'busy destination'])(
+  'keeps the original route when a delayed chat switch becomes blocked (%s)',
   async (status) => {
     const { path, queue, hasPendingWork } = gearChat()
     queue.value = []
@@ -1126,16 +1127,26 @@ it.each(['queued', 'running'])(
           name: 'Gear',
           source: 'local',
           status: 'local',
-          localProjectPath: path,
+          localProjectPath: status === 'busy destination' ? '/Plate' : path,
           readWriteAccess: true,
         },
         'older'
       )
       if (status === 'queued') queue.value = [{ preparationFailed: false }]
+      else if (status === 'busy destination')
+        forPath.mockReturnValue({
+          projectPath: '/Plate',
+          awaitingHistorySelection: false,
+          isClearingChat: signal(false),
+          currentConversationId: signal('other'),
+          hasPendingWork: signal(true),
+          queue: signal([]),
+        })
       else hasPendingWork.value = true
       pending.resolve(undefined)
       expect(await opening).toBe(false)
       expect(sessions.selection.peek()).toBeUndefined()
+      expect(visit.entry.pathname).toBe('/home')
     } finally {
       disconnect()
       visit.dispose()
@@ -1143,6 +1154,67 @@ it.each(['queued', 'running'])(
     }
   }
 )
+
+it('returns from Home to the Code tab that started the running chat', async () => {
+  const project = { localProjectPath: '/Plate' }
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  const opening = projects.openProject({
+    contents: { path: '/Plate', name: 'Plate', children: [] },
+    metadata: { title: 'Plate', readWriteAccess: true },
+  })
+  try {
+    tabs.value = [
+      {
+        scope: 'project',
+        id: 'tab:model',
+        href: '/local/%2FPlate?file=main.kcl&workspace=modeling',
+        opening,
+        file: 'main.kcl',
+      },
+      {
+        scope: 'project',
+        id: 'independent-tab:part',
+        href: '/local/%2FPlate?file=part.kcl&workspace=code',
+        opening,
+        file: 'part.kcl',
+      },
+    ]
+    forPath.mockReturnValue({
+      projectPath: project.localProjectPath,
+      originTabId: 'independent-tab:part',
+      awaitingHistorySelection: false,
+      isClearingChat: signal(false),
+      currentConversationId: signal('holes'),
+      hasPendingWork: signal(true),
+      queue: signal([]),
+    })
+    const row = {
+      key: 'holes',
+      projectName: 'Plate',
+      label: 'holes',
+      id: 'holes',
+      project,
+    }
+    rows.value = [row]
+    render(<RecentChats />)
+    fireEvent.click(screen.getByText('holes'))
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        '/local/%2FPlate?file=part.kcl&workspace=code',
+        expect.objectContaining({
+          state: expect.objectContaining({
+            workspaceTabId: 'independent-tab:part',
+          }),
+        })
+      )
+    )
+  } finally {
+    projects.closeProject()
+  }
+})
 
 it('only opens the running chat when the destination project is busy', () => {
   const project = { localProjectPath: '/Plate' }

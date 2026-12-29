@@ -87,6 +87,7 @@ export function useRecentChatNavigation() {
     action: ChatRequest | { kind: 'send'; prompt: HomePrompt },
     guards?: {
       outgoing?: ReadonlySignal<ChatActivity | undefined>
+      originTabId?: string
       destinationBlocker: () => string | undefined
     }
   ) {
@@ -95,12 +96,25 @@ export function useRecentChatNavigation() {
       action.kind === 'conversation' ? action.conversationId : undefined
     const prompt = action.kind === 'send' ? action.prompt : undefined
     const outgoing = guards?.outgoing
+    const origin =
+      guards?.originTabId &&
+      tabs.items
+        .peek()
+        .find(
+          (tab) =>
+            tab.id === guards.originTabId &&
+            tab.scope !== 'global' &&
+            !tab.opening.project.peek().version &&
+            matchesChatProject(tab.opening.project.peek(), project)
+        )
+    const inHome = origin ? isHomePreview(origin) : home
     const destination = prompt
       ? newProjectDestination(tabs, project)
-      : chatDestination(tabs, project, home, {
+      : chatDestination(tabs, project, inHome, {
           preservePreview: !!outgoing?.peek()?.hasPendingWork.peek(),
+          originTabId: guards?.originTabId,
         })
-    if (home)
+    if (inHome)
       prepareHomeChatTransition(
         registry,
         conversationId || prompt ? 'chat' : 'welcome'
@@ -129,7 +143,7 @@ export function useRecentChatNavigation() {
         ? {
             ...destination.state,
             revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
-              keepVisibleIn: home ? 'home.preview' : 'design',
+              keepVisibleIn: inHome ? 'home.preview' : 'design',
               alsoReveal: 'ttc',
             }),
           }
@@ -141,16 +155,16 @@ export function useRecentChatNavigation() {
       (navigate) =>
         navigate(destination.href, {
           state,
-          onCommit() {
+          canCommit() {
             const reason = guards?.destinationBlocker()
-            if (reason) {
-              explain(reason)
-              return
-            }
+            return reason ? explain(reason) : true
+          },
+          onCommit() {
             sessions.select(project, conversationId)
             opened = true
           },
-        })
+        }),
+      guards?.destinationBlocker
     )
     if (opened && action.kind === 'picker') reveal('ttc')
     return opened
@@ -161,7 +175,8 @@ export function useRecentChatNavigation() {
   async function visit(
     outgoing: ReadonlySignal<ChatActivity | undefined> | undefined,
     destination: 'saved' | 'draft' | 'home',
-    run: (navigate: Navigate) => void | Promise<void>
+    run: (navigate: Navigate) => void | Promise<void>,
+    destinationBlocker?: () => string | undefined
   ) {
     if (!router || !sessions) return
     const isLatest = sessions.beginVisit()
@@ -173,12 +188,14 @@ export function useRecentChatNavigation() {
       const draft = sessions.draftRequest.value
       const selectedHome = sessions.homeChat.value.revision !== homeRevision
       const source = outgoing?.value
+      const targetReason = destinationBlocker?.()
       const blocked =
         source?.queue.value.length ||
         source?.savingResults?.value ||
         (destination !== 'saved' && source?.hasPendingWork.value)
       if (
         isLatest() &&
+        !targetReason &&
         !blocked &&
         !selectedHome &&
         (!draft || draft === existingDraft)
@@ -188,7 +205,7 @@ export function useRecentChatNavigation() {
       if (!state) return
       router.cancelPending((entry) => {
         if (entry.state !== state) return false
-        const reason = blocked && chatBlocker(source)
+        const reason = targetReason || (blocked && chatBlocker(source))
         if (reason) explain(reason)
         return true
       })
@@ -231,7 +248,7 @@ export function useRecentChatNavigation() {
     const sameChat = (controller: ChatActivity) =>
       action.kind === 'conversation' &&
       controller.projectPath === path &&
-      controller.currentConversationId.peek() === action.conversationId
+      controller.currentConversationId.value === action.conversationId
     const reason =
       source &&
       !sameChat(source) &&
@@ -280,18 +297,27 @@ export function useRecentChatNavigation() {
         ? { kind: 'cloud' as const, id: project.remoteProjectId }
         : undefined
     if (!ref) return false
-    function destinationBlocker() {
+    function destinationController() {
       if (!path) return
-      const current = chat?.controller.peek()
-      const target =
+      const current = chat?.controller.value
+      return (
         registry.optional(projectConnectionsService)?.forPath(path) ??
         (current?.projectPath === path ? current : undefined)
+      )
+    }
+    function destinationBlocker() {
+      const target = destinationController()
       if (target && !sameChat(target)) return chatBlocker(target)
     }
     const blocked = destinationBlocker()
     if (blocked) return explain(blocked)
+    const target = destinationController()
     return openProject(ref, action, {
       destinationBlocker,
+      originTabId:
+        target && sameChat(target) && target.hasPendingWork.peek()
+          ? target.originTabId
+          : undefined,
       outgoing:
         chat?.project.peek().contents.path !== path
           ? chat?.controller

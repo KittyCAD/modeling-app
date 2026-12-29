@@ -131,6 +131,7 @@ it('keeps workspace commands on the original tab when its reply reconnects in an
   transport.detach?.()
   tab.value = 'another'
   await transport.prepareTurn?.('first', 'chat')
+  expect(transport.originTabId?.()).toBe('original')
   expect(await request()).toBeInstanceOf(Error)
   expect(inspect).not.toHaveBeenCalled()
   tab.value = 'original'

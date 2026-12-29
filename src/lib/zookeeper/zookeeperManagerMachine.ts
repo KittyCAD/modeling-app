@@ -223,6 +223,8 @@ const ZOOKEEPER_REPLAY_SETUP_FAILURE_REASON =
 const ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON =
   'Your project files are too large to send to Zookeeper. Try removing large STL/STEP files or splitting your project.'
 
+class ResumeInputsChanged extends Error {}
+
 class ZookeeperProjectTooLargeError extends Error {
   constructor() {
     super(ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON)
@@ -345,6 +347,7 @@ export type ZookeeperManagerEvents =
     } & PromptSelection)
   | {
       type: ZookeeperManagerStates.ContinueCheck
+      canContinue?: () => boolean
       projectId?: string
       projectName: string
       projectFiles: FileMeta[]
@@ -2345,6 +2348,8 @@ export const zookeeperManagerMachine = setup({
       const filesAsByteArrays = await encodeLegacyProjectFiles(
         event.projectFiles
       )
+      if (!args.signal.aborted && event.canContinue && !event.canContinue())
+        return Promise.reject(new ResumeInputsChanged())
 
       const requestProjectContext: MlCopilotProjectContextRequest = {
         type: 'project_context',
@@ -2409,6 +2414,9 @@ export const zookeeperManagerMachine = setup({
         // A replay without its original request identity cannot own a transfer.
         commands.endTurn?.()
       }
+      // Preparing workspace commands can also outlive a file change.
+      if (event.canContinue && !event.canContinue())
+        return Promise.reject(new ResumeInputsChanged())
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
 
@@ -2887,6 +2895,10 @@ export const zookeeperManagerMachine = setup({
           ],
         },
         onError: [
+          {
+            guard: ({ event }) => event.error instanceof ResumeInputsChanged,
+            target: ZookeeperManagerStates.WaitForContinueCheck,
+          },
           {
             guard: ({ event }) =>
               event.error instanceof ZookeeperProjectTooLargeError,

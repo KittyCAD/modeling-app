@@ -98,7 +98,7 @@ export function createNavigation(
     entry: Entry,
     change: Change,
     redirects = 0,
-    { onCommit, onCancel, refreshIf }: NavigationOptions = {}
+    { canCommit, onCommit, onCancel, refreshIf }: NavigationOptions = {}
   ) {
     if (disposed) return
     entry = readBookmark(entry)
@@ -205,6 +205,13 @@ export function createNavigation(
             )
           }
         }
+      }
+      if (!failure && canCommit && !canCommit()) {
+        pending = undefined
+        cancellable = undefined
+        controller.abort()
+        resumeRefresh()
+        return
       }
       if (!failure) committedScope = selection?.registration
     } catch (error) {
