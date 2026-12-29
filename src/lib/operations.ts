@@ -1687,13 +1687,7 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     length = r
   }
 
-  // counterClockWise boolean arg (optional)
-  let ccw: boolean | undefined
-  if ('ccw' in operation.labeledArgs && operation.labeledArgs.ccw) {
-    ccw =
-      code.slice(...operation.labeledArgs.ccw.sourceRange.map(boundToUtf16)) ===
-      'true'
-  }
+  const ccw = extractBooleanArgument(operation, 'ccw')
 
   // Assemble the default argument values for the Offset Plane command,
   // with `nodeToEdit` set, which will let the Offset Plane actor know

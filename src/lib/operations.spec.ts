@@ -718,6 +718,36 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
     )
   })
 
+  it.each([
+    ['ccw = leftHand', true],
+    ['ccw = 1 < 2', true],
+    ['ccw = false', false],
+    ['', undefined],
+  ] as const)('restores the helix direction with "%s"', async (arg, ccw) => {
+    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
+    const code = `@settings(kclVersion = 3.0)
+leftHand = true
+coil = helix(axis = Z, radius = 5mm, length = 25mm, revolutions = 5, angleStart = 0deg, ${arg})`
+    const { operations } = await enginelessExecutor(
+      assertParse(code, instance),
+      rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'helix'
+    )
+    if (!operation) throw new Error('Missing helix operation')
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      artifactGraph: new Map(),
+      rustContext,
+    })
+    expect(edit).toMatchObject({
+      type: 'Find and select command',
+      data: { argDefaultValues: { ccw } },
+    })
+  })
+
   describe('Extrude edit flow', () => {
     it('continues when selections cannot be retrieved', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
