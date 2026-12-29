@@ -595,20 +595,23 @@ export function PhysicalAnalysisDraggablePanelView({
   const physicalAnalysisService = host.physicalAnalysis
   const measurementToolService = host.measurement
 
+  const [moved, setMoved] = useState(false)
   if (!physicalAnalysisService.isOpen.value) {
     return null
   }
 
   // Keep defaults separate from the inline coordinates Draggable writes after a move.
-  const placement = measurementToolService.isOpen.value
-    ? styles.paired
-    : 'left-2'
+  const placement = moved
+    ? 'max-h-[calc(100%-1rem)] max-w-[calc(100%-1rem)]'
+    : measurementToolService.isOpen.value
+      ? styles.paired
+      : styles.single
   const availableTop = `100% - ${defaultPanelHeight + panelMargin}px - var(--modeling-footer-height, 0px)`
   return (
     <Draggable
       containerRef={containerRef}
       side="top"
-      className={`${placement} pointer-events-auto max-h-[calc(100%-1rem)] max-w-[calc(100%-1rem)] overflow-hidden rounded-md border border-chalkboard-30 bg-chalkboard-10 text-chalkboard-100 shadow-lg dark:border-chalkboard-80 dark:bg-chalkboard-100 dark:text-chalkboard-10`}
+      className={`${placement} pointer-events-auto overflow-hidden rounded-md border border-chalkboard-30 bg-chalkboard-10 text-chalkboard-100 shadow-lg dark:border-chalkboard-80 dark:bg-chalkboard-100 dark:text-chalkboard-10`}
       data-testid="physical-analysis-draggable-panel"
       style={{
         position: 'absolute',
@@ -617,7 +620,7 @@ export function PhysicalAnalysisDraggablePanelView({
         // stops tracking the pointer.
         top: `clamp(${panelMargin}px, ${availableTop}, var(--analysis-top, ${top}px))`,
         width: defaultPanelWidth,
-        height: `min(${defaultPanelHeight}px, var(--analysis-height, 100%))`,
+        height: defaultPanelHeight,
         minWidth: 280,
         minHeight: 120,
         resize: 'both',
@@ -625,7 +628,11 @@ export function PhysicalAnalysisDraggablePanelView({
       }}
       onContextMenu={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
+      onMouseDown={(event) => {
+        event.stopPropagation()
+        // Draggable switches to fixed positioning on a handle press.
+        if (event.currentTarget.style.position === 'fixed') setMoved(true)
+      }}
       Handle={
         <div className="flex min-h-8 shrink-0 items-center justify-between gap-2 border-b border-chalkboard-30 bg-chalkboard-10 px-2 py-1 dark:border-chalkboard-80 dark:bg-chalkboard-100">
           <div className="flex min-w-0 items-center gap-1.5">

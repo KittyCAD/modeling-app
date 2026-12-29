@@ -1,14 +1,28 @@
-/* A 320px Measure panel starts 8px from the left. Keep room for the 400px analysis panel. */
+.single,
 .paired {
-  left: clamp(328px, 100% - 408px, 344px);
+  left: 8px;
+  /* Both panels start at the bottom of Modeling, left of the view cube. */
+  max-height: min(
+    300px,
+    calc(100% - 1rem - var(--modeling-footer-height, 0px))
+  );
+  max-width: calc(100% - 104px);
 }
 
-@container workspaceArea (width < 728px) {
+/* Leave 344px for Measure, 400px for analysis and 96px for the view cube. */
+@container workspaceArea (width >= 840px) {
   .paired {
-    left: 8px;
+    left: 344px;
+    max-width: calc(100% - 344px - 96px);
+  }
+}
+
+@container workspaceArea (width < 840px) {
+  .paired {
     --analysis-top: 5rem;
+    max-width: calc(100% - 1rem);
     /* Leave Measure its 228px height and 8px above and below it. */
-    --analysis-height: calc(
+    max-height: calc(
       100% -
       var(--analysis-top) -
       244px -

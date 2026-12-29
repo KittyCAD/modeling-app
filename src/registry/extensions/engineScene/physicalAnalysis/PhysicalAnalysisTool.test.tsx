@@ -21,16 +21,24 @@ vi.mock('@kittycad/ui-components', () => ({
     children,
     Handle,
     className,
+    onMouseDown,
     style,
     'data-testid': testId,
   }: {
     children: React.ReactNode
     Handle: React.ReactNode
     className?: string
+    onMouseDown?: React.MouseEventHandler<HTMLDivElement>
     style?: React.CSSProperties
     'data-testid'?: string
   }) => (
-    <div style={style} className={className} data-testid={testId}>
+    <div
+      role="group"
+      style={style}
+      className={className}
+      data-testid={testId}
+      onMouseDown={onMouseDown}
+    >
       {Handle}
       {children}
     </div>
@@ -290,6 +298,9 @@ describe('physical analysis tool', () => {
     // Draggable writes the user's position directly onto the panel.
     const moved = { position: 'fixed', top: '253px', left: '528px' }
     Object.assign(panel.style, moved)
+    fireEvent.mouseDown(panel)
+    const draggedPlacement = panel.className
+    expect(draggedPlacement).not.toBe(originalPlacement)
 
     measurementToolService.open()
     rerender(
@@ -297,7 +308,7 @@ describe('physical analysis tool', () => {
     )
 
     expect(panel).toHaveStyle(moved)
-    expect(panel.className).not.toBe(originalPlacement)
+    expect(panel.className).toBe(draggedPlacement)
   })
 
   it.each(['mounted', 'replaced'])(
