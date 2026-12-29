@@ -32,7 +32,7 @@ export function WorkspaceStatusBar({
       localItems={localItems}
       actions={{ start: actions('start'), end: actions('end') }}
       trailing={
-        <div className="ml-1 flex shrink-0 items-center border-l b-4 pl-2 empty:hidden">
+        <div className="ml-2 flex shrink-0 items-center border-l b-4 pl-2 empty:hidden">
           {actions('options')}
         </div>
       }

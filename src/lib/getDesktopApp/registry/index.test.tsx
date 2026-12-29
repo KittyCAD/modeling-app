@@ -49,6 +49,7 @@ describe('get desktop app extension', () => {
       },
     })
     const session = { project, signal: lifetime } as OpenProjectSession
+    vi.useFakeTimers()
     const view = render(
       <ProjectHeaderSessionContext.Provider
         value={{ session, hasValidModel: signal(false) }}
@@ -57,18 +58,33 @@ describe('get desktop app extension', () => {
       </ProjectHeaderSessionContext.Provider>
     )
     try {
-      expect(
-        screen.getByRole('link', { name: 'Open in desktop app' })
-      ).toHaveAttribute(
+      const name = 'Open in desktop app'
+      const link = screen.getByRole('link', { name })
+      expect(link).toHaveAttribute(
         'href',
         `zoo-studio://project/${projectId}?version=aquarium`
       )
+      const label = () => screen.queryByText(name, { selector: 'span' })
+      expect(label()).toBeVisible()
       act(() => {
-        const { contents, metadata } = project.peek()
+        vi.advanceTimersByTime(5000)
+      })
+      expect(label()).toBeNull()
+
+      const snapshot = project.peek()
+      act(() => {
+        const { contents, metadata } = snapshot
         project.value = { contents, metadata }
       })
       expect(view.container).toBeEmptyDOMElement()
+      act(() => {
+        project.value = snapshot
+      })
+      expect(screen.getByRole('link', { name })).toBeVisible()
+      expect(label()).toBeNull()
     } finally {
+      vi.useRealTimers()
+      localStorage.removeItem('zds.desktopAppButton.seen')
       view.unmount()
       await registry.dispose()
     }

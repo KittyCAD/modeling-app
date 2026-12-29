@@ -3,6 +3,7 @@ import {
   type ActionButtonProps,
 } from '@src/components/ActionButton'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
+import { HeaderTooltip } from '@src/lib/appHeader/HeaderTooltip'
 import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 import type { ProjectMenuItemProps } from '@src/lib/projectSession/next/projectMenu'
 import {
@@ -14,6 +15,7 @@ import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { HomeSidebarItemProps } from '@src/registry/contracts/homeSidebar'
 import type { ProjectExplorerProjectMenuItemComponentProps } from '@src/registry/contracts/projectExplorer'
 import { APP_DOWNLOAD_PATH } from '@src/routes/utils'
+import { useEffect, useState } from 'react'
 
 function GetDesktopAppLink({
   className,
@@ -108,24 +110,61 @@ export function ProjectMenuOpenInDesktopApp(
   )
 }
 
+const desktopButtonSeenKey = 'zds.desktopAppButton.seen'
+
 export function DesktopAppButton({ project }: { project: Project }) {
+  const label = 'Open in desktop app'
+  const [iconOnly, setIconOnly] = useState(() => {
+    try {
+      return localStorage.getItem(desktopButtonSeenKey) === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  useEffect(() => {
+    if (iconOnly) return
+    const wide = window.matchMedia('(min-width: 1024px)')
+    let timer: number | undefined
+    function scheduleCollapse() {
+      window.clearTimeout(timer)
+      if (!wide.matches || document.hidden) return
+      timer = window.setTimeout(() => {
+        setIconOnly(true)
+        try {
+          localStorage.setItem(desktopButtonSeenKey, 'true')
+        } catch {}
+      }, 5000)
+    }
+    scheduleCollapse()
+    wide.addEventListener('change', scheduleCollapse)
+    document.addEventListener('visibilitychange', scheduleCollapse)
+    return () => {
+      window.clearTimeout(timer)
+      wide.removeEventListener('change', scheduleCollapse)
+      document.removeEventListener('visibilitychange', scheduleCollapse)
+    }
+  }, [iconOnly])
+
   return (
     <a
       href={projectDesktopUrl(project)}
-      className={`${getProjectHeaderButtonClasses()} whitespace-nowrap`}
-      title="Open in desktop app"
+      className={`${getProjectHeaderButtonClasses()} ${iconOnly ? '!px-1.5' : 'max-lg:!px-1.5'}`}
+      aria-label={label}
     >
       <svg
         aria-hidden="true"
         viewBox="0 0 16 16"
         fill="none"
         stroke="currentColor"
-        className="text-primary"
       >
         <rect x="1.5" y="2.5" width="13" height="9" rx="1" />
         <path d="M8 12v2M5 14.5h6" />
       </svg>
-      <span className="max-lg:sr-only">Open in desktop app</span>
+      {!iconOnly && (
+        <span className="whitespace-nowrap max-lg:hidden">{label}</span>
+      )}
+      <HeaderTooltip>{label}</HeaderTooltip>
     </a>
   )
 }

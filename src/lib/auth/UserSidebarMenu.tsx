@@ -94,15 +94,6 @@ const UserSidebarMenu = ({
             'Release notes',
             'https://github.com/KittyCAD/modeling-app/releases',
           ],
-          ...(isDesktop()
-            ? []
-            : [
-                [
-                  'download-desktop-app',
-                  'Download desktop app',
-                  withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`),
-                ],
-              ]),
         ].map(([id, label, to]) => ({
           id,
           Element: 'externalLink' as const,
@@ -260,6 +251,21 @@ const UserSidebarMenu = ({
             </ul>
             <hr className="mx-0.5 my-0.5 b-4/50" />
             <div className="flex flex-col p-0.5">
+              {!isDesktop() && (
+                <ActionButton
+                  Element="externalLink"
+                  className={accountMenuItemClassName}
+                  to={withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)}
+                  onClick={() => close()}
+                >
+                  <span className="flex-1">Download desktop app</span>
+                  <CustomIcon
+                    name="download"
+                    aria-hidden
+                    className="h-3 w-3 text-2"
+                  />
+                </ActionButton>
+              )}
               {details}
               <ul className="flex flex-col">
                 {signOutItems.map((item) => renderItem(item, close))}
