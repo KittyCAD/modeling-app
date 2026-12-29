@@ -64,6 +64,14 @@ export async function getCalculatedKclExpressionValue(
   ) {
     return new Error('Enter a single KCL expression.')
   }
+  // A trailing line comment would swallow the next argument on the same line.
+  if (
+    ast.nonCodeMeta?.nonCodeNodes[0]?.some(
+      ({ value }) => value.type !== 'newLine' && value.style === 'line'
+    )
+  ) {
+    return new Error('Remove the trailing line comment from the expression.')
+  }
   const variableDeclaratorAstNode = result.declaration.init
 
   // Evaluate the input using the current model's settings and variables.
