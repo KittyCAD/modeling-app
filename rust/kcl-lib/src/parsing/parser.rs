@@ -565,6 +565,9 @@ fn expected(what: &'static str) -> StrContext {
 fn program(i: &mut TokenSlice) -> ModalResult<Node<Program>> {
     let shebang = opt(shebang).parse_next(i)?;
     let mut out: Node<Program> = function_body.parse_next(i)?.into();
+    if let Some(header) = &shebang {
+        out.start = header.start;
+    }
     out.shebang = shebang;
 
     // Match original parser behaviour, for now.
@@ -2365,6 +2368,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
                             "Named attributes should appear before any declarations or expressions.\n\nBecause named attributes apply to the whole function or module, including code written before them, it can be confusing for readers to not have these attributes at the top of code blocks.",
                         ));
                     }
+                    end = attr.end;
                     inner_attrs.push(attr);
                 } else {
                     pending_attrs.push(attr);
@@ -6473,6 +6477,18 @@ height = [obj["a"] -1, 0]"#;
     #[test]
     fn test_annotation_settings() {
         crate::parsing::top_level_parse("@settings(units = mm)").unwrap();
+    }
+
+    #[test]
+    fn test_program_end_includes_final_settings_annotation() {
+        for source in [
+            "@settings(kclVersion = 3.0)",
+            "@settings(kclVersion = 3.0)\n",
+            "// π\n@settings(kclVersion = 3.0)",
+        ] {
+            let (program, _) = assert_no_err(source);
+            assert_eq!(program.end, source.len(), "{source:?}");
+        }
     }
 
     #[test]
