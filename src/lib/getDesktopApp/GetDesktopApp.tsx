@@ -112,45 +112,61 @@ export function ProjectMenuOpenInDesktopApp(
 
 const desktopButtonSeenKey = 'zds.desktopAppButton.seen'
 
-export function DesktopAppButton({ project }: { project: Project }) {
-  const label = 'Open in desktop app'
-  const [iconOnly, setIconOnly] = useState(() => {
+function useDesktopAppIntro() {
+  const [showIntro, setShowIntro] = useState(() => {
     try {
-      return localStorage.getItem(desktopButtonSeenKey) === 'true'
+      return localStorage.getItem(desktopButtonSeenKey) !== 'true'
     } catch {
-      return false
+      return true
     }
   })
 
   useEffect(() => {
-    if (iconOnly) return
+    if (!showIntro) return
     const wide = window.matchMedia('(min-width: 1024px)')
     let timer: number | undefined
-    function scheduleCollapse() {
-      window.clearTimeout(timer)
-      if (!wide.matches || document.hidden) return
-      timer = window.setTimeout(() => {
-        setIconOnly(true)
-        try {
-          localStorage.setItem(desktopButtonSeenKey, 'true')
-        } catch {}
-      }, 5000)
+
+    function finish() {
+      setShowIntro(false)
+      try {
+        localStorage.setItem(desktopButtonSeenKey, 'true')
+      } catch {}
     }
-    scheduleCollapse()
-    wide.addEventListener('change', scheduleCollapse)
-    document.addEventListener('visibilitychange', scheduleCollapse)
+    function schedule() {
+      window.clearTimeout(timer)
+      if (document.hidden || !wide.matches) return
+      timer = window.setTimeout(finish, 5000)
+    }
+
+    schedule()
+    wide.addEventListener('change', schedule)
+    document.addEventListener('visibilitychange', schedule)
     return () => {
       window.clearTimeout(timer)
-      wide.removeEventListener('change', scheduleCollapse)
-      document.removeEventListener('visibilitychange', scheduleCollapse)
+      wide.removeEventListener('change', schedule)
+      document.removeEventListener('visibilitychange', schedule)
     }
-  }, [iconOnly])
+  }, [showIntro])
+
+  return showIntro
+}
+
+export function DesktopAppButton({ project }: { project: Project }) {
+  const label = 'Open in desktop app'
+  const intro = useDesktopAppIntro()
+  const [heldByPointer, setHeldByPointer] = useState(false)
+  const [heldByFocus, setHeldByFocus] = useState(false)
+  const showLabel = intro || heldByPointer || heldByFocus
 
   return (
     <a
       href={projectDesktopUrl(project)}
-      className={`${getProjectHeaderButtonClasses()} ${iconOnly ? '!px-1.5' : 'max-lg:!px-1.5'}`}
+      className={`${getProjectHeaderButtonClasses()} ${showLabel ? 'max-lg:!px-1.5' : '!px-1.5'}`}
       aria-label={label}
+      onPointerEnter={() => setHeldByPointer(showLabel)}
+      onPointerLeave={() => setHeldByPointer(false)}
+      onFocus={() => setHeldByFocus(showLabel)}
+      onBlur={() => setHeldByFocus(false)}
     >
       <svg
         aria-hidden="true"
@@ -161,7 +177,7 @@ export function DesktopAppButton({ project }: { project: Project }) {
         <rect x="1.5" y="2.5" width="13" height="9" rx="1" />
         <path d="M8 12v2M5 14.5h6" />
       </svg>
-      {!iconOnly && (
+      {showLabel && (
         <span className="whitespace-nowrap max-lg:hidden">{label}</span>
       )}
       <HeaderTooltip>{label}</HeaderTooltip>
