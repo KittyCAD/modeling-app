@@ -62,6 +62,7 @@ import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
+  KCL_DEFAULT_ORIGIN,
   KCL_PRELUDE_EXTRUDE_METHOD_MERGE,
   KCL_PRELUDE_EXTRUDE_METHOD_NEW,
   type KclPreludeBodyType,
@@ -1931,12 +1932,14 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
 
   // 4. Convert the center argument from a string to a KCL expression
   const centerArg = operation.labeledArgs?.['center']
-  if (!centerArg || !centerArg.sourceRange) {
+  if (centerArg && !centerArg.sourceRange) {
     return { reason: 'Missing or invalid center argument' }
   }
 
   const center = await stringToKclExpression(
-    code.slice(...centerArg.sourceRange.map(boundToUtf16)),
+    centerArg
+      ? code.slice(...centerArg.sourceRange.map(boundToUtf16))
+      : KCL_DEFAULT_ORIGIN,
     rustContext,
     { allowArrays: true }
   )
