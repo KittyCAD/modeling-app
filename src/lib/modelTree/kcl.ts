@@ -81,8 +81,16 @@ export function readKclModel(variables: VariableMap): Item[] {
   return validateItems(items)
 }
 
+const kclDecimal = new Intl.NumberFormat('en-US', {
+  useGrouping: false,
+  maximumSignificantDigits: 17,
+})
+
 function literal(value: PropertyValue) {
-  if (typeof value !== 'string') {
+  if (typeof value === 'number') {
+    return kclDecimal.format(value)
+  }
+  if (typeof value === 'boolean') {
     return String(value)
   }
   const quote = value.includes('"') ? "'" : '"'

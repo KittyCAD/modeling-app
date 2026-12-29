@@ -209,6 +209,19 @@ it('reads computed KCL values and leaves their expressions under KCL editor cont
   ).rejects.toThrow(/Define an ifcModel object/)
 })
 
+it.each(['0.0000001', '-0.00000012345678901234566', '1000000000000000000000'])(
+  'writes %s as a plain decimal that round-trips through KCL',
+  async (decimal) => {
+    const source = fixture.replace('value = "Round"', 'value = 1.25')
+    const edit = await editBeam(source)
+    const value = Number(decimal)
+    const updated = edit({ properties: { Section: value } })
+    expect(updated).toBe(source.replace('1.25', decimal))
+    const beam = (await run(updated)).find((item) => item.id === 'left')
+    expect(beam?.properties?.Section).toBe(value)
+  }
+)
+
 it('keeps number and boolean properties typed when editing KCL', async () => {
   const source = fixture.replace(
     'value = "Round" }',
