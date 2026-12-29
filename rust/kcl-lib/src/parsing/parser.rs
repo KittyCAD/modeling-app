@@ -565,6 +565,9 @@ fn expected(what: &'static str) -> StrContext {
 fn program(i: &mut TokenSlice) -> ModalResult<Node<Program>> {
     let shebang = opt(shebang).parse_next(i)?;
     let mut out: Node<Program> = function_body.parse_next(i)?.into();
+    if let Some(header) = &shebang {
+        out.start = header.start;
+    }
     out.shebang = shebang;
 
     // Match original parser behaviour, for now.
