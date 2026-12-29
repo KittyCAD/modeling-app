@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import step from '@src/lib/step/registry'
 import viewer from '@src/lib/viewer/registry'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -1092,7 +1093,7 @@ it('shows stale tabs with Automatically Render Off and refreshes through the Ren
       .find(({ id }) => id === KCL_RENDER_COMMAND)
     if (!renderCommand) return expect.fail('Render command was not registered')
     await act(async () => {
-      await renderCommand.onSubmit()
+      await runCommand(renderCommand)
     })
     await vi.waitFor(() => {
       expect(resource.runtime.execute).toHaveBeenCalledTimes(2)

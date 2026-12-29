@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import type {
   Editor,
@@ -38,7 +39,7 @@ export function createRenderTargets(
       void changed.value
       return !!focused.value && targets.has(focused.value)
     }),
-    async run() {
+    run: async () => {
       // Multiple Areas may lease the same capability on one editor.
       const requests = new Map<string, () => Promise<void>>()
       for (const [run, id] of targets.get(focused.peek()!) ?? []) {
@@ -108,7 +109,7 @@ export const renderCommands = factory({
           get disabled() {
             return !targets.available.value
           },
-          onSubmit: () => targets.run(),
+          operation: deferOperation(targets.run),
         }),
         provideKeymapItem({
           id: KCL_RENDER_COMMAND,

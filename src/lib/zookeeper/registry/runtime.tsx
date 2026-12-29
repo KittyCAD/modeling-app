@@ -15,6 +15,7 @@ import { observeService } from '@src/registry/inputs'
 import { composerDraftService } from '@src/lib/zookeeper/registry/drafts'
 import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
 import { editorsService } from '@src/lib/editors/registry/contract'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import {
   type OpenProjectSession,
@@ -172,6 +173,7 @@ function ProjectSwitchThumbnail({
 type ZookeeperRuntime = ReturnType<typeof createZookeeperRuntime>
 type ZookeeperRuntimeServices = {
   shellPath?: ReadonlySignal<string | undefined>
+  notifications?: LegacyZookeeperSessionControllerDependencies['notifications']
   auth: ReadonlySignal<AuthRegistryService | undefined>
   billing: ReadonlySignal<BillingRegistryService | undefined>
   fileOperations: ReadonlySignal<FileOperationsRegistryService | undefined>
@@ -252,6 +254,7 @@ export function createZookeeperRuntime(
   services: ZookeeperRuntimeServices,
   loadController: () => Promise<ZookeeperSessionControllerModule> = loadZookeeperSessionController
 ) {
+  const catalog = createConversationCatalog()
   const active = signal<ZookeeperActivation>()
   const accountId = computed(() => {
     const auth = services.auth.value
@@ -558,6 +561,8 @@ export function createZookeeperRuntime(
         const controller = createZookeeperSessionController({
           accountId,
           reasoningModes: reasoningModes.peek(),
+          notifications: services.notifications,
+          canResumeConversation: catalog.canResume,
           apiToken: next.apiToken,
           renderBackgroundThumbnail: async (projectPath, token, signal) => {
             const settings = services.settings.peek()
@@ -719,7 +724,9 @@ export function createZookeeperRuntime(
         getEnvironmentNameFromEnv(env()),
         entry.projectSettingsPath
       )
-      const history = await conversationStore.readHistory(project.projectId)
+      const { ids: history } = await conversationStore.readHistory(
+        project.projectId
+      )
       if (!history.includes(conversationId))
         return new Error('This conversation is not available in the project.')
       if (disposed || !auth.isLoggedIn.peek() || auth.token.peek() !== apiToken)
@@ -805,6 +812,7 @@ export function createZookeeperRuntime(
 
   return {
     accountId,
+    catalog,
     reasoningModes,
     currentProject,
     readOnlyProject,
@@ -898,6 +906,7 @@ const conversationDirectory = defineFactory({
     editors: observeService(editorsService),
     saving: observeService(editorSaveService),
     visibility: observeService(workspaceVisibilityService),
+    notifications: observeService(notificationsService),
 
     billing: billingObservations,
     homeProjects: homeProjectObservations,
@@ -915,6 +924,7 @@ const conversationDirectory = defineFactory({
     editors,
     saving,
     visibility,
+    notifications,
     billing: billingInputs,
     homeProjects: homeProjectInputs,
     fileOperations: fileOperationsInputs,
@@ -938,6 +948,7 @@ const conversationDirectory = defineFactory({
       )
     })
     const runtime = createZookeeperRuntime({
+      notifications: notifications.current,
       shellPath: computed(
         () =>
           shell.projectSessionService.current.value?.currentProject.value
@@ -973,7 +984,9 @@ const conversationDirectory = defineFactory({
     })
     const connections = createProjectConnections(
       projectWriteLocks,
-      runtime.reasoningModes
+      runtime.reasoningModes,
+      notifications.current,
+      runtime.catalog.canResume
     )
     const shellProject = computed(() => {
       const projects = shell.projectSessionService.current.value
@@ -1001,8 +1014,7 @@ const conversationDirectory = defineFactory({
     const selection = createConversationSelection(
       computed(() => projectController.value ?? runtime.session.value)
     )
-    const catalog = createConversationCatalog()
-    const { accountId } = runtime
+    const { accountId, catalog } = runtime
     let stopCatalog: (() => void) | undefined
     let stopEnvironment: (() => void) | undefined
     const refreshCatalog = () => {
@@ -1147,15 +1159,13 @@ const conversationDirectory = defineFactory({
             return
           }
           const recent = !!composer.current.value
-          const discoverMissing = catalog.initialPageSettled.value
           const candidates = new Map<string, number>()
           for (const path of overviews.entries.value.keys()) {
             addConversationReplayCandidates(
               candidates,
               projectConversationInputs(path),
               // Recent Chats lists every loaded summary. Don't discover unloaded history.
-              recent ? catalog.entries.value.size : 3,
-              !recent && discoverMissing
+              recent ? catalog.entries.value.size : 3
             )
           }
           replays.refresh(
@@ -1704,6 +1714,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                   presentation.peek() !== attached ||
                   controller.projectPath !== path ||
                   controller.showManualConnect.peek() ||
+                  controller.conversationLookupFailed.peek() ||
                   state?.abruptlyClosed ||
                   state?.setupFailed ||
                   state?.accessDeniedCode

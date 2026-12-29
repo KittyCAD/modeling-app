@@ -1,11 +1,9 @@
 import type { UserResponse } from '@kittycad/lib'
-import { signal, type ReadonlySignal } from '@preact/signals-core'
-import type { PreviewCache } from '@src/lib/kcl/previews/cache'
+import { computed, type ReadonlySignal, signal } from '@preact/signals-core'
 import { emptyExecState } from '@src/lang/wasm'
-import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import { authService } from '@src/lib/auth/registry/contract'
 import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
-import { Registry, provide, factory } from 'plankton'
-import { it, expect, vi, onTestFinished } from 'vitest'
+import type { PreviewCache } from '@src/lib/kcl/previews/cache'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import {
   kclGeometryExtension,
@@ -13,13 +11,12 @@ import {
 } from '@src/lib/kcl/registry/geometry'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
-import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { provideWasmPromise } from '@src/registry/contracts/wasm'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import { createTestAuth, createTestSettings } from '@src/lib/kcl/testFixtures'
 import { settingsService } from '@src/registry/contracts/settings'
-import {
-  authService,
-  type AuthRegistryService,
-} from '@src/lib/auth/registry/contract'
+import { provideWasmPromise } from '@src/registry/contracts/wasm'
+import { factory, provide, Registry } from 'plankton'
+import { expect, it, onTestFinished, vi } from 'vitest'
 
 const { open, execute, dispose } = vi.hoisted(() => ({
   open: vi.fn(),
@@ -74,7 +71,7 @@ async function setup() {
       },
     }),
     provide(settingsService, settings),
-    provide(authService, { token, user, isLoggedIn } as AuthRegistryService),
+    provide(authService, { ...createTestAuth(token), user, isLoggedIn }),
     provideWasmPromise(() => new Promise(() => {})),
     provide(kclExecutionSettingsService, {
       ...createTestKclExecutionSettings(() => settings.current.peek()),
@@ -144,7 +141,7 @@ it('honors cancellation even when an identical result is available', async () =>
 
 function view(
   { files, bind, send, lifetime }: Awaited<ReturnType<typeof setup>>,
-  mode: 'interactive' | 'read-only'
+  mode: 'interactive' | 'read-only' | 'live'
 ) {
   const result = emptyExecState()
   const state = signal(result)
@@ -176,6 +173,7 @@ function view(
     scene,
     state,
     result,
+    runtimeFor: session.runtimeFor,
     run: () => session.execute({ src: 'main.kcl', files }, lifetime.signal),
   }
 }
@@ -252,6 +250,25 @@ it('does not borrow a scene after its native model has changed', async () => {
   model.state.value = emptyExecState()
   expect(await context.inspect()).toBe('solid')
   expect(open).toHaveBeenCalledOnce()
+})
+
+it('only exports from the live owner of the requested solid IDs', async () => {
+  const context = await setup()
+  const model = view(context, 'interactive')
+  const consumer = view(context, 'live')
+  await model.run()
+  expect(await consumer.run()).toEqual({ result: model.result })
+  expect(consumer.execute).not.toHaveBeenCalled()
+  const borrowed = computed(() => consumer.runtimeFor(model.result))
+  expect(borrowed.value).toBe(model.scene.peek()?.runtime)
+  model.scene.value = undefined
+  expect(borrowed.value).toBeUndefined()
+  expect(await consumer.run()).toEqual({ result: consumer.result })
+  expect(consumer.runtimeFor(consumer.result)).toBe(
+    consumer.scene.peek()?.runtime
+  )
+  consumer.state.value = emptyExecState()
+  expect(consumer.runtimeFor(consumer.result)).toBeUndefined()
 })
 
 it('retires the preview cache on account changes and when Plankton removes its last consumer', async () => {
