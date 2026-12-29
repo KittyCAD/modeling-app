@@ -1219,6 +1219,12 @@ export function ProjectExplorerTree({
             setIsRenaming(false)
             setFakeRow(null)
             if (!event) {
+              // Wait for the input to unmount so blur won't submit the edit.
+              queueMicrotask(() => {
+                if (document.activeElement === document.body) {
+                  fileExplorerContainer.current?.focus()
+                }
+              })
               return
             }
             const requestedName = String(
