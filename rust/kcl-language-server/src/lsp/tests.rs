@@ -1355,6 +1355,47 @@ startSketchOn()"#
     }
 }
 
+#[tokio::test]
+async fn signature_help_arguments_follow_kcl_version() {
+    use tower_lsp::lsp_types::*;
+
+    let prefix = "result = fillet(part, radius = ";
+    for (version, legacy) in [("2.0", true), ("3.0-preview", false), ("3.0", false)] {
+        let server = kcl_lsp_server(false).await.unwrap();
+        let open = did_open_params(&format!("@settings(kclVersion = \"{version}\")\n{prefix}3)"));
+        let document = TextDocumentIdentifier::new(open.text_document.uri.clone());
+        server.did_open(open).await;
+        let help = server
+            .signature_help(SignatureHelpParams {
+                text_document_position_params: TextDocumentPositionParams::new(
+                    document,
+                    Position::new(1, prefix.len() as u32),
+                ),
+                context: None,
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        let signature = &help.signatures[0];
+        let params = signature.parameters.as_ref().unwrap();
+        assert_eq!(
+            params[help.active_parameter.unwrap() as usize].label,
+            ParameterLabel::Simple("radius".into())
+        );
+        for (name, present) in [("legacyMethod", legacy), ("version", legacy), ("tangentChain", !legacy)] {
+            assert_eq!(
+                signature.label.contains(name),
+                present,
+                "{version}: {}",
+                signature.label
+            );
+            let label = ParameterLabel::Simple(name.into());
+            assert_eq!(params.iter().any(|p| p.label == label), present, "{version}: {name}");
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_signature_help() {
     let server = kcl_lsp_server(false).await.unwrap();

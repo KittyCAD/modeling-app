@@ -2046,9 +2046,21 @@ impl StdlibItems<'_, CompletionItem> {
     }
 }
 
+// Index only version-dependent functions by their full signature, since solver names can shadow prelude names.
+static VERSIONED_SIGNATURE_DOCS: std::sync::OnceLock<HashMap<String, DocData>> = std::sync::OnceLock::new();
+
 impl StdlibItems<'_, SignatureHelp> {
     fn signature(&self, name: &str) -> Option<SignatureHelp> {
         let mut help = self.get(name)?.clone();
+        if let Some(DocData::Fn(mut function)) = VERSIONED_SIGNATURE_DOCS
+            .get()
+            .and_then(|docs| docs.get(&help.signatures.first()?.label))
+            .cloned()
+        {
+            function.args.retain(|arg| arg.is_available(self.version));
+            function.preferred_name = name.to_owned();
+            return DocData::Fn(function).to_signature_help();
+        }
         if let Some(member) = self.assembly_member(name) {
             for signature in &mut help.signatures {
                 signature.label = signature.label.replacen(member, name, 1);
@@ -2160,6 +2172,14 @@ fn get_signatures_from_stdlib_in_context(
     kcl_std: &ModData,
     context: StdlibCompletionContext,
 ) -> HashMap<String, SignatureHelp> {
+    VERSIONED_SIGNATURE_DOCS.get_or_init(|| {
+        kcl_std.all_docs()
+            .filter(|doc| {
+                matches!(doc, DocData::Fn(f) if f.args.iter().any(|arg| arg.added_in.is_some() || arg.removed_in.is_some()))
+            })
+            .filter_map(|doc| Some((strip_sketch2_prefix(&doc.to_signature_help()?.signatures.first()?.label), doc.clone())))
+            .collect()
+    });
     let mut signatures = HashMap::new();
 
     for d in kcl_std.all_docs() {
