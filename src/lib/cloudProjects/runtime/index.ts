@@ -36,7 +36,7 @@ import type {
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import { prepareProjectTomlForDuplication } from '@src/lib/projectTomlMetadata'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
-import { validateProjectSize } from '@src/lib/cloudProjects/runtime/archiveContents'
+import { validateProjectDrop } from '@src/lib/cloudProjects/runtime/archiveContents'
 import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { isOffline } from '@src/lib/networkStatus'
 
@@ -56,7 +56,6 @@ interface OpenCloudProject {
   remote: RemoteProject
   owner: string | undefined
   acknowledgedPaths: Set<string>
-  acknowledgedBytes: number
   queue: Promise<unknown>
   generation: number
   needsReconciliation: boolean
@@ -293,10 +292,6 @@ export function createCloudProjectRuntime(
       remote,
       owner,
       acknowledgedPaths: new Set(archive.map((f) => f.relativePath)),
-      acknowledgedBytes: archive.reduce(
-        (sum, file) => sum + file.data.byteLength,
-        0
-      ),
       queue: project?.queue ?? Promise.resolve(),
       generation: project?.generation ?? 0,
       needsReconciliation: false,
@@ -457,13 +452,13 @@ export function createCloudProjectRuntime(
       reportSaveFailure = true,
       allowReconciliation = false,
       rollbackOnFailure = false,
-      stageUntilSaved = false,
+      importFiles,
     }: {
       persist?: boolean
       reportSaveFailure?: boolean
       allowReconciliation?: boolean
       rollbackOnFailure?: boolean
-      stageUntilSaved?: boolean
+      importFiles?: readonly { size: number }[]
     } = {}
   ): Promise<T> => {
     if (isOffline()) return Promise.reject(offlineError())
@@ -511,6 +506,7 @@ export function createCloudProjectRuntime(
         )
           return Promise.reject(new Error('This project is read-only.'))
         const previousState = saves.peek().get(id)
+        const stageUntilSaved = importFiles !== undefined
         if (reportSaveFailure) state(id, { state: 'saving' })
         let rollback: ProjectArchiveFile[] | undefined
         try {
@@ -523,6 +519,17 @@ export function createCloudProjectRuntime(
           const snapshot = stageUntilSaved
             ? withThumbnail(files, pendingThumbnails.get(id)?.bytes)
             : files
+          if (importFiles) {
+            const error = validateProjectDrop(
+              snapshot,
+              importFiles,
+              requestConfig.baseUrl || withAPIBaseURL('')
+            )
+            if (error) {
+              state(id, previousState ?? { state: 'saved' })
+              return Promise.reject(error)
+            }
+          }
           if (rollbackOnFailure) rollback = snapshot
           const before = new Map(
             snapshot.map((file) => [file.relativePath, file.data])
@@ -1250,29 +1257,6 @@ export function createCloudProjectRuntime(
         return
       return String(project.remote.revision)
     },
-    validateImportSize: (id: string, files: readonly { size: number }[]) => {
-      const current = opened.get(id)
-      if (!current) return new Error('Cloud project is not open.')
-      const bytes = files.reduce(
-        (total, file) => total + file.size,
-        current.acknowledgedBytes
-      )
-      const error = validateProjectSize(
-        current.acknowledgedPaths.size + files.length,
-        bytes
-      )
-      if (error) return error
-      const base = (config().baseUrl || withAPIBaseURL('')).replace(/\/+$/, '')
-      // The hosted gateway limits the whole request, including multipart headers.
-      if (
-        (base === 'https://api.dev.zoo.dev' ||
-          base === 'https://api.zoo.dev') &&
-        bytes >= 100 * 1024 * 1024
-      )
-        return new Error(
-          'This upload would exceed the 100 MiB cloud limit for the whole project. Import fewer files or use a directory library on desktop.'
-        )
-    },
     isReadOnlyProject: (id: string) =>
       opened.get(id)?.remote.access?.can_edit === false,
     peekSavedText: (path: string) => {
@@ -1499,7 +1483,10 @@ export function createCloudProjectRuntime(
     batch: <T>(
       path: string,
       run: (backing: IZooDesignStudioFS) => Promise<T>,
-      options: { rollbackOnFailure?: boolean; stageUntilSaved?: boolean } = {}
+      options: {
+        rollbackOnFailure?: boolean
+        importFiles?: readonly { size: number }[]
+      } = {}
     ) => {
       const id = idFor(path)
       recordProjectChange(id)

@@ -3,8 +3,13 @@ import { describe, expect, it } from 'vitest'
 import {
   PROJECT_ARCHIVE_LIMITS,
   readProjectZip,
+  validateProjectDrop,
   validateProjectUpload,
 } from '@src/lib/cloudProjects/runtime/archiveContents'
+import {
+  CLOUD_DIRECTORIES_FILE,
+  encodeCloudDirectories,
+} from '@src/lib/cloudProjects/runtime/directories'
 
 describe('project ZIP boundaries', () => {
   it('supports the agreed 1 GiB and 10,000-entry project budget', () => {
@@ -188,6 +193,30 @@ describe('project ZIP boundaries', () => {
 })
 
 describe('project upload boundaries', () => {
+  it('allows a drop filling the last empty folder at the file limit', () => {
+    const snapshot = Array.from({ length: 9999 }, (_, i) => ({
+      relativePath: `${i}.kcl`,
+      data: new Uint8Array(),
+    }))
+    snapshot.push({
+      relativePath: CLOUD_DIRECTORIES_FILE,
+      data: encodeCloudDirectories(['Empty']),
+    })
+    const base = 'https://api.zoo.dev'
+    const file = { size: 1 }
+    expect(validateProjectDrop(snapshot, [file], base)).toBeUndefined()
+    expect(
+      validateProjectDrop(snapshot, [file, file], base)?.message
+    ).toContain('file count')
+  })
+
+  it('reports the hosted limit first when a drop exceeds both byte limits', () => {
+    const base = 'https://api.zoo.dev'
+    expect(
+      validateProjectDrop([], [{ size: 1024 ** 3 + 1 }], base)?.message
+    ).toContain('100 MiB')
+  })
+
   it('accepts exactly 1 GiB of file contents and rejects one byte more', () => {
     const data = new Uint8Array(1024 * 1024)
     const files = Array.from({ length: 1024 }, (_, i) => ({

@@ -70,7 +70,6 @@ export function createCloudProjectStorageProvider(
           return new Error(
             `${CLOUD_DIRECTORIES_FILE} is reserved for project folders. Rename it before importing.`
           )
-        return cloud.validateImportSize(id, files)
       },
       batch: cloud.batch,
       refresh: (isCurrent) => cloud.checkForUpdates(id, isCurrent),

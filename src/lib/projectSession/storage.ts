@@ -44,14 +44,14 @@ export interface ProjectStorage {
     key: string,
     onEvent: Parameters<TextFileIO['watch']>[2]
   ) => () => void
-  /** Check known storage limits before reading the dropped files into memory. */
+  /** Check for reserved paths before reading the dropped files. */
   validateImport?: (
-    files: readonly { relativePath: string; size: number }[]
+    files: readonly { relativePath: string }[]
   ) => Error | undefined
   batch: <T>(
     path: string,
     run: (operations: FileOperationsRegistryService) => Promise<T>,
-    options?: { stageUntilSaved?: boolean }
+    options?: { importFiles?: readonly { size: number }[] }
   ) => Promise<T>
   /** Report when adopted contents need the project to rebuild its Rust snapshot. */
   refresh: (
