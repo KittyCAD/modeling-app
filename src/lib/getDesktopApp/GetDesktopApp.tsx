@@ -4,6 +4,7 @@ import {
 } from '@src/components/ActionButton'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import { HeaderTooltip } from '@src/lib/appHeader/HeaderTooltip'
+import { APP_DOWNLOAD_PATH } from '@src/lib/appVersion'
 import { getDesktopHandoffUrl } from '@src/lib/navigation/desktop'
 import type { ProjectMenuItemProps } from '@src/lib/projectSession/next/projectMenu'
 import {
@@ -14,8 +15,46 @@ import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { HomeSidebarItemProps } from '@src/registry/contracts/homeSidebar'
 import type { ProjectExplorerProjectMenuItemComponentProps } from '@src/registry/contracts/projectExplorer'
-import { APP_DOWNLOAD_PATH } from '@src/routes/utils'
 import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+
+export const OPEN_IN_DESKTOP_APP = 'Open in desktop app'
+
+function offerDesktopDownload() {
+  const id = 'desktop-app-download'
+  const dismiss = () => toast.dismiss(id)
+  toast(
+    <div className="flex items-center gap-2 text-sm">
+      <span>
+        Didn't open?{' '}
+        <a
+          className="text-link underline"
+          href={withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)}
+          target="_blank"
+          rel="noreferrer"
+          onClick={dismiss}
+        >
+          Download desktop app
+        </a>
+      </span>
+      <ActionButton
+        Element="button"
+        variant="ghost"
+        size="sm"
+        iconOnly
+        iconStart={{ icon: 'close' }}
+        aria-label="Dismiss"
+        onClick={dismiss}
+      />
+    </div>,
+    { id, duration: 10_000 }
+  )
+}
+
+export function openInDesktopApp(href: string) {
+  window.location.href = href
+  offerDesktopDownload()
+}
 
 function GetDesktopAppLink({
   className,
@@ -81,7 +120,7 @@ function desktopUrl(id: string | undefined, versionId?: string) {
   return getDesktopHandoffUrl(new URL(href, window.location.origin))
 }
 
-function projectDesktopUrl(project: Project) {
+export function projectDesktopUrl(project: Project) {
   return desktopUrl(cloudProjectId(project), project.version?.versionId)
 }
 
@@ -100,11 +139,11 @@ export function ProjectMenuOpenInDesktopApp(
         Element="button"
         className={props.className}
         onClick={() => {
-          window.location.href = href
+          openInDesktopApp(href)
           props.close()
         }}
       >
-        <span className="min-w-0 flex-1 truncate">Open in desktop app</span>
+        <span className="min-w-0 flex-1 truncate">{OPEN_IN_DESKTOP_APP}</span>
       </ActionButton>
     </li>
   )
@@ -151,8 +190,7 @@ function useDesktopAppIntro() {
   return showIntro
 }
 
-export function DesktopAppButton({ project }: { project: Project }) {
-  const label = 'Open in desktop app'
+export function DesktopAppButton({ href }: { href: string }) {
   const intro = useDesktopAppIntro()
   const [heldByPointer, setHeldByPointer] = useState(false)
   const [heldByFocus, setHeldByFocus] = useState(false)
@@ -160,9 +198,10 @@ export function DesktopAppButton({ project }: { project: Project }) {
 
   return (
     <a
-      href={projectDesktopUrl(project)}
+      href={href}
       className={`${getProjectHeaderButtonClasses()} ${showLabel ? 'max-lg:!px-1.5' : '!px-1.5'}`}
-      aria-label={label}
+      aria-label={OPEN_IN_DESKTOP_APP}
+      onClick={offerDesktopDownload}
       onPointerEnter={() => setHeldByPointer(showLabel)}
       onPointerLeave={() => setHeldByPointer(false)}
       onFocus={() => setHeldByFocus(showLabel)}
@@ -178,9 +217,11 @@ export function DesktopAppButton({ project }: { project: Project }) {
         <path d="M8 12v2M5 14.5h6" />
       </svg>
       {showLabel && (
-        <span className="whitespace-nowrap max-lg:hidden">{label}</span>
+        <span className="whitespace-nowrap max-lg:hidden">
+          {OPEN_IN_DESKTOP_APP}
+        </span>
       )}
-      <HeaderTooltip>{label}</HeaderTooltip>
+      <HeaderTooltip>{OPEN_IN_DESKTOP_APP}</HeaderTooltip>
     </a>
   )
 }

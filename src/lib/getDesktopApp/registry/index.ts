@@ -3,29 +3,39 @@ import { contribute, factory } from 'plankton'
 import { createElement, useContext } from 'react'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { observations as cloud } from '@src/lib/cloudProjects/registry/contract'
+import { deferOperation } from '@src/lib/commands/operation'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import {
   DesktopAppButton,
   HomeGetDesktopApp,
+  OPEN_IN_DESKTOP_APP,
+  openInDesktopApp,
   ProjectMenuGetDesktopApp,
   ProjectMenuOpenInDesktopApp,
+  projectDesktopUrl,
 } from '@src/lib/getDesktopApp/GetDesktopApp'
 import { isDesktop } from '@src/lib/isDesktop'
+import {
+  type OpenProjectSession,
+  projectSessionService,
+} from '@src/lib/projectSession/next/contract'
 import {
   ProjectHeaderSessionContext,
   projectHeaderControls,
 } from '@src/lib/projectSession/next/headerContext'
 import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import {
-  cloudProjectId,
-  type Project,
-} from '@src/lib/projectSession/next/types'
+  commandsFacet,
+  GLOBAL_COMMAND_SCOPES,
+} from '@src/registry/contracts/commands'
 import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
 import { projectExplorerProjectMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
+import { observeService } from '@src/registry/inputs'
 
 export default factory({
-  dependencies: { cloud },
-  create: ({ cloud: { cloudStorageService } }) => {
+  dependencies: { cloud, projects: observeService(projectSessionService) },
+  create: ({ cloud: { cloudStorageService }, projects }) => {
     if (isDesktop()) return { items: [] }
 
     function canOpen(id: string | undefined, path: string, versionId?: string) {
@@ -35,24 +45,41 @@ export default factory({
         (!!versionId || cloudStorageService.current.value?.pathFor(id) === path)
       )
     }
-    function canOpenProject(project: Project) {
-      return canOpen(
-        cloudProjectId(project),
-        project.contents.path,
-        project.version?.versionId
-      )
+    function projectHref(session: OpenProjectSession | undefined) {
+      if (!session || session.signal.aborted) return
+      const project = session.project.value
+      const id = cloudProjectId(project)
+      if (!canOpen(id, project.contents.path, project.version?.versionId))
+        return
+      return projectDesktopUrl(project)
     }
     function DesktopHeaderItem() {
       useSignals()
-      const session = useContext(ProjectHeaderSessionContext)?.session
-      if (!session || session.signal.aborted) return null
-      const project = session.project.value
-      if (!canOpenProject(project)) return null
-      return createElement(DesktopAppButton, { project })
+      const href = projectHref(useContext(ProjectHeaderSessionContext)?.session)
+      return href ? createElement(DesktopAppButton, { href }) : null
     }
 
     return {
       items: [
+        contribute(commandsFacet, () => {
+          const session = projects.current.value?.currentSession.value
+          const href = projectHref(session)
+          if (!href) return
+          return {
+            name: OPEN_IN_DESKTOP_APP,
+            groupId: 'projects',
+            scopes: GLOBAL_COMMAND_SCOPES,
+            needsReview: false,
+            operation: deferOperation(() => {
+              if (
+                projects.current.value?.currentSession.value !== session ||
+                projectHref(session) !== href
+              )
+                return new Error('The project is no longer active.')
+              openInDesktopApp(href)
+            }),
+          }
+        }),
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'project.desktop',
           requires: projectHeaderControls,
@@ -64,7 +91,7 @@ export default factory({
           id: 'project.desktop.open',
           group: 'navigation' as const,
           order: 19,
-          isVisible: (session) => canOpenProject(session.project.value),
+          isVisible: (session) => !!projectHref(session),
           Component: ProjectMenuOpenInDesktopApp,
         })),
         contribute(projectMenuItemsFacet, () => ({
