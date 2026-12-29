@@ -222,6 +222,40 @@ it.each(['0.0000001', '-0.00000012345678901234566', '1000000000000000000000'])(
   }
 )
 
+it('refuses ambiguous children instead of editing the wrong beam', async () => {
+  const edit = await editBeam(
+    fixture.replace(
+      'children = [leftRail, rightRail]',
+      'children = [rightRail, leftRail], children = [leftRail, rightRail]'
+    )
+  )
+  expect(() => edit({ tag: 'B3' })).toThrow(/duplicate children/)
+})
+
+it('leaves wrapped source ranges to the KCL editor', async () => {
+  const number = await editBeam(fixture.replace('"Round"', '-(1.25)'))
+  expect(() => number({ properties: { Section: 0.0000001 } })).toThrow(
+    /KCL editor/
+  )
+  const pair = '{ key = "Section", value = "Round" }'
+  const wrapped = await editBeam(fixture.replace(pair, `(${pair})`))
+  expect(() => wrapped({ properties: {} })).toThrow(/KCL editor/)
+  expect(() =>
+    wrapped({ properties: { Section: 'Round', Grade: 'A' } })
+  ).toThrow(/KCL editor/)
+  const child = await editBeam(fixture.replace('[leftRail,', '[(leftRail),'))
+  expect(() => child({ parent: 'frame' })).toThrow(/KCL editor/)
+})
+
+it('keeps explicit count units across positive and negative edits', async () => {
+  const source = fixture.replace('"Round"', '1.25_')
+  const edit = await editBeam(source)
+  const updated = edit({ properties: { Section: -2.5 } })
+  expect(updated).toBe(source.replace('1.25_', '-2.5_'))
+  const again = await editBeam(updated)
+  expect(again({ properties: { Section: 1.25 } })).toBe(source)
+})
+
 it('keeps number and boolean properties typed when editing KCL', async () => {
   const source = fixture.replace(
     'value = "Round" }',

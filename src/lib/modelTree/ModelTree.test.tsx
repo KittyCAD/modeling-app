@@ -380,7 +380,7 @@ it('preserves the original value types across label and value edits', () => {
   const save = vi.fn()
   const item = {
     ...feed,
-    properties: { Capacity: 1.25, Active: true, Code: '007' },
+    properties: { Capacity: 1.25, Active: true, Code: '007', Offset: 1 },
   }
   render(
     <ModelTree
@@ -399,12 +399,20 @@ it('preserves the original value types across label and value edits', () => {
   fill('Property value 1', 'new')
   click('Apply to KCL')
   expect(screen.getByRole('alert')).toHaveTextContent('number')
-  fill('Property value 1', '0')
+  for (const value of ['1e-400', '9007199254740993', '0.10000000000000001']) {
+    fill('Property value 1', value)
+    click('Apply to KCL')
+    expect(screen.getByRole('alert')).toHaveTextContent('precision')
+    expect(save).not.toHaveBeenCalled()
+  }
+  fill('Property value 1', '-01.2500e-7')
   fill('Property value 2', 'false')
+  fill('Property value 4', '0')
   click('Apply to KCL')
   expect(save.mock.calls[0][0].properties).toEqual({
-    Ratio: 0,
+    Ratio: -1.25e-7,
     Active: false,
     Code: '007',
+    Offset: 0,
   })
 })

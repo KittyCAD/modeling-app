@@ -9,14 +9,28 @@ export function requireIfc(
   }
 }
 
-export function validateLabel(value: string) {
+export function validateLabel(value: string, field: 'name' | 'tag' = 'name') {
   requireIfc(
     Array.from(value).length <= 255,
-    'IFC names must be 255 characters or fewer.'
+    `IFC ${field}s must be 255 characters or fewer.`
   )
 }
 
 export type PropertyValue = string | number | boolean
+
+// Compare decimal values across spelling differences such as .10 and 1e-1.
+function decimalKey(text: string) {
+  const [mantissa, exponent = '0'] = text.split(/e/i)
+  const [whole, fraction = ''] = mantissa.replace(/^[+-]/, '').split('.')
+  const digits = (whole + fraction).replace(/^0+/, '')
+  if (!digits) {
+    return '0'
+  }
+  const significant = digits.replace(/0+$/, '')
+  const power =
+    Number(exponent) - fraction.length + digits.length - significant.length
+  return `${significant}e${power}`
+}
 
 export function editProperty(
   value: string,
@@ -24,12 +38,17 @@ export function editProperty(
 ): PropertyValue {
   const input = value.trim()
   if (typeof previous === 'number') {
+    const number = Number(input)
     requireIfc(
       /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(input) &&
-        Number.isFinite(Number(input)),
+        Number.isFinite(number),
       'Enter a finite number.'
     )
-    return Number(input)
+    requireIfc(
+      decimalKey(input) === decimalKey(String(number)),
+      'Enter a number that can be stored without losing precision.'
+    )
+    return number
   }
   if (typeof previous === 'boolean') {
     requireIfc(input === 'true' || input === 'false', 'Enter true or false.')

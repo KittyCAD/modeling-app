@@ -103,7 +103,12 @@ function literal(value: PropertyValue) {
 
 type ObjectExpr = Extract<Expr, { type: 'ObjectExpression' }>
 function field(record: ObjectExpr, key: string) {
-  return record.properties.find((p) => p.key.name === key)?.value
+  const matches = record.properties.filter((p) => p.key.name === key)
+  requireIfc(
+    matches.length <= 1,
+    `Edit the duplicate ${key} field in the KCL editor.`
+  )
+  return matches[0]?.value
 }
 
 export function propertyChanges(
@@ -183,9 +188,17 @@ export function propertyChanges(
         'The tree has changed. Run the current KCL.'
       )
     }
+    if (expr.type === 'UnaryExpression') {
+      // The AST range for -(1) stops before the closing parenthesis.
+      requireIfc(
+        expr.argument.type === 'Literal' &&
+          source.slice(from, to).replace(/^-\s*/, '') === expr.argument.raw,
+        'Edit this numeric expression in the KCL editor.'
+      )
+    }
     changes.push({ from, to, insert })
   }
-  function removeElement(
+  function arraySeparator(
     array: Extract<Expr, { type: 'ArrayExpression' }>,
     ref: Expr
   ) {
@@ -193,9 +206,22 @@ export function propertyChanges(
     const end = offset(ref.end)
     const limit = offset(array.elements[index + 1]?.start ?? array.end - 1)
     const between = source.slice(end, limit)
-    const comma = [
-      ...between.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|,/g),
-    ].find((m) => m[0] === ',')
+    // Parentheses around a child or property are outside its AST range.
+    const separator = [
+      ...between.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[),]/g),
+    ].find((m) => m[0] === ',' || m[0] === ')')
+    requireIfc(
+      separator?.[0] !== ')',
+      'Edit this parenthesized item in the KCL editor.'
+    )
+    return separator
+  }
+  function removeElement(
+    array: Extract<Expr, { type: 'ArrayExpression' }>,
+    ref: Expr
+  ) {
+    const end = offset(ref.end)
+    const comma = arraySeparator(array, ref)
     replace(ref, '')
     if (comma) {
       changes.push({
@@ -259,7 +285,14 @@ export function propertyChanges(
           replace(key, literal(nextKey))
         }
         if (nextValue !== before.properties?.[name]) {
-          replace(value, literal(nextValue))
+          const operand =
+            value.type === 'UnaryExpression' ? value.argument : value
+          const count =
+            typeof nextValue === 'number' &&
+            operand.type === 'Literal' &&
+            typeof operand.value === 'object' &&
+            operand.value.suffix === 'Count'
+          replace(value, count ? `${literal(nextValue)}_` : literal(nextValue))
         }
       }
     }
@@ -268,6 +301,9 @@ export function propertyChanges(
         .map(([k, v]) => `{ key = ${literal(k)}, value = ${literal(v)} }`)
         .join(', ')
       if (expr) {
+        if (last) {
+          arraySeparator(expr, last)
+        }
         const from = last ? offset(last.end) : offset(expr.start) + 1
         changes.push({ from, to: from, insert: last ? `, ${text}` : text })
       } else {

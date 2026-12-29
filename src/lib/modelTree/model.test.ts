@@ -39,6 +39,19 @@ describe('model hierarchy', () => {
     expect(() => validateItems([tooLong])).toThrow('255 characters')
     expect(() => writeIfc([tooLong], new Map())).toThrow('255 characters')
   })
+  it.each(['Assembly', 'Pump'])(
+    'checks %s tags before editing and exporting',
+    (kind) => {
+      const geometry = new Map([['solid-id', mesh]])
+      const tagged = (tag: string) =>
+        items.map((item) => (item.kind === kind ? { ...item, tag } : item))
+      const limit = `${'A'.repeat(254)}🌊`
+      expect(() => writeIfc(tagged(limit), geometry)).not.toThrow()
+      const invalid = tagged(`${limit}a`)
+      expect(() => validateItems(invalid)).toThrow('IFC tags')
+      expect(() => writeIfc(invalid, geometry)).toThrow('IFC tags')
+    }
+  )
   it('rejects cycles', () => {
     expect(() =>
       validateItems(

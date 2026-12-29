@@ -86,6 +86,9 @@ export function indexModel(items: Item[]) {
   const duplicateStoreys = new Set<string>()
   for (const item of items) {
     validateLabel(item.name)
+    if (item.kind === 'Assembly' || isPart(item.kind)) {
+      validateLabel(item.tag, 'tag')
+    }
     requireIfc(!byId.has(item.id), `Duplicate IFC identity: ${item.id}`)
     byId.set(item.id, item)
     if (item.parent) {
