@@ -1990,7 +1990,6 @@ export const modelingMachine = setup({
             },
             'Exit sketch': {
               actions: ['forward exit to sketch solve if active'],
-              // Exit sketch immediately, bypassing tool unequip logic
             },
             'equip tool': {
               actions: ['forward event to sketch solve if active'],

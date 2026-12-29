@@ -515,6 +515,85 @@ profile = sketch(on = XY) {
   }
 )
 
+it.each([
+  { presentation: 'local', hover: false },
+  { presentation: 'local', hover: true },
+  { presentation: 'streamed', hover: false },
+  { presentation: 'streamed', hover: true },
+] as const)(
+  'keeps committed spline points on sketch exit in $presentation (preview fourth point: $hover)',
+  async ({ presentation, hover }) => {
+    const view = await openMachineTestView(
+      presentation,
+      '@settings(kclVersion = 3.0, experimentalFeatures = allow)\nanswer = 42'
+    )
+    try {
+      const { owner } = view
+      const { sceneInfra } = owner.scene
+      const { interactions, wasm } = view.view.context
+      const source = () => view.view.editor.contents.peek()
+      owner.actor.send({ type: 'Enter sketch' })
+      const plane = owner.rust.defaultPlanes?.xy
+      assert(plane)
+      owner.actor.send({ type: 'Select sketch solve plane', data: plane })
+      await vi.waitFor(() =>
+        expect(owner.modelingSnapshot.peek().matches('sketchSolveMode')).toBe(
+          true
+        )
+      )
+      owner.actor.send({ type: 'equip tool', data: { tool: 'splineTool' } })
+
+      async function place(x: number, y: number, preview = false) {
+        const intersectionPoint = {
+          twoD: new Vector2(x, y),
+          threeD: new Vector3(x, y, 0),
+        }
+        if (preview) {
+          const move = sceneInfra.onMoveCallback
+          await move({
+            intersectionPoint,
+            mouseEvent: new MouseEvent('mousemove', { shiftKey: true }),
+            intersects: [],
+          })
+          await vi.waitFor(() => expect(source()).toContain(`var ${x}`))
+          return
+        }
+        const click = sceneInfra.onClickCallback
+        const mouseEvent = new MouseEvent('click', {
+          button: 0,
+          detail: 1,
+          shiftKey: true,
+        })
+        Object.defineProperty(mouseEvent, 'which', { value: 1 })
+        await click({
+          intersectionPoint,
+          mouseEvent,
+          intersects: [],
+          wasmInstance: await wasm,
+        })
+        await vi.waitFor(() =>
+          expect(sceneInfra.onClickCallback).not.toBe(click)
+        )
+      }
+
+      await place(10, 10)
+      await place(20, 20)
+      await place(30, 10, true)
+      // Confirm at a different position so the preview cannot pass for the committed edit.
+      await place(31, 10)
+      await vi.waitFor(() => expect(source()).toContain('var 31'))
+      const committed = source()
+      expect(committed).toContain('controlPointSpline(')
+      if (hover) await place(40, 25, true)
+      await interactions.exit()
+      expect(interactions.active.peek()?.id).toBe('kcl.modeling')
+      expect(source()).toBe(committed)
+    } finally {
+      await view.dispose()
+    }
+  }
+)
+
 function circlePlacement(owner: MachineModelingOwner) {
   const attached = vi.spyOn(owner.scene.sceneInfra, 'setCallbacks')
   return async function placeCircle() {

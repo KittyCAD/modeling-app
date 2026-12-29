@@ -276,6 +276,27 @@ function clearSelection(context: SketchSolveContext) {
   context.duringAreaSelectIds = []
 }
 
+function exitSketch(
+  state: SketchSnapshot,
+  self: SketchDispatch
+): SketchSnapshot {
+  const { context } = state
+  void tearDownSketchSolve(context)
+    .then((result) => {
+      if (result?.kclSource && self.getSnapshot().status === 'active')
+        context.kclManager.updateCodeEditor(result.kclSource.text)
+    })
+    .catch((error) =>
+      toastSketchSolveError(error, 'Failed to exit sketch cleanly')
+    )
+    .finally(() => sendToActorIfActive(self, { type: 'exit complete' }))
+  return {
+    ...state,
+    value: 'exiting with cleanup',
+    context: { ...context, childTool: undefined },
+  }
+}
+
 export function handleSketchEvent(
   current: SketchSnapshot,
   event: SketchSolveMachineEvent | { type: 'stop' },
@@ -284,7 +305,18 @@ export function handleSketchEvent(
   if (current.status !== 'active') return current
   if (event.type === 'stop') return finishSketch(current, self, 'stopped')
   if (event.type === 'exit complete') return finishSketch(current, self, 'done')
-  if (current.value === 'exiting with cleanup') return current
+  if (current.value === 'exiting with cleanup') {
+    if (!current.context.childTool) return current
+    if (event.type === CHILD_TOOL_DONE_EVENT) return exitSketch(current, self)
+    // Accept the tool's final edits, but don't start another interaction.
+    if (
+      event.type !== 'update sketch outcome' &&
+      event.type !== 'set draft entities' &&
+      event.type !== 'clear draft entities' &&
+      event.type !== 'sketch source changed'
+    )
+      return current
+  }
   const context = { ...current.context }
   const state = { ...current, context }
   const args = { self, context }
@@ -297,15 +329,10 @@ export function handleSketchEvent(
     case 'exit':
       context.sceneInfra.setOnBeforeRender(null)
       unequipped()
-      void tearDownSketchSolve(context)
-        .then((result) => {
-          if (result?.kclSource && self.getSnapshot().status === 'active')
-            context.kclManager.updateCodeEditor(result.kclSource.text)
-        })
-        .catch((error) =>
-          toastSketchSolveError(error, 'Failed to exit sketch cleanly')
-        )
-        .finally(() => sendToActorIfActive(self, { type: 'exit complete' }))
+      if (!childTool || !context.draftEntities) return exitSketch(state, self)
+      // A spline can own both confirmed points and a preview. Let the tool
+      // restore the confirmed curve before deleting any remaining draft IDs.
+      childTool.send({ type: 'unequip' })
       return { ...state, value: 'exiting with cleanup' }
     case 'sketch source changed':
       if (
