@@ -1807,13 +1807,8 @@ export const modelingMachine = setup({
               files,
               toastId,
               fileName,
-              onReadyToSave(name) {
-                signal.throwIfAborted()
-                notifications?.info(`${name} is ready to save.`, {
-                  toast: false,
-                  push: { desktop: true },
-                })
-              },
+              notifications,
+              signal,
               onError: fail,
             })
           } catch (error) {

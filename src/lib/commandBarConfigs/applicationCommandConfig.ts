@@ -31,6 +31,7 @@ import {
   findKclSample,
 } from '@src/lib/kclSamples'
 import { isUserLoadableLayoutKey, userLoadableLayouts } from '@src/lib/layout'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { getStringAfterLastSeparator, joinOSPaths } from '@src/lib/paths'
 import { getProjectDirectoryOptions } from '@src/lib/projectDisplayName'
 import { getUniqueProjectNameFromNames } from '@src/lib/projectName'
@@ -594,6 +595,7 @@ export function createApplicationCommands({
       const project = app.project
       return exportProjectZip({
         fileOperations: app.fileOperations,
+        notifications: app.registry.optional(notificationsService),
         project: project?.projectIORefSignal.value,
         currentFilePath: project?.executingPath,
         currentFileContents: project?.executingEditor.value?.code,

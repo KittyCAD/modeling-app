@@ -8,6 +8,7 @@ import { createSessionImportCommand } from '@src/lib/projectSession/next/menuAct
 import { createSessionArchive } from '@src/lib/projectSession/next/exportArchive'
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
 import { observations as editorsInput } from '@src/lib/editors/registry/contract'
+import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { observations as filesInput } from '@src/registry/contracts/fileOperations'
 import { observations as wasmInput } from '@src/registry/contracts/wasm'
 import {
@@ -39,6 +40,7 @@ const PROJECT_MENU_SCOPE = 'project-session.actions'
 export const projectMenuCommands = factory({
   dependencies: {
     tabs: observeService(workspaceTabsService),
+    notifications: observeService(notificationsService),
     projectCommandsHidden,
     projectsInput,
     editorsInput,
@@ -48,6 +50,7 @@ export const projectMenuCommands = factory({
   },
   create: ({
     tabs,
+    notifications,
     projectCommandsHidden,
     projectsInput,
     editorsInput,
@@ -150,6 +153,8 @@ export const projectMenuCommands = factory({
                 }
                 await exportSave({
                   fileOperations: files,
+                  notifications: notifications.current.peek(),
+                  signal: session.signal,
                   files: [
                     {
                       name: archive.fileName,

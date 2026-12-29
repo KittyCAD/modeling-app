@@ -4,6 +4,7 @@ import {
 } from '@src/lib/constants'
 import { exportSave } from '@src/lib/exportSave'
 import fsZds from '@src/lib/fs-zds'
+import type { Notifications } from '@src/lib/notifications/registry/contract'
 import { toProjectRelativePath, toWebSafePath } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
@@ -24,12 +25,14 @@ type ProjectZipEntry = ProjectZipFile
 
 export async function exportProjectZip({
   fileOperations,
+  notifications,
   project,
   currentFilePath,
   currentFileContents,
   wasmInstance,
 }: {
   fileOperations: FileOperationsRegistryService
+  notifications?: Pick<Notifications, 'info'>
   project: Project | undefined
   currentFilePath?: string | null
   currentFileContents?: string
@@ -51,6 +54,7 @@ export async function exportProjectZip({
 
   await exportSave({
     fileOperations,
+    notifications,
     files: [
       { name: archive.fileName, contents: new Uint8Array(archive.contents) },
     ],

@@ -3,12 +3,14 @@ import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import fsZds from '@src/lib/fs-zds'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
+import type { Notifications } from '@src/lib/notifications/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import JSZip from 'jszip'
 import toast from 'react-hot-toast'
 
 interface ExportFeedback {
-  onReadyToSave?: (name: string) => void
+  notifications?: Pick<Notifications, 'info'>
+  signal?: AbortSignal
   onError?: (message: string) => void
 }
 
@@ -16,7 +18,7 @@ const save_ = async (
   fileOperations: FileOperationsRegistryService,
   file: ModelingAppFile,
   toastId: string,
-  { onReadyToSave, onError }: ExportFeedback
+  { notifications, signal, onError }: ExportFeedback
 ) => {
   try {
     if (window.electron) {
@@ -48,8 +50,12 @@ const save_ = async (
       }
 
       // Open a dialog to save the file.
+      if (signal?.aborted) return toast.dismiss(toastId)
       toast.loading(EXPORT_TOAST_MESSAGES.CHOOSE_LOCATION, { id: toastId })
-      onReadyToSave?.(file.name)
+      notifications?.info(`${file.name} is ready to save.`, {
+        toast: false,
+        push: { desktop: true },
+      })
       const filePathMeta = await window.electron.save({
         defaultPath: file.name,
         filters: [
