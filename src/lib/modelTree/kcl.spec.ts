@@ -11,6 +11,7 @@ import {
   type SourceChange,
 } from '@src/lib/modelTree/kcl'
 import { indexModel } from '@src/lib/modelTree/model'
+import starter from '@src/lib/modelTree/starter.kcl?raw'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { assert, beforeAll, expect, it } from 'vitest'
@@ -222,4 +223,11 @@ it('keeps number and boolean properties typed when editing KCL', async () => {
   await expect(run(source.replace('1.25', '1.25mm'))).rejects.toThrow(
     'unitless'
   )
+})
+
+it('executes the in-app starter as an editable project with a single pump', async () => {
+  const items = await run(starter)
+  expect(items.map((i) => i.kind)).toEqual(['Project', 'Building', 'Pump'])
+  expect(items[2].properties).toEqual({ Standby: false })
+  expect(items[2].body).toBeTruthy()
 })

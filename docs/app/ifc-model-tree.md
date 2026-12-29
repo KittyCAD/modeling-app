@@ -4,6 +4,38 @@ IFC Model Tree is an opt-in preview. With access to `ifc_model_tree`, enable **I
 
 Choose **Write IFC** to download an IFC4 file with the assembly hierarchy, object classes, tags, properties and solid geometry. Geometry uses metres. A part's position is included in its mesh.
 
+## Try a pump
+
+Paste this [example](../../src/lib/modelTree/starter.kcl) into a new KCL file and run it. The cylinder represents a pump.
+
+```kcl
+@settings(kclVersion = 3.0)
+
+profile = sketch(on = XY) {
+  rim = circle(center = [var 0mm, var 0mm], start = [var 20mm, var 0mm])
+}
+solid = extrude(region(segments = [profile.rim]), length = 80mm)
+pump = {
+  id = "pump1", kind = "Pump", name = "Feed pump", tag = "P-01",
+  body = solid, properties = [{ key = "Standby", value = false }]
+}
+hall = {
+  id = "hall", kind = "Building", name = "Hall", tag = "H",
+  children = [pump]
+}
+ifcModel = {
+  id = "plant", kind = "Project", name = "Plant", tag = "PL",
+  children = [hall]
+}
+```
+
+Open **Relations**, expand **Plant → Hall**, select **Feed pump** and choose **Edit properties**. Change the tag to `P-02` and select **Apply to KCL**. The pump declaration updates in the same file. **Types** groups all occurrences of a class. **Storeys** groups parts by floor.
+
+- Use one `ifcModel` project. Nest buildings, optional storeys, assemblies and parts in `children`. Give each part its own solid in `body`.
+- Give each occurrence a unique, stable `id`. Its `GlobalId` depends on the project and occurrence IDs. Its original ID is also available as `KclSourceId` in the `Zoo_Identification` property set.
+- Edit literal names, tags, part classes and properties in local objects. To move a row, reference a named local object in `children` and declare it before its destination. Edit IDs, body references, imports and computed expressions in KCL.
+- New properties in the tree start as text. Use an unquoted number or boolean in KCL to set its type. Editing the value in the tree preserves that type. For example, `"007"` stays text, `0.75` exports as a real number and `false` as a boolean. Include units in a text value when needed.
+
 ## Why IFC4?
 
 The sample that the receiving team reviewed used IFC4. They confirmed the hierarchy matched their reference. The reference file used IFC2x3. The exporter has always written IFC4, including its triangulated geometry.

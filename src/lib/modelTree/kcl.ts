@@ -31,9 +31,12 @@ function list(v: KclValueView | undefined) {
   return v.value
 }
 
+export const missingModelMessage =
+  'Define an ifcModel object in KCL to open a model tree.'
+
 export function readKclModel(variables: VariableMap): Item[] {
   const root = variables.ifcModel
-  requireIfc(root, 'Define an ifcModel object in KCL to open a model tree.')
+  requireIfc(root, missingModelMessage)
   const items: Item[] = []
   function visit(node: KclValueView, parent?: string) {
     const value = fields(node)

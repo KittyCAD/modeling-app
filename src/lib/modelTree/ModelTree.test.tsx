@@ -238,6 +238,13 @@ it('explains a missing model and allows inspection without writes in a read-only
   rerender(<ModelTreeSurface {...props} variables={{}} />)
   expect(screen.getByRole('alert')).toHaveTextContent('Define an ifcModel')
   expect(screen.queryByRole('button', { name: 'Write IFC' })).toBeNull()
+  expect(button('Copy example')).toBeEnabled()
+  expect(screen.getByText(/ifcModel =/)).toBeVisible()
+  expect(screen.getByText(/computed values and imported records/)).toBeVisible()
+  rerender(
+    <ModelTreeSurface {...props} executionError={new Error('Bad tag')} />
+  )
+  expect(screen.queryByRole('button', { name: 'Copy example' })).toBeNull()
   rerender(<ModelTreeSurface {...props} items={[...structure, feed]} />)
   click('Expand all')
   click('Feed A')

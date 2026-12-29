@@ -37,7 +37,7 @@ const modelTreeExecutor = factory({
 export default createZdsPlugin({
   id: pluginId,
   title: 'IFC Model Tree',
-  description: 'Browse and edit the KCL model hierarchy and export it as IFC.',
+  description: 'Browse and edit the KCL model hierarchy and export it as IFC4.',
   defaultSetting: 'off',
   activationSetting: {
     category: 'plugins',
