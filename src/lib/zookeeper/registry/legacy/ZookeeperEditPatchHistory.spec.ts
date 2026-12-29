@@ -50,8 +50,10 @@ async function savedEdit(after: string) {
     activeFileRequestedCode: after,
     requestIsCurrent: () => true,
   })
+  const execute = vi.spyOn(model, 'executeCode')
   model.scheduleCurrentCodeExecution(false)
   return {
+    execute,
     model,
     editor,
     history,
@@ -66,21 +68,18 @@ it.each([
 ])(
   'keeps Modeling and Undo in sync when $edit finishes saving before the reply ends',
   async ({ after }) => {
-    const { model, editor, history, dispose } = await savedEdit(after)
+    const { model, editor, history, execute, dispose } = await savedEdit(after)
     try {
       const changes: string[] = []
       editor.subscribe((update) => {
         if (update.docChanged) changes.push(update.state.doc.toString())
       })
-      const execute = vi
-        .spyOn(model, 'executeCode')
-        .mockResolvedValue(undefined)
       history.finishPending()
       await model.flushPendingEditorExecution()
       expect(model.code).toBe(after)
       expect(editor.contents.peek()).toBe(after)
       expect(changes).toEqual([])
-      expect(execute).toHaveBeenCalledWith(after, {})
+      expect(execute).toHaveBeenCalledExactlyOnceWith(after, {})
 
       model.undo()
       expect(model.code).toBe(before)
