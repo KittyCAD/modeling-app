@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import { expect, it } from 'vitest'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
@@ -12,7 +13,7 @@ it('withdraws the command when unavailable and keeps the caller’s destination 
         defaultValue: 'bracket',
       },
     },
-    onSubmit: () => {},
+    operation: deferOperation(() => {}),
     isAvailable: () => legacyActive.value,
   })
   expect(command.disabled).toBe(false)

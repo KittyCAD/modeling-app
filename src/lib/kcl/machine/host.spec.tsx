@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
@@ -2180,7 +2181,7 @@ it('keeps model export available in a read-only project without enabling editing
       view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
         ?.machineActor
     ).toBe(owner.actor)
-    command.onSubmit({ type: 'step', up: 'y', scale: 'mm' })
+    await runCommand(command, { type: 'step', up: 'y', scale: 'mm' })
     await vi.waitFor(() => expect(exported).toHaveBeenCalled())
     owner.model.updateCodeEditor('disallowed edit')
     expect(view.view.editor.contents.peek()).toContain('answer = 42')

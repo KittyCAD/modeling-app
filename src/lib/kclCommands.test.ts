@@ -1,3 +1,4 @@
+import { runCommand } from '@src/lib/commands/operation'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
   activeTextFileSignal,
@@ -70,7 +71,7 @@ it.each([
   )
   if (!command) throw new Error('Missing Import command')
 
-  const submission = command.onSubmit({
+  const submission = runCommand(command, {
     path: 'models/parts/cube.step',
     localName: 'cube',
   })

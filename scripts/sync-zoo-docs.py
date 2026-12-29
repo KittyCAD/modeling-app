@@ -148,7 +148,6 @@ def operations(spec):
 
 
 def faqs(data):
-    # The site uses the first occurrence when two collections share an anchor.
     def slug(text):
         text = re.sub(r"[^a-z0-9\s-]", "", text.strip().lower())
         return re.sub(r"[\s-]+", "-", text)
@@ -165,18 +164,22 @@ def faqs(data):
         base = SITE + ("/zoo-pricing" if key == "zoo-pricing" else "/docs/faq")
         for section in data["pages"][key]:
             category = section["category"]
+            anchor = section.get("key", slug(category))
+            if key == "zoo-pricing" and anchor in ("pricing", "agent-api"):
+                anchor = "zoo-" + anchor
             for item in section["questions"]:
                 question = item["question"]
-                path = "/docs/faq#faq-" + slug(category) + "-" + slug(question)
-                if path in seen:
+                # Keep one search result for questions shared by both pricing collections.
+                subject = (slug(category), slug(question))
+                if subject in seen:
                     continue
-                seen.add(path)
+                seen.add(subject)
                 answer = str(item["answer"]).strip()
                 if "{{pricing." in answer:
                     # Prices and allowances depend on live plan data on the website.
                     answer = "See [current plans, prices and included usage](https://zoo.dev/zoo-pricing)."
                 yield {
-                    "path": path,
+                    "path": f"/docs/faq#faq-{anchor}-{item.get('key', slug(question))}",
                     "title": question,
                     "excerpt": category,
                     "keywords": key,
