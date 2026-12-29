@@ -747,6 +747,38 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it.each([
+    { faces: { side_faces: [] }, expected: { entity_id: 'surface-edge' } },
+    { faces: { side_faces: ['side'] }, expected: {} },
+    { faces: { side_faces: [], end_faces: ['end'] }, expected: {} },
+  ])(
+    'returns the picked edge ID only without face IDs ($faces)',
+    async ({ faces, expected }) => {
+      const f = selectionFixture()
+      f.manager.selectionFilter.value = ['edge']
+      const edge = new Mesh()
+      edge.userData.edgeUuid = 'surface-edge'
+      f.picker.pick.mockResolvedValue({ target: edge, stale: false })
+      const reference = { type: 'edge', ...faces }
+      f.manager.engineCommandManager.sendSceneCommand.mockResolvedValue({
+        resp: {
+          type: 'modeling',
+          data: {
+            modeling_response: {
+              type: 'query_entity_type',
+              data: { reference },
+            },
+          },
+        },
+      })
+      expect((await f.pick(true))?.modelingResponse?.data).toStrictEqual({
+        reference,
+        ...expected,
+      })
+      f.renderer.dispose()
+    }
+  )
+
   it('ignores picks until the faces are merged', async () => {
     const f = selectionFixture()
     f.state.drawnFaces = null
@@ -2185,6 +2217,55 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
     }
   })
+
+  it.each(['visible', 'worker', 'export'])(
+    'refreshes surviving solids when an earlier preview is %s at failure',
+    async (phase) => {
+      const worker = stubPreviewWorker()
+      const f = fixture()
+      try {
+        const send = f.manager.engineCommandManager.sendCommand
+        const first =
+          Promise.withResolvers<ReturnType<typeof nativeExportResponse>>()
+        send.mockResolvedValue(nativeExportResponse())
+        if (phase === 'export') send.mockReturnValueOnce(first.promise)
+        f.manager.isExecutingSignal.value = true
+        f.state.nextExecutionPreviewAt = 0
+        const early = f.state.captureExecutionPreview(previewCheckpoint)
+        expect(send).toHaveBeenCalledOnce()
+        if (phase !== 'export') await early
+        if (phase === 'visible') {
+          worker.onmessage?.(previewWorkerResult(worker))
+          expect(f.state.executionPreviewModel).not.toBeNull()
+        }
+        f.state.nextExecutionPreviewAt = performance.now() + 2000
+        await f.state.captureExecutionPreview(previewCheckpoint)
+        expect(send).toHaveBeenCalledOnce()
+        f.manager.execState.engineSceneGeneration = 1
+        f.done(false)
+        if (phase === 'export') {
+          first.resolve(nativeExportResponse())
+          await early
+        }
+        if (phase !== 'visible') worker.onmessage?.(previewWorkerResult(worker))
+        const partial = f.state.executionPreviewModel
+        await vi.waitFor(() =>
+          expect(worker.postMessage).toHaveBeenCalledTimes(2)
+        )
+        expect(send).toHaveBeenCalledTimes(2)
+        worker.onmessage?.(previewWorkerResult(worker))
+        expect(f.state.executionPreviewModel).not.toBeNull()
+        expect(f.state.executionPreviewModel).not.toBe(partial)
+        expect(send).toHaveBeenCalledTimes(2)
+        expect(f.manager.rustContext.export).not.toHaveBeenCalled()
+        expect(f.state.nativePreviewNotice?.textContent).toBe(
+          'Preview only · model update failed'
+        )
+      } finally {
+        f.renderer.dispose()
+      }
+    }
+  )
 
   it('captures surviving geometry for an early failure without requesting final GLTF', async () => {
     const worker = stubPreviewWorker()

@@ -250,7 +250,7 @@ obstruction = extrude(region002, length = 20mm)`
       })
       await scene.settled()
 
-      await editor.selectText('revolve(')
+      await (await toolbar.getFeatureTreeOperation('Revolve', 0)).click()
       await toolbar.translateButton.click()
       await expect(dialog).toBeVisible()
       const xyz = modelingDialog.input(/^xyz$/i)
