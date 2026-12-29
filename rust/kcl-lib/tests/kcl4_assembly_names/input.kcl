@@ -1,0 +1,17 @@
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+
+import "std::assembly"
+import assembly as create from "std::assembly"
+
+fn assembly(body: Block) { return 42 }
+fn save(body: Block) { return body }
+fn forward(body: Block): assembly::AssemblyDefinition {
+  return assembly::assembly(block = body)
+}
+
+assert(assembly() {}, isEqualTo = 42)
+qualified = assembly::assembly() {}
+aliased = create() {}
+saved = save() { assert(1, isEqualTo = 1) }
+forwarded = forward(body = saved)
+aliasedForwarded = create(block = saved)

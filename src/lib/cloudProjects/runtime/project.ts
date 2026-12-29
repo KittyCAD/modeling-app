@@ -5,16 +5,13 @@ import {
   readProjectZip,
   unwrapProjectZip,
 } from '@src/lib/cloudProjects/runtime/archiveContents'
-
-import env from '@src/env'
 import {
-  ASK_TO_OPEN_QUERY_PARAM,
   PROJECT_ENTRYPOINT,
-  PROJECT_ID_QUERY_PARAM,
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
 import { sanitizeProjectName } from '@src/lib/projectName'
+import { getProjectDefaultFileFromProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { err, isErr } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 type RequestedProjectFile = {
@@ -31,20 +28,15 @@ type DownloadedProjectArchive = {
   contentDisposition: string | null
 }
 
-export function createOpenProjectIdUrl(projectId: string) {
-  const origin = env().VITE_ZOO_SITE_APP_URL
-  const searchParams = new URLSearchParams({
-    [PROJECT_ID_QUERY_PARAM]: projectId,
-    [ASK_TO_OPEN_QUERY_PARAM]: String(true),
-  })
-
-  return new URL(`?${searchParams.toString()}`, origin)
+function publicProjectClient(signal?: AbortSignal) {
+  return createKCClient(undefined, undefined, { signal, cache: 'no-store' })
 }
 
 export async function getProjectNameById(
-  projectId: string
+  projectId: string,
+  signal?: AbortSignal
 ): Promise<string | Error> {
-  const client = createKCClient()
+  const client = publicProjectClient(signal)
   const result = await kcCall(() =>
     projects.get_public_project({
       client,
@@ -62,7 +54,10 @@ export async function getProjectNameById(
   )
 }
 
-export async function downloadProjectById(projectId: string): Promise<
+export async function downloadProjectById(
+  projectId: string,
+  signal?: AbortSignal
+): Promise<
   | {
       projectName: string
       files: RequestedProjectFile[]
@@ -71,7 +66,7 @@ export async function downloadProjectById(projectId: string): Promise<
   | Error
 > {
   try {
-    const archive = await downloadProjectArchiveById(projectId)
+    const archive = await downloadProjectArchiveById(projectId, signal)
     if (err(archive)) return archive
     return await parseDownloadedProject(archive)
   } catch (error) {
@@ -82,11 +77,12 @@ export async function downloadProjectById(projectId: string): Promise<
 }
 
 async function downloadProjectArchiveById(
-  projectId: string
+  projectId: string,
+  signal?: AbortSignal
 ): Promise<DownloadedProjectArchive | Error> {
   const result = await kcCall(() =>
     projects.download_public_project({
-      client: createKCClient(),
+      client: publicProjectClient(signal),
       id: projectId,
       format: PROJECT_DOWNLOAD_FORMAT,
     })
@@ -233,7 +229,9 @@ function getRequiredProjectEntrypoint(files: RequestedProjectFile[]) {
   })
 
   const configuredEntrypoint = projectSettingsFile
-    ? getProjectTomlDefaultFile(projectSettingsFile.requestedData)
+    ? getProjectDefaultFileFromProjectTomlContents(
+        new TextDecoder().decode(projectSettingsFile.requestedData)
+      )
     : undefined
 
   return (
@@ -246,19 +244,6 @@ function getRequiredProjectEntrypoint(files: RequestedProjectFile[]) {
       ?.requestedFileName ??
     new Error('The shared project did not include an openable KCL entry file.')
   )
-}
-
-function getProjectTomlDefaultFile(fileData: Uint8Array<ArrayBuffer>) {
-  const toml = new TextDecoder().decode(fileData)
-  const matchedDefaultFile = toml.match(
-    /^\s*default_file\s*=\s*["']([^"']+)["']/m
-  )?.[1]
-
-  if (!matchedDefaultFile) {
-    return undefined
-  }
-
-  return normalizeArchivePath(matchedDefaultFile)
 }
 
 function coerceJsonFiles(

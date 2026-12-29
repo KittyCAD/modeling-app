@@ -1,6 +1,7 @@
 import type { KclManager } from '@src/lang/KclManager'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createNotifications } from '@src/lib/notifications/notifications'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
@@ -14,6 +15,11 @@ import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
 import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
 import { encodeLegacyProjectFiles } from '@src/lib/zookeeper/registry/legacy/currentFiles'
 import { S } from '@src/machines/utils'
+import {
+  ControllableSetupWebSocket,
+  encodeReplayMessage,
+} from '@src/lib/zookeeper/testUtils'
+import { createActor } from 'xstate'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 import {
@@ -123,6 +129,8 @@ import {
   type LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import {
+  ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE,
+  zookeeperManagerMachine,
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
@@ -230,6 +238,7 @@ function createHarness({
   initialConversationId,
   resumeConversationId,
   storeGet = Promise.resolve(undefined),
+  savedHistory,
   cloudProjectId,
   scoped = false,
   source,
@@ -240,7 +249,8 @@ function createHarness({
   initialProjectId?: string | undefined
   initialConversationId?: string | null
   resumeConversationId?: string
-  storeGet?: Promise<string | string[] | undefined>
+  storeGet?: Promise<string | undefined>
+  savedHistory?: readonly string[]
   cloudProjectId?: string
   scoped?: boolean
   source?: {
@@ -254,10 +264,19 @@ function createHarness({
   managerMocks.create.mockReturnValue(actor)
 
   const billingSend = vi.fn()
+  const showNotification = vi.fn()
+  const { notifications } = createNotifications({
+    show: showNotification,
+    dismiss: vi.fn(),
+  })
   const conversationStore: ZookeeperConversationStore = {
     readHistory: vi.fn(() =>
-      storeGet.then((ids) => (typeof ids === 'string' ? [ids] : (ids ?? [])))
+      storeGet.then((resumeId) => ({
+        ids: savedHistory ?? (resumeId ? [resumeId] : []),
+        resumeId,
+      }))
     ),
+    clearActiveConversation: vi.fn().mockResolvedValue(undefined),
     saveProjectConversationId: vi.fn().mockResolvedValue(undefined),
   }
   const project: Project = createProjectForTest(projectPath, {
@@ -322,6 +341,7 @@ function createHarness({
   const dependencies = {
     apiToken,
     billing: { send: billingSend },
+    notifications: signal(notifications),
     conversationStore,
     fileOperations: {
       readFile,
@@ -376,6 +396,7 @@ function createHarness({
     applyEdits: dependencies.projectOperations.applyEdits,
     reloadFiles,
     billingSend,
+    showNotification,
     controller,
     conversationStore,
     executingEditor,
@@ -419,6 +440,73 @@ describe('Zookeeper session controller', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
+
+  const reply = (text: string) => ({
+    responses: [{ end_of_stream: { whole_response: text } }],
+    deltasAggregated: text,
+  })
+  const failure = {
+    responses: [{ error: { detail: 'Private error' } }],
+    deltasAggregated: 'Partial reply',
+  }
+  const completion = reply('Partial edits may remain.')
+  const failedMigration = {
+    ...completion,
+    migrationRequestId: 'migration-1',
+    responses: [...failure.responses, ...completion.responses],
+  }
+  const failed = [
+    'Your prompt failed. Open the chat for details.',
+    {
+      kind: 'error',
+      message: 'Zookeeper prompt failed in bracket. Open the chat for details.',
+    },
+  ] as const
+
+  const complete = {
+    kind: 'success',
+    message: 'Zookeeper finished a prompt in bracket.',
+  }
+  it.each([
+    [reply('  Updated\n  bracket.kcl. '), 'Updated bracket.kcl.', complete],
+    [
+      reply('Which edge?'),
+      'Which edge?',
+      { kind: 'info', message: 'Zookeeper requested input in bracket.' },
+    ],
+    [
+      reply('a'.repeat(196) + '👍🏽abcd'),
+      'a'.repeat(196) + '👍🏽...',
+      complete,
+    ],
+    [reply('  '), 'Your prompt is complete.', complete],
+    [failure, ...failed],
+    [failedMigration, ...failed],
+  ] as const)(
+    'notifies once when a running prompt finishes (#%#)',
+    (exchange, body, entry) => {
+      const { actor, controller, showNotification } = createHarness()
+      const result: Partial<SnapshotContext> = {
+        conversationId: 'chat',
+        conversation: { exchanges: [exchange] },
+      }
+      actor.emit('ready', result)
+      expect(showNotification).not.toHaveBeenCalled()
+
+      actor.emit('ready', { awaitingResponse: true })
+      actor.emit('ready', result)
+      actor.emit('ready', result)
+      actor.emit('ready', { awaitingResponse: true })
+      controller.cancel()
+      actor.emit('ready', result)
+      expect(showNotification).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        entry.kind,
+        entry.message,
+        { toast: false, push: { desktop: { title: 'Zookeeper', body } } }
+      )
+    }
+  )
 
   it('finishes a detached edit against its own project before binding the reopened editor', async () => {
     const h = createHarness({ scoped: true })
@@ -557,7 +645,8 @@ describe('Zookeeper session controller', () => {
         scoped: true,
         initialConversationId: selected,
         resumeConversationId: remembered,
-        storeGet: Promise.resolve(['earlier', 'latest']),
+        storeGet: Promise.resolve('latest'),
+        savedHistory: ['earlier', 'latest'],
       })
       await waitFor(() =>
         expect(
@@ -1449,6 +1538,20 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(2)
   })
 
+  it('starts fresh on reload even when the previous chat is still in history', async () => {
+    const { actor, controller } = createHarness({
+      actorState: 'await',
+      scoped: true,
+      savedHistory: ['earlier', 'missing'],
+      resumeConversationId: 'earlier',
+    })
+    await flushPromises()
+    expect(controller.conversationIds.value).toEqual(['earlier', 'missing'])
+    expect(
+      sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
+    ).toEqual([expect.objectContaining({ conversationId: undefined })])
+  })
+
   it('starts one fresh conversation while preserving saved history', async () => {
     const lookup = Promise.withResolvers<string | undefined>()
     const { actor, controller, conversationStore } = createHarness({
@@ -1457,6 +1560,9 @@ describe('Zookeeper session controller', () => {
     })
     controller.sendOrQueue('queued before switching', undefined, [])
     await controller.startConversation()
+    expect(conversationStore.clearActiveConversation).toHaveBeenCalledWith(
+      projectId
+    )
     lookup.resolve(undefined)
 
     expect(controller.isClearingChat.value).toBe(true)
@@ -1735,6 +1841,86 @@ describe('Zookeeper session controller', () => {
     })
     expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
   })
+
+  it.for([
+    { ok: true, closeCode: 1006, attempts: 5 },
+    { ok: false, closeCode: 1006, attempts: 1 },
+    { ok: false, closeCode: 1006, attempts: 2 },
+    {
+      ok: true,
+      closeCode: ZOOKEEPER_RESUME_SUPERSEDED_CLOSE_CODE,
+      attempts: 1,
+    },
+    { ok: true, closeCode: 1009, attempts: 1 },
+  ])(
+    'bounds automatic resumes at $attempts (last ok=$ok, close=$closeCode)',
+    async ({ ok, closeCode, attempts }, { onTestFinished }) => {
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const actor = createActor(zookeeperManagerMachine, {
+        input: { apiToken: 'test' },
+      }).start()
+      onTestFinished(() => {
+        actor.stop()
+        vi.unstubAllGlobals()
+        ControllableSetupWebSocket.instances.length = 0
+      })
+      managerMocks.create.mockReturnValueOnce(actor)
+      const { controller } = createHarness()
+      const user = { type: 'user', content: 'finish the bracket' }
+      const toolResult = (callId: string, succeeded: boolean) => ({
+        activity: {
+          kind: 'tool',
+          name: 'inspect',
+          call_id: callId,
+          status: 'completed',
+          ok: succeeded,
+        },
+      })
+      const connect = async (replay = false) => {
+        const socket = await vi.waitUntil(() =>
+          ControllableSetupWebSocket.instances.shift()
+        )
+        socket.open()
+        await vi.waitUntil(() =>
+          socket.sentPayloads.includes(JSON.stringify({ type: 'list_modes' }))
+        )
+        if (replay) {
+          const messages = [user, toolResult('old', true)].map(
+            encodeReplayMessage
+          )
+          socket.receive({ replay: { messages } })
+        }
+        socket.receive({ conversation_id: { conversation_id: 'bracket' } })
+        return socket
+      }
+      let socket = await connect()
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.Ready)
+      )
+      socket.receive(user)
+      socket.receive(toolResult('old', true))
+      const command = JSON.stringify({ type: 'system', command: 'continue' })
+      for (let i = 0; i < attempts; i++) {
+        socket.closeWithCode(1006)
+        controller.reconnect()
+        socket = await connect(true)
+        await vi.waitFor(() => expect(socket.sentPayloads).toContain(command))
+        socket.receive(toolResult(`live-${i}`, i < attempts - 1 || ok))
+        socket.receive({ reasoning: { type: 'text', content: 'Working' } })
+      }
+      socket.closeWithCode(closeCode)
+      controller.reconnect()
+      socket = await connect(true)
+      await vi.waitUntil(() =>
+        actor.getSnapshot().matches(ZookeeperManagerStates.WaitForContinueCheck)
+      )
+      expect(projectFilesMocks.collect).toHaveBeenCalledTimes(attempts)
+      expect(socket.sentPayloads).not.toContain(command)
+      controller.resumeInterruptedTurn()
+      await vi.waitFor(() => expect(socket.sentPayloads).toContain(command))
+      socket.close()
+    }
+  )
 
   it.each([false, true])(
     'keeps billing recovery manual after an active turn (prior network drop: %s)',
