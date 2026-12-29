@@ -442,7 +442,8 @@ export function createWorkspaceTabs(
       if (pendingReveal.keepVisibleIn) {
         // Project entrypoint resolution can add the file to the original URL.
         if (
-          active.workspace.id !== pendingReveal.keepVisibleIn ||
+          (active.workspace.id !== pendingReveal.keepVisibleIn &&
+            active.workspace.globalId !== pendingReveal.keepVisibleIn) ||
           route.pathname !== pendingReveal.href.split('?')[0]
         )
           return

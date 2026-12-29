@@ -21,20 +21,27 @@ export function matchesChatProject(project: Project, ref: ChatProject) {
     : project.contents.path === ref.path
 }
 
-export function homeTabId(tabs: Tabs, project?: ChatProject) {
+export function homeTabId(
+  tabs: Tabs,
+  project?: ChatProject,
+  preservePreview = false
+) {
   const homes = tabs.items
     .peek()
     .filter(
       (tab) =>
         (tab.scope === 'global' && !isDesignDraft(tab)) || isHomePreview(tab)
     )
+  const matching = homes.find(
+    (tab) =>
+      project &&
+      tab.scope !== 'global' &&
+      matchesChatProject(tab.opening.project.peek(), project)
+  )
+  if (matching) return matching.id
+  // The opening owns the selected conversation and the file to resume on Back.
+  if (preservePreview) return 'home:' + crypto.randomUUID()
   return (
-    homes.find(
-      (tab) =>
-        project &&
-        tab.scope !== 'global' &&
-        matchesChatProject(tab.opening.project.peek(), project)
-    )?.id ??
     homes.find((tab) => tab.id === tabs.activeId.peek())?.id ??
     homes.find((tab) => isHomePreview(tab) || tab.href === '/home')?.id ??
     'home:' + crypto.randomUUID()
@@ -65,7 +72,8 @@ export function newProjectDestination(tabs: Tabs, project: ChatProject) {
 export function chatDestination(
   tabs: Tabs,
   project: ChatProject,
-  home: boolean
+  home: boolean,
+  options?: { preservePreview: boolean }
 ) {
   if (!home) {
     const design = tabs.items
@@ -87,7 +95,7 @@ export function chatDestination(
       home ? 'home.preview' : 'modeling'
     ),
     state: home
-      ? workspaceTabHistory(homeTabId(tabs, project))
+      ? workspaceTabHistory(homeTabId(tabs, project, options?.preservePreview))
       : newWorkspaceTabHistory,
   }
 }

@@ -827,31 +827,52 @@ describe('cloud project loader', () => {
     }
   )
 
-  it.each(['Recent', 'tab', 'close neighbor', 'Back'])(
-    'returns to a Design chat via %s after its reply replaces the remembered file',
+  it.each(['Recent', 'tab', 'close neighbor', 'Back', 'Back in Home'])(
+    'returns to a saved chat via %s after its reply replaces the remembered file',
     async (via) => {
-      const { app, registry, projects, loadTab, readFile } =
-        await setupCloud('part.kcl')
+      const {
+        app,
+        registry,
+        projects,
+        project: data,
+        readFile,
+      } = await setupCloud('part.kcl')
       onTestFinished(() => registry.dispose())
       const tabs = registry.required(workspaceTabsService)
       const project: ChatProject = { kind: 'cloud', id: 'api-id' }
-      const first = await loadTab()
+      const home = via === 'Back in Home'
+      const workspace = home ? 'home.preview' : 'modeling'
+      const first = projects.openProject({
+        contents: data.contents,
+        metadata: data.metadata,
+        storage: { type: 'cloud', projectId: project.id },
+      })
       tabs.visitProject(
         { scope: 'project', project, file: 'part.kcl' },
         first,
         projects.retain,
-        'modeling'
+        workspace
       )
       const tabId = tabs.activeId.peek()
+      const remembered = tabs.items.peek().find((item) => item.id === tabId)!
+      const other: ChatProject = { kind: 'local', path: '/other' }
+      const destination = chatDestination(tabs, other, home, {
+        preservePreview: true,
+      })
+      const finish = projects.retain(first)
+      if (finish instanceof Error) throw finish
       const second = projects.openProject({
         contents: { name: 'other', path: '/other', children: [] },
         metadata: { title: 'Other', readWriteAccess: true },
       })
       tabs.visitProject(
-        { scope: 'project', project: { kind: 'local', path: '/other' } },
+        { scope: 'project', project: other },
         second,
         projects.retain,
-        'modeling'
+        workspace,
+        'workspaceTabId' in destination.state
+          ? destination.state.workspaceTabId
+          : undefined
       )
       const root = first.project.peek().contents.path
       projects.applyFileMutation(first, {
@@ -859,6 +880,7 @@ describe('cloud project loader', () => {
         source: root + '/part.kcl',
         destination: root + '/main.kcl',
       })
+      finish()
       const router = testNavigation([
         {
           path: '/project/*',
@@ -871,7 +893,9 @@ describe('cloud project loader', () => {
         .required(routerService)
         .connect(router.navigate, router.navigation.cancelPending)
       onTestFinished(disconnect)
-      const { href, state } = chatDestination(tabs, project, false)
+      const { href, state } = home
+        ? { href: remembered.href, state: { workspaceTabId: tabId } }
+        : chatDestination(tabs, project, false)
       if (via === 'tab') {
         const tab = tabs.items.peek().find((item) => item.id === tabId)!
         await tabs.selectTab(tab)
@@ -879,7 +903,7 @@ describe('cloud project loader', () => {
         const other = tabs.activeId.peek()
         await tabs.closeTab()
         expect(tabs.items.peek().some((item) => item.id === other)).toBe(false)
-      } else if (via === 'Back') {
+      } else if (via === 'Back' || home) {
         const restored = restoreVisit(
           visitFor(entryFor(href, router.entry, state))
         )

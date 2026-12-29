@@ -83,15 +83,21 @@ export function useRecentChatNavigation() {
   async function openProject(
     project: ChatProject,
     action: ChatRequest | { kind: 'send'; prompt: HomePrompt },
-    destinationBlocker?: () => string | undefined
+    guards?: {
+      outgoing?: ChatActivity
+      destinationBlocker: () => string | undefined
+    }
   ) {
     if (!tabs || !router || !sessions) return false
     const conversationId =
       action.kind === 'conversation' ? action.conversationId : undefined
     const prompt = action.kind === 'send' ? action.prompt : undefined
+    const source = guards?.outgoing
     const destination = prompt
       ? newProjectDestination(tabs, project)
-      : chatDestination(tabs, project, home)
+      : chatDestination(tabs, project, home, {
+          preservePreview: !!source?.hasPendingWork.peek(),
+        })
     if (home)
       prepareHomeChatTransition(
         registry,
@@ -120,24 +126,39 @@ export function useRecentChatNavigation() {
         ? {
             ...destination.state,
             revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
-              keepVisibleIn: home ? 'home.preview' : 'modeling',
+              keepVisibleIn: home ? 'home.preview' : 'design',
               alsoReveal: 'ttc',
             }),
           }
         : destination.state
     let opened = false
-    await router.navigate(destination.href, {
-      state,
-      onCommit: () => {
-        const reason = destinationBlocker?.()
-        if (reason) {
-          explain(reason)
-          return
-        }
-        sessions.select(project, conversationId)
-        opened = true
-      },
+    // The outgoing composer stays interactive while the project loads.
+    // A follow-up still needs that composer if preparing it fails.
+    const stop = source?.queue.subscribe((queue) => {
+      if (!queue.length) return
+      router.cancelPending((entry) => {
+        if (entry.state !== state) return false
+        const reason = chatBlocker(source)
+        if (reason) explain(reason)
+        return true
+      })
     })
+    try {
+      await router.navigate(destination.href, {
+        state,
+        onCommit: () => {
+          const reason = guards?.destinationBlocker()
+          if (reason) {
+            explain(reason)
+            return
+          }
+          sessions.select(project, conversationId)
+          opened = true
+        },
+      })
+    } finally {
+      stop?.()
+    }
     if (opened && action.kind === 'picker') reveal('ttc')
     return opened
   }
@@ -216,7 +237,13 @@ export function useRecentChatNavigation() {
     }
     const blocked = destinationBlocker()
     if (blocked) return explain(blocked)
-    return openProject(ref, action, destinationBlocker)
+    return openProject(ref, action, {
+      destinationBlocker,
+      outgoing:
+        action.kind === 'conversation' && source?.projectPath !== path
+          ? source
+          : undefined,
+    })
   }
   function open(
     project?: HomeProjectEntry,

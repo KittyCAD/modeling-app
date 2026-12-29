@@ -66,6 +66,23 @@ it('reuses one Home tab while changing previews and returning to New project', (
   expect(second.signal.aborted).toBe(true)
 })
 
+it('retains the Home opening that owns the older saved chat after a background reply finishes', () => {
+  const { tabs, open, projects } = fixture()
+  const first = open('/a', 'home.preview', 'home')
+  const finish = projects.retain(first)
+  if (finish instanceof Error) throw finish
+  const { state } = chatDestination(tabs, { kind: 'local', path: '/b' }, true, {
+    preservePreview: true,
+  })
+  if (!('workspaceTabId' in state)) throw new Error('Missing Home tab')
+  open('/b', 'home.preview', state.workspaceTabId)
+  finish()
+  expect(first.signal.aborted).toBe(false)
+  const returning = chatDestination(tabs, { kind: 'local', path: '/a' }, true)
+  expect(returning.state).toMatchObject({ workspaceTabId: 'home' })
+  expect(open('/a', 'home.preview', 'home')).toBe(first)
+})
+
 it('keeps one draft through repeated navigation and distinguishes an ordinary Design tab at the same URL', () => {
   const { tabs } = fixture()
   const href = '/home?workspace=design'

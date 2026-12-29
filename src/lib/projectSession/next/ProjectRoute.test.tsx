@@ -4561,71 +4561,77 @@ describe('project screen', () => {
     ])
     router.dispose()
   })
-  it('reveals the saved chat in a collapsed Design pane after leaving a Design draft', async ({
-    onTestFinished,
-  }) => {
-    const sessions = createComposerSessions()
-    await services.replace(menuEntries, [
-      modelingArea,
-      provide(homeComposerPrompts, sessions),
-      contribute(
-        workspaceAreasFacet,
-        (): AreaContribution => ({
-          id: 'ttc',
-          scope: 'project',
-          label: 'Zookeeper',
-          icon: 'sparkles',
-          Component: () => <p>Project conversation</p>,
-        })
-      ),
-    ])
-    const path = '/projects/Bracket'
-    const session = openProject('Bracket', [
-      { name: 'main.kcl', path: path + '/main.kcl', children: null },
-    ])
-    const projects = services.required(projectSessionService)
-    const router = testNavigation(
-      createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
-      {
-        initialEntries: [
-          '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=modeling',
-        ],
-        loadProject: (_, input) =>
-          loadRouteEditor(
-            projects.openProject(session.project.peek(), { reuse: true }),
-            input
-          ),
-      }
-    )
-    onTestFinished(() => router.dispose())
-    render(
-      <TestView service={services.required(routerService)} router={router} />
-    )
-    const tabs = services.required(workspaceTabsService)
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Collapse Zookeeper' })
-    )
-    const original = tabs.activeId.peek()
-    await act(() => tabs.openGlobal({ kind: 'designDraft' }))
-    const { result } = renderHook(useRecentChatNavigation)
-    expect(result.current.inDesignDraft).toBe(true)
-    await act(async () => {
-      await result.current.openChat(
-        {
-          id: 'bracket',
-          name: 'Bracket',
-          source: 'local',
-          status: 'local',
-          localProjectPath: path,
-          readWriteAccess: true,
-        },
-        'older'
+  it.for(['modeling', 'project'])(
+    'reveals the saved chat in a collapsed Design pane after leaving a Design draft (%s)',
+    async (layout, { onTestFinished }) => {
+      const sessions = createComposerSessions()
+      await services.replace(menuEntries, [
+        modelingArea,
+        provide(homeComposerPrompts, sessions),
+        contribute(
+          workspaceAreasFacet,
+          (): AreaContribution => ({
+            id: 'ttc',
+            scope: 'project',
+            label: 'Zookeeper',
+            icon: 'sparkles',
+            Component: () => <p>Project conversation</p>,
+          })
+        ),
+      ])
+      const path = '/projects/Bracket'
+      const session = openProject(
+        'Bracket',
+        layout === 'project'
+          ? []
+          : [{ name: 'main.kcl', path: path + '/main.kcl', children: null }]
       )
-    })
-    expect(tabs.activeId.peek()).toBe(original)
-    expect(sessions.selection.peek()?.conversationId).toBe('older')
-    expect(screen.getByText('Project conversation')).toBeVisible()
-  })
+      const projects = services.required(projectSessionService)
+      const router = testNavigation(
+        createWorkspaceRoutes({ inputs: inputs(), global: { settings: null } }),
+        {
+          initialEntries: [
+            layout === 'project'
+              ? '/local/%2Fprojects%2FBracket?workspace=project&scope=project'
+              : '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=modeling',
+          ],
+          loadProject: (_, input) =>
+            loadRouteEditor(
+              projects.openProject(session.project.peek(), { reuse: true }),
+              input
+            ),
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const tabs = services.required(workspaceTabsService)
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Collapse Zookeeper' })
+      )
+      const original = tabs.activeId.peek()
+      await act(() => tabs.openGlobal({ kind: 'designDraft' }))
+      const { result } = renderHook(useRecentChatNavigation)
+      expect(result.current.inDesignDraft).toBe(true)
+      await act(async () => {
+        await result.current.openChat(
+          {
+            id: 'bracket',
+            name: 'Bracket',
+            source: 'local',
+            status: 'local',
+            localProjectPath: path,
+            readWriteAccess: true,
+          },
+          'older'
+        )
+      })
+      expect(tabs.activeId.peek()).toBe(original)
+      expect(sessions.selection.peek()?.conversationId).toBe('older')
+      expect(screen.getByText('Project conversation')).toBeVisible()
+    }
+  )
 
   it.for(['home.preview', 'modeling'])(
     'keeps the requested visit when a reply replaces the displayed file in %s',

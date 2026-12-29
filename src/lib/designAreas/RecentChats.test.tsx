@@ -688,6 +688,7 @@ it.each([
   'opens a saved chat in another project while Zookeeper replies in $workspace',
   async ({ workspace, project, href }) => {
     const { queue, hasPendingWork } = gearChat()
+    if (workspace === 'Home') store.visitHome('/home', 'home')
     hasPendingWork.value = true
     const row = {
       key: conversationKey('/Plate', 'holes'),
@@ -715,6 +716,12 @@ it.each([
       expect(navigate).toHaveBeenCalledWith(href, expect.anything())
     )
     expect(sessions.selection.peek()?.conversationId).toBe('holes')
+    if (workspace === 'Home') {
+      expect(navigate.mock.lastCall?.[1]?.state?.workspaceTabId).toMatch(
+        /^home:/
+      )
+      store.visitEmpty()
+    }
     expect(hasPendingWork.peek()).toBe(true)
   }
 )
@@ -760,6 +767,59 @@ it('leaves no conversation request for a later tab visit after reselecting the o
     store.visitEmpty()
   }
 })
+
+it.each(['Home', 'Design'])(
+  'stays in %s if a follow-up is queued while another project loads',
+  async (workspace) => {
+    const { queue, hasPendingWork } = gearChat()
+    queue.value = []
+    hasPendingWork.value = true
+    const pending = Promise.withResolvers<undefined>()
+    const load = vi.fn(() => pending.promise)
+    const visit = testNavigation([{ path: '/local/*', loader: load }], {
+      initialEntries: ['/home'],
+    })
+    const disconnect = router.connect(
+      visit.navigate,
+      visit.navigation.cancelPending
+    )
+    try {
+      const { result } = renderHook(useRecentChatNavigation, {
+        wrapper: ({ children }) => (
+          <AreaPresentationContext.Provider
+            value={{
+              config:
+                workspace === 'Home' ? { conversation: 'home' } : undefined,
+            }}
+          >
+            {children}
+          </AreaPresentationContext.Provider>
+        ),
+      })
+      const opening = result.current.openChat(
+        {
+          id: 'plate',
+          name: 'Plate',
+          source: 'local',
+          status: 'local',
+          localProjectPath: '/Plate',
+          readWriteAccess: true,
+        },
+        'holes'
+      )
+      expect(load).toHaveBeenCalledOnce()
+      queue.value = [{ preparationFailed: false }]
+      pending.resolve(undefined)
+      expect(await opening).toBe(false)
+      expect(visit.entry.pathname).toBe('/home')
+      expect(sessions.selection.peek()).toBeUndefined()
+    } finally {
+      disconnect()
+      visit.dispose()
+      router.connect(navigate)
+    }
+  }
+)
 
 it.each(['queued', 'running'])(
   'keeps a prompt %s during a delayed switch within its project',
