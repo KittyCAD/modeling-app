@@ -4881,3 +4881,63 @@ async fn repeated_pass_settles_on_the_same_diagnostics() {
         "the second pass settled somewhere else"
     );
 }
+
+#[tokio::test]
+async fn test_kcl_lsp_signature_help_between_empty_parentheses() {
+    use tower_lsp::lsp_types::*;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    let abs = Some("abs(@input: number): number");
+    for (i, (marked, expected)) in [
+        ("@settings(kclVersion = 3.0)\nabs(|)", abs),
+        ("@settings(kclVersion = 3.0)\nsqrt(abs(|))", abs),
+        ("@settings(kclVersion = 3.0)\nx = [\"猫猫猫猫\", abs(|)]", abs),
+        ("@settings(kclVersion = 3.0)\n// abs(|)", None),
+        ("@settings(kclVersion = 3.0)\ntext = \"abs(|)\"", None),
+        ("@settings(kclVersion = 3.0)\nabs()|", None),
+        (
+            "@settings(kclVersion = \"4.0-preview\")\nassembly(|) {}",
+            Some("assembly(block: Block): AssemblyDefinition"),
+        ),
+        (
+            "@settings(kclVersion = \"4.0-preview\")\nimport \"std::assembly\"\nassembly::assembly(|) {}",
+            Some("assembly::assembly(block: Block): AssemblyDefinition"),
+        ),
+        (
+            "@settings(kclVersion = \"4.0-preview\")\nimport \"std::assembly\" as parts\nparts::assembly(|) {}",
+            Some("parts::assembly(block: Block): AssemblyDefinition"),
+        ),
+        (
+            "@settings(kclVersion = \"4.0-preview\")\nassembly::assembly(|) {}",
+            None,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (before, after) = marked.split_once('|').unwrap();
+        let change = did_change_params(&format!("{before}{after}"), i as i32 + 1);
+        let document = TextDocumentIdentifier::new(change.text_document.uri.clone());
+        server.did_change(change).await;
+        let column = before.rsplit('\n').next().unwrap().encode_utf16().count();
+        let cursor = Position::new(before.lines().count() as u32 - 1, column as u32);
+        let trigger = SignatureHelpContext {
+            trigger_kind: SignatureHelpTriggerKind::TRIGGER_CHARACTER,
+            trigger_character: Some("(".into()),
+            is_retrigger: false,
+            active_signature_help: None,
+        };
+        for context in [None, Some(trigger)] {
+            let help = server
+                .signature_help(SignatureHelpParams {
+                    text_document_position_params: TextDocumentPositionParams::new(document.clone(), cursor),
+                    context,
+                    work_done_progress_params: Default::default(),
+                })
+                .await
+                .unwrap();
+            let label = help.as_ref().map(|h| h.signatures[0].label.as_str());
+            assert_eq!(label, expected, "{marked}");
+        }
+    }
+}

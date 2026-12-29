@@ -1603,6 +1603,23 @@ impl LanguageServer for Backend {
             .map(|ast| self.stdlib_signatures_for_position(ast, pos))
             .unwrap_or_else(|| StdlibItems::without_ast(&self.stdlib_signatures));
 
+        let (cursor, text) = (
+            params.text_document_position_params.position,
+            RopeSlice::from(current_code),
+        );
+        if let (Some(ast), Some(line)) = (&ast, text.get_line(cursor.line as usize))
+            && let Ok(column) = line.try_utf16_cu_to_char(cursor.character as usize)
+            && line.get_slice(column.saturating_sub(1)..=column) == Some("()".into())
+            && let Some(Hover::Function { name, .. }) = ast.ast.get_hover_value_for_position(
+                text.line_to_byte(cursor.line as usize) + line.char_to_byte(column) - 1,
+                current_code,
+                &HoverOpts::default_for_hover(),
+            )
+            && let Some(signature) = stdlib_signatures.signature(&name)
+        {
+            return Ok(Some(signature));
+        }
+
         // Get the character at the position.
         let Some(ch) = current_code.chars().nth(pos) else {
             return Ok(None);
