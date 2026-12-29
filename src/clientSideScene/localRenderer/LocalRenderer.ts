@@ -362,6 +362,10 @@ export class LocalRenderer {
   private activeFilePath: string | undefined
   private previousSceneGeneration: number | null
   private failedPreviewVersion: number | null = null
+  private pendingFailedPreview?: {
+    version: number
+    connectionId: string | undefined
+  }
   /** The execution whose model has settled; see settle(). */
   private settledVersion = -1
   private initializationFailed = false
@@ -1909,6 +1913,7 @@ export class LocalRenderer {
         this.nextExecutionPreviewAt =
           performance.now() +
           Math.max(50, Math.min(500, performance.now() - startedAt))
+        this.captureFailedPreview()
       }
     }
   }
@@ -2323,6 +2328,7 @@ export class LocalRenderer {
     this.nativePreviewNotice?.setAttribute('role', 'status')
     this.invalidateBaseRender()
     this.settle()
+    this.captureFailedPreview()
   }
 
   private readonly onExecutionDone = (event: Event) => {
@@ -2349,8 +2355,14 @@ export class LocalRenderer {
         return
       }
       this.failedPreviewVersion = this.executionVersion
+      // A throttled preview can predate the last successful modeling commands.
+      // Queue one final snapshot behind any export or tessellation in progress.
+      if (sceneChanged)
+        this.pendingFailedPreview = {
+          version: this.executionVersion,
+          connectionId: this.host.commands.connection?.id,
+        }
       this.settleFailedPreview()
-      if (sceneChanged) this.captureFailedPreview()
       return
     }
 
@@ -2393,14 +2405,20 @@ export class LocalRenderer {
   }
 
   private captureFailedPreview() {
+    const pending = this.pendingFailedPreview
     if (
+      pending?.version === this.executionVersion &&
+      pending.version === this.failedPreviewVersion &&
+      pending.connectionId === this.host.commands.connection?.id &&
+      this.canAcceptPreview(pending.version) &&
       this.gpu &&
-      !this.executionPreviewModel &&
+      !this.nativePreviewUnavailable &&
       !this.executionPreviewInFlight &&
       !this.nativePreviewBusy &&
       !this.previewExportUnsupported &&
       !this.previewSizeLimitReached
     ) {
+      this.pendingFailedPreview = undefined
       void this.requestNativePreview().catch(reportRejection)
     }
   }
