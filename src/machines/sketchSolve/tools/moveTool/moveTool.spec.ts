@@ -2365,6 +2365,186 @@ describe('createOnDragCallback', () => {
     )
   })
 
+  describe('releasing a point drag', () => {
+    function pointer(x: number, y: number, shiftKey = false) {
+      return {
+        intersectionPoint: {
+          twoD: new Vector2(x, y),
+          threeD: new Vector3(x, y, 0),
+        },
+        mouseEvent: createTestMouseEvent(1, shiftKey),
+        intersects: [],
+      }
+    }
+
+    function startDrag(snapTarget?: ApiObject) {
+      const start = createPointApiObject({ id: 3, x: 10, y: 0, owner: 11 })
+      const line = createLineApiObject({ id: 11, start: 3, end: 4 })
+      const objectsAt = (x: number, y: number) => [
+        start,
+        createPointApiObject({ id: 4, x, y, owner: 11 }),
+        line,
+        ...(snapTarget ? [snapTarget] : []),
+      ]
+      const callbacks = setUpMoveToolCallbacks({
+        apiObjects: objectsAt(20, 10),
+        hoveredId: 4,
+        selectedIds: [4],
+        snapToGrid: true,
+      })
+      const { rustContext, onDrag, onDragEnd } = callbacks
+      const baseline = {
+        kclSource: { text: 'baseline' },
+        sceneGraphDelta: createSceneGraphDelta(objectsAt(20, 10)),
+      }
+      const visible = {
+        kclSource: { text: 'visible preview' },
+        sceneGraphDelta: createSceneGraphDelta(objectsAt(30, 10)),
+      }
+      rustContext.restoreSketchCheckpoint.mockResolvedValue(baseline)
+      rustContext.editSegments.mockResolvedValue({
+        ...visible,
+        checkpointId: 123,
+      })
+      callbacks.setPlaneIntersectPoint(new Vector2(20, 10))
+      expect(callbacks.onMouseDownSelection()).toBe(true)
+      callbacks.onDragStart(pointer(20, 10))
+
+      async function showPreview() {
+        rustContext.previewSketchDrag.mockResolvedValueOnce(visible)
+        await onDrag(pointer(30, 10, !snapTarget))
+      }
+
+      async function releaseDuringPreview(event: ReturnType<typeof pointer>) {
+        const pending = createDeferred<typeof visible>()
+        const started = createDeferred<void>()
+        rustContext.previewSketchDrag.mockImplementationOnce(() => {
+          started.resolve()
+          return pending.promise
+        })
+        const drag = onDrag(event)
+        await started.promise
+        const release = onDragEnd(event)
+        pending.resolve({
+          kclSource: { text: 'late preview' },
+          sceneGraphDelta: createSceneGraphDelta(objectsAt(40, 10)),
+        })
+        await Promise.all([drag, release])
+      }
+
+      return {
+        ...callbacks,
+        baseline,
+        visible,
+        showPreview,
+        releaseDuringPreview,
+      }
+    }
+
+    const visibleEdit = {
+      id: 4,
+      ctor: {
+        type: 'Point',
+        position: {
+          x: { type: 'Var', value: 30, units: 'Mm' },
+          y: { type: 'Var', value: 10, units: 'Mm' },
+        },
+      },
+    }
+
+    it('restores the checkpoint before retrying the visible pose after a commit error', async () => {
+      const { onDragEnd, rustContext, send, visible, showPreview } = startDrag()
+      await showPreview()
+      const { editSegments, restoreSketchCheckpoint } = rustContext
+      editSegments.mockRejectedValueOnce(new Error('commit failed'))
+
+      await onDragEnd(pointer(30, 10, true))
+
+      expect(restoreSketchCheckpoint).toHaveBeenCalledWith(99)
+      expect(editSegments).toHaveBeenCalledTimes(2)
+      const [commit, retry] = editSegments.mock.invocationCallOrder
+      const [restore] = restoreSketchCheckpoint.mock.invocationCallOrder
+      expect(commit).toBeLessThan(restore)
+      expect(restore).toBeLessThan(retry)
+      expect(editSegments.mock.calls[1]?.[2]).toEqual([visibleEdit])
+      expect(send).toHaveBeenLastCalledWith({
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta: visible.kclSource,
+          sceneGraphDelta: visible.sceneGraphDelta,
+          checkpointId: 123,
+        },
+      })
+    })
+
+    it('shows the restored baseline when retrying a failed commit also fails', async () => {
+      const { onDragEnd, rustContext, send, baseline, showPreview } =
+        startDrag()
+      await showPreview()
+      rustContext.editSegments.mockRejectedValue(new Error('commit failed'))
+
+      await onDragEnd(pointer(30, 10, true))
+
+      expect(rustContext.restoreSketchCheckpoint).toHaveBeenCalledWith(99)
+      expect(rustContext.editSegments).toHaveBeenCalledTimes(2)
+      expect(send).toHaveBeenLastCalledWith({
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta: baseline.kclSource,
+          sceneGraphDelta: baseline.sceneGraphDelta,
+          checkpointId: 99,
+        },
+      })
+    })
+
+    it('commits the visible pose when a later grid snap is pending on release', async () => {
+      const { rustContext, send, visible, showPreview, releaseDuringPreview } =
+        startDrag()
+      await showPreview()
+      await releaseDuringPreview(pointer(40.37, 10.62))
+
+      expect(rustContext.editSegments).toHaveBeenCalledOnce()
+      expect(rustContext.editSegments.mock.calls[0]?.[2]).toEqual([visibleEdit])
+      expect(send).toHaveBeenLastCalledWith({
+        type: 'update sketch outcome',
+        data: {
+          sourceDelta: visible.kclSource,
+          sceneGraphDelta: visible.sceneGraphDelta,
+          checkpointId: 123,
+        },
+      })
+    })
+
+    it('keeps the visible point snap when a later preview is pending on release', async () => {
+      const target = createPointApiObject({ id: 8, x: 30, y: 10 })
+      const { rustContext, visible, showPreview, releaseDuringPreview } =
+        startDrag(target)
+      rustContext.addConstraint.mockResolvedValue({
+        ...visible,
+        checkpointId: 124,
+      })
+      await showPreview()
+      await releaseDuringPreview(pointer(40, 10, true))
+
+      expect(rustContext.editSegments.mock.calls[0]?.[2]).toEqual([visibleEdit])
+      expect(rustContext.addConstraint.mock.calls[0]?.[2]).toEqual({
+        type: 'Coincident',
+        segments: [4, 8],
+      })
+    })
+
+    it('keeps the baseline when the first snapped preview finishes after release', async () => {
+      const { rustContext, send, releaseDuringPreview } = startDrag()
+      await releaseDuringPreview(pointer(40.37, 10.62))
+
+      expect(rustContext.editSegments).not.toHaveBeenCalled()
+      expect(rustContext.addConstraint).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'update sketch outcome' })
+      )
+    })
+  })
+
   it('commits a dragged point at the snapped grid position without adding a constraint', async () => {
     const draggedPoint = createPointApiObject({
       id: 4,
