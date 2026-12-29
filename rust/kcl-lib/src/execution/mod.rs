@@ -9339,6 +9339,52 @@ type Empty { | }
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn local_type_exports_are_diagnosed_at_the_declaration_in_v4() {
+        let settings = "@settings(kclVersion = \"4.0-preview\", experimentalFeatures = allow)";
+        let alias = "export type Distance = number(mm)";
+        for body in [
+            format!(
+                "sketch(on = XY) {{\n  {alias}\n  l = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])\n}}"
+            ),
+            format!("assembly() {{\n  {alias}\n}}"),
+            format!("fn f() {{\n  {alias}\n  return 1\n}}\nx = f()"),
+        ] {
+            let code = format!("{settings}\n{body}\n");
+            let result = parse_execute(&code).await.unwrap();
+            assert_eq!(result.issues().len(), 1, "{body}");
+            let issue = &result.issues()[0];
+            assert_eq!(issue.severity, Severity::Error);
+            assert!(issue.message.starts_with("Exports are only supported at the top-level"));
+            let range = issue.source_range;
+            assert_eq!(&code[range.start()..range.end()], "export type Distance");
+
+            let private = code.replace("export ", "");
+            assert!(parse_execute(&private).await.unwrap().issues().is_empty(), "{body}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn local_type_exports_follow_the_entry_point_version() {
+        let body = "fn f() {\n  export type Distance = number(mm)\n  return 1\n}\nx = f()\n";
+        let v4 = "@settings(kclVersion = \"4.0-preview\")\n";
+        let glob = format!("{v4}import * from \"lib.kcl\"\ntype Width = LengthAlias\n");
+        let lib = format!("export type LengthAlias = number(mm)\n{body}");
+        run_versioned_modules(&glob, &[("lib.kcl", &lib)]).await.unwrap();
+
+        // KCL 3 registered the local name, making a private alias with the same name importable.
+        let shadowed = format!("type Distance = number(in)\n{body}");
+        let modules = [("lib.kcl", shadowed.as_str())];
+        let import = "import Distance from \"lib.kcl\"\n";
+        let v3 = "@settings(kclVersion = 3.0)\n";
+        assert!(parse_execute(&format!("{v3}{body}")).await.unwrap().issues().is_empty());
+        run_versioned_modules(&format!("{v3}{import}"), &modules).await.unwrap();
+        let err = run_versioned_modules(&format!("{v4}{import}"), &modules)
+            .await
+            .unwrap_err();
+        assert_eq!(err.message(), "`Distance` is not defined");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn enum_declaration_rejects_duplicate() {
         let code = r#"@settings(kclVersion = "3.0-preview", experimentalFeatures = allow)
 type Color { | Red | Green | Red }
