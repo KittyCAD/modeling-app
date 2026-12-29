@@ -99,7 +99,9 @@ vi.mock('@src/lib/projectSession/next/utils', () => ({
 }))
 const prepareSettings = vi.fn(
   async (_target: ProjectSettingsTarget, _signal: AbortSignal) => ({
-    applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
+    applyToSession: vi.fn(
+      (_lifetime: AbortSignal): Error | undefined => undefined
+    ),
   })
 )
 describe('local directory loader', () => {
@@ -390,6 +392,67 @@ describe('local directory loader', () => {
       expect(sessions.currentSession.peek()).toBe(original)
       for (const settings of prepareSettings.mock.results)
         expect((await settings.value).applyToSession).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['cancel', 'blocked', 'selected', 'settings failure'])(
+    'publishes the project and settings only with the winning chat navigation (%s)',
+    async (outcome) => {
+      const { app, data, sessions } = await setup()
+      const original = sessions.openProject({
+        ...data,
+        contents: { ...data.contents, path: '/projects/original' },
+      })
+      const applyToSession = vi.fn((_signal: AbortSignal) =>
+        outcome === 'settings failure'
+          ? new Error('Settings changed')
+          : undefined
+      )
+      prepareSettings.mockResolvedValueOnce({ applyToSession })
+      vi.mocked(readProject).mockResolvedValueOnce(data)
+      const loaded = Promise.withResolvers<undefined>()
+      const finish = Promise.withResolvers<undefined>()
+      const target = { type: 'local', path: data.contents.path } as const
+      const router = testNavigation(
+        [
+          { path: '/original' },
+          {
+            path: '/local/*',
+            loader: async (input) => {
+              const result = await loadProject(app, target, input)
+              loaded.resolve(undefined)
+              await finish.promise
+              return result
+            },
+          },
+        ],
+        { initialEntries: ['/original'] }
+      )
+      onTestFinished(() => router.dispose())
+      const onCommit = vi.fn()
+      const next = router.navigate('/local/test?workspace=home.preview', {
+        canCommit: () => outcome !== 'blocked',
+        onCommit,
+      })
+      await loaded.promise
+      if (outcome === 'cancel') router.navigation.cancelPending()
+      finish.resolve(undefined)
+      await next
+      if (outcome === 'selected') {
+        expect(onCommit).toHaveBeenCalledOnce()
+        expect(sessions.currentProject.peek()).toBe(data)
+        expect(router.entry.pathname).toBe('/local/test')
+        expect(applyToSession).toHaveBeenCalledOnce()
+        expect(original.signal.aborted).toBe(true)
+      } else {
+        expect(onCommit).not.toHaveBeenCalled()
+        expect(router.entry.pathname).toBe('/original')
+        expect(sessions.currentSession.peek()).toBe(original)
+        expect(original.signal.aborted).toBe(false)
+        expect(sessions.findRetained(target)).toBeUndefined()
+        if (outcome !== 'settings failure')
+          expect(applyToSession).not.toHaveBeenCalled()
+      }
     }
   )
 

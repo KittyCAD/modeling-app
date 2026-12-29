@@ -21,7 +21,7 @@ import { cloudProjectSignIn } from '@src/lib/cloudProjects/registry/signIn'
 export async function loadProject(
   app: App,
   project: ProjectAddress,
-  { url, signal, state, traversal }: LoadInput
+  { url, signal, state, traversal, stageSelection }: LoadInput
 ) {
   const versionId = url.searchParams.get('version') ?? undefined
   let source: ProjectSource
@@ -71,6 +71,11 @@ export async function loadProject(
   // outgoing view in charge if the canvas import fails or the user cancels.
   await loadProjectView()
   signal.throwIfAborted()
-  const result = await openProject(app, { source, target, signal })
+  const result = await openProject(app, {
+    source,
+    target,
+    signal,
+    stageSelection,
+  })
   if (result === 'superseded') return redirect(PATHS.HOME)
 }

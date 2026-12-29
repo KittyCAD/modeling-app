@@ -25,6 +25,7 @@ import type {
 import { isErr } from '@src/lib/trap'
 
 type OpeningInputs = {
+  stageSelection?: (apply: () => Error | undefined) => void
   projects: ProjectSessionService
   files: Parameters<typeof readProject>[0]
   ownsServices: () => boolean
@@ -41,6 +42,7 @@ type OpeningInputs = {
 }
 
 type OpeningResult = OpenProjectSession | 'superseded'
+type Preparation = PreparedProjectSettings | undefined | 'superseded'
 
 /** Reuse a live opening for the same source and revision. Only the caller decides
  * where to navigate if the provider or retained opening disappears during IO. */
@@ -74,7 +76,7 @@ export async function openProjectSession(
 
   async function resumeSession(
     opening: OpenProjectSession
-  ): Promise<OpeningResult> {
+  ): Promise<Preparation> {
     // Inactive local openings miss filesystem events. Refresh the tree before
     // resolving the entrypoint or a link, preserving edits made during the read.
     if (source.type === 'local' && projects.currentSession.peek() !== opening) {
@@ -208,18 +210,54 @@ export async function openProjectSession(
   // The last background owner can finish while navigation is reading the project.
   async function withRetainedSession(
     session: OpenProjectSession,
-    load: (session: OpenProjectSession) => Promise<OpeningResult>
+    load: (session: OpenProjectSession) => Promise<Preparation>
   ): Promise<OpeningResult> {
     const release = projects.retain(session)
     if (isErr(release)) return Promise.reject(release)
     // A superseding navigation can look up this source before the read settles.
     // Drop the provisional claim immediately so it cannot reuse a cancelled load.
     signal.addEventListener('abort', release, { once: true })
-    try {
-      return await load(session)
-    } finally {
+    const cleanup = () => {
       signal.removeEventListener('abort', release)
       release()
+    }
+    let staged = false
+    try {
+      const prepared = await load(session)
+      signal.throwIfAborted()
+      if (
+        prepared === 'superseded' ||
+        !ownsServices() ||
+        session.signal.aborted
+      )
+        return 'superseded'
+      if (!prepared) return session
+      const activate = () => {
+        if (!ownsServices() || session.signal.aborted)
+          return new Error('The project closed before navigation completed.')
+        const problem = prepared.applyToSession(session.signal)
+        if (isErr(problem)) return problem
+        if (source.type === 'cloud') inputs.closeLegacyProject()
+        if (!projects.resume(session))
+          return new Error('The project is no longer available.')
+      }
+      if (inputs.stageSelection) {
+        // Keep this claim until the router either commits or aborts the visit.
+        inputs.stageSelection(() => {
+          try {
+            return activate()
+          } finally {
+            cleanup()
+          }
+        })
+        staged = true
+      } else {
+        const problem = batch(activate)
+        if (isErr(problem)) return Promise.reject(problem)
+      }
+      return session
+    } finally {
+      if (!staged) cleanup()
     }
   }
 
@@ -229,7 +267,7 @@ export async function openProjectSession(
     session: OpenProjectSession,
     file: { path: string } | undefined,
     prepared?: PreparedProjectSettings
-  ): Promise<OpeningResult> {
+  ): Promise<Preparation> {
     while (file) {
       const before = session.project.peek()
       const error = await inputs.openEditor(session, file)
@@ -249,12 +287,6 @@ export async function openProjectSession(
       if (isErr(error)) return Promise.reject(error)
       break
     }
-    if (!prepared) return session
-    return batch(() => {
-      const problem = prepared.applyToSession(session.signal)
-      if (isErr(problem)) return Promise.reject(problem)
-      if (source.type === 'cloud') inputs.closeLegacyProject()
-      return projects.resume(session) ? session : 'superseded'
-    })
+    return prepared
   }
 }

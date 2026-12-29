@@ -2,7 +2,7 @@ import type { ScopeAddresses } from '@src/lib/workspaces/registry/scopeAddresses
 import type { ScopeToken } from '@src/lib/workspaces/registry/tabScopes'
 import type { PendingLaunch } from '@src/lib/navigation/launch'
 import { reportRejection, trap } from '@src/lib/trap'
-import { effect, signal } from '@preact/signals-core'
+import { batch, effect, signal } from '@preact/signals-core'
 import type { ReactNode } from 'react'
 import {
   entryFor,
@@ -18,6 +18,8 @@ export type LoadInput = {
   signal: AbortSignal
   state?: Entry['state']
   traversal?: boolean
+  /** Stage a synchronous selection alongside the winning route. Abort releases its pending resources. */
+  stageSelection?: (apply: () => Error | undefined) => void
 }
 export type LoadResult = undefined | { redirect: string }
 export type Load = (input: LoadInput) => LoadResult | Promise<LoadResult>
@@ -125,6 +127,8 @@ export function createNavigation(
     let dialog: string | undefined
     let failure: Presentation['failure']
     let screen: Screen | undefined
+    let applySelection: (() => Error | undefined) | undefined
+    let nextScope: object | undefined
     try {
       const requested = entry
       const selection = history.addresses?.peek().select(requested.pathname)
@@ -170,6 +174,9 @@ export function createNavigation(
             url,
             state: entry.state,
             traversal: change === 'POP',
+            stageSelection: (apply) => {
+              applySelection = apply
+            },
             signal: AbortSignal.any([signal, lifetime.signal]),
           })
         } finally {
@@ -195,6 +202,7 @@ export function createNavigation(
             failure = { error: new Error('Unsupported redirect protocol') }
           } else if (target.origin !== history.origin) {
             pending = undefined
+            if (applySelection) controller.abort()
             history.external(history.externalLink(target.href).depart())
             return
           } else {
@@ -213,37 +221,58 @@ export function createNavigation(
         resumeRefresh()
         return
       }
-      if (!failure) committedScope = selection?.registration
+      nextScope = selection?.registration
     } catch (error) {
       failure = { error }
     }
     if (signal.aborted) return
     pending = undefined
     cancellable = undefined
-    if (request.refreshIf && !request.refreshIf()) return
-    if (failure && onCommit) {
-      // The outgoing visit stays visible, so no error screen will be mounted.
-      trap(
-        failure.error instanceof Error
-          ? failure.error
-          : new Error(String(failure.error))
-      )
-      resumeRefresh()
+    if (request.refreshIf && !request.refreshIf()) {
+      if (applySelection) controller.abort()
       return
     }
-    deferredRefresh = undefined
-    committed = screen
-    // Failed opens retain their address without adding a visit or discarding Forward.
-    history.publish(entry, failure && change === 'PUSH' ? 'REPLACE' : change)
-    presentation.value = failure
-      ? { entry, view: null, failure }
-      : {
-          entry,
-          launch: history.launch(entry),
-          scope: screen?.scope,
-          view: screen?.element,
-          dialog: dialog ? screen?.dialogs?.[dialog] : undefined,
+    // Nothing may cancel just the route once the loader selects its project.
+    const publish = () => {
+      if (applySelection) {
+        if (failure) controller.abort()
+        else {
+          try {
+            const error = applySelection()
+            if (error) failure = { error }
+          } catch (error) {
+            failure = { error }
+          }
         }
+      }
+      if (failure && onCommit) {
+        // The outgoing visit stays visible, so no error screen will be mounted.
+        trap(
+          failure.error instanceof Error
+            ? failure.error
+            : new Error(String(failure.error))
+        )
+        resumeRefresh()
+        return
+      }
+      deferredRefresh = undefined
+      committed = screen
+      if (!failure) committedScope = nextScope
+      // Failed opens retain their address without adding a visit or discarding Forward.
+      history.publish(entry, failure && change === 'PUSH' ? 'REPLACE' : change)
+      presentation.value = failure
+        ? { entry, view: null, failure }
+        : {
+            entry,
+            launch: history.launch(entry),
+            scope: screen?.scope,
+            view: screen?.element,
+            dialog: dialog ? screen?.dialogs?.[dialog] : undefined,
+          }
+    }
+    if (applySelection) batch(publish)
+    else publish()
+    // Let route subscribers bind the new workspace before its caller uses it.
     if (!failure) onCommit?.()
   }
   function navigate(to: Destination | number, options?: NavigationOptions) {

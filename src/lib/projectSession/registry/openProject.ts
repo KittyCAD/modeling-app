@@ -1,4 +1,5 @@
 import type { App } from '@src/lib/app'
+import type { LoadInput } from '@src/lib/navigation/navigation'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type {
   ProjectSource,
@@ -17,10 +18,12 @@ export function openProject(
     source,
     target,
     signal,
+    stageSelection,
   }: {
     source: ProjectSource
     target: ProjectTarget
     signal: AbortSignal
+    stageSelection?: LoadInput['stageSelection']
   }
 ) {
   const origin =
@@ -32,6 +35,7 @@ export function openProject(
   return openProjectSession(origin, target, signal, {
     projects,
     files,
+    stageSelection,
     ownsServices: () =>
       app.registry.optional(projectSessionService) === projects &&
       (origin.type === 'local' ||
