@@ -351,6 +351,68 @@ it('preserves the prior visit when reselecting the displayed tab during Back', a
   )
 })
 
+it('counts browser fragment entries when canceling Back across them', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const loader = vi.fn<NonNullable<Screen['loader']>>()
+  const { service } = mount('/home', [{ path: '/first', loader }])
+  await service.navigate('/first')
+  const first = history.state
+  history.pushState(null, '', '/first#part')
+  pop(null)
+  expect(loader).toHaveBeenCalledOnce()
+  await service.navigate('/current')
+  const current = history.state
+  loader.mockReturnValueOnce(pending.promise)
+  const go = vi.spyOn(history, 'go').mockImplementation((delta) => {
+    if (delta === 2) {
+      history.replaceState(current, '', '/current')
+      pop(current)
+    } else {
+      history.replaceState(null, '', '/first#part')
+      pop(null)
+    }
+  })
+  history.replaceState(first, '', '/first')
+  pop(first)
+  service.cancelPending()
+  pending.resolve(undefined)
+  await service.navigate('/next')
+  expect(location.pathname).toBe('/next')
+  expect(go).toHaveBeenCalledExactlyOnceWith(2)
+})
+
+it.each(['unmanaged entry', 'missing event'])(
+  'releases pending writes after a failed Back restoration (%s)',
+  async (cause) => {
+    const pending = Promise.withResolvers<undefined>()
+    const loader = vi.fn<NonNullable<Screen['loader']>>()
+    const { service } = mount('/home', [{ path: '/first', loader }])
+    await service.navigate('/first')
+    const first = history.state
+    await service.navigate('/current')
+    loader.mockReturnValueOnce(pending.promise)
+    vi.spyOn(history, 'go').mockImplementation(() => {})
+    history.replaceState(first, '', '/first')
+    pop(first)
+    vi.useFakeTimers()
+    try {
+      service.cancelPending()
+      pending.resolve(undefined)
+      await service.navigate('/next')
+      if (cause === 'missing event') vi.runOnlyPendingTimers()
+      else {
+        history.replaceState(null, '', '/first#part')
+        pop(null)
+      }
+      expect(location.pathname).toBe('/next')
+      await service.navigate('/last')
+      expect(location.pathname).toBe('/last')
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
+
 it.each(['fails', 'is canceled'])(
   'restores the displayed visit if a chat supersedes Back and then %s',
   async (outcome) => {
@@ -425,6 +487,31 @@ it('refreshes only the last replacement file if the user cancels the switch', as
   expect(navigation.presentation.peek()?.entry.search).toBe('?file=last.kcl')
   expect(location.search).toBe('?file=last.kcl')
   expect(push).not.toHaveBeenCalled()
+})
+
+it('keeps loading the replacement file when reselecting the original tab twice', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const fallback = Promise.withResolvers<undefined>()
+  const loader = vi.fn<NonNullable<Screen['loader']>>()
+  const { service } = mount('/home', [
+    { path: '/slow', loader: () => pending.promise },
+    { path: '/project/first', loader },
+  ])
+  await service.navigate('/project/first?file=part.kcl')
+  loader.mockClear().mockReturnValueOnce(fallback.promise)
+  const switching = service.navigate('/slow')
+  await service.navigate('/project/first?file=main.kcl', {
+    replace: true,
+    refreshIf: () => true,
+  })
+  service.cancelPending()
+  expect(loader).toHaveBeenCalledOnce()
+  service.cancelPending()
+  pending.resolve(undefined)
+  fallback.resolve(undefined)
+  await switching
+  expect(loader.mock.calls[0][0].signal.aborted).toBe(false)
+  expect(location.search).toBe('?file=main.kcl')
 })
 
 it('replaces a slow fallback refresh when main.kcl appears after canceling a switch', async () => {

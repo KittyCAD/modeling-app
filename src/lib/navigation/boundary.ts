@@ -43,7 +43,9 @@ export function createBrowserBoundary(
   const href = (visit: Visit) => (desktop ? '#' : '') + publicPath(visit)
   let visit: Visit | undefined
   let traversal: ReturnType<typeof readVisit>
-  let restoring: { key: string; writes: Array<() => void> } | undefined
+  let restoring:
+    | { target: Visit; writes: Array<() => void>; timer: number }
+    | undefined
   const initialPosition =
     readVisit(win.history.state, contributions.peek(), launches.peek())?.visit
       .position ?? 0
@@ -58,6 +60,14 @@ export function createBrowserBoundary(
     }
     if (restoring) restoring.writes.push(write)
     else write()
+  }
+  function finishRestore(arrived: boolean) {
+    if (!restoring) return
+    const { target, writes, timer } = restoring
+    restoring = undefined
+    win.clearTimeout(timer)
+    if (!arrived) win.history.replaceState(target, '', href(target))
+    for (const write of writes) write()
   }
   // Keep the original ownership for each entry. Removing an extension must
   // never make its private launch parameters appear in a later publication.
@@ -87,7 +97,13 @@ export function createBrowserBoundary(
         return
       }
       // Do not replace the entry the user may want to revisit with Back.
-      restoring = { key: visit.key, writes: [] }
+      // Out-of-range travel does not dispatch popstate. Never leave future
+      // publications waiting indefinitely for a missing browser entry.
+      restoring = {
+        target: visit,
+        writes: [],
+        timer: win.setTimeout(() => finishRestore(false), 1000),
+      }
       win.history.go(visit.position - target)
     },
     externalLink: (target) =>
@@ -132,17 +148,33 @@ export function createBrowserBoundary(
   ) {
     function traverse(event: PopStateEvent) {
       let state: unknown = event.state
+      if (restoring) {
+        const next = readVisit(state, contributions.peek(), launches.peek())
+        if (!next || next.entry.key === restoring.target.key) {
+          finishRestore(!!next)
+          return
+        }
+        // A different traversal superseded the restoration.
+        win.clearTimeout(restoring.timer)
+        restoring = undefined
+      }
       if (state === null && !desktop && visit) {
         // A browser fragment navigation creates a history entry without Zoo state.
         const { pathname, search, hash } = win.location
         const dialog = activeDialog(search)
         if (
-          !dialog ||
-          !visit.entryFields.some((field) => field.key === dialog) ||
+          (dialog &&
+            !visit.entryFields.some((field) => field.key === dialog)) ||
           pathname + search !== publicPath(visit).split('#')[0] ||
           hash === visit.hash
         )
           return
+        if (!dialog) {
+          // A native anchor advances history without loading the project again.
+          visit = { ...visit, hash, position: (visit.position ?? 0) + 1 }
+          win.history.replaceState(visit, '')
+          return
+        }
         state = {
           ...visit,
           hash,
@@ -157,14 +189,6 @@ export function createBrowserBoundary(
       }
       const next = readVisit(state, contributions.peek(), launches.peek())
       if (!next) return
-      if (restoring) {
-        const { key, writes } = restoring
-        restoring = undefined
-        if (next.entry.key === key) {
-          for (const write of writes) write()
-          return
-        }
-      }
       traversal = next
       void navigation
         .select(next.entry, event.state === null ? 'REPLACE' : 'POP')
@@ -201,6 +225,7 @@ export function createBrowserBoundary(
     const reset = service.connect(navigation.navigate, navigation.cancelPending)
     return () => {
       win.removeEventListener('popstate', traverse)
+      if (restoring) win.clearTimeout(restoring.timer)
       reset()
       stop()
       unsubscribe()
