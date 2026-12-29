@@ -1,4 +1,4 @@
-import type { ModelingMachineEvent } from '@src/lib/kcl/modeling/interactionSession'
+import type { GeometryCommand } from '@src/lib/kcl/modeling/commands'
 import type { CodemodInteraction } from '@src/lang/modifyAst/modelingCodemod'
 import {
   createModelingCodemodActor,
@@ -21,12 +21,6 @@ export function isLegacyCodemod(type: string): type is Name {
   return Object.hasOwn(definitions, type)
 }
 
-function isCodemodRequest(
-  event: ModelingMachineEvent
-): event is Extract<ModelingMachineEvent, { type: Name }> {
-  return isLegacyCodemod(event.type)
-}
-
 interface Resources {
   kclManager: CodemodInteraction
   rustContext: RustContext
@@ -44,10 +38,8 @@ function run<K extends Name>(event: Request<K>, resources: Resources) {
 export function applyLegacyCodemod({
   input,
 }: {
-  input: Resources & { event: ModelingMachineEvent }
+  input: Resources & { event: GeometryCommand }
 }) {
   const { event, ...resources } = input
-  if (!isCodemodRequest(event))
-    return Promise.reject(new Error('Unknown modeling command.'))
   return run(event, resources)
 }

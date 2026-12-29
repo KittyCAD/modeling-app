@@ -7,7 +7,7 @@ import {
 } from '@preact/signals-core'
 import type { ArtifactId } from '@src/lang/wasm'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
-import type { SketchSolveInput } from '@src/lib/kcl/sketch/controller'
+import type { SketchSolveInput } from '@src/lib/kcl/sketch/session'
 import type { SketchHandle } from '@src/lib/kcl/sketch/session'
 import { reportRejection } from '@src/lib/trap'
 import type {
@@ -400,4 +400,3 @@ export function createModelingController(
   }
   return controller
 }
-export type ModelingController = ReturnType<typeof createModelingController>

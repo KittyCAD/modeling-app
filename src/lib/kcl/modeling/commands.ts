@@ -25,7 +25,7 @@ type OptionalArgs =
 
 // Keep each command name paired with its own arguments. For example, once
 // the caller checks for Extrude, TypeScript knows which fields data can have.
-type GeometryCommand = {
+export type GeometryCommand = {
   [Name in Edit]: Name extends OptionalArgs
     ? { type: Name; data?: ModelingCommandSchema[Name] }
     : { type: Name; data: ModelingCommandSchema[Name] }
