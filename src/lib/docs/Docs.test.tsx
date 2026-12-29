@@ -61,7 +61,22 @@ it('finds article text as well as titles and ranks exact matches above mentions'
 })
 
 it.each([
-  '/docs/faq#faq-api-pricing-how-much-api-usage-is-included',
+  [
+    'How does Zoo protect our IP and use our data for AI training?',
+    '/docs/faq#faq-security-privacy-deployment-how-is-our-ip-protected-and-will-our-data-train-anyone-elses-model',
+  ],
+  [
+    'How long do Agent API calls take?',
+    '/docs/faq#faq-zoo-agent-api-how-long-do-agent-api-calls-take',
+  ],
+])('links "%s" to its FAQ on zoo.dev', (title, path) => {
+  expect(searchDocs(title).filter((hit) => hit.title === title)).toMatchObject([
+    { path },
+  ])
+})
+
+it.each([
+  '/docs/faq#faq-zoo-pricing-how-much-api-usage-is-included',
   '/docs/faq#faq-pricing-how-much-api-usage-is-included',
 ])('links %s to the plan comparison', (path) => {
   expect(byPath.get(path)?.body).toContain(

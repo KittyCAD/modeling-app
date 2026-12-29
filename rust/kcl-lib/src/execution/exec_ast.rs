@@ -1099,16 +1099,22 @@ impl ExecutorContext {
             }
         }
 
+        let mut restore_on_error = |err, state: &mut ExecState| {
+            if preserve_mem.normal() {
+                std::mem::swap(&mut state.mod_local, &mut local_state);
+            }
+            (err, None, None)
+        };
         let no_prelude = self
             .handle_annotations(program.inner_attrs.iter(), crate::execution::BodyType::Root, exec_state)
             .await
-            .map_err(|err| (err, None, None))?;
+            .map_err(|err| restore_on_error(err, exec_state))?;
 
         if preserve_mem.normal() {
             exec_state
                 .mut_stack()
                 .push_new_root_env(!no_prelude)
-                .map_err(|err| (err, None, None))?;
+                .map_err(|err| restore_on_error(err, exec_state))?;
         }
 
         let result = self
@@ -1119,7 +1125,7 @@ impl ExecutorContext {
             PreserveMem::Always => exec_state.mut_stack().pop_and_preserve_env(),
             PreserveMem::Normal => exec_state.mut_stack().pop_env(),
         }
-        .map_err(|err| (err, None, None))?;
+        .map_err(|err| restore_on_error(err, exec_state))?;
         let module_artifacts = match preserve_mem {
             PreserveMem::Always => std::mem::take(&mut exec_state.mod_local.artifacts),
             PreserveMem::Normal => {
@@ -2368,8 +2374,18 @@ impl Node<CallExpressionKw> {
             args.get_kw_arg(SKETCH_BLOCK_PARAM_ON, &RuntimeType::sketch_or_surface(), exec_state)?;
 
         let Some(arg_on) = SketchOrSurface::from_kcl_val(&arg_on_value) else {
-            let message = "The `on` argument to a sketch block must be convertible to a sketch or surface.".to_owned();
-            debug_assert!(false, "{message}");
+            let range = args
+                .labeled
+                .get(SKETCH_BLOCK_PARAM_ON)
+                .map_or(range, |arg| arg.source_range);
+            let expected = "The `on` argument to `sketch` must be a plane, face, or sketch.";
+            let message = match arg_on_value
+                .as_str()
+                .and_then(|name| crate::parsing::deprecation(name, crate::parsing::DeprecationKind::String))
+            {
+                Some(plane) => format!("{expected} Use `{plane}` without quotes."),
+                None => expected.to_owned(),
+            };
             return Err(KclError::new_semantic(KclErrorDetails::new(message, vec![range])).into());
         };
         let mut sketch_surface = arg_on.into_sketch_surface();
@@ -2421,7 +2437,6 @@ impl Node<CallExpressionKw> {
             // sketch block body so that no matter how many IDs are generated
             // due to objects in the body, the sketch ID is always stable.
             let sketch_id = exec_state.next_object_id();
-            exec_state.add_placeholder_scene_object(sketch_id, range, self.node_path.clone());
             let on_cache_name = sketch_on_cache_name(sketch_id);
             let arg_on_value = exec_state.stack().get_owned(&on_cache_name, range)?;
 
@@ -2433,11 +2448,9 @@ impl Node<CallExpressionKw> {
             };
             let mut sketch_surface = arg_on.into_sketch_surface();
 
-            // Ensure that the plane has an ObjectId. Always create an Object so
-            // that we're consistent with IDs.
+            // A cached default plane has no object ID. It is the last restored
+            // object until we append the sketch placeholder.
             if sketch_surface.object_id().is_none() {
-                // Look up the last object. Since this is where we would have
-                // created it in real execution, it will be the last object.
                 let Some(last_object) = exec_state.mod_local.artifacts.scene_objects.last() else {
                     return Err(internal_err(
                         "In sketch mode, the `on` plane argument must refer to an existing plane object.",
@@ -2448,6 +2461,7 @@ impl Node<CallExpressionKw> {
                 sketch_surface.set_object_id(last_object.id);
             }
 
+            exec_state.add_placeholder_scene_object(sketch_id, range, self.node_path.clone());
             Ok(PreparedSketch {
                 id: sketch_id,
                 surface: sketch_surface,
@@ -6895,6 +6909,32 @@ mixedArr = [0, "a"]: [mm]
                     error.source_ranges(),
                     vec![SourceRange::new(start, end, ModuleId::default())],
                     "KCL {version}: {value} as {ty}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn sketch_rejects_quoted_planes_at_the_on_argument() {
+        for version in ["3.0", r#""4.0-preview""#] {
+            for (on, plane) in [
+                (r#""XY""#, "XY"),
+                (r#""xy""#, "XY"),
+                (r#""-XZ""#, "-XZ"),
+                ("planeName", "XY"),
+            ] {
+                let code =
+                    format!("@settings(kclVersion = {version})\nplaneName = \"XY\"\nprofile = sketch(on = {on}) {{}}");
+                let error = parse_execute(&code).await.unwrap_err();
+                assert!(matches!(error, KclError::Semantic { .. }), "{error:?}");
+                assert!(
+                    error.message().contains(&format!("`{plane}` without quotes")),
+                    "{error:?}"
+                );
+                let start = code.rfind(on).unwrap();
+                assert_eq!(
+                    error.source_ranges()[0],
+                    SourceRange::new(start, start + on.len(), ModuleId::default())
                 );
             }
         }

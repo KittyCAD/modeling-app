@@ -880,9 +880,16 @@ export class LocalRenderer {
           trap(new Error('Could not find the body of the selected face'))
         }
       }
+      const needsEdgeId =
+        entityId &&
+        entityId === target?.userData.edgeUuid &&
+        reference?.type === 'edge' &&
+        isArray(reference.side_faces) &&
+        reference.side_faces.length === 0 &&
+        !reference.end_faces?.length
       const response = {
         type: 'query_entity_type_with_point',
-        data: { reference },
+        data: { reference, ...(needsEdgeId ? { entity_id: entityId } : {}) },
       } satisfies Extract<
         OkModelingCmdResponse,
         { type: 'query_entity_type_with_point' }

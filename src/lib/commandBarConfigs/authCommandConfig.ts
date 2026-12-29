@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import type { Command } from '@src/lib/commandTypes'
 import { reportRejection } from '@src/lib/trap'
 import { refreshPage } from '@src/lib/utils'
@@ -19,7 +20,7 @@ export function createAuthCommands({
       description: 'Log out of your account.',
       icon: 'arrowShortLeft',
       needsReview: false,
-      onSubmit: () => authActor.send({ type: 'Log out' }),
+      operation: deferOperation(() => authActor.send({ type: 'Log out' })),
     },
     {
       scopes: GLOBAL_COMMAND_SCOPES,
@@ -29,9 +30,9 @@ export function createAuthCommands({
       description: 'Force the scene, features, and editor to reload.',
       icon: 'arrowRotateFullRight',
       needsReview: false,
-      onSubmit: () => {
+      operation: deferOperation(() => {
         refreshPage('Command palette').catch(reportRejection)
-      },
+      }),
     },
   ]
   return authCommands

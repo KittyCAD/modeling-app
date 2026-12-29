@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import {
   formatDocument,
   jumpToDefinition,
@@ -99,9 +100,9 @@ export function languageCommands(
         scopes: [action.id],
         hideFromSearch: true,
         needsReview: false,
-        onSubmit: () => {
+        operation: deferOperation(() => {
           if (focused && available(focused, action)) action.run(focused)
-        },
+        }),
       }),
       provideKeymapItem({
         id: action.id,
