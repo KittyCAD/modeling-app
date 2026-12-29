@@ -1,27 +1,27 @@
-import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
 import { readFile } from 'node:fs/promises'
+import { encode } from '@msgpack/msgpack'
+import type { EngineCommand } from '@src/lang/std/artifactGraph'
+import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
+import { requireSuccess } from '@src/lib/editors/testViews'
 import type { Connection } from '@src/lib/engineConnection/connection'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { requireSuccess } from '@src/lib/editors/testViews'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { executionDiagnostics } from '@src/lib/kcl/execution/diagnostics'
+import {
+  createKclRuntime,
+  evaluateVariables,
+  type KclRuntime,
+  snapshotHasModelGeometry,
+} from '@src/lib/kcl/execution/runtime'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
+import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import {
   createLocalExecutions,
   localView,
 } from '@src/lib/kcl/scene/localExecution'
-import { stepSnapshot } from '@src/lib/step/snapshot'
-import type { EngineCommand } from '@src/lang/std/artifactGraph'
-import { encode } from '@msgpack/msgpack'
-import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
-import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import {
-  createKclRuntime,
-  evaluateVariables,
-  snapshotHasModelGeometry,
-  type KclRuntime,
-} from '@src/lib/kcl/execution/runtime'
-import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { createSettings } from '@src/lib/settings/initialSettings'
-import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
+import { stepSnapshot } from '@src/lib/step/snapshot'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import * as wasmRuntime from '@src/lib/wasmRuntime'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
@@ -255,6 +255,69 @@ it('reports a missing import without the project root or JavaScript stack', asyn
     new AbortController().signal
   )
   expect(result).toMatchObject({ msg })
+})
+
+it.each([
+  { enabled: true, onExit: true },
+  { enabled: true, onExit: false },
+  { enabled: false, onExit: false },
+  { enabled: false, onExit: true },
+])(
+  'sends edited source only when Engine execution stays enabled through sketch exit ($enabled → $onExit)',
+  async ({ enabled, onExit }) => {
+    const settings = createSettings()
+    settings.modeling.executeKclOnEngine.user = enabled
+    const sources: (string | null | undefined)[] = []
+    const create = wasmRuntime.createNativeContext
+    vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+      (...args) => {
+        const context = create(...args)
+        const execute = context.execute.bind(context)
+        vi.spyOn(context, 'execute').mockImplementation((...args) => {
+          sources.push(args[3])
+          return execute(...args)
+        })
+        return context
+      }
+    )
+    const model = await runtime(wasm, settings, [], { geometryOnly: true })
+    const initial = '@settings(kclVersion = 3.0)\nanswer = 42'
+    const edited = initial.replace('42', '84')
+    await model.execute(snapshot(initial))
+    const lease = model.borrowModel(vi.fn(async () => {}))
+    if (lease instanceof Error) throw lease
+    settings.modeling.executeKclOnEngine.user = onExit
+    lease.source(edited)
+    expect(sources).toEqual([enabled ? initial : undefined])
+    await lease.rebuild(() => true)
+    lease.release()
+    expect(sources).toEqual([
+      enabled ? initial : undefined,
+      enabled && onExit ? edited : undefined,
+    ])
+    expect(model.executedSource.peek()).toBe(edited)
+  }
+)
+
+it('rebuilds edited geometry on exit and rejects publication from a retired sketch', async () => {
+  const model = await runtime()
+  const code = '@settings(kclVersion = 3.0)\nanswer = 42'
+  await model.execute(snapshot(code))
+  const invalidate = vi.fn(async () => {})
+  const lease = model.borrowModel(invalidate)
+  if (lease instanceof Error) throw lease
+  lease.source(code.replace('42', '84'))
+  expect(model.executedSource.peek()).toBe(code)
+  const updated = await lease.rebuild(() => true)
+  expect(updated?.variables.answer).toMatchObject({ value: 84 })
+  expect(model.state.peek()).toBe(updated)
+  expect(invalidate).not.toHaveBeenCalled()
+  lease.source(code)
+  const pending = lease.rebuild(() => true)
+  lease.release()
+  expect(await pending).toBeUndefined()
+  expect(model.executedSource.peek()).toBe(code.replace('42', '84'))
+  expect(model.state.peek()).toBe(updated)
 })
 
 it('reports modeling replies during native execution', async () => {
@@ -1491,16 +1554,19 @@ it('edits the only local view in place and shares the completed model again', as
   expect(await a.runtime.nativeContextHost.forkForSketch?.()).toBeUndefined()
   expect(a.isDraft()).toBe(true)
   expect(await a.runtime.nativeContextHost.create()).toBe(original)
-  edit.publish({ ...result, variables: {} })
+  edit.publish('@settings(kclVersion = 3.0)\nx = 1', {
+    ...result,
+    variables: {},
+  })
   const duringEdit = snapshot('@settings(kclVersion = 3.0)\nx = 1')
   expect((await a.runtime.execute(duringEdit)).variables.x).toBeUndefined()
-  edit.publish(result)
+  edit.publish('@settings(kclVersion = 3.0)\nx = 1', result)
   await a.rejoin()
   expect(a.isDraft()).toBe(false)
   expect(detachFromPresentation).not.toHaveBeenCalled()
   const b = await area()
   expect(detachFromPresentation).toHaveBeenCalledOnce()
-  expect(await b.runtime.execute(duringEdit)).toBe(result)
+  expect(await b.runtime.execute(duringEdit)).toEqual(result)
   expect(b.runtime.executionRevision.peek()).toBe(1)
   expect(open).toHaveBeenCalledOnce()
   expect(replaceScene).not.toHaveBeenCalled()
@@ -1517,7 +1583,10 @@ it('keeps an in-place sketch private from a viewport opened mid-edit', async () 
     a.runtime.borrowModel(async (): Promise<void> => edit.release())
   )
   await a.runtime.nativeContextHost.forkForSketch?.()
-  edit.publish({ ...result, variables: {} })
+  edit.publish('@settings(kclVersion = 3.0)\nx = 1', {
+    ...result,
+    variables: {},
+  })
   const b = await area()
   const complete = await b.runtime.execute(input)
   expect(complete.variables.x).toMatchObject({ value: 1 })
@@ -1552,7 +1621,7 @@ it('runs one local capture, keeps the draft private and rejoins the completed mo
   expect(open).toHaveBeenCalledTimes(2)
   const text = '@settings(kclVersion = 3.0)\nwidth = 3'
   editing.source(text)
-  editing.publish({ ...first, variables: {} })
+  editing.publish(text, { ...first, variables: {} })
   expect(a.runtime.state.peek().variables.width).toBeUndefined()
   expect(b.runtime.state.peek()).toBe(second)
   const updated = snapshot(text)

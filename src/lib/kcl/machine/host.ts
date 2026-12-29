@@ -212,7 +212,8 @@ export async function openMachineModelingOwner(
       {
         document,
         sceneInfra: scene.sceneInfra,
-        publishState: lease.publish,
+        publishState: (state) =>
+          lease.publish(context.editor.contents.peek(), state),
         highlightCode(ranges) {
           const code = context.view.codeView.peek()
           if (!code || !code.state.doc.eq(context.editor.state.doc)) return
