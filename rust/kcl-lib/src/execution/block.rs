@@ -105,6 +105,7 @@ impl BlockLanguage {
         use crate::walk::Node as AstNode;
         use crate::walk::Visitable;
         let Some(block) = &call.block else { return Ok(()) };
+        let check_sketch_vars = self == Self::Sketch || exec_state.mod_local.sketch_block.is_some();
         let mut pending: Vec<_> = block
             .items
             .iter()
@@ -114,7 +115,7 @@ impl BlockLanguage {
         while let Some((node, check_bindings)) = pending.pop() {
             let binding = match node {
                 AstNode::Block(_) => continue,
-                AstNode::SketchVar(n) if self == Self::Sketch && n.initial.is_none() => {
+                AstNode::SketchVar(n) if check_sketch_vars && n.initial.is_none() => {
                     exec_state.warn_experimental("sketch var without initial value", n.as_source_range())?;
                     None
                 }
