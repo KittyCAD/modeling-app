@@ -1,6 +1,7 @@
 import type { KclManager } from '@src/lang/KclManager'
 import { isSavedResult } from '@src/lib/zookeeper/simulation/run'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { createNotifications } from '@src/lib/notifications/notifications'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
@@ -256,6 +257,11 @@ function createHarness({
   managerMocks.create.mockReturnValue(actor)
 
   const billingSend = vi.fn()
+  const showNotification = vi.fn()
+  const { notifications } = createNotifications({
+    show: showNotification,
+    dismiss: vi.fn(),
+  })
   const conversationStore: ZookeeperConversationStore = {
     readHistory: vi.fn(() =>
       storeGet.then((resumeId) => ({
@@ -328,6 +334,7 @@ function createHarness({
   const dependencies = {
     apiToken,
     billing: { send: billingSend },
+    notifications: signal(notifications),
     conversationStore,
     fileOperations: {
       readFile,
@@ -382,6 +389,7 @@ function createHarness({
     applyEdits: dependencies.projectOperations.applyEdits,
     reloadFiles,
     billingSend,
+    showNotification,
     controller,
     conversationStore,
     executingEditor,
@@ -425,6 +433,73 @@ describe('Zookeeper session controller', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
+
+  const reply = (text: string) => ({
+    responses: [{ end_of_stream: { whole_response: text } }],
+    deltasAggregated: text,
+  })
+  const failure = {
+    responses: [{ error: { detail: 'Private error' } }],
+    deltasAggregated: 'Partial reply',
+  }
+  const completion = reply('Partial edits may remain.')
+  const failedMigration = {
+    ...completion,
+    migrationRequestId: 'migration-1',
+    responses: [...failure.responses, ...completion.responses],
+  }
+  const failed = [
+    'Your prompt failed. Open the chat for details.',
+    {
+      kind: 'error',
+      message: 'Zookeeper prompt failed in bracket. Open the chat for details.',
+    },
+  ] as const
+
+  const complete = {
+    kind: 'success',
+    message: 'Zookeeper finished a prompt in bracket.',
+  }
+  it.each([
+    [reply('  Updated\n  bracket.kcl. '), 'Updated bracket.kcl.', complete],
+    [
+      reply('Which edge?'),
+      'Which edge?',
+      { kind: 'info', message: 'Zookeeper requested input in bracket.' },
+    ],
+    [
+      reply('a'.repeat(196) + '👍🏽abcd'),
+      'a'.repeat(196) + '👍🏽...',
+      complete,
+    ],
+    [reply('  '), 'Your prompt is complete.', complete],
+    [failure, ...failed],
+    [failedMigration, ...failed],
+  ] as const)(
+    'notifies once when a running prompt finishes (#%#)',
+    (exchange, body, entry) => {
+      const { actor, controller, showNotification } = createHarness()
+      const result: Partial<SnapshotContext> = {
+        conversationId: 'chat',
+        conversation: { exchanges: [exchange] },
+      }
+      actor.emit('ready', result)
+      expect(showNotification).not.toHaveBeenCalled()
+
+      actor.emit('ready', { awaitingResponse: true })
+      actor.emit('ready', result)
+      actor.emit('ready', result)
+      actor.emit('ready', { awaitingResponse: true })
+      controller.cancel()
+      actor.emit('ready', result)
+      expect(showNotification).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        entry.kind,
+        entry.message,
+        { toast: false, push: { desktop: { title: 'Zookeeper', body } } }
+      )
+    }
+  )
 
   it('finishes a detached edit against its own project before binding the reopened editor', async () => {
     const h = createHarness({ scoped: true })
