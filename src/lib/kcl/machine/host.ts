@@ -525,7 +525,13 @@ export async function openMachineModelingOwner(
                 rustContext: rust,
               },
               wasmInstance: wasm,
-              check: (program) => mockExecAstAndReportErrors(program, rust),
+              check: async (program) => {
+                const error = await mockExecAstAndReportErrors(program, rust)
+                if (error) return error
+                // Closing the dialog restores highlights on the old model.
+                // Finish those requests before the edit replaces its geometry.
+                await scene.selection.finishPendingHighlights()
+              },
               current: () =>
                 isCurrentEditor() &&
                 scene.selection.model.peek() === dialogModel &&

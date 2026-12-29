@@ -17,6 +17,7 @@ it.each([
   'clear selection',
   'replace before submission',
   'replace model',
+  'replace model while restoring highlights',
 ] as const)(
   'guards the Extrude edit against the initiating execution (%s)',
   async (change) => {
@@ -58,6 +59,11 @@ it.each([
         })
         expect(view.view.context.selection.items.peek()).toHaveLength(1)
       }
+      const highlights = Promise.withResolvers<undefined>()
+      const restore = vi.spyOn(view.scene.selection, 'finishPendingHighlights')
+      if (change === 'replace model while restoring highlights') {
+        restore.mockReturnValueOnce(highlights.promise)
+      }
       const result = runCommand(command, {
         sketches: createSelectionFromArtifacts([region], graph),
         length,
@@ -73,11 +79,19 @@ it.each([
         view.view.context.selection.clear()
         expect(view.view.context.selection.items.peek()).toHaveLength(0)
       }
-      if (change === 'replace model') {
+      if (change === 'replace model while restoring highlights') {
+        await vi.waitFor(() => expect(restore).toHaveBeenCalledOnce())
+        expect(view.view.editor.contents.peek()).toBe(source)
+      }
+      if (
+        change === 'replace model' ||
+        change === 'replace model while restoring highlights'
+      ) {
         view.scene.selection.setModel({
           sceneId: Symbol(),
           executionId: Symbol(),
         })
+        highlights.resolve(undefined)
         expect(await result).toBeInstanceOf(Error)
         expect(view.view.editor.contents.peek()).toBe(source)
         expect(view.view.context.render).not.toHaveBeenCalled()
