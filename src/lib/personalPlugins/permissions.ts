@@ -1,6 +1,12 @@
 import type { PluginSource } from '@src/lib/personalPlugins/source'
 
-export const supportedPluginPermissions = ['ui.notify'] as const
+export const supportedPluginPermissions = [
+  'ui.notify',
+  'document.read',
+  'document.runAutomatically',
+  'document.write',
+] as const
+
 export type PluginPermission = (typeof supportedPluginPermissions)[number]
 
 export function isPluginPermission(value: unknown): value is PluginPermission {
@@ -79,4 +85,27 @@ export function reviewPlugin(
   return missing.length
     ? { kind: 'requested', source, permissions, missing }
     : { kind: 'approved', ...access, permissions }
+}
+export const pluginPermissionLabels: Record<
+  PluginPermission,
+  { title: string; description: string }
+> = {
+  'ui.notify': {
+    title: 'Show notifications',
+    description: 'Display a message in ZDS when a user runs a plugin command.',
+  },
+  'document.read': {
+    title: 'Read the document you run the plugin on',
+    description:
+      'Read a snapshot of that open document, including unsaved text.',
+  },
+  'document.runAutomatically': {
+    title: 'Run automatically in the plugin view',
+    description:
+      'Read and process matching documents whenever the plugin view is active, including as you edit.',
+  },
+  'document.write': {
+    title: 'Edit the document you run the plugin on',
+    description: 'Apply a proposed text edit when you choose an edit action.',
+  },
 }

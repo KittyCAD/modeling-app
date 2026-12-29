@@ -12,7 +12,9 @@ const settingTypes = { string: 'Text', number: 'Number', boolean: 'On/off' }
 export function PluginContributionSummary({
   session,
   run,
+  views,
 }: {
+  views: readonly { id: string; label: string; open?: () => void }[]
   session: Pick<PluginSession, 'published'>
   run: (id: string) => Promise<void>
 }) {
@@ -28,6 +30,12 @@ export function PluginContributionSummary({
     const command = readCommandContribution(definition)
     return isErr(command) ? [] : [command]
   })
+  const other = new Set(
+    contributions.flatMap(({ contract }) =>
+      contract !== 'executor@1' ? [] : ['executor']
+    )
+  )
+
   return (
     <section aria-label="Contributions">
       {preview && (
@@ -91,6 +99,33 @@ export function PluginContributionSummary({
                 <span className="text-xs text-2">
                   {settingTypes[field.type]}
                 </span>
+              </li>
+            ))}
+            {views.map((view) => (
+              <li
+                key={view.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2"
+              >
+                <span>{view.label}</span>
+                {view.open ? (
+                  <ActionButton
+                    Element="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={view.open}
+                  >
+                    Open Area
+                  </ActionButton>
+                ) : (
+                  <span className="text-xs text-2">
+                    Lock Builder to this file and select a matching document.
+                  </span>
+                )}
+              </li>
+            ))}
+            {[...other].map((kind) => (
+              <li key={kind} className="py-2">
+                {kind}
               </li>
             ))}
           </ul>

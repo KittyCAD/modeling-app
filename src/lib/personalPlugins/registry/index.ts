@@ -1,4 +1,6 @@
 import type { Signal } from '@preact/signals-core'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { openAndRevealArea } from '@src/lib/workspaces/automation'
 import {
   pluginWorkspaceExtension,
   authoringPreferences,
@@ -36,6 +38,8 @@ import {
   type PersonalContributionOwner,
 } from '@src/lib/personalPlugins/registry/contributions'
 import { isErr, reportRejection } from '@src/lib/trap'
+import { createPersonalDocumentAdapters } from '@src/lib/personalPlugins/documentContributions'
+import { observations as projectObservations } from '@src/lib/projectSession/next/contract'
 import { pluginCompiler } from '@src/lib/personalPlugins/executor'
 import { PluginBuilder } from '@src/lib/personalPlugins/PluginBuilder'
 import {
@@ -80,9 +84,15 @@ export const createPersonalPluginsExtension = (
       preferences: observeService(settingsService),
       editors: observeService(editorsService),
       executors: executorsObservations,
+      projects: projectObservations,
+      tabs: observeService(workspaceTabsService),
     },
-    create: ({ enqueue, preferences, editors, executors }, scope) => {
+    create: (
+      { enqueue, preferences, editors, executors, projects, tabs },
+      scope
+    ) => {
       const { content, replace } = createPluginPublication(scope)
+      const areas = scope.observe(workspaceAreasFacet)
       const palette = scope.observe(commandsFacet)
       const linkFor = (editor: Editor) =>
         developmentLink(
@@ -103,12 +113,19 @@ export const createPersonalPluginsExtension = (
           }
         >()
       )
+      const capabilities = scope.observe(executorCapabilityFacet)
       const retiring = new Set<Promise<void>>()
       let nextInstallation = 0
       const adapters = {
         'command@1': commandAdapter,
         'settings@1': settingsContributionAdapter,
+        ...createPersonalDocumentAdapters({
+          capabilities: () => capabilities.peek(),
+          executors: () => executors.executorsService.required(),
+          projects: () => projects.projectSessionService.current.peek(),
+        }),
       }
+
       const lifetime = new AbortController()
       let publicationRevision = 0
       const publish = (
@@ -249,7 +266,28 @@ export const createPersonalPluginsExtension = (
           const development = sessions.value.get(editor)
           if (!development) return null
           const completion = development.executor.result(pluginCompiler).value
+          const selected = tabs.current.value?.selection.value
+          const views = areas.value
+            .filter((area) =>
+              area.id.startsWith(development.namespace + '.view.')
+            )
+            .map((area) => ({
+              id: area.id,
+              label: area.label,
+              open: selected?.fileAreas?.some((item) => item.id === area.id)
+                ? () => {
+                    if (
+                      tabs.current.peek()?.selection.peek() !== selected ||
+                      !areas.peek().includes(area)
+                    )
+                      return
+                    const result = openAndRevealArea(selected.arrangement, area)
+                    if (result instanceof Error) toast(result.message)
+                  }
+                : undefined,
+            }))
           return createElement(PluginBuilder, {
+            views,
             source: completion.stale ? undefined : completion.data?.source,
             error: completion.stale ? undefined : completion.error,
             session: development.session,

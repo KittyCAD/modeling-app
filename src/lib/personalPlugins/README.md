@@ -132,3 +132,20 @@ Undo in the Text Editor also reverses profile and permission edits made in Plugi
 **User > Plugin Authoring** controls automatic Workspace selection, preview reloads and whether a failed build leaves the previous preview running.
 
 Development follows the open buffer, including unsaved changes. After a restart, reopen the linked file to resume. The installation stores only the link and its approvals. Save source edits in the project to keep them.
+
+## Document executors and editor views
+
+Open `src/lib/personalPlugins/examples/line-count.zds.ts` in Plugin Builder.
+Approve its permissions and start a preview. Open a Markdown file in the
+same project and choose **Line count**. The view counts the lines in the live
+buffer and offers an action to append a blank line.
+
+- `document.read` authorizes a snapshot of the open document, including unsaved
+  text, when the user chooses **Run on this document**. An editor view can call
+  an executor contributed by the same installation.
+- `document.runAutomatically` lets a view declare `runAutomatically: true`. ZDS
+  runs it when the view becomes active on a matching file and refreshes it as
+  the buffer changes.
+- `document.write` enables explicit edit actions. The plugin proposes ordered
+  UTF-16 changes for the authorized revision. ZDS applies the patch through the
+  editor's undo history and respects read-only buffers.
