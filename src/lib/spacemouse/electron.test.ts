@@ -142,13 +142,16 @@ it('uses each window’s current plugin activation for IPC and certificate reque
   const handleCertificateError = on.mock.lastCall?.[1]
   if (!handleCertificateError)
     throw new Error('Expected a certificate listener')
-  const checkCertificate = (contents: WebContents) => {
+  const checkCertificate = (
+    contents: WebContents,
+    error = 'net::ERR_CERT_AUTHORITY_INVALID'
+  ) => {
     return new Promise<boolean>((resolve) => {
       handleCertificateError(
         { preventDefault: vi.fn() },
         contents,
         endpoint,
-        '',
+        error,
         { data: pem },
         resolve
       )
@@ -175,6 +178,9 @@ it('uses each window’s current plugin activation for IPC and certificate reque
     ).rejects.toThrow('Invalid Electron plugin activation list')
 
     await expect(checkCertificate(modelingWindow)).resolves.toBe(true)
+    await expect(
+      checkCertificate(modelingWindow, 'net::ERR_CERT_REVOKED')
+    ).resolves.toBe(false)
     await expect(checkCertificate(slicerWindow)).resolves.toBe(false)
     expect(invoke(modelingWindow, slicerChannel)).toMatchObject({ ok: false })
     expect(invoke(slicerWindow, slicerChannel)).toEqual({ ok: true })

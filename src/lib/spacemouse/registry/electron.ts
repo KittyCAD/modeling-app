@@ -38,8 +38,9 @@ export function register({ isPluginEnabled }: ElectronPluginContext) {
   if (process.platform !== 'darwin') return
   app.on(
     'certificate-error',
-    (event, contents, url, _error, certificate, callback) => {
+    (event, contents, url, error, certificate, callback) => {
       if (
+        error !== 'net::ERR_CERT_AUTHORITY_INVALID' ||
         !isPluginEnabled('spacemouse', contents) ||
         new URL(url).hostname !== '127.51.68.120'
       ) {
