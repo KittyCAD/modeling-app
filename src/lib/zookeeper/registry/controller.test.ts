@@ -731,6 +731,7 @@ describe('Zookeeper session controller', () => {
   )
 
   it.each([
+    { selected: undefined, expected: 'previous' },
     { selected: null, expected: undefined },
     { selected: 'older', expected: 'older' },
     { selected: 'deleted', expected: 'latest' },
@@ -762,7 +763,7 @@ describe('Zookeeper session controller', () => {
       )
       const brief = new AbortController()
       await attach(undefined, brief)
-      await attach(selected, brief)
+      if (selected !== undefined) await attach(selected, brief)
       brief.abort()
       await flushPromises()
       loading.resolve({ ids, resumeId: 'latest' })

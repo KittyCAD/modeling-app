@@ -12,6 +12,7 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Toaster } from 'react-hot-toast'
 import type { ChatActivity } from '@src/lib/zookeeper/chatActivity'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import { useChatProject } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
@@ -449,6 +450,7 @@ function gearChat(
             queue,
             hasPendingWork,
             awaitingHistorySelection,
+            isClearingChat: signal(false),
             currentConversationId: signal(
               awaitingHistorySelection ? undefined : 'previous'
             ),
@@ -667,6 +669,32 @@ it('does not count a typed first prompt as a loaded conversation', () => {
   fireEvent.click(screen.getByRole('button', { name: 'By project' }))
   expect(screen.getByRole('button', { name: 'Gear 1 loaded' })).toBeVisible()
   expect(screen.getByText(draft.label)).toBeVisible()
+})
+
+it('explains why a saved chat cannot open while New Chat is still saving', async () => {
+  const { controller, queue, path } = gearChat()
+  queue.value = []
+  const current = controller.peek()!
+  current.currentConversationId.value = undefined
+  current.isClearingChat.value = true
+  render(<Toaster />)
+  const { result } = renderHook(useRecentChatNavigation)
+  const project: HomeProjectEntry = {
+    id: 'gear',
+    name: 'Gear',
+    source: 'local',
+    status: 'local',
+    localProjectPath: path,
+    readWriteAccess: true,
+  }
+  expect(await result.current.openChat(project, 'older')).toBe(false)
+  expect(
+    await screen.findByText('The conversation is changing. Try again shortly.')
+  ).toHaveAttribute('role', 'status')
+  expect(navigate).not.toHaveBeenCalled()
+  current.isClearingChat.value = false
+  expect(await result.current.openChat(project, 'older')).toBe(true)
+  expect(sessions.selection.peek()?.conversationId).toBe('older')
 })
 
 it.each(['draft', 'chat in the same project'])(
@@ -1004,6 +1032,7 @@ it('only opens the running chat when the destination project is busy', () => {
   forPath.mockReturnValue({
     projectPath: project.localProjectPath,
     awaitingHistorySelection: false,
+    isClearingChat: signal(false),
     currentConversationId: signal('holes'),
     hasPendingWork: signal(true),
     queue: signal([]),

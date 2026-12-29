@@ -3350,6 +3350,39 @@ describe('mirrored conversation messages', () => {
     }
   )
 
+  it('cancels a resume during file encoding without sending either message', async () => {
+    const { actor, socket, receive, finishSetup } = await connect('json')
+    receive({
+      replay_page: {
+        conversation_id: 'conversation-id',
+        messages: [user('Finish the bracket'), reasoning].map(
+          encodeReplayMessage
+        ),
+      },
+    })
+    await finishSetup()
+    const bytes = Promise.withResolvers<ArrayBuffer>()
+    const data = new Blob(['notes'])
+    const read = vi.spyOn(data, 'arrayBuffer').mockReturnValue(bytes.promise)
+    const before = [...socket.sentPayloads]
+    actor.send({
+      type: ZookeeperManagerStates.ContinueCheck,
+      projectName: 'demo',
+      projectFiles: [{ type: 'other', relPath: 'notes.txt', data }],
+    })
+    expect(read).toHaveBeenCalledOnce()
+    actor.send({ type: ZookeeperManagerTransitions.Cancel })
+    bytes.resolve(new ArrayBuffer(5))
+    await vi.waitUntil(
+      () => !actor.getSnapshot().matches(ZookeeperManagerStates.ContinueCheck)
+    )
+    expect(socket.sentPayloads).toEqual(before)
+    expect(
+      actor.getSnapshot().matches(ZookeeperManagerStates.WaitForContinueCheck)
+    ).toBe(true)
+    expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+  })
+
   it('resumes an interrupted initial page even when its user message is on an older page', async () => {
     const { actor, socket, receive, finishSetup } = await connect('msgpack')
     receive({

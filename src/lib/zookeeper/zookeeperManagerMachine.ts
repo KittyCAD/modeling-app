@@ -2834,7 +2834,13 @@ export const zookeeperManagerMachine = setup({
       },
     },
     [ZookeeperManagerStates.ContinueCheck]: {
-      on: transitions([ZookeeperManagerTransitions.ConversationClose]),
+      on: {
+        ...transitions([ZookeeperManagerTransitions.ConversationClose]),
+        // Exiting aborts the pending encode or command preparation before send.
+        [ZookeeperManagerTransitions.Cancel]: {
+          target: ZookeeperManagerStates.WaitForContinueCheck,
+        },
+      },
       invoke: {
         input: (args) => {
           assertEvent(args.event, [ZookeeperManagerStates.ContinueCheck])

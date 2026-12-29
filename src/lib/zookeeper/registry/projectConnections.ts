@@ -145,11 +145,12 @@ export function createProjectConnections(
           const pending = controller.selectionDuringLookup
           if (pending !== undefined) selections.set(opening, pending)
           else if (id && history.includes(id)) selections.set(opening, id)
-          // Leave the previous selection intact during a pending history read.
+          // An ID shown while returning is provisional until history loads.
           else if (
-            id ||
-            history.length ||
-            persistent.initialConversationId !== undefined
+            !controller.awaitingHistorySelection &&
+            (id ||
+              history.length ||
+              persistent.initialConversationId !== undefined)
           )
             selections.delete(opening)
           close(path)
