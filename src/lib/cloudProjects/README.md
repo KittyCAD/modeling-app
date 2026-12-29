@@ -114,10 +114,11 @@ Signed-out browser users return to that project link after signing in.
 Sharing a project link does not change who can access it.
 
 The `versionControl` extension contributes **Version history** to the Area picker.
-Cloud projects and desktop Git repositories contribute history sources through
-`versionHistorySourcesFacet`. Each source binds to the original project address,
-lists revisions, and opens a revision by ID, including on reload. Both use the
-same read-only mount and editor policy. Each provider owns its snapshot lifetime.
+Zoo Cloud and desktop Git contribute history sources through
+`versionHistorySourcesFacet`. Each source binds to the original project address
+so a version link can open before a session exists. Exactly one source must
+match the address. Each provider owns its own read-only mount and shares the
+same editor policy.
 
 Opening a save adds `?version=<id>` to the project URL and opens a separate tab.
 **Project Files** shows the entire saved tree and the same short version ID as

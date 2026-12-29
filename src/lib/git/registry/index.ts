@@ -17,13 +17,20 @@ function gitHistory(
       const { path } = project
       return {
         viewing: project.versionId,
-        list: (cursor) => git.list(path, cursor),
+        async list(cursor, signal) {
+          const request = AbortSignal.any([signal, lifetime])
+          request.throwIfAborted()
+          const page = await git.list(path, cursor)
+          request.throwIfAborted()
+          return page
+        },
         destination: (versionId) => ({
           scope: 'project',
           project: { kind: 'local', path, versionId },
         }),
         async open(id, signal) {
           signal.throwIfAborted()
+          lifetime.throwIfAborted()
           const files = await git.read(path, id)
           const snapshot = await snapshots.open(
             signal,

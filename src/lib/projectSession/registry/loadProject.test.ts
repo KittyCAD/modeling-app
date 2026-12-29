@@ -743,6 +743,18 @@ describe('cloud project loader', () => {
     }
   }
 
+  it('stops opening a snapshot that expires while reading its files', async () => {
+    const { registry, loadTab, account, snapshot, project } = await setupCloud()
+    onTestFinished(() => registry.dispose())
+    vi.mocked(readProject).mockImplementationOnce(async () => {
+      account.abort()
+      return project
+    })
+    await expect(loadTab('old')).rejects.toMatchObject({ name: 'AbortError' })
+    expect(prepareSettings).not.toHaveBeenCalled()
+    expect(snapshot.release).toHaveBeenCalledOnce()
+  })
+
   it('does not reactivate a retained revision that expires during settings preparation', async () => {
     const { app, registry, projects, loadTab, account, readFile } =
       await setupCloud()

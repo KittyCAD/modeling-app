@@ -99,7 +99,6 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
           variant="ghost"
           size="sm"
           iconOnly
-          tabIndex={-1}
           iconStart={{ icon: 'refresh' }}
           aria-label="Refresh version history"
           disabled={status === 'loading'}
@@ -155,7 +154,6 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
               Element="button"
               variant="primary"
               size="sm"
-              tabIndex={-1}
               onClick={() => load(request.cursor)}
             >
               Retry
@@ -171,7 +169,8 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
                 to={history.emptyLink.href}
                 aria-label={history.emptyLink.label}
                 rel="noreferrer"
-                size="sm"
+                variant="secondary"
+                size="md"
                 iconEnd={{ icon: 'link' }}
               >
                 {history.emptyLink.label}
@@ -184,7 +183,6 @@ function HistoryPage({ source }: { source: VersionHistorySource }) {
             Element="button"
             variant="primary"
             size="sm"
-            tabIndex={-1}
             className="!m-2"
             onClick={() => load(history.nextCursor)}
           >

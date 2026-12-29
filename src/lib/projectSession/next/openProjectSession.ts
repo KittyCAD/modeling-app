@@ -108,6 +108,7 @@ export async function openProjectSession(
     const snapshot = await inputs.openVersion(versionId)
     let owner: OpenProjectSession | undefined
     try {
+      signal = AbortSignal.any([signal, snapshot.signal])
       const loaded = await readProject(inputs.files, snapshot.path, {
         signal,
         fallbackTitle:
@@ -192,7 +193,6 @@ export async function openProjectSession(
     const prepared = await prepareSettings(project)
     signal.throwIfAborted()
     if (!ownsServices()) return 'superseded'
-    project.version?.signal.throwIfAborted()
     const session = projects.openProject(project, {
       reuse: true,
       deferSelection: true,
