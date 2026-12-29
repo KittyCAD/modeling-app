@@ -1,3 +1,4 @@
+import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { FileDiagnostic } from '@src/lib/editorProblems/registry/contract'
 import {
@@ -187,10 +188,24 @@ export const kclEditorsExtension = factory({
       settingsInput.settingsService.current.value?.current.value.debug.showPanel
         .currentSignal.value ?? false
     const logs = createLogsView(readTheme, showDebugPanel)
+    const getExecutors = () => executorsInput.executorsService.required()
+    const readerPolicy = {
+      source: execution.capability,
+      getExecutors,
+      attachRender: render.attach,
+      automatic: () => {
+        const settings = settingsInput.settingsService.current.value
+        return (
+          !!settings &&
+          getAutomaticallyRenderEnabledFromSettings(settings.current.value, {
+            reactive: true,
+          })
+        )
+      },
+    }
     const variablesView = defineVariablesArea({
-      capability: execution.capability,
+      policy: readerPolicy,
       enabled: showDebugPanel,
-      getExecutors: () => executorsInput.executorsService.required(),
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       nativeSettings,
       readTheme,
@@ -586,7 +601,8 @@ export const kclEditorsExtension = factory({
         contribute(workspaceAreasFacet, () => modeling),
         contribute(workspaceAreasFacet, () => namedViews.contribution),
         contribute(workspaceAreasFacet, () => debug.contribution),
-        contribute(workspaceAreasFacet, () => variablesView),
+        contribute(executorCapabilityFacet, () => variablesView.capability),
+        contribute(workspaceAreasFacet, () => variablesView.area),
         contribute(workspaceAreasFacet, () => logs.view),
         withUserFeature(
           contribute(workspaceAreasFacet, () => drawingsView),

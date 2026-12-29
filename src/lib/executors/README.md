@@ -80,3 +80,27 @@ executor for their editor; explicitly created executors remain independent even
 for the same editor. Switching modes and remounting components retain acquired
 contexts. Closing the final leased mode closes its executor. Separate editor
 instances retain independent executions even when they refer to the same source.
+
+### Reading another capability
+
+Inside `execute`, use `await context.requireResult(source)` to read a
+contributed capability on the same executor. The result is typed from
+`source`. A fresh success is reused. Readers share a matching request
+and receive the same success or error. A later request retries a failed
+dependency once. An explicit `run` can supersede an in-flight request.
+Withdrawing the last reader cancels only work started for readers.
+
+Await one dependency at a time. Cycles, superseded requests and unavailable
+inputs return errors. Reading a result does not subscribe to future changes.
+Include the source's revision in the dependent's `revision` when its result
+depends on more than editor contents and path.
+
+### Variables and source capture
+
+[Variables](../kcl/registry/variables.ts) requests `kcl.execution` with
+`requireResult`. It joins a matching capture and runs the mock interpreter
+with the settings captured before awaiting imports. It never requests a
+scene. Reserve `executor.run(source)` for explicit Render code requests
+that should supersede earlier work. [Data Areas](../kcl/execution/reader.ts)
+share automatic demand and follow those explicit captures. With automatic
+rendering disabled, edits only invalidate existing data.

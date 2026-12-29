@@ -311,3 +311,177 @@ it.each(['executor', 'editor', 'registry'])(
     expect(executor.output.value.get(capability)).toBeUndefined()
   }
 )
+
+it('shares a typed request and releases only the withdrawn reader', async () => {
+  const pending = Promise.withResolvers<{ count: number }>()
+  const execute = vi.fn(() => pending.promise)
+  const source = defineExecutorCapability({
+    id: 'source',
+    matches: '*',
+    execute,
+  })
+  const reader = (id: string) =>
+    defineExecutorCapability({
+      id,
+      matches: '*',
+      async execute(_, { requireResult }) {
+        const result = await requireResult(source)
+        return result instanceof Error ? result : { doubled: result.count * 2 }
+      },
+    })
+  const a = reader('a')
+  const b = reader('b')
+  await install(source, a, b)
+  const executor = create(openEditor().editor)
+  const first = executor.run(a)
+  const second = executor.run(b)
+  await install(source, b)
+  await first
+  expect(executor.result(source).peek().running).toBe(true)
+  pending.resolve({ count: 21 })
+  await second
+  expect(executor.result(b).peek().data).toEqual({ doubled: 42 })
+  await executor.run(b)
+  expect(execute).toHaveBeenCalledOnce()
+  expect(executor.result(a).peek().data).toBeUndefined()
+})
+
+it.each([true, false])(
+  'only cancels work owned by the last reader (explicit run: %s)',
+  async (explicit) => {
+    const pending = Promise.withResolvers<{ ready: boolean }>()
+    let request: AbortSignal | undefined
+    const source = defineExecutorCapability({
+      id: 'source',
+      matches: '*',
+      execute(_, { signal }) {
+        request = signal
+        return pending.promise
+      },
+    })
+    const reader = defineExecutorCapability({
+      id: 'reader',
+      matches: '*',
+      execute: (_, { requireResult }) => requireResult(source),
+    })
+    await install(source, reader)
+    const executor = create(openEditor().editor)
+    const run = explicit ? executor.run(source) : undefined
+    const read = executor.run(reader)
+    await install(source)
+    await read
+    expect(request?.aborted).toBe(!explicit)
+    pending.resolve({ ready: true })
+    await run
+    expect(executor.result(source).peek().data?.ready).toBe(
+      explicit ? true : undefined
+    )
+  }
+)
+
+it('rejects an indirect cycle before either computation can deadlock', async () => {
+  const a: ExecutorCapability = {
+    id: 'a',
+    matches: '*',
+    execute: (_, ctx) => ctx.requireResult(b),
+  }
+  const b: ExecutorCapability = {
+    id: 'b',
+    matches: '*',
+    execute: (_, ctx) => ctx.requireResult(a),
+  }
+  await install(a, b)
+  const executor = create(openEditor().editor)
+  await executor.run(a)
+  expect(executor.result(a).peek().error?.message).toContain('Cyclic')
+  expect(executor.output.peek().running).toBe(false)
+})
+
+it('rejects a dependency that changed while the reader waited', async () => {
+  const pending = Promise.withResolvers<{ count: number }>()
+  const revision = signal(0)
+  const source = defineExecutorCapability({
+    id: 'source',
+    matches: '*',
+    revision,
+    execute: () => pending.promise,
+  })
+  const reader = defineExecutorCapability({
+    id: 'reader',
+    matches: '*',
+    revision,
+    execute: (_, ctx) => ctx.requireResult(source),
+  })
+  await install(source, reader)
+  const executor = create(openEditor().editor)
+  const read = executor.run(reader)
+  revision.value++
+  pending.resolve({ count: 1 })
+  await read
+  expect(executor.result(reader).peek().error?.message).toContain(
+    'no longer current'
+  )
+  expect(executor.result(reader).peek().stale).toBe(true)
+})
+
+it('shares one failure and retries it once on subsequent demand', async () => {
+  const failure = new Error('temporary')
+  const execute = vi
+    .fn<() => Error | { ready: boolean }>(() => ({ ready: true }))
+    .mockReturnValueOnce(failure)
+  const source = defineExecutorCapability({
+    id: 'source',
+    matches: '*',
+    execute,
+  })
+  const reader = (id: string) =>
+    defineExecutorCapability({
+      id,
+      matches: '*',
+      execute: (_, ctx) => ctx.requireResult(source),
+    })
+  const a = reader('a')
+  const b = reader('b')
+  await install(source, a, b)
+  const executor = create(openEditor().editor)
+  await Promise.all([executor.run(a), executor.run(b)])
+  expect(execute).toHaveBeenCalledOnce()
+  expect(executor.result(a).peek().error).toBe(failure)
+  expect(executor.result(b).peek().error).toBe(failure)
+  await Promise.all([executor.run(a), executor.run(b)])
+  expect(execute).toHaveBeenCalledTimes(2)
+  expect(executor.result(a).peek().data?.ready).toBe(true)
+  expect(executor.result(b).peek().data?.ready).toBe(true)
+})
+
+it('settles waiting readers when an upstream contribution is withdrawn and replaced', async () => {
+  const pending = Promise.withResolvers<{ count: number }>()
+  const original = defineExecutorCapability({
+    id: 'source',
+    matches: '*',
+    execute: () => pending.promise,
+  })
+  const replacement = defineExecutorCapability({
+    id: 'source',
+    matches: '*',
+    execute: () => ({ count: 2 }),
+  })
+  const reader = defineExecutorCapability({
+    id: 'reader',
+    matches: '*',
+    execute: (_, ctx) => ctx.requireResult(original),
+  })
+  await install(original, reader)
+  const executor = create(openEditor().editor)
+  const read = executor.run(reader)
+  await install(replacement, reader)
+  await read
+  expect(executor.result(reader).peek().error?.message).toContain('source')
+  await executor.run(replacement)
+  pending.resolve({ count: 1 })
+  await executor.run(reader)
+  expect(executor.result(reader).peek().error?.message).toContain(
+    'Cannot request source'
+  )
+  expect(executor.result(replacement).peek().data?.count).toBe(2)
+})
