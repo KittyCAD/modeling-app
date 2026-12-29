@@ -684,6 +684,39 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
     )
   })
 
+  it.each([
+    ['extrude', 'hideSeams'],
+    ['loft', 'bezApproximateRational'],
+    ['sweep', 'sectional'],
+    ['sweep', 'translateProfileToPath'],
+    ['sweep', 'orientProfilePerpendicular'],
+    ['revolve', 'symmetric'],
+  ])(
+    'restores the evaluated value of %s %s when editing',
+    async (name, flag) => {
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
+      const code = `part = ${name}(profile, ${flag} = 1 < 2)`
+      const operation = stdlib(name)
+      if (operation.type !== 'StdLibCall')
+        throw new Error('Expected stdlib call')
+      operation.labeledArgs[flag] = {
+        value: { type: 'Bool', value: true },
+        sourceRange: rangeOfText(code, '1 < 2'),
+      }
+      const edit = await enterEditFlow({
+        operation,
+        code,
+        artifact: sweepArtifact('sweep-id', 'path-id'),
+        artifactGraph: new Map(),
+        rustContext,
+      })
+      expect(edit).toMatchObject({
+        type: 'Find and select command',
+        data: { argDefaultValues: { [flag]: true } },
+      })
+    }
+  )
+
   describe('tangent chain edit flow', () => {
     it.each(['fillet', 'chamfer'])(
       'restores evaluated booleans for %s',
@@ -717,39 +750,6 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
       }
     )
   })
-
-  it.each([
-    ['extrude', 'hideSeams'],
-    ['loft', 'bezApproximateRational'],
-    ['sweep', 'sectional'],
-    ['sweep', 'translateProfileToPath'],
-    ['sweep', 'orientProfilePerpendicular'],
-    ['revolve', 'symmetric'],
-  ])(
-    'restores the evaluated value of %s %s when editing',
-    async (name, flag) => {
-      const { rustContext } = await buildTheWorldAndNoEngineConnection()
-      const code = `part = ${name}(profile, ${flag} = 1 < 2)`
-      const operation = stdlib(name)
-      if (operation.type !== 'StdLibCall')
-        throw new Error('Expected stdlib call')
-      operation.labeledArgs[flag] = {
-        value: { type: 'Bool', value: true },
-        sourceRange: rangeOfText(code, '1 < 2'),
-      }
-      const edit = await enterEditFlow({
-        operation,
-        code,
-        artifact: sweepArtifact('sweep-id', 'path-id'),
-        artifactGraph: new Map(),
-        rustContext,
-      })
-      expect(edit).toMatchObject({
-        type: 'Find and select command',
-        data: { argDefaultValues: { [flag]: true } },
-      })
-    }
-  )
 
   describe('Extrude edit flow', () => {
     it('continues when selections cannot be retrieved', async () => {
