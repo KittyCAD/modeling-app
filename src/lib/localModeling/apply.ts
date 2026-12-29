@@ -16,6 +16,7 @@ import { app } from '@src/lib/boot'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { Command } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
+import { runCommand } from '@src/lib/commands/operation'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type { LocalModelingSuggestion } from '@src/lib/localModeling/command'
 import { enterEditFlow, indexHideOperations } from '@src/lib/operations'
@@ -230,7 +231,7 @@ async function applyNamedParameterEdit(
   )
   void completion.catch(() => undefined)
   try {
-    const result = command.onSubmit({ nodeToEdit, value } as never)
+    const result = await runCommand(command, { nodeToEdit, value })
     if (result instanceof Error) {
       return { status: 'unavailable', reason: result.message }
     }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { deferOperation } from '@src/lib/commands/operation'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 const commandSnapshot = vi.hoisted(() => vi.fn())
@@ -320,7 +321,13 @@ describe('local modeling application', () => {
     commandSnapshot.mockReturnValue({
       matches: (state: string) => state === 'Closed',
       context: {
-        commands: [{ groupId: 'code', name: 'parameter.edit', onSubmit }],
+        commands: [
+          {
+            groupId: 'code',
+            name: 'parameter.edit',
+            operation: deferOperation(onSubmit),
+          },
+        ],
       },
     })
     kclManager.operations = [

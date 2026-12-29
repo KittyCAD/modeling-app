@@ -497,6 +497,7 @@ describe('commandBarMachine', () => {
     }
 
     it('keeps a programmatic submission hidden until review validation completes', async () => {
+      const submit = vi.fn()
       let finishReview!: (result: Error | undefined) => void
       const reviewValidation = vi.fn(
         () =>
@@ -505,7 +506,7 @@ describe('commandBarMachine', () => {
           })
       )
       const command = {
-        ...createDialogCommand('Appearance'),
+        ...createDialogCommand('Appearance', submit),
         needsReview: true,
         reviewValidation,
       } satisfies Command
@@ -522,7 +523,7 @@ describe('commandBarMachine', () => {
           actor.getSnapshot().matches('Checking Arguments for Dialog')
         ).toBe(true)
         expect(actor.getSnapshot().context.programmaticSubmission).toBe(true)
-        expect(command.onSubmit).not.toHaveBeenCalled()
+        expect(submit).not.toHaveBeenCalled()
 
         actor.send({ type: 'Dialog draft changed' })
         expect(
@@ -532,7 +533,7 @@ describe('commandBarMachine', () => {
         finishReview(undefined)
         await vi.waitFor(() => {
           expect(actor.getSnapshot().matches('Closed')).toBe(true)
-          expect(command.onSubmit).toHaveBeenCalledExactlyOnceWith({
+          expect(submit).toHaveBeenCalledExactlyOnceWith({
             name: 'blue',
           })
         })
@@ -543,8 +544,9 @@ describe('commandBarMachine', () => {
     })
 
     it('shows the command for correction when programmatic validation fails', async () => {
+      const submit = vi.fn()
       const command = {
-        ...createDialogCommand('Appearance'),
+        ...createDialogCommand('Appearance', submit),
         needsReview: true,
         reviewValidation: async () => new Error('Could not apply blue.'),
       } satisfies Command
@@ -563,7 +565,7 @@ describe('commandBarMachine', () => {
           )
         })
         expect(actor.getSnapshot().context.programmaticSubmission).toBe(false)
-        expect(command.onSubmit).not.toHaveBeenCalled()
+        expect(submit).not.toHaveBeenCalled()
       } finally {
         actor.stop()
       }
