@@ -2,6 +2,7 @@ import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recover
 import type { CameraViewState } from '@kittycad/lib'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
+import type { ViewportCache } from '@src/clientSideScene/localRenderer/viewportCache'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
 import { effect, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
@@ -20,6 +21,7 @@ import type {
 const EXECUTION_INACTIVITY_MS = 60_000
 
 type TabDocument = {
+  viewports: ViewportCache
   lifetime: AbortSignal
   presentation: ReadonlySignal<ScenePresentation>
 }
@@ -221,6 +223,10 @@ export function createKclSession<
       clearTimeout(owner.timer)
       if (opened.presentation !== 'geometry-only')
         element.appendChild(opened.element)
+      if (opened.presentation === 'local' && opened.localHost && tab)
+        opened.localHost.viewport = tab.viewports.forScene(
+          owner.lifetime.signal
+        )
       if (opened.presentation === 'local' && !element.parentElement)
         opened.suspend()
       resource.value = opened

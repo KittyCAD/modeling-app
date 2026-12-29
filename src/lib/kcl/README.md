@@ -48,7 +48,9 @@ Startup and execution have deadlines. If resources finish opening after
 cancellation, they are released rather than attached to a closed view.
 
 A project tab keeps its current local scene and engine connection while hidden.
-Returning to the tab remounts the WebGPU viewport against the evaluated model.
+Hidden scenes stop drawing. The most recently hidden settled viewport keeps
+its WebGPU renderer and geometry buffers. Older tabs rebuild their viewports
+from the evaluated models on return.
 Closing the tab or changing its file releases the scene even when the editor
 retains unsaved text. Streamed views still hand off their connection on detach.
 

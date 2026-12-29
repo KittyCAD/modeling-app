@@ -300,8 +300,8 @@ export class LocalRenderer {
   private readonly container: HTMLDivElement
   private readonly host: LocalRendererHost
   private readonly settings: RendererSettings
-  private readonly onModelLoadSettled: LocalRendererProps['onModelLoadSettled']
-  private readonly onRendererFailed: LocalRendererProps['onRendererFailed']
+  private onModelLoadSettled: LocalRendererProps['onModelLoadSettled']
+  private onRendererFailed: LocalRendererProps['onRendererFailed']
   private gpu: GpuResources | null = null
   /** Undo what this renderer registered elsewhere; dispose() runs them. */
   private readonly disposers: (() => void)[] = []
@@ -382,6 +382,8 @@ export class LocalRenderer {
   private baseRenderDirty = true
   private depthDirty = true
   private disposed = false
+  private suspended = false
+  private detachViewport?: () => void
   private readonly frameListeners = new Set<() => void>()
   private readonly lifetime = new AbortController()
   // What the engine last said is selected, kept so that the highlight can be
@@ -1050,6 +1052,58 @@ export class LocalRenderer {
     this.invalidateBaseRender()
   }
 
+  /** Only a complete, current model is worth keeping. Drop screen-sized
+   * attachments while preserving the device, parsed GLB and geometry buffers. */
+  suspend() {
+    const gpu = this.gpu
+    if (
+      !gpu ||
+      this.disposed ||
+      this.host.hasErrors() ||
+      !this.isModelSettled ||
+      !this.isLoadedSceneCurrent()
+    )
+      return false
+    this.suspended = true
+    this.detachViewport?.()
+    this.detachViewport = undefined
+    this.onModelLoadSettled = undefined
+    this.onRendererFailed = undefined
+    this.setPickingEnabled(false)
+    this.clearPreviewCrossfade()
+    if (this.animationFrameId !== -1) {
+      cancelAnimationFrame(this.animationFrameId)
+      this.animationFrameId = -1
+    }
+    this.disposeAmbientOcclusionPipeline()
+    this.disposePhosphorPipeline()
+    gpu.integerIdPicker.releaseFrameBuffers()
+    gpu.selectionHighlightRenderer.releaseFrameBuffers()
+    gpu.renderer.setDrawingBufferSize(1, 1, 1)
+    this.container.remove()
+    return true
+  }
+
+  resume(
+    parent: HTMLElement,
+    props: Pick<LocalRendererProps, 'onRendererFailed' | 'onModelLoadSettled'>
+  ) {
+    if (
+      this.disposed ||
+      !this.suspended ||
+      !this.isLoadedSceneCurrent() ||
+      this.host.hasErrors() ||
+      this.host.executing.peek()
+    )
+      return false
+    this.suspended = false
+    this.onModelLoadSettled = props.onModelLoadSettled
+    this.onRendererFailed = props.onRendererFailed
+    parent.appendChild(this.container)
+    this.attachViewport()
+    return true
+  }
+
   dispose() {
     this.cancelDeferredPreview()
     if (this.disposed) {
@@ -1057,6 +1111,8 @@ export class LocalRenderer {
     }
 
     this.disposed = true
+    this.detachViewport?.()
+    this.detachViewport = undefined
     this.lifetime.abort()
     this.frameListeners.clear()
     for (const dispose of this.disposers.splice(0)) {
@@ -1104,6 +1160,7 @@ export class LocalRenderer {
   }
 
   private readonly updateLocalCamera = () => {
+    if (this.suspended || this.disposed) return
     const cameraControls = this.host.sceneInfra.camControls
     if (cameraControls.isDragging) {
       // Dragging should clear hover, but mouse scroll shouldn't (to avoid flickering when over a plane)
@@ -1605,7 +1662,12 @@ export class LocalRenderer {
   }
 
   private scheduleRender() {
-    if (this.disposed || !this.camera || this.animationFrameId !== -1) {
+    if (
+      this.disposed ||
+      this.suspended ||
+      !this.camera ||
+      this.animationFrameId !== -1
+    ) {
       return
     }
 
@@ -2212,11 +2274,35 @@ export class LocalRenderer {
 
     // updateLocalCamera() below matches this to the shared camera.
     this.camera = new PerspectiveCamera()
-    this.disposers.push(
-      host.sceneInfra.camControls.cameraChange.add(this.updateLocalCamera)
-    )
-
     this.rebuildSelectionTargets()
+    this.attachViewport()
+    this.scheduleRender()
+
+    this.container.style.opacity = '1'
+    // Models load on ExecutionDone, which this renderer misses if the execution
+    // finished before it was created or while initialize() waited for the GPU.
+    // So load the current file's finished execution here, in case ExecutionDone
+    // was missed. A file switch empties execState, so an execution from the
+    // previous file doesn't count.
+    if (
+      !host.executing.peek() &&
+      host.currentSceneGeneration() !== null &&
+      !host.hasErrors()
+    ) {
+      this.modelLoad = this.refreshModel().catch(reportRejection)
+    } else if (!host.executing.peek()) {
+      if (host.hasErrors()) {
+        this.failedPreviewVersion = this.executionVersion
+        this.settleFailedPreview()
+      } else this.settle()
+    }
+  }
+
+  private attachViewport() {
+    const { host, container } = this
+    const removeCamera = host.sceneInfra.camControls.cameraChange.add(
+      this.updateLocalCamera
+    )
     const removeSelectionHandler =
       host.commands.setLocalSelectionCommandHandler((command, context) => {
         if (this.disposed) return null
@@ -2245,40 +2331,23 @@ export class LocalRenderer {
     }
     inputCanvas.addEventListener('pointerenter', onEnter)
     inputCanvas.addEventListener('pointerleave', onLeave)
-    this.disposers.push(() => {
-      removeSelectionHandler()
-      inputCanvas.removeEventListener('pointerenter', onEnter)
-      inputCanvas.removeEventListener('pointerleave', onLeave)
-    })
-
     this.updateLocalCamera()
     const resizeObserver = new ResizeObserver(this.updateLocalCamera)
     resizeObserver.observe(container)
-    this.disposers.push(() => resizeObserver.disconnect())
-
-    this.scheduleRender()
-
-    this.container.style.opacity = '1'
-    // Models load on ExecutionDone, which this renderer misses if the execution
-    // finished before it was created or while initialize() waited for the GPU.
-    // So load the current file's finished execution here, in case ExecutionDone
-    // was missed. A file switch empties execState, so an execution from the
-    // previous file doesn't count.
-    if (
-      !host.executing.peek() &&
-      host.currentSceneGeneration() !== null &&
-      !host.hasErrors()
-    ) {
-      this.modelLoad = this.refreshModel().catch(reportRejection)
-    } else if (!host.executing.peek()) {
-      if (host.hasErrors()) {
-        this.failedPreviewVersion = this.executionVersion
-        this.settleFailedPreview()
-      } else this.settle()
+    this.detachViewport = () => {
+      resizeObserver.disconnect()
+      removeCamera()
+      removeSelectionHandler()
+      inputCanvas.removeEventListener('pointerenter', onEnter)
+      inputCanvas.removeEventListener('pointerleave', onLeave)
     }
   }
 
   private invalidateExecution() {
+    if (this.suspended) {
+      this.dispose()
+      return
+    }
     // A new execution invalidates exports, GLB parses, picks and engine
     // queries still in flight.
     this.cancelDeferredPreview()
@@ -2339,7 +2408,7 @@ export class LocalRenderer {
   }
 
   private readonly onExecutionDone = (event: Event) => {
-    if (this.disposed || this.host.executing.peek()) return
+    if (this.disposed || this.suspended || this.host.executing.peek()) return
 
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
     this.cancelDeferredPreview()

@@ -1,3 +1,4 @@
+import { createViewportCache } from '@src/clientSideScene/localRenderer/viewportCache'
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import type * as FaceBatches from '@src/clientSideScene/localRenderer/faceBatches'
@@ -140,6 +141,7 @@ function fakeGpu() {
       dispose: vi.fn(() => Promise.resolve()),
       domElement: document.createElement('canvas'),
       getPixelRatio: vi.fn(() => 1),
+      setDrawingBufferSize: vi.fn(),
     },
     device: null,
     scene: new Scene(),
@@ -148,6 +150,7 @@ function fakeGpu() {
     sketchLineRenderer: lines(),
     planeRenderer: new PlaneRenderer(Themes.Light),
     integerIdPicker: {
+      releaseFrameBuffers: vi.fn(),
       pick: vi.fn<() => Promise<{ target: Mesh | null; stale: boolean }>>(),
       invalidate: vi.fn(),
       setTargets: vi.fn(),
@@ -155,6 +158,7 @@ function fakeGpu() {
       dispose: vi.fn(),
     },
     selectionHighlightRenderer: {
+      releaseFrameBuffers: vi.fn(),
       beginFrame: vi.fn(() => false),
       render: vi.fn(),
       setTargets: vi.fn(),
@@ -213,6 +217,7 @@ function fixture(
     },
     systemDeps: { settings: {} },
     engineCommandManager: {
+      setLocalSelectionCommandHandler: vi.fn(() => vi.fn()),
       sendSceneCommand: vi.fn(),
       sendCommand: vi
         .fn()
@@ -232,6 +237,8 @@ function fixture(
       baseUnitChange: new Signal(),
       camControls: {
         camera,
+        cameraChange: new Signal(),
+        domElement: document.createElement('canvas'),
         isDragging: false,
         wasDragging: false,
         hoverPickingDisabled: false,
@@ -870,6 +877,62 @@ describe('local GLB loading', () => {
     }
     expect(f.renderer.isModelSettled).toBe(true)
     f.renderer.dispose()
+  })
+
+  it('swaps two settled viewports and evicts only the older inactive model', async () => {
+    const cache = createViewportCache()
+    const a = fixture()
+    const b = fixture()
+    const first = new AbortController()
+    const slotA = cache.forScene(first.signal)
+    const slotB = cache.forScene(new AbortController().signal)
+    a.done()
+    b.done()
+    await Promise.all([
+      a.renderer.modelLoadSettled,
+      b.renderer.modelLoadSettled,
+    ])
+    const model = a.state.currentModel
+    slotA.release(a.renderer)
+    expect(a.gpu.integerIdPicker.releaseFrameBuffers).toHaveBeenCalledOnce()
+    expect(
+      a.gpu.selectionHighlightRenderer.releaseFrameBuffers
+    ).toHaveBeenCalledOnce()
+    // On B → A, React runs B's cleanup before the new A mounts.
+    slotB.release(b.renderer)
+    const returned = slotA.take()
+    expect(returned).toBe(a.renderer)
+    const parent = document.createElement('div')
+    expect(returned?.resume(parent, {})).toBe(true)
+    await Promise.resolve()
+    // A layout change can immediately remount A. B is still the last hidden view.
+    slotA.release(a.renderer)
+    expect(slotA.take()?.resume(parent, {})).toBe(true)
+    await Promise.resolve()
+    expect(b.gpu.renderer.dispose).not.toHaveBeenCalled()
+    expect(parent.contains(a.container)).toBe(true)
+    expect(a.state.currentModel).toBe(model)
+    expect(a.manager.rustContext.export).toHaveBeenCalledOnce()
+    expect(a.gpu.renderer.dispose).not.toHaveBeenCalled()
+    slotA.release(a.renderer)
+    await Promise.resolve()
+    expect(b.gpu.renderer.dispose).toHaveBeenCalledOnce()
+    expect(slotB.take()).toBeUndefined()
+    first.abort()
+    expect(a.gpu.renderer.dispose).toHaveBeenCalledOnce()
+    expect(slotA.take()).toBeUndefined()
+  })
+
+  it('discards a suspended viewport before a new execution can export in the background', async () => {
+    const revision = signal(1)
+    const f = fixture(undefined, undefined, revision)
+    f.done()
+    await f.renderer.modelLoadSettled
+    expect(f.renderer.suspend()).toBe(true)
+    revision.value++
+    f.done()
+    expect(f.gpu.renderer.dispose).toHaveBeenCalledOnce()
+    expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
   })
 
   it("isn't settled while an execution runs", async () => {

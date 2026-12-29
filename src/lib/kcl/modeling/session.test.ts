@@ -1,3 +1,4 @@
+import { createViewportCache } from '@src/clientSideScene/localRenderer/viewportCache'
 import { signal } from '@preact/signals-core'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
@@ -105,6 +106,7 @@ it('rebuilds a detached view with its own camera when the layout shares the tran
     .mockResolvedValueOnce(reopened)
   const session = createKclSession(open, replay)
   const tab = {
+    viewports: createViewportCache(),
     lifetime: runSignal(),
     presentation: signal('streamed' as const),
   }
