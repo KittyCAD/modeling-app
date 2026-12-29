@@ -4571,7 +4571,7 @@ describe('project screen', () => {
           children: null,
         },
       ])
-      const pending = Promise.withResolvers<void>()
+      const pending = Promise.withResolvers<undefined>()
       const router = testNavigation(
         createWorkspaceRoutes({ inputs: inputs() }),
         {
@@ -4614,7 +4614,7 @@ describe('project screen', () => {
         )
       })
       await act(async () => {
-        pending.resolve()
+        pending.resolve(undefined)
         await visit
       })
       expect(router.entry.pathname).toBe('/local/%2Fprojects%2FPlate')

@@ -564,25 +564,23 @@ describe('Zookeeper session controller', () => {
   })
 
   it('connects only to the saved chat selected while project history loads', async () => {
-    const history = Promise.withResolvers<string[]>()
+    const history = Promise.withResolvers<string>()
+    const ids = ['older', 'remembered', 'newest']
     const { controller, actor } = createHarness({
       actorState: 'await',
       scoped: true,
       storeGet: history.promise,
+      savedHistory: ids,
       resumeConversationId: 'remembered',
     })
     await controller.openConversation('older')
-    history.resolve(['older', 'remembered', 'newest'])
+    history.resolve('newest')
     await flushPromises()
     expect(
       sentEvents(actor, ZookeeperManagerTransitions.CacheSetupAndConnect)
     ).toEqual([expect.objectContaining({ conversationId: 'older' })])
     expect(controller.currentConversationId.peek()).toBe('older')
-    expect(controller.conversationIds.peek()).toEqual([
-      'older',
-      'remembered',
-      'newest',
-    ])
+    expect(controller.conversationIds.peek()).toEqual(ids)
   })
 
   it('locks a requested conversation while reading history and leaves a fresh draft editable', async () => {

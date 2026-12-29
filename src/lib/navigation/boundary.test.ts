@@ -368,6 +368,28 @@ it('shows why a chat visit failed while keeping the original project selected', 
   expect(error.mock.calls[0]?.[0]).toContain('Could not load project settings')
 })
 
+it('refreshes only the last replacement file if the user cancels the switch', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const { service, navigation, push } = mount('/project/first?file=part.kcl', [
+    { path: '/slow', loader: () => pending.promise },
+  ])
+  const refreshOf = service.selection.peek().key
+  const switching = service.navigate('/slow')
+  for (const file of ['middle.kcl', 'last.kcl']) {
+    await service.navigate('/project/first?file=' + file, {
+      replace: true,
+      refreshOf,
+    })
+  }
+  expect(location.search).toBe('?file=part.kcl')
+  service.cancelPending()
+  pending.resolve(undefined)
+  await switching
+  expect(navigation.presentation.peek()?.entry.search).toBe('?file=last.kcl')
+  expect(location.search).toBe('?file=last.kcl')
+  expect(push).not.toHaveBeenCalled()
+})
+
 it('keeps loading when another tab with the same address closes', async () => {
   const pending = Promise.withResolvers<undefined>()
   const { tabs, actions, slow, current, navigation } = switchingTabs(
