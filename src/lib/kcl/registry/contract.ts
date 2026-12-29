@@ -128,8 +128,7 @@ export type ModelingStatusItem = {
 )
 
 export type AttachLocalModelingNavigation = (
-  scene: Pick<SceneInfra, 'camControls' | 'localRenderer'>,
-  canRotate: () => boolean
+  scene: Pick<SceneInfra, 'camControls' | 'localRenderer'>
 ) => () => void
 
 export const modelingViewContract = contract({

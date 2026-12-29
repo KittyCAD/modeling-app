@@ -175,6 +175,7 @@ export class CameraControls {
   reconnectCameraState: CameraViewState | undefined
   rotationSpeed = 0.3
   enableRotate = true
+  inSketchMode = false
   enablePan = true
   enableZoom = true
   private readonly moveFrame = new CameraFrame()
@@ -195,8 +196,14 @@ export class CameraControls {
   getSettings: () => SettingsType
   private readonly getLocalScene: () => LocalCameraScene | null
 
-  // NOTE: Duplicated state across Provider and singleton. Mapped from settingsMachine
-  _setting_allowOrbitInSketchMode = false
+  get canRotate() {
+    return (
+      this.enableRotate &&
+      (!this.inSketchMode ||
+        this.getSettings().app.allowOrbitInSketchMode.current)
+    )
+  }
+
   get isPerspective() {
     return this.camera instanceof PerspectiveCamera
   }
@@ -1791,7 +1798,7 @@ export class CameraControls {
       ),
       distance: frame.distance,
     })
-    this.enableRotate = this._setting_allowOrbitInSketchMode
+    this.inSketchMode = true
   }
 
   async setCameraToQuaternion(
@@ -2017,7 +2024,7 @@ export class CameraControls {
             this.interactionGuards,
             event,
             this.enablePan,
-            this.enableRotate,
+            this.canRotate,
             this.enableZoom
           )
     if (
@@ -2077,7 +2084,7 @@ export class CameraControls {
     hammertime.on('pan', (ev) => {
       if (
         ev.maxPointers === 1 &&
-        this.enableRotate &&
+        this.canRotate &&
         this.effectiveCameraMode !== 'clientToEngine' &&
         ev.srcEvent instanceof PointerEvent
       ) {

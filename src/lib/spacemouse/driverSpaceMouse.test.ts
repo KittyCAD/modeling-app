@@ -11,10 +11,7 @@ import {
   Quaternion,
   Vector3,
 } from 'three'
-import {
-  DriverSpaceMouseController,
-  type SpaceMouseCameraControls,
-} from '@src/lib/spacemouse/driverSpaceMouse'
+import { DriverSpaceMouseController } from '@src/lib/spacemouse/driverSpaceMouse'
 import { SpaceMouseController } from '@src/lib/spacemouse/spaceMouseController'
 import vendorSource from '@public/vendor/3dconnexion.min.js?raw'
 
@@ -59,12 +56,12 @@ function setup(
   canvas.tabIndex = 0
   document.body.appendChild(canvas)
   const cameraChange = new Signal()
-  const controls: SpaceMouseCameraControls = {
+  const controls = {
     camera,
     target: new Vector3(),
     domElement: canvas,
     localCameraMode: true,
-    enableRotate: true,
+    canRotate: true,
     enablePan: true,
     enableZoom: true,
     isDragging: false,
@@ -76,11 +73,11 @@ function setup(
     getBounds: () =>
       new Box3(new Vector3(-20, -30, -40), new Vector3(10, 20, 30)),
     getSelectionBounds: () => undefined,
-    canRotate: vi.fn(() => true),
   }
-  const driver = new DriverSpaceMouseController(controls, scene, vi.fn())
+  const disconnected = vi.fn()
+  const driver = new DriverSpaceMouseController(controls, scene, disconnected)
   canvas.focus()
-  return { driver, controls, scene, camera, canvas }
+  return { driver, controls, scene, camera, canvas, disconnected }
 }
 
 beforeEach(() => {
@@ -273,7 +270,7 @@ describe('SpaceMouse local camera', () => {
     }
   )
 
-  it('reports Z-up and the front view along negative Y', () => {
+  it('reports Z-up and the front view looking toward positive Y', () => {
     const { driver } = setup()
     const coordinateSystem = new Matrix4().fromArray(
       driver.getCoordinateSystem()
@@ -286,17 +283,17 @@ describe('SpaceMouse local camera', () => {
     ).toEqual([1, 0, 0])
     const frontView = new Matrix4().fromArray(driver.getFrontView())
     expect(
-      new Vector3(0, 0, 1).transformDirection(frontView).toArray()
-    ).toEqual([0, -1, 0])
+      new Vector3(0, 0, -1).transformDirection(frontView).toArray()
+    ).toEqual([0, 1, 0])
     expect(
       new Vector3(0, 1, 0).transformDirection(frontView).toArray()
     ).toEqual([0, 0, 1])
     driver.dispose()
   })
 
-  it('locks rotation in a sketch while allowing pan and zoom', () => {
-    const { driver, camera, scene } = setup()
-    scene.canRotate.mockReturnValue(false)
+  it('obeys the camera rotation lock while allowing translation', () => {
+    const { driver, camera, controls } = setup()
+    controls.canRotate = false
     expect(driver.getViewRotatable()).toBe(false)
     driver.setViewMatrix(
       new Matrix4().makeRotationX(0.5).setPosition(10, 20, 100).toArray()
@@ -308,7 +305,7 @@ describe('SpaceMouse local camera', () => {
   })
 
   it('leaves the SDK construction-plane reader unsupported in free 3D views', () => {
-    const { driver, scene } = setup(
+    const { driver } = setup(
       new OrthographicCamera(-50, 50, 50, -50, -1000, 1000)
     )
     const sdk: unknown = runInNewContext(
@@ -324,11 +321,6 @@ describe('SpaceMouse local camera', () => {
       ['clientFnRead', 'view.constructionPlane'],
       undefined
     )
-    expect(driver.getViewRotatable()).toBe(true)
-    scene.canRotate.mockReturnValue(false)
-    expect(driver.getViewRotatable()).toBe(false)
-    scene.canRotate.mockReturnValue(true)
-    expect(driver.getViewRotatable()).toBe(true)
     driver.dispose()
   })
 
@@ -531,6 +523,53 @@ describe('SpaceMouse connection lifecycle', () => {
     })
     driver.dispose()
   })
+
+  it.each(['resolve', 'reject'] as const)(
+    'resynchronizes after reconnect and ignores old RPCs that %s later',
+    async (settle) => {
+      vi.useFakeTimers()
+      const { driver, controls, camera, disconnected } = setup()
+      const connection = driver.connect()
+      await Promise.resolve()
+      const sdk = FakeDriver.instances[0]
+      sdk.client.onConnect()
+      sdk.client.on3dmouseCreated()
+      await connection
+
+      const oldUpdate = Promise.withResolvers<unknown>()
+      sdk.session.call.mockReturnValue(oldUpdate.promise)
+      driver.onStartMotion()
+      camera.position.x = 10
+      controls.onCameraChange()
+      vi.advanceTimersToNextFrame()
+      expect(sdk.session.call).toHaveBeenCalledOnce()
+
+      const newUpdate = Promise.withResolvers<unknown>()
+      sdk.session = { call: vi.fn().mockReturnValue(newUpdate.promise) }
+      sdk.client.onConnect()
+      sdk._3dcontroller = 2
+      sdk.client.on3dmouseCreated()
+      vi.advanceTimersToNextFrame()
+      expect(sdk.session.call).toHaveBeenCalledExactlyOnceWith(
+        '3dx_rpc:update',
+        '3dconnexion:3dcontroller/2',
+        expect.objectContaining({ view: expect.any(Object) })
+      )
+
+      const move = new Matrix4().makeTranslation(11, 0, 100).toArray()
+      driver.setViewMatrix(move)
+      expect(camera.position.x).toBe(10)
+
+      newUpdate.resolve(undefined)
+      await Promise.resolve()
+      oldUpdate[settle](new Error('Previous session closed'))
+      await Promise.resolve()
+      expect(disconnected).not.toHaveBeenCalled()
+      driver.setViewMatrix(move)
+      expect(camera.position.x).toBe(11)
+      driver.dispose()
+    }
+  )
 
   it('waits for controller creation rather than only the websocket', async () => {
     const { driver, canvas } = setup()

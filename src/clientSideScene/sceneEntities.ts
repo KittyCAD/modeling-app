@@ -324,7 +324,7 @@ export class SceneEntities {
 
   tearDownSketch({ removeAxis = true }: { removeAxis?: boolean }) {
     if (removeAxis) this.removeSketchGrid()
-    this.sceneInfra.camControls.enableRotate = true
+    this.sceneInfra.camControls.inSketchMode = false
   }
 
   /**

@@ -7,6 +7,7 @@ import {
   createAreaPlacement,
 } from '@src/lib/workspaces/AreaPlacement'
 import { signal } from '@preact/signals-core'
+import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, expect, it, vi } from 'vitest'
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
@@ -693,6 +694,44 @@ it('enables file-unit changes only in a ready Modeling context and follows Sketc
     expect(screen.getByRole('button', { name: 'File units' })).toBeEnabled()
     await act(async () => view.context.interactions.observe(undefined))
     expect(screen.getByRole('button', { name: 'File units' })).toBeDisabled()
+  } finally {
+    view.dispose()
+  }
+})
+
+it('focuses the scene canvas when a sketch plane becomes an active edit', async () => {
+  const view = modelingTestContext('local')
+  const interaction = view.context.interactions.active.peek()
+  if (!interaction) throw new Error('Expected a ready Modeling context')
+  const canvas = document.createElement('canvas')
+  canvas.tabIndex = 0
+  view.resource.element.append(canvas)
+  view.context.session.resource.value = {
+    ...view.resource,
+    sceneInfra: { camControls: { domElement: canvas } } as SceneInfra,
+  }
+  const viewActive = signal(false)
+  try {
+    render(
+      <>
+        <button>Sketch plane</button>
+        <KclScene context={view.context} />
+      </>
+    )
+    const plane = screen.getByRole('button', { name: 'Sketch plane' })
+    plane.focus()
+    await act(async () =>
+      view.context.interactions.observe({
+        ...interaction,
+        id: 'kcl.sketch',
+        viewActive,
+      })
+    )
+    expect(plane).toHaveFocus()
+    await act(async () => {
+      viewActive.value = true
+    })
+    expect(canvas).toHaveFocus()
   } finally {
     view.dispose()
   }

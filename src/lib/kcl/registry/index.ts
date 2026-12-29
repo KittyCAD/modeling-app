@@ -358,12 +358,7 @@ export const kclEditorsExtension = factory({
             const navigation =
               modelingInput.localModelingNavigationService.current.value
             if (!host || !navigation) return
-            return navigation.attach(
-              host.sceneInfra,
-              () =>
-                context.interactions.active.peek()?.id !== 'kcl.sketch' ||
-                settings.current.peek().app.allowOrbitInSketchMode.current
-            )
+            return navigation.attach(host.sceneInfra)
           })
           const unregister = correspondence.registerModel(
             modelingCorrespondenceEndpoint(instance.id, context)

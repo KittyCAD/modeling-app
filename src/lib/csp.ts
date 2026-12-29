@@ -118,7 +118,7 @@ const buildCsp = (domain?: string, apiSubdomain?: string) => {
   const connectSources = uniqueSources([
     "'self'",
     'https://plausible.corp.zoo.dev',
-    'https://127.51.68.120:*',
+    'https://127.51.68.120:8181',
     'wss://127.51.68.120:*',
     domain ? `https://api.${domain}` : undefined,
     domain ? `wss://api.${domain}` : undefined,

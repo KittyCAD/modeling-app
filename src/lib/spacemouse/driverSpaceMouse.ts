@@ -1,5 +1,5 @@
 import type { CameraControls } from '@src/clientSideScene/CameraControls'
-import { isErr } from '@src/lib/trap'
+import { isErr, reportRejection } from '@src/lib/trap'
 import {
   type Box3,
   Matrix4,
@@ -24,7 +24,7 @@ export type SpaceMouseCameraControls = Pick<
   | 'target'
   | 'domElement'
   | 'localCameraMode'
-  | 'enableRotate'
+  | 'canRotate'
   | 'enablePan'
   | 'enableZoom'
   | 'isDragging'
@@ -36,7 +36,6 @@ export type SpaceMouseCameraControls = Pick<
 export type SpaceMouseScene = {
   getBounds: () => Box3 | undefined
   getSelectionBounds: () => Box3 | undefined
-  canRotate: () => boolean
 }
 
 type ThreeDconnexionInstance = {
@@ -113,7 +112,13 @@ export class DriverSpaceMouseController {
   private cameraRevision = 0
   private syncedCameraRevision = 0
   private applyingDriverUpdate = false
-  private synchronizingCamera = false
+  private cameraSync:
+    | {
+        session: NonNullable<ThreeDconnexionInstance['session']>
+        controller: NonNullable<ThreeDconnexionInstance['_3dcontroller']>
+        pending: boolean
+      }
+    | undefined
   private readonly removeCameraChangeListener: () => void
 
   constructor(
@@ -160,6 +165,7 @@ export class DriverSpaceMouseController {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.cameraSync = undefined
     this.removeCameraChangeListener()
     this.onStopMotion()
     this.finishConnecting?.(new Error('SpaceMouse connection cancelled.'))
@@ -204,15 +210,13 @@ export class DriverSpaceMouseController {
   private render = (time: number) => {
     this.frame = undefined
     if (!this.isViewportActive()) return
-    if (!this.controls.isDragging && !this.controls.isFovAnimationInProgress) {
+    if (
+      this.cameraSync &&
+      !this.controls.isDragging &&
+      !this.controls.isFovAnimationInProgress
+    ) {
       if (this.cameraRevision !== this.syncedCameraRevision) {
-        this.syncCameraToDriver().catch((error: unknown) => {
-          this.onDisconnect(
-            error instanceof Error
-              ? error.message
-              : 'Unable to synchronize the SpaceMouse camera.'
-          )
-        })
+        this.syncCameraToDriver().catch(reportRejection)
       } else {
         this.spaceMouse?.update3dcontroller({ frame: { time } })
       }
@@ -222,21 +226,20 @@ export class DriverSpaceMouseController {
   }
 
   private async syncCameraToDriver() {
-    const driver = this.spaceMouse
-    if (
-      !driver?.session ||
-      driver._3dcontroller === null ||
-      this.synchronizingCamera
-    )
-      return
+    const sync = this.cameraSync
+    if (!sync || sync.pending) return
+    const isCurrent = () =>
+      this.cameraSync === sync &&
+      this.spaceMouse?.session === sync.session &&
+      this.spaceMouse._3dcontroller === sync.controller
     const revision = this.cameraRevision
-    this.synchronizingCamera = true
+    sync.pending = true
     try {
       // The SDK's update helper hides the RPC promise. Wait for the cache update
       // before accepting any more camera writes from the navigation library.
-      await driver.session.call(
+      await sync.session.call(
         '3dx_rpc:update',
-        `3dconnexion:3dcontroller/${driver._3dcontroller}`,
+        `3dconnexion:3dcontroller/${sync.controller}`,
         {
           view: {
             affine: this.getViewMatrix(),
@@ -249,9 +252,16 @@ export class DriverSpaceMouseController {
           },
         }
       )
-      if (!this.disposed) this.syncedCameraRevision = revision
+      if (isCurrent()) this.syncedCameraRevision = revision
+    } catch (error) {
+      if (isCurrent())
+        this.onDisconnect(
+          error instanceof Error
+            ? error.message
+            : 'Unable to synchronize the SpaceMouse camera.'
+        )
     } finally {
-      this.synchronizingCamera = false
+      sync.pending = false
     }
   }
 
@@ -272,6 +282,10 @@ export class DriverSpaceMouseController {
       this.closeDriver()
       return
     }
+    if (this.cameraSync) {
+      this.cameraSync = undefined
+      this.cameraRevision += 1
+    }
     this.spaceMouse?.create3dmouse(
       this.controls.domElement,
       'Zoo Design Studio'
@@ -279,6 +293,7 @@ export class DriverSpaceMouseController {
   }
 
   onDisconnect(reason: string) {
+    this.cameraSync = undefined
     this.onStopMotion()
     const connecting = this.finishConnecting !== undefined
     this.finishConnecting?.(new Error(reason || CONNECT_ERROR))
@@ -291,7 +306,14 @@ export class DriverSpaceMouseController {
       this.closeDriver()
       return
     }
-    this.spaceMouse?.update3dcontroller({ frame: { timingSource: 1 } })
+    const driver = this.spaceMouse
+    if (!driver?.session || driver._3dcontroller === null) return
+    this.cameraSync = {
+      session: driver.session,
+      controller: driver._3dcontroller,
+      pending: false,
+    }
+    driver.update3dcontroller({ frame: { timingSource: 1 } })
     this.finishConnecting?.()
   }
 
@@ -301,7 +323,7 @@ export class DriverSpaceMouseController {
   }
 
   getFrontView() {
-    // Camera-to-world pose looking along negative Y, with Z up.
+    // Camera-to-world pose looking along positive Y, with Z up.
     return [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1]
   }
 
@@ -369,7 +391,7 @@ export class DriverSpaceMouseController {
     return 1
   }
   getViewRotatable() {
-    return this.controls.enableRotate && this.scene.canRotate()
+    return this.controls.canRotate
   }
   getLookAt() {
     return null

@@ -1,59 +1,24 @@
-import {
-  defineEngineSceneViewExtension,
-  engineSceneViewExtensionsFacet,
-} from '@src/registry/contracts/engineScene'
-import {
-  localModelingNavigationService,
-  type AttachLocalModelingNavigation,
-} from '@src/lib/kcl/registry/contract'
+import { localModelingNavigationService } from '@src/lib/kcl/registry/contract'
+import { SpaceMouseController } from '@src/lib/spacemouse/spaceMouseController'
 import { reportRejection } from '@src/lib/trap'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
-import { contribute, provide } from 'plankton'
-import { Suspense, createElement, lazy } from 'react'
-
-const SpaceMouseSceneController = lazy(async () => {
-  const { SpaceMouseSceneController } = await import(
-    '@src/lib/spacemouse/SpaceMouseSceneController'
-  )
-  return { default: SpaceMouseSceneController }
-})
-
-const SpaceMouseSceneOverlay = () =>
-  createElement(
-    Suspense,
-    { fallback: null },
-    createElement(SpaceMouseSceneController)
-  )
-
-const attachLocalNavigation: AttachLocalModelingNavigation = (
-  scene,
-  canRotate
-) => {
-  const lifetime = new AbortController()
-  import('@src/lib/spacemouse/spaceMouseController')
-    .then(({ attachSpaceMouse }) => {
-      if (lifetime.signal.aborted) return
-      const dispose = attachSpaceMouse(scene, canRotate)
-      lifetime.signal.addEventListener('abort', dispose, { once: true })
-    })
-    .catch(reportRejection)
-  return () => lifetime.abort()
-}
+import { provide } from 'plankton'
 
 const spaceMouse = createZdsPlugin({
   id: 'spacemouse',
   title: 'SpaceMouse',
   description: '3Dconnexion SpaceMouse viewport controls.',
   items: [
-    provide(localModelingNavigationService, { attach: attachLocalNavigation }),
-    contribute(engineSceneViewExtensionsFacet, () =>
-      defineEngineSceneViewExtension({
-        id: 'spacemouse.controller',
-        zone: 'overlay',
-        order: 10,
-        Component: SpaceMouseSceneOverlay,
-      })
-    ),
+    provide(localModelingNavigationService, {
+      attach(scene) {
+        const controller = new SpaceMouseController(scene.camControls, {
+          getBounds: () => scene.localRenderer?.getFitBounds(),
+          getSelectionBounds: () => scene.localRenderer?.getSelectionBounds(),
+        })
+        controller.autoConnect().catch(reportRejection)
+        return () => controller.dispose()
+      },
+    }),
   ],
   defaultSetting: 'off',
   requiresDesktopActivation: true,

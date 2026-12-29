@@ -1,7 +1,6 @@
 # SpaceMouse plugin
 
-Prototype for [#7169](https://github.com/KittyCAD/modeling-app/issues/7169), using
-the local renderer merged in [#14506](https://github.com/KittyCAD/modeling-app/pull/14506).
+SpaceMouse navigation for local Modeling views.
 
 ## Setup
 
@@ -9,59 +8,23 @@ the local renderer merged in [#14506](https://github.com/KittyCAD/modeling-app/p
 2. Check that **Use Local Renderer** is enabled in user modeling settings. It
    is on by default.
 3. Enable **SpaceMouse** in **Settings > Modeling**.
-4. Open a model and click the viewport to give it focus. If the browser asks
-   for local network access, allow it. Move the puck to navigate and use the
-   driver to adjust navigation mode, sensitivity, and axis preferences.
+4. Open a model and click the viewport. If the browser asks for local network
+   access, allow it. Adjust navigation mode, sensitivity, and axes in 3DxWare.
 
-The plugin connects when a modeling view opens on desktop or in a browser
-with loopback permission. If permission has not been decided or cannot be
-checked, it tries on the first viewport click. To retry after starting the
-driver or allowing access in browser site settings, reopen the model or toggle
-SpaceMouse off and on.
+SpaceMouse connects automatically on desktop and in browsers with loopback
+permission. If permission is undecided, connection starts on the first viewport
+click. After starting 3DxWare or changing browser permissions, reopen the model
+or toggle SpaceMouse to retry.
 
-Turning off SpaceMouse or leaving the modeling view closes the session. Input
-is ignored while the viewport is unfocused, while dragging with the regular
-mouse, and when using the streamed renderer. Sketch rotation follows **Allow
-Orbit in Sketch Mode**.
+Browsers require trust in the driver's local certificate. On macOS, Electron can
+also accept the exact, unexpired certificate installed by 3DxNLServer at
+`/Applications/3Dconnexion/3DxNLServer/server.crt` when its IP matches the driver.
 
-## Connection and camera
+## Driver SDK
 
-This uses the same official JavaScript driver bridge as the earlier plugin.
-The bridge connects to 3DxNLServer at `127.51.68.120`. A connected service does
-not prove that a physical SpaceMouse is plugged in.
-
-The driver reads and updates the shared local camera, its target, projection,
-and actual model/selection bounds in millimeters. There is no second camera
-and no engine camera round trip. Orthographic zoom keeps the camera's base
-frustum intact; perspective vertical FOV is converted between degrees and the
-SDK's radians.
-
-Regular mouse navigation and other view changes refresh Navlib's cached camera
-before SpaceMouse motion resumes. Sketch rotation uses the application's orbit
-lock; free orthographic views do not advertise a construction plane.
-
-Browser connections require the driver's certificate to be trusted. On macOS,
-Electron can also accept the exact, unexpired certificate installed at
-`/Applications/3Dconnexion/3DxNLServer/server.crt`, provided it matches the
-driver endpoint's IP address. It does not accept arbitrary loopback certificates.
-
-The plugin currently handles navigation only. Application command bindings,
-radial-menu actions, automatic pivot hit-testing, and Linux proxy compatibility
-still need separate work. Linux's third-party `spacenav-ws` bridge implements a
-different subset of the protocol and is not validated here.
-
-## Why keep the driver?
-
-Onshape uses [3DxNLServer](https://3dconnexion.com/cl/support/faq/no-navigation-in-onshape/),
-and [SketchUp Web](https://3dconnexion.com/us/applications/trimble-sketchup/)
-also supports the official driver. Keeping the bridge preserves driver-managed
-navigation settings and avoids requiring users to release the hardware from the
-driver when switching CAD applications.
-
-The linked [raw WebHID example](https://vielzutun.ch/wordpress/?p=8416) and
-[Three.js camera example](https://vielzutun.ch/wordpress/?p=8554) remain useful
-for a future driverless option. Their camera-flight behavior is different from
-the driver-managed CAD navigation used here.
+The vendored [3DconnexionJS 0.8.0 bridge](../../../public/vendor/3dconnexion.min.js)
+comes from the 3Dconnexion Software Development Kit. Its license notice is in
+the file header. It discovers the 3DxNLServer WebSocket at `127.51.68.120:8181`.
 
 ## Validation
 
@@ -69,8 +32,7 @@ Run `npm run test:unit -- src/lib/spacemouse` for camera and
 connection lifecycle regressions with a fake driver. These tests do not require
 Wasm, a driver installation, or physical hardware.
 
-Before release, test a real device on Windows and macOS: simultaneous orbit,
-pan, zoom and roll; alternate with regular mouse navigation; switch perspective
-and orthographic projection; resize the viewport; enter/leave a sketch; switch
-projects; blur/refocus the app; and disable/re-enable the plugin while connecting
-or moving. Also check connection failure/retry with 3DxWare stopped.
+On Windows and macOS, test orbit, pan, zoom, roll, and alternating with mouse
+input. Switch projection, enter and exit a sketch, change the focused view, and
+restart 3DxWare during use. On macOS, also enable SpaceMouse with a view already
+open when Electron needs the installed driver certificate.

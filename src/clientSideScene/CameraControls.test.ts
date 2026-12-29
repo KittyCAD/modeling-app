@@ -12,6 +12,7 @@ import {
 } from '@src/clientSideScene/CameraControls'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { getDimensions } from '@src/lib/engineConnection/utils'
+import { createSettings } from '@src/lib/settings/initialSettings'
 import fc from 'fast-check'
 import {
   Box3,
@@ -1048,6 +1049,26 @@ describe('local sketch camera transition', () => {
     const sendSceneCommand = vi.spyOn(manager, 'sendSceneCommand').mockClear()
     return { manager, controls, sendSceneCommand }
   }
+
+  it('restricts orbit after entering the sketch and follows the live camera setting', async () => {
+    const { controls } = setup()
+    const settings = createSettings()
+    controls.getSettings = () => settings
+    controls.requestSketchCameraTransition()
+    expect(controls.canRotate).toBe(true)
+
+    await controls.transitionToSketch(new Group())
+    expect(controls.canRotate).toBe(false)
+    controls.enableRotate = false
+    controls.enableRotate = true
+    expect(controls.canRotate).toBe(false)
+
+    settings.app.allowOrbitInSketchMode.user = true
+    expect(controls.canRotate).toBe(true)
+    controls.enableRotate = false
+    expect(controls.canRotate).toBe(false)
+    controls.dispose()
+  })
 
   it('aligns once using the existing eye distance, without the engine moving the camera', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))

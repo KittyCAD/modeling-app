@@ -1023,7 +1023,7 @@ sketch001 = sketch(on = YZ) {
               )
           )
           expect(actor.getSnapshot().matches('idle')).toBe(true)
-          expect(kclManager.sceneInfra.camControls.enableRotate).toBe(true)
+          expect(kclManager.sceneInfra.camControls.canRotate).toBe(true)
           expect(kclManager.sceneInfra.camControls.enablePan).toBe(true)
           expect(kclManager.sceneInfra.camControls.syncDirection).toBe(
             'engineToClient'
@@ -1099,7 +1099,7 @@ sketch001 = sketch(on = YZ) {
         )
       })
 
-      expect(kclManager.sceneInfra.camControls.enableRotate).toBe(false)
+      expect(kclManager.sceneInfra.camControls.canRotate).toBe(false)
       expect(kclManager.sceneInfra.camControls.syncDirection).toBe(
         'clientToEngine'
       )

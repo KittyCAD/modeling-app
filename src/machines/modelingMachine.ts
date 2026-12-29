@@ -652,7 +652,7 @@ export const modelingMachine = setup({
       const camControls = context.kclManager.sceneInfra.camControls
       camControls.cancelSketchCameraTransition()
       camControls.enablePan = true
-      camControls.enableRotate = true
+      camControls.inSketchMode = false
       camControls.syncDirection = 'engineToClient'
     },
     'clientToEngine cam sync direction': ({ context }) => {
@@ -662,8 +662,7 @@ export const modelingMachine = setup({
       // Sketch solve currently has sync issues with engine and trouble translating world space to sketch space,
       // so block orbit input until those controls are synchronized.
       // When that is the case, the hidden setting "allow orbit in sketch mode" will be shown to users.
-      context.kclManager.sceneInfra.camControls.enableRotate =
-        context.kclManager.sceneInfra.camControls._setting_allowOrbitInSketchMode
+      context.kclManager.sceneInfra.camControls.inSketchMode = true
     },
     /** TODO: this action is hiding unawaited asynchronous code */
     'set selection filter to faces only': ({ context }) => {
@@ -1125,7 +1124,6 @@ export const modelingMachine = setup({
           kclManager.sceneEntitiesManager.tearDownSketch({ removeAxis: false })
           kclManager.sceneEntitiesManager.removeSketchGrid()
           camControls.enablePan = true
-          camControls.enableRotate = true
           camControls.syncDirection = 'engineToClient'
           kclManager.sceneInfra.stop()
         }

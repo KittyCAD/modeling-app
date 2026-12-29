@@ -1,24 +1,10 @@
 import { isDesktop } from '@src/lib/isDesktop'
-import type { AttachLocalModelingNavigation } from '@src/lib/kcl/registry/contract'
 import { err, report, reportRejection } from '@src/lib/trap'
 import {
   DriverSpaceMouseController,
   type SpaceMouseCameraControls,
   type SpaceMouseScene,
 } from '@src/lib/spacemouse/driverSpaceMouse'
-
-export const attachSpaceMouse: AttachLocalModelingNavigation = (
-  scene,
-  canRotate
-) => {
-  const controller = new SpaceMouseController(scene.camControls, {
-    getBounds: () => scene.localRenderer?.getFitBounds(),
-    getSelectionBounds: () => scene.localRenderer?.getSelectionBounds(),
-    canRotate,
-  })
-  controller.autoConnect().catch(reportRejection)
-  return () => controller.dispose()
-}
 
 export class SpaceMouseController {
   private driver: DriverSpaceMouseController | null = null
@@ -71,9 +57,6 @@ export class SpaceMouseController {
       }
     )
     this.driver = driver
-    if (fromViewportClick) {
-      this.cameraControls.domElement.focus({ preventScroll: true })
-    }
     // Leave time for the browser's permission prompt before timing out.
     const result = await driver.connect(fromViewportClick ? 60_000 : undefined)
     if (this.driver === driver && err(result)) this.disconnect()
