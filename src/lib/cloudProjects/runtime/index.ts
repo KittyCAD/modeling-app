@@ -58,7 +58,7 @@ interface OpenCloudProject {
   acknowledgedPaths: Set<string>
   queue: Promise<unknown>
   generation: number
-  needsReconciliation: boolean
+  needsReconciliation: false | 'write' | 'drop'
   observedRevision: RemoteProject['revision']
 }
 
@@ -317,7 +317,7 @@ export function createCloudProjectRuntime(
     // A rejected retry can be an acknowledgement of our own earlier upload.
     // Keep its waiting edits valid unless the downloaded contents actually differ.
     if (!submitted && !alreadyInvalidated) project.generation += 1
-    project.needsReconciliation = true
+    project.needsReconciliation ||= 'write'
     clearThumbnail(id)
     let remote: RemoteProject
     let archive: ProjectArchiveFile[]
@@ -362,7 +362,8 @@ export function createCloudProjectRuntime(
     if (submitted && !alreadyInvalidated) project.generation += 1
     await hydrate(id, archive)
     acknowledge(id, remote, archive)
-    adopted(id, archive, true)
+    // A failed drop never submitted the editor's newer text. Honor its dirty flag.
+    adopted(id, archive, alreadyInvalidated !== 'drop')
     for (const listener of reconciliationListeners)
       listener(pathFor(id), archive)
     notify([{ path: pathFor(id), eventType: 'change' }])
@@ -387,6 +388,8 @@ export function createCloudProjectRuntime(
     const project = opened.get(id)
     if (!project) return Promise.reject(new Error('Cloud project is not open.'))
     if (project.needsReconciliation) return reconcile(id, requestConfig)
+    if (project.remote.access?.can_edit === false)
+      return Promise.reject(new Error('This project is read-only.'))
     const revision = project.remote.revision
     if (
       revision === undefined ||
@@ -419,7 +422,7 @@ export function createCloudProjectRuntime(
         if (mode === 'stage') {
           // Invalidate queued writes without replacing the editor beneath the user.
           project.generation++
-          project.needsReconciliation = true
+          project.needsReconciliation = 'drop'
           return Promise.reject(
             new Error(
               'The cloud project changed. Retry to reload it, then drop the files again.'
@@ -471,19 +474,21 @@ export function createCloudProjectRuntime(
       return Promise.reject(
         new Error('Reload to open cloud projects after changing accounts.')
       )
-    if (project.needsReconciliation && !allowReconciliation)
-      return Promise.reject(
-        new Error('Cloud snapshot needs reconciliation. Retry before editing.')
+    const writeError = (current: OpenCloudProject) => {
+      if (current.needsReconciliation && !allowReconciliation)
+        return new Error(
+          'Cloud snapshot needs reconciliation. Retry before editing.'
+        )
+      if (
+        current.remote.access?.can_edit === false &&
+        (persist || reportSaveFailure)
       )
-    if (
-      project.remote.access?.can_edit === false &&
-      (persist || reportSaveFailure)
-    ) {
-      const error = new Error(
-        'This project is read-only. Create an editable copy in another library.'
-      )
-      return Promise.reject(error)
+        return new Error(
+          'This project is read-only. Create an editable copy in another library.'
+        )
     }
+    const error = writeError(project)
+    if (error) return Promise.reject(error)
     const generation = project.generation
     pendingRequests += 1
     const result = project.queue
@@ -496,17 +501,8 @@ export function createCloudProjectRuntime(
           return Promise.reject(
             new Error('Cloud snapshot changed; queued operation canceled.')
           )
-        if (current.needsReconciliation && !allowReconciliation)
-          return Promise.reject(
-            new Error(
-              'Cloud snapshot needs reconciliation. Retry before editing.'
-            )
-          )
-        if (
-          current.remote.access?.can_edit === false &&
-          (persist || reportSaveFailure)
-        )
-          return Promise.reject(new Error('This project is read-only.'))
+        const queuedError = writeError(current)
+        if (queuedError) return Promise.reject(queuedError)
         const previousState = saves.peek().get(id)
         const stageUntilSaved = importFiles !== undefined
         if (reportSaveFailure) state(id, { state: 'saving' })

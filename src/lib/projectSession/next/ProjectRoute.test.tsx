@@ -1,6 +1,5 @@
 import { runCommand } from '@src/lib/commands/operation'
 import { droppedKclFolders } from '@src/lib/projectExplorer/dropTestFixtures'
-import { importDroppedFiles } from '@src/lib/projectExplorer/importDroppedFiles'
 import { createCloudProjectStorageProvider } from '@src/lib/cloudProjects/storage'
 import toast from 'react-hot-toast'
 import { diagnosticCount } from '@codemirror/lint'
@@ -2019,65 +2018,15 @@ describe('project screen', () => {
     localStorage.removeItem('zds.workspace.project')
   })
 
-  it.for(['retained', 'closed'])(
-    'keeps a drop bound to the %s project when switching tabs during a read',
-    async (state, { onTestFinished }) => {
-      const root = await mkdtemp(join(tmpdir(), 'sidebar-switch-'))
-      onTestFinished(() => rm(root, { recursive: true, force: true }))
-      await writeFile(join(root, 'main.kcl'), starterKcl)
-      const projects = services.required(projectSessionService)
-      const first = projects.openProject({
-        contents: await getProjectContents(testFileOperations, root),
-        metadata: { title: 'Folder drop', readWriteAccess: true },
-      })
-      const release = projects.retain(first)
-      if (release instanceof Error) throw release
-      const pane = createProjectPaneFiles(
-        first,
-        projects,
-        services.required(editorsService),
-        testFileOperations
-      )
-      const file = new File(['sample'], 'part.kcl')
-      vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
-        openProject('Other')
-        if (state === 'closed') release()
-        return new TextEncoder().encode('sample').buffer
-      })
-      const result = importDroppedFiles({
-        root,
-        target: root,
-        fileOperations: testFileOperations,
-        canWrite: pane.canWrite,
-        onProgress: vi.fn(),
-        items: [
-          { kind: 'file', webkitGetAsEntry: () => null, getAsFile: () => file },
-        ],
-      })
-      if (state === 'retained') {
-        await expect(result).resolves.toEqual({ imported: 1, failed: [] })
-        expect(await readDisk(join(root, file.name), 'utf8')).toBe('sample')
-        release()
-      } else {
-        await expect(result).rejects.toThrow('canceled')
-        expect(await testFileOperations.exists(join(root, file.name))).toBe(
-          false
-        )
-      }
-      expect(pane.isCurrent()).toBe(false)
-    }
-  )
-
-  async function renderCloudDropPane(
-    update: (body: FormData) => Promise<void>
-  ) {
+  async function renderCloudDropPane() {
+    const upload = vi.fn<(body: FormData) => Promise<void>>()
     const project = { id: 'fixture', description: '', category_ids: [] }
     const request: typeof fetch = async (_url, init) => {
       if (init?.method === 'POST')
         return Response.json({ ...project, revision: '1' })
       if (init?.method !== 'PUT' || !(init.body instanceof FormData))
         throw new Error('Unexpected cloud request')
-      await update(init.body)
+      await upload(init.body)
       return Response.json({ ...project, revision: '2' })
     }
     vi.stubGlobal('fetch', request)
@@ -2107,54 +2056,90 @@ describe('project screen', () => {
     })
     await renderFilesPane(session, storage)
     const tree = await screen.findByRole('tree', { name: 'Files Explorer' })
-    return { session, tree, dispose }
+    const drop = (
+      items: readonly Pick<DataTransferItem, 'kind' | 'getAsFile'>[]
+    ) => fireEvent.drop(tree, { dataTransfer: { types: ['Files'], items } })
+    const exists = (name: string) => operations.exists(join(path, name))
+    return { session, tree, dispose, storage, drop, upload, exists }
   }
+
+  it.for(['retained', 'closed'])(
+    'keeps a drop bound to the %s project when switching tabs during a read',
+    async (state, { onTestFinished }) => {
+      const { session, tree, drop, upload, exists, dispose } =
+        await renderCloudDropPane()
+      onTestFinished(dispose)
+      const release = requireSuccess(
+        services.required(projectSessionService).retain(session)
+      )
+      const file = new File(['sample'], 'part.kcl')
+      vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
+        openProject('Other')
+        if (state === 'closed') release()
+        return new TextEncoder().encode('sample').buffer
+      })
+      drop([{ kind: 'file', getAsFile: () => file }])
+      await waitFor(() => expect(tree).toHaveAttribute('aria-busy', 'false'))
+      expect(upload).toHaveBeenCalledTimes(state === 'retained' ? 1 : 0)
+      expect(await exists(file.name)).toBe(state === 'retained')
+      if (state === 'retained') release()
+    }
+  )
 
   it.for([3, 225] as const)(
     'saves a 1.8 MB folder drop of %i files in one cloud round trip',
     async (count, { onTestFinished }) => {
       const latency = 2_500
-      const uploads: number[] = []
-      const { tree, dispose } = await renderCloudDropPane(async (body) => {
-        let bytes = 0
-        for (const [path, part] of body) {
-          if (path.includes('/') && part instanceof Blob) bytes += part.size
-        }
-        uploads.push(bytes)
-        await new Promise((resolve) => setTimeout(resolve, latency))
-      })
+      const { tree, storage, drop, upload, exists, dispose } =
+        await renderCloudDropPane()
       onTestFinished(dispose)
-      const { items } = droppedKclFolders(count)
-
+      upload.mockImplementation(
+        () => new Promise((resolve) => setTimeout(resolve, latency))
+      )
+      const { items, source } = droppedKclFolders(count)
+      const part = 'Parts/sizes.kcl'
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
       onTestFinished(() => {
         vi.useRealTimers()
       })
-      const start = Date.now()
-      let elapsed = 0
-      const saved = vi.spyOn(toast, 'success').mockImplementation(() => {
-        elapsed = Date.now() - start
-        return 'imported'
-      })
-      fireEvent.drop(tree, { dataTransfer: { types: ['Files'], items } })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(latency - 1)
-      })
+      const saved = vi.spyOn(toast, 'success')
+      const first = [...items]
+      drop(first)
+      first.length = 0
+      await act(() => vi.advanceTimersByTimeAsync(latency - 1))
       expect(saved).not.toHaveBeenCalled()
+      expect(storage?.savedRevision?.()).toBeUndefined()
+      expect(await exists(part)).toBe(false)
       expect(tree).toHaveAttribute('aria-busy', 'true')
       expect(
         screen.getByText('Saving to cloud...', { selector: 'div' })
       ).toBeVisible()
-      fireEvent.drop(tree, { dataTransfer: { types: ['Files'], items } })
-      await act(async () => {
-        await vi.runAllTimersAsync()
-      })
+      drop(items)
+      await act(() => vi.advanceTimersByTimeAsync(1))
       expect(tree).toHaveAttribute('aria-busy', 'false')
-      expect({
-        saves: uploads.length,
-        bytes: uploads.reduce((sum, size) => sum + size, 0),
-        elapsed,
-      }).toEqual({ saves: 1, bytes: 1_800_000, elapsed: latency })
+      expect(upload).toHaveBeenCalledOnce()
+      expect(storage?.savedRevision?.()).toBe('2')
+      const [[body]] = upload.mock.calls
+      let bytes = 0
+      for (const [name, file] of body)
+        if (name.includes('/') && file instanceof Blob) bytes += file.size
+      expect(bytes).toBe(1_800_000)
+      const text = (name: string) => {
+        const file = body.get(name)
+        if (!(file instanceof Blob)) throw new Error('Missing upload: ' + name)
+        return file.text()
+      }
+      const metadata: unknown = JSON.parse(await text('body'))
+      expect(metadata).toMatchObject({ expected_revision: '1' })
+      expect(metadata).not.toHaveProperty('deleted_paths')
+      expect(await text('main.kcl')).toBe(starterKcl)
+      expect(await text('Parts/sizes.kcl')).toContain('export size')
+      if (count === 225) {
+        expect(await text('Parts/part149.kcl')).toBe(source)
+        expect(await text('Assemblies/nested/part59.kcl')).toBe(source)
+        expect(await text('Shared/part14.kcl')).toBe(source)
+      }
+      expect(await exists(part)).toBe(true)
       expect(saved).toHaveBeenCalledExactlyOnceWith(`Imported ${count} files.`)
       expect(
         within(tree).getByRole('treeitem', { name: 'Parts' })
@@ -2166,16 +2151,15 @@ describe('project screen', () => {
     'reports a failed %s in the originating project',
     async (failure, { onTestFinished }) => {
       const ack = Promise.withResolvers<undefined>()
-      const { session, tree, dispose } = await renderCloudDropPane(
-        () => ack.promise
-      )
+      const { session, tree, drop, upload, dispose } =
+        await renderCloudDropPane()
+      upload.mockReturnValue(ack.promise)
       onTestFinished(dispose)
       const error = vi.spyOn(toast, 'error')
       const saved = vi.spyOn(toast, 'success')
-      const items = [
+      drop([
         { kind: 'file', getAsFile: () => new File(['fixture'], 'notes.txt') },
-      ]
-      fireEvent.drop(tree, { dataTransfer: { types: ['Files'], items } })
+      ])
       await screen.findByText('Saving to cloud...', { selector: 'div' })
       if (failure === 'refresh') {
         vi.spyOn(operations, 'readDirectory').mockRejectedValueOnce(
@@ -2189,9 +2173,7 @@ describe('project screen', () => {
         )
       } else {
         const projects = services.required(projectSessionService)
-        const release = projects.retain(session)
-        if (release instanceof Error) throw release
-        onTestFinished(release)
+        onTestFinished(requireSuccess(projects.retain(session)))
         await act(async () => {
           openProject('Other')
           ack.reject(new Error('Upload rejected'))
