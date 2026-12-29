@@ -1751,7 +1751,7 @@ export const modelingMachine = setup({
     exportFromEngine: fromPromise(
       async ({
         input,
-        signal,
+        signal: actorSignal,
       }: {
         input?:
           | {
@@ -1781,12 +1781,15 @@ export const modelingMachine = setup({
           return new Error(errorMessage)
         }
 
+        const notifications =
+          window.electron && kclManager.systemDeps.notifications?.()
+        const signal = notifications
+          ? AbortSignal.any([actorSignal, notifications.scopeSignal])
+          : actorSignal
         const exportModel = async (
           generate: () => Promise<ModelingAppFile[] | undefined>
         ) => {
           const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
-          const notifications =
-            window.electron && kclManager.systemDeps.notifications?.()
           const fail = (message: string) => {
             if (signal.aborted) return toast.dismiss(toastId)
             if (!notifications) {

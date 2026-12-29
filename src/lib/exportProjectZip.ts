@@ -32,13 +32,14 @@ export async function exportProjectZip({
   wasmInstance,
 }: {
   fileOperations: FileOperationsRegistryService
-  notifications?: Pick<Notifications, 'info'>
+  notifications?: Pick<Notifications, 'info' | 'scopeSignal'>
   project: Project | undefined
   currentFilePath?: string | null
   currentFileContents?: string
   wasmInstance: ModuleType
 }) {
   const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
+  const signal = notifications?.scopeSignal
   const archive = await createProjectZipArchive({
     fileOperations,
     project,
@@ -47,6 +48,7 @@ export async function exportProjectZip({
     wasmInstance,
   })
 
+  if (signal?.aborted) return toast.dismiss(toastId)
   if (isErr(archive)) {
     toast.error(archive.message, { id: toastId })
     return
@@ -55,6 +57,7 @@ export async function exportProjectZip({
   await exportSave({
     fileOperations,
     notifications,
+    signal,
     files: [
       { name: archive.fileName, contents: new Uint8Array(archive.contents) },
     ],

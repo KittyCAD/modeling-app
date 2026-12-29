@@ -13,6 +13,8 @@ import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSour
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import { testCorrespondenceBridge } from '@src/lib/kcl/correspondence/testBridge'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
+import { createHistory } from '@src/lib/notifications/history'
+import { createNotifications } from '@src/lib/notifications/notifications'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
 import { MachineModelingView } from '@src/lib/kcl/machine/View'
 import {
@@ -700,7 +702,11 @@ it('notifies before the save dialog, stays quiet on cancel and reports export er
     sourcePath: '/bracket.kcl',
   })
   const { actor, rust, model } = view.owner
-  const notifications = { info: vi.fn(), error: vi.fn() }
+  const notifications = {
+    info: vi.fn(),
+    error: vi.fn(),
+    scopeSignal: new AbortController().signal,
+  }
   model.systemDeps.notifications = () => notifications
   const save = vi.fn().mockResolvedValue({ canceled: true })
   vi.stubGlobal('electron', { path: { sep: '/' }, process: { env: {} }, save })
@@ -729,6 +735,44 @@ it('notifies before the save dialog, stays quiet on cancel and reports export er
     await view.dispose()
   }
 })
+
+it.each(['success', 'failure'])(
+  'drops a late export %s after an account change',
+  async (outcome) => {
+    const view = await openMachineTestView('streamed')
+    const { actor, rust, model } = view.owner
+    const show = vi.fn()
+    const publisher = createNotifications({ show, dismiss: vi.fn() })
+    const disconnect = publisher.connect(createHistory())
+    const next = createHistory()
+    model.systemDeps.notifications = () => publisher.notifications
+    const save = vi.fn().mockResolvedValue({ canceled: true })
+    vi.stubGlobal('electron', {
+      path: { sep: '/' },
+      process: { env: {} },
+      save,
+    })
+    try {
+      const generate = vi
+        .spyOn(rust, 'export')
+        .mockImplementationOnce(async () => {
+          disconnect()
+          publisher.connect(next)
+          if (outcome === 'failure') throw new Error('Engine disconnected')
+          return [{ name: 'out.step', contents: new Uint8Array() }]
+        })
+      actor.send({ type: 'Export', data: { type: 'step' } })
+      await waitFor(actor, (state) => state.matches('idle'))
+      expect(generate).toHaveBeenCalledOnce()
+      expect(next.entries.value).toEqual([])
+      expect(show).not.toHaveBeenCalled()
+      expect(save).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      await view.dispose()
+    }
+  }
+)
 
 it('includes only reachable KCL imports when exporting an executor-owned project', async () => {
   const source =

@@ -126,6 +126,10 @@ export const projectMenuCommands = factory({
               if (!wasm)
                 return new Error('Missing WASM promise registry value.')
               const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
+              const publisher = notifications.current.peek()
+              const signal = publisher
+                ? AbortSignal.any([session.signal, publisher.scopeSignal])
+                : session.signal
               try {
                 const archive = await createSessionArchive(
                   session,
@@ -138,23 +142,17 @@ export const projectMenuCommands = factory({
                   files,
                   wasm
                 )
-                if (session.signal.aborted) {
-                  toast.dismiss(toastId)
-                  return
-                }
+                if (signal.aborted) return toast.dismiss(toastId)
                 if (archive instanceof Error) {
                   toast.error(archive.message, { id: toastId })
                   return archive
                 }
                 const { exportSave } = await import('@src/lib/exportSave')
-                if (session.signal.aborted) {
-                  toast.dismiss(toastId)
-                  return
-                }
+                if (signal.aborted) return toast.dismiss(toastId)
                 await exportSave({
                   fileOperations: files,
-                  notifications: notifications.current.peek(),
-                  signal: session.signal,
+                  notifications: publisher,
+                  signal,
                   files: [
                     {
                       name: archive.fileName,
@@ -165,6 +163,7 @@ export const projectMenuCommands = factory({
                   toastId,
                 })
               } catch (error) {
+                if (signal.aborted) return toast.dismiss(toastId)
                 toast.error(
                   error instanceof Error
                     ? error.message

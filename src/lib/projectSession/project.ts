@@ -51,7 +51,9 @@ export interface ProjectSystemDeps {
   >
   /** Storage access for editor-owned export and thumbnail workflows. */
   fileOperations: FileOperationsRegistryService
-  notifications?: () => Pick<Notifications, 'info' | 'error'> | undefined
+  notifications?: () =>
+    | Pick<Notifications, 'info' | 'error' | 'scopeSignal'>
+    | undefined
   textFileIO: TextFileIO
   modelingReady?: () => Promise<void>
   projectSession?: Pick<

@@ -22,6 +22,7 @@ export interface Presenter {
  * belongs to the account and environment where it began. */
 export function createNotifications(presenter: Presenter) {
   let history: NotificationHistory | undefined
+  let scope = new AbortController()
   const pending = new Set<string>()
   let disposed = false
   function publish(
@@ -35,6 +36,9 @@ export function createNotifications(presenter: Presenter) {
     presenter.show(id, kind, message, options)
   }
   const notifications: Notifications = {
+    get scopeSignal() {
+      return scope.signal
+    },
     info: (message, options) => publish('info', message, options),
     success: (message, options) => publish('success', message, options),
     error: (message, options) => publish('error', message, options),
@@ -61,12 +65,14 @@ export function createNotifications(presenter: Presenter) {
   }
   function disconnect() {
     history = undefined
+    scope.abort()
     for (const id of pending) presenter.dismiss(id)
     pending.clear()
   }
   return {
     notifications,
     connect(current: NotificationHistory | undefined) {
+      if (scope.signal.aborted) scope = new AbortController()
       history = current
       return disconnect
     },

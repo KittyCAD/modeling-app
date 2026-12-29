@@ -24,6 +24,8 @@ export interface NotificationOptions {
 }
 
 export interface Notifications {
+  /** Capture before async work. Aborted when the account or environment changes. */
+  readonly scopeSignal: AbortSignal
   info(message: string, options?: NotificationOptions): void
   success(message: string, options?: NotificationOptions): void
   error(message: string, options?: NotificationOptions): void

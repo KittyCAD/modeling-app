@@ -21,6 +21,7 @@ const save_ = async (
   { notifications, signal, onError }: ExportFeedback
 ) => {
   try {
+    if (signal?.aborted) return toast.dismiss(toastId)
     if (window.electron) {
       const extension = file.name.split('.').pop() || null
       let extensions: string[] = []
@@ -50,7 +51,6 @@ const save_ = async (
       }
 
       // Open a dialog to save the file.
-      if (signal?.aborted) return toast.dismiss(toastId)
       toast.loading(EXPORT_TOAST_MESSAGES.CHOOSE_LOCATION, { id: toastId })
       notifications?.info(`${file.name} is ready to save.`, {
         toast: false,
@@ -66,15 +66,12 @@ const save_ = async (
         ],
       })
 
-      // The user canceled the save.
-      // Return early.
-      if (filePathMeta.canceled) {
-        toast.dismiss(toastId)
-        return
-      }
+      if (filePathMeta.canceled || signal?.aborted)
+        return toast.dismiss(toastId)
 
       // Write the file.
       await fileOperations.writeFile(filePathMeta.filePath, file.contents)
+      if (signal?.aborted) return toast.dismiss(toastId)
       toast.success(EXPORT_TOAST_MESSAGES.SUCCESS, { id: toastId })
     } else {
       // Download the file to the user's computer.
@@ -87,6 +84,7 @@ const save_ = async (
       await browserSaveFile(blob, file.name, toastId)
     }
   } catch (e) {
+    if (signal?.aborted) return toast.dismiss(toastId)
     console.error('export error', e)
     if (onError) onError(EXPORT_TOAST_MESSAGES.FAILED)
     else toast.error(EXPORT_TOAST_MESSAGES.FAILED, { id: toastId })
