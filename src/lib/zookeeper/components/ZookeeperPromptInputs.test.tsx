@@ -5,6 +5,27 @@ import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 
+it('shows drawer reply choices in order with CRLF line endings', () => {
+  render(
+    <ConversationQuestionPreview
+      projectName="Bracket"
+      anchor={document.createElement('button')}
+      question={'Which thickness?\r\n1. 2 mm\r\n2. 4 mm\r\n3. 6 mm'}
+      onReply={vi.fn()}
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+      onDismiss={vi.fn()}
+    />
+  )
+
+  const choices = screen.getAllByRole('button', { name: /mm$/ })
+  expect(choices.map((button) => button.textContent)).toEqual([
+    '2 mm',
+    '4 mm',
+    '6 mm',
+  ])
+})
+
 it('sends a drawer reply with Enter after text composition finishes', async () => {
   const reply = vi.fn(async () => undefined)
   const dismiss = vi.fn()

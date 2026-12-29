@@ -586,6 +586,25 @@ it('renames the expanded project inline without opening it and cancels with Esca
   expect(tabStore.openProject).not.toHaveBeenCalled()
 })
 
+it('keeps a refreshed project title when an untouched rename is submitted', async () => {
+  const user = userEvent.setup()
+  const { rerender } = render(<Projects />, { wrapper: TestNavigation })
+  await user.click(screen.getByRole('button', { name: /Hub/ }))
+  await user.click(projectAction('Rename Project'))
+
+  const original = entries[1]
+  onTestFinished(() => {
+    entries[1] = original
+  })
+  entries[1] = { ...original, title: 'Flange 2' }
+  rerender(<Projects />)
+  await user.keyboard('{Enter}')
+
+  expect(actions.rename).not.toHaveBeenCalled()
+  expect(screen.queryByRole('textbox', { name: 'Project name' })).toBeNull()
+  expect(screen.getByRole('button', { name: /Flange 2/ })).toBeInTheDocument()
+})
+
 it('rechecks project permissions before saving an inline rename', async () => {
   const user = userEvent.setup()
   render(

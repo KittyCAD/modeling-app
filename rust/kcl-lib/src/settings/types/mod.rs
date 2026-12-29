@@ -114,12 +114,14 @@ pub enum FloatOrInt {
     Int(i64),
 }
 
-impl From<FloatOrInt> for f64 {
-    fn from(float_or_int: FloatOrInt) -> Self {
+impl TryFrom<FloatOrInt> for f64 {
+    type Error = std::num::ParseFloatError;
+
+    fn try_from(float_or_int: FloatOrInt) -> Result<Self, Self::Error> {
         match float_or_int {
-            FloatOrInt::String(s) => s.parse().unwrap(),
-            FloatOrInt::Float(f) => f,
-            FloatOrInt::Int(i) => i as f64,
+            FloatOrInt::String(s) => s.parse(),
+            FloatOrInt::Float(f) => Ok(f),
+            FloatOrInt::Int(i) => Ok(i as f64),
         }
     }
 }
@@ -345,10 +347,19 @@ mod tests {
     use super::AppearanceSettings;
     use super::CameraProjectionType;
     use super::Configuration;
+    use super::FloatOrInt;
     use super::ModelingSettings;
     use super::Settings;
     use super::UnitLength;
     use super::default_backface_color;
+
+    #[test]
+    fn float_or_int_conversion() {
+        assert_eq!(f64::try_from(FloatOrInt::Int(3)), Ok(3.0));
+        assert_eq!(f64::try_from(FloatOrInt::Float(1.25)), Ok(1.25));
+        assert_eq!(f64::try_from(FloatOrInt::String("1.25".into())), Ok(1.25));
+        f64::try_from(FloatOrInt::String("invalid".into())).unwrap_err();
+    }
 
     #[test]
     fn test_settings_empty_file_parses() {
