@@ -1342,6 +1342,7 @@ const prepareToEditClone: PrepareToEditCallback = async ({
 }
 
 const prepareToEditOffsetPlane: PrepareToEditCallback = async ({
+  ast,
   operation,
   rustContext,
   code,
@@ -1355,6 +1356,25 @@ const prepareToEditOffsetPlane: PrepareToEditCallback = async ({
     return { reason: 'Wrong operation type' }
   }
 
+  const call =
+    ast && isTopLevelModule(operation.sourceRange)
+      ? getNodeFromPath<CallExpressionKw>(
+          ast,
+          pathToNodeFromRustNodePath(operation.nodePath),
+          await rustContext.wasmInstancePromise
+        )
+      : undefined
+  if (
+    call &&
+    (isErr(call) ||
+      call.node.type !== 'CallExpressionKw' ||
+      call.node.callee.name.name !== operation.name)
+  ) {
+    return { reason: 'Could not find the offset plane to edit' }
+  }
+  const planeArg = call?.node.unlabeled
+  const offsetArg = call && findKwArg('offset', call.node)
+
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
 
@@ -1363,7 +1383,9 @@ const prepareToEditOffsetPlane: PrepareToEditCallback = async ({
   if (operation.unlabeledArg) {
     const maybeDefaultPlaneName = getStringValue(
       code,
-      operation.unlabeledArg.sourceRange
+      planeArg
+        ? [planeArg.start, planeArg.end, planeArg.moduleId]
+        : operation.unlabeledArg.sourceRange
     )
     if (isDefaultPlaneStr(maybeDefaultPlaneName)) {
       const id = rustContext.getDefaultPlaneId(maybeDefaultPlaneName)
@@ -1384,11 +1406,15 @@ const prepareToEditOffsetPlane: PrepareToEditCallback = async ({
   }
 
   // 2. Convert the offset argument from a string to a KCL expression
-  if (!operation.labeledArgs?.offset) {
+  if (!operation.labeledArgs?.offset || (call && !offsetArg)) {
     return { reason: 'Missing or invalid instances argument' }
   }
   const offset = await stringToKclExpression(
-    code.slice(...operation.labeledArgs.offset.sourceRange.map(boundToUtf16)),
+    offsetArg
+      ? code.slice(boundToUtf16(offsetArg.start), boundToUtf16(offsetArg.end))
+      : code.slice(
+          ...operation.labeledArgs.offset.sourceRange.map(boundToUtf16)
+        ),
     rustContext
   )
   if (err(offset) || 'errors' in offset) {
