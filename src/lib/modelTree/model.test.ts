@@ -22,6 +22,14 @@ describe('model hierarchy', () => {
       indexModel(items).partsUnder([items[2], items[3], items[4]])
     ).toEqual([items[4]])
   })
+  it('accepts 255 Unicode characters but rejects 256 before writing a name', () => {
+    const limit = { ...items[0], name: `${'A'.repeat(254)}🌊` }
+    const tooLong = { ...limit, name: `${limit.name}a` }
+    expect(() => validateItems([limit])).not.toThrow()
+    expect(() => writeIfc([limit], new Map())).not.toThrow()
+    expect(() => validateItems([tooLong])).toThrow('255 characters')
+    expect(() => writeIfc([tooLong], new Map())).toThrow('255 characters')
+  })
   it('rejects cycles', () => {
     expect(() =>
       validateItems(

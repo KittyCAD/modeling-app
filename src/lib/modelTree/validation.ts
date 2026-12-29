@@ -9,6 +9,13 @@ export function requireIfc(
   }
 }
 
+export function validateLabel(value: string) {
+  requireIfc(
+    Array.from(value).length <= 255,
+    'IFC names must be 255 characters or fewer.'
+  )
+}
+
 export type PropertyValue = string | number | boolean
 
 export function editProperty(
@@ -36,6 +43,7 @@ export function propertiesFromPairs(pairs: [string, PropertyValue][]) {
   for (const [name, value] of pairs) {
     const key = name.trim()
     requireIfc(key, 'Give each property a name.')
+    validateLabel(key)
     requireIfc(
       key !== 'EquipmentTag' && key !== 'AssemblyPath' && key !== 'KclSourceId',
       `Reserved IFC property ${key}`

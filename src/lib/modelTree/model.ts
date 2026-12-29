@@ -1,4 +1,8 @@
-import { type PropertyValue, requireIfc } from '@src/lib/modelTree/validation'
+import {
+  type PropertyValue,
+  requireIfc,
+  validateLabel,
+} from '@src/lib/modelTree/validation'
 import { isRecord } from '@src/lib/utils'
 export const kinds = [
   'Project',
@@ -81,6 +85,7 @@ export function indexModel(items: Item[]) {
   const storeyNames = new Set<string>()
   const duplicateStoreys = new Set<string>()
   for (const item of items) {
+    validateLabel(item.name)
     requireIfc(!byId.has(item.id), `Duplicate IFC identity: ${item.id}`)
     byId.set(item.id, item)
     if (item.parent) {
