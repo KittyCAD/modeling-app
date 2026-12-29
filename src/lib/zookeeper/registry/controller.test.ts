@@ -1751,6 +1751,7 @@ describe('Zookeeper session controller', () => {
 
     expect(sentEvents(actor, ZookeeperManagerStates.ContinueCheck)).toEqual([
       expect.objectContaining({
+        resume: { origin: 'manual', controllerId: expect.any(String) },
         engineApiCallId: 'engine-call-id',
         projectFiles: [],
         projectName: 'bracket',
@@ -1787,6 +1788,7 @@ describe('Zookeeper session controller', () => {
 
     expect(sentEvents(actor, ZookeeperManagerStates.ContinueCheck)).toEqual([
       expect.objectContaining({
+        resume: { origin: 'automatic', controllerId: expect.any(String) },
         projectName: 'bracket',
         projectFiles: [],
       }),
@@ -1809,6 +1811,17 @@ describe('Zookeeper session controller', () => {
       conversation: interruptedConversation,
     })
     expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+
+    controller.resumeInterruptedTurn()
+    await flushPromises()
+    const [automatic, manual] = sentEvents(
+      actor,
+      ZookeeperManagerStates.ContinueCheck
+    )
+    expect(manual.resume).toEqual({
+      origin: 'manual',
+      controllerId: automatic.resume.controllerId,
+    })
   })
 
   it.each([false, true])(
