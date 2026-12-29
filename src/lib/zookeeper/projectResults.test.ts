@@ -72,6 +72,7 @@ async function setup(
     'WebSocket',
     class extends EventTarget {
       static OPEN = 1
+      static CLOSED = 3
       readyState = 1
       send = send
     }
@@ -580,6 +581,95 @@ it.for([
     expect(transport.savingResults?.peek()).toBe(false)
   }
 )
+
+it.for(['directory check', 'file write', 'cancel'] as const)(
+  'handles a disconnect during a result chunk without losing or duplicating the save (%s)',
+  async (when, ctx) => {
+    const { transport, socket, files, submit, chunk, root } = await setup(ctx)
+    const frame = chunk('velocity.obj', 'ab')
+    const started = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    const pause = async () => {
+      started.resolve(undefined)
+      await resume.promise
+    }
+    const create = files.createFile
+    const write = vi.spyOn(files, 'createFile')
+    if (when === 'file write') {
+      write.mockImplementationOnce(async (...args) => {
+        const result = await create(...args)
+        await pause()
+        return result
+      })
+    } else {
+      const stat = files.stat
+      vi.spyOn(files, 'stat').mockImplementationOnce(async (...args) => {
+        await pause()
+        return stat(...args)
+      })
+    }
+    transport.handleRequest(socket, {
+      client_command_request: {
+        request_id: 'result-' + crypto.randomUUID(),
+        command_id: 'project.save_results',
+        catalog_revision: 1,
+        arguments: frame,
+      },
+    })
+    await started.promise
+    const next = new WebSocket('ws://example.invalid')
+    transport.advertise(next)
+    const disconnected = Promise.withResolvers<undefined>()
+    Object.defineProperty(socket, 'readyState', {
+      get() {
+        disconnected.resolve(undefined)
+        return WebSocket.CLOSED
+      },
+    })
+    socket.dispatchEvent(new Event('close'))
+    resume.resolve(undefined)
+    await disconnected.promise
+    if (when === 'cancel') {
+      transport.endTurn?.()
+      expect(transport.savingResults?.peek()).toBe(false)
+      expect(write).not.toHaveBeenCalled()
+      return
+    }
+    await transport.prepareTurn?.('turn', 'current', projectId)
+    expect(transport.savingResults?.peek()).toBe(true)
+    expect(await submit({ ...frame, data: btoa('cd') }, next)).toMatchObject({
+      status: 'rejected',
+    })
+    expect(await submit(frame, next)).toMatchObject({ status: 'succeeded' })
+    expect(write).toHaveBeenCalledOnce()
+    expect(await readFile(join(root, run, frame.path), 'utf8')).toBe('ab')
+    expect(await submit(chunk('summary.json', '{}'), next)).toMatchObject({
+      status: 'succeeded',
+    })
+    expect(await submit(chunk('report.md', '# Flow'), next)).toMatchObject({
+      status: 'succeeded',
+      result: { directory: run, sha256: { 'velocity.obj': frame.sha256 } },
+    })
+    expect(transport.savingResults?.peek()).toBe(false)
+  }
+)
+
+it('replays a lost final receipt on a new socket without writing twice', async (ctx) => {
+  const { files, socket, transport, submit, chunk } = await setup(ctx)
+  const write = vi.spyOn(files, 'createFile')
+  const frame = chunk('report.md', '# Analysis incomplete\n\nNo convergence')
+  const response = await submit(frame)
+  expect(response.status).toBe('succeeded')
+  socket.dispatchEvent(new Event('close'))
+  const next = new WebSocket('ws://example.invalid')
+  transport.advertise(next)
+  await transport.prepareTurn?.('turn', 'current', projectId)
+  expect(await submit(frame, next)).toMatchObject({
+    status: 'succeeded',
+    result: response.result,
+  })
+  expect(write).toHaveBeenCalledOnce()
+})
 
 it('continues a local save across reconnects before and between chunks of the same turn', async (ctx) => {
   const { transport, socket, submit, chunk, root } = await setup(ctx)

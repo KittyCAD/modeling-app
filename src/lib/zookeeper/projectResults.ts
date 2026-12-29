@@ -169,15 +169,29 @@ export function createProjectResultReceiver({
   const saving = signal(false)
   let expected = 0
   let transfer: Transfer | undefined
+  let last:
+    | {
+        args: Record<string, unknown>
+        connected: () => boolean
+        wake?: () => void
+        response: ReturnType<typeof receive>
+      }
+    | undefined
   let busy = false
   let unsubscribe: (() => void) | undefined
   const seen = new Set<string>()
 
-  function discard() {
+  function finish() {
     transfer = undefined
     unsubscribe?.()
     unsubscribe = undefined
     saving.value = expected > 0
+  }
+
+  function discard() {
+    last?.wake?.()
+    last = undefined
+    finish()
   }
 
   function writable() {
@@ -193,11 +207,35 @@ export function createProjectResultReceiver({
     )
   }
 
-  async function check(path: string, current: () => boolean) {
-    await assertProjectPathWithoutSymlinks(files, root, path)
-    if (!current()) {
-      return Promise.reject(invalid())
+  // An unacknowledged chunk belongs to the turn. Pause at the next check
+  // until the new socket retries that exact chunk, or the turn ends.
+  async function waitForRetry() {
+    while (last && !last.connected() && writable()) {
+      const retry = Promise.withResolvers<undefined>()
+      last.wake = () => retry.resolve(undefined)
+      await retry.promise
     }
+  }
+
+  async function verify(current: () => boolean, read: () => Promise<boolean>) {
+    // Repeat read-only checks if we changed sockets during the filesystem call.
+    while (last) {
+      await waitForRetry()
+      if (!current()) return Promise.reject(invalid())
+      const connected = last.connected
+      const valid = await read()
+      if (connected !== last?.connected || !connected()) continue
+      if (valid && current()) return
+      break
+    }
+    return Promise.reject(invalid())
+  }
+
+  function check(path: string, current: () => boolean) {
+    return verify(current, async () => {
+      await assertProjectPathWithoutSymlinks(files, root, path)
+      return true
+    })
   }
 
   async function reserve(directory: string, current: () => boolean) {
@@ -282,7 +320,8 @@ export function createProjectResultReceiver({
       })
     }
     const active = transfer
-    const current = () => transfer === active && isCurrent() && writable()
+    const current = () =>
+      transfer === active && isCurrent() && writable() && !!last?.connected()
     if (!current() || active.id !== id || active.directory !== directory) {
       return invalid()
     }
@@ -300,6 +339,7 @@ export function createProjectResultReceiver({
         if (isErr(dest)) {
           return dest
         }
+        await waitForRetry()
         if (!current()) {
           return invalid()
         }
@@ -320,8 +360,10 @@ export function createProjectResultReceiver({
     if (file.offset !== size) {
       return null
     }
+    const hash = await digest(file.bytes)
+    await waitForRetry()
     if (
-      (await digest(file.bytes)) !== sha256 ||
+      hash !== sha256 ||
       !validContent(path, file.bytes, active.saved) ||
       !current()
     ) {
@@ -330,15 +372,10 @@ export function createProjectResultReceiver({
     const target = fsZds.join(root, directory, path)
     await check(target, current)
     await files.createFile(target, file.bytes)
-    await check(target, current)
-    const readback = await readResultFile(opening, files, target, size)
-    if (
-      readback.length !== size ||
-      (await digest(readback)) !== sha256 ||
-      !current()
-    ) {
-      return invalid()
-    }
+    await verify(current, async () => {
+      const readback = await readResultFile(opening, files, target, size)
+      return readback.length === size && (await digest(readback)) === sha256
+    })
     const error = projects.applyFileMutation(opening, {
       type: 'created',
       path: target,
@@ -372,33 +409,52 @@ export function createProjectResultReceiver({
     async accept(
       requestId: string,
       args: Record<string, unknown>,
-      isCurrent: () => boolean
+      isCurrent: () => boolean,
+      connected: () => boolean
     ) {
       // Older brokers may expose all client commands to generic tool calls.
       // Only accept the request ID namespace used by send_result_chunk.
       if (
-        busy ||
+        !connected() ||
+        !isCurrent() ||
+        !writable() ||
         !requestId.startsWith('result-') ||
         !REGEXP_UUIDV4.test(requestId.slice(7))
       ) {
         return invalid()
       }
+      if (
+        last &&
+        !last.connected() &&
+        Object.keys(args).length ===
+          saveResultsCommand.input_schema.required.length &&
+        saveResultsCommand.input_schema.required.every(
+          (key) => last?.args[key] === args[key]
+        )
+      ) {
+        last.connected = connected
+        last.wake?.()
+        return last.response
+      }
+      if (busy) return invalid()
       busy = true
+      const reply = Promise.withResolvers<Awaited<ReturnType<typeof receive>>>()
+      last = { args, connected, response: reply.promise }
       try {
         const result = await receive(args, isCurrent)
-        if (result !== null) {
-          discard()
-        }
-        return result
+        if (isErr(result)) discard()
+        else if (result !== null) finish()
+        reply.resolve(result)
       } catch {
         // Never expose filesystem paths, source text or chunk data over the socket.
         discard()
-        return new ClientCommandError(
-          'Could not save and verify project results.'
+        reply.resolve(
+          new ClientCommandError('Could not save and verify project results.')
         )
       } finally {
         busy = false
       }
+      return reply.promise
     },
   }
 }

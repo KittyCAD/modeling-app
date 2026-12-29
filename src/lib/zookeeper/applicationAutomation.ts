@@ -227,8 +227,8 @@ export function connectApplication(
               () =>
                 currentConversation() &&
                 actionTurn === turn.value &&
-                deps.isResponding() &&
-                connected()
+                deps.isResponding(),
+              connected
             )
           : new ClientCommandError('No active local project for results.')
       }
