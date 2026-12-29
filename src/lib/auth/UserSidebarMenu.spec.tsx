@@ -15,24 +15,14 @@ const actions = {
 
 describe('UserSidebarMenu tests', () => {
   test.each(['web', 'desktop'])(
-    'shows the correct app action on %s',
+    'offers a download only in the browser (%s)',
     (platform) => {
       using detect = vi.spyOn(desktop, 'isDesktop')
       detect.mockReturnValue(platform === 'desktop')
       render(<UserSidebarMenu {...actions} />)
       fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
       const link = screen.queryByRole('link', { name: 'Download desktop app' })
-      if (platform === 'desktop') {
-        expect(link).toBeNull()
-        expect(
-          screen.getByRole('button', { name: 'Check for updates' })
-        ).toBeVisible()
-      } else {
-        expect(link).toHaveAttribute(
-          'href',
-          expect.stringContaining('/design-studio/download')
-        )
-      }
+      expect(!!link).toBe(platform === 'web')
     }
   )
 

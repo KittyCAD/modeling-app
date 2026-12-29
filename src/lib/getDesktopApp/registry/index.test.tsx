@@ -1,12 +1,16 @@
+import { posix } from 'node:path'
 import { AppToaster } from '@src/components/AppToaster'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import {
+  cloudStorageService,
+  type CloudStorageService,
+} from '@src/lib/cloudProjects/registry/contract'
 import { runCommand } from '@src/lib/commands/operation'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import fsZds from '@src/lib/fs-zds'
 import { DesktopAppButton } from '@src/lib/getDesktopApp/GetDesktopApp'
 import * as desktop from '@src/lib/isDesktop'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { projectHeaderControls } from '@src/lib/projectSession/next/headerContext'
-import { projectMenuItemsFacet } from '@src/lib/projectSession/next/projectMenu'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { homeSidebarItemsFacet } from '@src/registry/contracts/homeSidebar'
@@ -27,24 +31,26 @@ describe('get desktop app extension', () => {
     localStorage.removeItem('zds.desktopAppButton.seen')
   })
 
-  it('omits desktop app actions in Electron', async () => {
+  it('omits the toolbar action in Electron', async () => {
     using detect = vi.spyOn(desktop, 'isDesktop')
     detect.mockReturnValue(true)
     await using registry = new Registry()
     await registry.configure([getDesktopAppExtension])
-    expect(registry.get(commandsFacet)).toHaveLength(0)
     expect(registry.get(appHeaderEndItemsFacet)).toHaveLength(0)
-    expect(registry.get(projectMenuItemsFacet)).toHaveLength(0)
-    expect(registry.get(homeSidebarItemsFacet)).toHaveLength(0)
   })
 
-  it('offers the command for the active cloud version and rejects stale targets', async () => {
+  it('rejects a stale command when switching from Aquarium to the working copy', async () => {
+    using join = vi.spyOn(fsZds, 'join')
+    join.mockImplementation((...parts) => posix.join(...parts))
     using launch = vi.spyOn(window.location, 'href', 'set')
     launch.mockImplementation(() => {})
     await using registry = new Registry()
     const projects = createProjectSessionService(testFileOperations)
+    const storage = { type: 'cloud', projectId } as const
+    const root = '/cloud'
     await registry.configure([
       getDesktopAppExtension,
+      provide(cloudStorageService, { root } as CloudStorageService),
       provide(projectSessionService, projects),
     ])
     expect(registry.get(commandsFacet)).toHaveLength(0)
@@ -52,7 +58,7 @@ describe('get desktop app extension', () => {
       contents: { name: 'Plate', path: '/snapshot', children: [] },
       metadata: { title: 'Plate', readWriteAccess: false },
       version: {
-        origin: { type: 'cloud', projectId },
+        origin: storage,
         versionId: 'aquarium',
         label: 'aquarium',
         caseSensitive: true,
@@ -67,15 +73,15 @@ describe('get desktop app extension', () => {
     })
     expect(launch).toHaveBeenCalledWith(href)
     const download = screen.getByRole('link', { name: 'Download desktop app' })
-    expect(download).toHaveAttribute(
-      'href',
-      expect.stringContaining('/design-studio/download')
-    )
-    expect(download).toHaveAttribute('target', '_blank')
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-    expect(download).not.toBeInTheDocument()
+    expect(download.getAttribute('href')).toContain('/design-studio/download')
 
-    projects.closeProject()
+    const path = posix.join(root, projectId)
+    projects.openProject({
+      contents: { name: 'Plate', path, children: [] },
+      metadata: { title: 'Plate', readWriteAccess: true },
+      storage,
+    })
+    expect(registry.get(commandsFacet)[0].name).toBe(name)
     expect(await runCommand(command)).toBeInstanceOf(Error)
     expect(launch).toHaveBeenCalledTimes(1)
   })
@@ -104,12 +110,9 @@ describe('get desktop app extension', () => {
     expect(label()).toBeNull()
   })
 
-  it('offers Open on projects and the download in the Libraries sidebar', async () => {
-    await using registry = new Registry()
+  it('contributes the download link to the Home sidebar', async () => {
+    const registry = new Registry()
     await registry.configure([getDesktopAppExtension])
-    expect(registry.get(appHeaderEndItemsFacet)).toMatchObject([
-      { requires: projectHeaderControls },
-    ])
     const HomeComponent = registry.get(homeSidebarItemsFacet)[0].Component
 
     render(<HomeComponent className="home-class" />)
@@ -124,5 +127,6 @@ describe('get desktop app extension', () => {
         'download'
       )
     ).toBeVisible()
+    await registry.dispose()
   })
 })

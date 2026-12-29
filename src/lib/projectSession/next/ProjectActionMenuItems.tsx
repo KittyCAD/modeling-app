@@ -1,3 +1,4 @@
+import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import usePlatform from '@src/hooks/usePlatform'
@@ -17,6 +18,10 @@ import { openSettingsFromMenu } from '@src/lib/settings/menu'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { keymapKeystrokesDisplay } from '@src/registry/contracts/keymap'
 import type { RouterRegistryService } from '@src/lib/navigation/registry/contract'
+import {
+  GetDesktopAppLink,
+  OpenInDesktopAppLink,
+} from '@src/lib/getDesktopApp/GetDesktopApp'
 
 function Shortcut({ keystrokes }: { keystrokes?: readonly string[] }) {
   const hint = keymapKeystrokesDisplay(keystrokes, usePlatform())
@@ -151,5 +156,34 @@ export function RevealProjectMenuItem({
         Reveal in file explorer
       </ActionButton>
     </li>
+  )
+}
+export function DownloadDesktopMenuItem({
+  className,
+  close,
+}: ProjectMenuItemProps) {
+  return (
+    <li className="contents">
+      <GetDesktopAppLink
+        className={className}
+        testId="project-menu-get-desktop-app"
+        onMouseUp={close}
+      />
+    </li>
+  )
+}
+export function OpenDesktopMenuItem({
+  session,
+  className,
+  close,
+}: ProjectMenuItemProps) {
+  const project = session.project.value
+  return (
+    <OpenInDesktopAppLink
+      id={cloudProjectId(project)}
+      versionId={project.version?.versionId}
+      className={className}
+      close={close}
+    />
   )
 }
