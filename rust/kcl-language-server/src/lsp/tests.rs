@@ -1574,6 +1574,47 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     }
 }
 
+#[tokio::test]
+async fn signature_help_ignores_commas_in_strings() {
+    use tower_lsp::lsp_types::*;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    for (version, (line, expected)) in [
+        (r#"v = "user may type pow(1, 2)""#, None),
+        ("v = 'user may type pow(1, 2)'", None),
+        (r#"v = "猫 \" pow(1, 2)""#, None),
+        (r#"v = "text pow(1,"#, None),
+        (r#"v = abs("example pow(1, abc")"#, Some(("abs", Some(0)))),
+        (r#"v = pow(1,"quoted""#, Some(("pow", None))),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let change = did_change_params(&format!("@settings(kclVersion = 3.0)\n{line}"), version as i32 + 1);
+        let document = TextDocumentIdentifier::new(change.text_document.uri.clone());
+        server.did_change(change).await;
+        let column = line.split_once(',').unwrap().0.encode_utf16().count() as u32 + 1;
+        let help = server
+            .signature_help(SignatureHelpParams {
+                text_document_position_params: TextDocumentPositionParams::new(document, Position::new(1, column)),
+                context: Some(SignatureHelpContext {
+                    trigger_kind: SignatureHelpTriggerKind::TRIGGER_CHARACTER,
+                    trigger_character: Some(",".into()),
+                    is_retrigger: false,
+                    active_signature_help: None,
+                }),
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap();
+
+        let signature = help
+            .as_ref()
+            .map(|h| (h.signatures[0].label.split_once('(').unwrap().0, h.active_parameter));
+        assert_eq!(signature, expected, "{line}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_signature_help_on_comma_trigger() {
     let server = kcl_lsp_server(false).await.unwrap();
