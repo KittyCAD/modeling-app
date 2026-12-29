@@ -10,6 +10,7 @@ import type { ModelingCmdReq } from '@kittycad/lib'
 import type * as ClientErrorsModule from '@src/lib/clientErrors'
 import type {
   BatchResponse,
+  HiddenState,
   WebSocketRequest,
   WebSocketResponse,
 } from '@kittycad/lib'
@@ -1247,6 +1248,54 @@ describe('ConnectionManager', () => {
     expect(await manager.sendSceneCommand(batch)).toBeNull()
     expect(send).toHaveBeenCalledExactlyOnceWith(batch)
     expect(manager.pendingCommands).toEqual({})
+  })
+
+  it('skips absent objects without shifting subsequent visibility states', async () => {
+    const manager = createConnectionManager()
+    const send = vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue({
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'object_is_hidden',
+            data: { hidden: ['visible', 'no_such_object', 'hidden'] },
+          },
+        },
+      },
+    })
+    const ids = ['second', 'deleted', 'first']
+    expect(await manager.getObjectsHidden(ids)).toEqual(
+      new Map([
+        ['second', false],
+        ['first', true],
+      ])
+    )
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        cmd: { type: 'object_is_hidden', object_ids: ids },
+      })
+    )
+  })
+
+  it.each<{ hidden: HiddenState[] }>([
+    { hidden: ['visible'] },
+    { hidden: ['visible', 'hidden', 'hidden'] },
+    { hidden: ['hidden', 'invalid' as HiddenState] },
+  ])('rejects unusable visibility states $hidden', async ({ hidden }) => {
+    const manager = createConnectionManager()
+    vi.spyOn(manager, 'sendSceneCommand').mockResolvedValue({
+      success: true,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: { type: 'object_is_hidden', data: { hidden } },
+        },
+      },
+    })
+    await expect(manager.getObjectsHidden(['a', 'b'])).rejects.toThrow(
+      /visibility/
+    )
   })
 
   it.each(['acknowledged', 'missing', 'failed'])(

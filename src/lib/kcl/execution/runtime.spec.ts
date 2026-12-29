@@ -56,6 +56,7 @@ async function runtime(
     Pick<
       Parameters<typeof createKclRuntime>[1],
       | 'geometryOnly'
+      | 'getObjectsHidden'
       | 'setObjectsHidden'
       | 'tearDown'
       | 'fireModelingCommandFromWasm'
@@ -71,6 +72,7 @@ async function runtime(
       return hooks.connection?.id
     },
     geometryOnly: false,
+    getObjectsHidden: vi.fn<ConnectionManager['getObjectsHidden']>(),
     setObjectsHidden: async () => undefined,
     tearDown: vi.fn(),
     startNewSession: vi.fn(async () => {}),
@@ -309,6 +311,7 @@ async function setupGlbExport(
   code = hiddenPlane + planeView,
   geometryOnly = true
 ) {
+  const readVisibility = vi.fn<ConnectionManager['getObjectsHidden']>()
   const visibility = vi
     .fn<ConnectionManager['setObjectsHidden']>()
     .mockResolvedValue(undefined)
@@ -317,12 +320,19 @@ async function setupGlbExport(
   const model = await runtime(wasm, createSettings(), [], {
     connection,
     geometryOnly,
+    getObjectsHidden: readVisibility,
     setObjectsHidden: visibility,
     tearDown,
   })
   const state = await model.execute(snapshot(code))
   const plane = state.variables.plane
   if (plane?.type !== 'Plane') throw new Error('Missing offset plane')
+  readVisibility.mockImplementation(
+    async (ids) =>
+      new Map(
+        ids.map((id) => [id, state.namedViews?.batch.defaultView[id] === true])
+      )
+  )
   const native = await model.nativeContextHost.create()
   const exportScene = vi.spyOn(native, 'export').mockResolvedValue([])
   const exportGlb = () =>
@@ -333,6 +343,7 @@ async function setupGlbExport(
   return {
     model,
     connection,
+    readVisibility,
     visibility,
     tearDown,
     exportScene,
@@ -360,14 +371,48 @@ it('never reveals geometry on a streamed connection', async () => {
 })
 
 it('exports Default and a matching named view without changing visibility', async () => {
-  const { model, visibility } = await setupGlbExport()
+  const { model, readVisibility, visibility } = await setupGlbExport()
   const view = model.state.peek().namedViews?.batch.namedViews[0]
   if (!view) throw new Error('Missing named view')
   const write = vi.fn(async () => 'file')
   await expect(model.runExport(undefined, write)).resolves.toBe('file')
   await expect(model.runExport(view.visibility, write)).resolves.toBe('file')
   expect(write).toHaveBeenCalledTimes(2)
+  expect(readVisibility).not.toHaveBeenCalled()
   expect(visibility).not.toHaveBeenCalled()
+})
+
+it('leaves an object alone when the engine already has the requested visibility', async () => {
+  const { readVisibility, visibility, exportGlb, exportScene, id } =
+    await setupGlbExport()
+  readVisibility.mockResolvedValueOnce(new Map([[id, false]]))
+  await exportGlb()
+  expect(readVisibility).toHaveBeenCalledExactlyOnceWith([id])
+  expect(visibility).not.toHaveBeenCalled()
+  expect(exportScene).toHaveBeenCalledOnce()
+})
+
+it('rejects a failed visibility query before changing the engine or exporting', async () => {
+  const { readVisibility, visibility, exportGlb, exportScene, tearDown } =
+    await setupGlbExport()
+  const failure = new Error('Incomplete visibility')
+  readVisibility.mockRejectedValueOnce(failure)
+  await expect(exportGlb()).rejects.toBe(failure)
+  expect(visibility).not.toHaveBeenCalled()
+  expect(exportScene).not.toHaveBeenCalled()
+  expect(tearDown).not.toHaveBeenCalled()
+})
+
+it('discards a visibility response from a replaced engine session', async () => {
+  const { connection, readVisibility, visibility, exportGlb, exportScene, id } =
+    await setupGlbExport()
+  readVisibility.mockImplementationOnce(async () => {
+    connection.id = 'replacement'
+    return new Map([[id, true]])
+  })
+  await expect(exportGlb()).rejects.toThrow('The engine connection changed')
+  expect(visibility).not.toHaveBeenCalled()
+  expect(exportScene).not.toHaveBeenCalled()
 })
 
 it('restores only the changed objects before a second tab can export Default', async () => {

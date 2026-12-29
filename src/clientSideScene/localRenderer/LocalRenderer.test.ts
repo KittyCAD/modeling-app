@@ -429,6 +429,47 @@ it('filters seam edges when the exported surface has no boundary edges', () => {
   ])
 })
 
+it('filters pattern seams by copy even when the copies have different edge counts', () => {
+  const gltf = {
+    userData: {
+      gltfExtensions: {
+        KITTYCAD_boundary_representation: {
+          solids: ['near', 'far'].map((uuid, mesh) => ({
+            mesh,
+            shells: [],
+            extras: { KITTYCAD: { uuid } },
+          })),
+          edges: ['a', 'b', 'c'].map((uuid) => ({
+            extras: { KITTYCAD: { uuid } },
+          })),
+        },
+      },
+    },
+  } as unknown as KITTYCAD_GLTF
+  const pattern: Extract<Artifact, { type: 'pattern' }> = {
+    type: 'pattern',
+    id: 'pattern',
+    subType: 'linear',
+    sourceId: 'source',
+    copyIds: ['near', 'far'],
+    copyFaceIds: [],
+    copyEdgeIds: ['a', 'b', 'c'],
+    copyEdgeOwnerIndices: [0, 1, 0],
+    codeRef: { range: [0, 1, 0], pathToNode: [], nodePath: { steps: [] } },
+  }
+  const artifacts = new Map([[pattern.id, pattern]])
+  const edges = (...hidden: number[]) =>
+    getBodyEdges(gltf, artifacts, new Set(hidden)).map((edge) => edge.uuid)
+  expect(edges()).toEqual(['a', 'b', 'c'])
+  expect(edges(0)).toEqual(['b'])
+  expect(edges(1)).toEqual(['a', 'c'])
+  expect(edges(0, 1)).toEqual([])
+
+  // Older artifacts provide no ownership information for individual copies.
+  delete pattern.copyEdgeOwnerIndices
+  expect(edges(0)).toEqual(['a', 'b', 'c'])
+})
+
 describe('local GLB loading', () => {
   beforeEach(() => {
     const prototype = LocalRenderer.prototype as unknown as RendererInternals
@@ -894,7 +935,7 @@ describe('local GLB loading', () => {
   it('uses the view requested during loading on the first draw and retains it on a cache hit', async () => {
     const f = fixture()
     const viewRenderer = signal<LocalViewRenderer>()
-    const selected = { body: true }
+    const selected = { body: true, sketch: false }
     let active: Record<string, boolean> | undefined
     const glb = Promise.withResolvers<ModelingAppFile[]>()
     Object.assign(f.host, { viewRenderer })
@@ -915,10 +956,24 @@ describe('local GLB loading', () => {
 
       f.manager.isExecutingSignal.value = true
       expect(viewRenderer.peek()).toBeUndefined()
+      // Wasm returns a new visibility record even when the engine reuses the scene.
+      active = { sketch: false, body: true }
       f.done(true, false)
       expect(viewRenderer.peek()).toBe(f.renderer)
+      await f.renderer.setViewVisibility(active)
+      expect(buildDrawnFaces).toHaveBeenCalledOnce()
+      expect(f.gpu.edgeRenderer.buildEdges).toHaveBeenCalledOnce()
+      expect(f.gpu.sketchLineRenderer.buildEdges).toHaveBeenCalledOnce()
+      expect(f.gpu.mbdRenderer.update).toHaveBeenCalledOnce()
       expect(f.state.drawnFaces?.faces).toEqual([])
       expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
+
+      // A new scene still needs its first draw with the same visibility.
+      f.manager.rustContext.export.mockResolvedValueOnce([triangleGlb(true)])
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(buildDrawnFaces).toHaveBeenCalledTimes(2)
+      expect(f.state.drawnFaces?.faces).toEqual([])
     } finally {
       f.renderer.dispose()
     }

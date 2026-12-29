@@ -64,6 +64,7 @@ function excludeHiddenBodyEdges(
   const visible = new Set<number>()
   const hidden = new Set<number>()
   const hiddenEdgeIds = new Set<string>()
+  const hiddenBodyIds = new Set<string>()
   const hiddenVertices = new Set<number>()
   for (const solid of brep.solids) {
     const isHidden = hiddenMeshes.has(solid.mesh)
@@ -78,6 +79,8 @@ function excludeHiddenBodyEdges(
           : source
       if (sweep?.type === 'sweep') {
         for (const edge of sweep.edgeIds) hiddenEdgeIds.add(edge)
+      } else {
+        hiddenBodyIds.add(id)
       }
     }
     const indices = isHidden ? hidden : visible
@@ -88,6 +91,17 @@ function excludeHiddenBodyEdges(
             if (entry) indices.add(entry[0])
           }
         }
+      }
+    }
+  }
+  // Pattern copies have no sweep artifact of their own. Their seam edges
+  // belong to individual copies, which can have different visibility.
+  if (hiddenBodyIds.size) {
+    for (const pattern of artifacts.values()) {
+      if (pattern.type !== 'pattern' || !pattern.copyEdgeOwnerIndices) continue
+      for (const [edge, owner] of pattern.copyEdgeOwnerIndices.entries()) {
+        if (hiddenBodyIds.has(pattern.copyIds[owner]))
+          hiddenEdgeIds.add(pattern.copyEdgeIds[edge])
       }
     }
   }

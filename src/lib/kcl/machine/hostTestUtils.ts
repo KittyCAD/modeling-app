@@ -160,6 +160,7 @@ export async function openMachineTestView(
     vi.spyOn(world.engineCommandManager, 'geometryOnly', 'get').mockReturnValue(
       true
     )
+  const getObjectsHidden = vi.fn<ConnectionManager['getObjectsHidden']>()
   const setObjectsHidden = vi
     .fn<ConnectionManager['setObjectsHidden']>()
     .mockResolvedValue(undefined)
@@ -169,6 +170,7 @@ export async function openMachineTestView(
       {
         engineSessionId: undefined,
         geometryOnly: presentation === 'local',
+        getObjectsHidden,
         setObjectsHidden,
         tearDown: vi.fn(),
         startNewSession: async () => {},
@@ -328,6 +330,7 @@ export async function openMachineTestView(
     picking,
     invalidated,
     commandEnv,
+    getObjectsHidden,
     setObjectsHidden,
     dispose: async () => {
       await result.dispose()

@@ -53,6 +53,7 @@ import {
 } from '@src/lib/kcl/scene/execution'
 import { artifactToEntityRef } from '@src/lang/queryAst'
 import type { EngineCommand } from '@src/lang/std/artifactGraph'
+import type { ArtifactGraph } from '@src/lang/wasm'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -69,6 +70,7 @@ import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, isNonNullable, isRecord, uuidv4 } from '@src/lib/utils'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
+import isEqual from 'react-fast-compare'
 import toast from 'react-hot-toast'
 import {
   Box3,
@@ -2476,13 +2478,10 @@ export class LocalRenderer {
   /** Apply a resolved view to the loaded model without changing the camera. */
   async setViewVisibility(visibility: Record<string, boolean>) {
     const gltf = this.viewGeometry
-    if (
-      !gltf ||
-      visibility === this.displayedVisibility ||
-      !this.isLoadedSceneCurrent() ||
-      this.host.executing.peek()
-    )
+    if (!gltf || !this.isLoadedSceneCurrent() || this.host.executing.peek())
       return
+    // A cache hit can return the same visibility decisions in a new object.
+    if (isEqual(visibility, this.displayedVisibility)) return
     this.gpu?.planeRenderer.updateOffsetPlanes(
       this.host.artifacts(),
       visibility,
@@ -2499,7 +2498,9 @@ export class LocalRenderer {
   ) {
     const { gpu } = this
     this.viewRevision++
-    const hiddenMeshes = visibility && applyMeshVisibility(gltf, visibility)
+    const artifacts = this.host.artifacts()
+    const hiddenMeshes =
+      visibility && applyMeshVisibility(gltf, visibility, artifacts)
 
     // Remove the previous batches before rebuilding them from the visible faces.
     if (this.drawnModel) {
@@ -2517,7 +2518,7 @@ export class LocalRenderer {
     gpu?.scene.add(drawnModel)
     gpu?.edgeRenderer.buildEdges(
       gltf,
-      getBodyEdges(gltf, this.host.artifacts(), hiddenMeshes)
+      getBodyEdges(gltf, artifacts, hiddenMeshes)
     )
     gpu?.edgeRenderer.addTo(drawnModel)
     gpu?.sketchLineRenderer.buildEdges(
@@ -2996,7 +2997,8 @@ function annotationIdOf(target: Mesh | null) {
 /** Return the hidden mesh indices so the body edge renderer uses the same solids. */
 export function applyMeshVisibility(
   gltf: KITTYCAD_GLTF,
-  visibility: Record<string, boolean>
+  visibility: Record<string, boolean>,
+  artifacts: ArtifactGraph
 ) {
   const hiddenMeshes = new Set<number>()
   const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
@@ -3006,10 +3008,19 @@ export function applyMeshVisibility(
   }
   gltf.scene.traverse((object) => {
     if (!(object instanceof Mesh)) return
-    const { isSketchRegion, sketchId, bodyMeshIndex } = object.userData
-    if (isSketchRegion) object.visible = visibility[sketchId] !== true
-    else if (bodyMeshIndex !== undefined)
+    // GLTFLoader preserves the original node name in userData. For imported
+    // meshes this is the engine object UUID, even when the GLB has no B-rep.
+    const { isSketchRegion, sketchId, bodyMeshIndex, name } = object.userData
+    if (isSketchRegion) {
+      object.visible = visibility[sketchId] !== true
+    } else if (
+      typeof name === 'string' &&
+      artifacts.get(name)?.type === 'importedGeometry'
+    ) {
+      object.visible = visibility[name] !== true
+    } else if (bodyMeshIndex !== undefined) {
       object.visible = !hiddenMeshes.has(bodyMeshIndex)
+    }
   })
   return hiddenMeshes
 }

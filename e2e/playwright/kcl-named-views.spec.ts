@@ -1,10 +1,14 @@
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { paneRegion, paneButton } from '@e2e/playwright/lib/paneSupport'
+import { selectProjectAction } from '@e2e/playwright/lib/projectSupport'
+import { testsInputPath } from '@e2e/playwright/lib/testPaths'
 import type { Page } from '@playwright/test'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
+import { readFile } from 'node:fs/promises'
 import { PNG } from 'pngjs'
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 
 /** Declared apart from `MAIN_KCL` so a test can remove exactly this view. */
 const TOP_VIEW_KCL = `topDown = view::named(
@@ -173,6 +177,23 @@ async function applyView(page: Page, name: string) {
     .click()
 }
 
+async function expectFitX(
+  scene: SceneFixture,
+  expected: [number, number] | null
+) {
+  await expect
+    .poll(() =>
+      scene.streamWrapper.evaluate((element) => {
+        const renderer = element.playwrightScene!.sceneInfra!.localRenderer!
+        const bounds = renderer.getFitBounds()
+        return bounds
+          ? [Math.round(bounds.min.x), Math.round(bounds.max.x)]
+          : null
+      })
+    )
+    .toEqual(expected)
+}
+
 async function drawnSolids(scene: SceneFixture) {
   const { width, height, data } = PNG.sync.read(
     await scene.streamWrapper.screenshot({ scale: 'css' })
@@ -256,6 +277,43 @@ test.describe('KCL named views', { tag: '@web' }, () => {
       await expectSolidVisibility(scene, { plate: true, boss: false })
     })
 
+    test(
+      'canceling an active view edit leaves the same solid visible and exported',
+      { tag: '@browsers' },
+      async ({ page, scene, modelingDialog, cmdBar }) => {
+        await applyView(page, 'Boss only')
+        await expectSolidVisibility(scene, { plate: false, boss: true })
+        const row = paneRegion(page, 'named-views')
+          .getByTestId('named-view-row')
+          .filter({ hasText: 'Boss only' })
+        await expect(row).toHaveAttribute('data-active', 'true')
+        const camera = await scene.getCameraInfo()
+
+        await row.click({ button: 'right' })
+        await page.getByRole('button', { name: 'Edit', exact: true }).click()
+        await modelingDialog.cancelButton.click()
+        await expect(modelingDialog.locator).not.toBeAttached()
+        await expect(row).toHaveAttribute('data-active', 'false')
+        await expectSolidVisibility(scene, { plate: true, boss: false })
+        expect(await scene.getCameraInfo()).toEqual(camera)
+
+        await selectProjectAction(page, 'Export 3D model')
+        await cmdBar.selectOption({ name: 'STL', exact: true }).click()
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          cmdBar.submit(),
+        ])
+        const bytes = await readFile(await download.path())
+        const geometry = new STLLoader().parse(Uint8Array.from(bytes).buffer)
+        geometry.computeBoundingBox()
+        const bounds = geometry.boundingBox
+        geometry.dispose()
+        // Only the plate has negative X coordinates, regardless of export units.
+        expect(bounds?.min.x).toBeLessThan(0)
+        expect(bounds?.max.x).toBeLessThan(0)
+      }
+    )
+
     test('reapplies the active view when a KCL edit changes default visibility', async ({
       page,
       scene,
@@ -275,6 +333,91 @@ test.describe('KCL named views', { tag: '@web' }, () => {
       await expectSolidVisibility(scene, { plate: true, boss: true })
     })
   })
+
+  test(
+    'excludes hidden torus pattern seams from the camera fit',
+    { tag: '@browsers' },
+    async ({ page, scene, homePage, editor, toolbar }) => {
+      const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  ring = circle(start = [var 5mm, var 32mm], center = [var 5mm, var 30mm])
+}
+toroid = revolve(region(segments = [profile.ring]), axis = X, angle = 360deg)
+copies = patternLinear3d(toroid, instances = 3, distance = 60mm, axis = [1, 0, 0])
+hide(profile)
+hide(copies[2])
+farOnly = view::named(
+  "Far copy",
+  camera = view::oriented(view::Orientation::Top),
+  baseline = view::Visibility::Hide,
+  except = [copies[2]],
+)
+`
+      await homePage.goToModelingScene()
+      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await scene.waitForModelReady()
+      await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
+
+      // The tori have a 2 mm profile radius and centers 60 mm apart along X.
+      await expectFitX(scene, [3, 67])
+      await applyView(page, 'Far copy')
+      await expectFitX(scene, [123, 127])
+      await applyView(page, 'Default View')
+      await expectFitX(scene, [3, 67])
+    }
+  )
+
+  for (const withSolid of [false, true]) {
+    test(
+      `fits only visible geometry for a hidden OBJ ${withSolid ? 'beside a solid' : 'on its own'}`,
+      { tag: '@browsers' },
+      async ({ fs, folderSetupFn, homePage, page, scene, toolbar }) => {
+        const solid = `profile = sketch(on = XY) {
+  rim = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
+}
+plate = extrude(region(segments = [profile.rim]), length = 5mm)
+`
+        const code = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+import "cube.obj" as cube
+translate(cube, x = 400mm)
+hide(cube)
+${withSolid ? solid : ''}
+cubeOnly = view::named(
+  "Cube only",
+  camera = view::oriented(view::Orientation::Top),
+  baseline = view::Visibility::Hide,
+  except = [cube],
+)
+`
+        await folderSetupFn(async (dir) => {
+          const project = await fs.join(dir, 'imported-mesh')
+          await fs.mkdir(project, { recursive: true })
+          for (const file of ['cube.obj', 'cube.mtl']) {
+            await fs.writeFile(
+              await fs.join(project, file),
+              Uint8Array.from(await readFile(testsInputPath(file)))
+            )
+          }
+          await fs.writeFile(
+            await fs.join(project, 'main.kcl'),
+            new TextEncoder().encode(code)
+          )
+        })
+        await homePage.openProject('imported-mesh')
+        await scene.settled()
+        await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
+
+        const defaultBounds: [number, number] | null = withSolid
+          ? [-10, 10]
+          : null
+        await expectFitX(scene, defaultBounds)
+        await applyView(page, 'Cube only')
+        await expectFitX(scene, [399, 401])
+        await applyView(page, 'Default View')
+        await expectFitX(scene, defaultBounds)
+      }
+    )
+  }
 
   test('an edit leaves the active view marked', async ({
     fs,

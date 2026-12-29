@@ -17,13 +17,14 @@ import env from '@src/env'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { createKclRuntime } from '@src/lib/kcl/execution/runtime'
+import {
+  createKclRuntime,
+  type KclRuntime,
+} from '@src/lib/kcl/execution/runtime'
 import { connectScene } from '@src/lib/kcl/scene/connection'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
-import { isArray, uuidv4 } from '@src/lib/utils'
 import { Box3, Mesh } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
@@ -33,6 +34,13 @@ const plateAndBoss = readFileSync(
   'rust/kcl-lib/tests/named_views_baseline_show/input.kcl',
   'utf8'
 )
+const bossOnlyView = `onlyBoss = view::named(
+  "Boss only",
+  camera = view::oriented(view::Orientation::Top),
+  baseline = view::Visibility::Hide,
+  except = [boss],
+)
+`
 
 async function openModel() {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
@@ -121,7 +129,7 @@ async function openModel() {
     const bodies = solids.map(({ extras }) => extras.KITTYCAD.uuid)
     const sketches = gltf.userData.KITTYCAD?.sketches ?? []
     function inView(visibility: Record<string, boolean>) {
-      const hidden = applyMeshVisibility(gltf, visibility)
+      const hidden = applyMeshVisibility(gltf, visibility, artifacts)
       return {
         faces: boundsById(
           faces.filter((mesh) => mesh.visible),
@@ -168,13 +176,7 @@ guide = sketch(on = XY) {
 }
 hide(boss)
 hiddenGuide = hide(guide)
-onlyBoss = view::named(
-  "Boss only",
-  camera = view::oriented(view::Orientation::Top),
-  baseline = view::Visibility::Hide,
-  except = [boss],
-)
-`
+${bossOnlyView}`
   const { variables, batch, hidden, hidesSent } = await execute(code)
   assert(variables.plate?.type === 'Solid')
   assert(variables.boss?.type === 'Solid')
@@ -218,6 +220,12 @@ onlyBoss = view::named(
     ),
   })
   expect(send.mock.calls.map(([, { command }]) => command)).toMatchObject([
+    {
+      cmd: {
+        type: 'object_is_hidden',
+        object_ids: expect.arrayContaining([boss, guide]),
+      },
+    },
     visibilityBatch(false),
     { cmd: { type: 'export3d' } },
     visibilityBatch(true),
@@ -253,7 +261,7 @@ onlyBoss = view::named(
     regions: complete.regions,
   })
   expect(complete.inView(batch.defaultView)).toEqual(baseline)
-  expect(send).toHaveBeenCalledTimes(3)
+  expect(send).toHaveBeenCalledTimes(4)
 
   // Repeating the original hide calls would mask a failed restoration.
   const edited = await execute(code + '\nhide(plateSketch)\n')
@@ -274,19 +282,10 @@ onlyBoss = view::named(
   expect(Object.keys(updated.regions)).toHaveLength(1)
 })
 
-it('exports only the selected solid to STL and restores the engine for the next export', async () => {
-  const { manager, model, execute } = await openModel()
-  const { batch } = await execute(`${plateAndBoss}
-hide(boss)
-onlyBoss = view::named(
-  "Boss only",
-  camera = view::oriented(view::Orientation::Top),
-  baseline = view::Visibility::Hide,
-  except = [boss],
-)
-`)
-  const boss = batch.namedViews.find((view) => view.info.name === 'Boss only')
-  assert.isDefined(boss)
+async function stlExtent(
+  model: KclRuntime,
+  visibility?: Record<string, boolean>
+) {
   const native = await model.nativeContextHost.create()
   const format = JSON.stringify({
     type: 'stl',
@@ -298,26 +297,64 @@ onlyBoss = view::named(
     units: 'mm',
     selection: { type: 'default_scene' },
   } satisfies OutputFormat3d)
-  const send = vi.spyOn(manager, 'sendCommand')
-  async function extent(visibility?: Record<string, boolean>) {
-    const files: ModelingAppFile[] = await model.runExport(visibility, () =>
-      native.export(
-        format,
-        JSON.stringify({ settings: { modeling: { base_unit: 'mm' } } })
-      )
+  const files: ModelingAppFile[] = await model.runExport(visibility, () =>
+    native.export(
+      format,
+      JSON.stringify({ settings: { modeling: { base_unit: 'mm' } } })
     )
-    const mesh = new STLLoader().parse(files[0].contents.slice().buffer)
-    mesh.computeBoundingBox()
-    const bounds = mesh.boundingBox
-    mesh.dispose()
-    assert.isNotNull(bounds)
-    return [bounds.min.x, bounds.max.x]
-  }
-  expect(await extent(boss.visibility)).toEqual([50, 60])
-  expect(send).toHaveBeenCalledTimes(3)
+  )
+  const mesh = new STLLoader().parse(files[0].contents.slice().buffer)
+  mesh.computeBoundingBox()
+  const bounds = mesh.boundingBox
+  mesh.dispose()
+  assert.isNotNull(bounds)
+  return [bounds.min.x, bounds.max.x]
+}
+
+it('exports only the selected solid to STL and restores the engine for the next export', async () => {
+  const { manager, model, execute } = await openModel()
+  const { batch } = await execute(`${plateAndBoss}
+hide(boss)
+${bossOnlyView}`)
+  const boss = batch.namedViews.find((view) => view.info.name === 'Boss only')
+  assert.isDefined(boss)
+  const send = vi.spyOn(manager, 'sendCommand')
+  expect(await stlExtent(model, boss.visibility)).toEqual([50, 60])
+  expect(send).toHaveBeenCalledTimes(4)
   send.mockClear()
-  expect(await extent()).toEqual([0, 40])
+  expect(await stlExtent(model)).toEqual([0, 40])
   expect(send).toHaveBeenCalledOnce()
+})
+
+const patternedBoss = `${plateAndBoss}
+copies = patternLinear3d(boss, instances = 2, distance = 40mm, axis = [1, 0, 0])
+`
+
+it('loads the complete GLB after deleting a hidden pattern copy', async () => {
+  const { execute, manager, targets } = await openModel()
+  const { variables } = await execute(`${patternedBoss}
+hide(copies[1])
+delete(copies[1])
+`)
+  assert(variables.plate?.type === 'Solid')
+  assert(variables.boss?.type === 'Solid')
+  const visibility = vi.spyOn(manager, 'setObjectsHidden')
+  const complete = await targets({ includeNamedViewGeometry: true })
+  expect(new Set(complete.bodies)).toEqual(
+    new Set([variables.plate.value.id, variables.boss.value.id])
+  )
+  expect(visibility).not.toHaveBeenCalled()
+})
+
+it('exports a Hide baseline to STL after deleting a visible pattern copy', async () => {
+  const { execute, model } = await openModel()
+  const { batch } = await execute(`${patternedBoss}
+delete(copies[1])
+${bossOnlyView}`)
+  const boss = batch.namedViews.find((view) => view.info.name === 'Boss only')
+  assert.isDefined(boss)
+  expect(await stlExtent(model, boss.visibility)).toEqual([50, 60])
+  expect(await stlExtent(model)).toEqual([0, 60])
 })
 
 it('hides the seam of a loft without hiding its circular sketch outlines', async () => {
@@ -362,9 +399,10 @@ cut = subtract(plate, tools = [tool])
   expect(send).toHaveBeenCalledOnce()
 })
 
-it('keeps the retained cutter and GD&T support plane out of the reveal list (#15102)', async () => {
-  const { execute, manager, targets } = await openModel()
-  const { variables, artifactGraph, hidden } = await execute(`${plateAndBoss}
+it('keeps the retained cutter and GD&T support plane hidden across exports (#15102)', async () => {
+  const { execute, manager, model, targets } = await openModel()
+  const { variables, artifactGraph, hidden, batch } =
+    await execute(`${plateAndBoss}
 top = faceOf(plate, face = END)
 hole = sketch(on = top) {
   rim = circle(start = [var 12mm, var 10mm], center = [var 10mm, var 10mm])
@@ -378,7 +416,7 @@ width = gdt::distance(
   to = plateRegion.tags.edge4,
   framePosition = [20, 30],
 )
-`)
+${bossOnlyView}`)
   assert(variables.hiddenProfile?.type === 'Sketch')
   assert(variables.tool?.type === 'Sketch')
   assert(variables.cut?.type === 'Solid')
@@ -397,15 +435,23 @@ width = gdt::distance(
     [new Map([[variables.hiddenProfile.value.id, false]])],
     [new Map([[variables.hiddenProfile.value.id, true]])],
   ])
-  const response = await manager.sendSceneCommand({
-    type: 'modeling_cmd_req',
-    cmd_id: uuidv4(),
-    cmd: { type: 'object_is_hidden', object_ids: [cutter, support.id] },
-  })
-  const reply = isArray(response) ? response[0] : response
-  assert(isModelingResponse(reply))
-  expect(reply.resp.data.modeling_response).toMatchObject({
-    type: 'object_is_hidden',
-    data: { hidden: ['hidden', 'hidden'] },
-  })
+  const ids = [cutter, support.id]
+  const before = await manager.getObjectsHidden(ids)
+  expect(before).toEqual(
+    new Map([
+      [cutter, true],
+      [support.id, true],
+    ])
+  )
+  visibility.mockClear()
+  const boss = batch.namedViews.find((view) => view.info.name === 'Boss only')
+  assert.isDefined(boss)
+  expect(await stlExtent(model, boss.visibility)).toEqual([50, 60])
+  expect(await manager.getObjectsHidden(ids)).toEqual(before)
+  for (const [changes] of visibility.mock.calls) {
+    expect(changes.has(cutter)).toBe(false)
+    expect(changes.has(support.id)).toBe(false)
+  }
+  // The cutter fits inside the plate, so the outer dimensions cannot detect it.
+  expect((await targets()).bodies).not.toContain(cutter)
 })

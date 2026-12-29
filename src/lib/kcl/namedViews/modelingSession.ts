@@ -108,16 +108,19 @@ export function createModelingNamedViews({
     active.value = null
     stopTracking()
   }
+  function leaveView(scene: KclSceneResource) {
+    if (active.peek() === null) return
+    clear()
+    const current = target.peek()
+    if (current?.scene === scene) {
+      run(current, { kind: 'kclDefault' }, { camera: false, select: false })
+    }
+  }
   function track(current: Target) {
     stopTracking()
-    stopCamera = onCameraMoved(current.infra.camControls, () => {
-      if (active.peek() === null) return
-      clear()
-      const latest = target.peek()
-      if (latest?.scene === current.scene) {
-        run(latest, { kind: 'kclDefault' }, { camera: false, select: false })
-      }
-    })
+    stopCamera = onCameraMoved(current.infra.camControls, () =>
+      leaveView(current.scene)
+    )
   }
   function run(current: Target, view: ActivationTarget, options: Options) {
     const request = ++version
@@ -252,7 +255,12 @@ export function createModelingNamedViews({
       }
       run(current, requested, { camera: true, select: true })
     },
-    clear,
+    resetForEdit: () => {
+      // Clearing the selection makes local exports use Default View immediately.
+      const scene = resource.peek()
+      if (scene?.localHost) leaveView(scene)
+      else clear()
+    },
     dispose: () => {
       stopped = true
       stop()

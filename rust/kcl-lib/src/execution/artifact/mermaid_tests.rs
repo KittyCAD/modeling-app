@@ -1209,6 +1209,7 @@ fn pattern_traversal_links_source_and_copied_geometry() {
         copy_ids: vec![copy_id],
         copy_face_ids: vec![copy_face_id],
         copy_edge_ids: vec![copy_edge_id],
+        copy_edge_owner_indices: vec![0],
         code_ref: CodeRef::placeholder(SourceRange::synthetic()),
     });
 
@@ -1341,6 +1342,7 @@ fn duplicate_segment_key_is_none_for_non_segments() {
         copy_ids: Vec::new(),
         copy_face_ids: Vec::new(),
         copy_edge_ids: Vec::new(),
+        copy_edge_owner_indices: Vec::new(),
         code_ref: CodeRef::placeholder(SourceRange::synthetic()),
     });
     assert!(ArtifactGraph::flowchart_duplicate_segment_key(&pattern).is_none());

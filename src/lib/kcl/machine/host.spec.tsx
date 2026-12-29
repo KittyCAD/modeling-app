@@ -714,6 +714,7 @@ front = view::named(
     const state = native.state.peek()
     const plane = state.variables.plane
     assert(plane?.type === 'Plane')
+    view.getObjectsHidden.mockResolvedValue(new Map([[plane.value.id, true]]))
     selected = state.namedViews?.batch.namedViews[0]?.visibility
     assert(selected)
     const context = await native.nativeContextHost.create()

@@ -48,6 +48,7 @@ type NativeEngine = Pick<
   ConnectionManager,
   | 'engineSessionId'
   | 'geometryOnly'
+  | 'getObjectsHidden'
   | 'setObjectsHidden'
   | 'tearDown'
   | 'sendModelingCommandFromWasm'
@@ -179,10 +180,10 @@ export async function createKclRuntime(
   const session = engine.engineSessionId
   // A failed visibility batch may have applied some commands. Restore every
   // affected object before another execution can reuse cached hide calls.
-  async function restoreVisibility(defaults: ReadonlyMap<string, boolean>) {
+  async function restoreVisibility(previous: ReadonlyMap<string, boolean>) {
     if (engine.engineSessionId !== session) return
     try {
-      await engine.setObjectsHidden(defaults)
+      await engine.setObjectsHidden(previous)
     } catch (cause) {
       const reason = 'Failed to restore object visibility after export'
       if (engine.engineSessionId === session) {
@@ -208,6 +209,8 @@ export async function createKclRuntime(
     return enqueue(async () => {
       const connectionChanged = () =>
         new Error('The engine connection changed during export')
+      const modelChanged = () =>
+        new Error('The model changed before export. Please retry.')
       if (engine.engineSessionId !== session)
         return Promise.reject(connectionChanged())
       const views = state.peek().namedViews?.batch
@@ -217,19 +220,31 @@ export async function createKclRuntime(
           failed.peek() ||
           !views?.namedViews.some((view) => view.visibility === visibility)
         )
-          return Promise.reject(
-            new Error('The model changed before export. Please retry.')
-          )
+          return Promise.reject(modelChanged())
       }
       if (failed.peek() || !views?.namedViews.length) return exportScene()
 
+      // The engine can hide construction geometry independently of KCL hide().
+      // Use the KCL default only to identify candidates for a visibility change.
+      const requested = (id: string) =>
+        visibility === 'all' ? false : visibility[id]
+      const candidates = Object.keys(views.defaultView).filter(
+        (id) => requested(id) !== views.defaultView[id]
+      )
+      if (!candidates.length) return exportScene()
+      const current = await engine.getObjectsHidden(candidates)
+      if (engine.engineSessionId !== session)
+        return Promise.reject(connectionChanged())
+      if (failed.peek() || state.peek().namedViews?.batch !== views)
+        return Promise.reject(modelChanged())
+
       const changes = new Map<string, boolean>()
-      const defaults = new Map<string, boolean>()
-      for (const [id, isHidden] of Object.entries(views.defaultView)) {
-        const requested = visibility === 'all' ? false : visibility[id]
-        if (requested === isHidden) continue
-        changes.set(id, requested)
-        defaults.set(id, isHidden)
+      const previous = new Map<string, boolean>()
+      for (const [id, isHidden] of current) {
+        const next = requested(id)
+        if (next === isHidden) continue
+        changes.set(id, next)
+        previous.set(id, isHidden)
       }
       if (!changes.size) return exportScene()
 
@@ -240,7 +255,7 @@ export async function createKclRuntime(
           return Promise.reject(connectionChanged())
         result = await exportScene()
       } finally {
-        await restoreVisibility(defaults)
+        await restoreVisibility(previous)
       }
       if (engine.engineSessionId !== session)
         return Promise.reject(connectionChanged())

@@ -373,6 +373,34 @@ it('applies visibility before framing the local camera and restores Default loca
   }
 })
 
+it('clears the selection without changing streamed geometry when editing the active view', async () => {
+  const front = resolvedView('Front', { plate: true })
+  const tab = modelingTab(
+    execStateWith({
+      bodies: ['plate'],
+      namedViews: {
+        defaultView: { plate: false },
+        namedViews: [front],
+        failures: [],
+      },
+    }),
+    'streamed'
+  )
+  try {
+    tab.views.activate({ kind: 'declared', view: front })
+    await flush()
+    tab.views.resetForEdit()
+    await flush()
+    expect(tab.views.active.value).toBeNull()
+    expect(tab.controls.setObjectsHidden).toHaveBeenCalledExactlyOnceWith(
+      new Map([['plate', true]])
+    )
+    expect(resetCameraPosition).not.toHaveBeenCalled()
+  } finally {
+    tab.views.dispose()
+  }
+})
+
 it('retains a click made before the viewport mounts and resolves new IDs after an edit', async () => {
   const output = (id: string) =>
     execStateWith({
