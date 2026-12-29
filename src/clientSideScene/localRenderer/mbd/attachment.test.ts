@@ -4,6 +4,36 @@ import { expect, it } from 'vitest'
 
 const uuid = (value: string) => ({ extras: { KITTYCAD: { uuid: value } } })
 
+it.each([
+  [0, 2 * Math.PI],
+  [0.3 + 2 * Math.PI, 0.3],
+])('uses the full diameter of a planar disk from %f to %f', (start, end) => {
+  const resolver = new BrepAttachmentResolver({
+    solids: [],
+    shells: [],
+    vertices: [],
+    faces: [{ surface: [0, 1], loops: [[0, 1]], ...uuid('disk') }],
+    loops: [{ edges: [[0, 1]] }],
+    edges: [{ curve: [0, 1], t: [start, end], closed: true, ...uuid('rim') }],
+    surfaces: [
+      {
+        type: 'plane',
+        plane: { origin: [0, 0, 0], xAxis: [1, 0, 0], yAxis: [0, 1, 0] },
+        ...uuid('surface'),
+      },
+    ],
+    curves3D: [{ type: 'circle', circle: { radius: 0.01 } }],
+  })
+  const disk = { type: 'entity', id: 'disk' } as const
+  const point = (x: number, y: number) =>
+    resolver.resolve(disk, { type: 'normalizedPos', x, y })?.toArray()
+
+  expect(point(0.5, 0)).toEqual([0, -0.01, 0])
+  expect(point(0.5, 1)).toEqual([0, 0.01, 0])
+  expect(point(0, 0.5)).toEqual([-0.01, 0, 0])
+  expect(point(1, 0.5)).toEqual([0.01, 0, 0])
+})
+
 it('places a point on a planar face from its boundary on the surface axes', () => {
   // A 2 x 4 rectangle at y = 2. The surface's origin is not on the face, and
   // its Y axis points along -Z.
