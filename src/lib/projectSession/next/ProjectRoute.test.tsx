@@ -4861,75 +4861,103 @@ describe('project screen', () => {
     expect(tabs.items.peek()).toHaveLength(2)
   })
 
-  it('preserves unsaved Home edits when the background reply finishes before autosave', async ({
-    onTestFinished,
-  }) => {
-    await services.replace(menuEntries, [
-      workspaces,
-      modelingArea,
-      saveExtension,
-    ])
-    const projects = services.required(projectSessionService)
-    const editors = services.required(editorsService)
-    const tabs = services.required(workspaceTabsService)
-    const router = testNavigation(createWorkspaceRoutes({ inputs: inputs() }), {
-      initialEntries: ['/home'],
-      loadProject(address, input) {
-        if (address.type !== 'local') throw new Error('Expected local project')
-        const path = address.path
-        const opening = projects.openProject(
-          {
-            contents: {
-              name: fsZds.basename(path),
-              path,
-              children: [
-                { name: 'main.kcl', path: path + '/main.kcl', children: null },
-              ],
-            },
-            metadata: { title: fsZds.basename(path), readWriteAccess: true },
+  it.for(['with a file', 'without a file'])(
+    'preserves unsaved Home edits and reveals Chats in the new preview %s',
+    async (destination, { onTestFinished }) => {
+      await services.replace(menuEntries, [
+        workspaces,
+        modelingArea,
+        saveExtension,
+      ])
+      const projects = services.required(projectSessionService)
+      const editors = services.required(editorsService)
+      const tabs = services.required(workspaceTabsService)
+      const router = testNavigation(
+        createWorkspaceRoutes({ inputs: inputs() }),
+        {
+          initialEntries: ['/home'],
+          loadProject(address, input) {
+            if (address.type !== 'local')
+              throw new Error('Expected local project')
+            const path = address.path
+            const opening = projects.openProject(
+              {
+                contents: {
+                  name: fsZds.basename(path),
+                  path,
+                  children:
+                    path === '/projects/Plate' &&
+                    destination === 'without a file'
+                      ? []
+                      : [
+                          {
+                            name: 'main.kcl',
+                            path: path + '/main.kcl',
+                            children: null,
+                          },
+                        ],
+                },
+                metadata: {
+                  title: fsZds.basename(path),
+                  readWriteAccess: true,
+                },
+              },
+              { reuse: true }
+            )
+            return loadRouteEditor(opening, input)
           },
-          { reuse: true }
-        )
-        return loadRouteEditor(opening, input)
-      },
-    })
-    onTestFinished(() => router.dispose())
-    render(
-      <TestView service={services.required(routerService)} router={router} />
-    )
-    const chat = (path: string) =>
-      act(async () => {
-        const { href, state } = chatDestination(
-          tabs,
-          { kind: 'local', path },
-          true
-        )
-        await router.navigate(href, { state })
-      })
-    await chat('/projects/Bracket')
-    const first = projects.currentSession.peek()!
-    const finishReply = requireSuccess(projects.retain(first))
-    const editor = editors.editors.peek()[0]
-    act(() => editor.dispatch({ changes: { from: 0, insert: 'unsaved ' } }))
-    expect(
-      services.required(editorSaveService).state(editor).peek().dirty
-    ).toBe(true)
-    await chat('/projects/Plate')
-    expect(projects.currentSession.peek()?.project.peek().metadata.title).toBe(
-      'Plate'
-    )
-    act(finishReply)
-    expect(editor.signal.aborted).toBe(false)
-    await chat('/projects/Bracket')
-    expect(projects.currentSession.peek()).toBe(first)
-    expect(editors.areaGroupsForProject(first)[0].editor).toBe(editor)
-    expect(editor.contents.peek()).toBe('unsaved loaded contents')
-    expect(
-      tabs.items
-        .peek()
-        .filter((tab) => tab.scope === 'project' && tab.opening === first)
-    ).toHaveLength(1)
-  })
+        }
+      )
+      onTestFinished(() => router.dispose())
+      render(
+        <TestView service={services.required(routerService)} router={router} />
+      )
+      const chat = (path: string) =>
+        act(async () => {
+          const { href, state } = chatDestination(
+            tabs,
+            { kind: 'local', path },
+            true
+          )
+          await router.navigate(href, {
+            state:
+              path === '/projects/Plate'
+                ? {
+                    ...state,
+                    revealArea: tabs.requestArea(href, 'zookeeper.recent', {
+                      keepVisibleIn: 'home.preview',
+                    }),
+                  }
+                : state,
+          })
+        })
+      await chat('/projects/Bracket')
+      const first = projects.currentSession.peek()!
+      const finishReply = requireSuccess(projects.retain(first))
+      const editor = editors.editors.peek()[0]
+      act(() => editor.dispatch({ changes: { from: 0, insert: 'unsaved ' } }))
+      expect(
+        services.required(editorSaveService).state(editor).peek().dirty
+      ).toBe(true)
+      await chat('/projects/Plate')
+      expect(
+        projects.currentSession.peek()?.project.peek().metadata.title
+      ).toBe('Plate')
+      act(finishReply)
+      expect(editor.signal.aborted).toBe(false)
+      expect(await screen.findByText('Saved conversations')).toBeVisible()
+      expect(router.entry.state?.workspaceTabId).toBe(tabs.activeId.peek())
+      await chat('/projects/Bracket')
+      expect(projects.currentSession.peek()).toBe(first)
+      expect(editors.areaGroupsForProject(first)[0].editor).toBe(editor)
+      expect(editor.contents.peek()).toBe('unsaved loaded contents')
+      expect(
+        tabs.items
+          .peek()
+          .filter((tab) => tab.scope === 'project' && tab.opening === first)
+      ).toHaveLength(1)
+    }
+  )
 
   it('restores the first project’s unsaved file and undo history after switching between identical filenames', async () => {
     const projects = services.required(projectSessionService)

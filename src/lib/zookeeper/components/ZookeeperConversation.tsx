@@ -1858,7 +1858,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onRestoreMigration={props.onRestoreMigration}
               defaultPrompt={props.defaultPrompt}
               hasAlreadySentPrompts={hasMessages}
-              isProcessing={props.isProcessing}
+              isProcessing={
+                props.isProcessing || !!props.isResumingInterruptedTurn
+              }
               queue={props.queue}
               onRemoveFromQueue={props.onRemoveFromQueue}
               modeOptions={props.modeOptions}

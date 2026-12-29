@@ -206,8 +206,8 @@ export interface ZookeeperSessionController {
   readonly conversationIds: ReadonlySignal<readonly string[]>
   readonly currentConversationId: ReadonlySignal<string | undefined>
   readonly awaitingHistorySelection: boolean
-  /** While history loads, distinguish a selected draft (null) from no choice yet. */
-  readonly selectionDuringLookup?: string | null
+  /** An explicit choice before history loads, or null for a fresh draft. */
+  readonly unsavedSelection?: string | null
   readonly quickPromptPreview: ReadonlySignal<QuickPromptPreview | undefined>
   readonly conversationDetails: ReadonlySignal<
     ReadonlyMap<string, ConversationDetails>
@@ -386,9 +386,10 @@ class SessionController implements ZookeeperSessionController {
   get awaitingHistorySelection() {
     return !this.lookupLoaded && this.useHistorySelection
   }
-  get selectionDuringLookup() {
-    if (this.lookupLoaded || this.useHistorySelection) return
-    return this.savedConversationId ?? null
+  get unsavedSelection() {
+    if (this.useHistorySelection) return
+    if (!this.lookupLoaded || !this.savedConversationId)
+      return this.savedConversationId ?? null
   }
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
@@ -1209,6 +1210,7 @@ class SessionController implements ZookeeperSessionController {
     this.switchingQuickPrompt.value = undefined
     this.pendingTurn.value = undefined
     this.lookupLoaded = true
+    this.useHistorySelection = false
     this.savedConversationId = conversationId
     this.lastSavedConversationId = conversationId
     this.currentConversationIdSignal.value = conversationId
@@ -1829,7 +1831,7 @@ class SessionController implements ZookeeperSessionController {
       'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
     this.savedConversationId =
       (initial === undefined ? retained : initial) ?? undefined
-    this.useHistorySelection = initial === undefined
+    this.useHistorySelection = initial === undefined && retained !== null
     this.lastSavedConversationId =
       this.actor.getSnapshot().context.conversationId
 
@@ -1863,8 +1865,7 @@ class SessionController implements ZookeeperSessionController {
       this.conversationIdsSignal.value = ids
       // Only a retained opening can supply a prior selection. A fresh reload
       // still honors the project's New Chat preference.
-      if (retained === null) finish(undefined)
-      else finish(retained && ids.includes(retained) ? retained : resumeId)
+      finish(retained && ids.includes(retained) ? retained : resumeId)
     }
     if (this.deps.background) {
       applyHistory(

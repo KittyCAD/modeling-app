@@ -328,8 +328,14 @@ export function createProjectWorkspace(
         if (value) merged.set(key, value)
         else merged.delete(key)
       }
-      // Replacing only history state reloads the same URL on dialog close.
+      // Preserving a busy or unsaved Home preview can allocate a different
+      // tab even when there is no entrypoint to add to the URL.
+      const movedPreview =
+        workspace.id === 'home.preview' &&
+        location.state?.workspaceTabId !== undefined &&
+        location.state.workspaceTabId !== id
       if (
+        !movedPreview &&
         merged.toString() === location.search.slice(1) &&
         !location.state?.replaceProject
       ) {

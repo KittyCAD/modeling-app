@@ -142,9 +142,11 @@ export function createProjectConnections(
         ) {
           const id = controller.currentConversationId.peek()
           const history = controller.conversationIds.peek()
-          const pending = controller.selectionDuringLookup
-          if (pending !== undefined) selections.set(opening, pending)
-          else if (id && history.includes(id)) selections.set(opening, id)
+          const pending = controller.unsavedSelection
+          // A fresh socket has an ID before its first prompt. Only a saved
+          // conversation can replace the explicit draft on return.
+          if (id && history.includes(id)) selections.set(opening, id)
+          else if (pending !== undefined) selections.set(opening, pending)
           // An ID shown while returning is provisional until history loads.
           else if (
             !controller.awaitingHistorySelection &&

@@ -685,6 +685,48 @@ describe('Zookeeper session controller', () => {
     ).toEqual([undefined, 'older'])
   })
 
+  it.each([false, true])(
+    'keeps a fresh draft after socket setup until its first exchange (sent=%s)',
+    async (sent) => {
+      const { controller, dependencies, actor, conversationStore } =
+        createHarness({
+          scoped: true,
+          actorState: 'await',
+          initialConversationId: null,
+          savedHistory: ['latest'],
+          storeGet: Promise.resolve('latest'),
+        })
+      const attach = connectChat(controller, dependencies)
+      const lifetime = new AbortController()
+      await attach(null, lifetime)
+      await vi.waitFor(() =>
+        expect(controller.conversationIds.peek()).toEqual(['latest'])
+      )
+      actor.emit('ready', {
+        conversationId: 'allocated',
+        conversation: { exchanges: sent ? [completion] : [] },
+      })
+      await flushPromises()
+      lifetime.abort()
+      await flushPromises()
+      const next = new TestActor()
+      next.setSnapshot('await')
+      managerMocks.create.mockReturnValue(next)
+      if (sent)
+        vi.mocked(conversationStore.readHistory).mockResolvedValueOnce({
+          ids: ['latest', 'allocated'],
+          resumeId: 'latest',
+        })
+      const returned = await attach()
+      await vi.waitFor(() =>
+        expect(returned?.conversationIds.peek()).toContain('latest')
+      )
+      expect(returned?.currentConversationId.peek()).toBe(
+        sent ? 'allocated' : undefined
+      )
+    }
+  )
+
   it.each(['same opening', 'new opening', 'another draft'])(
     'keeps the explicit saved chat after New Chat only for the same opening (%s)',
     async (returning) => {

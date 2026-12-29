@@ -67,10 +67,10 @@ export async function loadProject(
     requested.kind === 'file' && returningToTab()
       ? { kind: 'entrypoint', preferredFile: requested.path }
       : requested
-  // Load the canvas before the project is shown, so it doesn't flash a spinner.
-  const [result] = await Promise.all([
-    openProject(app, { source, target, signal }),
-    loadProjectView(),
-  ])
+  // Opening the session publishes project settings and selection. Keep the
+  // outgoing view in charge if the canvas import fails or the user cancels.
+  await loadProjectView()
+  signal.throwIfAborted()
+  const result = await openProject(app, { source, target, signal })
   if (result === 'superseded') return redirect(PATHS.HOME)
 }

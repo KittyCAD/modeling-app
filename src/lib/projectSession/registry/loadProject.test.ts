@@ -34,6 +34,7 @@ import projectSessionExtension, {
 } from '@src/lib/projectSession/registry'
 import { openProject } from '@src/lib/projectSession/registry/openProject'
 import { loadProject } from '@src/lib/projectSession/registry/loadProject'
+import * as canvas from '@src/lib/projectSession/next/projectViewLoader'
 import { redirect } from '@src/lib/navigation/navigation'
 import { loadAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { factory, provide, Registry } from 'plankton'
@@ -338,6 +339,59 @@ describe('local directory loader', () => {
     ).rejects.toThrow('Local project versions are unavailable')
     expect(openProject).not.toHaveBeenCalled()
   })
+
+  it.each(['cancel', 'failure'])(
+    'keeps Home and its session together on canvas load %s',
+    async (outcome) => {
+      const { app, data, sessions } = await setup()
+      const original = sessions.currentSession.peek()
+      const view =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof canvas.loadProjectView>>
+        >()
+      const load = vi
+        .spyOn(canvas, 'loadProjectView')
+        .mockReturnValueOnce(view.promise)
+      onTestFinished(() => load.mockRestore())
+      vi.mocked(readProject).mockResolvedValue(data)
+      onTestFinished(() => {
+        vi.mocked(readProject).mockReset()
+      })
+      const router = testNavigation(
+        [
+          { path: '/home' },
+          {
+            path: '/local/*',
+            loader: (input) =>
+              loadProject(
+                app,
+                { type: 'local', path: data.contents.path },
+                input
+              ),
+          },
+        ],
+        { initialEntries: ['/home'] }
+      )
+      onTestFinished(() => router.dispose())
+      const onCommit = vi.fn()
+      const next = router.navigate('/local/test?workspace=home.preview', {
+        onCommit,
+      })
+      await vi.waitFor(() => expect(load).toHaveBeenCalled())
+      // Allow the local settings and file microtasks to settle before the view.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      if (outcome === 'cancel') {
+        router.navigation.cancelPending()
+        view.resolve(canvas.loadProjectView())
+      } else view.reject(new Error('Canvas failed to load'))
+      await next
+      expect(onCommit).not.toHaveBeenCalled()
+      expect(router.entry.pathname).toBe('/home')
+      expect(sessions.currentSession.peek()).toBe(original)
+      for (const settings of prepareSettings.mock.results)
+        expect((await settings.value).applyToSession).not.toHaveBeenCalled()
+    }
+  )
 
   it('leaves the selected project intact when a pending settings read is cancelled', async () => {
     const { app, data, sessions, openProject } = await setup()

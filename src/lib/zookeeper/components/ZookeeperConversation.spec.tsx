@@ -1115,6 +1115,7 @@ describe('ZookeeperConversation', () => {
 
   test('shows manual fallback only when an interrupted request is not resuming', () => {
     const onResumeInterruptedTurn = vi.fn()
+    const onCancel = vi.fn()
     const interruptedConversation: Conversation = {
       exchanges: [
         {
@@ -1141,7 +1142,7 @@ describe('ZookeeperConversation', () => {
       onResumeInterruptedTurn,
       onProcess: () => true,
       onReconnect: () => {},
-      onCancel: () => {},
+      onCancel,
       needsReconnect: false,
       contexts: [],
       disabled: true,
@@ -1178,6 +1179,8 @@ describe('ZookeeperConversation', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Resuming your request...'
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onCancel).toHaveBeenCalledOnce()
     expect(
       screen.queryByRole('button', { name: 'Resume interrupted request' })
     ).not.toBeInTheDocument()
