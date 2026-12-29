@@ -260,6 +260,7 @@ export function hasStartedConversation(controller: ZookeeperSessionController) {
 }
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
+const MAX_AUTO_RESUMES_PER_TURN = 5
 const runningByBilling = new Map<BillingRegistryService, number>()
 
 function promptResultPreview(reply = '') {
@@ -382,7 +383,7 @@ class SessionController implements ZookeeperSessionController {
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private autoResumeAfterDisconnect = false
-  private autoResumeAttemptedForTurn = false
+  private autoResumeAttemptsForTurn = 0
   private resumeInterruptedTurnPending = false
   private requestedResumeId?: string
   private userStoppedTurn = false
@@ -1152,7 +1153,7 @@ class SessionController implements ZookeeperSessionController {
     this.continueCheckGeneration += 1
     this.continueCheckInFlight = false
     this.autoResumeAfterDisconnect = false
-    this.autoResumeAttemptedForTurn = false
+    this.autoResumeAttemptsForTurn = 0
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
     this.requestedResumeId = undefined
@@ -1472,7 +1473,7 @@ class SessionController implements ZookeeperSessionController {
     }
     this.markPendingTurn(snapshot, message)
     this.userStoppedTurn = false
-    this.autoResumeAttemptedForTurn = false
+    this.autoResumeAttemptsForTurn = 0
     this.actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       prompt,
@@ -1633,7 +1634,9 @@ class SessionController implements ZookeeperSessionController {
       snapshot.context.abruptlyClosed &&
       this.promptRunning.peek() &&
       !this.userStoppedTurn &&
-      !this.autoResumeAttemptedForTurn &&
+      (this.autoResumeAttemptsForTurn === 0 ||
+        (this.autoResumeAttemptsForTurn < MAX_AUTO_RESUMES_PER_TURN &&
+          snapshot.context.canRetryResume)) &&
       hasBeenInterruptedOnLast(snapshot.context.conversation?.exchanges ?? [])
     ) {
       this.autoResumeAfterDisconnect = true
@@ -1904,7 +1907,7 @@ class SessionController implements ZookeeperSessionController {
       !this.userStoppedTurn
     ) {
       this.autoResumeAfterDisconnect = false
-      this.autoResumeAttemptedForTurn = true
+      this.autoResumeAttemptsForTurn += 1
       this.resumeInterruptedTurnPending = true
       this.isResumingInterruptedTurnSignal.value = true
     }
