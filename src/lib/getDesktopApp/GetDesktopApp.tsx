@@ -3,6 +3,7 @@ import {
   type ActionButtonProps,
 } from '@src/components/ActionButton'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
+import { CustomIcon } from '@src/components/CustomIcon'
 import { HeaderTooltip } from '@src/lib/appHeader/HeaderTooltip'
 import { APP_DOWNLOAD_PATH } from '@src/lib/appVersion'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
@@ -241,15 +242,7 @@ export function DesktopAppButton({ href }: { href: string }) {
       onFocus={() => setHeldByFocus(showLabel)}
       onBlur={() => setHeldByFocus(false)}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-      >
-        <rect x="1.5" y="2.5" width="13" height="9" rx="1" />
-        <path d="M8 12v2M5 14.5h6" />
-      </svg>
+      <CustomIcon name="desktop" />
       {showLabel && (
         <span className="whitespace-nowrap max-lg:hidden">
           {OPEN_IN_DESKTOP_APP}

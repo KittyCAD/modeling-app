@@ -114,6 +114,9 @@ const getDesktopAppExtension = [
             if (!href) return
             return {
               name: OPEN_IN_DESKTOP_APP,
+              description:
+                'Open this project or version in Zoo Design Studio for desktop',
+              icon: 'desktop',
               groupId: 'projects',
               scopes: GLOBAL_COMMAND_SCOPES,
               needsReview: false,
@@ -122,7 +125,7 @@ const getDesktopAppExtension = [
                   return new Error('The project is no longer active.')
                 openInDesktopApp(href)
               }),
-            }
+            } satisfies InputOf<typeof commandsFacet>
           }),
         ],
       }
