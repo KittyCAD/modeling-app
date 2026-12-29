@@ -1,8 +1,5 @@
 import { signal } from '@preact/signals-core'
-import {
-  type AuthRegistryService,
-  authService,
-} from '@src/lib/auth/registry/contract'
+import { authService } from '@src/lib/auth/registry/contract'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -19,6 +16,7 @@ import { editorGeometryService } from '@src/lib/kcl/registry/contract'
 import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
 import { openKclGeometryExecution, openKclScene } from '@src/lib/kcl/scene/open'
 import {
+  createTestAuth,
   createTestKclScene,
   createTestSettings,
 } from '@src/lib/kcl/testFixtures'
@@ -94,7 +92,7 @@ async function setup() {
     userFeaturesExtension,
     provide(fileOperationsService, testFileOperations),
     provide(settingsService, createTestSettings()),
-    provide(authService, { token } as AuthRegistryService),
+    provide(authService, createTestAuth(token)),
     contribute(wasmPromiseFacet, () => wasm.value),
   ])
   await setFeatures(registry, ifcFeature)

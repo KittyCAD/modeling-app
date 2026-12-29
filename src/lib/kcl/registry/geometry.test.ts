@@ -1,16 +1,13 @@
 import { computed, signal } from '@preact/signals-core'
 import { emptyExecState } from '@src/lang/wasm'
-import {
-  type AuthRegistryService,
-  authService,
-} from '@src/lib/auth/registry/contract'
+import { authService } from '@src/lib/auth/registry/contract'
 import type { BindGeometry } from '@src/lib/kcl/execution/geometry'
 import { kclGeometryService } from '@src/lib/kcl/registry/contract'
 import { kclGeometryExtension } from '@src/lib/kcl/registry/geometry'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { createTestAuth, createTestSettings } from '@src/lib/kcl/testFixtures'
 import { settingsService } from '@src/registry/contracts/settings'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { factory, provide, Registry } from 'plankton'
@@ -65,7 +62,7 @@ async function setup() {
       },
     }),
     provide(settingsService, settings),
-    provide(authService, { token } as AuthRegistryService),
+    provide(authService, createTestAuth(token)),
     provideWasmPromise(() => new Promise(() => {})),
     provide(kclExecutionSettingsService, {
       ...createTestKclExecutionSettings(() => settings.current.peek()),
