@@ -126,7 +126,11 @@ export function PluginBuilder({
                 </p>
               )}
               {blocked && <PluginConflict error={blocked} />}
-
+              {source?.manifest.exchange && (
+                <p className="text-xs text-2">
+                  Install both plugins to try calls.
+                </p>
+              )}
               {permissions.length > 0 && (
                 <section
                   id={access}

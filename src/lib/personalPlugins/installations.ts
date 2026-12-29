@@ -6,6 +6,7 @@ import {
   newInstallationId,
   type InstallationId,
 } from '@src/lib/personalPlugins/persistence'
+import { routeCall } from '@src/lib/personalPlugins/broker'
 import {
   computed,
   effect,
@@ -152,7 +153,31 @@ export function createPluginInstallations({
           snapshot.preferences.settings.find(
             (item) => item.installationId === installation.id
           )?.values
+        ),
+      (request, origin) => {
+        const live = entries
+          .peek()
+          .filter((e) => !e.suspended && e.installation.enabled)
+        const caller = live
+          .find(
+            (e) =>
+              e.installation.id === installation.id &&
+              e.installation.grants.includes('plugin.call')
+          )
+          ?.session.published.peek()
+        if (disposed || !caller || caller.source !== origin)
+          return new Error('This plugin is no longer active.')
+        return routeCall(
+          caller.source.manifest,
+          request,
+          live.flatMap((e) => {
+            const current = e.session.published.peek()
+            return current && e.installation.grants.includes('plugin.serve')
+              ? [current]
+              : []
+          })
         )
+      }
     )
     const issue = signal<string | undefined>(undefined)
     const failedAction = signal<StopAction | undefined>(undefined)
@@ -448,6 +473,9 @@ export function createPluginInstallations({
           grants: review.permissions,
           pluginId: source.manifest.id,
           name: source.manifest.name,
+          ...(source.manifest.exchange
+            ? { exchange: source.manifest.exchange }
+            : {}),
           ...(source.manifest.interfaces
             ? { interfaces: source.manifest.interfaces }
             : {}),

@@ -1,6 +1,8 @@
 import type { PluginSource } from '@src/lib/personalPlugins/source'
 
 export const supported = [
+  'plugin.call',
+  'plugin.serve',
   'ui.notify',
   'document.read',
   'document.runAutomatically',

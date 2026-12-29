@@ -1,3 +1,5 @@
+import bolt from '@src/lib/personalPlugins/examples/bolt.zds.ts?raw'
+import fasteners from '@src/lib/personalPlugins/examples/fasteners.zds.ts?raw'
 import lineCount from '@src/lib/personalPlugins/examples/line-count.zds.ts?raw'
 import { contribute, factory } from 'plankton'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
@@ -173,6 +175,16 @@ export const pluginWorkspaceExtension = factory({
           'personalPlugins.lineCount',
           'New personal plugin from Line count example',
           lineCount
+        ),
+        newPlugin(
+          'personalPlugins.fasteners',
+          'New personal plugin from Fasteners example',
+          fasteners
+        ),
+        newPlugin(
+          'personalPlugins.bolt',
+          'New personal plugin from Bolt example',
+          bolt
         ),
         newPlugin('personalPlugins.new', 'New personal plugin'),
         newPlugin(

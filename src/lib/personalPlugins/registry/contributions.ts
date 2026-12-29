@@ -45,6 +45,8 @@ export function prepareContributions(
   const items: Extension[] = []
   for (const contribution of runtime.contributions) {
     const kind = contribution.kind
+    if (kind === 'service')
+      return new Error('Service handlers are private to the broker')
     const contract = v1Contracts[kind]
     const matches = adapters.filter((adapter) => adapter.contract === contract)
     if (matches.length !== 1)
