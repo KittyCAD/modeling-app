@@ -32,6 +32,7 @@ import { withCreationPlaceholders } from '@src/components/Explorer/placeholders'
 import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
 import { selectCommand } from '@src/lib/commandUtils'
 import {
+  CONVERT_TO_KCL_LABEL,
   DEFAULT_DEFAULT_LENGTH_UNIT,
   FILE_EXT,
   PROJECT_SETTINGS_FILE_NAME,
@@ -601,7 +602,7 @@ export function ProjectFilesPane({
                 ...rowItems.filter(({ id }) => id !== 'import-in-current-file'),
                 {
                   id: 'workspace.convert-step',
-                  label: 'Convert',
+                  label: CONVERT_TO_KCL_LABEL,
                   isVisible: ({ row }) =>
                     !!convertStep &&
                     !row.isFake &&

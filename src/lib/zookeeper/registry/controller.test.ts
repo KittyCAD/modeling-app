@@ -1741,7 +1741,7 @@ conversation_ids = ["${id}"]
       actorContext: { awaitingResponse: true },
     })
     await expect(
-      controller.startConversation({ text: 'Convert', attachments: [] })
+      controller.startConversation({ text: 'Convert to KCL', attachments: [] })
     ).rejects.toThrow('Wait for Zookeeper')
     expect(
       sentEvents(actor, ZookeeperManagerTransitions.ConversationClose)

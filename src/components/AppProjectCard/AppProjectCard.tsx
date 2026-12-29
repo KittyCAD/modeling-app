@@ -1,3 +1,4 @@
+import { CONVERT_TO_KCL_LABEL } from '@src/lib/constants'
 import { recentProjectHref, selectedProject } from '@src/lib/workspaces/tabs'
 import { projectRoute } from '@src/lib/navigation/paths'
 import { openNewTab } from '@src/lib/workspaces/tabTransition'
@@ -623,7 +624,7 @@ function AppProjectCard({
                     }
                     onClick={() => onConvert(project)}
                   >
-                    Convert
+                    {CONVERT_TO_KCL_LABEL}
                   </ContextMenuItem>,
                 ]
               : []),

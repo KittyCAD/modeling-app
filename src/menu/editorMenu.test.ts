@@ -51,13 +51,13 @@ it.each([
   ['Home', projectFileRole],
   ['project', modelingFileRole],
 ] as const)(
-  'dispatches File > Convert once from the %s menu',
+  'dispatches File > Convert to KCL once from the %s menu',
   (_, fileRole) => {
     const send = vi.fn()
     const owner = { webContents: { send } } as unknown as BrowserWindow
     const menu = fileRole(owner, { openNewWindow: vi.fn() })
     const items = (menu.submenu as ZooMenuItemConstructorOptions[]).filter(
-      (item) => item.label === 'Convert'
+      (item) => item.label === 'Convert to KCL'
     )
     expect(items).toHaveLength(1)
     items[0].click!({} as MenuItem, owner, {})

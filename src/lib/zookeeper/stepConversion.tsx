@@ -1,3 +1,4 @@
+import { CONVERT_TO_KCL_LABEL } from '@src/lib/constants'
 import { deferOperation } from '@src/lib/commands/operation'
 import { payments } from '@kittycad/lib'
 import type { Command } from '@src/lib/commandTypes'
@@ -49,8 +50,8 @@ const confirm = create<Props, Choice>(function ConfirmStepConversion({
         >
           <Dialog.Title className="text-base font-semibold">
             {fileName
-              ? 'Convert STEP to KCL?'
-              : 'Upgrade to convert STEP files'}
+              ? `${CONVERT_TO_KCL_LABEL}?`
+              : 'Upgrade to convert STEP files to KCL'}
           </Dialog.Title>
           <Dialog.Description className="leading-relaxed text-2 [overflow-wrap:anywhere]">
             {fileName ? (
@@ -133,7 +134,7 @@ const stepPlans = new Set(['pro', 'team', 'enterprise', 'enterprise-free'])
 
 export const STEP_CONVERSION_COMMAND = {
   groupId: 'application',
-  name: 'Convert',
+  name: CONVERT_TO_KCL_LABEL,
 } as const
 
 type StepSource = {
@@ -210,7 +211,9 @@ export function useStepConverter(auth: () => AuthRegistryService | undefined) {
     if (plan === 'free') return suggestStepUpgrade()
     if (!plan || !stepPlans.has(plan))
       return Promise.reject(
-        new Error('Could not verify your plan. Try Convert again.')
+        new Error(
+          `Could not verify your plan. Try "${CONVERT_TO_KCL_LABEL}" again.`
+        )
       )
     if (!source && electron) source = await chooseDesktopStep(electron)
     if (!source || !isCurrentConversion()) return

@@ -358,7 +358,9 @@ it('opens project actions on right-click without selecting or opening the projec
     </TestNavigation>
   )
   fireEvent.contextMenu(screen.getByRole('button', { name: /Bearing/ }))
-  expect(await screen.findByRole('menuitem', { name: 'Convert' })).toBeEnabled()
+  expect(
+    await screen.findByRole('menuitem', { name: 'Convert to KCL' })
+  ).toBeEnabled()
   expect(tabStore.openProject).not.toHaveBeenCalled()
 })
 
@@ -374,7 +376,7 @@ it('opens the selected project in its library from the actions menu', async () =
   expect(
     screen.getAllByRole('menuitem').map((item) => item.textContent)
   ).toEqual([
-    'Convert',
+    'Convert to KCL',
     'Rename Project',
     'Manage in Libraries...',
     'Delete Project',

@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron'
 
 import {
+  CONVERT_TO_KCL_LABEL,
   EXPORT_MODEL_LABEL,
   EXPORT_PROJECT_ARCHIVE_LABEL,
 } from '@src/lib/constants'
@@ -24,7 +25,7 @@ export const newWindowMenuItem = ({
 const convertMenuItem = (
   mainWindow: BrowserWindow
 ): ZooMenuItemConstructorOptions => ({
-  label: 'Convert',
+  label: CONVERT_TO_KCL_LABEL,
   id: 'File.Convert',
   click: sendMenuAction(mainWindow, 'File.Convert'),
 })

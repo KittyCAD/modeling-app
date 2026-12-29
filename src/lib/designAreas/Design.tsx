@@ -1,3 +1,4 @@
+import { CONVERT_TO_KCL_LABEL } from '@src/lib/constants'
 import { useConvertIntoProject } from '@src/lib/zookeeper/components/useConvertIntoProject'
 import { activeProjectEntry } from '@src/lib/homeProjects/projectRowState'
 import { getHomeProjectOpenState } from '@src/lib/homeProjectActions'
@@ -515,7 +516,7 @@ function ProjectRow({
                 {(
                   [
                     {
-                      label: 'Convert',
+                      label: CONVERT_TO_KCL_LABEL,
                       icon: 'file',
                       reason:
                         openDisabledReason ?? state.readOnlyProjectDescription,
