@@ -1,13 +1,11 @@
 import JSZip from 'jszip'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import env from '@src/env'
 import {
   getProjectArchiveEntrypointPath,
   parseProjectArchive,
 } from '@src/lib/cloudProjects/runtime/archive'
 import {
-  createOpenProjectIdUrl,
   downloadProjectById,
   getProjectNameById,
 } from '@src/lib/cloudProjects/runtime/project'
@@ -57,6 +55,12 @@ describe('downloadProject helpers', () => {
       cloud: 'a.kcl',
     },
     {
+      paths: ['main.kcl', 'parts/plate.kcl'],
+      configured: './parts/plate.kcl',
+      imported: 'parts/plate.kcl',
+      cloud: 'parts/plate.kcl',
+    },
+    {
       paths: ['z.kcl', 'main.kcl'],
       configured: 'missing.kcl',
       imported: 'main.kcl',
@@ -102,14 +106,6 @@ describe('downloadProject helpers', () => {
       'sample/assets/shape.stl',
     ])
     expect([...cloud[1].data]).toEqual([0, 128, 255])
-  })
-
-  test('createOpenProjectIdUrl builds an app URL that can prompt for desktop', () => {
-    const result = createOpenProjectIdUrl('project-123')
-
-    expect(result.toString()).toBe(
-      `${env().VITE_ZOO_SITE_APP_URL}/?project-id=project-123&ask-open-desktop=true`
-    )
   })
 
   test('getProjectNameById reads and sanitizes the project title', async () => {

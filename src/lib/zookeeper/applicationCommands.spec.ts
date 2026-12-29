@@ -1,3 +1,4 @@
+import { deferOperation } from '@src/lib/commands/operation'
 import { selectionEntry } from '@src/lib/navigation/selection'
 import { act, renderHook } from '@testing-library/react'
 import { createContextualCommands } from '@src/lib/commands/contextual'
@@ -27,9 +28,11 @@ import { settingsMachine } from '@src/machines/settingsMachine'
 let registry: Registry
 afterEach(() => registry.dispose())
 
-async function palette(command: Partial<Command> = {}) {
+async function palette(
+  command: Partial<Command> & { complete?: () => unknown } = {}
+) {
   registry = new Registry()
-  const submit = vi.fn(command.onSubmit ?? (() => undefined))
+  const submit = vi.fn(command.complete ?? (() => undefined))
   const actor = createActor(commandBarMachine, {
     input: {
       commands: [
@@ -40,7 +43,7 @@ async function palette(command: Partial<Command> = {}) {
           needsReview: false,
           args: { name: { inputType: 'string', required: true } },
           ...command,
-          onSubmit: submit,
+          operation: deferOperation(submit),
         },
       ],
       wasmInstancePromise: Promise.resolve({} as ModuleType),
@@ -302,13 +305,14 @@ it.each([
   ['Make', 'machine'],
 ])('describes %s inputs without running it', async (name, field) => {
   const options = vi.fn(() => [])
+  const submit = vi.fn()
   const prepared: Command = {
     name,
     groupId: 'modeling',
     scopes: ['base'],
     needsReview: true,
     args: { [field]: { inputType: 'options', required: true, options } },
-    onSubmit: vi.fn(),
+    operation: deferOperation(submit),
   }
   const { ask, actor, activity } = await palette({
     ...prepared,
@@ -328,7 +332,7 @@ it.each([
     ],
   })
   expect(options).not.toHaveBeenCalled()
-  expect(prepared.onSubmit).not.toHaveBeenCalled()
+  expect(submit).not.toHaveBeenCalled()
   expect(actor.getSnapshot().matches('Closed')).toBe(true)
   expect(activity).not.toHaveBeenCalled()
 })
@@ -396,7 +400,7 @@ it('waits for the native destructive confirmation before submitting and then wai
         options: [{ name: 'Bracket', value: 'project-1' }],
       },
     },
-    onSubmit: () => deletion.promise,
+    complete: () => deletion.promise,
   })
   const request = run({
     id: 'projects:Delete project',
@@ -452,7 +456,7 @@ it('offers the same view commands in the composer and automation when focus leav
         groupId: 'modeling',
         scopes: ['model'],
         needsReview: false,
-        onSubmit: vi.fn(),
+        operation: deferOperation(vi.fn()),
       },
     ]),
   })
