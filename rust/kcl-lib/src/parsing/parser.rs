@@ -3731,6 +3731,14 @@ fn binary_expr_in_parens(i: &mut TokenSlice) -> ModalResult<Node<BinaryExpressio
     let span_with_brackets = bracketed_section.take().parse_next(i)?;
     let mut span_no_brackets = span_with_brackets.without_ends();
     let expr = binary_expression.parse_next(&mut span_no_brackets)?;
+    if let Some(token) = span_no_brackets.iter().find(|token| token.is_code_token()) {
+        // Let unnecessarily_bracketed parse an ascription, label or pipe on the whole expression.
+        if matches!(token.value.as_str(), ":" | "as" | PIPE_OPERATOR) {
+            return Err(ErrMode::Backtrack(ContextError::default()));
+        }
+        let err = CompilationIssue::fatal(token.as_source_range(), format!("Unexpected token: {}", token.value));
+        return Err(ErrMode::Cut(err.into()));
+    }
     Ok(expr)
 }
 
@@ -5403,6 +5411,30 @@ mySk1 = startSketchOn(XY)
             Err(e) => panic!("{e:?}"),
         };
         assert_eq!(actual.operator, BinaryOperator::Sub);
+    }
+
+    #[test]
+    fn test_parenthesized_binary_expression_trailing_tokens() {
+        assert_single_fatal("x = 2 * (1 + abs(1)(2))", "Unexpected token: (", 19, 20);
+        assert_single_fatal("x = 2 * (1 + 3 4)", "Unexpected token: 4", 15, 16);
+        assert_single_fatal("x = 2 * (1 + 3, 4)", "Unexpected token: ,", 14, 15);
+        assert_single_fatal("x = 2 * (1 + 3 /* hey */ + 4)", "Unexpected token: +", 25, 26);
+
+        assert_no_err("x = 2 * (1 + abs(1))");
+        assert_no_err("x = 2 * ( 1 + 3 )");
+        assert_no_err("x = 2 * ((1 + 3) / 4)");
+        assert_no_err("x = 2 * (1 + 3 /* end */ // comment\n)");
+    }
+
+    #[test]
+    fn test_parenthesized_binary_expression_backtracking() {
+        let tokens = crate::parsing::token::lex("(1 + 3 |> f(%)).a", ModuleId::default()).unwrap();
+        let Expr::MemberExpression(member) = in_ctx(|| possible_operands.parse(tokens.as_slice())).unwrap() else {
+            panic!("Expected a member of the pipe result");
+        };
+        assert!(matches!(&member.object, Expr::PipeExpression(_)));
+        assert_no_err("x = 2 * (1 + 3: number: number)");
+        assert_no_err("@settings(experimentalFeatures = allow)\nx = 2 * (1 + 3 as sum).a");
     }
 
     #[test]
