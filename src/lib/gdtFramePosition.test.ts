@@ -15,7 +15,6 @@ import {
 } from '@src/lib/gdtFramePosition'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const formatNumberLiteral = vi.fn().mockReturnValue('1.2cm')
@@ -280,7 +279,7 @@ describe('GD&T frame defaults', () => {
       data,
       engineCommandManager: {
         sendSceneCommand,
-      } as unknown as ConnectionManager,
+      },
       outputUnit: 'cm',
       wasmInstance,
     })
@@ -352,7 +351,7 @@ describe('GD&T frame defaults', () => {
       data,
       engineCommandManager: {
         sendSceneCommand,
-      } as unknown as ConnectionManager,
+      },
       wasmInstance,
     })
 
@@ -424,7 +423,7 @@ describe('GD&T frame defaults', () => {
       data,
       engineCommandManager: {
         sendSceneCommand,
-      } as unknown as ConnectionManager,
+      },
       wasmInstance: {} as ModuleType,
     })
 
@@ -487,7 +486,7 @@ describe('GD&T frame defaults', () => {
       data,
       engineCommandManager: {
         sendSceneCommand,
-      } as unknown as ConnectionManager,
+      },
       wasmInstance: {} as ModuleType,
     })
 
@@ -533,7 +532,7 @@ describe('GD&T frame defaults', () => {
       data,
       engineCommandManager: {
         sendSceneCommand,
-      } as unknown as ConnectionManager,
+      },
       wasmInstance: {} as ModuleType,
     })
 
@@ -598,7 +597,7 @@ describe('GD&T frame defaults', () => {
       data,
       engineCommandManager: {
         sendSceneCommand,
-      } as unknown as ConnectionManager,
+      },
       wasmInstance: {} as ModuleType,
     })
 
@@ -621,7 +620,7 @@ describe('GD&T frame defaults', () => {
       data,
       engineCommandManager: {
         sendSceneCommand,
-      } as unknown as ConnectionManager,
+      },
       wasmInstance: {} as ModuleType,
     })
 
@@ -645,7 +644,7 @@ describe('GD&T frame defaults', () => {
       data,
       engineCommandManager: {
         sendSceneCommand,
-      } as unknown as ConnectionManager,
+      },
       ast,
       sourceCode,
       wasmInstance: {} as ModuleType,
