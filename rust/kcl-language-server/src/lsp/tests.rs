@@ -1801,6 +1801,24 @@ async fn test_kcl_lsp_semantic_tokens() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_kcl_lsp_semantic_tokens_use_utf16_lengths() {
+    let server = kcl_lsp_server(false).await.unwrap();
+    let change = did_change_params("x = \"猫\" + \"🙂\"\n// 猫", 1);
+    let uri = change.text_document.uri.clone();
+    server.did_change(change).await;
+
+    let tokens = server.semantic_tokens_map.get(uri.as_str()).unwrap();
+    let spans: Vec<_> = tokens
+        .iter()
+        .map(|token| (token.delta_line, token.delta_start, token.length))
+        .collect();
+    assert_eq!(
+        spans,
+        [(0, 0, 1), (0, 2, 1), (0, 2, 3), (0, 4, 1), (0, 2, 4), (1, 0, 4)]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_semantic_tokens_large_file() {
     let server = kcl_lsp_server(false).await.unwrap();
     let code = include_str!("../../../kcl-lib/tests/global_tags/input.kcl");
